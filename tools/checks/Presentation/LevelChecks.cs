@@ -1,0 +1,282 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using Labyrinth.Rendering;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // The far levels of everything that stands still, on made-up land and
+        // a made-up wall whose right answers are known.
+        static void CheckLevels()
+        {
+            foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
+            CheckBoards();
+            CheckLevelRule();
+            CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline();
+        }
+
+        // Hills hide what lies behind them and nothing else, also from somebody
+        // who runs, and a shadow that comes over a ridge is not lost with its owner.
+        static void CheckSkyline()
+        {
+            const int size = GroundHeights.Size; const float metres = 1024; // one dot a metre
+            Point scale = new Point(1 / metres, 1 / metres), offset = new Point(.5f, .5f);
+            Skyline Over(Func<float, float, float> land, out Func<float, float, float> height)
+            {
+                var map = new float[size * size];
+                for (int z = 0; z < size; z++) for (int x = 0; x < size; x++) map[z * size + x] = land(x + .5f - 512, z + .5f - 512);
+                height = (x, z) => Harbor.Sea + map[Math.Clamp((int)(z + 512), 0, size - 1) * size + Math.Clamp((int)(x + 512), 0, size - 1)];
+                return new Skyline(map, scale, offset);
+            }
+            V At(float x, float y, float z) => new V(x, Harbor.Sea + y, z);
+            // One ridge ten metres high with a gap in it.
+            var ridge = Over((x, z) => z > 48 && z < 60 && MathF.Abs(x) > 12 ? 10 : 0, out _);
+            Require(ridge.Look(At(0, 1.6f, 0)) && !ridge.Look(At(0, 1.6f, .1f)), "the first look takes in everything");
+            bool Hut(float x, float z, float high) => ridge.Hides(At(x - 3, 0, z - 3), At(x + 3, high, z + 3));
+            Require(Hut(60, 90, 5) && !Hut(60, 90, 25) && !Hut(60, 30, 5) && !Hut(0, 90, 5), "a hut behind a ridge, a tower, one before it and one in the gap");
+            // Hidden though it stands higher than the ridge, for the eye is low. A sun low behind it throws its shadow across.
+            Require(Hut(60, 100, 13.5f), "a hut higher than the ridge that hides it");
+            Require(ridge.Shades(At(57, 0, 97), At(63, 13.5f, 103), V.Normalize(new V(0, .06f, 1)), 170), "a shadow over the ridge");
+            Require(!ridge.Shades(At(57, 0, 97), At(63, 5, 103), V.Normalize(new V(0, 1, .1f)), 170), "a shadow under a high sun stays behind the ridge");
+            ridge.Look(At(100, -4, 54));
+            Require(!ridge.Hides(At(-60, 0, 150), At(-50, 3, 160)), "from a cellar the land is no guide");
+            // Rolling land, crossed at a run, a share of the directions in every frame.
+            var hills = Over((x, z) => 9 * MathF.Sin(x * .043f + 1) * MathF.Cos(z * .037f) + 4 * MathF.Sin(x * .11f) * MathF.Sin(z * .13f + 2) + 14, out var ground);
+            int hidden = 0, asked = 0;
+            for (int frame = 0; frame < 360; frame++)
+            {
+                float ex = -100 + frame * .1f, ez = 20 + 30 * MathF.Sin(frame * .01f);
+                var eye = new V(ex, ground(ex, ez) + 1.6f, ez); hills.Look(eye);
+                if (frame < 16) continue;
+                for (int k = 0; k < 12; k++, asked++)
+                {
+                    ulong id = (ulong)(frame * 12 + k); float x = (Rules.Unit(id, 1) - .5f) * 700, z = (Rules.Unit(id, 2) - .5f) * 700, y = ground(x, z), wide = 1 + 8 * Rules.Unit(id, 3), high = 1 + 9 * Rules.Unit(id, 4);
+                    V low = new V(x - wide, y - 1, z - wide), top = new V(x + wide, y + high, z + wide);
+                    if (!hills.Hides(low, top)) continue;
+                    hidden++;
+                    for (int c = 0; c < 9; c++)
+                    {
+                        var to = new V(low.X + (top.X - low.X) * (c % 3) * .5f, top.Y, low.Z + (top.Z - low.Z) * (c / 3) * .5f); float far = V.Distance(eye, to); bool blocked = false;
+                        for (float r = 1; r < far && !blocked; r += .5f) { var q = V.Lerp(eye, to, r / far); blocked = q.Y < ground(q.X, q.Z); }
+                        Require(blocked, $"the hills hide something in plain sight, frame {frame}, {to}");
+                    }
+                }
+            }
+            Require(hidden > asked / 4, $"the hills hide {hidden} of {asked}");
+            // Under a high sun land throws a shadow where it falls away faster than the light, and is asked for nothing else.
+            var noon = V.Normalize(new V(.3f, 1, .5f)); var late = V.Normalize(new V(.2f, .3f, 1));
+            Require(ridge.Drops(At(40, 0, 40), At(72, 10, 72), noon, .1f) && !ridge.Drops(At(40, 0, 100), At(72, 0, 132), noon, .1f), "a wall of land throws a shadow and flat land none");
+            Require(ridge.Drops(At(40, 0, 100), At(72, 0, 132), late, .1f), "under a low sun all land throws a shadow");
+            Require(ridge.Drops(At(-400, 0, -400), At(400, 10, 400), noon, .1f), "a sheet as wide as the sea is not asked");
+            // What is dark with all the land drawn stays dark behind the pieces that are left. Only the sides turned to
+            // the sun are drawn, so on the way there each dark place needs one to come out of the hill through.
+            Func<float, float, float> cliffs = (x, z) => 14 * MathF.Tanh(6 * MathF.Sin(x * .021f + 1) * MathF.Cos(z * .017f)) + 30; var downs = Over(cliffs, out _);
+            int dark = 0, lit = 0, shaded = 0; var casts = new bool[400];
+            foreach (var sun in new[] { noon, V.Normalize(new V(-.9f, .55f, .2f)), V.Normalize(new V(.2f, .62f, -.75f)) })
+            {
+                for (int tile = 0; tile < 400; tile++)
+                {
+                    float x0 = -320 + tile % 20 * 32, z0 = -320 + tile / 20 * 32;
+                    casts[tile] = downs.Drops(At(x0, 0, z0), At(x0 + 32, 60, z0 + 32), sun, .1f);
+                    if (casts[tile]) dark++; else lit++;
+                }
+                float flat = MathF.Sqrt(sun.X * sun.X + sun.Z * sun.Z), ux = sun.X / flat, uz = sun.Z / flat, climb = sun.Y / flat;
+                foreach (float high in new[] { 0, .5f, 1.5f, 4 })
+                for (float pz = -318; pz < 320; pz += 10) for (float px = -318; px < 320; px += 10)
+                {
+                    float y = cliffs(px, pz) + high, most = 0, before = -high; bool held = false;
+                    for (float r = 1; r <= 240; r++)
+                    {
+                        float x = px + ux * r, z = pz + uz * r; if (MathF.Abs(x) >= 320 || MathF.Abs(z) >= 320) break;
+                        float over = cliffs(x, z) - y - climb * r; most = MathF.Max(most, over);
+                        held |= over <= 0 && before > 0 && casts[(int)((z + 320) / 32) * 20 + (int)((x + 320) / 32)];
+                        before = over;
+                    }
+                    if (before > 0 || most < .3f) continue;
+                    shaded++;
+                    Require(held, $"the sun shines through a hill onto {px}, {pz}, {high} m up, though {most} m of land lie before it");
+                }
+            }
+            Require(dark > 100 && lit > 400 && shaded > 1000, $"{dark} pieces of land with cliffs throw a shadow and {lit} none, {shaded} dark places");
+        }
+
+        // Levels are made in frames that have time for them, and nearly never in a fight.
+        // A street of lamps, walked along: near ones burn whole, no more than the
+        // pipeline has room for, none that misses the picture, and none in a jump.
+        static void CheckLamps()
+        {
+            var lamps = new List<(Vector3 At, float Range)>();
+            for (int i = 0; i < 120; i++) lamps.Add((new Vector3((i % 2) * 8 - 4, 2.5f, i * 3), 4 + i % 3));
+            var pick = new LampPick(); float[] before = null;
+            Span<Vector4> sides = stackalloc Vector4[4];
+            for (float z = 0; z < 60; z += .05f)
+            {
+                var eye = new Vector3(0, 1.6f, z);
+                var view = Matrix4x4.CreateLookAtLeftHanded(eye, eye + Vector3.UnitZ, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, 1.54f, .08f, 6000);
+                ForestPicker.Planes(view, sides);
+                pick.Choose(lamps, eye, sides, .07f); // half a second from dark to whole, at a walk
+                int lit = 0, nearest = -1; float best = 1e9f;
+                for (int i = 0; i < lamps.Count; i++)
+                {
+                    var (at, range) = lamps[i];
+                    if (pick.Share[i] > 0) lit++;
+                    Require(pick.Share[i] == 0 || at.Z > z - range * 2, "a lamp behind the eye burns");
+                    if (at.Z > z + 6 && Vector3.Distance(at, eye) / range < best) { best = Vector3.Distance(at, eye) / range; nearest = i; }
+                    // One that leaves the picture takes its light with it.
+                    Require(before == null || at.Z < z + 6 || Math.Abs(pick.Share[i] - before[i]) < .071f, "a lamp goes on at a step");
+                }
+                Require(lit <= LampPick.Most + LampPick.Over && lit > LampPick.Most / 2 && pick.Share[nearest] == 1, "lamps of a street");
+                before = (float[])pick.Share.Clone();
+            }
+            pick.Choose(lamps.GetRange(0, 5), Vector3.Zero, ReadOnlySpan<Vector4>.Empty);
+            for (int i = 0; i < 5; i++) Require(pick.Share[i] == 1, "few lamps all burn");
+        }
+
+        static void CheckSpare()
+        {
+            int waited = 0;
+            int Made(int frames, float each) { int n = 0; for (int i = 0; i < frames; i++) if (Levels.Spare(each, ref waited)) n++; return n; }
+            Require(Made(60, 1 / 60f) == 60, "a frame in time was not used");
+            Require(Made(1, .03f) == 0 && Made(1, 1 / 60f) == 1, "a late frame was used, or the one after it was not");
+            Require(Made(80, .025f) == 10, "a slow machine must get there in the end, an eighth as fast");
+        }
+
+        static void CheckLand(byte material)
+        {
+            var land = Hills(97, 1, material);
+            var reducer = new Reducer();
+            var pieces = Levels.Cut(land, reducer).ToArray();
+            Require(pieces.Length > 1 && pieces.Sum(p => p.Faces.Length) == land.Faces.Length, "a cut lost or doubled a face");
+            var ends = new Dictionary<V, int>();
+            foreach (var piece in pieces) foreach (var at in Places(piece)) ends[at] = ends.TryGetValue(at, out int n) ? n + 1 : 1;
+            var totals = new int[Levels.Errors.Length + 1];
+            foreach (var piece in pieces)
+            {
+                var levels = Levels.Of(piece, reducer);
+                var again = Levels.Of(piece, new Reducer());
+                for (int i = 0; i < levels.Length; i++)
+                {
+                    totals[i] += levels[i].Faces.Length / 3;
+                    Require(Alike(levels[i], again[i]), "the same surface gave another level");
+                    if (i == 0) continue;
+                    Require(levels[i] == levels[i - 1] || levels[i].Faces.Length < levels[i - 1].Faces.Length * .8f, "a level that saves nothing");
+                    var here = Places(levels[i]);
+                    foreach (var at in Places(piece))
+                        Require(ends[at] == 1 || here.Contains(at), "a seam moved, so neighbours part");
+                    float far = Stray(levels[i]);
+                    Require(far <= Levels.Errors[i - 1] * 1.6f, $"level {i} stands {far:F3} m from the land");
+                }
+            }
+            Require(totals[Levels.Errors.Length] < totals[0] / 3, "far land saves too little: " + string.Join(" ", totals));
+            Console.WriteLine($"Levels of {(material == 7 ? "painted" : "plain")} land: {pieces.Length} pieces, triangles {string.Join(" ", totals)}, seams still");
+        }
+
+        // Boards are flat, so none may bend, and none here is thin enough to go.
+        static void CheckBoards()
+        {
+            var boards = new Fittings();
+            V[] ways = { V.UnitX, -V.UnitX, V.UnitY, -V.UnitY, V.UnitZ, -V.UnitZ };
+            var half = new V(.14f, 1, .12f);
+            for (int i = 0; i < 40; i++)
+                foreach (var n in ways)
+                {
+                    V u = MathF.Abs(n.Y) > 0 ? V.UnitX : V.UnitY, v = V.Cross(n, u);
+                    int at = boards.Vertices.Count;
+                    foreach (var (s, t) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) })
+                        boards.Vertices.Add(new Fittings.Vertex(new V(i * .3f, 1, 0) + (n + u * s + v * t) * half, n, 0x7b5740, 1));
+                    boards.Indices.AddRange(new[] { at, at + 1, at + 2, at, at + 2, at + 3 });
+                }
+            var wall = Whole(boards);
+            var levels = Levels.Of(wall, new Reducer());
+            Require(Alike(wall, levels[1]), "boards changed");
+        }
+
+        // Farther never means finer, and a level holds on at its edge.
+        static void CheckLevelRule()
+        {
+            float focus = Levels.Focus(1.17f, 1664);
+            int now = 0;
+            for (float m = 0; m < 400; m += .5f) { int next = Levels.At(m, focus, now); Require(next >= now, "a step away came nearer"); now = next; }
+            Require(now == Levels.Errors.Length, "the far level never shows");
+            float edge = Levels.Errors[1] * focus / 1.25f;
+            Require(Levels.At(edge + .1f, focus, 0) == 2 && Levels.At(edge - .1f, focus, 2) == 2 && Levels.At(edge - .1f, focus, 1) == 1 &&
+                    Levels.At(edge * .85f, focus, 2) == 1, "the level flickers at its edge");
+
+            // The evening changes a large shadow map once, whatever the hour does next, and never a small one.
+            var fine = SceneQuality.At(3);
+            int side = fine.ShadowSide(.5f, 0), changes = 0;
+            for (float height = .3f; height > 0; height -= .001f)
+                foreach (float shake in new[] { 0f, .004f, -.004f })
+                {
+                    int next = fine.ShadowSide(height + shake, side);
+                    if (next != side) changes++;
+                    side = next;
+                }
+            Require(changes == 1 && side < fine.ShadowMap && fine.ShadowSide(.2f, side) == fine.ShadowMap, "the shadow map flickers at dusk");
+            for (int i = 0; i <= SceneQuality.Default; i++)
+                foreach (float height in new[] { .05f, .16f, .5f })
+                    Require(SceneQuality.At(i).ShadowSide(height, 0) == SceneQuality.At(i).ShadowMap, "a small shadow map changed with the hour");
+
+            // Two lamps in one chunk, one after the other, are two lights.
+            var glass = new List<Vertex>();
+            foreach (float x in new[] { 0f, 9f })
+                for (int i = 0; i < 8; i++)
+                    glass.Add(new Vertex(new V(x + (i & 1) * .3f, 2 + (i >> 1 & 1) * .3f, (i >> 2) * .3f), V.UnitY, 0xffb050, 5));
+            var lamps = Lantern.In(glass.ToArray()).ToArray();
+            Require(lamps.Length == 2 && MathF.Abs(lamps[1].Center.X - 9.15f) < 1e-3f, "lamps in a chunk");
+        }
+
+        static float Hill(float x, float z) => 1.8f * MathF.Sin(x * .09f) * MathF.Cos(z * .07f) + .25f * MathF.Sin(x * .55f + z * .4f);
+
+        static Shape Hills(int side, float step, byte material)
+        {
+            var f = new Fittings();
+            for (int z = 0; z < side; z++)
+                for (int x = 0; x < side; x++)
+                    f.Vertices.Add(new Fittings.Vertex(new V(x * step, Hill(x * step, z * step), z * step), V.UnitY, 0x808080, material));
+            for (int z = 0; z + 1 < side; z++)
+                for (int x = 0; x + 1 < side; x++)
+                {
+                    int a = z * side + x;
+                    f.Indices.AddRange(new[] { a, a + side, a + 1, a + 1, a + side, a + side + 1 });
+                }
+            return Whole(f);
+        }
+
+        static Shape Whole(Fittings part) =>
+            new Shape(part.Vertices.Select(v => new DistrictCorner(v, null)).ToArray(), part.Indices.ToArray());
+
+        static HashSet<V> Places(Shape shape) => new HashSet<V>(shape.Faces.Select(i => shape.Corners[i].Position));
+
+        static bool Alike(Shape a, Shape b) => a.Faces.SequenceEqual(b.Faces) && a.Corners.Length == b.Corners.Length &&
+            a.Corners.Zip(b.Corners, (p, q) => p.Position == q.Position && p.Normal == q.Normal && p.R == q.R).All(x => x);
+
+        // The most a face stands above or below the hills it stands for.
+        static float Stray(Shape shape)
+        {
+            float most = 0;
+            for (int i = 0; i < shape.Faces.Length; i += 3)
+            {
+                V a = shape.Corners[shape.Faces[i]].Position, b = shape.Corners[shape.Faces[i + 1]].Position, c = shape.Corners[shape.Faces[i + 2]].Position;
+                V n = V.Normalize(V.Cross(b - a, c - a));
+                for (int u = 0; u <= 6; u++)
+                    for (int v = 0; u + v <= 6; v++)
+                    {
+                        V p = a + (b - a) * (u / 6f) + (c - a) * (v / 6f);
+                        // The made land is itself flat between its metres.
+                        float x = MathF.Floor(p.X), z = MathF.Floor(p.Z), s = p.X - x, t = p.Z - z;
+                        float true_ = s + t <= 1 ? Hill(x, z) + s * (Hill(x + 1, z) - Hill(x, z)) + t * (Hill(x, z + 1) - Hill(x, z))
+                            : Hill(x + 1, z + 1) + (1 - s) * (Hill(x, z + 1) - Hill(x + 1, z + 1)) + (1 - t) * (Hill(x + 1, z) - Hill(x + 1, z + 1));
+                        most = MathF.Max(most, MathF.Abs(p.Y - true_) * MathF.Abs(n.Y));
+                    }
+            }
+            return most;
+        }
+    }
+}

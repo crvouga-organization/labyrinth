@@ -7,9 +7,9 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
-        static readonly int[] Limewash = { 0xe9c694,0xe6bc81,0xc4d0af,0xefd8ac,0xd6a275,0xe8ca8b };
-        static readonly int[] Paint = { 0x337e72,0xaf4b31,0x2c6073,0x38857b,0x6b834c,0x965032 };
-        static readonly int[] Tile = { 0x96503a,0xb75b39,0x5f6267,0x5b6960,0x914331,0x975e42 };
+        static readonly int[] Limewash = { 0xddd3bd,0xd8c6a2,0xc9ccbb,0xe3dccb,0xcdae8b,0xd9caa6 };
+        static readonly int[] Paint = { 0x5b7a70,0x8a4a38,0x4c6470,0x6d8078,0x707a58,0x84583f };
+        static readonly int[] Tile = { 0x8a5a45,0x9a6248,0x5c5d5e,0x5d625b,0x80503f,0x8b6650 };
 
         // The browser can cull whole addresses as it climbs through town.
         // Partition before packing the vertices so the same lantern, pane,
@@ -47,6 +47,7 @@ namespace Labyrinth.Art
                             House(plots[address],address);
                         }
                         yield return Take();
+                        Climbers();
                     }
                 }
             }
@@ -59,15 +60,17 @@ namespace Labyrinth.Art
             Bearings(mount);
             var head = new Wellhead(island);
             V well = At(head.Center,head.Base);
-            Turn(well,Matte,14,(Wellhead.Foot,.895f,Iron),(.14f,.927f,0x817264),(.78f,.842f,0xb19777),
-                 (Wellhead.Shoulder,Wellhead.Radius,0xd2ad82),(Wellhead.Lip,.918f,0xdab687));
+            // Field stone up to a dressed kerb, worn pale where buckets ride.
+            Turn(well,Rubble,14,(Wellhead.Foot,.895f,0x6e675b),(.14f,.927f,0x817264),(.78f,.842f,0xa3957c),
+                 (Wellhead.Shoulder,Wellhead.Radius,0xb5a88f));
+            Turn(well,Matte,14,(Wellhead.Shoulder,Wellhead.Radius,0xb5a88f),(Wellhead.Lip,.918f,0xc6b89c));
             Spar(well+Y*Wellhead.Lip,well+Y*Wellhead.Cap,.67f,.665f,Tar,Matte,14);
             foreach (int s in Sides)
             {
                 V a = At(head.Post(s),head.Base);
                 Beam(a,a+Y*Wellhead.PostTop,2*Wellhead.PostHalf,Teak);
                 Slab(well+X*(s*Wellhead.RoofX)+Y*Wellhead.RoofY,X*Wellhead.Run-Y*(s*Wellhead.Rise),
-                     Y*Wellhead.Thickness,Z*Wellhead.RoofDepth,Red);
+                     Y*Wellhead.Thickness,Z*Wellhead.RoofDepth,0x7a6a55,Shake);
             }
             V axle = well+Y*Wellhead.Axle, span = X*Wellhead.HalfSpan;
             Spar(axle-span,axle+span,Wellhead.Drum,Wellhead.Drum,Oak);
@@ -93,6 +96,7 @@ namespace Labyrinth.Art
             else Stall(Ground(port.Market),At(face,0),!port.Abandoned);
             if (stand.Exchange) BoatExchange(stand);
             yield return Take();
+            Climbers();
         }
 
         internal void House(Plot plot, int index)
@@ -162,10 +166,10 @@ namespace Labyrinth.Art
             V back = basePoint-outwards*d;
             bool backLight = occupied && room.Bench.Face.Equals(room.Outward);
             V rear = backLight ? At(room.Window,room.Sill) : back;
-            if (drive == -outwards) DriveWall(shaft,back,w,eave,finish,wet,Rules.Stream(key,20),.021f);
+            if (drive == -outwards) DriveWall(shaft,back,w,eave,face.Wall,wet,Rules.Stream(key,20),.021f,face.Facing);
             else
             {
-                WindowWall(back,-outwards,2*w-.042f,eave,face.Lime,wet,room);
+                WindowWall(back,-outwards,2*w-.042f,eave,face.Wall,wet,room,face.Facing);
                 Apron(back,-outwards,2*w,face,wet);
                 EndBays(back,-outwards,w,eave,face,backLight ? -shift : 0);
                 if (upperFloor) UpperBay(back,-outwards,w,eave,true,face);
@@ -178,7 +182,7 @@ namespace Labyrinth.Art
             if (header < 1.8f)
                 Slab(door+Y*(2.18f+header*.5f)-outwards*.103f,across*(2*halfOpening),
                      Y*header,outwards*.105f,Tint(trim,.78f),Wood);
-            else Limewall(door+Y*2.18f-outwards*.026f,outwards,2*halfOpening,header,finish,wet,false);
+            else Limewall(door+Y*2.18f-outwards*.026f,outwards,2*halfOpening,header,face.Wall,wet,false,face.Facing);
             if (header > .41f)
             {
                 // Continue the door jambs over the lintel to support the
@@ -190,7 +194,7 @@ namespace Labyrinth.Art
                 }
             }
             float transom = plot.Use == Trade.Market && eave > 3.84f ? Max(3.224f,eave-.826f) : eave;
-            if (header > 1.12f)
+            if (header > 1.12f && !face.Stone)
             {
                 float level = 2.345f;
                 foreach (int s in Sides)
@@ -226,10 +230,10 @@ namespace Labyrinth.Art
                 V gable = end+Y*eave;
                 float bay = w-halfOpening-s*shift;
                 ulong baseKey = Rules.Stream(key,(ulong)(25+s));
-                if (drive == across*s) DriveWall(shaft,side,d,eave,finish,wet,baseKey,.154f);
+                if (drive == across*s) DriveWall(shaft,side,d,eave,face.Wall,wet,baseKey,.154f,face.Facing);
                 else
                 {
-                    WindowWall(side,across*s,2*d-.13f,eave,face.Lime,wet,room);
+                    WindowWall(side,across*s,2*d-.13f,eave,face.Wall,wet,room,face.Facing);
                     Apron(side,across*s,2*d,face,wet);
                     UpperBay(side,across*s,d,eave,upperFloor,face);
                     if (!occupied) Lining(side-across*(s*.16f),-across*s,d-.159f,eave);
@@ -240,10 +244,10 @@ namespace Labyrinth.Art
                     V panel = front+across*(s*(w-bay*.5f));
                     ulong panelKey = Rules.Stream(key,(ulong)(28+s));
                     if (drive == outwards && Abs(shaft.Wall.Z-panel.Z) < bay*.5f)
-                        DriveWall(shaft,panel,bay*.5f,eave,finish,wet,panelKey,.0215f);
+                        DriveWall(shaft,panel,bay*.5f,eave,face.Wall,wet,panelKey,.0215f,face.Facing);
                     else
                     {
-                        Limewall(panel,outwards,Max(.001f,bay-.043f),eave,face.Lime,wet);
+                        Limewall(panel,outwards,Max(.001f,bay-.043f),eave,face.Wall,wet,true,face.Facing);
                         if (drive != outwards)
                             Apron(panel,outwards,bay,face,wet,s);
                         Footing(panel,outwards,bay*.5f,panelKey,wet);
@@ -258,11 +262,13 @@ namespace Labyrinth.Art
                     V post = end+across*(r*w);
                     Shoe(post,Mix(0x867664,0x645d47,yard.Flood));
                     CornerPost(post,outwards*s,across*r,eave,face,wet);
+                    if (face.Stone) continue;
                     float knee = Min(.744f,eave-2.106f);
                     Beam(post+Y*(eave-knee),post+Y*eave-across*(r*knee),.111f,face.Frame);
                 }
                 if (drive == across*s) continue;
                 int bays = d > 2.5f ? 2 : 1;
+                RootClimber(side+outwards*(bays > 1 ? 0 : d-.45f),across*s,eave,d/bays-.1f,face,wet,Rules.Stream(baseKey,61));
                 for (int i = 0; i < bays; i++)
                 {
                     V casement = side+outwards*(d*((i+.5f)*2/bays-1))+Y*1.448f;
@@ -287,7 +293,10 @@ namespace Labyrinth.Art
                         Beam(side+outwards*(r*d)+Y*(eave-.764f),
                              side+outwards*(r*(d-.683f))+Y*eave,.104f,Teak);
             }
-            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,roof,key);
+            int thatched = vertices.Count;
+            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,CoverDye(face,roof,wet),key);
+            Settle(thatched,basePoint+Y*eave,across,outwards,w,d,
+                Min(.06f*(height-eave),(.035f+.10f*face.Wear)*(face.Cover == RoofCover.Thatch ? 1.5f : 1)));
             if (backLight && drive != -outwards) OpenLight(rear+Y*1.454f,-outwards,face.Paint);
             else if (drive != -outwards)
                 HouseLight(back+Y*1.454f,-outwards,false,2*w-.15f,face,room,flowers:plot.Use == Trade.Garden ? key : null);
@@ -315,7 +324,7 @@ namespace Labyrinth.Art
             return edge;
         }
 
-        void RoofSide(V ridge, V heel, V run, float depth, float back, float front, int tile, ulong key, bool collect)
+        void RoofSide(V ridge, V heel, V run, float depth, float back, float front, in Frontage face, int tile, ulong key, bool collect)
         {
             V end = RoofEdge(ridge,heel);
             V edge = end-ridge;
@@ -327,7 +336,7 @@ namespace Labyrinth.Art
             Panel(a-sink,b-sink,r-sink,l-sink,-Y,Umber,Wood);
             // Match the exposed end grain to the underside. House the
             // lower edge of each pan inside the rolled lip of the next.
-            TilePlane(a,b,l,r,down,tile,key);
+            Covering(a,b,l,r,down,face,tile,key);
             Eaves(ridge,heel,end,run,depth,collect);
         }
 
@@ -482,6 +491,17 @@ namespace Labyrinth.Art
             }
         }
 
+        // Canvas 2.4 m wide between its hems, 1.3 m out from the wall. The
+        // boltrope holds the back tight and the two front corners take the load,
+        // so the middle hangs and creases run in from the corners.
+        static V Canopy(float x, float t)
+        {
+            float middle = Sin(PI*x), belly = Sin(PI*t);
+            return new V((x-.5f)*2.4f,
+                -(.184f*t+(.045f+.095f*middle)*belly+.105f*t*middle+.017f*t*Abs(Sin(12*PI*x)))+
+                .013f*belly*Sin(Tau*(3.5f*Abs(x-.5f)+1.7f*t))*(1-middle*.5f),1.3f*t);
+        }
+
         void Awning(V root, V n, float width, float length, int color, float sill = float.NegativeInfinity)
         {
             V u = V.Cross(Y,n);
@@ -496,34 +516,58 @@ namespace Labyrinth.Art
                     floor = Max(floor,island.Sample(new Point(tip.X,tip.Z)).Y);
                 }
                 float fall = Min(1,(root.Y-floor-2.18f)/-parts.Awning.Min.Y);
-                if (fall > .2f)
-                    Place(parts.Awning,root,u*(width/2.4f),Y*fall,n*(length/1.3f),paint:color);
-                return;
-            }
-            // The boltrope holds the back tight. Each unsupported width
-            // develops a shallow pocket between its sewn edges.
-            V Edge(float x, float t) => root+u*((x-.5f)*width)+n*(length*t)-
-                Y*(.184f*t+.096f*Sin(PI*t)+.117f*t*Sin(PI*x)+.017f*t*Abs(Sin(12*PI*x)));
-            V Hem(float x) => Edge(x,1)+n*.017f-Y*(.101f+.06f*Abs(Sin(12*PI*x)));
-            V Front(int k) => k%2 == 0 ? Edge(k/48f,1) : (Edge((k-1)/48f,1)+Edge((k+1)/48f,1))*.5f;
-            for (int i = 0; i < 12; i++)
-            {
-                int c = i%2 == 0 ? color : 0xf4d9a7;
-                foreach (int s in Sides)
+                if (fall <= .2f) return;
+                V across = u*(width/2.4f), down = Y*fall, reach = n*(length/1.3f);
+                int faded = Mix(color,0xb9a88a,.45f);
+                Place(parts.Awning,root,across,down,reach,paint:faded);
+                // Sailcloth over the worst of the tears, wherever they came.
+                ulong key = Rules.Stream((ulong)(long)Round(root.X*16),(ulong)(long)Round(root.Z*16));
+                float luck = Rules.Unit(key,1);
+                for (int k = luck < .3f ? 2 : luck < .72f ? 1 : 0; k < 2; k++)
                 {
-                    for (int k = 0; k < 2; ++k)
-                    for (int j = 0; j < 3; j++)
+                    ulong id = Rules.Stream(key,(ulong)k+7);
+                    float x = .12f+.74f*Rules.Unit(id,1), t = .22f+.56f*Rules.Unit(id,2);
+                    float wide = .045f+.040f*Rules.Unit(id,3), tall = .08f+.08f*Rules.Unit(id,4), lean = .5f*(Rules.Unit(id,5)-.5f);
+                    int patch = new[] { 0x8d8468,0x6d7672,0x94785a,faded }[(int)(Rules.Unit(id,6)*3.99f)];
+                    foreach (int side in Sides)
                     {
-                        float a = (2*i+k)/24f, b = (2*i+k+1)/24f;
-                        float v = j/3f, w = (j+1)/3f;
-                        Panel(Edge(a,v),Edge(b,v),Edge(b,w),Edge(a,w),Y*s,c,Cloth,Tint(c,.86f));
-                    }
-                    for (int k = 0; k < 4; ++k)
-                    {
-                        float a = (4*i+k)/48f, b = (4*i+k+1)/48f;
-                        Panel(Front(4*i+k),Front(4*i+k+1),Hem(b),Hem(a),n*s,Tint(c,.86f),Cloth,c);
+                        V At(float a, float b)
+                        {
+                            V p = Canopy(x+wide*(a+lean*b),t+tall*(b-lean*a));
+                            return root+across*p.X+down*(p.Y+side*.006f)+reach*p.Z;
+                        }
+                        for (int i = -1; i < 1; i++)
+                        for (int j = -1; j < 1; j++)
+                            Panel(At(i,j),At(i+1,j),At(i+1,j+1),At(i,j+1),Y*side,Tint(patch,j < 0 ? .9f : 1),Cloth,Tint(patch,j < 0 ? 1 : .86f));
                     }
                 }
+                return;
+            }
+            V Edge(float x, float t)
+            {
+                V p = Canopy(x,t);
+                return root+u*(p.X*width/2.4f)+Y*p.Y+n*(p.Z*length/1.3f);
+            }
+            // Dust lies in the belly, rain has run down from the wall and the
+            // front hem has soaked it up.
+            int Worn(int stripe, float x, float t)
+            {
+                float run = Rules.Unit((ulong)(long)Round(x*48),0x72756e73);
+                float dirt = .07f+.17f*t*t*t+.15f*run*run*(1-t)+.10f*Sin(PI*t)*Sin(PI*x)*Rules.Unit((ulong)(long)Round(x*17+t*5*31),3);
+                return Tint(stripe%2 == 0 ? color : 0xb8aa8a,1-dirt);
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                int stripe = i;
+                Drape((a,t) => Edge((stripe+a)/12,t),2,6,(a,t) => Worn(stripe,(stripe+a)/12,t));
+                // The flap has worn uneven, and one length has half torn off.
+                float tatter = stripe == 8 ? .45f : .80f+.28f*Rules.Unit((ulong)stripe,0x68656d);
+                V Hem(float a, float v)
+                {
+                    float x = (stripe+a)/12;
+                    return Edge(x,1)+n*(.017f*v+.012f*v*Sin(9*x+2))-Y*(v*tatter*(.095f+.055f*Sin(PI*a)));
+                }
+                Drape(Hem,4,1,(a,v) => Tint(Worn(stripe,(stripe+a)/12,1),.94f-.22f*v));
             }
             foreach (int s in Sides)
             {
@@ -554,7 +598,7 @@ namespace Labyrinth.Art
                 Slab(counter+Y*.897f+n*(row*.299f),u*2.488f,Y*.064f,n*.296f,Tint(Oak,1+.077f*row));
             V face = counter+n*.404f;
             for (int i = -6; i <= 6; i++)
-                Slab(face+u*(i*.17f)+Y*.438f,u*.163f,Y*.768f,n*.068f,i%3 == 0 ? 0x256a63 : Jade);
+                Slab(face+u*(i*.17f)+Y*.438f,u*.163f,Y*.768f,n*.068f,i%3 == 0 ? 0x4a5d52 : Jade);
             foreach (int s in Sides)
             {
                 Slab(face+Y*(.418f+s*.331f),u*2.344f,Y*.106f,n*.118f,Teak);

@@ -13,7 +13,7 @@ namespace Labyrinth.Player
     {
         const float Near = 52;
 
-        sealed class Figure
+        sealed class Standing
         {
             public Outfit Outfit;
             public BodyMotion Motion;
@@ -24,37 +24,38 @@ namespace Labyrinth.Player
         readonly HuntCast cast;
         readonly RunPlan plan;
         readonly IIsland island;
+        readonly Crowd crowd;
         readonly Material surface;
         readonly Mesh cudgel, ember;
-        readonly Dictionary<int, Figure> shown = new Dictionary<int, Figure>();
-        readonly List<Figure> spare = new List<Figure>();
+        readonly Dictionary<int, Standing> shown = new Dictionary<int, Standing>();
+        readonly List<Standing> spare = new List<Standing>();
         readonly List<int> gone = new List<int>();
 
-        public HuntFolk(HuntCast cast, RunPlan plan, IIsland island, Material surface, Mesh cudgel, Mesh ember)
+        public HuntFolk(HuntCast cast, RunPlan plan, IIsland island, Crowd crowd, Material surface, Mesh cudgel, Mesh ember)
         {
             this.cast = cast; this.plan = plan; this.island = island;
-            this.surface = surface; this.cudgel = cudgel; this.ember = ember;
+            this.crowd = crowd; this.surface = surface; this.cudgel = cudgel; this.ember = ember;
         }
 
-        Figure Get(int key, Outfit outfit, Mesh weapon)
+        Standing Get(int key, Outfit outfit, Mesh weapon)
         {
             if (shown.TryGetValue(key, out var figure) && figure.Outfit == outfit) { figure.Seen = true; return figure; }
             if (figure != null) spare.Add(figure);
             int found = spare.FindIndex(x => x.Outfit == outfit);
             if (found >= 0) { figure = spare[found]; spare.RemoveAt(found); }
-            else figure = new Figure { Outfit = outfit, View = new BodyView(outfit, surface, weapon) };
+            else figure = new Standing { Outfit = outfit, View = new BodyView(outfit, crowd, surface, weapon) };
             figure.Motion = new BodyMotion(outfit);
             figure.Seen = true;
             shown[key] = figure;
             return figure;
         }
 
-        void Show(Figure figure, BodyInput input, in ViewFrame frame, float dt, ContactShade shade)
+        void Show(Standing figure, BodyInput input, in ViewFrame frame, float dt, ContactShade shade)
         {
             input.Wind = frame.Wind;
             input.Rain = frame.Rain;
             var pose = figure.Motion.Step(input, dt);
-            figure.View.Show(pose, null);
+            figure.View.Show(pose, new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z));
             shade.Foot(pose.LeftFoot.Sole, pose.LeftFoot.Forward, pose.LeftFoot.Normal, pose.LeftFoot.Pressure);
             shade.Foot(pose.RightFoot.Sole, pose.RightFoot.Forward, pose.RightFoot.Normal, pose.RightFoot.Pressure);
         }
@@ -68,7 +69,7 @@ namespace Labyrinth.Player
                 var spot = plan.Spots[i];
                 if (spot.Kind != SpotKind.Person || (spot.At - frame.Eye).Squared > Near * Near) continue;
                 var who = (Person)spot.Arg;
-                if (who == Person.Ansel && (run.Knows(Mark.AnselTrusted) || run.Knows(Mark.AnselExposed))) continue;
+                if (!run.Present(i)) continue;
                 Point at = spot.At + spot.Facing * (who <= Person.Keeper ? -.12f : 0) + spot.Facing.Right * (who is Person.Peddler or Person.Quint ? -.25f : 0);
                 bool speaking = false;
                 Point gaze = spot.Facing * 4;
@@ -93,7 +94,8 @@ namespace Labyrinth.Player
                 var input = new BodyInput(at, spot.Y, spot.Facing.Yaw + turn, default, support, support)
                 {
                     Life = Condition.Awake, Gaze = gaze,
-                    Speaking = speaking ? .12f + .38f * MathF.Abs(MathF.Sin(t * 7.1f) * MathF.Sin(t * 2.3f + i)) : 0
+                    Speaking = speaking ? .12f + .38f * MathF.Abs(MathF.Sin(t * 7.1f) * MathF.Sin(t * 2.3f + i)) : 0,
+                    Cheer = speaking ? .7f : close < 25 ? .35f : 0
                 };
                 Show(Get(i, cast.People[(int)who], null), input, frame, dt, shade);
             }
@@ -114,7 +116,9 @@ namespace Labyrinth.Player
                 }
                 bool sling = f.Kind == FoeKind.Acolyte;
                 var card = Foes.Card(f.Kind);
-                var outfit = sling ? cast.Acolytes[i % 2] : f.Kind == FoeKind.Rival ? cast.Rivals[i % 2] : cast.Porter;
+                var outfit = sling ? cast.Acolytes[i % 2] : f.Kind == FoeKind.Rival ? cast.Rivals[i % 2] : cast.Mates[(int)MateKind.Bram];
+                int mate = plan.Edition > 1 ? run.Mated(i) : -1;
+                if (mate >= 0 && f.Kind == FoeKind.Porter) outfit = cast.Mates[(int)run.Party[mate].Kind];
                 float sink = f.Alive ? 0 : Rules.Ease((f.Timer - FoeMotion.Remains * .6f) / (FoeMotion.Remains * .4f)) * .6f;
                 var support = FootSupport.Ground(island, at);
                 var input = new BodyInput(at, y - sink, yaw, f.Alive ? velocity : default, support, support)

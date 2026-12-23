@@ -67,13 +67,22 @@ namespace Labyrinth.Art
         public readonly IReadOnlyList<IngredientModel> Models;
         public readonly IReadOnlyList<IngredientTile> Tiles;
         public readonly IReadOnlyList<IngredientSound> Sounds;
+        public readonly IReadOnlyList<IngredientSurface> Surfaces;
+        // The scanned parts travel as one pack in a family of their own.
+        public readonly byte[] Scans;
+        // What the trees are made of, for TreeStock.
+        public readonly IngredientRuns Runs;
 
         internal IngredientFamily(IngredientModel[] models = null, IngredientTile[] tiles = null,
-                                  IngredientSound[] sounds = null)
+                                  IngredientSound[] sounds = null, IngredientSurface[] surfaces = null,
+                                  byte[] scans = null, byte[] runs = null)
         {
             Models = Array.AsReadOnly(models ?? Array.Empty<IngredientModel>());
             Tiles = Array.AsReadOnly(tiles ?? Array.Empty<IngredientTile>());
             Sounds = Array.AsReadOnly(sounds ?? Array.Empty<IngredientSound>());
+            Surfaces = Array.AsReadOnly(surfaces ?? Array.Empty<IngredientSurface>());
+            Scans = scans ?? Array.Empty<byte>();
+            Runs = new IngredientRuns(runs ?? Array.Empty<byte>());
         }
 
         public IngredientModel Model(string name)

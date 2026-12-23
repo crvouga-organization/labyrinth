@@ -15,6 +15,11 @@ namespace Labyrinth.Rendering
         internal readonly byte[] Rgba = new byte[4 * Size * Size];
         internal Vector3 Origin { get; private set; }
         internal bool Occupied { get; private set; }
+        // Whoever stands on the ground now, for the grass to give way to:
+        // place and reach.
+        internal const int Most = 8;
+        internal readonly Vector4[] Loads = new Vector4[Most];
+        internal int Weights { get; private set; }
 
         internal void Begin(Vector3 eye)
         {
@@ -24,6 +29,25 @@ namespace Labyrinth.Rendering
                                  Round(eye.Z / Cell) * Cell - Span / 2);
             if (Occupied) Array.Clear(Rgba, 0, Rgba.Length);
             Occupied = false;
+            Weights = 0;
+        }
+
+        void Weigh(Vector3 p, float reach)
+        {
+            for (int i = 0; i < Weights; i++)
+                if (Vector3.DistanceSquared(new Vector3(Loads[i].X, Loads[i].Y, Loads[i].Z), p) < .36f)
+                {
+                    // Two feet carry one body, between them.
+                    Loads[i] = new Vector4((Loads[i].X + p.X) / 2, MathF.Min(Loads[i].Y, p.Y), (Loads[i].Z + p.Z) / 2, MathF.Max(Loads[i].W, reach));
+                    return;
+                }
+            if (Weights < Most) { Loads[Weights++] = new Vector4(p, reach); return; }
+            // In a crowd the nearest count.
+            float Away(Vector3 q) => (q.X - Origin.X - Span / 2) * (q.X - Origin.X - Span / 2) + (q.Z - Origin.Z - Span / 2) * (q.Z - Origin.Z - Span / 2);
+            int last = 0;
+            for (int i = 1; i < Most; i++)
+                if (Away(new Vector3(Loads[i].X, 0, Loads[i].Z)) > Away(new Vector3(Loads[last].X, 0, Loads[last].Z))) last = i;
+            if (Away(p) < Away(new Vector3(Loads[last].X, 0, Loads[last].Z))) Loads[last] = new Vector4(p, reach);
         }
 
         public void Foot(Vector3 sole, Vector3 forward, Vector3 normal, float pressure)
@@ -31,6 +55,7 @@ namespace Labyrinth.Rendering
             // The ankle is above the heel. Follow the rolling sole, including
             // the lightening of a foot before it leaves the ground.
             if (normal.Y < .4f) return;
+            Weigh(sole, .52f);
             var face = new Point(forward.X, forward.Z).Unit;
             var center = sole + forward * .054f;
             var slope = new Point(-normal.X / normal.Y, -normal.Z / normal.Y);
@@ -39,11 +64,25 @@ namespace Labyrinth.Rendering
 
         public void Animal(ActorKind kind, in PropPose body, float slope)
         {
-            if (kind != ActorKind.Sheep && kind != ActorKind.Hunter) return;
-            var face = Point.Forward(body.Yaw);
-            var floor = new Vector3(body.At.X, body.Bottom, body.At.Z);
-            bool sheep = kind == ActorKind.Sheep;
-            Stamp(floor, face, face * slope, sheep ? .20f : .15f, sheep ? .39f : .52f, .35f, .38f);
+            if (kind != ActorKind.Hunter) return;
+            Animal(new Vector3(body.At.X, body.Bottom, body.At.Z), body.Yaw, slope, .15f, .52f);
+        }
+
+        public void Animal(Vector3 floor, float yaw, float slope, float halfWidth, float halfLength)
+        {
+            var face = Point.Forward(yaw);
+            Weigh(floor, .60f);
+            Stamp(floor, face, face * slope, halfWidth, halfLength, .35f, .38f);
+        }
+
+        // Something with feet of its own shape: only where it stands.
+        // A low one stands on its fore and its hind feet.
+        public void Body(Vector3 floor, Vector3 ahead, float radius, float height)
+        {
+            if (height > 3.1f * radius) { Weigh(floor, MathF.Max(.4f, 1.4f * radius)); return; }
+            ahead *= 1.1f * radius;
+            Weigh(floor + ahead, MathF.Max(.3f, 1.15f * radius));
+            Weigh(floor - ahead, MathF.Max(.3f, 1.15f * radius));
         }
 
         public void Root(Point at, float bottom, float radius)

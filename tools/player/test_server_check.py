@@ -33,7 +33,7 @@ class ServerCheckTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.build = SimpleNamespace(executable="never-run", identity={"id": 0, "protocol": 15})
+        self.build = SimpleNamespace(executable="never-run", identity={"id": 0, "protocol": 16})
         self.chart = b"chart fixture"
         self.digest = hashlib.sha256(self.chart).hexdigest()
         self.room = self.root / "room"

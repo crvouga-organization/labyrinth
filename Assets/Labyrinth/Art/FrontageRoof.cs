@@ -46,12 +46,15 @@ namespace Labyrinth.Art
                     if (high.Y > a.Y) Panel(a,b,low,high,n,face.Frame,Wood);
                     Batten(foot+Y*(lift*.5f)+n*.057f,across*(2*w),Y*(lift+.056f),n*.079f,face.Frame);
                     Tri(left-Y*.073f,right-Y*.073f,peak-Y*.073f,-n,Umber,Wood);
-                    TilePlane(peak,peak,left,right,n,roof,Rules.Stream(key,(ulong)(s+51)));
+                    Covering(peak,peak,left,right,n,face,roof,Rules.Stream(key,(ulong)(s+51)));
                     Beam(left-Y*.056f,right-Y*.056f,.166f,face.Frame);
                     Beam(peak-Y*.031f,left-Y*.031f,.163f,face.Frame);
                     Beam(peak-Y*.031f,right-Y*.031f,.163f,face.Frame);
-                    RollCap(peak,left,roof);
-                    RollCap(peak,right,roof);
+                    if (face.Cover != RoofCover.Thatch)
+                    {
+                        RollCap(peak,left,roof,face);
+                        RollCap(peak,right,roof,face);
+                    }
                 }
                 else
                 {
@@ -59,12 +62,17 @@ namespace Labyrinth.Art
                     Barge(peak,left,n,face,roof);
                     Barge(peak,right,n,face,roof);
                 }
-                bool collect = trade != Trade.Fish && !(crosswise && s < 0 && trade == Trade.Market);
-                RoofSide(summit,heel+across*(s*w),run,d,back,front,roof,Rules.Stream(key,(ulong)(s+15)),collect);
+                bool collect = trade != Trade.Fish && face.Cover != RoofCover.Thatch && !(crosswise && s < 0 && trade == Trade.Market);
+                RoofSide(summit,heel+across*(s*w),run,d,back,front,face,roof,Rules.Stream(key,(ulong)(s+15)),collect);
             }
             V end = summit-run*back, start = summit+run*front;
             Beam(end,start,.152f,face.Frame);
-            RollCap(end-run*.048f,start+run*.048f,roof);
+            if (face.Cover == RoofCover.Thatch)
+            {
+                V low = RoofEdge(summit,heel+across*w);
+                StrawRidge(end,start,across,(summit.Y-low.Y)/V.Dot(across,low-summit),roof);
+            }
+            else RollCap(end-run*.048f,start+run*.048f,roof,face);
             if (trade != Trade.Grain)
             {
                 // Penetrate the long slope clear of both hip cuts. Flash
@@ -75,7 +83,8 @@ namespace Labyrinth.Art
                 float pitch = (summit.Y-edge.Y)/V.Dot(side,edge-summit);
                 float offset = Min(w*.51f,1.38f);
                 V flue = summit+side*offset+run*((front-back)*.5f-.17f*d);
-                Chimney(flue,side,run,offset*pitch,pitch,trade == Trade.Inn,heel.Y);
+                if (face.Cover == RoofCover.Thatch) flue += Y*StrawDepth;
+                Chimney(flue,side,run,offset*pitch,pitch,trade == Trade.Inn,heel.Y,face);
             }
         }
 
@@ -102,7 +111,7 @@ namespace Labyrinth.Art
                 V toe = V.Lerp(a,l,finish), far = V.Lerp(b,r,finish);
                 V drop = i+1 == rows ? Y*.028f-down*.009f : lip;
                 int count = (int)Max(1,Round((far-toe).Length()*pans/(width*2)));
-                if (i == 0 && a == b) Tri(toe+drop,far+drop,a,Y,tile);
+                if (i == 0 && a == b) Tri(toe+drop,far+drop,a,Y,tile,Fired);
                 else for (int j = 0; j < count; ++j)
                 {
                     float x = j/(float)count, y = (j+1f)/count;
@@ -110,7 +119,7 @@ namespace Labyrinth.Art
                     Panel(V.Lerp(left,right,x),V.Lerp(left,right,y),
                           V.Lerp(toe,far,y)+drop,V.Lerp(toe,far,x)+drop,Y,Tint(clay,.87f),Matte,clay);
                 }
-                Panel(toe,far,far+drop,toe+drop,down,Tint(tile,.93f));
+                Panel(toe,far,far+drop,toe+drop,down,Tint(tile,.93f),Fired);
             }
 
             // Raise the long seam instead of drawing a stripe on a flat
@@ -137,8 +146,8 @@ namespace Labyrinth.Art
                 {
                     V offset = k == 0 ? roll : side*k;
                     V normal = V.Normalize(up+along*(k*.813f));
-                    Add(top+offset,normal,Tint(clay,.88f),Matte);
-                    Add(toe+offset,normal,clay,Matte);
+                    Add(top+offset,normal,Tint(clay,.88f),Fired);
+                    Add(toe+offset,normal,clay,Fired);
                 }
                 for (int k = 0; k < 2; k++)
                 {
@@ -146,12 +155,15 @@ namespace Labyrinth.Art
                     if (reverse) { Face(i,i+1,i+2); Face(i+2,i+1,i+3); }
                     else { Face(i,i+2,i+1); Face(i+2,i+3,i+1); }
                 }
-                Tri(toe-side,toe+side,toe+roll,down,Tint(clay,.52f));
+                Tri(toe-side,toe+side,toe+roll,down,Tint(clay,.52f),Fired);
             }
         }
 
-        void RollCap(V a, V b, int roof)
+        void RollCap(V a, V b, int roof, in Frontage face)
         {
+            // Slate has no ridge piece of its own and borrows one from the kiln.
+            int clad = face.Cover == RoofCover.Shake ? Wood : Fired;
+            if (face.Cover == RoofCover.Slate) roof = Mix(roof,0x7d5646,.45f);
             V along = V.Normalize(b-a), u = V.Normalize(V.Cross(Y,along)), up = V.Cross(along,u);
             V Bend(int i) => u*Cos(PI*i/4)+up*Sin(PI*i/4);
             int count = (int)Ceiling((b-a).Length()/.56f);
@@ -164,9 +176,9 @@ namespace Labyrinth.Art
                 {
                     V l = Bend(k), r = Bend(k+1);
                     Panel(left+l*.145f,right+l*.15f,right+r*.15f,left+r*.145f,l+r,
-                          Tint(tile,.91f),Matte,tile);
-                    if (j == 0) Tri(left,left+l*.145f,left+r*.145f,-along,Tint(roof,.69f));
-                    if (j == count-1) Tri(right,right+l*.15f,right+r*.15f,along,Tint(roof,.69f));
+                          Tint(tile,.91f),clad,tile);
+                    if (j == 0) Tri(left,left+l*.145f,left+r*.145f,-along,Tint(roof,.69f),clad);
+                    if (j == count-1) Tri(right,right+l*.15f,right+r*.15f,along,Tint(roof,.69f),clad);
                 }
             }
         }
@@ -178,7 +190,7 @@ namespace Labyrinth.Art
             V middle = (peak+toe)*.5f;
             Slab(middle-up*.079f,run*1.017f,up*.197f,n*.152f,face.Frame);
             Batten(middle+n*.078f-up*.046f,run*1.019f,up*.119f,n*.039f,face.Paint);
-            Batten(middle+n*.031f+up*.037f,run*1.022f,up*.068f,n*.187f,Tint(roof,1.14f),-1,Matte);
+            Batten(middle+n*.031f+up*.037f,run*1.022f,up*.068f,n*.187f,Tint(roof,1.14f),-1,face.Cover == RoofCover.Clay || face.Cover == RoofCover.Slate ? Matte : Wood);
             Slab(toe-up*.074f+n*.024f,run*.047f,up*.212f,n*.198f,face.Frame);
         }
 
@@ -241,9 +253,9 @@ namespace Labyrinth.Art
             }
         }
 
-        void Chimney(V cap, V u, V n, float fall, float pitch, bool kitchen, float ceiling)
+        void Chimney(V cap, V u, V n, float fall, float pitch, bool kitchen, float ceiling, in Frontage face)
         {
-            int fired = kitchen ? 0xa65f41 : 0x93725d;
+            int fired = face.Stone ? face.Quarry : kitchen ? 0x8d5a45 : 0x84695a;
             V board = u*(kitchen ? .843f : .54f);
             V root = cap-Y*fall;
             float top = cap.Y+.434f;

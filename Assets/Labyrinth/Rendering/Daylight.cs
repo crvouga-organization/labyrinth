@@ -11,6 +11,7 @@ namespace Labyrinth.Rendering
     {
         public readonly Vector3 Sun, Key;
         public readonly float Day, Amber, Rain, Haze, Strength, Clouds;
+        public readonly bool Rising;    // from the middle of the night to noon
 
         // A directional light dim enough to be culled drops the shadow
         // pass for a few frames while the sun and moon exchange places.
@@ -30,8 +31,12 @@ namespace Labyrinth.Rendering
             float angle = clock <= sunset
                 ? offset + (MathF.PI - offset) * clock / sunset
                 : MathF.PI + (MathF.PI + offset) * (clock - sunset) / (Rules.Day - sunset);
-            float latitude = climate.Latitude * 0.82f;
+            // The voyages are made late in the year. Even the tropics see
+            // the noon sun well down the sky, so land and walls keep a shape.
+            const float season = 0.44f, lowest = 0.86f;
+            float latitude = MathF.Min(lowest, season + climate.Latitude * 0.82f);
             float high = MathF.Sin(angle);
+            Rising = MathF.Cos(angle) > 0;
             Point along = north.Right * MathF.Cos(angle) - north * (MathF.Sin(latitude) * high);
             Sun = new Vector3(along.X, MathF.Cos(latitude) * high, along.Z);
             Day = Rules.Ease((Sun.Y + 0.095f) / 0.28f);
@@ -47,27 +52,24 @@ namespace Labyrinth.Rendering
         }
     }
 
-    // The tile spans 1.96 km. Integrate in simulation time so a new gust
-    // moves the deck from where it is, even late in a voyage.
-    internal struct CloudDrift
+    // Clouds ride the steady wind aloft, not the gusts at the ground. Where
+    // they stand follows from the island and the voyage's own clock, so whoever
+    // joins late or comes back looks up at the same sky as the rest of the crew.
+    internal static class CloudDrift
     {
+        // The tile spans 1.96 km.
         public const float TilesPerMetre = 0.0051f / 10;
-        public const float Height = 164;
-        double last, u, v;
+        // As fast as the deck went under the mean of the wind below it.
+        const float Speed = 3.4f * .71f;
+        static readonly Point aloft = new Point(.78f, -.38f).Unit;
 
-        public Point Advance(double seconds, Point wind)
+        public static Point At(ulong seed, double seconds)
         {
-            if (!wind.Finite || !(seconds >= 0 && seconds < double.PositiveInfinity))
-                throw new ArgumentException("Invalid cloud motion");
-            if (seconds < last) this = default;
-            // At first sight estimate prior travel from the observed wind.
-            double travel = (seconds - last) * 0.71 * TilesPerMetre;
-            u += wind.X * travel;
-            v += wind.Z * travel;
-            u -= Math.Floor(u);
-            v -= Math.Floor(v);
-            last = seconds;
-            return new Point((float)u, (float)v);
+            if (!(seconds >= 0 && seconds < double.PositiveInfinity)) throw new ArgumentException("Invalid cloud motion");
+            double gone = seconds * Speed * TilesPerMetre;
+            ulong sky = Rules.Stream(seed, 0x536b79);
+            double u = Rules.Unit(sky, 0) + aloft.X * gone, v = Rules.Unit(sky, 1) + aloft.Z * gone;
+            return new Point((float)(u - Math.Floor(u)), (float)(v - Math.Floor(v)));
         }
     }
 

@@ -17,7 +17,7 @@ namespace Labyrinth.Checks
         static byte[] Contents(IngredientLibrary library)
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            foreach (string name in new[] { "ashlar", "bower", "houses", "leafage", "skerries", "flagship" })
+            foreach (string name in new[] { "ashlar", "bower", "houses", "skerries", "flagship" })
             foreach (var m in library.Load(name).Models)
             {
                 hash.AppendData(MemoryMarshal.AsBytes(m.Geometry.Vertices.AsSpan()));
@@ -46,7 +46,7 @@ namespace Labyrinth.Checks
                 ref readonly var v = ref vertices[i];
                 Require(MathF.Abs(Normal(v).LengthSquared()-1) < .0001f && Rules.Finite(At(v).LengthSquared()) &&
                         v.R >= 0 && v.R <= 1 && v.G >= 0 && v.G <= 1 && v.B >= 0 && v.B <= 1 &&
-                        v.Material >= 0 && v.Material <= 7 && v.Material == (int)v.Material,"invalid corner");
+                        v.Material >= 0 && v.Material <= Rendering.Finishes.FiredClad && v.Material == (int)v.Material,"invalid corner");
                 Require(chunk.LeafFlex.Length == 0 || chunk.LeafFlex[i] == 0 || v.Material == 4,"moving stone");
             }
             for (int i = 0; i < faces.Length; i += 3)
@@ -57,7 +57,7 @@ namespace Labyrinth.Checks
                 V normal = V.Cross(At(b)-At(a),At(c)-At(a));
                 Require(V.Dot(normal,Normal(a)) > 0 && V.Dot(normal,Normal(b)) > 0 &&
                         V.Dot(normal,Normal(c)) > 0 && a.Material == b.Material && a.Material == c.Material,
-                        "district winding, area or material seam");
+                        FormattableString.Invariant($"district winding, area or material seam in {chunk.Group} at {At(a)} {At(b)} {At(c)}: materials {a.Material}/{b.Material}/{c.Material}, normals {Normal(a)} {Normal(b)} {Normal(c)}"));
             }
         }
 
@@ -161,8 +161,10 @@ namespace Labyrinth.Checks
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
             CheckGroundFolds(chunks);
+            Planted(island,chunks[3],library,p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);
-            CheckPollination(island,chunks);
+            CheckPetals(library);
+            CheckPollination(island);
             CheckSections(chunks,island,library);
             var bearings = new Workshop(island);
             bearings.BearingBeds(island.Works);
@@ -287,24 +289,14 @@ namespace Labyrinth.Checks
             Require(Fitted(masonry+1,"skerries","outcrop-"),"hard bed left no exposed stone");
             Require(Fitted(masonry,"ashlar","block-") &&
                     !library.Load("ashlar").Models.Any(m => Find(plainMasonry,m,out _,out _)),"cut stone identity");
-            bool canopy(string tier) 
-            {
-                for (int i = 8; i < masonry; i++)
-                    if (Fitted(i,"bower",tier)) return true;
-                return false;
-            }
-            Require(canopy("near-") && canopy("far-"),"missing canopy tier");
-            int trunk = -1;
-            for (int i = 8; i < masonry; i++)
-            {
-                var v = built[i].Vertices[0];
-                if (built[i].Bark && (new Point(v.X,v.Z)-yard.Trees[0].At).Length < 20) trunk = i;
-            }
-            Require(trunk > 7 && TrunkGap(study[3],study[trunk]) > .1f && TrunkGap(built[3],built[trunk]) <= -.05f,
-                    "trunk base misses the rendered bank");
+            // The forest draws every trunk and crown from the same stems. A
+            // second copy here would stand inside it.
+            Require(!built.Any(c => c.Bark) && !Enumerable.Range(8,masonry-8).Any(i =>
+                    Fitted(i,"bower","near-") || Fitted(i,"bower","far-")),"the wood is drawn twice");
+            Planted(yard,built[3],library,p => BedHeight(built[3],new V(p.X,0,p.Z)),8);
             foreach (string name in new[] { "casement","loft","awning","inn","fishmonger" })
                 Require(Fitted(6,"houses",name),"missing fitted " + name);
-            var fronds = library.Load("leafage").Models;
+            var fronds = library.Load("bower").Models.Where(m => m.Name.StartsWith("frond-",StringComparison.Ordinal)).ToArray();
             Require(fronds.Count(part => Rooted(yard,built[3],built[5],part)) > 0,"no frond rooted on a curved bank");
             JointRoots(built[masonry]);
             Clearances(yard,built);
@@ -319,9 +311,14 @@ namespace Labyrinth.Checks
             HouseWeather(built[6],dry[6]);
             Require(!Same(dry[5],built[5]) && !fronds.Any(part => Find(dry[5],part,out _,out _)),
                     "sheltered ground did not respond to rain");
-            Require(dry.Length > masonry && dry[masonry].CastsShadow,"rain moved the masonry");
-            for (int i = 0; i <= masonry; i++)
+            for (int i = 0; i < 8; i++)
                 if (i != 5 && i != 6) Require(Same(built[i],dry[i]),"rain changed unrelated batch " + i);
+            // The ivy and the stone under it come last, after whatever the
+            // rain has let climb the houses.
+            int walls = Array.FindLastIndex(dry,c => c.CastsShadow);
+            Require(Same(built[masonry],dry[walls]) && Same(built[masonry-1],dry[walls-1]),"rain moved the masonry");
+            int Climbing(Chunk[] all, int end) => all.Take(end-1).Skip(8).Sum(c => c.LeafCorners.Length/4);
+            Require(Climbing(built,masonry) > Climbing(dry,walls),"a dry wall kept its climbers");
             var vacant = District.Build(new Yard(vacant:true),library).ToArray();
             CheckSetts(built,vacant);
             var houses = library.Load("houses");

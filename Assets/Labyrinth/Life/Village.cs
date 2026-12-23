@@ -9,7 +9,7 @@ namespace Labyrinth.Life
     {
         const int Hz = Rules.Hz;
         const float Dt = Rules.Seconds;
-        const int Ewes = 3, Martins = 7;
+        const int Ewes = 3, Martins = 7, Census = 64;
         readonly IIsland island;
         readonly ISettlement settlement;
         readonly Ground ground;
@@ -40,7 +40,13 @@ namespace Labyrinth.Life
 
         partial void PublishPopulation();
 
-        public Village(IIsland island)
+        // With families everybody the chart counts lives here, not only the
+        // householder whose work it records.
+        // Told once, before the first step or after a reload. Runs begun before
+        // there were woods never are, and keep their old ways round the stems.
+        public void Plant(Woods woods) => ground.Plant(woods ?? throw new ArgumentNullException(nameof(woods)));
+
+        public Village(IIsland island, bool families = false)
         {
             this.island = island ?? throw new ArgumentNullException(nameof(island));
             settlement = island as ISettlement;
@@ -48,9 +54,12 @@ namespace Labyrinth.Life
             Farmer = plots > 0 && island.Farm.Outward.Squared > 0 ? island.Farm.Farmer : -1;
             int count = plots == 0 ? 0 : settlement?.Homes.Count ?? Math.Min(plots, Math.Max(Skills.Length, Farmer + 1));
             if (Farmer >= count || count > plots) throw new ArgumentException("Missing household address");
-            if (count > 64) throw new ArgumentException("Village census exceeds the checkpoint budget");
+            if (count > Census) throw new ArgumentException("Village census exceeds the checkpoint budget");
             ground = new Ground(island, Farmer >= 0);
             search = new PedestrianSearch(ground, island);
+            households = count;
+            var kin = families && settlement != null && count > 0 ? Kin(settlement, Census - count) : null;
+            count += kin?.Count ?? 0;
             relief = MathF.Abs(ground.Height(island.Port.Exit) - ground.Height(island.Port.Landing));
             Weather = new Conditions(island.Seed, island.Climate, relief, 0);
             people = new Resident[count];
@@ -72,6 +81,7 @@ namespace Labyrinth.Life
             Attendant = Settle();
             if (Attendant >= 0 && settlement != null)
                 counter = new CounterWalk(settlement, people[Attendant].Home);
+            if (kin != null) { Settle(kin); FindHaunts(kin); }
             if (Farmer >= 0) GrazeSites();
             Perch();
         }
@@ -108,7 +118,8 @@ namespace Labyrinth.Life
             TurnWheel();
             bool cutting = false;
             for (int i = 0; i < people.Length; i++)
-                Advance(ref people[i], minds[i], cargo, dawn, ref cutting);
+                if (i < households) Advance(ref people[i], minds[i], cargo, dawn, ref cutting);
+                else Abide(ref people[i], minds[i], dawn);
             Array.Clear(approaches, 0, approaches.Length);
             if (Farmer >= 0)
             {

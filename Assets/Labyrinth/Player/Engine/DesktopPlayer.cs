@@ -50,7 +50,7 @@ namespace Labyrinth.Player
         PanelRenderer rendererUI;
         RenderTexture canvas, target;
         Voyage voyage;
-        IslandPresentation district;
+        IslandPresentation district, opening;       // on show, and still being put up
         PlayerAssets assets;
         Task<SceneAssets> assembling;
         CancellationTokenSource assemblyCancel;
@@ -151,7 +151,7 @@ namespace Labyrinth.Player
                 if (Flow?.Pending != null) ui.Busy(Flow.Pending);
                 else if (installed != null && !installed.Active || previous != null || retrying != null)
                     ui.Waiting("Checking installation");
-                else if (assembling != null) ui.Waiting("Preparing the island");
+                else if (assembling != null || opening != null) ui.Waiting("Preparing the island");
                 else if (voyage != null) Resume();
                 else if (Flow != null) ui.Title();
                 else ui.Waiting("Preparing…");
@@ -208,12 +208,15 @@ namespace Labyrinth.Player
                 var pin = Resources.Load<TextAsset>("Labyrinth/Ingredients");
                 string digest = pin ? pin.text : null;
                 string folder = Application.streamingAssetsPath;
+                var body = Resources.Load<TextAsset>("LabyrinthFigure");
+                byte[] figure = body ? body.bytes : null;
+                if (body) Resources.UnloadAsset(body);
                 try
                 {
 #if UNITY_WEBGL && !UNITY_EDITOR
-                    assets = await BrowserAssets(folder, digest, token);
+                    assets = await BrowserAssets(folder, digest, figure, token);
 #else
-                    assets = await Task.Run(() => PlayerAssets.Load(folder, digest, token), token);
+                    assets = await Task.Run(() => PlayerAssets.Load(folder, digest, figure, token), token);
 #endif
                 }
                 catch (OperationCanceledException) { throw; }
@@ -240,10 +243,12 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
         // Web StreamingAssets are served over HTTPS. Read only the entries in
         // the pinned index. IngredientLibrary also verifies each payload digest.
-        static async Task<PlayerAssets> BrowserAssets(string root, string digest, CancellationToken token)
+        static async Task<PlayerAssets> BrowserAssets(string root, string digest, byte[] figure, CancellationToken token)
         {
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-            async Task Fetch(string relative, int bound)
+            IngredientLibrary library = null;
+            int busy = -1;
+            async Task Fetch(string relative, int bound, string family)
             {
                 token.ThrowIfCancellationRequested();
                 using var request = UnityEngine.Networking.UnityWebRequest.Get(root.TrimEnd('/') + "/" + relative);
@@ -258,16 +263,21 @@ namespace Labyrinth.Player
                 if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success ||
                     request.downloadedBytes == 0 || request.downloadedBytes > (ulong)bound)
                     throw new InvalidDataException();
+                // One family to a frame. Memory comes back only between frames,
+                // and unpacking them all takes twice what is kept of them.
+                while (busy == Time.frameCount) { await Task.Yield(); token.ThrowIfCancellationRequested(); }
+                busy = Time.frameCount;
                 files.Add(relative, request.downloadHandler.data);
+                if (family == null) return;
+                library.Load(family);
+                files.Remove(relative);
             }
-            await Fetch(IngredientLibrary.IndexPath, IngredientLibrary.IndexLimit);
-            var library = IngredientLibrary.Open(path => files[path], digest);
+            await Fetch(IngredientLibrary.IndexPath, IngredientLibrary.IndexLimit, null);
+            library = IngredientLibrary.Open(path => files[path], digest);
             var loads = new List<Task>();
-            foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes));
+            foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes, entry.Family));
             await Task.WhenAll(loads);
-            var playerAssets = PlayerAssets.Preload(library, token);
-            files.Clear();
-            return playerAssets;
+            return PlayerAssets.Preload(library, figure, token);
         }
 
         async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
@@ -278,16 +288,64 @@ namespace Labyrinth.Player
                 land = new BrowserLand(snapshot.Island, content.Library, Share);
             }
             var shaped = land;
+            PageMemory.Mark("chart");
             await shaped.Done;
             token.ThrowIfCancellationRequested();
             land = null;
+            try
+            {
 #if LABYRINTH_VALIDATION
-            flight = AtlasFlight.Prepare(snapshot.Island, shaped.Routes, shaped.Chunks);
-            crowd = CrowdStudy.Prepare();
-            if (crowd != null) snapshot = crowd.Fill(snapshot);
+                flight = AtlasFlight.Prepare(snapshot.Island, shaped.Routes, shaped.Chunks);
+                crowd = CrowdStudy.Prepare();
+                if (crowd != null) snapshot = crowd.Fill(snapshot);
+                if (crowd == null) // it asks for the size of every house
 #endif
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports);
+                shaped.Models.LetGo(shaped.Chunks);
+                var dressed = new Dressing(snapshot, content);
+                for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
+                {
+                    if (Time.realtimeSinceStartupAsDouble < until && !PageMemory.Due()) continue;
+                    PageMemory.Mark("people");
+                    await Task.Yield();
+                    token.ThrowIfCancellationRequested();
+                    until = Time.realtimeSinceStartupAsDouble + Share();
+                }
+                // The maze is the crew's own, so it is shaped after the land is.
+                MazeDrawing maze = null;
+                async Task Shape(string part, IEnumerable<object> steps)
+                {
+                    const double share = .025;
+                    double until = Time.realtimeSinceStartupAsDouble + share;
+                    foreach (var _ in steps)
+                    {
+                        if (Time.realtimeSinceStartupAsDouble < until && !PageMemory.Due()) continue;
+                        PageMemory.Mark(part);
+                        await Task.Yield();
+                        token.ThrowIfCancellationRequested();
+                        until = Time.realtimeSinceStartupAsDouble + share;
+                    }
+                    PageMemory.Mark(part);
+                }
+                if (snapshot.HuntPlan != null) await Shape("maze", (maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps(shaped.Models));
+                var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
+                await Shape("brooks", water.Steps());
+                await Shape("animal bodies", AnimalSheet.Prepare());
+                var scene = new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
+                PageMemory.Mark("places");
+                return scene;
+            }
+            catch { shaped.Models.Dispose(); throw; }
         }
+
+        // The next run is one key away once this one is over. Shape its island
+        // while the summary is read, so that starting again is quick.
+        void LookAhead()
+        {
+            var view = frame.Current;
+            if (land == null && view.Hunt != null && view.Next != null && (view.Won || view.Wipe))
+                land = new BrowserLand(view.Next, assets.Library, Share);
+        }
+#endif
 
         // How long the land may be worked in one frame, in seconds. Nothing
         // moves on a loading page, so it takes nearly all of the time, and more
@@ -301,16 +359,6 @@ namespace Labyrinth.Player
             if (district == null) return Math.Min(1, Math.Max(0.1, last * 0.75));
             return frame.Current.Wipe ? Math.Min(0.25, Math.Max(0.03, last * 0.5)) : 0.005;
         }
-
-        // The next run is one key away once this one is over. Shape its island
-        // while the summary is read, so that starting again is quick.
-        void LookAhead()
-        {
-            var view = frame.Current;
-            if (land == null && view.Hunt != null && view.Next != null && (view.Won || view.Wipe))
-                land = new BrowserLand(view.Next, assets.Library, Share);
-        }
-#endif
 
         bool CanOpen => Flow != null && !Flow.Busy && Flow.Session == null && voyage == null &&
             previous == null && retrying == null && !closing &&
@@ -439,6 +487,23 @@ namespace Labyrinth.Player
             {
                 Updates?.Poll(Time.realtimeSinceStartupAsDouble);
                 ui.Refresh();
+                // The full textures take their time behind the loading page. A
+                // mounted view goes on with what is left.
+                PageMemory.Hidden = district == null;
+                if (district == null)
+                {
+                    PageMemory.Mark(voyage == null ? "menu" : "between");
+                    PageMemory.Due();
+                }
+                if (assets != null && district == null)
+                {
+                    double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
+                    var materials = ScanTextures.For(assets.Library);
+                    materials.Widest = SceneQuality.At(Settings.Quality).Scan;
+                    ScanMeshes.For(assets.Library).Share(materials, share * 1.5);
+                    TreeShelf.For(assets.Library).Step(share * .5);
+                    PageMemory.Mark("textures");
+                }
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");
                 if (focus && options?.Offscreen != true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
@@ -466,6 +531,7 @@ namespace Labyrinth.Player
             }
             catch (Exception error)
             {
+                Debug.LogException(error);
                 Leave(error);
                 if (Flow == null || installed != null && !installed.Active) Fatal("Couldn't confirm the saved voyage.");
                 else Failed(Flow.Problem);
@@ -532,11 +598,22 @@ namespace Labyrinth.Player
                 assemblyCancel = null;
                 var scene = job.GetAwaiter().GetResult();
 #if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
-                district = new IslandPresentation(scene, lens, options.Silent,
+                opening = new IslandPresentation(scene, lens, options.Silent,
                     crowd == null ? null : chunk => CrowdStudy.Scenery(scene.Island, chunk));
 #else
-                district = new IslandPresentation(scene, lens, options.Silent);
+                opening = new IslandPresentation(scene, lens, options.Silent);
 #endif
+            }
+            if (opening != null)
+            {
+                // First what was dropped, or the island would open on the pause
+                // that takes. From here on nothing is collected by name.
+                if (PageMemory.Due()) return;
+                for (double until = Time.realtimeSinceStartupAsDouble + Share(); !opening.Step();)
+                    if (Time.realtimeSinceStartupAsDouble >= until || PageMemory.Due()) return;
+                PageMemory.Hidden = false;
+                district = opening;
+                opening = null;
                 mountedThisFrame = true;
                 ApplySettings();
                 if (installed == null || installed.Active) Resume();
@@ -682,6 +759,7 @@ namespace Labyrinth.Player
 
         void Leave(Exception error = null)
         {
+            if (error != null) Debug.LogException(error);
             Release();
             if (assemblyCancel != null)
             {
@@ -689,12 +767,16 @@ namespace Labyrinth.Player
                 assemblyCancel.Dispose();
                 assemblyCancel = null;
                 if (assembling != null)
-                    _ = assembling.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
-                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                        TaskScheduler.Default);
+                    _ = assembling.ContinueWith(task =>
+                        {
+                            if (task.Status == TaskStatus.RanToCompletion) task.Result.Models.Dispose();
+                            else _ = task.Exception;
+                        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 assembling = null;
             }
             Forget();
+            opening?.Dispose();
+            opening = null;
             district?.Dispose();
             district = null;
             mountedThisFrame = false;

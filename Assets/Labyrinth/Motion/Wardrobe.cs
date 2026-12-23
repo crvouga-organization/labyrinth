@@ -62,8 +62,8 @@ namespace Labyrinth.Motion
 
         static Wardrobe Dye(ulong face, ulong people, int age, float complexion, Garment cut, Trade? work = null)
         {
-            uint skin = complexion < 0.5f ? Mix(0xecbb8f, 0xb87452, 2 * complexion) :
-                                            Mix(0xb87452, 0x60362b, 2 * complexion - 1);
+            uint skin = complexion < 0.5f ? Mix(0xe2b799, 0xa67a62, 2 * complexion) :
+                                            Mix(0xa67a62, 0x5c3e32, 2 * complexion - 1);
             // The original palettes stay on their old streams. A second draw
             // adds the rarer colours without moving everyone already dressed.
             uint hair = Rules.Unit(face, 0x93) < 0.22f

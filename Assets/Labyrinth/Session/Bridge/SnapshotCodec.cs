@@ -55,6 +55,7 @@ namespace Labyrinth.Session
             for (int i = 0; i < Rules.Crew; i++) WriteOffers(w, game, i);
             if (game.Hunt != null)
             {
+                w.Write(game.HuntPlan.Edition);
                 game.Hunt.Save(w);
                 w.Write(!game.Encounters.IsEmpty);
             }
@@ -153,7 +154,9 @@ namespace Labyrinth.Session
             bool wild = format == EncounterFormat;
             if (format == HuntFormat)
             {
-                view.HuntPlan = RunPlan.For(island, frame.Run);
+                byte edition = r.ReadByte();
+                Check(edition >= RunPlan.First && edition <= RunPlan.Latest);
+                view.HuntPlan = RunPlan.For(island, frame.Run, edition);
                 Check(view.HuntPlan != null);
                 view.Hunt = RunState.Load(r, view.HuntPlan);
                 wild = Flag(r);

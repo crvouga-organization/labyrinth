@@ -7,58 +7,19 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
 {
-    // Resolve every tile before allocating any scene resources. The library
-    // owns these bottom-row-first bytes. No image data is copied or edited.
+    // How each dye of the port darkens in the rain. The library owns these
+    // bottom-row-first bytes. No image data is copied or edited.
     internal readonly struct DistrictTiles
     {
-        public const int GlazeSize = 256, CloudSize = 512, CutoutSize = 512, Steps = 32, Rows = 15;
-        public readonly IngredientTile[] Glazes;
-        public readonly IngredientTile Wetness, Clouds, Cutouts;
-        public IngredientTile Stone => Glazes[0];
-        public IngredientTile Timber => Glazes[1];
-        public IngredientTile Linen => Glazes[2];
-        public readonly Vector3 MeanRoughness;
+        public const int Steps = 32, Rows = 15;
+        public readonly IngredientTile Wetness;
 
         public DistrictTiles(IngredientLibrary library)
         {
             if (library == null) throw new ArgumentNullException(nameof(library));
-            var glazes = library.Load("glazes");
-            // Shared with LabyrinthDistrict.shader. One array and sampler for
-            // seven normal/dye pairs, wave slopes, limewash, skin and patina.
-            string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
-            Glazes = new IngredientTile[18];
-            for (int i = 0; i < names.Length; ++i)
-            {
-                Glazes[i] = Check(glazes.Tile(names[i]), GlazeSize, GlazeSize, true);
-                Glazes[i + 8] = Check(glazes.Tile(names[i] + "-dye"), GlazeSize, GlazeSize, true);
-            }
-            Glazes[7] = Check(glazes.Tile("ripples"), GlazeSize, GlazeSize, true);
-            Glazes[15] = Check(glazes.Tile("plaster"), GlazeSize, GlazeSize, true);
-            Glazes[16] = Check(glazes.Tile("skin"), GlazeSize, GlazeSize, true);
-            Glazes[17] = Check(glazes.Tile("patina"), GlazeSize, GlazeSize, true);
-            Wetness = Check(library.Load("pigments").Tile("wetness"), Steps, Rows, false);
-            Clouds = Check(library.Load("cumulus").Tile("clouds"), CloudSize, CloudSize, true);
-            Cutouts = Check(library.Load("leafage").Tile("cutouts"), CutoutSize, CutoutSize, true);
-            MeanRoughness = new Vector3(MeanAlpha(Glazes[0].Rgba), MeanAlpha(Glazes[1].Rgba), MeanAlpha(Glazes[2].Rgba));
-        }
-
-        // The same mean centres close-up shading and replaces the tile once
-        // its relief falls below the pixel footprint. Alpha is linear UNorm.
-        internal static float MeanAlpha(ReadOnlySpan<byte> rgba)
-        {
-            if (rgba.Length != GlazeSize * GlazeSize * 4)
-                throw new InvalidDataException("Invalid relief tile.");
-            int total = 0;
-            for (int i = 3; i < rgba.Length; i += 4) total += rgba[i];
-            return total / (255f * GlazeSize * GlazeSize);
-        }
-
-        static IngredientTile Check(IngredientTile tile, int width, int height, bool linear)
-        {
-            if (tile.Width != width || tile.Height != height || tile.Linear != linear ||
-                tile.Rgba.Length != width * height * 4)
-                throw new InvalidDataException("Incompatible district texture " + tile.Name);
-            return tile;
+            Wetness = library.Load("pigments").Tile("wetness");
+            if (Wetness.Width != Steps || Wetness.Height != Rows || Wetness.Linear || Wetness.Rgba.Length != Steps * Rows * 4)
+                throw new InvalidDataException("Incompatible district texture " + Wetness.Name);
         }
     }
 
@@ -116,7 +77,17 @@ namespace Labyrinth.Rendering
     // Shared or split faces keep their ordinary projection.
     internal static class DistrictPanels
     {
-        public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Drum = 44, Stone = 48, Flame = 52;
+        public const byte Clay = 20, Timber = 24, CrossGrain = 28, Plaster = 32, Pane = 36, Lamp = 40, Drum = 44, Stone = 48, Flame = 52,
+            Glow = 56, Rill = 60; // a steady light in its own colour, and running water
+        // Charcoal on fire, where the panel is glass. Its lumps have no joints.
+        public const byte Coal = Stone;
+        // A shelf's worth of books on one panel of cloth.
+        public const byte Books = 8;
+        // A way into a thick wall, on one panel of stone. The shader draws the
+        // jambs, the sill and a dim room, or the back of a niche.
+        public const byte Opening = 12, Niche = Opening | 64;
+        // A window with nobody home. The shader reads the high bits as well.
+        public const byte DarkPane = Pane | 64;
 
         static bool TaperedWall(in Vertex a, in Vertex b, in Vertex c, in Vertex d)
         {
@@ -150,7 +121,7 @@ namespace Labyrinth.Rendering
                 if (marks[a] != 2 || marks[b] != 1 || marks[c] != 2 || marks[d] != 1) continue;
                 ref readonly var foot = ref v[a];
                 ref readonly var head = ref v[c];
-                if (foot.Material > 1 || head.Material != foot.Material) continue;
+                if (foot.Material > 1 && foot.Material != Finishes.SlateClad || head.Material != foot.Material) continue;
                 bool flat = foot.NX == head.NX && foot.NY == head.NY && foot.NZ == head.NZ;
                 if (!flat && (foot.Material != 0 || foot.NY < .01f || foot.NY > .05f ||
                     head.Y-foot.Y < 1.8f || !TaperedWall(foot,v[b],head,v[d]))) continue;
@@ -209,18 +180,21 @@ namespace Labyrinth.Rendering
 
         // Outside the _PLAIN shader variant: water, glass, a wet mill wheel
         // and the window finish. Tailored bodies have their own upload.
-        public bool Plain => Material != 5 && Material != 6 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
+        // Pigment names the scan of a built surface, one above its slice.
+        // LeafFlex holds the cut and lean of its grain where nothing sways.
+        // On a leaf card Wheel names the scanned leaf.
+        public bool Plain => Material != 5 && Material != 6 && Material != 7 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
                               bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0,
-                              ILayeredIsland water = null)
+                              ILayeredIsland water = null, byte cut = 0, byte quarry = 0, byte leaf = 0)
         {
             Position = new Vector3(v.X, v.Y, v.Z);
             Normal = new Vector3(v.NX, v.NY, v.NZ);
             R = MeshPolicy.Channel(v.R);
             G = MeshPolicy.Channel(v.G);
             B = MeshPolicy.Channel(v.B);
-            Material = (byte)v.Material;
+            Material = Finishes.Family((int)v.Material);
             if (Material == 6)
             {
                 var field = new WaterFlow(water,new Point(v.X,v.Z),v.Y);
@@ -230,13 +204,36 @@ namespace Labyrinth.Rendering
                 Detail = field.Agitation;
                 return;
             }
-            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : Material == 7 ? panel : (byte)0;
-            Pigment = dyes.Row(R, G, B);
-            Wheel = wheel ? byte.MaxValue : (byte)0;
+            if (Material == 7)
+            {
+                var facts = new GroundFacts(water,new Point(v.X,v.Z),v.Y,v.NY);
+                LeafFlex = WaterBrook.Sounding(water,new Point(v.X,v.Z),v.Y,panel);
+                Pigment = facts.Sand;
+                Wheel = facts.Litter;
+                Detail = facts.Moisture;
+                return;
+            }
+            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : cut;
+            Pigment = Material == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B);
+            Wheel = wheel ? byte.MaxValue : Material == 4 ? leaf : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.
-            Detail = Material == 7 ? (byte)0 : Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
-                ? (byte)(leafCorner | (meadow ? 32 : 0)) : panel;
+            Detail = Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
+                ? (byte)(leafCorner | (meadow ? 32 : 0)) : (int)v.Material == Finishes.RopeClad ? Finishes.Lay : panel;
+        }
+
+        // The same paint somewhere else.
+        public DistrictCorner(in DistrictCorner from, Vector3 at)
+        {
+            this = from;
+            Position = at;
+        }
+
+        // The same corner, facing another way.
+        public DistrictCorner(Vector3 facing, in DistrictCorner from)
+        {
+            this = from;
+            Normal = facing;
         }
 
         public DistrictCorner(in Fittings.Vertex v, PigmentRows dyes)
@@ -246,9 +243,12 @@ namespace Labyrinth.Rendering
             R = (byte)(v.Color >> 16);
             G = (byte)(v.Color >> 8);
             B = (byte)v.Color;
-            Material = v.Material;
-            Pigment = dyes.Row(R, G, B);
-            LeafFlex = Wheel = 0;
+            Material = Finishes.Family(v.Material);
+            Pigment = Material == 4 ? dyes.Row(R, G, B) : Finishes.Of(v.Material, v.Detail, false, R, G, B);
+            // A card names its leaf and moves at the tips. Its foot is rooted.
+            bool card = Material == 4 && v.Detail > 0 && v.Detail <= 4;
+            LeafFlex = card ? v.Detail > 2 ? (byte)80 : (byte)0 : v.Lean;
+            Wheel = card ? v.Lean : (byte)0;
             Detail = v.Detail;
         }
     }

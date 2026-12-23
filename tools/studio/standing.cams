@@ -1,0 +1,13 @@
+# The standing views. Matched before and after pictures use exactly these.
+# name eye height look height, then the fraction of a day and rain from 0 to 1
+arrival @ship+1.6,7 ~1.7 @landing+0,30 6 .30
+beach @mouth-16/-1 1.6 @mouth8/14 1 .32
+shallows @mouth-30/-14 1.3 @mouth-4/10 .4 .36
+brook @mouth9/6 1.5 @mouth-4/20 .6 .30
+verge @road0.30 1.6 @road0.34 1.6 .30
+wood @road0.55 1.6 @road0.60 1.4 .34
+gate @entranceout14 1.6 @entranceout-6 5 .30
+stone @bay3/.1/0 1.6 @bay3/1.4/0 1.6 .33
+dusk @mouth-16/-1 1.6 @mouth8/14 1 .655
+rain @mouth-16/-1 1.6 @mouth8/14 1 .32 .9
+road64 @road0.55 1.6 @road0.60 1.4 .64

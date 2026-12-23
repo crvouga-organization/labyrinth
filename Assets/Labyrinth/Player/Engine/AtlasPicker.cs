@@ -12,6 +12,13 @@ namespace Labyrinth.Player
     // No second district, collider, persistent buffer or frame callback.
     internal static class AtlasPicker
     {
+        // Wind along x and z, rain, seconds, as the leaf shader reads them.
+        static Vector4 Weather()
+        {
+            Vector4 wind = Shader.GetGlobalVector("_LabWind"), wet = Shader.GetGlobalVector("_LabWet");
+            return new Vector4(wind.x, wind.y, wet.x, wind.w);
+        }
+
         public static bool TryHit(Camera camera, Vector2 viewport, out AtlasHit hit, out Vector3? animalVertex)
         {
             hit = default;
@@ -58,13 +65,9 @@ namespace Labyrinth.Player
                             pass.SetMatrix("_SurveyVP", vp);
                             pass.SetVector("_SurveyCrop", crop);
                             pass.SetVector("_SurveyEye", sight);
-                            pass.SetVector("_SurveyWeather", source.GetVector("_Weather"));
+                            pass.SetVector("_SurveyWeather", Weather());
                             pass.SetFloat("_SurveyCards", cutout ? 1 : 0);
-                            if (cutout)
-                            {
-                                pass.SetInt("_Cull", (int)CullMode.Off);
-                                pass.SetTexture("_Cutouts", source.GetTexture("_Cutouts"));
-                            }
+                            if (cutout) pass.SetInt("_Cull", (int)CullMode.Off);
                         }
                         if (r.gameObject.name == "Wildlife" && r is MeshRenderer)
                         {

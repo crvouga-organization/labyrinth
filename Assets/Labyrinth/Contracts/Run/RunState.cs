@@ -5,12 +5,15 @@ using System.IO;
 namespace Labyrinth.Contracts
 {
     // The foe kinds come first, so a death can name its killer.
-    public enum Harm : byte { None = 32, Spikes, Fever, Thirst, Left }
+    public enum Harm : byte { None = 32, Spikes, Fever, Thirst, Left, Fall, Stakes, Thorns, Flood, Blade, Crash, Pages, Grave, Cold, Greed, Roots }
 
     public enum RunHint : byte
     {
         None, Talk, Read, Search, Take, Full, Turn, Ring, Listen, Warm, Offer, Climb, NeedRope,
-        NeedKey, NeedRunes, NeedBells, Sealed, Choose, Broke, Lacking, Empty, Count
+        NeedKey, NeedRunes, NeedBells, Sealed, Choose, Broke, Lacking, Empty,
+        LetDown, DrawnUp, SwingOver, NeedTurn,
+        Errand, NeedThing, Cut, Burn, Tear, Bridge, NeedPlanks, Pull, Crowded, Refused,
+        Work, NeedPuzzle, Bars, Pry, Count
     }
 
     // One hunter's body and belongings. Nothing here outlives the run.
@@ -71,9 +74,9 @@ namespace Labyrinth.Contracts
 
     // The live half of a run. The authority owns it. The same bytes go into
     // the checkpoint and to every guest.
-    public sealed class RunState
+    public sealed partial class RunState
     {
-        public const int MostFoes = 72, MostMissiles = 12, MostPiles = 24;
+        public const int MostFoes = 96, MostMissiles = 12, MostPiles = 24;
         public const byte Opened = 8, CoinsTaken = 16, Warmed = 32;
         public byte Day = 1;
         public bool Awake;                 // the treasure has left its chest
@@ -93,22 +96,42 @@ namespace Labyrinth.Contracts
         public readonly Missile[] Missiles = new Missile[MostMissiles];
         public readonly List<Pile> Piles = new List<Pile>(MostPiles);
 
+        readonly RunPlan plan;
+
         public RunState(RunPlan plan)
         {
+            this.plan = plan;
             Spots = new byte[plan.Spots.Count];
             for (int i = 0; i < Crew.Length; i++) Crew[i] = new Vital();
+            if (plan.Edition < 2) return;
+            BeginMaze(); BeginPuzzles(); BeginFoes(); BeginIsland();
         }
 
+        // Each part of the run keeps its own live state in its own file, and
+        // writes and checks it there. The first edition has none of it.
+        partial void BeginMaze();
+        partial void BeginPuzzles();
+        partial void BeginFoes();
+        partial void BeginIsland();
+        partial void ExchangeMaze(Pipe p);
+        partial void ExchangePuzzles(Pipe p);
+        partial void ExchangeFoes(Pipe p);
+        partial void ExchangeIsland(Pipe p);
+
         public int Threat => Math.Min(RunRules.MostThreat, Day + (Awake ? 1 : 0));
-        public bool Knows(Mark mark) => (Marks & 1UL << (int)mark) != 0;
-        public void Learn(Mark mark) { if (mark != Mark.None) Marks |= 1UL << (int)mark; }
+        public bool Knows(Mark mark) => ((mark < (Mark)64 ? Marks : more) & 1UL << ((int)mark & 63)) != 0;
+        public void Learn(Mark mark)
+        {
+            if (mark == Mark.None) return;
+            if (mark < (Mark)64) Marks |= 1UL << (int)mark; else more |= 1UL << ((int)mark & 63);
+        }
         public bool Has(int spot, byte bit) => (Spots[spot] & bit) != 0;
         public bool Allowed(in Choice c) => (c.Need == Mark.None || Knows(c.Need)) && (c.Bar == Mark.None || !Knows(c.Bar));
 
         // The nth reply shown on a page, or -1.
         public int Reply(Talk talk, int nth)
         {
-            var choices = RunStory.Read(talk).Choices;
+            var choices = plan.Read(talk).Choices;
             for (int i = 0; i < choices.Length; i++)
                 if (Allowed(choices[i]) && nth-- == 0) return i;
             return -1;
@@ -170,7 +193,7 @@ namespace Labyrinth.Contracts
                 ref var m = ref Missiles[i];
                 p.Byte(ref m.Kind);
                 if (m.Kind == 0) { m = default; continue; }
-                Pipe.Check(m.Kind <= 3);
+                Pipe.Check(m.Kind <= 4);
                 p.Sign(ref m.Owner); p.Short(ref m.Life); p.At(ref m.At); p.At(ref m.Velocity); p.Real(ref m.Y); p.Real(ref m.Rise);
             }
             int piles = Piles.Count;
@@ -184,6 +207,8 @@ namespace Labyrinth.Contracts
                 Pipe.Check(Wares.Valid(pile.Ware) && pile.Count > 0);
                 if (p.Reading) Piles.Add(pile);
             }
+            if (plan.Edition < 2) return;
+            ExchangeMaze(p); ExchangePuzzles(p); ExchangeFoes(p); ExchangeIsland(p);
         }
 
         readonly struct Pipe

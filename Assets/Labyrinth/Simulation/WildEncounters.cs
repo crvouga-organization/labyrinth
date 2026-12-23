@@ -81,7 +81,7 @@ namespace Labyrinth.Simulation
                     bool seen = range.ObserveSlot(time, j, out _, out var pose);
                     if (!seen && !active && !range.ObserveSlot(Clock, j, out _, out _)) continue;
                     if (!active && !late && !NearCrew(pose.At, radius)) continue;
-                    visits.Add(new Visit(range, state, pose, seen));
+                    visits.Add(new Visit(range, state, state.Place(pose), seen));
                 }
             }
         }
@@ -127,7 +127,12 @@ namespace Labyrinth.Simulation
             if (!space.Overlaps(b.Y, Height(id)) ||
                 !space.Hit(b.Position, step, Radius(id) + pad, out float t, out var normal) ||
                 !Open(space, b, id)) return velocity;
-            return velocity - normal * ((1 - t) * velocity.Dot(normal));
+            float into = (1 - t) * velocity.Dot(normal);
+            // Exactly along a body somebody already touches, the last digit
+            // decides whether the final constraint stops them, and then it
+            // stops them every time. So they come away from it a little.
+            if (t <= 0) into -= .05f;
+            return velocity - normal * into;
         }
 
         Body CheckWalkers(BodyId id, in BodyDrive drive, Body result)

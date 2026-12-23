@@ -13,8 +13,12 @@ namespace Labyrinth.Checks
     {
         // A late address on a fixed bank. Put the bed against the back
         // or the side and let the room choose the working light.
-        sealed class StreetLot : Yard, ISettlement
+        // Hard rock puts stone in the walls, soft rock leaves them framed.
+        sealed class StreetLot : Yard, ISettlement, IRockSurvey
         {
+            readonly float rock;
+            public Point PrevailingWind => default;
+            public Bedrock RockAt(Point p) => new Bedrock(rock,.37f,0);
             public readonly Plot House;
             IReadOnlyList<Plot> IIsland.Plots => new[] { House };
             public IReadOnlyList<Residence> Homes { get; }
@@ -24,8 +28,9 @@ namespace Labyrinth.Checks
             public IReadOnlyList<Point> Grazing => Array.Empty<Point>();
             public Point FarmTrailhead => default;
 
-            public StreetLot(Trade use, bool rear, float offset = 0, bool mirror = false)
+            public StreetLot(Trade use, bool rear, float offset = 0, bool mirror = false, float rock = .5f)
             {
+                this.rock = rock;
                 bool mill = use == Trade.Mill;
                 var half = mill ? new Point(3.3f,3.2f) :
                     use == Trade.Inn ? new Point(3.35f,3.25f) : new Point(2.95f,2.65f);
@@ -90,11 +95,25 @@ namespace Labyrinth.Checks
                     MathF.Abs(v.X) > half.X && MathF.Abs(v.Z) > half.Z-.31f).ToArray();
                 Require(collars.Length > 0 && collars.All(v => MathF.Abs(v.X)-half.X < .009f),
                         "pipe collar caught a passing shoulder");
+                // What fills the wall must end behind what turns its corner.
+                bool Corner(Vertex v, float reach) => MathF.Abs(v.X) > half.X-reach &&
+                    MathF.Abs(v.Z) > half.Z-reach && v.Y < sill+1.2f;
+                if (mesh.Vertices.Any(v => v.Material == Finishes.RubbleClad && Corner(v,.3f)))
+                {
+                    // Dressed quoins stand proud on both faces and the field
+                    // stone stops against them.
+                    var quoins = mesh.Vertices.Where(v => v.Material == 0 && Corner(v,0)).ToArray();
+                    float proud = quoins.Length == 0 ? 0 :
+                        quoins.Min(v => MathF.Min(MathF.Abs(v.X)-half.X,MathF.Abs(v.Z)-half.Z));
+                    Require(quoins.Length >= 8 && mesh.Vertices.All(v => v.Material != Finishes.RubbleClad || !Corner(v,.3f) ||
+                        MathF.Abs(v.X)-half.X < proud && MathF.Abs(v.Z)-half.Z < proud),
+                        "field stone broke through the dressed corner");
+                    return;
+                }
                 // A deeper chase at a mill needs a smaller arris.
                 // Both 21 mm lime returns must be behind the bevel.
                 var cuts = mesh.Vertices.Where(v => v.Material == 1 && MathF.Abs(v.NX) > .69f &&
-                    MathF.Abs(v.NZ) > .69f && MathF.Abs(v.X) > half.X-.06f &&
-                    MathF.Abs(v.Z) > half.Z-.06f && v.Y < sill+1.2f).ToArray();
+                    MathF.Abs(v.NZ) > .69f && Corner(v,.06f)).ToArray();
                 Require(cuts.Length >= 8 && cuts.All(v =>
                     half.X-MathF.Abs(v.X)+half.Z-MathF.Abs(v.Z) < .042f),
                     "limewash broke through the corner post");
@@ -164,12 +183,15 @@ namespace Labyrinth.Checks
             foreach (int side in new[] { -1,1 })
             {
                 var gold = sign.Geometry.Vertices.Where(v => v.Material == 1 && side*v.X > 0 &&
-                    v.R > .9f && v.G > .6f).Select(v => side*v.X).ToArray();
+                    v.R > .7f && v.G > .5f && v.B < .4f).Select(v => side*v.X).ToArray();
                 Require(MathF.Abs(gold.Min()-.057f) < .0001f && gold.Max() >= .07f,
                         "gilding missed its seat or failed to stand proud");
             }
+            int stone = 0, framed = 0;
             foreach (var lot in new[] { new StreetLot(Trade.Fish,true), new StreetLot(Trade.Fish,false),
                                          new StreetLot(Trade.Fish,true,.51f), new StreetLot(Trade.Mill,true),
+                                         new StreetLot(Trade.Mill,true,rock:0), new StreetLot(Trade.Inn,false,rock:0),
+                                         new StreetLot(Trade.Garden,true,rock:1),
                                          new StreetLot(Trade.Garden,true), new StreetLot(Trade.Inn,false),
                                          new StreetLot(Trade.Grain,true), new StreetLot(Trade.Market,false),
                                          new StreetLot(Trade.Market,false,.43f), new StreetLot(Trade.Market,false,-.43f) })
@@ -186,6 +208,8 @@ namespace Labyrinth.Checks
                     var mesh = shop.Take();
                     CheckMesh(mesh);
                     CarryingLane(lot,mesh);
+                    if (lot.House.Use == Trade.Mill)
+                        if (mesh.Vertices.Any(v => v.Material == Finishes.RubbleClad)) stone++; else framed++;
                     var lamp = Lamps(new[] { mesh }).Single(v => v.Z < room.Door.Z);
                     Require(MathF.Abs(lamp.W-.22553f) < .0005f &&
                             lamp.Y-room.Sill >= 2.04f && (MathF.Abs(lamp.X-room.Door.X) > .79f ||
@@ -215,6 +239,8 @@ namespace Labyrinth.Checks
                     }
                 }
             }
+
+            Require(stone > 0 && framed > 0,"the rock under the town left every mill with the same corner");
 
             // Move the mat across the room. The screen moves with it
             // and the working opening stays on the back.

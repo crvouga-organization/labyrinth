@@ -105,7 +105,7 @@ def verify_report(path, target, release):
         "subtarget": "Server" if target == "server" else "Player",
         "output": "Builds/" + PRODUCTS[target], "editor": policy.VERSION,
         "release": release, "backend": BACKENDS[target], "hz": 30,
-        "protocol": 15, "generator": 2, "schema": 1,
+        "protocol": 16, "generator": 2, "schema": 1,
     }
     if (any(type(report.get(k)) is not type(v) or report[k] != v for k, v in expected.items())
             or not re.fullmatch("[0-9a-fA-F]{32}", report.get("unityBuildId", ""))

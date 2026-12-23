@@ -2,14 +2,16 @@ using System;
 using System.Collections.Generic;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace Labyrinth.Player
 {
-    // The skin owns topology and articulation. Only its posed world-space
-    // vertices and normals change after the first upload for an individual.
+    // The small animals of the island, and on an older expedition the hunter
+    // in its own skin: its topology and coat stay, only the posed world-space
+    // vertices and normals change after the first upload.
     internal sealed class Animals : IDisposable
     {
         internal static readonly VertexAttributeDescriptor[] Layout =
@@ -29,13 +31,7 @@ namespace Labyrinth.Player
 
             public Animal(ulong identity, ActorPose actor, Material surface)
             {
-                skin = actor.Kind switch
-                {
-                    ActorKind.Sheep => Wildlife.Sheep(identity, actor.Size),
-                    ActorKind.Bird => Wildlife.Martin(identity),
-                    ActorKind.Hunter => Wildlife.Hunter(identity),
-                    _ => throw new ArgumentOutOfRangeException(nameof(actor))
-                };
+                skin = Wildlife.Hunter(identity);
                 int count = skin.Pose.Length;
                 mesh = new Mesh { name = actor.Kind.ToString(),
                     indexFormat = count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16 };
@@ -48,35 +44,14 @@ namespace Labyrinth.Player
                 node.GetComponent<MeshRenderer>().sharedMaterial = surface;
             }
 
-            public void Show(ActorPose actor, PropPose pose, float phase, float seconds, float crouch = 0)
+            public void Show(ActorPose actor, PropPose pose, float seconds, float crouch)
             {
                 Seen = true;
                 if (node.activeSelf != pose.Visible) node.SetActive(pose.Visible);
                 if (!pose.Visible) return;
-                switch (actor.Kind)
-                {
-                    case ActorKind.Sheep:
-                        skin.PoseSheep(pose.At, pose.Bottom, pose.Yaw, phase, actor.Velocity.Length, actor.Slope,
-                            actor.Attention, actor.Pose, seconds);
-                        break;
-                    case ActorKind.Bird:
-                        skin.PoseMartin(pose.At, pose.Bottom, pose.Yaw, phase, actor.Velocity.Length, actor.Climb,
-                            actor.Airborne, actor.Feeding, actor.Singing, seconds);
-                        break;
-                    case ActorKind.Hunter:
-                        skin.PoseHunter(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, actor.Climb,
-                            actor.Attention, seconds, crouch);
-                        break;
-                }
-
+                skin.PoseHunter(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, actor.Climb, actor.Attention, seconds, crouch);
                 mesh.SetVertexBufferData(skin.Pose, 0, 0, skin.Pose.Length, 0, MeshUpdateFlags.DontRecalculateBounds);
                 mesh.bounds = new Bounds(new Vector3(pose.At.X, pose.Bottom + 0.6f, pose.At.Z), Vector3.one * 4f);
-            }
-
-            public void Hide()
-            {
-                Seen = true;
-                if (node.activeSelf) node.SetActive(false);
             }
 
             public void Dispose()
@@ -92,59 +67,85 @@ namespace Labyrinth.Player
         readonly List<(ActorKind, int)> absent = new List<(ActorKind, int)>();
 
         readonly WildlifeView wildlife;
+        readonly AnimalField field;
+        readonly AnimalView view;
 
-        public Animals(Material surface, WildBatch batch, Camera camera)
+        public Animals(Material surface, WildBatch batch, AnimalField field, Camera camera)
         {
             this.surface = surface;
+            this.field = field;
             if (batch != null && batch.Frames.Length > 0) wildlife = new WildlifeView(batch, surface, Layout, camera);
+            view = new AnimalView(camera);
         }
 
-        public void Show(in ViewFrame frame, Labyrinth.Rendering.ContactShade shade)
+        // What they said since the last observation, for the ear.
+        public int Cries => field.Cries;
+        public AnimalCry Cry(int i) => field.Cry(i);
+        // Crickets or birds, as many as there would be, unless a foe is by.
+        public float Song => field.Song;
+        public float Dark => field.News.Night;
+
+        void Tell(in ViewFrame f)
+        {
+            var news = field.News;
+            var view = f.Current;
+            news.Tick = view.Tick; news.Seconds = f.Seconds; news.Alpha = f.Alpha; news.Clock = f.Clock; news.Rain = f.Rain; news.Wind = f.Wind;
+            news.Eye = new System.Numerics.Vector3(f.Eye.X, f.Height, f.Eye.Z);
+            var island = view.Island;
+            news.Night = AnimalNews.Dark(f.Clock, island.Frame.North, island.Climate, f.Rain);
+            news.Clear();
+            float time = (view.Tick - f.Previous.Tick) / (float)Rules.Hz;
+            for (int i = 0; i < view.Crew.Count; i++)
+            {
+                var who = view.Crew[i];
+                float pace = time > 0 && i < f.Previous.Crew.Count ? (who.Position - f.Previous.Crew[i].Position).Length / time : 0;
+                if (who.Active) news.Add(Presence.Crew, who.Position, who.Y, pace);
+            }
+            for (int i = 0; i < view.Actors.Count; i++)
+            {
+                var actor = view.Actors[i];
+                if (actor.Kind == ActorKind.Resident && actor.Body.Visible) news.Add(Presence.Folk, actor.Body.At, actor.Body.Bottom, actor.Velocity.Length);
+            }
+            news.Add(view.Hunt, field.Places.Maze);
+        }
+
+        public void Show(in ViewFrame frame, ContactShade shade)
         {
             wildlife?.Show(frame);
             var before = frame.Previous.Actors;
             var after = frame.Current.Actors;
+            Tell(frame);
+            field.Step();
+            view.Open();
+            field.Show(before, after, frame.Passage, view.Sheet);
+            view.Draw(shade);
             int prior = 0;
             for (int i = 0; i < after.Count; ++i)
             {
                 var actor = after[i];
-                if (actor.Kind == ActorKind.Resident) continue;
+                if (actor.Kind != ActorKind.Hunter || frame.Current.HuntPlan?.Edition > 1) continue; // HuntScene.Foes.cs
                 var key = (actor.Kind, actor.Id);
-                bool distant = actor.Kind != ActorKind.Hunter &&
-                    (actor.Body.At - frame.Eye).Squared > 8100f;
                 if (!active.TryGetValue(key, out var animal))
                 {
-                    if (!actor.Body.Visible || distant) continue;
+                    if (!actor.Body.Visible) continue;
                     ulong identity = Rules.Stream(frame.Current.Island.Seed, (ulong)actor.Id);
                     animal = new Animal(identity, actor, surface);
                     active.Add(key, animal);
                 }
-                if (distant)
-                {
-                    animal.Hide();
-                    continue;
-                }
 
                 while (prior < before.Count && before[prior].Id < actor.Id) ++prior;
                 var pose = actor.Body;
-                float phase = actor.Phase;
                 if (prior < before.Count && before[prior].Id == actor.Id && before[prior].Kind == actor.Kind)
-                {
-                    var from = before[prior];
-                    pose = ViewFrame.Interpolate(from.Body, pose, frame.Alpha);
-                    float delta = phase - from.Phase;
-                    phase = from.Phase + (delta - MathF.Round(delta)) * frame.Alpha;
-                    phase -= MathF.Floor(phase);
-                }
+                    pose = ViewFrame.Interpolate(before[prior].Body, pose, frame.Alpha);
                 float crouch = 0;
-                if (actor.Kind == ActorKind.Hunter && frame.Current.Hunt != null)
+                if (frame.Current.Hunt != null)
                 {
                     // It gathers itself before it leaps. That is the warning.
                     var cat = frame.Current.Hunt.Foes[0];
                     if (cat.State == FoeState.Windup)
                         crouch = Rules.Ease(1.5f * (1 - (cat.Timer + 1 - frame.Alpha) / Foes.Card(FoeKind.Hunter).Windup));
                 }
-                animal.Show(actor, pose, phase, (float)frame.Seconds, crouch);
+                animal.Show(actor, pose, (float)frame.Seconds, crouch);
                 if (!actor.Airborne) shade.Animal(actor.Kind, pose, actor.Slope);
             }
 
@@ -160,6 +161,7 @@ namespace Labyrinth.Player
         public void Dispose()
         {
             wildlife?.Dispose();
+            view?.Dispose();
             foreach (var animal in active.Values) animal.Dispose();
             active.Clear();
         }

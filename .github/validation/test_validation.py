@@ -183,13 +183,13 @@ class Package(unittest.TestCase):
     def sample(self):
         checkout = SimpleNamespace(revision=SHA, packages="e" * 64, trees={}, editor="6000.7.0f1")
         recipe = {"format": 1, "trees": {}, "islands.index": "1" * 64, "reusable": "2" * 64}
-        identity = dict(id=0, revision=SHA, content=content_digest(recipe, {}), protocol=15, generator=2, schema=1)
+        identity = dict(id=0, revision=SHA, content=content_digest(recipe, {}), protocol=16, generator=2, schema=1)
         source = dict(job="linux", burstLibraries=[], release=False, revision=SHA, image="sha256:" + "b" * 64,
                       packagesSha256=checkout.packages, executableSha256="3" * 64, packageSha256="4" * 64,
                       identity=identity, contentInputs=recipe, diagnostic="private",
                       build=dict(editor=checkout.editor, output="Builds/Linux/Labyrinth", platform="StandaloneLinux64",
                                  backend="IL2CPP", subtarget="Player", release=False, hz=30, unityBuildId="a" * 32,
-                                 size=1, protocol=15, generator=2, schema=1, folder="private",
+                                 size=1, protocol=16, generator=2, schema=1, folder="private",
                                  assemblies=["Labyrinth.Player", "Labyrinth.Session", "Labyrinth.Simulation"]))
         return checkout, source
 

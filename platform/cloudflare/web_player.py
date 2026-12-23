@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from lobby import FILES, PUBLIC, WEB
-from player.build import WEB_CHUNK as CHUNK, WEB_PARTS as MAX_PARTS, check_web_resource
+from player.build import FAMILIES, WEB_CHUNK as CHUNK, WEB_PARTS as MAX_PARTS, check_web_resource
 from player.build import Checkout, catalogue_files, check_builder, check_report, content_digest, local, read_json, receipt_path, require
 from player.package import file_digest, package_digest
 
@@ -66,10 +66,10 @@ def streaming(web, inputs):
     if set(islands.iterdir()) != {index}:
         verified.update(catalogue_files(islands, inputs["islands.index"]))
     data = art.read_bytes()
-    require(data[:9] == b"LABART01\x0b", "Expected eleven ingredient families")
+    require(data[:9] == b"LABART01" + bytes([FAMILIES]), f"Expected {FAMILIES} ingredient families")
     offset = 9
     previous = b""
-    for _ in range(11):
+    for _ in range(FAMILIES):
         require(offset < len(data), "Short ingredient record")
         length = data[offset]
         name = data[offset + 1:offset + 1 + length]

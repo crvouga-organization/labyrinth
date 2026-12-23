@@ -17,6 +17,13 @@ namespace Labyrinth.Art
             public readonly V Wind;
             readonly V walk;
             public readonly int Paint, Boards, Frame, Lime;
+            // Stone walls stand on their own corners and need no frame.
+            public readonly RoofCover Cover;
+            public readonly bool Stone;
+            public readonly float Lean;
+            public readonly int Quarry;
+            public int Wall => Stone ? Quarry : Lime;
+            public int Facing => Stone ? Rubble : Matte;
 
             public Frontage(IIsland site, Plot plot, MarketRole role, bool vacant, int wash, int dye, float wear,
                             Residence? home = null)
@@ -46,6 +53,17 @@ namespace Labyrinth.Art
                 bool marine = plot.Use == Trade.Fish || plot.Use == Trade.Mill;
                 int wood = marine ? Mix(0x55412e,Paint,.49f) : Mix(grain,Paint,.34f);
                 Boards = Mix(wood,0xb7a78e,.67f*Wear);
+
+                // The harder the rock under the town, the more of it went
+                // into walls. Quarried stone costs a season, so a household
+                // that found timber first is still under a frame.
+                ulong lot = Rules.Stream(site.Seed^0x515541525259UL,
+                    (ulong)(uint)Round(plot.Walls.Center.X*16)<<32|(uint)(int)Round(plot.Walls.Center.Z*16));
+                Lean = Rules.Unit(lot,3);
+                Stone = plot.Use != Trade.Fish && Rules.Unit(lot,1) <
+                    .72f*ground.Resistance+(plot.Use == Trade.Mill || plot.Use == Trade.Inn ? .22f : 0)-(Timber ? .10f : 0);
+                Cover = CoverFor(plot.Use,Timber,Exposure,ground.Resistance,Rules.Unit(lot,2));
+                Quarry = Mix(Mix(0xb0a184,0x8d8a80,ground.Resistance),0xc2b494,.4f*Lean);
             }
 
             // Keep the loading side towards the walk to work so the tools
@@ -261,6 +279,12 @@ namespace Labyrinth.Art
         // dries towards the plate. End grain is housed in the shoe.
         void CornerPost(V root, V outwards, V across, float eave, Frontage face, float wet)
         {
+            if (face.Stone)
+            {
+                ulong bed = (ulong)(uint)Round(root.X*32)<<32|(uint)(int)Round(root.Z*32);
+                Quoins(root,outwards,across,eave,Tint(face.Quarry,1.08f),bed^island.Seed);
+                return;
+            }
             Surface soil = island.Sample(new Point(root.X,root.Z));
             float damp = Rules.Ease(.37f*wet+soil.Moisture*.61f+soil.Flood*.53f);
             int stain = Mix(Tint(face.Frame,.73f),0x383728,.67f*damp);
@@ -334,14 +358,14 @@ namespace Labyrinth.Art
             // A door replaces one corner post in an entrance bay.
             float inside = jamb == 0 ? BoardEnd : .15f;
             width -= BoardEnd+inside;
-            if (width < .3f) return;
+            if (width < .3f || face.Stone) return;
             p += u*(jamb*(inside-BoardEnd)*.5f);
             Point ground = new Point(p.X+n.X*.24f,p.Z+n.Z*.24f);
             var bank = island.Sample(ground);
             float stain = Rules.Ease(.59f*bank.Flood+.49f*bank.Moisture+.35f*wet);
             if (!face.Weather(n) && !face.Timber && face.Shell != Trade.Fish && face.Shell != Trade.Mill)
             {
-                Batten(p+Y*.371f-n*.031f,u*width,Y*.074f,n*.071f,face.Frame);
+                Plinth(p,n,width,face.Quarry);
                 return;
             }
             int wood = Mix(face.Boards,0x403b25,.71f*stain);
@@ -418,6 +442,8 @@ namespace Labyrinth.Art
                 V centre = p+u*(s*((span+stile)*.5f-.083f));
                 float top = Min(eave-.31f,2.21f);
                 if (s == lee && clear >= .82f && CuringBay(centre,n,clear,top,face)) continue;
+                // Field stone stands by itself. Only a framed bay needs a brace.
+                if (face.Stone) continue;
                 V a = joint+Y*.405f, b = p+u*(s*(span-.027f))+Y*top;
                 V along = b-a;
                 Batten((a+b)*.5f-n*.052f,along,V.Normalize(V.Cross(n,along))*.119f,n*.094f,face.Frame);

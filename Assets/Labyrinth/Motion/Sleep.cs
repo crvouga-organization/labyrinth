@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using static Labyrinth.Contracts.Rules;
@@ -39,8 +40,9 @@ namespace Labyrinth.Motion
         }
     }
 
-    // Measure the dressed person once, in joint-local metres. A braid,
-    // a folded cuff and a leather heel all need their own support.
+    // How thick somebody is where they lie, in metres from each joint of the
+    // pose down to the mat. Measured by laying the dressed person down: a
+    // braid, a coat hem and a boot heel are not in the skeleton.
     internal readonly struct SleepFit
     {
         public readonly float Skull, Bolster, Collar, Back, Seat, Elbow, Palm, Heel;
@@ -49,75 +51,71 @@ namespace Labyrinth.Motion
         internal static float HeadOffset(float h) => 0.091f * h - 0.202f;
 
         // The old pillow has four strips in each direction. Interpolate
-        // the sampled parabola through its centre, half-radius and edge
-        // while fitting the outfit. The settled pose needs only the lift.
+        // the sampled parabola through its centre, half-radius and edge.
         static float Loft(float distance, float radius)
         {
             float t = Min(Abs(distance) / radius, 1);
             return 1 - Max(0.5f * t, 1.5f * t - 0.5f);
         }
 
-        public SleepFit(Tailor.Sample[] panels, float h)
+        SleepFit(float skull, float bolster, float collar, float back, float seat, float elbow, float palm, float heel)
         {
-            this = default;
-            float c = Cos(Tilt), s = Sin(Tilt), foot = Cos(Splay), toe = Sin(Splay);
-            foreach (var p in panels)
-            {
-                var at = p.At;
-                switch (p.Joint)
+            Skull = skull; Bolster = bolster; Collar = collar; Back = back; Seat = seat; Elbow = elbow; Palm = palm; Heel = heel;
+        }
+
+        internal SleepFit(Outfit cut)
+        {
+            float h = cut.Shape.Height;
+            // Start from an ordinary build, then lower each part onto the mat.
+            var fit = new SleepFit(.062f * h, .055f * h, .04f * h, .07f * h, .075f * h, .035f * h, .03f * h, .05f * h);
+            var bed = new BedSupport(default, new Point(0, 1), 0, new Point(0, .738f), .099f);
+            var input = new BodyInput(default, 0, 0, default, default, default) { Bed = bed };
+            var rig = new FigureRig(cut.Figure, cut.Body);
+            var corners = cut.Body.Corners;
+            var lies = new List<int>();
+            var known = new bool[corners.Length];
+            // The middle level is enough for a back or a seat. A rolled sleeve is a ridge that it may leave out.
+            for (int level = 1; level >= 0; level--)
+                foreach (ushort f in cut.Body.Faces[level])
                 {
-                    case Bone.Head:
-                        if (at.Y >= -0.095f * h)
-                        {
-                            float depth = -at.Z * c - at.Y * s;
-                            float along = HeadOffset(h) + at.Y * c - at.Z * s;
-                            float drop = 0.091f * (1 - Loft(at.X, 0.312f) * Loft(along, 0.173f));
-                            Skull = Max(Skull, depth);
-                            Bolster = Max(Bolster, depth - drop);
-                        }
-                        break;
-                    case Bone.Neck:
-                        if (at.Y > -0.018f * h) Collar = Max(Collar, -at.Z);
-                        break;
-                    case Bone.Chest when at.Y >= -0.10f * h:
-                        Back = Max(Back, -at.Z);
-                        break;
-                    case Bone.Pelvis: case Bone.ThighL: case Bone.ThighR:
-                        Seat = Max(Seat, -at.Z);
-                        break;
-                    case Bone.SleeveL: case Bone.SleeveR:
-                        Elbow = Max(Elbow, -at.Z - at.Y * 0.09f);
-                        break;
-                    case Bone.HandL: case Bone.HandR:
-                        Fingers.Relax(p, h, out var offset, out _);
-                        Palm = Max(Palm, -at.Z - offset.Z);
-                        break;
-                    case Bone.BootL: case Bone.BootR:
-                        Heel = Max(Heel, -at.Z * foot + at.X * toe * (p.Joint == Bone.BootR ? 1 : -1));
-                        break;
+                    var on = (Joint)(corners[f].Bones & 255);
+                    if (known[f] || cut.Body.Yields(f) || level == 0 && !(on is Joint.ForeL or Joint.TwistL or Joint.ForeR or Joint.TwistR)) continue;
+                    known[f] = true;
+                    lies.Add(f);
                 }
-            }
-            // The waist tie may be thicker than the shoulder. With the
-            // shoulder supported, tip the pelvis up just enough for
-            // the coat hem. Distances are local to the chest.
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = 0; pass < 3; pass++)
             {
-                float shoulder = 0;
-                foreach (var p in panels)
+                var pose = new BodyMotion(cut.Shape, fit).Step(input, 0);
+                rig.Solve(pose);
+                float skull = 1, bolster = 1, collar = 1, back = 1, seat = 1, elbow = 1, palm = 1, heel = 1;
+                foreach (int i in lies)
                 {
-                    if (p.Joint != Bone.Chest) continue;
-                    float fraction = -p.At.Y / (h * 0.278f);
-                    if (p.At.Y < -0.10f * h) Seat = Max(Seat, Back + (-p.At.Z - Back) / fraction);
-                    else shoulder = Max(shoulder, Seat + (-p.At.Z - Seat) / (1 - fraction));
+                    ref readonly var v = ref corners[i];
+                    Dressed.Skin(rig, v, out var at, out _);
+                    at += rig.Origin;
+                    float y = at.Y;
+                    var joint = (Joint)(v.Bones & 255);
+                    if (joint >= Joint.FingersL) joint = Joint.HandL;
+                    switch (joint)
+                    {
+                        case Joint.Head: case Joint.Jaw:
+                            skull = Min(skull, y - bed.PillowY);
+                            float drop = 0.091f * (1 - Loft(at.X, 0.312f) * Loft(at.Z - bed.Pillow.Z, 0.173f));
+                            bolster = Min(bolster, y - bed.PillowY + drop);
+                            break;
+                        case Joint.Neck: collar = Min(collar, y - bed.PillowY); break;
+                        case Joint.Chest: case Joint.ClavL: case Joint.ClavR: case Joint.ArmL: case Joint.ArmR: back = Min(back, y); break;
+                        case Joint.Waist: case Joint.Pelvis: case Joint.ThighL: case Joint.ThighR: seat = Min(seat, y); break;
+                        case Joint.ForeL: case Joint.ForeR: case Joint.TwistL: case Joint.TwistR: elbow = Min(elbow, y); break;
+                        case Joint.HandL: case Joint.HandR: palm = Min(palm, y); break;
+                        case Joint.FootL: case Joint.FootR: case Joint.ToeL: case Joint.ToeR: heel = Min(heel, y); break;
+                    }
                 }
-                Back = shoulder;
+                const float clear = .001f;
+                fit = new SleepFit(fit.Skull - skull + clear, fit.Skull - bolster + clear, Max(0, fit.Collar - collar + clear), fit.Back - back + clear,
+                    fit.Seat - seat + clear, fit.Elbow - elbow + clear, fit.Palm - palm + clear, fit.Heel - heel + clear);
             }
-            // Small allowance for the rotated seam and the two-bone
-            // weights of a plait over the edge of the bolster.
-            Seat += 0.0018f;
-            Back += 0.0012f;
-            Skull += 0.0023f;
-            Bolster += 0.0023f;
+            this = fit;
         }
     }
 
@@ -127,9 +125,11 @@ namespace Labyrinth.Motion
         BedSupport bed;
         float settling, turnAngle;
 
-        public BodyMotion(Outfit outfit) : this(outfit.Shape)
+        public BodyMotion(Outfit outfit) : this(outfit.Shape, outfit.Night.Bedding) => girth = outfit.Body.Girth;
+
+        internal BodyMotion(BodyShape shape, SleepFit padding) : this(shape)
         {
-            padding = outfit.Bedding;
+            this.padding = padding;
         }
 
         // Lower the hips first and draw the heels out along the mat. Only

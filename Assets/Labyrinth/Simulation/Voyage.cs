@@ -30,6 +30,20 @@ namespace Labyrinth.Simulation
         void ObserveCargo(Body cargo, Grip grip, int carrier);
     }
 
+    // Told before each new island is bound. A saved village knows by itself
+    // whether whole families live there, so runs begun earlier keep theirs.
+    public interface IVoyageFamilies
+    {
+        void Invite(bool families);
+    }
+
+    // Told after each island is bound, when its run has woods: these are the
+    // boles that everybody on it walks round.
+    public interface IVoyageWoods
+    {
+        void Plant(Woods woods);
+    }
+
     // A local seller returns true. Only an actionable offer has status None.
     public interface IVoyageCounter
     {

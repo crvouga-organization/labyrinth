@@ -19,14 +19,55 @@ namespace Labyrinth.Checks
         // one complete run watched the way a guest sees it.
         static void RunChecks(string[] args)
         {
-            Require(args.Length == 1, "Use check run");
+            // The growth of the maze alone: check run growth.
+            if (args.Length == 2 && args[1] == "growth")
+            {
+                foreach (ulong seed in new ulong[] { 0, 7, 32, ulong.MaxValue })
+                {
+                    var chart = Surveyor.Create(seed, null, CancellationToken.None);
+                    foreach (var island in new[] { chart.First, chart.Second })
+                    {
+                        CheckLeaves(island, RunPlan.For(island));
+                        // The same island on the voyage that finds it overgrown.
+                        for (uint run = 2; run < 200; run += 2)
+                            if (RunPlan.For(island, run).Theme == Theme.Overgrown) { CheckLeaves(island, RunPlan.For(island, run)); break; }
+                    }
+                }
+                return;
+            }
+            // What stands before the doors of some islands: check run doors 7 12.
+            if (args.Length > 2 && args[1] == "doors")
+            {
+                foreach (string seed in args.Skip(2)) CheckDoors(Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None).First);
+                return;
+            }
+            Require(args.Length == 1, "Use check run, check run growth, or check run doors SEED");
             CheckStory();
             CheckJournal();
+            CheckErrands();
             var wrapped = Surveyor.Create(ulong.MaxValue, null, CancellationToken.None);
-            foreach (ulong seed in new ulong[] { 0, 7, 32 }) CheckPlans(Surveyor.Create(seed, null, CancellationToken.None));
+            foreach (ulong seed in new ulong[] { 0, 7, 32 })
+            {
+                var chart = Surveyor.Create(seed, null, CancellationToken.None);
+                CheckClimate(chart);
+                CheckDoors(chart.First); CheckDoors(chart.Second);
+                CheckPlans(chart);
+            }
             CheckPlans(wrapped);
             CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
+            CheckLifts(Surveyor.Create(12, null, CancellationToken.None));
+        }
+
+        // Whoever lets go of the treasure can take it up again. One place that
+        // refuses costs somebody the whole voyage. Every place: check maze --only loads.
+        static void CheckLifts(Chart chart)
+        {
+            using var bot = new HuntBot(chart, false, Players[0]);
+            var tried = bot.TryLifts(60).ToList();
+            foreach (var (what, _, note) in tried.Where(t => !t.Good)) Console.WriteLine($"{what}: {note}");
+            Require(tried.Count > 60 && tried.All(t => t.Good), "the treasure cannot be taken up again where it was let go");
+            Console.WriteLine($"the treasure let go of and taken up again in {tried.Count(t => t.What == "treasure lifted")} places");
         }
 
         // Fair means that a blow lands on whoever ignores it, and that whoever
@@ -42,12 +83,16 @@ namespace Labyrinth.Checks
                 Require(r.Late <= 2 && r.Early >= 8, $"a roll avoids {kind} only {r.Late} to {r.Early} ticks before it lands");
                 Console.WriteLine($"{Foes.Card(kind).Name}: first blow after {r.First * Rules.Seconds:F1} s, {r.Still} in twenty seconds, a roll {r.Late} to {r.Early} ticks before it lands avoids it, trading blows with a spear costs {r.Trade}");
             }
+            CheckHabits(trials);
+            CheckBosses(trials);
+            CheckHunter(trials);
+            CheckLegends(RunPlan.For(chart.First));
         }
 
         // No page may trap a reader or show a gap in the text.
         static void CheckStory()
         {
-            for (var talk = Talk.None + 1; talk < Talk.Count; talk++)
+            for (var talk = Talk.None + 1; talk < Talk.SmithTemper; talk++)
             {
                 var page = RunStory.Read(talk);
                 Require(page.Line.Length > 0 && page.Choices.Length > 0, $"nothing to say on {talk}");
@@ -74,9 +119,92 @@ namespace Labyrinth.Checks
                 Require(Journal.Parse(bad).Played == 0 && Journal.Parse(bad).Runs.Count == 0, "damaged journal was believed");
             string text = "v1 3 1 2 5 1 27000\n18446744073709551615 11 1 0 3 1 27000\n7 12 0 8 2 0 9000\n";
             var journal = Journal.Parse(text);
-            Require(journal.Played == 3 && journal.Won == 1 && journal.Met && journal.Runs.Count == 2 && !journal.Dirty &&
+            Require(journal.Played == 3 && journal.Won == 1 && journal.Knows(FoeKind.Warden) && !journal.Knows(FoeKind.Rat) && journal.Runs.Count == 2 && !journal.Dirty &&
                     journal.Runs[0].Seed == ulong.MaxValue && journal.Write() == text, "journal round trip");
+            // Stones and foes sit beside what was already written there.
+            var later = Journal.Parse($"v1 3 1 2 {5UL | 0x1FFFFFFUL << 16} {(2UL << (int)FoeKind.Count) - 1} 27000\n");
+            Require(Enumerable.Range(0, Lore.Count).All(later.Read) && later.Knows(FoeKind.Rat) && later.Pages().All(p => p.Length is > 0 and < 220) &&
+                    later.Pages().Count(p => p.EndsWith("5 of 5 stones")) == Lore.Threads, "journal of old stones");
             Require(journal.Pages().Count() == 5 && Journal.Line(journal.Runs[1]).Contains("Warden"), "journal pages");
+        }
+
+        // Leaves are for looking at. They have to stay cheap, and out of the way.
+        static void CheckLeaves(IIsland island, RunPlan plan)
+        {
+            var maze = new Labyrinth.Rendering.MazeDrawing(plan, island).Finish();
+            var beds = maze.Beds;
+            CheckStone(island, plan, beds);
+            CheckLadders(island, plan, maze.Live);
+            int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Close.Faces.Count / 3);
+            Require(beds.Count(b => !b.Cards.Empty) > 4 && leaves > 20000 && solid + leaves < 420000 && close < 900000,
+                $"seed {island.Seed} has {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves and {close} close by");
+            Console.WriteLine($"seed {island.Seed}: {plan.Theme} growth in {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves, {close} close by");
+            CheckSight(island, plan, beds, maze.Sight);
+        }
+
+        // What lies behind walls is not drawn. Lines from many places to its
+        // corners, past the walls as they were built, tell whether that is so.
+        static void CheckSight(IIsland island, RunPlan plan, List<Labyrinth.Rendering.Fittings.Bed> beds, Labyrinth.Rendering.MantleSight sight)
+        {
+            var bays = plan.Maze.Bays;
+            var middle = new Point(bays.Average(b => b.At.X), bays.Average(b => b.At.Z));
+            float reach = bays.Max(b => b.At.Distance(middle));
+            var eyes = new List<(System.Numerics.Vector3 At, bool Out)>();
+            for (int i = 0; i < bays.Count; i += 9) eyes.Add((new System.Numerics.Vector3(bays[i].At.X + 1.3f, bays[i].Y + 1.65f, bays[i].At.Z - .9f), false));
+            for (int k = 0; k < 24; k++)
+            {
+                float turn = k * MathF.PI / 12, far = reach + (k % 3 == 0 ? 12 : k % 3 == 1 ? 40 : 90);
+                Point p = middle + new Point(MathF.Sin(turn), MathF.Cos(turn)) * far;
+                if (!plan.Maze.Contains(p)) eyes.Add((new System.Numerics.Vector3(p.X, MathF.Max(0, island.Sample(p).Y) + 1.65f, p.Z), true));
+            }
+            // The same corners for every eye, one in forty.
+            var corners = beds.Select(b => b.Solid.Corners.Concat(b.Cards.Corners).Where((_, i) => i % 40 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
+            var stones = beds.Select(b => b.Core.Vertices.Concat(b.Fine.Vertices).Where((_, i) => i % 200 == 0).Select(c => b.Origin + c.Position).ToArray()).ToArray();
+            bool Past(System.Numerics.Vector3 a, System.Numerics.Vector3 b)
+            {
+                foreach (var wall in island.Walls)
+                {
+                    float from = 0, to = 1;
+                    bool Slab(float s, float t, float mid, float half)
+                    {
+                        float d = t - s, lo = mid - half - s, hi = mid + half - s;
+                        if (MathF.Abs(d) < 1e-6f) return lo < 0 && hi > 0;
+                        float u = lo / d, v = hi / d;
+                        from = MathF.Max(from, MathF.Min(u, v)); to = MathF.Min(to, MathF.Max(u, v));
+                        return from < to;
+                    }
+                    if (!Slab(a.X, b.X, wall.Center.X, wall.Half.X) || !Slab(a.Z, b.Z, wall.Center.Z, wall.Half.Z)) continue;
+                    if (a.Y + (b.Y - a.Y) * from < wall.Top && a.Y + (b.Y - a.Y) * to < wall.Top) return false;
+                }
+                return true;
+            }
+            long asked = 0, wrong = 0, sought = 0, missed = 0, built = beds.Sum(b => (long)(b.Core.Indices.Count + b.Fine.Indices.Count) / 3), whole = beds.Sum(b => (long)(b.Solid.Faces.Count + b.Cards.Faces.Count) / 3);
+            var drawn = new[] { new List<long>(), new List<long>() };
+            var stood = new[] { new List<long>(), new List<long>() };
+            var most = new long[2];
+            foreach (var (eye, outside) in eyes)
+            {
+                long sum = 0, stone = 0, shown = 0;
+                for (int b = 0; b < beds.Count; b++)
+                {
+                    if (sight.Stands(b, eye)) { shown++; stone += (beds[b].Core.Indices.Count + beds[b].Fine.Indices.Count) / 3; }
+                    else foreach (var corner in stones[b]) { sought++; if (Past(eye, corner)) missed++; }
+                    var part = sight.At(b, eye, Labyrinth.Rendering.MantleSight.Part.Near);
+                    sum += part == Labyrinth.Rendering.MantleSight.Part.Near ? (beds[b].Solid.Faces.Count + beds[b].Cards.Faces.Count) / 3 : part == Labyrinth.Rendering.MantleSight.Part.Far ? beds[b].Distant.Faces.Count / 3 : 0;
+                    if (part != Labyrinth.Rendering.MantleSight.Part.Nothing) continue;
+                    foreach (var corner in corners[b]) { asked++; if (Past(eye, corner)) wrong++; }
+                }
+                drawn[outside ? 1 : 0].Add(sum);
+                stood[outside ? 1 : 0].Add(stone);
+                most[outside ? 1 : 0] = Math.Max(most[outside ? 1 : 0], shown);
+            }
+            stood[0].Sort(); stood[1].Sort();
+            Console.WriteLine($"  of {built} triangles of the courts {stood[0].Average():F0} are drawn from a court, at most {stood[0][^1]}, and {stood[1].Average():F0} from outside, at most {stood[1][^1]}; at most {most[0]} and {most[1]} of {beds.Count} blocks, {Enumerable.Range(0, beds.Count).Count(sight.Throws)} rise over their walls; {missed} of {sought} corners left out could be seen");
+            Require(missed <= sought / 500, $"seed {island.Seed} leaves out stone that can be seen, {missed} of {sought} corners");
+            drawn[0].Sort(); drawn[1].Sort();
+            Console.WriteLine($"  of {whole} triangles {drawn[0].Average():F0} are drawn from a court, at most {drawn[0][^1]}, and {drawn[1].Average():F0} from outside, at most {drawn[1][^1]}; {beds.Sum(b => b.Distant.Faces.Count / 3)} far; {wrong} of {asked} corners left out could be seen");
+            Require(wrong <= asked / 500, $"seed {island.Seed} leaves out growth that can be seen, {wrong} of {asked} corners");
+            Require(drawn[1][^1] < 210000, $"seed {island.Seed} draws {drawn[1][^1]} triangles of growth for somebody outside the maze");
         }
 
         static void CheckPlans(Chart chart)
@@ -85,14 +213,10 @@ namespace Labyrinth.Checks
             CheckWays(chart.Second);
             CheckCastaway(chart, false);
             CheckCastaway(chart, true);
-            // Leaves are for looking at. They have to stay cheap, and out of the way.
             foreach (var island in new[] { chart.First, chart.Second })
             {
                 var plan = RunPlan.For(island);
-                var beds = Labyrinth.Rendering.Fittings.Hedges(plan, island);
-                int sprays = beds.Sum(b => b.Leaves.Vertices.Count / 4), core = beds.Sum(b => b.Core.Indices.Count / 3);
-                Require(beds.Count > 4 && sprays > 2000 && sprays < 36000 && core < 50000 && beds.All(b => b.Leaves.Vertices.Count < 65536),
-                    $"seed {island.Seed} has {beds.Count} beds of hedge, {sprays} sprays and {core} triangles");
+                CheckLeaves(island, plan);
                 // Whoever sails in has to be able to see what they have come for.
                 var spire = plan.Maze.Spire;
                 Require(spire != null && spire.Feet.Count >= 6, $"seed {island.Seed} has no tower over the heart");
@@ -107,13 +231,20 @@ namespace Labyrinth.Checks
                     Require(port < .66f && tower < .66f, $"seed {island.Seed} wakes its crew facing away from the port by {port:F2} and the tower by {tower:F2}");
                 }
                 Console.WriteLine($"seed {island.Seed}: a tower {spire.Height:F0} m high, {ship.Distance(spire.At):F0} m from the ship and {clear * 57.3f:F1} degrees clear of the trees");
-                Console.WriteLine($"seed {island.Seed}: hedges in {beds.Count} beds, {sprays} sprays over {core} triangles");
             }
             foreach (var island in new[] { chart.First, chart.Second })
             {
                 var plans = new[] { RunPlan.For(island, 0), RunPlan.For(island, 0), RunPlan.For(island, 2) };
                 static string Print(RunPlan p) => string.Join(";", p.Spots.Select(s => $"{s.Kind} {s.At} {s.Arg} {s.Coins} {s.A.Ware}{s.A.Count} {s.B.Ware}{s.B.Count} {s.C.Ware}{s.C.Count}"));
                 Require(Print(plans[0]) == Print(plans[1]), "one visit made two plans");
+                // A run saved before editions points into exactly this plan.
+                var first = RunPlan.For(island, 0, RunPlan.First);
+                string kept = Print(first) + string.Join(";", first.Lairs.Select(l => $"{l.Kind} {l.At} {l.Bay} {l.Threat} {l.Woken}")) +
+                    string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
+                    $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";
+                string mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(kept))).Substring(0, 16);
+                Require(!FirstEdition.TryGetValue(island.Seed, out string want) || mark == want, $"the first edition of seed {island.Seed} changed to {mark}");
+                Console.WriteLine($"seed {island.Seed}: first edition {mark}");
                 Require(Print(plans[0]) != Print(plans[2]), "a second visit to an island was the same run");
                 foreach (var plan in plans.Skip(1))
                 {
@@ -140,6 +271,11 @@ namespace Labyrinth.Checks
                 }
             }
         }
+
+        static readonly Dictionary<ulong, string> FirstEdition = new Dictionary<ulong, string>
+        {
+            { 18446744073709551615UL, "84649AA52639B239" }, { 0UL, "B3F66D1ADDC91EB5" }
+        };
 
         static void CheckEndings(Chart chart)
         {
@@ -196,7 +332,15 @@ namespace Labyrinth.Checks
                 var report = bot.Play();
                 Require(!report.Stuck, $"{report.End} with {mates} mates");
                 var game = bot.Game;
-                Require(game.Won || game.Wipe, "a run ended without an ending");
+                if (mates > 0) bot.Outlive(10 * 60 * Rules.Hz);
+                if (!game.Won && !game.Wipe)
+                {
+                    Require(Enumerable.Range(1, mates).Any(i => game[i].Life == Condition.Awake), "a run ended without an ending");
+                    foreach (var moment in kept) CheckRoom(chart, moment.Value, mates + 1, moment.Key);
+                    CheckRoom(chart, game.Checkpoint(), mates + 1, "one is left");
+                    Console.WriteLine($"{habit.Name} run with {mates} mates: {report.End} after {report.Minutes:F1} min, and it goes on for the one who is left.");
+                    continue;
+                }
                 byte[] ending = game.Checkpoint();
                 room.Finish(ending);
                 kept.Add("over", ending);

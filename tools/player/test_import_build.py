@@ -58,14 +58,14 @@ class ImportBuild(unittest.TestCase):
         parts = self.streaming / "Ingredients/ingredients.index"
         parts.parent.mkdir()
         parts.write_bytes(b"fixture ingredients")
-        for i in range(11):
+        for i in range(build.FAMILIES):
             payload = bytes([i])
             (parts.parent / (hashlib.sha256(payload).hexdigest() + ".ingredient")).write_bytes(payload)
         (self.source / "support").mkdir()
         (self.source / "support/current").symlink_to("../" + name)
         recipe = {"format": 1, "trees": self.checkout.trees, "islands.index": file_digest(index),
                   "reusable": file_digest(parts)}
-        rules = dict(protocol=15, generator=2, schema=1)
+        rules = dict(protocol=16, generator=2, schema=1)
         if target == "server":
             self.assertEqual(backend, "IL2CPP")
             make_server_payload(self.source)

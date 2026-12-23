@@ -13,14 +13,14 @@ namespace Labyrinth.Art
         {
             Blocks = Series(library.Load("ashlar"), "block-");
             var bower = library.Load("bower");
-            Near = Series(bower, "near-", 2);
-            Far = Series(bower, "far-", 2);
+            Near = Series(bower, "near-", 3);
+            Far = Series(bower, "far-", 3);
             for (int i = 0; i < Near.Length; i++)
                 if (Near[i].Identity != Far[i].Identity || Near[i].Min.Y != Far[i].Min.Y ||
                     Near[i].Max.Y != Far[i].Max.Y)
                     throw new InvalidDataException("Unpaired crown tiers.");
 
-            Fronds = Series(library.Load("leafage"), "frond-");
+            Fronds = Series(bower, "frond-", 3);
             Outcrops = Series(library.Load("skerries"), "outcrop-");
             var houses = library.Load("houses");
             Casement = Part(houses, "casement");

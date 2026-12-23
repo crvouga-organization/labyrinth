@@ -26,7 +26,7 @@ namespace Labyrinth.Art
     {
         public const string IndexPath = "Ingredients/ingredients.index";
         public const int IndexLimit = 8192, FamilyLimit = 16 << 20;
-        internal const string IndexTag = "LABART01", FamilyTag = "LABKIT01";
+        internal const string IndexTag = "LABART01", FamilyTag = "LABKIT05";
         readonly Func<string, byte[]> read;
         readonly Dictionary<string, IngredientFamily> loaded = new Dictionary<string, IngredientFamily>();
         public readonly IReadOnlyList<IngredientInfo> Entries;
@@ -104,11 +104,15 @@ namespace Labyrinth.Art
             throw new KeyNotFoundException(family);
         }
 
+        // For a family that has gone to the graphics card or to the voices for
+        // good. A browser has no file left to read it from a second time.
+        public void Forget(string family) => loaded.Remove(family);
+
         internal static IngredientFamily Decode(IngredientInfo entry, byte[] bytes)
         {
             Check(bytes != null && bytes.Length == entry.Bytes && bytes.Length <= FamilyLimit &&
                   Digest(bytes) == entry.Sha256);
-            using var reader = new BinaryReader(new MemoryStream(bytes, false));
+            using var reader = new BinaryReader(new MemoryStream(bytes, 0, bytes.Length, false, true));
             Check(Encoding.ASCII.GetString(Exact(reader, 8)) == FamilyTag &&
                   Name(reader) == entry.Family && Hex(Exact(reader, 32)) == entry.Recipe);
             var result = IngredientReader.Read(reader);

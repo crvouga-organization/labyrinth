@@ -179,7 +179,7 @@ namespace Labyrinth.Simulation
         {
             bool restoring = saved != null;
             hunting = restoring ? Hunted(saved) : hunt;
-            this.contacts = contacts ?? throw new ArgumentNullException(nameof(contacts));
+            this.contacts = contacts == null ? throw new ArgumentNullException(nameof(contacts)) : hunting ? new MazeContacts(contacts, this) : contacts;
             this.life = life ?? throw new ArgumentNullException(nameof(life));
             try
             {
@@ -235,6 +235,7 @@ namespace Labyrinth.Simulation
             bodies[(int)BodyId.Hunter] = Rest(w.Den);
             bodies[(int)BodyId.Tideglass] = new Body(w.Chest, Floor(w.Chest) + Chest.Rest + 0.015f);
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
+            (life as IVoyageFamilies)?.Invite(hunting);
             life.Bind(Island, null);
             BeginRun(null);
             Weather = Conditions();
@@ -247,6 +248,8 @@ namespace Labyrinth.Simulation
             guardians = Guardians.For(Island);
             stall = TradeStand.Fit(Island);
             Prepare(Phase, Lid, default, default, false);
+            frame.Woods = plan?.Edition >= 2 ? plan.Woods : null;
+            if (frame.Woods != null) (life as IVoyageWoods)?.Plant(frame.Woods);
             contacts.Bind(Island, frame);
         }
 
@@ -256,7 +259,7 @@ namespace Labyrinth.Simulation
         {
             if (Harbor.OnShip(q) || Harbor.OnBoat(q, Phase) || Harbor.OnPier(q)) return Harbor.Deck;
             Block bridge = Island.Port.Bridge;
-            return bridge.Contains(q) ? bridge.Top : Island.Sample(q).Y;
+            return bridge.Contains(q) ? bridge.Top : MathF.Max(Island.Sample(q).Y, Ice(q));
         }
 
         Air Conditions()
@@ -264,7 +267,7 @@ namespace Labyrinth.Simulation
             var weather = life is IVoyageWeather climate ? climate.At(Run, Tick, TownClock)
                                                         : new Air(Island.Climate.DaylightHours);
             if (!(weather.DaylightHours > 0)) throw new InvalidOperationException("Invalid daylight");
-            return weather;
+            return Skies(weather);
         }
 
         public void Join(int seat)

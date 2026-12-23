@@ -8,7 +8,9 @@ namespace Labyrinth.Audio
     {
         Foot, Wheel, Bell, Call, Bird, Mechanism, Latch, Lift, Discovery, Bank, Thrust,
         // Runs, synthesized. A blow, a throat, a small bell, fire, snapped iron, the maze stirring.
-        Hit, Growl, Chime, Burst, Break, Wake
+        Hit, Growl, Chime, Burst, Break, Wake,
+        // An animal that has seen something. Tone says which: gull, crow, dog, hen.
+        Beast
     }
 
     public enum Footing : byte { Earth, Timber, Stone, Grass, Water }
@@ -20,22 +22,29 @@ namespace Labyrinth.Audio
         public readonly Point Listener, Wind;
         public readonly float Y, Yaw, Rain, Cover, Surf, Harbor, Works, Shelter;
         public readonly bool Returning;
+        public readonly AreaKind Area;      // the part of the maze around the listener
+        public readonly float Surge;        // how near the flood under it is
+        public readonly float Song, Dark;   // crickets and birds about, and which of them
 
         public AcousticScene(Point listener, float y, float yaw, Point wind = default, float rain = 0,
                              float cover = 0, float surf = 0, float harbor = 0, float works = 0,
-                             bool returning = false, float shelter = 0)
+                             bool returning = false, float shelter = 0, AreaKind area = AreaKind.None, float surge = 0,
+                             float song = 0, float dark = 0)
         {
             if (!listener.Finite || !wind.Finite || !Finite(y) || !Finite(yaw) ||
                 !Finite(rain) || !Finite(cover) || !Finite(surf) || !Finite(harbor) ||
-                !Finite(works) || !Finite(shelter)) throw new ArgumentException("Invalid listener");
+                !Finite(works) || !Finite(shelter) || !Finite(song) || !Finite(dark)) throw new ArgumentException("Invalid listener");
             Listener = listener; Y = y; Yaw = yaw; Wind = wind;
             Rain = Clamp(rain, 0, 1); Cover = Clamp(cover, 0, 1); Surf = Clamp(surf, 0, 1);
             Harbor = Clamp(harbor, 0, 1); Works = Clamp(works, 0, 1);
             Returning = returning; Shelter = Clamp(shelter, 0, 1);
+            Area = area < AreaKind.Count ? area : AreaKind.None; Surge = Clamp(surge, 0, 1);
+            Song = Clamp(song, 0, 1); Dark = Clamp(dark, 0, 1);
         }
 
         public static AcousticScene Observe(IIsland island, Point at, float y, float yaw,
-                                            Point wind, float rain, bool returning, float shelter = 0)
+                                            Point wind, float rain, bool returning, float shelter = 0,
+                                            AreaKind area = AreaKind.None, float surge = 0, float song = 0, float dark = 0)
         {
             var site = island.Sample(at);
             var port = island.Port;
@@ -49,7 +58,8 @@ namespace Labyrinth.Audio
             float surf = MathF.Max(1 - Ease(shore / 43), Ease(site.Depth * 3) *
                 (1 - Ease(MathF.Abs(y - site.Water) / 12)));
             return new AcousticScene(at, y, yaw, wind, rain, site.Cover, surf,
-                                     home * (1 - works), works, returning, shelter);
+                                     home * (1 - works), works, returning, shelter, area, surge,
+                                     song * Ease(site.Cover * 2.5f), dark);
         }
     }
 
@@ -68,7 +78,7 @@ namespace Labyrinth.Audio
                             GuardianKind guardian = GuardianKind.None, byte tone = 0)
         {
             Tone = tone;
-            if (kind > Cue.Wake || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
+            if (kind > Cue.Beast || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
                 !Finite(obstruction) || surface > Footing.Water) throw new ArgumentException("Invalid contact");
             if (guardian != GuardianKind.None && (kind != Cue.Call || guardian > GuardianKind.Orro))
                 throw new ArgumentException("Invalid guardian call");
@@ -93,7 +103,8 @@ namespace Labyrinth.Audio
             {
                 Cue.Bell => 38, Cue.Mechanism => 16, Cue.Bank => 18, Cue.Latch => 15,
                 Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f,
-                Cue.Growl => 13, Cue.Chime => 24, Cue.Burst => 20, Cue.Wake => 90, _ => 7
+                Cue.Growl => 13, Cue.Chime => 24, Cue.Burst => 20, Cue.Wake => 90,
+                Cue.Beast => Tone == 3 ? 6 : 19, _ => 7
             };
             float d = distance / radius;
             return (1 - 0.77f * Obstruction) / (1 + d * d);

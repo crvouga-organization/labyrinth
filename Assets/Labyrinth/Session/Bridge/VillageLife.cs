@@ -9,17 +9,21 @@ namespace Labyrinth.Session
     // The expedition owns the village and its clock. UnityContacts attaches the
     // current population to the same world after each Bind, including Restore.
     public sealed class VillageLife : IVoyageLife, IVoyageWeather, IVoyageSpeakers, IVoyageCargoObserver,
-                                      IVoyageCounter, IVoyagePedestrians
+                                      IVoyageCounter, IVoyagePedestrians, IVoyageFamilies, IVoyageWoods
     {
         public Village Village { get; private set; }
         CargoObservation cargo;
         float daylight;
+        bool families;
+
+        public void Invite(bool all) => families = all;
+        public void Plant(Woods woods) => Village.Plant(woods);
 
         public void Bind(IIsland island, byte[] saved)
         {
             cargo = default;
             daylight = island.Climate.DaylightHours;
-            Village = saved == null ? new Village(island) : Village.Restore(island, saved);
+            Village = saved == null ? new Village(island, families) : Village.Restore(island, saved);
         }
 
         public byte[] Save() => Village.Save();

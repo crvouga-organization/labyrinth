@@ -1,0 +1,51 @@
+# What tools/ingredients/Scans/scans.pack holds. Written by `list`, compared by `check`.
+# pack	3089511 bytes	821633535381cea1112f4b6eaec2e93a68584b062dbc7a34853598922fdf8a4b
+# part, source, licence, authors, pinned files, SHA-256 over their digests in pins.tsv, page, bytes of shape, SHA-256 of the shape
+boulder-a	https://polyhaven.com/a/rock_moss_set_01	CC0 1.0	Kless Gyzen	5	abd72119c8e19144501775baa14df611e52c7eafb086f0e889281adf3ed6ac7b	0	32875	b77529f692160764ecbbfd3e758c5233e267c7bf2782ac4468334af9c76406f3
+boulder-b	https://polyhaven.com/a/rock_moss_set_01	CC0 1.0	Kless Gyzen	5	abd72119c8e19144501775baa14df611e52c7eafb086f0e889281adf3ed6ac7b	1	29906	1f26a2249e9319765fd68561192bad80c5f9e2fae32fef7077ce15db4fe525c8
+boulder-c	https://polyhaven.com/a/rock_moss_set_02	CC0 1.0	Kless Gyzen	5	ccb57c2aa8d40649a31642039acd9d1fa3fe4ce59172dd4f487e54d61d7e50af	1	33254	84093d121ef62779ddaefca628ab59f464d333d9ed62c514ad9d16265a9765b5
+boulder-d	https://polyhaven.com/a/rock_moss_set_02	CC0 1.0	Kless Gyzen	5	ccb57c2aa8d40649a31642039acd9d1fa3fe4ce59172dd4f487e54d61d7e50af	1	33824	440cc24291532310ba11d4cd4c2f78511f2e4b6ce2587477710a38ae53d0793a
+boulder-e	https://polyhaven.com/a/namaqualand_boulder_05	CC0 1.0	Jenelle van Heerden, Dario Barresi	5	74dccf9ff36855650682efe5b97c977ea20012b461663ec40d953ab9abbcb812	4	23889	9a7ac88116296e890514c2d74f21b8eef14ee0058d0495ab4226fd82e7554318
+coast-rocks-a	https://polyhaven.com/a/coast_rocks_05	CC0 1.0	Rob Tuytel	5	1534924ccb414c3df8c803b1129f0e3fe0a2e46b0addaa82e00ac423072034e7	2	40524	78f79a91c09f1c8763c7840a0cf80f49c85b1b59ce6f202b6aa3453c1d6cdb50
+coast-rocks-c	https://polyhaven.com/a/coast_land_rocks_03	CC0 1.0	Rob Tuytel, Rico Cilliers	5	01d1d85eef2ab71956a0aa73ab4eefa5048449576384fdbb15282af98aeaf570	0	46663	6f0b6f2c0a9f2ae8d965ac2b85fe32a4c7b184e39f4f33df38b34c54670ff2d7
+stone-a	tools/scans/Made.cs	made here	-	0	-	3	4348	47d97a1f65cc2a9631be6945adc032200d6328cc57af8755e4c1ba336eb8ed1c
+stone-b	tools/scans/Made.cs	made here	-	0	-	3	4283	a8f01c94650511897e18d47ace34338365ecfb57b41fca82a617bf594c15bab6
+stone-c	tools/scans/Made.cs	made here	-	0	-	4	4325	475486890b10e8814dbdda22defd008419207430f75234194e6961e4d942c346
+shingle-a	https://polyhaven.com/a/sand_rocks_small_01	CC0 1.0	Rob Tuytel, Rico Cilliers	5	718dba73b1a21f3ea5fc1c66df026ba7a56cbe1da29645c7a05f7fa7a83ba3b1	2	51293	32e8600311dc3d1166c6329e8e66bdc37aafc1cf54f1aa18274724fb75d5dc44
+log-a	https://polyhaven.com/a/dead_tree_trunk_02	CC0 1.0	Jenelle van Heerden, Rico Cilliers	5	c0442f3ddc19d3fbc08cc6bc75c71d020fa5f4df56214e4d6d01a8229648d0e9	2	50987	b6294eebd2b68395ed429ebdeaf1fe25060d05e78d7192a5d31428bb33cb559d
+log-b	https://polyhaven.com/a/dead_tree_trunk	CC0 1.0	Rob Tuytel	5	53c604f31f71f697786411d39c699044bb05b990f150d4fcd0b84214eee57b90	4	26741	7d1c62cb9782d1a93e1e913da3ecf8c0c47626c6bfebd0e5267d5ab447a30f0b
+stump-a	https://polyhaven.com/a/tree_stump_01	CC0 1.0	Rob Tuytel	5	0c6482fc6f1fd254ea1234a2a38db2c7c1d2673a9bec843601eccbdc6fb265c9	3	42189	f4e5c8f5d1fbb12824956a3284e042bfe20fd0cdc3f6659cb48ef9f083725244
+stump-b	https://polyhaven.com/a/tree_stump_02	CC0 1.0	Rob Tuytel	5	b6b6f6d42216069bdd2d2710f5c6bf5737d7d9308d8f8b6c55483ef28a8854c9	3	34691	66e221cad5bd5f826f5a6a8ec54739800739a9ecaa5183d73eedeb0beab7fad0
+driftwood-a	https://polyhaven.com/a/dry_branches_medium_01	CC0 1.0	Rico Cilliers	5	cd792568d3833bd2fef6c78e122cc05bdcbf247c2d3f349cac7ed64257be952e	4	12896	af26b493f7dc4351c5fe1c3f54f851897a38c02134df48cf74afbbdfc0c11b61
+driftwood-b	https://polyhaven.com/a/dry_branches_medium_01	CC0 1.0	Rico Cilliers	5	cd792568d3833bd2fef6c78e122cc05bdcbf247c2d3f349cac7ed64257be952e	4	11538	d949a051ffe3fba355291830b1b72630b2c20359f09f5239afcbc4c1aec3d01c
+driftwood-c	https://polyhaven.com/a/dry_branches_medium_01	CC0 1.0	Rico Cilliers	5	cd792568d3833bd2fef6c78e122cc05bdcbf247c2d3f349cac7ed64257be952e	4	11891	1991607a6a5caee47aaa220290c2cc039168cc633b5972634329ddb1297f453e
+bark-a	https://polyhaven.com/a/bark_debris_01	CC0 1.0	Greg Zaal, Jenelle van Heerden	5	9bc459d6ccdf06eb07886813e20b934a8f90e0cadbbdc804f10aa6a43a070e5a	0	6708	0d3da1a807605335ed063e25b9d5866c56aca7fa1cf4e04ddd9be4ef928db0e4
+bark-b	https://polyhaven.com/a/bark_debris_01	CC0 1.0	Greg Zaal, Jenelle van Heerden	5	9bc459d6ccdf06eb07886813e20b934a8f90e0cadbbdc804f10aa6a43a070e5a	1	9689	9b9aa1286303ce0cd9f7bfcbe59123f4699d1ea0328b6cc9f9f9ed30964f748b
+conch-a	https://polyhaven.com/a/lambis_shell	CC0 1.0	Kuutti Siitonen	5	73febc67b85bf22797f5f3563bb86b0b27bd5f13808beb36b17317d17c35ba17	5	7356	1e1e0f1c7cc09d371959c51bf57e0ad940e6a69bdce80910a7b692c3ca81c168
+cockles-a	tools/scans/Made.cs	made here	-	0	-	4	12355	77721ac833daaec91a4534cda0aaaeb36fd97897e90a5acd0140c41df0fffef1
+mushrooms-a	tools/scans/Made.cs	made here	-	0	-	4	12281	f7a2552a204f4484fa67e64d8dab22e4192a975fb96576a508c171f5980d1185
+mushrooms-b	tools/scans/Made.cs	made here	-	0	-	4	13078	290997ec433fa8436ffb0fd6ae3f71459883598cc54c014e099a587afd6161fd
+barrel-a	https://polyhaven.com/a/wine_barrel_01	CC0 1.0	James Ray Cock	5	38b5ab92a553f74f42fb8d97fd9c0abdc1ba193fe59de15dbfdf2729e190e59a	0	8846	8526831261919ad73ce053a69517bed487d46849ac8e08e7502a4c06d2799cfa
+barrel-b	https://polyhaven.com/a/wooden_barrels_01	CC0 1.0	James Ray Cock	11	6e36df71cefd3141855953276e97bd412f27a84fb28cd6ced6a8db5d393db5f4	1	5833	65ceaef797d00754f877f326afe606679e91552cb6768f9cb5d3d5511c38df03
+crate-a	https://polyhaven.com/a/wooden_crate_02	CC0 1.0	James Ray Cock, Jurita Burger	5	09abe1c5c4a14102a3c360d028ba2cda9724ff26bcbcdc991db55f05d8ad3652	2	13541	aafb373659e42e4b7f63f71f99ca9f5e78d02c661f99f8a55b1df32c2f6dc48f
+crate-b	https://polyhaven.com/a/wooden_crate_01	CC0 1.0	James Ray Cock	5	43ceaf47aad3f589f9fa9f4a9c7310c604bf36b602892f952be4195c3338b07f	3	15922	8f2b1291ff5b73fafe008a35618202886d0ca7a0bee8e68175feffa51c822c71
+pot-a	https://polyhaven.com/a/planter_pot_clay	CC0 1.0	Amal Kumar	5	2fa4888fd46ff21d1906afab4ad5057c58e0d0d5b7e27872dc704d0d9e6c4a86	4	5431	9585243f7d1d2fdb4f2f23f4530de874aa8f23669ebad04358ab138b228805d1
+pot-b	https://polyhaven.com/a/ceramic_pot	CC0 1.0	Aron Łyczek	5	f3c71b9698e3d0fc3b3ea7966ca856ae9de883f4c37133dc63650af5b8ab6b47	5	11285	3f7c460acb739339bd5424dbb1ec21b209d39cec7828609cd0b05865d1aa2f77
+pot-c	https://polyhaven.com/a/brass_pot_02	CC0 1.0	Rico Cilliers	5	35f10996fc95954a990190eee15e071b0a8f0906b1adcf06f19535fcf898c9d0	5	10081	e50d9375412080d37a9fb31b332d72fea4d6b7a0275da8873a9bbf34183a7ebf
+net-a	tools/scans/Made.cs	made here	-	0	-	3	14710	007ce53361c7210f21ba355830ef1a53f9999027957a44de9676fef1e92884dc
+basket-a	https://polyhaven.com/a/wicker_basket_01	CC0 1.0	Kuutti Siitonen	5	1472750fcb19067fc346b9e6426e20c9e35d17cf8b5bf8c7dadca77b6de47636	4	13873	c30df6e93e527507b4b6639ac7ba41ab432cd4bb56affe62d64a2fe93dada559
+basket-b	https://polyhaven.com/a/wicker_basket_02	CC0 1.0	Kuutti Siitonen	5	bc0d85c4f9905ef7f9b833abdefd8fd2135f9a3a764fe30c464380bffe725b2f	5	10109	08bf34f4e7c9cb75d2ab7bb47c0af463416151e8baa93682de790d1416814795
+lantern-a	https://polyhaven.com/a/wooden_lantern_01	CC0 1.0	James Ray Cock	8	c8edadce93be225c9205d41a0c337651a49571623ff0f0e231cbdf7f002395e0	5	16833	2a1b7be69dd38272da5cbb0271984fd7f1a06aa3efbfda0562b4b7eddca6ef98
+bucket-a	https://polyhaven.com/a/wooden_bucket_01	CC0 1.0	James Ray Cock	5	a2111dab51fed65e543b8006d1cfbcc864df80a6ae90d941f6ec5e06cc54f724	5	10768	81a452426342fcbde6e863c0d6e2273013bdc30e021551384b990edf969fc032
+bucket-b	https://polyhaven.com/a/wooden_bucket_02	CC0 1.0	James Ray Cock	5	1d7340907485b516dfdbc0220ea498a84ad2a02690e27b1e9ef9aa55ff1dc29e	5	10124	41bbbb3a3aceb6cb49db288b114edc96a10df71656d364d95118a500e6cd6ddc
+rope-a	tools/scans/Made.cs	made here	-	0	-	5	13729	702768a3d484e31ff2d4643b590c60fda3dbf9c94a9d0a38c7eb9e26fd208c25
+oar-a	tools/scans/Made.cs	made here	-	0	-	5	4648	b4aa9827137cb3d1a38dd9278293a20c615c09411be9339f53f41cac35917bb0
+grapnel-a	tools/scans/Made.cs	made here	-	0	-	2	11394	4233ec01d7cca3558eedb6b70f20fab5c06ab9c187e0ad7f020a37a0eb440f6a
+bread-a	https://polyhaven.com/a/hamburger_buns	CC0 1.0	Alexander Shulha	5	9bb0402606ecc091e30a333f8a19886ee916cd856befaefa568c6d4fd1e4738a	5	6317	d06a378f0cd63f2307531302df377afc26985b857868763830a42b874fffc4d8
+# page, parts painted on it, bytes, SHA-256
+page-0	boulder-a coast-rocks-c bark-a barrel-a	433242	cff25bfcbfb11ffbd1591c9bba7ca665b5dd99c7555729276d8c21868212b50e
+page-1	boulder-b boulder-c boulder-d bark-b barrel-b	333616	835a5a0dab587188c2473466c349b9ed90524b8de1b6ccc70b7c65fb23e4833f
+page-2	coast-rocks-a shingle-a log-a crate-a grapnel-a	464932	3f742125b5edbdd306903749e828eda97416617c67cf651f28c5ca634a2030cd
+page-3	stone-a stone-b stump-a stump-b crate-b net-a	462015	9b4e9cc64dfef940f56094c4b612155eecefeacfbc14b92768efe43125fbadaf
+page-4	boulder-e stone-c log-b driftwood-a driftwood-b driftwood-c cockles-a mushrooms-a mushrooms-b pot-a basket-a	386651	4561c17b0fb28434e7f05d40ca3c76d9f92079189ebd139533e3af773f204a29
+page-5	conch-a pot-b pot-c basket-b lantern-a bucket-a bucket-b rope-a oar-a bread-a	267795	2f737d169099b2a3529ae265275ca23f8c4a9b7abd689bf6583927a6cdcf66aa

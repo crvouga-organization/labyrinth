@@ -13,9 +13,131 @@ start one. Voyages saved before that keep the rules they began with.
 | A person, a job, a line, a clue, a theme, a curse | a page in [RunStory.cs](../Assets/Labyrinth/Contracts/Run/RunStory.cs) |
 | What the island holds and where | [RunPlan.Island.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Island.cs) |
 | What the maze holds, who guards it, what falls | [RunPlan.Maze.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Maze.cs) |
+| An area of the maze: its name, rule and lane | a row in [MazeAreas.cs](../Assets/Labyrinth/Contracts/Run/MazeAreas.cs), its filling in [RunPlan.MazeFill.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFill.cs), its look in [HuntMaze.cs](../Assets/Labyrinth/Rendering/HuntMaze.cs) |
+| What hurts there, and when | [MazeHazards.cs](../Assets/Labyrinth/Contracts/Run/MazeHazards.cs), placed by [RunPlan.MazeWays.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeWays.cs) and [RunPlan.MazeDials.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeDials.cs) |
+| Who lives in the maze, and what they say | [RunPlan.MazeFolk.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFolk.cs), [RunStory.Maze.cs](../Assets/Labyrinth/Contracts/Run/RunStory.Maze.cs), and what comes of it in [RunMazeFolk.cs](../Assets/Labyrinth/Simulation/Run/RunMazeFolk.cs) |
 | The tower over the heart | [Spire.cs](../Assets/Labyrinth/Contracts/Run/Spire.cs) for its height, [HuntSpire.cs](../Assets/Labyrinth/Rendering/HuntSpire.cs) for its look |
+| What kind of trouble an island is in | a row in [Themes.cs](../Assets/Labyrinth/Contracts/Run/Themes.cs) |
+| An errand, or a place worth a walk | a row in [Errands.cs](../Assets/Labyrinth/Contracts/Run/Errands.cs) |
+| A companion, a sign of a liar, what a night does | [Mates.cs](../Assets/Labyrinth/Contracts/Run/Mates.cs) |
+| The story on the old stones | [Lore.cs](../Assets/Labyrinth/Contracts/Run/Lore.cs) |
+| Where an island puts all that, and what people say about it | [RunPlan.IslandGrowth.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.IslandGrowth.cs), [RunPlan.IslandPages.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.IslandPages.cs) |
+| How any of it looks | [HuntIslandFittings.cs](../Assets/Labyrinth/Rendering/HuntIslandFittings.cs), placed by [HuntIslandPieces.cs](../Assets/Labyrinth/Rendering/HuntIslandPieces.cs) |
 | The planting of the outer ring | [HuntHedges.cs](../Assets/Labyrinth/Rendering/HuntHedges.cs) |
-| Enemy behaviour, the Hunter and the Warden | [Simulation/Run](../Assets/Labyrinth/Simulation/Run) |
+| Which enemies lie where, and which keeper has the heart | [RunPlan.Foes.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Foes.cs) |
+| Enemy behaviour | [RunFoesOrdinary.cs](../Assets/Labyrinth/Simulation/Run/RunFoesOrdinary.cs), [RunFoesHunter.cs](../Assets/Labyrinth/Simulation/Run/RunFoesHunter.cs), [RunFoesBosses.cs](../Assets/Labyrinth/Simulation/Run/RunFoesBosses.cs) |
+| An enemy's body | a form in [FoesForms*.cs](../Assets/Labyrinth/Rendering/FoesForms.cs) |
+| How it moves | a pose for each state in [FoesMotion*.cs](../Assets/Labyrinth/Rendering/FoesMotion.cs) |
+| What it leaves behind | [FoesPerils.cs](../Assets/Labyrinth/Rendering/FoesPerils.cs) |
+| How a puzzle works | [Puzzles.cs](../Assets/Labyrinth/Contracts/Run/Puzzles.cs) |
+| Which puzzles a run has, where, and what they open | [RunPlan.Puzzles.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Puzzles.cs) |
+| What the slabs say | [PuzzleWords.cs](../Assets/Labyrinth/Player/PuzzleWords.cs) |
+| What a puzzle looks like | [HuntPuzzles.cs](../Assets/Labyrinth/Rendering/HuntPuzzles.cs) |
+
+## Editions
+
+A plan is derived, never saved, and a saved run points at its spots and foes
+by number. So a run keeps the edition of the plan it began with. Runs saved by
+protocol 15 are the first edition and `./lab check run` pins what it makes.
+Everything new goes behind `Edition >= 2`. The next run in the same room starts
+on the latest edition.
+
+The maze, the puzzles, the foes and the island each add to a run in their own
+files, through the hooks in `RunPlan`, `RunState`, `Expedition` and `HuntScene`
+(`GrowMaze`, `ExchangeMaze`, `StepMaze`, `BuildMaze`, `ShowMaze` and so on).
+Each has its own dice, so changing one leaves the others where they were.
+
+## Foes
+
+Each asks for a different answer. The tell in its card is the one the player
+is shown, and the bots play by the same card.
+
+| Foe | What it changes |
+| --- | --- |
+| Briar, rat, hound | Watch for the crouch, step off the line |
+| Gloam moth | It wants the lantern. Put it out or put it down |
+| Sentinel | Stone while somebody looks at it |
+| Acolyte | Throws from afar. Break its line, then close in |
+| Rival | Fences as you do |
+| Pilferer | Steals and runs. Hurt it and it drops what it took |
+| Tethered | Two on a chain. Each raises the other, so fell them together |
+| Listener | Blind. Walk past it, or throw something it can hear |
+| Sump eel | Holds a pool. Keep to the dry side |
+| Wall crawler | Drops from above. Dust falls first |
+| Crier | One breath, then everybody knows. Reach it before it calls |
+| Doorward | A shield in front of the only door |
+| Fever sac | Bursts. Do it from afar, or beside something else |
+| False coffer | Breathes |
+| The Hunter | Follows sight, sound and light from its own den. Fire and wounds drive it off for a while, and it comes back stronger |
+
+Six keepers share the heart, one to a run, and a smaller one holds a court of
+the stone ring. Each has three phases and one thing it cannot bear: fire, salt
+or a handbell. Somebody on the island knows which. All of them stay behind
+when the crew walks away, and mend.
+
+A foe is one skin over its joints, grown once while the island loads. Its pose
+is a pure function of the authority's state, so every guest sees the same
+wind-up. `./lab check foes --bodies` grows every body twice, poses it in every
+state, walks it to see that no foot slides and measures each tell.
+`./lab check foes --bosses` stands somebody in front of every keeper, and
+`./lab check hunt --seed 12 --count 30` plays whole runs and says what killed
+whom.
+
+## Puzzles
+
+Sixteen kinds, on top of the pillars, bells and weight locks of the first
+edition. Each stands in one court with a slab that says how it works. The clue
+is what the slab, the court or the mechanism shows. Three of them (the stars,
+the clock and the ear) ask for something that is written elsewhere: on a slab
+on the way in, and on most islands on another beside the harbour road.
+
+| Kind | What it asks | What a wrong try does |
+| --- | --- | --- |
+| Lamps | Light four bowls so that all burn together. Each holds less oil than the last. | They go out |
+| Scales | Lay notched stones against a king of known weight | He throws them back |
+| Basin | Fill to a mark with three wheels that move different amounts | It empties |
+| Path | Watch a light cross sixteen stones, then walk the same way | The floor goes dark |
+| Shadow | Turn figures and slide a lamp until the shadow lies on the painting | Nothing. Look again |
+| Kings | Four kings, each dragging another round, all to face the way in | Nothing. Look again |
+| Model | Walk a floor that is the maze around it, without its walls | Back to the middle |
+| Drum | Stand on the shining stone at each beat | Three misses end it |
+| Mirrors | Carry light to the golden eye and not to the black one | The black eye wakes |
+| Channels | Turn slabs until water crosses | Nothing. Look again |
+| Organ | Hear four notes, tune four pipes | It plays the wrong song |
+| Stars | Light the five that made a figure | All go dark |
+| Clock | Set an hour and a moon from an account of the flood | It strikes for nothing |
+| Heads | Three heads, some of them liars, and one right chain | They laugh |
+| Echo | Knock or shout as often as there are names on a grave | It stays shut |
+| Watchers | Reach the altar while three stone heads look elsewhere | They cry out |
+
+A wrong try makes a noise that whatever is near can hear. It never spends the
+puzzle. Four stand in the hedge ring and four in the stone ring. The first
+eight kinds belong to the hedges and the others lie deeper.
+
+One in each ring is required. Bars close every way on, and the puzzle, its
+slab and its clue are always on the near side of them. The carved picture beside
+the bars says which puzzle and in which direction. The others fill a coffer,
+light a fire to rest by, let down a ladder between two courts, or light stones
+along the way to the next lock. When the maze wakes all bars go down, so that
+nobody is shut in with the treasure.
+
+Puzzles choose their courts while they are bare: after the lofts, ladders and
+rising walls, before the areas furnish the rest (`GrowPuzzles`, called from
+`GrowMaze`). An area builds nothing in a puzzle's court and lays no hazard
+there, but its walls, paving and light are the area's. The undercroft floods,
+so a puzzle stands there only if a ring could not have its lock otherwise.
+The fire that a puzzle lights keeps burning when the maze wakes and the other
+hearths go out.
+
+`Puzzle` is the plan and is derived. `PuzzleLive` is a few bytes in the run,
+checked on reading. `Puzzles.Use` and `Puzzles.Step` are the only code that
+changes them. Drawing asks the same questions (`Beam`, `Flow`, `Lit`, `Gaze`)
+that the authority does, so what is seen is what counts.
+
+To add one: a value before `Count` in `PuzzleKind`, its rules in `Puzzles`, its
+pieces and its question in `RunPlan.Puzzles.cs`, words, a drawing, and a way for
+the bot to solve it from what it can see in
+[HuntBot.Puzzles.cs](../tools/checks/Run/HuntBot.Puzzles.cs).
 
 ## Who owns what
 
@@ -40,14 +162,130 @@ The other island of the pair is shaped while the summary is on screen, so that
 a new run starts sooner. After a restart each browser has a minute to finish it
 before the room counts it as gone, the same as when it first joined.
 
+## The island
+
+The second edition gives each island one of eight themes. A `ThemeCard` holds
+everything a theme changes: what is plentiful and what is scarce, prices, who
+walks by day and after dusk, how far things see and hear, how fast lamps burn,
+and one rule of its own. The rules read the card, the arrival notice and the
+board quote it, and whoever draws the island reads `Rain`, `Mist`, `Snow` and
+`Ash` from the same card.
+
+Four errands come up in a run, from the people who are there to give them. An
+errand is kept only if every place it needs could be put down. Thanks are goods
+the maze asks for. Two riddles can only be answered from the old stones, on
+this island or an earlier one.
+
+Three people can be hired. One of them means to take the treasure. The liar
+shows two of three signs (works for nothing, hides a cuff, swears by a mother)
+and an honest one never shows more than one.
+
+`Dawn` lists what a night can do to an island. The plan draws them in order, so
+the board can say what the last night did and what the next one will do, and so
+can the offer to sleep. Prices and threat rise as well.
+
+Four blinds stand along the road before anybody waits in them. Pulled apart on
+the way in, they stay empty on the way out. When the treasure moves the town
+shuts, packs leave the gate at a steady beat, and whoever the crew has earned
+stands at the quay.
+
+Whatever a run puts in the woods stands in a clearing. `RunPlan.Woods` owns the
+trees of a run, with those round its places, pools, dens and trails felled, and
+everything that draws the woods, shades the ground, lays stones or bumps into a
+trunk asks it. Trees the survey names are part of the chart and stay. A pool is a mud bed and a sheet of water with the brook's material.
+Nobody dug the survey out for a flood, so its depth is drawn, not measured.
+
+Of the three rumours in the tavern one is about a slab that really stands in
+this maze, and one is always the liar's.
+
+What a run was like ends with it. The journal keeps words: stones read, foes
+met and their tells, deaths, and curses brought home.
+
+## The maze
+
+From the second edition each ring falls into areas, picked for the run from
+nine. An area has a rule, and the rule is on the threshold in words: walk over
+roots, hold your breath for the bells, get off the floor when it roars. What is
+built there stands on and between the surveyed walls, which never move. Every
+court keeps a lane as wide as the treasure and its bearer.
+
+Here and there the survey left a whole roof on two walls, a little over three
+metres up (`Pitches.Court.Ceiling`). What stands under one ends at it: a front
+runs up into it, a pillar bears it. Nothing hangs or falls from above there, and
+no upper floor fits. Shut bars keep room to walk past in front of them.
+
+A solid is a `Built` box. The same box stops a body, a thrown pot, a beast and
+a line of sight, and `Fittings` draws what is in it. Boxes that come and go ask
+`RunState.Stands`. Everything that swings, falls or breathes depends only on
+the ticks of the run, so nothing about it is sent or saved.
+
+Upper floors stand in blind courts: a stair, something missing in the middle, a
+coffer, and a ladder down that stays down. Ladders over walls let down from
+their far side only. One court holds a painted door that opens to whoever goes
+round the pillar the right way.
+
+The Empty Houses have lower floors too, over a room with a doorway of its own.
+A board shows what it is worth. A sound one is whole and bowed. A rotten one
+has gaps and sheds dust. Both creak under the first foot. The rotten one gives
+way after `RunState.BoardGives`, whoever stands there. The sound one bears one
+person with nothing heavy, and breaks under two, under mail and under the
+treasure. Whoever goes through lands in the room, a little hurt at most, and
+leaves by the door.
+
+Some tombs of the Crypt can be opened. The sign on the lid tells how likely its
+owner is to get up (`Grave.Odds`). One pair of hands needs five seconds, two
+need half of that, and more hands are heard from further off, by the Hunter as
+well. Work that is done stays done, so a lid that starts to stir can be left.
+What lies inside helps on the way out or is a weight to carry. It is never
+coins.
+
+What stops a person stops a beast as well. When the books rise or the water
+comes, whatever hunts there stands as still as the crew has to. Without that
+the two would ask for opposite things and there would be no right answer. Foes
+and the Hunter ask `Expedition.Lead` for the way round what stands in a court,
+so that none of them hangs behind a crate.
+
+The people belong to kinds of places, so the areas of a run decide who is
+there. One of two sisters lies about everything, starting with where she is
+sitting. Whoever is crossed or promised to turns up again when the maze wakes.
+
+Lifting the treasure wakes the maze. Two walls fall and up to four rise, always
+leaving a way from every court. Fires go out from the inside, blades and
+shutters quicken, the hand of the clock turns back, roots feel a walk, and
+`RunRules.Waves` times something new gets up ahead of the treasure. How many of
+the sleeping lairs get up goes by the size of the crew (`RunRules.Rises`), and
+only some of those come looking for the treasure (`RunRules.Seekers`). The rest
+lie where they are until they see somebody. The Hunter makes for its den first.
+Only the fire in the heart, lit by the end of the Warden, burns on, and a coffer
+beside it holds what the way out will ask for.
+
+Whoever sits still by a burning fire in the maze gets their breath back, slowly
+and not all of it. It costs daylight, which is the price of everything else as
+well. Coins buy a meal from the gardener, binding from the librarian, and from
+the clockmender the end of every blade and hand, on the way out too. The stall
+in the stone ring keeps a shelf for the way out: a coat, mending, and a charm
+against the one blow that would have ended it.
+
+The flood roars for five seconds before it comes and only hurts whoever is
+still standing in it after `RunRules.SurgeBreath`. That is time enough to climb
+a bank or to leave the court.
+
 ## Checks
 
 ```sh
 ./lab check run                                  # story, journal, plans, blows, endings, restart
+./lab check puzzles --seed 0 --count 12          # every puzzle solved from its clue, wrong tries, reloads, damaged saves
 ./lab check hunt --seed 7 --log                  # four players of different skill, move by move
 ./lab check hunt --seed 12 --count 30            # a sweep, with health lost and runs ended by stage
 ./lab check hunt --seed 12 --count 12 --crew 2   # the same with company
 ./lab check hunt --seed 0 --count 60 --ways      # only that every court and every find can be walked to
+./lab check maze --seed 0 --count 8              # every loft, ladder, person, deal and clock hand is tried
+./lab check maze --seed 7 --only hunter          # hunter, foes, stairs, tombs, floors, deeds, loads, stakes or herds alone
+./lab check maze --seed 0 --count 36 --ways      # reach alone, much faster than hunt --ways
+./lab check maze --seed 0 --count 12 --pace      # an estimate of a person's time, apart from any bot
+./lab check maze --seed 7 --at 33.5,-81.5        # everything near a point that could stop somebody
+./lab check island --seed 0 --count 50          # what fifty islands offer, every page's height, every sign
+./lab check island --seed 0 --count 6 --play     # somebody goes on every errand there is
 ./lab check hunt --seed 7 --keep DIRECTORY       # leaves a checkpoint of every new moment
 ./lab check hunt --seed 12 --count 6 --room      # a room plays along, and every frame has to open in a browser
 ```

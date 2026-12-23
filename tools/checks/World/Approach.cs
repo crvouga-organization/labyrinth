@@ -24,12 +24,15 @@ namespace Labyrinth.Checks
             }
             Require(gap >= 90, $"Only {gap:F1} m between houses and stone on {land.Seed}");
 
-            var observer = new Approach(land);
-            var (first, best, confirmed) = observer.Walk();
+            // Every tree of the woods is in the way, with its bole and its crown.
+            var observer = new Approach(land, Woods.For(land));
+            var (first, best, confirmed, stretch) = observer.Walk();
             Console.WriteLine($"  {land.Seed} first three-course view " +
                 (first == 0 ? "missing" : $"{first:F1} m from aperture") +
-                $", house clearance={gap:F1} m, confirmed stations={confirmed}");
-            if (!best.Open) return false;
+                $", house clearance={gap:F1} m, confirmed stations={confirmed}, longest stretch={stretch:F0} m");
+            // One gap between two trunks is a glimpse. A person who walks
+            // on has to keep the stone in sight for a while.
+            if (!best.Open || stretch < Approach.Stretch) return false;
             observer.CheckObstruction(best);
             float range = best.At.Distance(land.Works.Entrance.Center);
             string forward = FormattableString.Invariant($"({best.Forward.X:R}, 0, {best.Forward.Z:R})");
@@ -39,18 +42,21 @@ namespace Labyrinth.Checks
         }
 
         // Diagnostic only. A coarse player-height horizon includes nearer
-        // masonry and simplified trunk/crown silhouettes. No survey decisions
-        // can see this observation or the bearing of this walk.
+        // masonry and every bole and crown as a solid shape. No survey
+        // decisions can see this observation or the bearing of this walk.
         sealed class Approach
         {
+            internal const float Stretch = 16, Stride = 4;
             readonly IIsland land;
+            readonly Woods woods;
             readonly IReadOnlyList<Block> fitted;
             readonly List<Hit> walls = new List<Hit>();
             readonly List<Screen>[] trees = new List<Screen>[79];
 
-            internal Approach(IIsland land)
+            internal Approach(IIsland land, Woods woods)
             {
                 this.land = land;
+                this.woods = woods;
                 fitted = land.FittedWalls();
                 for (int k = 0; k < trees.Length; k++) trees[k] = new List<Screen>();
             }
@@ -92,12 +98,12 @@ namespace Labyrinth.Checks
                 }
             }
 
-            internal (float First, View Best, int Confirmed) Walk()
+            internal (float First, View Best, int Confirmed, float Stretch) Walk(Action<Point, float, View> station = null)
             {
                 var road = land.Road;
                 var apron = land.Works.Entrance.Center;
-                float first = 0;
-                int confirmed = 0;
+                float first = 0, stretch = 0, walked = 0;
+                int confirmed = 0, together = 0;
                 View best = default;
                 bool outside = false;
                 float remainder = 0;
@@ -106,19 +112,22 @@ namespace Labyrinth.Checks
                     outside |= road[j - 1].Equals(land.Port.Exit);
                     if (!outside) continue;
                     Point d = road[j] - road[j - 1];
-                    for (; remainder < d.Length; remainder += 4)
+                    for (; remainder < d.Length; remainder += Stride)
                     {
                         Point p = road[j - 1] + d.Unit * remainder;
                         float eye = land.Sample(p).Y + 1.60f;
                         View view = Observe(p, d.Unit, eye, null, out bool glimpse);
                         if (glimpse && first == 0) first = p.Distance(apron);
-                        if (!view.Open) continue;
+                        station?.Invoke(p, walked, view);
+                        walked += Stride;
+                        if (!view.Open) { together = 0; continue; }
                         confirmed++;
+                        stretch = MathF.Max(stretch, Stride * ++together);
                         if (view.WiderThan(best)) best = view;
                     }
                     remainder -= d.Length;
                 }
-                return (first, best, confirmed);
+                return (first, best, confirmed, stretch);
             }
 
             internal View Observe(Point p, Point forward, float eye, float? pitch, out bool glimpse)
@@ -126,7 +135,7 @@ namespace Labyrinth.Checks
                 glimpse = false;
                 if (p.Distance(land.Works.Entrance.Center) < 28 ||
                     (p.Length > 180 && forward.Dot((-p).Unit) < 0.25f)) return default;
-                ProjectTrees(p, forward, eye, land.Trees);
+                ProjectTrees(p, forward, eye, woods.Trunks);
                 glimpse = Look(p, forward, eye, 2, 0).Open;
 
                 // Confirm at the same station and heading. A corner
@@ -138,8 +147,8 @@ namespace Labyrinth.Checks
             {
                 // The same eye just behind a trunk. Its 25 cm radius spans
                 // the entire field at 30 cm. Only the test inventory changes.
-                var trunk = new Stem(view.At + view.Forward * 0.30f, 8, 0);
-                ProjectTrees(view.At, view.Forward, view.Eye, land.Trees.Append(trunk));
+                var trunk = new Trunk(view.At + view.Forward * 0.30f, 8, .25f, 1.7f, Timber.Beech, 1, 0, 0, 0, false, false);
+                ProjectTrees(view.At, view.Forward, view.Eye, woods.Trunks.Append(trunk));
                 Require(Look(view.At, view.Forward, view.Eye, 0.5f, 4).Rays == 0,
                         $"Saw stone through a foreground trunk on {land.Seed}");
             }
@@ -152,25 +161,33 @@ namespace Labyrinth.Checks
             static float Elevation(float limit, float cosine) =>
                 MathF.Atan2(MathF.Sin(limit) * cosine, MathF.Cos(limit));
 
-            void ProjectTrees(Point p, Point forward, float eye, IEnumerable<Stem> stems)
+            // Where the crown begins, as a share of the height.
+            static float Under(in Trunk t) => t.Young ? .12f : t.Kind switch
+            {
+                Timber.Fir => .14f, Timber.Holm => .28f, Timber.Oak => .32f, Timber.Beech => .40f,
+                Timber.Alder => .34f, Timber.Pine => .52f, Timber.Palm => .74f, _ => .5f
+            };
+
+            void ProjectTrees(Point p, Point forward, float eye, IEnumerable<Trunk> trunks)
             {
                 foreach (var ray in trees) ray.Clear();
-                foreach (var stem in stems)
+                foreach (var tree in trunks)
                 {
-                    Point d = stem.At - p;
+                    Point d = tree.At - p;
                     if (d.Dot(forward) < 0 || d.Length > p.Length + 110) continue;
                     float bearing = 39 + MathF.Atan2(d.Dot(forward.Right), d.Dot(forward)) / Degree;
-                    float radius = MathF.Min(4, stem.Height * 0.21f);
+                    // A dead tree is a bole and a few bare limbs.
+                    float radius = tree.Kind == Timber.Snag ? tree.Radius : tree.Crown;
                     float range = MathF.Max(0.1f, d.Length);
                     float half = MathF.Atan2(radius, range) / Degree;
                     if (bearing + half < 0 || bearing - half > 78) continue;
-                    float y = land.Sample(stem.At).Y - eye;
+                    float y = land.Sample(tree.At).Y - eye;
                     int a = Math.Max(0, (int)MathF.Ceiling(bearing - half));
                     int b = Math.Min(78, (int)MathF.Floor(bearing + half));
                     for (int j = a; j <= b; j++)
                     {
-                        float baseY = MathF.Abs(bearing - j) * Degree * range <= 0.25f ? y : y + stem.Height * 0.45f;
-                        trees[j].Add(new Screen(range, MathF.Atan2(baseY, range), MathF.Atan2(y + stem.Height, range)));
+                        float baseY = MathF.Abs(bearing - j) * Degree * range <= tree.Radius ? y : y + tree.Height * Under(tree);
+                        trees[j].Add(new Screen(range, MathF.Atan2(baseY, range), MathF.Atan2(y + tree.Height, range)));
                     }
                 }
             }

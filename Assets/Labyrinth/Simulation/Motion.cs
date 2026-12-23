@@ -57,9 +57,11 @@ namespace Labyrinth.Simulation
                     ReleaseBarrel();
                 else pull = Towards(goal - weight.Position, 9, 5);
             }
+            float lift = weight.Vertical;
+            bool adrift = advance && Tidal && Float(weight, ref pull, ref lift, true);
             frame.Bodies[(int)BodyId.Barrel] = new BodyDrive(weight, tuning.BarrelKg,
                 Foundations.CaskRadius, Foundations.CaskHeight,
-                pull, advance ? WalkingRise(weight, pull) : weight.Vertical);
+                pull, adrift ? lift : advance ? WalkingRise(weight, pull) : weight.Vertical);
 
             Body sled = this[BodyId.Ballast];
             frame.Bodies[(int)BodyId.Ballast] = new BodyDrive(sled, Mechanics.BallastKg,
@@ -75,7 +77,7 @@ namespace Labyrinth.Simulation
             frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance);
         }
 
-        Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : default;
+        Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : Ride(b);
 
         static Point Towards(Point d, float response, float max) =>
             d.Unit * MathF.Min(d.Length * response, max);
@@ -103,6 +105,7 @@ namespace Labyrinth.Simulation
 
         bool Float(Body body, ref Point velocity, ref float vertical, bool cargo)
         {
+            if (Tidal) return Wade(body, ref velocity, ref vertical, cargo);
             if (body.On(Support.Boat | Support.Ship | Support.Pier | Support.Bridge)) return false;
             Surface here = Island.Sample(body.Position);
             float draft = cargo ? Mechanics.CargoDraft : Mechanics.SwimDraft;
@@ -119,7 +122,7 @@ namespace Labyrinth.Simulation
                 var id = (BodyId)i;
                 BodyDrive drive = frame[id];
                 Body result = CheckGuardians(id, drive, report.Read(id, drive));
-                result = CheckWalkers(id, drive, result);
+                result = CheckBuilt(id, drive, CheckWalkers(id, drive, result));
                 if (result.Active && !drive.Fixed)
                 {
                     if (drive.Start.Vertical < -1.2f && report.Impact(id) > 0)

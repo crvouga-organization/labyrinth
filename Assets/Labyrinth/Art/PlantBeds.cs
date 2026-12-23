@@ -12,53 +12,8 @@ namespace Labyrinth.Art
         PlantCut stand;
         GroundGrid roots;
         readonly List<PlantObservation> patch = new List<PlantObservation>();
-
-        // Return the fine fractions to the soil. Small pieces of litter
-        // tint the bed continuously, even where there is too little mass
-        // for a separate leaf. Keep weathering and wear in Landscape.
-        partial void RootPigment(Surface s, Point p, V normal, ref int grass)
-        {
-            var atlas = ((ILayeredIsland)island).Atlas;
-            if (atlas.Regrowth == null || normal.Y < .53f || s.Wear > .78f) return;
-            Point geo = island.Frame.ToGeographic(p);
-            float x = geo.X/SurveyGrid.Step, z = geo.Z/SurveyGrid.Step;
-            int i = (int)Floor(x), j = (int)Floor(z);
-            if ((uint)(i+SurveyGrid.Half) >= SurveyGrid.Side-1 ||
-                (uint)(j+SurveyGrid.Half) >= SurveyGrid.Side-1) return;
-            int start = (j+SurveyGrid.Half)*SurveyGrid.Side+i+SurveyGrid.Half;
-            int pigment = grass;
-            int TintAt(int id)
-            {
-                var plants = atlas.Regrowth[id];
-                if (plants.Cover == 0 && plants.Litter == 0) return pigment;
-                var town = atlas.Town[id];
-                float live = PlantSupport.Remaining(plants.Cover,town)/255f;
-                float mulch = PlantSupport.Remaining(plants.Litter,town)/255f;
-                float shade = plants.Canopy/255f;
-                float water = atlas.Land[id].Moisture/255f;
-                var form = FieldGuide.Plant(plants.Herb).Form;
-                int cover = form switch
-                {
-                    GrowthForm.Grass or GrowthForm.TallGrass => Mix(0x9e9149,0x487234,water),
-                    GrowthForm.Reed or GrowthForm.Sedge => Mix(0xa99650,0x647b37,water),
-                    GrowthForm.Fern or GrowthForm.Moss => Mix(0x858042,0x445e29,water),
-                    _ => Mix(0x99854a,0x536f34,water)
-                };
-                int soil = Mix(0x997a43,0x553d26,.7f*water+.3f*shade);
-                // The close-cut layer is continuous over established
-                // stolons. Weak and exposed soils still show the bank.
-                float joined = form is GrowthForm.Grass or GrowthForm.TallGrass or GrowthForm.Herb or GrowthForm.Flower
-                    ? Rules.Ease(atlas.Land[id].SoilCm*.083f)*Rules.Ease(live*4.2f) : 0;
-                float lit = plants.Light/255f;
-                int mass = Tint(cover,.79f+.17f*lit-.094f*shade);
-                int colour = Mix(pigment,mass,.74f*Sqrt(live)+.31f*joined);
-                return Mix(colour,soil,Min(.83f,mulch*(.71f+.4f*shade)));
-            }
-            float u = Rules.Ease(x-i), v = Rules.Ease(z-j);
-            int front = Mix(TintAt(start),TintAt(start+1),u);
-            int back = Mix(TintAt(start+SurveyGrid.Side),TintAt(start+SurveyGrid.Side+1),u);
-            grass = Mix(front,back,v);
-        }
+        // Off when the renderer plants its own trees, blades and scans there.
+        internal bool Undergrowth = true;
 
         partial void FitCommunities(GroundGrid grid, ref bool fitted)
         {
@@ -86,8 +41,9 @@ namespace Labyrinth.Art
             stand.Read(tile,patch,FitShoot);
             if (patch.Count == 0 && refuges?[tile] == null) yield break;
             foreach (var site in patch)
-                if (site.Tier == PlantTier.Tree) CanopyStem(site);
-            if (HasMesh) yield return new Chunk(0,vertices.Take(),indices.Take(),bark:true);
+                if (site.Tier == PlantTier.Tree) { if (Undergrowth) CanopyStem(site); else HomeLimb(site); }
+            // A lone limb goes with the nest it carries.
+            if (Undergrowth && HasMesh) yield return new Chunk(0,vertices.Take(),indices.Take(),bark:true);
             foreach (var plant in patch)
                 if (plant.Tier != PlantTier.Tree) GroundPlant(plant);
             RefugeBed(tile);
@@ -189,9 +145,11 @@ namespace Labyrinth.Art
                 return;
             if (plant.Support == Rooting.Tree)
             {
-                Epiphyte(plant);
+                if (Undergrowth) Epiphyte(plant);
                 return;
             }
+            // Lily pads stay. Frogs rest on them, and no other part draws them.
+            if (!Undergrowth && (plant.Tier == PlantTier.Litter || species.Form != GrowthForm.Lily)) return;
             if (plant.Tier == PlantTier.Litter)
             {
                 if (plant.Cover >= 60 && depth == 0 && FreeBed(at,site.Radius)) Duff(plant,foot,up,outward);

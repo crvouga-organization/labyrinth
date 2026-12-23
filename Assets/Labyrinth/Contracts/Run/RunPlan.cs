@@ -7,7 +7,11 @@ namespace Labyrinth.Contracts
     public enum SpotKind : byte
     {
         Person, Board, Tablet, Mural, Chest, Barrel, Fallen, Herb, Shrine, Hearth, Hold,
-        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn
+        Rune, RuneCoffer, KeyCoffer, Bell, Chime, BellCoffer, Camp, Hut, Wreck, HollowTree, Cairn,
+        Ladder, Swing, TurnCoffer, Place, Errand, Lore, Pool, Blind,
+        Part, Riddle, Prize, Brazier, // of a puzzle, which Link names
+        Grave,
+        Count
     }
 
     // One thing worth walking up to. Solid is the footprint that a person
@@ -19,7 +23,7 @@ namespace Labyrinth.Contracts
         public readonly Point At, Facing;
         public readonly float Y, Solid;
         public readonly byte Arg;
-        public readonly short Link;    // the far end of a climb
+        public readonly short Link;    // the far end of a climb, or the puzzle it belongs to
         public readonly byte Coins;
         public readonly Lot A, B, C;
         public Spot(SpotKind kind, Ring ring, Point at, float y, Point facing, float solid, byte arg = 0,
@@ -31,7 +35,7 @@ namespace Labyrinth.Contracts
         public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
         public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
             SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or
-            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp;
+            SpotKind.HollowTree or SpotKind.Cairn or SpotKind.Camp or SpotKind.TurnCoffer or SpotKind.Place or SpotKind.Prize or SpotKind.Grave;
     }
 
     public readonly struct FoeDen
@@ -41,9 +45,10 @@ namespace Labyrinth.Contracts
         public readonly short Bay;       // -1 on the island
         public readonly byte Threat;     // asleep until the island is this dangerous
         public readonly bool Woken;      // rises with the treasure
-        public FoeDen(FoeKind kind, Point at, int bay, int threat = 1, bool woken = false)
+        public readonly float Yaw;       // where it looks, or not a number when it does not matter
+        public FoeDen(FoeKind kind, Point at, int bay, int threat = 1, bool woken = false, float yaw = float.NaN)
         {
-            Kind = kind; At = at; Bay = (short)bay; Threat = (byte)threat; Woken = woken;
+            Kind = kind; At = at; Bay = (short)bay; Threat = (byte)threat; Woken = woken; Yaw = yaw;
         }
     }
 
@@ -83,21 +88,27 @@ namespace Labyrinth.Contracts
     // host derives the same plan from the chart, so nothing is sent or saved.
     public sealed partial class RunPlan
     {
+        // What a seed grows into. A run in progress keeps the edition it began
+        // with, since its save points at spots and foes by number. Add new
+        // content behind a check on Edition and leave older editions alone.
+        public const byte First = 1, Latest = 2;
+
         sealed class Mounted { internal RunPlan Plan; internal uint Round; }
         static readonly ConditionalWeakTable<IIsland, Mounted> charts = new ConditionalWeakTable<IIsland, Mounted>();
 
         // A room holds two islands and visits them in turn. Each return is a
         // new round, with its own theme, people, loot, puzzles and curse.
-        public static RunPlan For(IIsland island, uint run = 0)
+        public static RunPlan For(IIsland island, uint run = 0, byte edition = Latest)
         {
+            if (edition < First || edition > Latest) throw new ArgumentOutOfRangeException(nameof(edition));
             if (!Maze.Raised(island)) return null;
             var mounted = charts.GetOrCreateValue(island);
             lock (mounted)
             {
                 uint round = run >> 1;
-                if (mounted.Plan == null || mounted.Round != round)
+                if (mounted.Plan == null || mounted.Round != round || mounted.Plan.Edition != edition)
                 {
-                    mounted.Plan = new RunPlan(island, round);
+                    mounted.Plan = new RunPlan(island, round, edition);
                     mounted.Round = round;
                 }
                 return mounted.Plan;
@@ -112,6 +123,7 @@ namespace Labyrinth.Contracts
         readonly List<Fall> falls = new List<Fall>();
         readonly List<Point[]> trails = new List<Point[]>();
 
+        public byte Edition { get; }
         public Maze Maze { get; }
         public Theme Theme { get; }
         public Curse Curse { get; }
@@ -131,16 +143,18 @@ namespace Labyrinth.Contracts
 
         public ulong Seed { get; }                      // names this run
 
-        RunPlan(IIsland island, uint round)
+        RunPlan(IIsland island, uint round, byte edition)
         {
+            Edition = edition;
             this.island = island;
             Seed = round == 0 ? island.Seed : Rules.Stream(island.Seed, round);
             Maze = Maze.For(island);
             Spots = spots.AsReadOnly(); Lairs = lairs.AsReadOnly(); Spikes = spikes.AsReadOnly();
             Falls = falls.AsReadOnly(); Trails = trails.AsReadOnly();
             var dice = new Dice(Seed, 0x52554e);
-            Theme = (Theme)dice.Below((int)Theme.Count);
-            Curse = (Curse)dice.Below((int)Curse.Count);
+            // The first edition knew three kinds of island and four curses.
+            Theme = (Theme)dice.Below(edition < 2 ? 3 : (int)Theme.Count);
+            Curse = (Curse)dice.Below(edition < 2 ? 4 : (int)Curse.Count);
             Weakness = (byte)dice.Below(3);
             Decoy = (byte)((Weakness + 1 + dice.Below(2)) % 3);
             TrueFirst = dice.Below(2) == 0;
@@ -172,7 +186,17 @@ namespace Labyrinth.Contracts
             var land = new Pitches(island);
             SettleMaze(land, new Dice(Seed, 0x4d415a));
             SettleIsland(land, new Dice(Seed, 0x4c414e));
+            if (edition < 2) return;
+            GrowMaze(land, new Dice(Seed, 0x4d415a32)); // and the puzzles, while its courts are bare
+            GrowFoes(land, new Dice(Seed, 0x464f4532));
+            GrowIsland(land, new Dice(Seed, 0x4c414e32));
         }
+
+        // What the second edition adds, each part in its own file and from
+        // its own dice, so a change to one leaves the others where they were.
+        partial void GrowMaze(Pitches land, Dice dice);
+        partial void GrowPuzzles(Pitches land, Dice dice);
+        partial void GrowFoes(Pitches land, Dice dice);
 
         // A small, exact generator. The same on every host.
         internal sealed class Dice
@@ -210,7 +234,7 @@ namespace Labyrinth.Contracts
                 {
                     if (!Maze.Open(i, d)) continue;
                     int n = Maze.Beside(i, d);
-                    if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && Fallen(i, n, without)) continue;
+                    if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && (Fallen(i, n, without) || Rises(i, n))) continue;
                     back[n] = (short)i;
                     queue[tail++] = n;
                 }

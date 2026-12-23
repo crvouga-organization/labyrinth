@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Labyrinth.Art;
 using Labyrinth.Audio;
 using Labyrinth.Contracts;
+using Labyrinth.Motion;
 using Labyrinth.Rendering;
 using UnityEngine;
 
@@ -10,14 +11,20 @@ namespace Labyrinth.Player
 {
     internal sealed class IslandPresentation : IDisposable
     {
-        readonly DistrictView district;
-        readonly People people;
-        readonly Animals animals;
-        readonly GuardianView[] guardians;
-        readonly Soundscape sound;
-        readonly HuntFolk folk;
+        DistrictView district;
+        Crowd crowd;
+        People people;
+        Animals animals;
+        GuardianView[] guardians;
+        Soundscape sound;
+        HuntFolk folk;
+        IEnumerator<object> building;                   // null once the island stands
+        DistrictModels cut;                             // what of it is not up yet
+        readonly List<(double Took, string Part)> pace = new List<(double, string)>();
+        int frames, seen;
         ulong hummed;
-        readonly WheelMount wheel;
+        int[] given; // ticks of each puzzle's giving way that have been heard
+        WheelMount wheel;
         readonly Harbor harbor;
         readonly GateSound[] gates = new GateSound[4];
         readonly Footing[] sole = new Footing[Rules.Crew];
@@ -41,30 +48,69 @@ namespace Labyrinth.Player
             Inspector = start.Inspector;
             Run = start.Run;
             harbor = new Harbor(Island.Port.Landing);
-            try
+            cut = start.Models;
+            building = Build(start, camera, silent, repeat).GetEnumerator();
+        }
+
+        // Work on the next part. True once the island stands and is in sight.
+        // Nothing of it shows before that. Whoever holds this disposes of it,
+        // also when a step fails.
+        public bool Step()
+        {
+            if (building == null) return true;
+            if (seen != Time.frameCount) { seen = Time.frameCount; frames++; }
+            double began = Time.realtimeSinceStartupAsDouble;
+            bool more = building.MoveNext();
+            pace.Add((Time.realtimeSinceStartupAsDouble - began, more ? building.Current as string : "opening"));
+            PageMemory.Mark(pace[pace.Count - 1].Part);
+            if (more) return false;
+            building = null;
+            int left = cut.Left;
+            cut.Dispose();
+            cut = null;
+            double all = 0;
+            foreach (var step in pace) all += step.Took;
+            pace.Sort((x, y) => y.Took.CompareTo(x.Took));
+            var words = new System.Text.StringBuilder("Island opened: ").Append((int)(1000 * all)).Append(" ms of work in ")
+                .Append(frames).Append(" frames. Cut and never placed: ").Append(left).Append(". Longest steps:");
+            for (int i = 0; i < pace.Count && i < 6; i++) words.Append(' ').Append(pace[i].Part).Append(' ').Append((int)(1000 * pace[i].Took)).Append(';');
+            Debug.Log(words.ToString());
+            if (PageMemory.Tell() is string grown) Debug.Log(grown);
+            pace.Clear();
+            return true;
+        }
+
+        IEnumerable<object> Build(SceneAssets start, Camera camera, bool silent, Func<Chunk, IEnumerable<Vector3>> repeat)
+        {
+            district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Models, start.Water);
+            foreach (object part in district.Steps()) yield return part;
+            yield return "pages let go";
+            crowd = new Crowd();
+            people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Chattels, district.Hunt);
+            if (start.Plan != null)
+                folk = new HuntFolk(start.Cast, start.Plan, Island, crowd, district.SurfaceMaterial,
+                                    district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);
+            yield return "people";
+            animals = new Animals(district.SurfaceMaterial, start.Wildlife, start.Animals, camera);
+            yield return "animals";
+            guardians = new GuardianView[start.Guardians.Length];
+            for (int i = 0; i < guardians.Length; ++i)
             {
-                district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat);
-                people = new People(start, district.SurfaceMaterial, camera, district.SpearMesh, district.Hunt);
-                if (start.Plan != null)
-                    folk = new HuntFolk(start.Cast, start.Plan, Island, district.SurfaceMaterial,
-                                        district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);
-                animals = new Animals(district.SurfaceMaterial, start.Wildlife, camera);
-                guardians = new GuardianView[start.Guardians.Length];
-                for (int i = 0; i < guardians.Length; ++i)
-                    guardians[i] = new GuardianView(start.Guardians[i], district.SurfaceMaterial, camera);
-                if (!silent)
-                {
-                    wheel = district.Wheel;
-                    Works w = Island.Works;
-                    for (int i = 0; i < gates.Length; i++)
-                        gates[i] = new GateSound(District.LiftDrum, District.LowerTie, district.SillDepth(i));
-                    float length = Foundations.RunnerLength(w.Pan.Distance(w.Ballast));
-                    bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
-                        Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
-                    sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
-                }
+                guardians[i] = new GuardianView(start.Guardians[i], district.SurfaceMaterial, camera);
+                yield return "guardians";
             }
-            catch { Dispose(); throw; }
+            if (!silent)
+            {
+                wheel = district.Wheel;
+                Works w = Island.Works;
+                for (int i = 0; i < gates.Length; i++)
+                    gates[i] = new GateSound(District.LiftDrum, District.LowerTie, district.SillDepth(i));
+                float length = Foundations.RunnerLength(w.Pan.Distance(w.Ballast));
+                bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
+                    Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
+                sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
+            }
+            district.Open();
         }
 
         // Walks the renderers, so only the open frame meter may ask.
@@ -80,7 +126,7 @@ namespace Labyrinth.Player
         {
             var a = f.Previous;
             var b = f.Current;
-            district.Show(f.Boat, f.Clock, f.Seconds, f.Wind, f.Rain);
+            district.Show(f.Boat, f.Clock, f.Seconds, f.Wind, f.Rain, f.Ride);
             district.ShowMechanisms(f.Blend(a.Entrance, b.Entrance), f.Blend(a.Gate, b.Gate),
                 f.Blend(a.Shortcut, b.Shortcut), f.Blend(a.Sluice, b.Sluice));
             district.ShowPlates(f.Blend(a.PanDepression, b.PanDepression), f.Blend(a.PlateDepression, b.PlateDepression));
@@ -94,6 +140,13 @@ namespace Labyrinth.Player
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
             animals.Show(f, district.Contacts);
+            if (sound != null)
+                for (int i = 0; i < animals.Cries; i++)
+                {
+                    var cry = animals.Cry(i);
+                    byte tone = cry.Kind switch { AnimalKind.Gull => 0, AnimalKind.Crow => 1, AnimalKind.Dog => 2, _ => 3 };
+                    Emit(new SoundContact(Cue.Beast, new Point(cry.At.X, cry.At.Z), cry.At.Y, cry.Loud, b.Tick * 32 + (ulong)i, tone: tone));
+                }
             if (b.Hunt != null && district.Hunt != null) Hunt(f, contacts, dt);
             foreach (var guardian in guardians)
             {
@@ -103,7 +156,40 @@ namespace Labyrinth.Player
                     Emit(new SoundContact(Cue.Call, hit.At, hit.Y, hit.Loudness, hit.Sequence,
                         guardian: Guardians.KindOf(hit.Source)));
             }
+            crowd.Upload();
             district.ShowContacts();
+            Wet(f, contacts);
+        }
+
+        // Whatever touches the water leaves a mark on it.
+        void Wet(in ViewFrame f, IReadOnlyList<PlayContact> contacts)
+        {
+            var view = f.Current;
+            Point eye = f.Eye;
+            double now = f.Seconds;
+            float rain = f.Rain;
+            for (int i = 0; i < contacts.Count; i++)
+                if (contacts[i].Kind == ContactKind.Foot || contacts[i].Kind == ContactKind.Splash)
+                    district.Strike(contacts[i].At, contacts[i].Y, contacts[i].Loudness * (contacts[i].Kind == ContactKind.Splash ? 1 : .6f), now, rain);
+            void Body(int id, Point at, float y, float high, float wide)
+            {
+                if ((at - eye).Squared < 1600) district.Dip(id, at, y, high, wide, now, rain);
+            }
+            for (int i = 0; i < view.Crew.Count; i++)
+                if (view.Crew[i].Active) { var who = f.SailorAt(i, out _); Body(i, who.Position, who.Y, 1.7f, .22f); }
+            if (f.Cargo.Visible && view.Grip == Grip.Free) Body(100, f.Cargo.At, f.Cargo.Bottom, 2 * Harbor.CargoHalfHeight, Harbor.CargoRadius);
+            if (f.Barrel.Visible) Body(101, f.Barrel.At, f.Barrel.Bottom, .9f, .4f);
+            if (view.Hunt != null)
+            {
+                for (int i = 0; i < view.Hunt.FoeCount; i++)
+                {
+                    ref readonly var foe = ref view.Hunt.Foes[i];
+                    if (foe.Alive) Body(1000 + i, foe.At, foe.Y, Foes.Card(foe.Kind).Height, Foes.Card(foe.Kind).Radius);
+                }
+                for (int i = 0; i < view.Hunt.Piles.Count; i++) Body(200 + i, view.Hunt.Piles[i].At, view.Hunt.Piles[i].Y, .3f, .18f);
+            }
+            Point went = harbor.Boat(view.Phase) - harbor.Boat(f.Previous.Phase);
+            district.Sail(f.Boat, went * (Rules.Hz / (float)Math.Max(1, view.Tick - f.Previous.Tick)), now, rain);
         }
 
         void Listen(in ViewFrame f, IReadOnlyList<PlayContact> contacts)
@@ -116,7 +202,8 @@ namespace Labyrinth.Player
                 if (walls.Contains(f.Eye) && f.Height < walls.Top) { shelter = 1; break; }
             }
             scene = AcousticScene.Observe(Island, f.Eye, f.Height, f.Yaw, f.Wind, f.Rain,
-                view.Grip != Grip.Free || view.Won, shelter);
+                view.Grip != Grip.Free || view.Won, shelter,
+                HuntWords.Around(view, f.Eye), HuntWords.Surge(view), animals.Song, animals.Dark);
             sound.SetScene(scene);
             var works = Island.Works;
             for (int i = 0; i < contacts.Count; ++i)
@@ -190,18 +277,43 @@ namespace Labyrinth.Player
                     float near = 9;
                     foreach (var m in before.Missiles)
                         if (m.Kind != 0 && (m.At - e.At).Squared < near) { near = (m.At - e.At).Squared; kind = m.Kind; }
-                    district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : 2.4f);
+                    district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : kind == 4 ? 3.2f : 2.4f);
                 }
                 else if (e.Kind == ContactKind.Hit) district.Hunt.Burst(3, e.At, e.Y, f.Seconds, .4f);
             }
-            district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z));
+            district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z), district.Contacts);
             folk.Show(f, dt, district.Contacts);
             bool burning = view.Hunt.Awake && !view.Won && view.HuntPlan.Curse == Curse.Burning;
             district.Hunt.Shine(burning, f.Cargo.At, f.Cargo.Bottom);
+            Solve(view);
             // It hums wherever it is, and everything in the maze can hear it.
             if (sound == null || !view.Hunt.Awake || view.Won || view.HuntPlan.Curse != Curse.Singing || view.Tick < hummed) return;
             hummed = view.Tick + 47;
             Emit(new SoundContact(Cue.Chime, f.Cargo.At, f.Cargo.Bottom + .3f, .34f, view.Tick, tone: (byte)(view.Tick / 47 % 3 + 1)));
+        }
+
+        // Ticks after a puzzle is solved: a crack, stone dragged over stone, three
+        // notes that climb over it, and the weight coming to rest.
+        static readonly (int At, Cue Cue, float Energy, byte Tone)[] giving =
+        {
+            (0, Cue.Break, .7f, 0), (2, Cue.Mechanism, 1.5f, 0), (9, Cue.Mechanism, 1, 0), (12, Cue.Chime, .55f, 1), (16, Cue.Mechanism, 1.1f, 0), (21, Cue.Chime, .65f, 2),
+            (24, Cue.Mechanism, .9f, 0), (31, Cue.Mechanism, 1, 0), (32, Cue.Chime, .85f, 3), (38, Cue.Mechanism, .8f, 0), (46, Cue.Mechanism, .8f, 0), (56, Cue.Mechanism, 1.8f, 0)
+        };
+
+        void Solve(PlaySnapshot view)
+        {
+            var live = view.Hunt.Puzzles;
+            bool first = given == null || given.Length != live.Length;
+            if (first) given = new int[live.Length];
+            for (int i = 0; i < live.Length; i++)
+            {
+                int then = given[i], now = given[i] = live[i].Solved ? live[i].Timer : -1;
+                if (first || now <= then || sound == null) continue;
+                Point at = view.HuntPlan.Puzzles[i].At;
+                float y = Island.Sample(at).Y + 1;
+                foreach (var step in giving)
+                    if (step.At > then && step.At <= now) Emit(new SoundContact(step.Cue, at, y, step.Energy, view.Tick * 16 + (ulong)step.At, tone: step.Tone));
+            }
         }
 
         // Every blow, growl and click at the place it happened.
@@ -211,7 +323,9 @@ namespace Labyrinth.Player
             FoeKind Who(int i) => view.Hunt != null && (uint)i < (uint)view.Hunt.FoeCount ? view.Hunt.Foes[i].Kind : FoeKind.Rat;
             static byte Chest(FoeKind kind) => kind switch
             {
-                FoeKind.Warden => 3, FoeKind.Hunter => 2, FoeKind.Hound or FoeKind.Briar or FoeKind.Rival or FoeKind.Sentinel => 1, _ => 0
+                FoeKind.Hunter or FoeKind.Listener or FoeKind.Doorward => 2,
+                FoeKind.Hound or FoeKind.Briar or FoeKind.Rival or FoeKind.Sentinel or FoeKind.Tethered or FoeKind.Lurker or FoeKind.FalseCoffer => 1,
+                _ => (byte)(Foes.Boss(kind) ? 3 : 0)
             };
             switch (e.Kind)
             {
@@ -220,7 +334,9 @@ namespace Labyrinth.Player
                 case ContactKind.Felled: Say(Cue.Hit, 1.1f); Say(Cue.Break, .35f); break;
                 case ContactKind.Growl: Say(Cue.Growl, .55f + .7f * e.Loudness, Chest(Who(e.Source))); break;
                 case ContactKind.Tell:
-                    if (Who(e.Source) is FoeKind.Sentinel) Say(Cue.Mechanism, .9f);
+                    if (Who(e.Source) is FoeKind.Sentinel or FoeKind.Tethered or FoeKind.Doorward) Say(Cue.Mechanism, .9f);
+                    else if (Who(e.Source) is FoeKind.Lurker or FoeKind.PaleMother) Say(Cue.Growl, .8f, 1);
+                    else if (Who(e.Source) is FoeKind.FeverSac) Say(Cue.Growl, .5f);
                     else if (Who(e.Source) is FoeKind.Acolyte) Say(Cue.Burst, .3f);
                     else Say(Cue.Growl, .4f + .5f * e.Loudness, Chest(Who(e.Source)));
                     break;
@@ -297,7 +413,9 @@ namespace Labyrinth.Player
             folk?.Dispose();
             animals?.Dispose();
             people?.Dispose();
+            crowd?.Dispose();
             district?.Dispose();
+            cut?.Dispose();
         }
     }
 }

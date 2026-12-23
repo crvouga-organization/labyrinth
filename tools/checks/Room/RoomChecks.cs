@@ -100,7 +100,7 @@ namespace Labyrinth.Checks
                     Value("acknowledgeEveryChunks") == RoomLimits.Window &&
                     Rules.ParseSeed(host.GetProperty("maxGeneration").GetString()) == RoomLimits.LastGeneration,
                     "Worker contract drift");
-                Require(Rules.Protocol == 15 && Rules.Generator == 2 && Rules.Schema == 1, "unexpected v1 contract");
+                Require(Rules.Protocol == 16 && Rules.Generator == 2 && Rules.Schema == 1, "unexpected v1 contract");
                 foreach (string id in new[] { "original_7", new string('a', 32) })
                 {
                     string target = "wss://" + RoomLimits.Host + "/rooms/" + id + "/join";

@@ -83,7 +83,7 @@ The authority saves pending recipients before claiming. After an ambiguous
 response it can resend the same bytes, including after a restart. A 409
 fences a stale writer or conflicting save.
 
-The [room contract](room-contract.json) binds protocol 15, generator 2 and
+The [room contract](room-contract.json) binds protocol 16, generator 2 and
 schema 1. A cold guest checks the offered history, build and SHA-256 of the
 entire chart. Raw DEFLATE packets carry up to 32 KiB and an eight-byte
 length. Acknowledge every 32 packets. A cache hit still requires agreement
@@ -113,7 +113,7 @@ the browser identity to the staged room authority, including the full
 and does not publish a Web build.
 
 The [Web stager](web_player.py) publishes the original loader with subresource
-integrity, verified indexes and the eleven reusable ingredient files. The
+integrity, verified indexes and the fourteen reusable ingredient files. The
 authority provides the guest chart. No bundled island pages or private build
 records enter the public directory. The checksummed gzip data, framework and
 WebAssembly files become 8 MiB SHA-256-addressed parts. Each is smaller than

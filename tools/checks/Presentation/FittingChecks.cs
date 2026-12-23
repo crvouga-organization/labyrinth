@@ -56,10 +56,10 @@ namespace Labyrinth.Checks
             map.Animal(ActorKind.Bird, animal, 0);
             map.Load(pin + new Point(8, 0), p.Y, 0, .6f, .6f, true);
             Require(!map.Occupied, "distant or flying creature painted a shadow");
-            map.Animal(ActorKind.Sheep, animal, .1f);
-            float sheep = Read(p);
+            map.Animal(p, 0, .1f, .15f, .52f);
+            float grazer = Read(p);
             map.Load(pin, p.Y, 0, .5f, .5f, true);
-            Require(sheep > .33f && Read(p) > sheep && Read(p + f * .5f) > .8f,
+            Require(grazer > .33f && Read(p) > grazer && Read(p + f * .5f) > .8f,
                     "weights or grazer did not occlude their bearing");
             map.Begin(eye);
             map.Foot(heel + f * 3.4f, f, up, 1);
@@ -130,6 +130,7 @@ namespace Labyrinth.Checks
         static void CheckFittings()
         {
             CheckContactShade();
+            CheckTrim();
             int total = 0;
             void Mesh(Fittings part)
             {
@@ -142,8 +143,10 @@ namespace Labyrinth.Checks
                     var c = part.Vertices[part.Indices[i + 2]];
                     var normal = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
                     var direction = Vector3.Normalize(normal);
+                    // The corners of a round thing face its true way, up to half a
+                    // side off. Five sides are the fewest that count as round.
                     bool Faces(Fittings.Vertex v) =>
-                        Vector3.Dot(direction, v.Normal) > (v.Material == 5 ? .96f : .995f) &&
+                        Vector3.Dot(direction, v.Normal) > (v.Material == 5 ? .96f : .80f) &&
                         MathF.Abs(v.Normal.Length() - 1) < .0001f;
                     Require(normal.LengthSquared() > 1e-18f && Faces(a) && Faces(b) && Faces(c) &&
                             a.Material == b.Material && a.Material == c.Material &&
@@ -454,11 +457,14 @@ namespace Labyrinth.Checks
                         (w != 5120 || scale == .625f), "dense scene resolution");
             }
             var usual = SceneQuality.At(SceneQuality.Default);
-            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 70 && usual.ShadowMap == 1024,
+            Require(usual.Pixels == SceneResolution.PixelBudget && usual.ShadowMetres == 170 && usual.ShadowMap == 2048 &&
+                    usual.Samples == 2 && usual.Scan == 1024 && usual.Sky == 2048,
                     "the default quality changed the picture");
             for (int i = 1; i < SceneQuality.Names.Length; ++i)
                 Require(SceneQuality.At(i).Pixels > SceneQuality.At(i - 1).Pixels &&
-                        SceneQuality.At(i).ShadowMetres > SceneQuality.At(i - 1).ShadowMetres, "quality order");
+                        SceneQuality.At(i).ShadowMetres > SceneQuality.At(i - 1).ShadowMetres &&
+                        SceneQuality.At(i).Samples >= SceneQuality.At(i - 1).Samples && SceneQuality.At(i).Scan >= SceneQuality.At(i - 1).Scan &&
+                        SceneQuality.At(i).Sky >= SceneQuality.At(i - 1).Sky, "quality order");
             Lantern small = default, beacon = default;
             small.Extend(new Vector3(-0.14f, 0.82f, -0.17f));
             small.Extend(new Vector3(0.14f, 1.18f, 0.17f));

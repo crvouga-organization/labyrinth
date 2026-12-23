@@ -124,8 +124,9 @@ namespace Labyrinth.Checks
 
         static readonly Dictionary<string, Action<string[]>> Commands = new Dictionary<string, Action<string[]>>
         {
-            ["contracts"] = _ => { CheckContracts(); AdmissionChecks(); },
+            ["contracts"] = _ => { CheckContracts(); AdmissionChecks(); CheckVertexLists(); },
             ["world"] = WorldChecks,
+            ["water"] = WaterChecks,
             ["life"] = LifeChecks,
             ["presentation"] = PresentationChecks,
             ["controls"] = ControlChecks,
@@ -135,8 +136,18 @@ namespace Labyrinth.Checks
             ["foundations"] = FoundationChecks,
             ["voyage"] = VoyageChecks,
             ["journey"] = JourneyChecks,
+            ["cover"] = CoverChecks,
+            ["weather"] = WeatherSurvey,
+            ["props"] = PropChecks,
+            ["scans"] = ScanChecks,
+            ["surfaces"] = SurfaceChecks,
+            ["animals"] = AnimalChecks,
             ["hunt"] = HuntChecks,
+            ["island"] = IslandChecks,
             ["run"] = RunChecks,
+            ["puzzles"] = PuzzleChecks,
+            ["foes"] = FoeChecks,
+            ["maze"] = MazeChecks,
             ["ingredients"] = IngredientChecks,
             ["scene"] = SceneCensus
         };

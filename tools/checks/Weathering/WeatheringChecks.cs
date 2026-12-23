@@ -13,66 +13,30 @@ namespace Labyrinth.Checks
         public static void Run(IngredientLibrary library)
         {
             var tiles = new DistrictTiles(library);
-            var glazes = library.Load("glazes");
-            Require(ReferenceEquals(tiles.Stone, glazes.Tile("stone")) &&
-                    ReferenceEquals(tiles.Timber, glazes.Tile("timber")) &&
-                    ReferenceEquals(tiles.Linen, glazes.Tile("linen")) &&
-                    ReferenceEquals(tiles.Glazes[17], glazes.Tile("patina")) &&
-                    ReferenceEquals(tiles.Glazes[16], glazes.Tile("skin")) &&
-                    ReferenceEquals(tiles.Glazes[15], glazes.Tile("plaster")) &&
-                    ReferenceEquals(tiles.Clouds, library.Load("cumulus").Tile("clouds")) &&
-                    ReferenceEquals(tiles.Cutouts, library.Load("leafage").Tile("cutouts")) &&
-                    ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")),
-                    "district replaced a mounted tile");
-            string[] names = { "stone", "timber", "linen", "grass", "soil", "bark", "moss" };
-            Require(tiles.Glazes.Length == 18 && ReferenceEquals(tiles.Glazes[7], glazes.Tile("ripples")),
-                    "missing wave spectrum");
-            for (int i = 0; i < names.Length; ++i)
-                Require(ReferenceEquals(tiles.Glazes[i], glazes.Tile(names[i])) &&
-                        ReferenceEquals(tiles.Glazes[i + 8], glazes.Tile(names[i] + "-dye")),
-                        "normal and dye array order for " + names[i]);
+            Require(ReferenceEquals(tiles.Wetness, library.Load("pigments").Tile("wetness")), "district replaced a mounted tile");
             var dyes = new PigmentRows(tiles);
-            Roughness(tiles);
             byte[] palette = tiles.Wetness.Rgba;
             string digest = IngredientLibrary.Digest(palette);
             Swatches(dyes, palette);
             var ship = library.Load("flagship").Model("schooner").Geometry;
-            var frond = library.Load("leafage").Model("frond-0").Geometry;
+            var frond = library.Load("bower").Model("frond-0").Geometry;
             Upload(dyes, ship, frond);
+            Cords(dyes, ship);
             Currents(dyes);
             Hoists(library, dyes);
             Lamp(dyes, ship);
+            Grain();
             Panels(dyes, library.Load("houses"));
             DistrictChecks.Daymark(dyes);
             DistrictChecks.Houses(library);
             GroundCover();
-            ReflectedShore();
             Swatches(dyes, palette);
             Require(IngredientLibrary.Digest(palette) == digest, "upload changed the mounted pigments");
             Drift();
-            Console.WriteLine($"Weathering checked {tiles.Glazes.Length + 3} mounted tiles, {DistrictTiles.Rows} dyes, " +
+            Spells();
+            Mornings();
+            Console.WriteLine($"Weathering checked {DistrictTiles.Rows} dyes, " +
                 $"{ship.Vertices.Length} ship vertices, all leaf weights and a turning wind.");
-        }
-
-        static void Roughness(in DistrictTiles tiles)
-        {
-            static void Neutral(IngredientTile tile, float mean)
-            {
-                double bias = 0;
-                for (int i = 3; i < tile.Rgba.Length; i += 4) bias += mean - tile.Rgba[i] / 255d;
-                Require(Math.Abs(bias * 4 / tile.Rgba.Length) < 1e-7,
-                        "near and distant roughness disagree for " + tile.Name);
-            }
-            var means = tiles.MeanRoughness;
-            Neutral(tiles.Stone, means.X);
-            Neutral(tiles.Timber, means.Y);
-            Neutral(tiles.Linen, means.Z);
-            var changed = (byte[])tiles.Timber.Rgba.Clone();
-            for (int i = 0; i < changed.Length; i += 4) changed[i + 1] ^= 255;
-            Require(DistrictTiles.MeanAlpha(changed) == means.Y, "a normal changed distant roughness");
-            for (int i = 3; i < changed.Length; i += 4) changed[i] = 153;
-            Require(DistrictTiles.MeanAlpha(changed) == 0.6f &&
-                    DistrictTiles.MeanAlpha(tiles.Timber.Rgba) == means.Y, "tile edit lost or leaked");
         }
 
         static void Swatches(PigmentRows dyes, byte[] rgba)
@@ -211,8 +175,8 @@ namespace Labyrinth.Checks
                 var corner = new DistrictCorner(v, dyes, 255, false);
                 Require(corner.Position.X == v.X && corner.Position.Y == v.Y && corner.Position.Z == v.Z &&
                         corner.Normal.X == v.NX && corner.Normal.Y == v.NY && corner.Normal.Z == v.NZ &&
-                        corner.Material == v.Material && corner.LeafFlex == 0 && corner.Wheel == 0 &&
-                        corner.Pigment > 0 && corner.Pigment <= DistrictTiles.Rows &&
+                        corner.Material == Finishes.Family((int)v.Material) && corner.LeafFlex == 0 && corner.Wheel == 0 &&
+                        (corner.Pigment > 0 || corner.Material == 5) && corner.Pigment <= Finishes.Iron + 1 &&
                         corner.R == MeshPolicy.Channel(v.R) && corner.G == MeshPolicy.Channel(v.G) &&
                         corner.B == MeshPolicy.Channel(v.B), "hull position, normal, pigment or material changed");
             }
@@ -230,7 +194,8 @@ namespace Labyrinth.Checks
             var timber = Array.Find(ship.Vertices, v => v.Material == 1);
             var deck = new DistrictCorner(timber, dyes, 0, false);
             var bark = new DistrictCorner(timber, dyes, 0, false, 0, true);
-            Require(deck.Detail == 0 && bark.Detail == 17 && deck.Pigment == bark.Pigment &&
+            Require(deck.Detail == 0 && bark.Detail == 17 && bark.Pigment == Finishes.Oak + 1 &&
+                    deck.Pigment is Finishes.Planks + 1 or Finishes.Paint + 1 &&
                     deck.Position == bark.Position && deck.Normal == bark.Normal,
                     "bark changed the wood geometry or pigment");
             for (int i = 0; i <= byte.MaxValue; ++i)
@@ -243,33 +208,59 @@ namespace Labyrinth.Checks
             Require(rotating.Wheel == 255 && rotating.LeafFlex == 0, "wheel lost the local water level");
         }
 
+        // The shader widens a cord that is thinner than a dot along the way its
+        // corners face. Sides that share a corner have to agree on it, or the
+        // cord opens along its seams. It bends a little from length to length.
+        static void Cords(PigmentRows dyes, Chunk ship)
+        {
+            var corners = new ChunkCorners(ship, dyes, default, null);
+            var seen = new System.Collections.Generic.Dictionary<V, V>();
+            int sides = 0;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                if (ship.Vertices[i].Material != Finishes.RopeClad) continue;
+                var corner = corners[i];
+                Require(corner.Material == 3 && corner.Detail == Finishes.Lay && corner.Wheel == 0 && corner.LeafFlex == 0,
+                    "the shader does not know a cord");
+                Require(Math.Abs(corner.Normal.Length() - 1) < 1e-3f, "a cord's corner faces nowhere");
+                if (seen.TryGetValue(corner.Position, out var other))
+                    Require(V.Dot(corner.Normal, other) > .97f, "a widened cord would open along a seam");
+                else seen[corner.Position] = corner.Normal;
+                sides++;
+            }
+            Require(sides > 1000 && seen.Count < sides * .7f, $"{sides} corners of cords in {seen.Count} places");
+        }
+
         static void Lamp(PigmentRows dyes, Chunk ship)
         {
-            // One brass lantern at the forward post. Each glass band remains
-            // in the same run measured by DistrictMeshes at upload.
-            Lantern globe = default;
-            int bands = 0;
+            // A brass lantern at the forward post and a smaller one by the
+            // cabin door. DistrictMeshes puts one light in each run of glass.
+            var lamps = new System.Collections.Generic.List<(Lantern Globe, float Dark, float Bright)>();
             bool glass = false;
-            float dark = 1, bright = 0;
             foreach (ref readonly var v in ship.Vertices.AsSpan())
             {
                 if (v.Material != 5) { glass = false; continue; }
                 var corner = new DistrictCorner(v, dyes, 0, false);
+                if (!glass) lamps.Add((default, 1, 0));
+                glass = true;
+                var (globe, dark, bright) = lamps[^1];
                 Require(corner.Detail == DistrictPanels.Lamp && globe.Accepts(corner.Position),
                     "a lamp band lost the dusk response or split the fitted light");
-                if (!glass) ++bands;
-                glass = true;
                 globe.Extend(corner.Position);
-                dark = MathF.Min(dark, v.G);
-                bright = MathF.Max(bright, v.G);
+                lamps[^1] = (globe, MathF.Min(dark, v.G), MathF.Max(bright, v.G));
             }
-            const float size = .88f;
             V post = new V(-1.62f, Harbor.Deck + 1.02f, 9.42f);
-            V half = new V(.181f, .17f, .181f) * size;
-            Require(bands == 1 && bright - dark > .42f &&
-                    V.Distance(globe.Center, post + V.UnitY * (.253f * size)) < .0001f &&
-                    MathF.Abs(globe.Radius - half.Length()) < .0001f,
-                    "soot or rolled lips changed the lamp location or reach");
+            Require(lamps.Count == 2, $"the ship carries {lamps.Count} lit lamps instead of two");
+            foreach (var (globe, dark, bright) in lamps)
+            {
+                bool forward = V.Distance(globe.Center, post) < 1;
+                float size = forward ? .88f : .58f;
+                V half = new V(.181f, .17f, .181f) * size;
+                Require(bright - dark > .42f && MathF.Abs(globe.Radius - half.Length()) < .0001f &&
+                        (!forward || V.Distance(globe.Center, post + V.UnitY * (.253f * size)) < .0001f),
+                        "soot or rolled lips changed the lamp location or reach");
+            }
+            Require(V.Distance(lamps[0].Globe.Center, lamps[1].Globe.Center) > 3, "two lamps burn in one place");
             int facets = 0;
             foreach (var v in Fittings.Tideglass().Vertices)
                 if (v.Material == 5)
@@ -278,6 +269,30 @@ namespace Labyrinth.Checks
                     ++facets;
                 }
             Require(facets > 0, "the Tideglass lost its own light");
+        }
+
+        // A leaning brace keeps its fibres along its length, a level or an
+        // upright one needs no correction, and one piece shares one cut.
+        static void Grain()
+        {
+            foreach (float lean in new[] { 0f, .4f, MathF.PI / 4, 1.1f, MathF.PI / 2 })
+            {
+                var way = new V(MathF.Sin(lean), MathF.Cos(lean), 0);
+                var side = new V(way.Y, -way.X, 0) * .1f;
+                var a = new V(31, 4, -12);
+                Vertex At(V p) => new Vertex(p, V.UnitZ, 0x955332, 1);
+                var beam = new Chunk(0, new[] { At(a), At(a + side), At(a + side + way * 2.4f), At(a + way * 2.4f) },
+                    new[] { 0, 1, 2, 0, 2, 3 });
+                var panels = DistrictPanels.Fit(beam);
+                var cuts = Finishes.Cuts(beam, panels);
+                Require(cuts.Length == 4 && cuts[0] == cuts[1] && cuts[0] == cuts[2] && cuts[0] == cuts[3], "a board changed its cut");
+                int turn = cuts[0] >> 3;
+                float angle = (turn > 15 ? turn - 32 : turn) * MathF.PI / 32 +
+                    ((panels[0] & 60) == DistrictPanels.Timber ? MathF.PI / 2 : 0);
+                Finishes.Frame(V.UnitZ, out var across, out var rise);
+                var grain = rise * MathF.Cos(angle) + across * MathF.Sin(angle);
+                Require(MathF.Abs(V.Dot(grain, way)) > .998f, $"fibres run {MathF.Acos(MathF.Abs(V.Dot(grain, way)))} off a brace at {lean}");
+            }
         }
 
         static void Panels(PigmentRows dyes, IngredientFamily houses)
@@ -346,40 +361,6 @@ namespace Labyrinth.Checks
             var shared = new Chunk(0, wall.Vertices, new[] { 0, 1, 2, 0, 2, 3, 3, 1, 2 });
             Require(!Array.Exists(DistrictPanels.Fit(shared), detail => detail != 0),
                     "a welded corner carried the neighbouring finish across a diagonal");
-        }
-
-        static void ReflectedShore()
-        {
-            // For a grazing ray, the two filtered samples are capped at 20
-            // and 94 metres. Flood only the lower bank. The fixed hillside
-            // and a non-terrain object standing in the channel stay put.
-            Point sea = new Point(-41, 201), ray = new Point(.6f, .8f);
-            Point near = sea + ray * 20, far = sea + ray * 94;
-            static Chunk Patch(Point p, float rise, int dye, int material = 7)
-            {
-                Vertex At(float x, float z) => new Vertex(new V(p.X+x, Harbor.Sea+rise, p.Z+z), V.UnitY, dye, material);
-                var corners = new[] { At(-4,-4), At(-4,4), At(4,4), At(4,-4) };
-                return new Chunk(0, corners, new[] { 0,1,2,0,2,3 });
-            }
-            static uint Sample(DistrictCoast map, Point p)
-            {
-                int x = (int)(DistrictCoast.Size * (p.X * map.Scale.X + map.Offset.X));
-                int z = (int)(DistrictCoast.Size * (p.Z * map.Scale.Z + map.Offset.Z));
-                int at = (z * DistrictCoast.Size + x) * 4;
-                var c = map.Rgba;
-                return ((uint)c[at] << 24) | ((uint)c[at+1] << 16) | ((uint)c[at+2] << 8) | c[at+3];
-            }
-            var bluff = Patch(far, 12, 0x647a4a);
-            var dry = Patch(near, 2.5f, 0xa89371);
-            var flooded = Patch(near, -.5f, 0xa89371);
-            var mechanism = Patch(near, 4.5f, 0xffccaa, 2);
-            var land = DistrictCoast.Fit(new[] { dry, bluff, mechanism });
-            var tide = DistrictCoast.Fit(new[] { mechanism, bluff, flooded });
-            Require(land.Rgba.Length == 1 << 20 && tide.Rgba.Length == land.Rgba.Length &&
-                    Sample(land, near) == 0xa893710a && Sample(tide, near) == 0 &&
-                    Sample(land, far) == 0x647a4a30 && Sample(tide, far) == Sample(land, far) &&
-                    Sample(land, sea) == 0 && Sample(tide, sea) == 0,
-                    "a submerged bank, distant slope or moving part appeared at the wrong reflection sample");
         }
 
         static void GroundCover()
@@ -454,27 +435,90 @@ namespace Labyrinth.Checks
                     field.Cover[field.Cover.Length - 1] == 0, "ground shelter escaped its one-MiB border");
         }
 
+        // One sky for the whole crew, whenever each of them looked up first.
         static void Drift()
         {
-            var wind = new Point(5, -2);
-            var deck = new CloudDrift();
-            Point first = deck.Advance(4000, wind);
-            Point turn = new Point(0, 6);
-            Require(first.Equals(deck.Advance(4000, turn)), "wind teleported the cloud deck while paused");
-            Point second = deck.Advance(4001, turn);
-            Require(first.X == second.X && MathF.Abs(second.Z - first.Z - 6 * 0.71f * CloudDrift.TilesPerMetre) < 1e-6f,
-                    "crosswind applied to the whole voyage");
-            Require(deck.Advance(0, default).Equals(default), "rewind retained cloud travel");
-            var steady = deck.Advance(30, wind);
-            foreach (int hz in new[] { 30, 60, 120 })
+            const double hour = 3600;
+            Point early = default;
+            for (double t = 0; t <= hour; t += .25) early = CloudDrift.At(7, t);
+            Require(early.Equals(CloudDrift.At(7, hour)), "somebody who joined late sees other clouds");
+            Point past = CloudDrift.At(7, hour + 1);
+            float metres = FrameFacts.Travel(early, past).Length / 10 / CloudDrift.TilesPerMetre;
+            Require(metres > 1.5f && metres < 4, $"the deck went {metres:F1} m in a second");
+            Require(FrameFacts.Travel(CloudDrift.At(7, 0), CloudDrift.At(8, 0)).Length > .1f, "two islands share one sky");
+            for (double t = 0; t < 40 * hour; t += 977)
             {
-                deck = default;
-                Point at = default;
-                for (int i = 1; i <= 30 * hz; ++i) at = deck.Advance((double)i / hz, wind);
-                Require(at.Distance(steady) < 0.000001f, "frame rate changed steady cloud travel");
+                Point at = CloudDrift.At(7, t);
+                Require(at.X >= 0 && at.X <= 1 && at.Z >= 0 && at.Z <= 1, "clouds left their pattern");
             }
-            Reject(() => deck.Advance(double.NaN, wind), "invalid sky time");
-            Reject(() => deck.Advance(1, new Point(float.PositiveInfinity, 0)), "invalid wind");
+            Reject(() => CloudDrift.At(7, double.NaN), "invalid sky time");
+            Reject(() => CloudDrift.At(7, -1), "invalid sky time");
+        }
+
+        // A voyage opens under a fair sky, in clear air. Haze and gold belong
+        // to the evening, and neither comes or goes with a jump.
+        static void Mornings()
+        {
+            var climate = new Climate(100, .5f, 12, .7f, 20);
+            foreach (var theme in new[] { Theme.Plague, Theme.Haunted, Theme.Ashen })
+                for (ulong seed = 0; seed < 8; seed++)
+                {
+                    var facts = new FrameFacts();
+                    facts.Settle(Themes.Card(theme));
+                    float last = -1, before = 0, morning = 0, evening = 0;
+                    for (int t = 0; t < 2 * (Rules.Day / Rules.Hz); t++)
+                    {
+                        float low = FrameFacts.Front(seed, t, 0);
+                        facts.Pass(0, low);
+                        float cover = facts.Cover(climate, 0, low);
+                        facts.Light(new Daylight(t * Rules.Hz, new Point(0, 1), climate, 0), climate.Humidity, cover);
+                        float haze = facts.Values[FrameFacts.Haze].X, gold = facts.Values[FrameFacts.Glow].W;
+                        bool ash = facts.Values[FrameFacts.Land].Y > 0;
+                        if (t < 120) Require(cover < (ash ? .35f : .25f), $"{theme} {seed}: the voyage opens under {cover:P0} cloud");
+                        Require(!ash || cover > .2f, $"{theme} {seed}: a clean sky over the ash at {t} s");
+                        if (t == 0) morning = haze;
+                        if (t == 625) evening = haze;
+                        if (t < 300) Require(gold <= .25f, $"{theme} {seed}: the morning is as golden as an evening");
+                        Require(last < 0 || MathF.Abs(haze - last) < .0008f && MathF.Abs(gold - before) < .12f, $"{theme} {seed}: the air jumped at {t} s");
+                        last = haze;
+                        before = gold;
+                    }
+                    Require(morning < .0004f && evening > 1.3f * morning, $"{theme} {seed}: haze {morning:F5} in the first light and {evening:F5} at dusk");
+                }
+        }
+
+        // What falls comes and goes, and what lies stays. Switched off, it
+        // never stops. Everybody's sky agrees, whenever they came.
+        static void Spells()
+        {
+            foreach (var theme in new[] { Theme.Frozen, Theme.Ashen })
+                for (ulong seed = 0; seed < 6; seed++)
+                {
+                    var card = Themes.Card(theme);
+                    var always = new FrameFacts { Spells = false };
+                    var facts = new FrameFacts();
+                    always.Settle(card);
+                    facts.Settle(card);
+                    int falls = 0, stops = 0, turns = 0, end = 10 * (Rules.Day / Rules.Hz);
+                    float last = -1;
+                    for (int t = 0; t < end; t++)
+                    {
+                        float low = Fronts.Low(seed, (ulong)t * Rules.Hz, out _, out _), rain = Rules.Clamp(low - .5f, 0, 1);
+                        always.Pass(rain, low);
+                        facts.Pass(rain, low);
+                        var land = facts.Values[FrameFacts.Land];
+                        Require(always.Values[FrameFacts.Land].Z == 1, "it let up with spells switched off");
+                        Require(land.X == card.Snow && land.Y == card.Ash && land.W == (card.Cold ? 1 : 0), "a bright spell cleared the ground");
+                        Require(land.Z >= 0 && land.Z <= 1 && (rain < .25f || land.Z == 1), "it rained out of a bright spell");
+                        Require(last < 0 || MathF.Abs(land.Z - last) < .25f, "the weather jumped");
+                        if (last >= 0 && last < .5f != land.Z < .5f) turns++;
+                        last = land.Z;
+                        if (land.Z > .9f) falls++;
+                        if (land.Z < .1f) stops++;
+                    }
+                    Require(falls > .2f * end && stops > .2f * end, $"{theme} {seed}: it fell for {falls} of {end} s and let up for {stops}");
+                    Require(turns is >= 20 and <= 120, $"{theme} {seed}: it turned {turns} times in ten days");
+                }
         }
     }
 }

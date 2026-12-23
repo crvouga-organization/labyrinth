@@ -1,0 +1,148 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using Labyrinth.Contracts;
+using Labyrinth.Rendering;
+using Bone = Labyrinth.Rendering.Flesh.Bone;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // Every body: that it grows the same twice, keeps to its budget and
+        // stays whole in every pose; that its feet hold the ground; that a
+        // wind-up can be told from a walk; and that nothing jumps between the two.
+        static void CheckBodies()
+        {
+            int whole = 0;
+            double labour = 0;
+            var faults = new System.Collections.Generic.List<string>();
+            void Expect(bool good, string fault) { if (!good) faults.Add(fault); }
+            foreach (var kind in Enum.GetValues<FoeKind>().Where(k => k < FoeKind.Count && FoesForms.Has(k)))
+            {
+                var f = FoesForms.Make(kind);
+                var before = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
+                var twin = FoesForms.Make(kind);
+                Sculptor.Far(twin, .34f);
+                double effort = (System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - before).TotalMilliseconds;
+                labour += effort;
+                Require(f.Corners.Length == twin.Corners.Length && f.Indices.SequenceEqual(twin.Indices) &&
+                    Enumerable.Range(0, f.Corners.Length).All(i => f.Corners[i].At == twin.Corners[i].At && f.Corners[i].Dye == twin.Corners[i].Dye), $"{kind} did not grow the same way twice");
+                bool boss = Foes.Boss(kind);
+                int triangles = f.Indices.Length / 3, most = boss || kind == FoeKind.Hunter ? 12000 : 4000;
+                whole += triangles;
+                Expect(triangles <= most && f.Corners.Length < 65536 && f.Joints.Length < 64, $"{kind} has {triangles} triangles and {f.Joints.Length} joints");
+                Require(f.Corners.All(c => c.One < f.Joints.Length && c.Two < f.Joints.Length && c.Share >= 0 && c.Share <= .5f && MathF.Abs(c.Normal.Length() - 1) < .01f), $"{kind} has a corner nobody holds");
+
+                var far = Sculptor.Far(f, .34f);
+                Expect(far.Indices.Length / 3 < triangles * .45f && far.Corners.Length > 60, $"{kind} keeps {far.Indices.Length / 3} of {triangles} triangles in the distance");
+
+                var card = Foes.Card(kind);
+                Bone[] Pose(FoeState state, float progress, float walked = 0, float pace = 0, float seconds = 2, int phase = 1, float lift = 0)
+                {
+                    var b = new Bone[f.Joints.Length];
+                    for (int i = 0; i < b.Length; i++) b[i] = new Bone(new Vector3(float.NaN), default);
+                    FoesMotion.Pose(f, new Stance { Kind = kind, State = state, Progress = progress, Ticks = (1 - progress) * 30, Walked = walked, Pace = pace, Seconds = seconds, Phase = phase, Lift = lift, Own = .3f }, b);
+                    return b;
+                }
+                foreach (var state in Enum.GetValues<FoeState>())
+                    for (int step = 0; step <= 6; step++)
+                        foreach (int phase in new[] { 0, 1, 3 })
+                        {
+                            float lift = state is FoeState.Cling or FoeState.Hover ? 2.6f : 0;
+                            var b = Pose(state, step / 6f, step * .37f, step % 2 * card.Pace, 1.3f * step, phase, lift);
+                            for (int i = 0; i < b.Length; i++)
+                                Require(float.IsFinite(b[i].At.LengthSquared() + b[i].Size.LengthSquared()) && MathF.Abs(b[i].Turn.Length() - 1) < .02f && b[i].At.Length() < f.Reach * 3 + 2,
+                                    $"{kind} comes apart at joint {i} in {state} at {step}/6 of phase {phase}: {b[i].At} {b[i].Turn}");
+                        }
+
+                // Walk two metres in two centimetre steps. What bears the weight must not slide.
+                int[] feet = kind switch
+                {
+                    FoeKind.Pilferer or FoeKind.Listener or FoeKind.Tethered or FoeKind.Doorward or FoeKind.Sentinel or FoeKind.Warden => new[] { Man.FootL, Man.FootR },
+                    FoeKind.Hound or FoeKind.Hunter => new[] { Cat.FrontL + 2, Cat.FrontR + 2, Cat.HindL + 2, Cat.HindR + 2 },
+                    _ => null
+                };
+                float slide = 0;
+                if (feet != null)
+                {
+                    int slid = 0, steps = 0, flown = 0;
+                    var last = Pose(FoeState.Chase, 0, 0, card.Pace);
+                    for (float at = .02f; at < 2; at += .02f, steps++)
+                    {
+                        var now = Pose(FoeState.Chase, 0, at, card.Pace);
+                        // At a run there are moments when none of them is down.
+                        var down = feet.Where(k => now[k].At.Y < f.Joints[k].Y + .025f && last[k].At.Y < f.Joints[k].Y + .025f).ToArray();
+                        if (down.Length == 0) flown++;
+                        else if (down.Min(k => { Vector3 d = now[k].At - last[k].At + new Vector3(0, 0, .02f); d.Y = 0; return d.Length(); }) > .007f) slid++;
+                        last = now;
+                    }
+                    slide = slid / (float)steps;
+                    Expect(flown < steps * .5f, $"{kind} floats for {flown} of {steps} steps");
+                }
+
+                // Nothing that walks about sinks into a level floor while it lives.
+                float sunk = 0;
+                int part = 0;
+                var where = FoeState.Rest;
+                if (!(kind is FoeKind.Rootmother or FoeKind.Lurker or FoeKind.PaleMother or FoeKind.Briar))
+                    foreach (var state in Enum.GetValues<FoeState>().Where(x => !(x is FoeState.Dead or FoeState.Cling or FoeState.Leap)))
+                        for (int step = 0; step <= 8; step++)
+                        {
+                            var b = Pose(state, step / 8f, step * .29f, state is FoeState.Chase or FoeState.Prowl or FoeState.Flee ? card.Pace : 0, 1.1f * step);
+                            foreach (var c in f.Corners)
+                            {
+                                if (b[c.One].Size.Length() < .05f) continue; // folded away
+                                if (state is FoeState.Fallen && c.Hide == Hide.Cloth) continue; // it lies on its own rags
+                                float low = Flesh.Place(c, f.Joints, b).Y;
+                                if (-low > sunk) (sunk, where, part) = (-low, state, c.One);
+                            }
+                        }
+                Expect(sunk < .1f * MathF.Max(1, card.Height * .5f), $"{kind} goes {sunk:F2} m into the floor in {where} by joint {part}");
+
+                // Somebody has to see it coming.
+                float tell = 0;
+                foreach (var state in boss ? new[] { FoeState.Sweep, FoeState.Slam, FoeState.Cast, FoeState.Hover } : new[] { FoeState.Windup })
+                {
+                    if (boss && Foes.Blow(kind, state).Windup == 0) continue;
+                    var calm = Pose(FoeState.Chase, 0, .4f, 0);
+                    var wound = Pose(state, boss ? .7f : .92f, .4f, 0);
+                    tell = MathF.Max(tell, Enumerable.Range(0, calm.Length).Max(i => (calm[i].Out(new Vector3(0, .15f, 0)) - wound[i].Out(new Vector3(0, .15f, 0))).Length()));
+                }
+
+                // And the way from pose to pose, as it is drawn at sixty frames a second.
+                float jump = 0;
+                var leap = FoeState.Rest;
+                if (!boss)
+                {
+                    var actor = new FoeActor();
+                    var foe = new Foe { Kind = kind, Health = 9, Target = -1, State = FoeState.Chase };
+                    var was = foe;
+                    Vector3[] held = null;
+                    void Tick(FoeState state, int timer)
+                    {
+                        was = foe; foe.State = state; foe.Timer = (short)timer;
+                        for (int half = 1; half <= 2; half++)
+                        {
+                            Require(actor.Show(2, was, foe, default, 0, half * .5f, 3 + half * .016f, 1 / 60f, null), $"{kind} was not there");
+                            var now = actor.Bones.Select(b => b.At).ToArray();
+                            if (held != null) { float far = Enumerable.Range(0, now.Length).Max(i => (now[i] - held[i]).Length()); if (far > jump) (jump, leap) = (far, state); }
+                            held = now;
+                        }
+                    }
+                    for (int t = 20; t > 0; t--) Tick(FoeState.Chase, t);
+                    for (int t = card.Windup; t > 0; t--) Tick(FoeState.Windup, t);
+                    for (int t = card.Strike; t > 0; t--) Tick(FoeState.Strike, t);
+                    for (int t = card.Recover; t > 0; t--) Tick(FoeState.Recover, t);
+                    for (int t = 20; t > 0; t--) Tick(FoeState.Stunned, t);
+                }
+                Console.WriteLine($"{card.Name,-22} {triangles,6} triangles, {far.Indices.Length / 3,5} far off, {effort,4:F0} ms, {f.Joints.Length,2} joints, a tell of {tell:F2} m, {sunk:F2} m into the floor at {where} by joint {part}, {(boss ? "" : $"{jump:F2} m a frame at most, into {leap}")}{(feet == null ? "" : $", feet slide in {slide * 100:F0} of 100 steps")}");
+                Expect(slide <= .12f, $"{kind} skates");
+                Expect(tell >= .12f * MathF.Min(1, card.Height), $"{kind} gives nothing away");
+                Expect(jump < .56f * MathF.Max(.9f, f.Reach), $"{kind} jumps {jump:F2} m in one frame");
+            }
+            Console.WriteLine($"{whole} triangles in all of them, {labour:F0} ms of one processor to grow them");
+            Require(faults.Count == 0, string.Join("; ", faults));
+        }
+    }
+}

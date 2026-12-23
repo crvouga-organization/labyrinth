@@ -1,0 +1,7 @@
+# The busiest view: four players, thirty people and twelve foes about the market counter.
+# FOLK=tools/studio/crowd.folk FOES=tools/studio/crowd.foes
+crowd @counter+0,-13 1.7 @counter 1.2 .30
+crowd2 @counter+13,0 1.7 @counter 1.2 .30
+crowd3 @counter+0,13 1.7 @counter 1.2 .30
+crowd4 @counter+-13,0 1.7 @counter 1.2 .30
+crowd64 @counter+0,-13 1.7 @counter 1.2 .64

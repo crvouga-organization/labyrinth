@@ -22,23 +22,24 @@ namespace Labyrinth.Simulation
             int count = 0;
             for (int i = 0; i < Rules.Crew; i++) if (crew[i].Occupied) count++;
             float strength = RunRules.FoeHealth(run.Threat, Math.Max(1, count));
-            Foe Fresh(FoeKind kind, Point at, int home, bool woken) => new Foe
+            Foe Fresh(FoeKind kind, Point at, int home, bool woken, float yaw = float.NaN) => new Foe
             {
                 Kind = kind, At = at, Anchor = at, Y = Floor(at), Home = (short)home, Target = -1, Woken = woken,
-                Yaw = Rules.Unit(Island.Seed, (ulong)(home + 77) + (ulong)kind) * 6.28f,
-                Health = (short)MathF.Ceiling(Foes.Card(kind).Health * (kind is FoeKind.Hunter ? 1 : strength))
+                Yaw = float.IsNaN(yaw) ? Rules.Unit(Island.Seed, (ulong)(home + 77) + (ulong)kind) * 6.28f : yaw,
+                Health = (short)MathF.Ceiling(Foes.Card(kind).Health * (kind is FoeKind.Hunter ? 1 : Foes.Boss(kind) && home != plan.Maze.Heart ? strength * FoeRules.Lesser : strength))
             };
             if (run.FoeCount == 0)
             {
                 run.Foes[HunterIndex] = Fresh(FoeKind.Hunter, Island.Works.Den, plan.Maze.Find(Island.Works.Den), false);
-                run.Foes[WardenIndex] = Fresh(FoeKind.Warden, plan.Arena, plan.Maze.Heart, false);
+                run.Foes[WardenIndex] = Fresh(plan.Boss, plan.Arena, plan.Maze.Heart, false);
                 run.FoeCount = 2;
                 foreach (var lair in plan.Lairs)
                 {
                     if (lair.Woken || run.FoeCount == RunState.MostFoes - 8) continue;
-                    var f = Fresh(lair.Kind, lair.At, lair.Bay, false);
+                    var f = Fresh(lair.Kind, lair.At, lair.Bay, false, lair.Yaw);
                     if (lair.Threat > run.Threat) f.State = FoeState.Dead;
-                    run.Foes[run.FoeCount++] = f;
+                    run.Foes[run.FoeCount] = f;
+                    Nest(run.FoeCount++);
                 }
                 return;
             }
@@ -48,8 +49,10 @@ namespace Labyrinth.Simulation
                 if (lair.Woken) continue;
                 if (n >= run.FoeCount) break;
                 ref Foe f = ref run.Foes[n++];
-                if (f.Alive || lair.Threat > run.Threat || Watched(lair.At, 24)) continue;
-                f = Fresh(lair.Kind, lair.At, lair.Bay, false);
+                if (f.Alive || lair.Threat > run.Threat || Foes.Boss(lair.Kind) || Watched(lair.At, 24)) continue;
+                f = Fresh(lair.Kind, lair.At, lair.Bay, false, lair.Yaw);
+                run.Minds[n - 1] = default;
+                Nest(n - 1);
             }
         }
 
@@ -60,26 +63,45 @@ namespace Labyrinth.Simulation
             run.AwakeTicks = 1;
             Notify(VoyageEventKind.Woke, plan.Arena, target: (int)plan.Curse);
             float strength = RunRules.FoeHealth(run.Threat, 1);
+            int party = 0, due = 0, risen = 0;
+            for (int i = 0; i < Rules.Crew; i++) if (Quarry(i)) party++;
             foreach (var lair in plan.Lairs)
             {
                 if (!lair.Woken || Watched(lair.At, 13)) continue;
+                // As many as there are hands to meet them. Most lie across the
+                // way out, where they can be seen and gone round. Only some
+                // come for the treasure by themselves.
+                bool seeks = true;
+                if (plan.Edition > 1)
+                {
+                    if (!RunRules.Rises(due++, party)) continue;
+                    seeks = risen++ % RunRules.Seekers(party) == 1;
+                }
                 int slot = Vacant();
                 if (slot < 0) break;
                 run.Foes[slot] = new Foe
                 {
                     Kind = lair.Kind, At = lair.At, Anchor = lair.At, Y = Floor(lair.At), Home = lair.Bay, Target = -1,
-                    Woken = true, State = FoeState.Prowl, Health = (short)MathF.Ceiling(Foes.Card(lair.Kind).Health * strength)
+                    Woken = seeks, State = seeks ? FoeState.Prowl : FoeState.Rest, Health = (short)MathF.Ceiling(Foes.Card(lair.Kind).Health * strength)
                 };
+                Chain(slot);
             }
+            if (plan.Edition > 1) WakeFolk();
             ref Foe cat = ref run.Foes[HunterIndex];
-            cat.Health = Foes.Card(FoeKind.Hunter).Health;
-            Enter(ref cat, FoeState.Notice, 90);
+            cat.Health = (short)(Foes.Card(FoeKind.Hunter).Health + 3 * Scars);
+            if (plan.Edition < 2) { Enter(ref cat, FoeState.Notice, 90); return; }
+            // The bell frightens it as well. It goes to its den first, and is
+            // heard coming back.
+            cat.Target = -1;
+            Enter(ref cat, FoeState.Flee, RunRules.HunterStart);
+            Tell(VoyageEventKind.Growl, cat.At, cat.Y + 1, target: HunterIndex, value: 95);
         }
 
         int Vacant()
         {
             if (run.FoeCount < RunState.MostFoes) return run.FoeCount++;
-            for (int i = 2; i < run.FoeCount; i++) if (!run.Foes[i].Alive) return i;
+            for (int i = 2; i < run.FoeCount; i++)
+                if (!run.Foes[i].Alive) { run.Minds[i] = default; return i; }
             return -1;
         }
 
@@ -113,7 +135,8 @@ namespace Labyrinth.Simulation
         bool FindPorter(out int index)
         {
             for (index = 0; index < run.FoeCount; index++)
-                if (run.Foes[index].Kind == FoeKind.Porter && run.Foes[index].Alive) return true;
+                if (run.Foes[index].Kind == FoeKind.Porter && run.Foes[index].Alive &&
+                    (plan.Edition < 2 || run.Mated(index) is var m && m >= 0 && run.Party[m].Kind == MateKind.Bram)) return true;
             index = -1;
             return false;
         }
@@ -132,26 +155,42 @@ namespace Labyrinth.Simulation
 
         void StepFoes()
         {
+            Hear();
             for (int i = 1; i < run.FoeCount; i++)
             {
                 ref Foe f = ref run.Foes[i];
                 if (!f.Alive) { if (f.Timer < 300) f.Timer++; continue; }
                 if (f.Timer > 0) f.Timer--;
-                if (f.Kind == FoeKind.Porter) { Follow(ref f); continue; }
+                if (f.Kind == FoeKind.Porter) { if (plan.Edition < 2) Follow(ref f); else Attend(ref f, i); continue; }
                 if (!f.Woken && !Watched(f.At, RunRules.NearFoes))
                 {
-                    if (f.State != FoeState.Rest) { f.At = f.Anchor; f.Y = Floor(f.At); f.Target = -1; Enter(ref f, FoeState.Rest, 0); }
+                    if (f.State != Home(f.Kind)) { f.At = f.Anchor; f.Target = -1; Nest(i); }
+                    // A boss mends however far away they went to rest.
+                    if (plan.Edition > 1 && Foes.Boss(f.Kind) && run.Ticks % 45 == 0 && f.Health < Whole(f, i)) f.Health++;
                     continue;
                 }
                 switch (f.Kind)
                 {
                     case FoeKind.Warden: Guard(ref f); break;
+                    case FoeKind.Rootmother: case FoeKind.Weaver: case FoeKind.PaleMother: case FoeKind.Carillon: case FoeKind.BlindKing:
+                        Rule(ref f, i);
+                        break;
                     case FoeKind.Moth: Flutter(ref f, i); break;
+                    case FoeKind.Pilferer: Pilfer(ref f, i); break;
+                    case FoeKind.Tethered: Haul(ref f, i); break;
+                    case FoeKind.Listener: Listen(ref f, i); break;
+                    case FoeKind.Lurker: Lurk(ref f, i); break;
+                    case FoeKind.Crawler: Crawl(ref f, i); break;
+                    case FoeKind.Crier: Wail(ref f, i); break;
+                    case FoeKind.Doorward: Ward(ref f, i); break;
+                    case FoeKind.FeverSac: Swell(ref f, i); break;
+                    case FoeKind.FalseCoffer: Gape(ref f, i); break;
                     default: Stalk(ref f, i); break;
                 }
             }
             StepMissiles();
             StepSpikes();
+            StepPerils();
         }
 
         bool Sees(in Foe f, int seat, float range)
@@ -161,6 +200,7 @@ namespace Labyrinth.Simulation
             Point d = p.Position - f.At;
             float gap = d.Length;
             Vital v = Of(seat);
+            if (plan.Edition > 1 && (range = Veil(f, seat, range)) <= 0) return false;
             if (v.Lit && Clock >= Rules.Dusk) range *= 1.3f;
             if (HeldBy(seat) && plan.Curse == Curse.Burning) range *= 2;
             if (HeldBy(seat) && plan.Curse == Curse.Singing && gap < 42) return true;
@@ -211,22 +251,61 @@ namespace Labyrinth.Simulation
         {
             Point d = goal - f.At;
             if (d.Squared < .01f) return true;
+            Point led = lunging ? goal : Lead(f.At, goal);
+            d = led - f.At;
             var card = Foes.Card(f.Kind);
-            float heading = d.Yaw, step = MathF.Min(speed * Rules.Seconds, d.Length), knee = f.Y + MathF.Min(.7f, card.Height * .6f);
+            float heading = d.Yaw, step = MathF.Min(speed * Ford(f.At, card.Height) * Rules.Seconds, d.Length);
+            // There is room as far as that, if it draws its shoulders in.
+            if (!led.Equals(goal) && Tread(ref f, card, Point.Forward(heading), step, .35f, false)) return true;
             foreach (float turn in lunging ? Straight : Turns)
+                if (Tread(ref f, card, Point.Forward(heading + turn), step, card.Radius + .15f, lunging)) return true;
+            // A leap can end where its shoulders have no room to turn. It
+            // backs out towards the middle of the court, narrow as a body.
+            int bay = lunging || plan.Edition < 2 ? -1 : plan.Maze.Find(f.At);
+            Point middle = bay < 0 ? default : plan.Maze.Bays[bay].At - f.At;
+            if (bay < 0) return false;
+            foreach (float turn in Turns)
+                if (middle.Squared > 1 && Tread(ref f, card, Point.Forward(middle.Yaw + turn), step, .35f, false)) return true;
+            return Shift(ref f, card, step);
+        }
+
+        // One that swoops down on the chest, or rises out of the slime beside
+        // it, touches it already, and then every way counts as shut. It
+        // steps off to the nearest place with room for it.
+        bool Shift(ref Foe f, in FoeCard card, float step)
+        {
+            float knee = MathF.Min(.7f, card.Height * .6f), girth = MathF.Min(card.Radius * .6f, .3f);
+            Point hair = new Point(.01f, 0);
+            if (contacts.Clear(f.At, f.Y + knee, f.At + hair, f.Y + knee, girth)) return false;
+            for (int i = 0; i < 32; i++)
             {
-                Point way = Point.Forward(heading + turn);
-                Point probe = f.At + way * (step + card.Radius + .15f), at = f.At + way * step;
-                float y = Floor(at);
-                if (MathF.Abs(y - f.Y) > .45f || Island.Sample(at).Depth > .7f || Walled(f.At, probe) ||
-                    f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
-                    !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) continue;
-                f.At = at;
-                f.Y = y;
-                if (!lunging) Face(ref f, f.At + way, 9);
+                Point way = Point.Forward(i * MathF.PI / 4), to = f.At + way * ((i / 8 + 1) * .4f);
+                float y = Floor(to);
+                if (MathF.Abs(y - f.Y) > .7f || !contacts.Clear(to, y + knee, to + hair, y + knee, girth) ||
+                    i >= 16 && !contacts.Clear(f.At, f.Y + 1.5f, to, y + 1.5f)) continue; // no wall is thin enough to be crossed in less
+                f.At += way * step;
+                f.Y = Floor(f.At);
+                Face(ref f, to, 9);
                 return true;
             }
             return false;
+        }
+
+        bool Tread(ref Foe f, in FoeCard card, Point way, float step, float shoulders, bool lunging)
+        {
+            float knee = f.Y + MathF.Min(.7f, card.Height * .6f);
+            Point probe = f.At + way * (step + shoulders), at = f.At + way * step;
+            float y = Floor(at);
+            var bed = Island.Sample(at);
+            // Deep water stops them. A bridge over it does not.
+            if (MathF.Abs(y - f.Y) > .45f || bed.Depth > .7f && y < bed.Y + .4f || Walled(f.At, probe) || Barring(f.At, probe) || Boxed(f.At, probe) || Boulder(f.At, at, f.Y, card.Radius) ||
+                f.Kind == FoeKind.Hound && Freezing && y == Ice(at) && f.Y != Ice(f.At) || // wolves know better
+                f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
+                !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) return false;
+            f.At = at;
+            f.Y = y;
+            if (!lunging) Face(ref f, f.At + way, 9);
+            return true;
         }
         static readonly float[] Straight = { 0 };
 
@@ -288,7 +367,7 @@ namespace Labyrinth.Simulation
                 {
                     if (!maze.Open(i, d)) continue;
                     int k = maze.Beside(i, d);
-                    if (trailBack[k] >= 0 || run.AwakeTicks >= 45 && plan.Fallen(i, k) || Shut(i, d)) continue;
+                    if (trailBack[k] >= 0 || Closed(i, d)) continue;
                     trailBack[k] = i;
                     if (k == from) return i;
                     trailQueue[tail++] = k;
@@ -297,8 +376,17 @@ namespace Labyrinth.Simulation
             return -1;
         }
 
+        // An opening nobody gets through just now, whatever it is that fills it.
+        bool Closed(int bay, int way)
+        {
+            int next = plan.Maze.Beside(bay, way);
+            return run.AwakeTicks >= 45 && plan.Fallen(bay, next) || run.Risen(bay, next) || Shut(bay, way);
+        }
+
         bool Shut(int bay, int way)
         {
+            int bar = plan.Bar(bay, plan.Maze.Beside(bay, way));
+            if (bar >= 0 && run.Barred(bar)) return true;
             if ((plan.Maze.Bays[bay].Gates & 1 << way) == 0) return false;
             Point edge = plan.Maze.Bays[bay].At + Maze.Ways[way] * (Maze.Pitch * .5f);
             var w = Island.Works;
@@ -313,7 +401,8 @@ namespace Labyrinth.Simulation
         {
             var card = Foes.Card(f.Kind);
             float pace = card.Pace * RunRules.FoePace(run.Threat);
-            bool night = Clock >= Rules.Dusk || run.Awake;
+            bool night = Clock >= Rules.Dusk || run.Awake || plan.Edition > 1 && (plan.Card.Cold || run.Since(Dawn.Hounds));
+            if (plan.Edition > 1 && Stray(ref f, index, pace)) return;
             if (f.Kind == FoeKind.Hound && !night && f.State == FoeState.Rest && !Watched(f.At, 4)) return;
             if (f.Kind == FoeKind.Sentinel && (f.State == FoeState.Chase || f.State == FoeState.Windup) && Pinned(f))
             {
@@ -370,8 +459,8 @@ namespace Labyrinth.Simulation
                     else Enter(ref f, FoeState.Strike, card.Strike);
                     break;
                 case FoeState.Strike:
-                    if (card.Lunge > 0)
-                        Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
+                    if (card.Lunge > 0 && plan.Edition > 1) Lunge(ref f, card);
+                    else if (card.Lunge > 0) Pace(ref f, f.At + Point.Forward(f.Yaw) * 2, card.Lunge * Rules.Hz / card.Strike, true);
                     Maul(ref f, card.Radius + Mechanics.SailorRadius + (card.Lunge > 0 ? .35f : .9f), card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
                     break;
@@ -519,7 +608,7 @@ namespace Labyrinth.Simulation
                 if (f.At.Distance(at) < 1.5f)
                 {
                     if (f.State != FoeState.Summon) Enter(ref f, FoeState.Summon, 60);
-                    else if (f.Timer == 0) { run.Aid = false; StandUp(down, -1); Enter(ref f, FoeState.Chase, 0); }
+                    else if (f.Timer == 0) { run.Aid = false; StandUp(down, -1, f.At, f.Y); Enter(ref f, FoeState.Chase, 0); }
                 }
                 else Pace(ref f, Waypoint(f.At, at), card.Pace);
                 return;

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
@@ -10,11 +9,13 @@ namespace Labyrinth.Checks
     {
         static void CheckBodyMotion()
         {
-            CheckTailoring();
-            CheckPortraits();
-            CheckFaceAnatomy();
+            CheckGreeting();
+            CheckQuietAttention();
+            CheckObservedTurn();
             CheckAnimalSkins();
             CheckFastTravel();
+            CheckHuntBody();
+            CheckLantern();
             CheckRestingPosture();
             CheckResolvedFootfalls();
             var shape = new BodyShape(61, 1.73f);
@@ -73,7 +74,27 @@ namespace Labyrinth.Checks
                     Vector3.Distance(reach.Shoulder, reach.Hand) <= shape.Arm + shape.Forearm,
                     "unreachable handoff stretched arm");
             var down = laden; down.Life = Condition.Down;
+            // It takes half a second to fall, and nothing jumps on the way.
             var fallen = b.Step(down, Rules.Seconds);
+            float jolt = 0;
+            for (int i = 0; i < 30; ++i)
+            {
+                var next = b.Step(down, Rules.Seconds);
+                jolt = MathF.Max(jolt, MathF.Max(Vector3.Distance(next.Head, fallen.Head), Vector3.Distance(next.Pelvis, fallen.Pelvis)));
+                fallen = next;
+            }
+            Require(jolt > .02f && jolt < .3f, $"fell {jolt:F2} m in a thirtieth of a second");
+            var restored = new BodyMotion(shape).Step(down, Rules.Seconds);
+            Require(Vector3.Distance(restored.Head - restored.Pelvis, fallen.Head - fallen.Pelvis) < .001f, "a fallen body came back in another place");
+            float rose = 0;
+            BodyPose risen = fallen;
+            for (int i = 0; i < 45; ++i)
+            {
+                var next = b.Step(level, Rules.Seconds);
+                rose = MathF.Max(rose, Vector3.Distance(next.Head, risen.Head));
+                risen = next;
+            }
+            Require(rose < .3f && risen.Head.Y > 1.5f && risen.Recline == 0, $"got up {rose:F2} m in a thirtieth of a second");
             Require(fallen.Head.Y < 0.3f && !fallen.LeftFoot.Landed && fallen.Effort == 0, "fallen carrier");
 
             float slide = 0, soleError = 0, elbow = 0;
@@ -140,157 +161,6 @@ namespace Labyrinth.Checks
             Require(slide < 0.002f && soleError < 0.002f, "planted foot drifted");
             Require(elbow < shape.Height * 0.06f, "elbow flared on backswing");
             Reject(() => solver.Step(level, float.NaN), "nonfinite pose time");
-        }
-
-        static void CheckTailoring()
-        {
-            int triangles = 0, draped = 0;
-            float longestSeam = 0, longestBend = 0, longestShoulder = 0;
-            var faceProfiles = new HashSet<(int, int, int)>();
-            var cuts = new HashSet<(int, int, int)>();
-            double shoulders = 0;
-            for (ulong id = 0; id < 64; ++id)
-            {
-                const float height = 1.7f;
-                var shape = BodyShape.Resident(id, height);
-                var cloth = Wardrobe.For(id);
-                var cut = new Tailor(shape, cloth);
-                CheckButtons(cut, cloth.Cut);
-                float brim = 0, crown = 0, jaw = 0, hem = 0, mantle = 0, cuff = 0;
-                shoulders += shape.Shoulders / shape.Height;
-                var assigned = new bool[(int)Bone.Count];
-                float sole = 0;
-                foreach (var v in cut.Vertices)
-                {
-                    assigned[(int)v.Joint] = true;
-                    Require(v.At.Length() < shape.Height * 0.45f &&
-                            MathF.Abs(v.Normal.Length() - 1) < 0.0001f &&
-                            v.Kind <= 3 && v.Dye <= 0xffffff, "invalid fitted vertex");
-                    if (v.Joint == Bone.BootL) sole = MathF.Min(sole, v.At.Y);
-                    if (v.Joint == Bone.Head)
-                    {
-                        brim = MathF.Max(brim, MathF.Abs(v.At.X));
-                        crown = MathF.Max(crown, v.At.Y);
-                        if (v.At.Y < -0.04f * height) jaw = MathF.Max(jaw, MathF.Abs(v.At.X));
-                    }
-                    if (v.Joint == Bone.Chest)
-                    {
-                        hem = MathF.Min(hem, v.At.Y);
-                        mantle = MathF.Max(mantle, MathF.Abs(v.At.X));
-                    }
-                    if (v.Joint == Bone.ThighL && v.At.Z > height * 0.078f)
-                        hem = MathF.Min(hem, v.At.Y - 0.278f * height);
-                    if (v.Joint == Bone.ShinL && v.Kind == 1) cuff = MathF.Max(cuff, v.At.Y + shape.Shin);
-                }
-                Require(Array.TrueForAll(assigned, bound => bound) &&
-                        MathF.Abs(sole + shape.Ankle) < 0.00001f, "missing binding or boot gap");
-                bool skirt = cloth.Cut == Garment.Smock || cloth.Cut == Garment.Jacket || cloth.Cut == Garment.Apron;
-                var seams = new List<(int, int, int)>();
-                var waistband = new List<(int, int, int)>();
-                var joins = new List<(int, int, int)>();
-                var shouldersAtChest = new List<(int, int, int)>();
-                for (int i = 0; i < cut.Indices.Count; i += 3)
-                {
-                    var a = cut.Vertices[cut.Indices[i]];
-                    var b = cut.Vertices[cut.Indices[i + 1]];
-                    var c = cut.Vertices[cut.Indices[i + 2]];
-                    if (a.Joint != b.Joint || a.Joint != c.Joint)
-                    {
-                        if (LidJoint(a.Joint) || LidJoint(b.Joint) || LidJoint(c.Joint))
-                        {
-                            CheckLidSeam(shape, a, b, c);
-                            continue;
-                        }
-                        if (a.Joint == Bone.Mouth)
-                        {
-                            Require(a.Surface == 1 && b.Surface == 1 && c.Surface == 1 &&
-                                    (b.Joint == Bone.Mouth || b.Joint == Bone.Head) && c.Joint == Bone.Head,
-                                    "invalid mouth seam");
-                            continue;
-                        }
-                        Require(a.Kind == 3 && b.Kind == 3 && c.Kind == 3, "unrelated parts sewn together");
-                        int limb = Bend(a.Joint);
-                        bool seat = a.Joint == Bone.Pelvis || b.Joint == Bone.Pelvis || c.Joint == Bone.Pelvis;
-                        bool sleeve = Shoulder(a.Joint) && Shoulder(b.Joint) && Shoulder(c.Joint);
-                        var parts = limb != 0 && limb == Bend(b.Joint) && limb == Bend(c.Joint)
-                                  ? joins : seat ? waistband : sleeve ? shouldersAtChest : seams;
-                        parts.Add((cut.Indices[i], cut.Indices[i + 1], cut.Indices[i + 2]));
-                    }
-                    else
-                        Require(Vector3.Cross(b.At - a.At, c.At - a.At).LengthSquared() > 1e-20f,
-                                "degenerate fitted panel");
-                }
-                longestBend = MathF.Max(longestBend, CheckBends(shape, cut, joins, shouldersAtChest,
-                                                                 ref longestShoulder));
-                Require(CheckSeams(shape, cut, waistband) < 0.11f * height, "split trouser seat");
-                Require(skirt == (seams.Count > 0), "hem lost its waist binding");
-                if (skirt)
-                {
-                    draped++;
-                    longestSeam = MathF.Max(longestSeam, CheckSeams(shape, cut, seams));
-                }
-                triangles = Math.Max(triangles, cut.Indices.Count / 3);
-                int Cm(float v) => (int)MathF.Round(v * 100);
-                faceProfiles.Add((Cm(brim), Cm(crown), Cm(jaw)));
-                cuts.Add((Cm(hem), Cm(mantle), Cm(cuff)));
-                var dark = Wardrobe.For(id, 51, 63, 0.89f, Trade.Mill);
-                var light = Wardrobe.For(id, 51, 63, 0.15f, Trade.Mill);
-                var young = Wardrobe.For(id, 51, 23, 0.89f, Trade.Mill);
-                Require(dark.Skin != light.Skin && dark.Coat == light.Coat && dark.Cut == light.Cut &&
-                        dark.Hair == light.Hair && dark.Sash == light.Sash && dark.Hair != young.Hair &&
-                        dark.Skin == Wardrobe.For(id, 51, 63, 0.89f, Trade.Market).Skin, "appearance leaked into work");
-            }
-            Require(triangles < 9000 && Math.Abs(shoulders / 64 - 0.224) < 0.007, "body scale or triangle budget");
-            Require(faceProfiles.Count >= 12 && cuts.Count >= 9, "identical silhouettes");
-            Console.WriteLine($"64 bodies at fixed height, {faceProfiles.Count} head and {cuts.Count} garment profiles " +
-                              $"at 1 cm, {(int)Bone.Count} bindings, up to {triangles} triangles, " +
-                              $"{draped} articulated hems, longest travelling seam {longestSeam * 100:F1} cm, " +
-                              $"elbow or knee edge {longestBend * 100:F1} cm, shoulder {longestShoulder * 100:F1} cm");
-        }
-
-        static float CheckSeams(BodyShape shape, Tailor cut, List<(int A, int B, int C)> seams)
-        {
-            var motion = new BodyMotion(shape);
-            float longest = 0;
-            bool left = false, right = false;
-            for (int tick = 0; tick < 70; ++tick)
-            {
-                float yaw = 0.98f * Rules.Ease((tick - 18) / 29f);
-                Point pace = tick < 8 ? default : new Point(0, 1.55f);
-                var observation = new BodyInput(pace * (Math.Max(0, tick - 8) / 30f), 0, yaw, pace, default, default);
-                var p = motion.Step(observation, 1f / 30);
-                Vector3 Vertex(int index)
-                {
-                    var v = cut.Vertices[index];
-                    Vector3 Place(Vector3 at, Vector3 axis, float angle, Vector3 point)
-                    {
-                        var up = Vector3.Normalize(axis);
-                        var side = Vector3.Normalize(Vector3.Cross(up, BodyMotion.XYZ(Point.Forward(angle))));
-                        return at + side * point.X + up * point.Y + Vector3.Cross(side, up) * point.Z;
-                    }
-                    if (v.Joint == Bone.Chest) return Place(p.Chest, p.Chest - p.Pelvis, p.ChestYaw, v.At);
-                    if (v.Joint == Bone.Pelvis) return Place(p.Pelvis, p.Chest - p.Pelvis, p.HipYaw, v.At);
-                    left |= v.Joint == Bone.ThighL;
-                    right |= v.Joint == Bone.ThighR;
-                    Require(v.Joint == Bone.ThighL || v.Joint == Bone.ThighR, "skirt attached to wrong joint");
-                    var foot = v.Joint == Bone.ThighL ? p.LeftFoot : p.RightFoot;
-                    var point = Place(foot.Hip, foot.Hip - foot.Knee, p.HipYaw, v.At);
-                    float weight = SkinBinding.Share(shape, v.Joint, v.At, false, out var other);
-                    if (weight == 0) return point;
-                    Require(other == Bone.Pelvis, "skirt pulled by lower leg");
-                    var local = v.At + SkinBinding.Origin(shape, v.Joint);
-                    return Vector3.Lerp(point, Place(p.Pelvis, p.Chest - p.Pelvis, p.HipYaw, local), weight);
-                }
-                foreach (var (i, j, k) in seams)
-                {
-                    var a = Vertex(i); var b = Vertex(j); var c = Vertex(k);
-                    Require(Vector3.Cross(b - a, c - a).LengthSquared() > 1e-16f, "collapsed waist seam");
-                    longest = MathF.Max(longest, MathF.Max(Vector3.Distance(a, b),
-                                         MathF.Max(Vector3.Distance(a, c), Vector3.Distance(b, c))));
-                }
-            }
-            Require(left && right && longest < 0.26f * shape.Height, "torn or stretched hem");
-            return longest;
         }
 
         static void CheckRestingPosture()

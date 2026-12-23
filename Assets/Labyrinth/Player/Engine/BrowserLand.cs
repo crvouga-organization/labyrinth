@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using UnityEngine;
 
 namespace Labyrinth.Player
@@ -20,6 +21,7 @@ namespace Labyrinth.Player
         public readonly List<Chunk> Chunks = new List<Chunk>();
         public readonly WildSupports Supports = new WildSupports();
         public WildlifeRoutes Routes { get; private set; }
+        public DistrictModels Models { get; private set; }
         public Task Done { get; }
 
         public BrowserLand(IIsland island, IngredientLibrary library, Func<double> share)
@@ -34,9 +36,10 @@ namespace Labyrinth.Player
             // Every Task.Yield resumes on another Web player loop.
             await Task.Yield();
             double resume = Time.realtimeSinceStartupAsDouble, spend = share();
-            bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend;
+            bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend || PageMemory.Due();
             async Task Rest()
             {
+                PageMemory.Mark("land");
                 await Task.Yield();
                 token.ThrowIfCancellationRequested();
                 resume = Time.realtimeSinceStartupAsDouble;
@@ -44,13 +47,16 @@ namespace Labyrinth.Player
             }
             token.ThrowIfCancellationRequested();
             Routes = WildlifeRoutes.For(Island, token);
-            foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports))
+            // The ground asks where the brooks run.
+            foreach (var _ in Brook.Steps(Island)) if (Spent()) await Rest();
+            Models = EarlyMeshes.Cut(Island, library);
+            foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {
                 if (batch != null)
                     foreach (var chunk in District.VisibleSections(batch))
                     {
                         Chunks.Add(chunk);
-                        if (Spent()) await Rest();
+                        foreach (var _ in Models.Steps(chunk)) if (Spent()) await Rest();
                     }
                 if (Spent()) await Rest();
             }
@@ -60,6 +66,7 @@ namespace Labyrinth.Player
         {
             stop.Cancel();
             stop.Dispose();
+            Models?.Dispose();
             _ = Done.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }

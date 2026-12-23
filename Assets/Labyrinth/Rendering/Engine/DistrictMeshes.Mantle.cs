@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace Labyrinth.Rendering
+{
+    // Hedges, climbers and roots on the graphics card: solid faces and bark in
+    // one mesh for each block of courts, leaves in the next, the sprigs that
+    // only show from close by in a third, and coarse hedges for all of it from afar.
+    internal sealed partial class DistrictMeshes
+    {
+        static readonly VertexAttributeDescriptor[] GrownLayout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm16, 2),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4)
+        };
+
+        // Metres. The shader has thinned the last sprig out by then.
+        const float SprigReach = 39;
+        // Frames in which every block of courts is looked at again, and the
+        // step of the eye after which all of them are at once.
+        const int Round = 8;
+        const float Leap = 3;
+        Material grownSolid, grownLeaves;
+        readonly List<(MeshRenderer Solid, MeshRenderer Leaves, MeshRenderer Sprigs, MeshRenderer Distant, Bounds Box)> grown =
+            new List<(MeshRenderer, MeshRenderer, MeshRenderer, MeshRenderer, Bounds)>();
+        // What was built in each block, in the same order.
+        readonly List<Court> courts = new List<Court>();
+        sealed class Court
+        {
+            public readonly List<Sighted> Large = new List<Sighted>(), Small = new List<Sighted>();
+        }
+        MantleSight sight;
+        MantleSight.Part[] seen;
+        Vector3 lookedFrom;
+        int lookAt;
+
+        public void Place(Fittings.Bed bed, Transform parent, Vector3 origin)
+        {
+            if (!grownSolid)
+            {
+                grownSolid = DistrictView.MakeMaterial("LabyrinthMantle");
+                grownSolid.name = "Hedge and root";
+                grownSolid.SetInt("_Cull", (int)CullMode.Back);
+                grownSolid.SetInt("_Coverage", 0);
+                grownSolid.renderQueue = (int)RenderQueue.Geometry;
+                grownLeaves = new Material(grownSolid) { name = "Climbing leaves", renderQueue = (int)RenderQueue.AlphaTest };
+                grownLeaves.EnableKeyword("_CUT");
+                grownLeaves.SetInt("_Cull", (int)CullMode.Off);
+                grownLeaves.SetInt("_Coverage", 1);
+            }
+            MeshRenderer Put(string name, Mantle part, Material material, bool casts) =>
+                part.Empty ? null : Node(Upload(name, part), parent, origin, material, casts);
+            var solid = Put("Hedge and root", bed.Solid, grownSolid, true);
+            // The wall behind them already throws their shadow.
+            var leaves = Put("Climbing leaves", bed.Cards, grownLeaves, false);
+            var sprigs = Put("Sprigs", bed.Close, grownLeaves, false);
+            var distant = Put("Distant hedges", bed.Distant, grownSolid, false);
+            if (distant) distant.enabled = false;
+            grown.Add((solid, leaves, sprigs, distant, sprigs ? sprigs.bounds : default));
+            foreach (var part in new[] { bed.Solid, bed.Cards, bed.Close, bed.Distant }) part.LetGo();
+        }
+
+        public void PlaceCourt(Fittings.Bed bed, Transform parent, Vector3 origin)
+        {
+            var one = new Court();
+            bool Stands(Fittings part) => part.Indices.Count > 0 || Models != null && Models.Holds(part);
+            if (Stands(bed.Core)) Place("Maze court", bed.Core, parent, origin, true, one.Large);
+            if (Stands(bed.Fine)) Place("Maze detail", bed.Fine, parent, origin, false, one.Small);
+            courts.Add(one);
+        }
+
+        // Out of sight a court is not drawn. What stands higher than its walls
+        // still throws its shadow over them.
+        static void Hide(Court court, bool hidden, bool throws)
+        {
+            foreach (var part in court.Small) part.Walls(hidden, false);
+            foreach (var part in court.Large) part.Walls(hidden, throws);
+        }
+
+        // The blocks in the order they were placed.
+        public void Watch(MantleSight sight)
+        {
+            this.sight = sight;
+            seen = new MantleSight.Part[grown.Count];
+            Array.Fill(seen, MantleSight.Part.Near);
+            lookedFrom = Vector3.positiveInfinity;
+        }
+
+        // Before every picture. A block of courts that nobody can see from here
+        // costs nothing, one far off little.
+        public void ShowSprigs(Vector3 eye, Skyline land)
+        {
+            if (sight == null || grown.Count == 0) return;
+            bool all = !((eye - lookedFrom).sqrMagnitude < Leap * Leap);
+            lookedFrom = eye;
+            var from = new System.Numerics.Vector3(eye.x, eye.y, eye.z);
+            for (int i = all ? grown.Count : (grown.Count + Round - 1) / Round; i > 0; i--)
+            {
+                lookAt = (lookAt + 1) % grown.Count;
+                seen[lookAt] = sight.At(lookAt, from, seen[lookAt], land);
+                if (lookAt < courts.Count) Hide(courts[lookAt], !sight.Stands(lookAt, from), sight.Throws(lookAt));
+            }
+            for (int i = 0; i < grown.Count; i++)
+            {
+                var (solid, leaves, sprigs, distant, box) = grown[i];
+                bool near = seen[i] == MantleSight.Part.Near;
+                Show(solid, near);
+                Show(leaves, near);
+                Show(sprigs, near && box.SqrDistance(eye) < SprigReach * SprigReach);
+                Show(distant, seen[i] == MantleSight.Part.Far);
+            }
+            void Show(MeshRenderer part, bool on) { if (part && part.enabled != on) part.enabled = on; }
+        }
+
+        Mesh Upload(string name, Mantle grown)
+        {
+            const MeshUpdateFlags trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+            int count = grown.Corners.Count;
+            var mesh = new Mesh { name = name, indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            owned.Add(mesh);
+            mesh.SetVertexBufferParams(count, GrownLayout);
+            mesh.SetVertexBufferData(grown.Corners, 0, 0, count, 0, trusted);
+            mesh.SetIndices(grown.Faces, MeshTopology.Triangles, 0, false);
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+            foreach (var corner in grown.Corners)
+            {
+                var at = new Vector3(corner.Position.X, corner.Position.Y, corner.Position.Z);
+                low = Vector3.Min(low, at);
+                high = Vector3.Max(high, at);
+            }
+            var box = new Bounds();
+            box.SetMinMax(low, high);
+            box.Expand(.3f);
+            mesh.bounds = box;
+            mesh.UploadMeshData(true);
+            Triangles += grown.Faces.Count / 3;
+            return mesh;
+        }
+
+        void DropGrowth()
+        {
+            grown.Clear();
+            courts.Clear();
+            sight = null;
+            if (grownSolid) Object.Destroy(grownSolid);
+            if (grownLeaves) Object.Destroy(grownLeaves);
+        }
+    }
+}

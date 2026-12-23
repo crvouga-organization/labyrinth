@@ -1,0 +1,131 @@
+using System;
+
+namespace Labyrinth.Contracts
+{
+    // The live half of the maze: what has fallen, risen, turned or woken.
+    // Anything that only depends on the clock is worked out from the clock.
+    public sealed partial class RunState
+    {
+        public const int MostBoards = 24;
+        public const byte BoardGives = 20, BoardGone = 30;    // ticks after the first step on it
+        public const byte DoorOpen = 60;
+        public const byte Left = 64;                          // of a person: gone from where they sat
+        public readonly byte[] Boards = new byte[MostBoards];  // 0 whole, then counting, then gone
+        public readonly byte[] BoardRest = new byte[MostBoards]; // half seconds before it is back
+        public readonly byte[] Rises = new byte[RunRules.Risers];
+        public readonly byte[] Snare = new byte[Rules.Crew], Quarter = new byte[Rules.Crew], Nook = new byte[Rules.Crew];
+        public readonly short[] Doze = new short[Rules.Crew], Haul = new short[Rules.Crew];
+        public short Hush, Fly;                               // noise in the library, and what it woke
+        public sbyte Round;                                   // quarters walked round the great pillar
+        public bool Turned;
+        public byte Door;                                     // ticks it has been sinking
+        public readonly byte[] Lids = new byte[RunRules.Graves];   // how far each tomb is open, in ticks of work
+        public readonly sbyte[] Prying = new sbyte[Rules.Crew];    // the tomb somebody is working on, or -1
+
+        partial void BeginMaze() => Array.Fill(Prying, (sbyte)-1);
+
+        partial void ExchangeMaze(Pipe p)
+        {
+            for (int i = 0; i < MostBoards; i++) { p.Byte(ref Boards[i]); p.Byte(ref BoardRest[i]); Pipe.Check(Boards[i] <= BoardGone); }
+            for (int i = 0; i < Rises.Length; i++) { p.Byte(ref Rises[i]); Pipe.Check(Rises[i] <= Riser.Rise && (Rises[i] == 0 || i < plan.Risers.Count)); }
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                p.Byte(ref Snare[i]); p.Byte(ref Quarter[i]); p.Byte(ref Nook[i]); p.Short(ref Doze[i]); p.Short(ref Haul[i]);
+                Pipe.Check(Quarter[i] <= 4 && Doze[i] >= 0 && Haul[i] >= 0 && Haul[i] <= byte.MaxValue);
+            }
+            for (int i = 0; i < Lids.Length; i++) { p.Byte(ref Lids[i]); Pipe.Check(Lids[i] <= RunRules.PryTicks && (Lids[i] == 0 || i < plan.Graves.Count)); }
+            for (int i = 0; i < Rules.Crew; i++) { p.Sign(ref Prying[i]); Pipe.Check(Prying[i] >= -1 && Prying[i] < plan.Graves.Count); }
+            p.Short(ref Hush); p.Short(ref Fly); p.Sign(ref Round); p.Flag(ref Turned); p.Byte(ref Door);
+            Pipe.Check(Hush >= 0 && Hush <= RunRules.HushMost && Fly >= 0 && Fly <= RunRules.FlyTicks && Math.Abs((int)Round) <= 16 && Door <= DoorOpen);
+        }
+
+        // Something under a lid has heard them, and it can still be left alone.
+        public bool Stirring(int grave) => plan.Graves[grave].Restless && Lids[grave] >= RunRules.PryTicks * RunRules.PryTell && Lids[grave] < RunRules.PryTicks;
+
+        // Held by a root or a hand, and not yet let go.
+        public int Loose => Awake ? RunRules.SnareRestAwake : RunRules.SnareRest;
+        public bool Snared(int seat) => Snare[seat] > Loose;
+
+        // Whether somebody has a reason to go, once nobody is looking.
+        public bool Leaving(int spot)
+        {
+            var s = plan.Spots[spot];
+            if (s.Kind != SpotKind.Person || s.Arg < (byte)Person.Una || s.Arg > (byte)Person.Esker) return false;
+            return Awake || s.Arg == (byte)Person.Halvard && Knows(Mark.HalvardFed) || s.Arg == (byte)Person.Maren && Knows(Mark.MarenDoubts);
+        }
+
+        // A spanner in the works.
+        public bool Still(HazardKind kind) => kind is HazardKind.Axe or HazardKind.Hand && Knows(Mark.WorksHeld);
+
+        // Whether a thing that can come and go is there now.
+        public bool Stands(in Built b) => b.Kind switch
+        {
+            BuiltKind.Trap => Boards[b.Key] < BoardGives,
+            BuiltKind.Riser => Rises[b.Key] >= Riser.Rise / 2,
+            BuiltKind.Door => Door < DoorOpen * 2 / 3,
+            _ => true
+        };
+
+        public bool Risen(int a, int b)
+        {
+            if (!Awake) return false;
+            for (int i = 0; i < plan.Risers.Count; i++)
+            {
+                var r = plan.Risers[i];
+                if (Rises[i] > 0 && (r.From == a && r.To == b || r.From == b && r.To == a)) return true;
+            }
+            return false;
+        }
+
+        // Once the treasure has moved the fires go out, the inner ones first.
+        // The one in the heart is lit by the end of the Warden, and stays.
+        public bool Burning(int spot) => plan.Edition < 2 || plan.Spots[spot].Ring == Ring.Heart ? plan.Edition < 2 || Knows(Mark.WardenDown) : !Awake ||
+            AwakeTicks < Rules.Hz * (plan.Spots[spot].Ring == Ring.Stone ? RunRules.InnerFires : plan.Spots[spot].Ring == Ring.Hedge ? RunRules.OuterFires : int.MaxValue / 64);
+
+        // Whether somebody here is getting their breath back.
+        public bool Mending(int seat, Point at, bool moving)
+        {
+            var v = Crew[seat];
+            if (moving || plan.Edition < 2 || v.Health == 0 || v.Health >= v.Most * 3 / 4) return false;
+            for (int i = 0; i < plan.Spots.Count; i++)
+                if (plan.Spots[i].Kind == SpotKind.Hearth && plan.Spots[i].Ring != Ring.None && plan.Spots[i].At.Distance(at) < RunRules.FireReach && Burning(i)) return true;
+            return false;
+        }
+
+        // The flood under the undercroft keeps its own time. Below zero there
+        // is only the roar of it coming.
+        public int Surge
+        {
+            get
+            {
+                int period = Awake ? RunRules.SurgePeriodAwake : RunRules.SurgePeriod, beat = Ticks % period;
+                return beat < RunRules.SurgeLength ? beat + 1 : beat >= period - RunRules.SurgeRoar ? beat - period : 0;
+            }
+        }
+
+        // How deep the water stands over the floor, for the eye and the feet.
+        public float Flood
+        {
+            get
+            {
+                int s = Surge;
+                if (s <= 0) return 0;
+                return RunRules.SurgeDeep * Rules.Clamp(MathF.Min(s / 24f, (RunRules.SurgeLength - s) / 40f), 0, 1);
+            }
+        }
+
+        // Books in the air. In a maze that is awake nothing has to wake them:
+        // they rise and settle by themselves.
+        public bool Flying(out bool warn)
+        {
+            if (Awake)
+            {
+                int beat = Ticks % RunRules.FlyAwake;
+                warn = beat >= RunRules.FlyAwake - RunRules.FlyWarn;
+                return beat < RunRules.FlyAwake * 2 / 5;
+            }
+            warn = Fly > RunRules.FlyTicks - RunRules.FlyWarn;
+            return Fly > 0 && !warn;
+        }
+    }
+}

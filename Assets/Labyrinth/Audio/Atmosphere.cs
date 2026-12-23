@@ -50,9 +50,13 @@ namespace Labyrinth.Audio
         float wind, sourceWind, leaves, sourceLeaves, rain, sourceRain, shore, sourceShore;
         float echo, sourceEcho, bias, sourceBias, swell;
         double phase;
+        readonly MazeVoice maze;
+        readonly MeadowVoice meadow;
 
         public Atmosphere(int rate, ulong seed)
         {
+            maze = new MazeVoice(rate, seed);
+            meadow = new MeadowVoice(rate, seed);
             float Cut(float hz) => 1 - MathF.Exp(-2 * MathF.PI * hz / rate);
             lowPass = Cut(128); midPass = Cut(550); highPass = Cut(3900); washPass = Cut(1040);
             decay = MathF.Exp(-138f / rate);
@@ -69,6 +73,8 @@ namespace Labyrinth.Audio
 
         public void Listen(in AcousticScene scene)
         {
+            maze.Listen(scene);
+            meadow.Listen(scene);
             sourceWind = Clamp(scene.Wind.Length / 12, 0, 1.2f) * (1 - 0.78f * scene.Shelter);
             sourceLeaves = sourceWind * scene.Cover;
             sourceRain = MathF.Sqrt(scene.Rain) * (1 - 0.7f * scene.Shelter);
@@ -79,6 +85,8 @@ namespace Labyrinth.Audio
 
         public void Add(ref float l, ref float r)
         {
+            maze.Add(ref l, ref r);
+            meadow.Add(ref l, ref r);
             phase += step;
             // Two different periods avoid a mechanical tide beating against the score.
             if (phase >= 200 * Math.PI) phase -= 200 * Math.PI;

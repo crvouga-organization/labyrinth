@@ -1,9 +1,11 @@
+using System.IO;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
-using Labyrinth.Motion;
+using Labyrinth.Rendering;
 using static Labyrinth.Art.IngredientLibrary;
 
 namespace Labyrinth.Baking
@@ -72,6 +74,224 @@ namespace Labyrinth.Baking
             }
         }
 
+        static readonly HashSet<string> Seen = new HashSet<string>();
+
+        // Decode both pictures to the last byte and compare them with what the
+        // slice says about itself. The same bytes are decoded once a run.
+        static void Slice(IngredientSurface slice)
+        {
+            string digest = Digest(slice.Colour) + Digest(slice.Relief) + slice.Metres + slice.Mean;
+            lock (Seen) if (Seen.Contains(digest)) return;
+            byte[] Finest(byte[] coded, Action<int, byte[]> level)
+            {
+                var stream = new SurfaceStream(coded, 0);
+                Check(stream.Size == 1024 && stream.Levels == 11);
+                int expected = 10;
+                foreach (bool ready in stream.Decode())
+                {
+                    if (!ready) continue;
+                    Check(stream.Level == expected--);
+                    level?.Invoke(stream.Level, stream.Texels);
+                }
+                Check(expected == -1);
+                return stream.Texels;
+            }
+            static float Linear(int v) => v <= 10 ? v / 255f / 12.92f : MathF.Pow((v / 255f + .055f) / 1.055f, 2.4f);
+            // Coverage of a cutout must survive every mip that still has room for it.
+            var covered = new int[11];
+            var colour = Finest(slice.Colour, (level, texels) =>
+            {
+                for (int i = 3; i < 4 << (20 - 2 * level); i += 4) if (texels[i] >= 128) covered[level]++;
+            });
+            var mean = Vector3.Zero;
+            double height = 0;
+            for (int i = 0; i < colour.Length; i += 4)
+            {
+                mean += new Vector3(Linear(colour[i]), Linear(colour[i + 1]), Linear(colour[i + 2]));
+                height += colour[i + 3];
+            }
+            mean /= colour.Length / 4;
+            var relief = Finest(slice.Relief, null);
+            int steep = 0, open = 0;
+            for (int i = 0; i < relief.Length; i += 4)
+            {
+                float x = relief[i] / 127.5f - 1, y = relief[i + 1] / 127.5f - 1;
+                // Coding may push a near upright face a little past the unit circle.
+                if (x * x + y * y > 1.44f) steep++;
+                open += relief[i + 3] > 64 ? 1 : 0;
+            }
+            int count = colour.Length / 4;
+            Check(steep < count / 200 && open > count / 3);
+            if (slice.Cutout)
+            {
+                // The face of a clipped hedge is closed and repeats, so its
+                // sides carry on into each other. Any other leaf page is loose
+                // sprays that must end inside it.
+                bool closed = Leaves.Tiles(Array.IndexOf(Leaves.Pages, slice.Name));
+                float share = covered[0] / (float)count;
+                Check(closed ? share > .5f && share < .98f : share > .08f && share < .8f);
+                for (int level = 1; level < 6; level++)
+                    Check(Math.Abs(covered[level] / (float)(count >> (2 * level)) - share) < .04f);
+                int torn = 0;
+                for (int i = 0; i < 1024; i++)
+                {
+                    int low = colour[4 * i + 3], high = colour[4 * (1023 * 1024 + i) + 3], left = colour[4 * i * 1024 + 3], right = colour[4 * (i * 1024 + 1023) + 3];
+                    if (closed) torn += (low >= 128 == high >= 128 ? 0 : 1) + (left >= 128 == right >= 128 ? 0 : 1);
+                    else Check(low < 128 && high < 128 && left < 128 && right < 128);
+                }
+                Check(torn < 2 * 1024 / 8);
+            }
+            else
+            {
+                Check((mean - slice.Mean).Length() < .08f * slice.Mean.Length() + .004f);
+                Check(height / count > 40 && height / count < 215);
+            }
+            lock (Seen) Seen.Add(digest);
+        }
+
+        // Share of a level whose closed pieces hold a negative volume. Faces
+        // and normals of such a piece agree, but it shows only its inside.
+        static float Inward(ScanLevel level, Func<int, Vector3> at)
+        {
+            var weld = new Dictionary<Vector3, int>();
+            var point = new int[level.Corners.Length];
+            for (int i = 0; i < point.Length; i++)
+                if (!weld.TryGetValue(at(i), out point[i])) weld.Add(at(i), point[i] = weld.Count);
+            var root = Enumerable.Range(0, weld.Count).ToArray();
+            int Find(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+            var edges = new Dictionary<(int, int), int>();
+            var faces = level.Indices;
+            for (int f = 0; f < faces.Length; f++)
+            {
+                int a = point[faces[f]], b = point[faces[f % 3 == 2 ? f - 2 : f + 1]], x = Find(a), y = Find(b);
+                if (x != y) root[Math.Max(x, y)] = Math.Min(x, y);
+                edges[(a, b)] = edges.GetValueOrDefault((a, b)) + 1;
+                edges[(b, a)] = edges.GetValueOrDefault((b, a)) - 1;
+            }
+            var open = new HashSet<int>(edges.Where(e => e.Value != 0).Select(e => Find(e.Key.Item1)));
+            var volume = new Dictionary<int, double>();
+            double all = 0, wrong = 0;
+            Vector3 middle = at(0);
+            for (int pass = 0; pass < 2; pass++)
+                for (int f = 0; f < faces.Length; f += 3)
+                {
+                    int piece = Find(point[faces[f]]);
+                    Vector3 a = at(faces[f]) - middle, b = at(faces[f + 1]) - middle, c = at(faces[f + 2]) - middle, n = Vector3.Cross(b - a, c - a);
+                    if (pass == 0) { volume[piece] = volume.GetValueOrDefault(piece) + Vector3.Dot(a, n); all += n.Length(); }
+                    else if (volume[piece] < 0 && !open.Contains(piece)) wrong += n.Length();
+                }
+            return (float)(wrong / all);
+        }
+
+        // Every kind is there, coarser levels are coarser, faces agree with
+        // their normals, and every page decodes to its last level.
+        static void Scanned(ScanPack pack)
+        {
+            int kinds = 0;
+            for (int k = 0; k < (int)ScanKind.Count; k++)
+            {
+                kinds += Scans.Of((ScanKind)k).Count;
+            }
+            Check(kinds == Scans.Count && pack.Count == Scans.Count);
+            static Vector3 Direction(sbyte x, sbyte z)
+            {
+                float a = x / 127f, b = z / 127f, y = 1 - MathF.Abs(a) - MathF.Abs(b), fold = MathF.Max(-y, 0);
+                return Vector3.Normalize(new Vector3(a + (a >= 0 ? -fold : fold), y, b + (b >= 0 ? -fold : fold)));
+            }
+            for (int i = 0; i < pack.Count; i++)
+            {
+                var scan = Scans.At(i);
+                Vector3 low = new Vector3(scan.MinX, scan.MinY, scan.MinZ), span = new Vector3(scan.MaxX, scan.MaxY, scan.MaxZ) - low;
+                void Hold(bool rule, string what)
+                {
+                    if (!rule) throw new InvalidDataException("Part " + scan.Name + ": " + what + ".");
+                }
+                Hold(Scans.Find(scan.Name) == i && scan.Height > .005f && scan.Radius > .005f && scan.Radius < 40, "name or size");
+                Hold(span.X > .005f && span.Y > .005f && span.Z > .005f, "flat box");
+                float error = -1;
+                int triangles = int.MaxValue;
+                foreach (var level in pack.Part(i).Levels)
+                {
+                    Hold(level.Indices.Length / 3 < triangles && level.Indices.Length <= 3 * 8000, "levels do not get coarser");
+                    Hold(level.Error >= error, "a coarser level claims to be closer to the scan");
+                    error = level.Error; triangles = level.Indices.Length / 3;
+                    double agree = 0, area = 0;
+                    Vector3 At(int corner)
+                    {
+                        var c = level.Corners[corner];
+                        return low + span * new Vector3(c.X, c.Y, c.Z) / 65535f;
+                    }
+                    for (int f = 0; f < level.Indices.Length; f += 3)
+                    {
+                        int a = level.Indices[f], b = level.Indices[f + 1], c = level.Indices[f + 2];
+                        Hold(a != b && b != c && c != a, "empty triangle");
+                        var face = Vector3.Cross(At(b) - At(a), At(c) - At(a));
+                        var normal = Direction(level.Corners[a].NormalX, level.Corners[a].NormalY);
+                        area += face.Length();
+                        agree += Vector3.Dot(face, normal);
+                    }
+                    Hold(area > 0 && (scan.Cutout || agree > .6 * area), $"normals agree with faces by {agree / area:0.00}");
+                    if (!scan.Cutout) Hold(Inward(level, At) < .02f, "a closed piece is inside out");
+                }
+            }
+            System.Threading.Tasks.Parallel.For(0, 2 * pack.Pages.Count,
+                new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+            {
+                var page = pack.Pages[i / 2];
+                var stream = new SurfaceStream(i % 2 == 0 ? page.Colour : page.Relief, 0);
+                Check(stream.Size == ScanPack.PageSize);
+                foreach (bool _ in stream.Decode()) { }
+                Check(stream.Level == 0);
+            });
+        }
+
+        // Every build becomes the triangles the game may draw, and the sheets
+        // still show the leaves that were drawn on them.
+        static void Grown(IngredientFamily family)
+        {
+            void Hold(bool rule, string what) { if (!rule) throw new InvalidDataException("Tree check: " + what); }
+            Check(family.Surfaces[0].Name == "boughs" && family.Surfaces[1].Name == "plates");
+            var stock = new TreeStock(run => family.Runs[run]);
+            foreach (int _ in stock.Prepare(Enumerable.Range(0, TreeSpecies.Count).ToArray())) { }
+            int[] most = { 22000, 4400, 800 };
+            for (int i = 0; i < TreeSpecies.Count; i++)
+            {
+                var b = stock[i];
+                float tall = b.Habit.Height * (1 - b.Habit.Broken);
+                Hold(b.Wide > .1f && b.Wide < 12 && b.Tall > .55f * tall && b.Tall < 1.25f * tall + .5f && b.Low < 0, $"tree {i} ({(Timber)(i / TreeSpecies.Forms)}) is {b.Tall:0.0} m tall for {tall:0.0}, {b.Wide:0.0} wide and starts at {b.Low:0.0}");
+                for (int l = 0; l < 3; l++)
+                {
+                    var level = b.Levels[l];
+                    Hold(level.Triangles <= most[l] && level.Corners.Count <= ushort.MaxValue && level.Faces.All(f => f >= 0 && f < level.Corners.Count), $"tree {i} has {level.Triangles} triangles and {level.Corners.Count} corners at level {l}");
+                    foreach (var c in level.Corners)
+                    {
+                        var p = c.Position;
+                        Hold(MathF.Abs(c.Normal.Length() - 1) < .02f, $"tree {i} has a normal {c.Normal.Length():0.000} long at level {l}");
+                        Hold(p.Y > -3 && p.Y < b.Tall + 1 && MathF.Sqrt(p.X * p.X + p.Z * p.Z) < b.Wide + 1, $"tree {i}, {b.Tall:0.0} m tall and {b.Wide:0.0} wide, has a corner at {p:0.0} at level {l}");
+                    }
+                    if (l > 0) Hold(level.Triangles < b.Levels[l - 1].Triangles, $"tree {i} grows at level {l}");
+                }
+            }
+            for (int sheet = 0; sheet < 2; sheet++)
+            {
+                var light = new SurfaceStream(family.Surfaces[sheet].Colour, 0);
+                foreach (bool _ in light.Decode()) { }
+                var lie = new SurfaceStream(family.Surfaces[sheet].Relief, 0);
+                Check(light.Size == (sheet == 0 ? TreeLeaf.Sheet : TreeStock.Sheet) && lie.Size == (sheet == 0 ? TreeLeaf.Sheet : TreeStock.LieSheet));
+                int side = sheet == 0 ? TreeLeaf.Cell : TreeStock.Cell, cells = sheet == 0 ? TreeLeaf.Count : TreeSpecies.Count * TreeStock.Views;
+                for (int cell = 0; cell < cells; cell++)
+                {
+                    int across = light.Size / side, leaf = 0;
+                    for (int y = 0; y < side; y++)
+                        for (int x = 0; x < side; x++)
+                            if (light.Texels[4 * ((cell / across * side + y) * light.Size + cell % across * side + x) + 3] >= 128) leaf++;
+                    // A bare bole fills little of its picture, no crown fills all.
+                    bool snag = sheet == 1 && cell / TreeStock.Views / TreeSpecies.Forms == (int)Timber.Snag;
+                    Hold(leaf > side * side / (snag ? 100 : 20) && leaf < side * side * 3 / 4, $"cell {cell} of sheet {sheet} is {100f * leaf / (side * side):0.0}% leaf");
+                }
+            }
+        }
+
         internal static void CheckFamily(Recipe recipe, IngredientFamily family)
         {
             int count = recipe.Inputs.TryGetValue("variants", out var n) ? int.Parse(n) : 0;
@@ -83,10 +303,13 @@ namespace Labyrinth.Baking
             {
                 var span = model.Max - model.Min;
                 Check(span.X > .005f && span.Y > .005f && span.Z > .005f);
-                if (recipe.Family != "people") Check(model.JointCount == 0);
+                Check(model.JointCount == 0);
                 if (recipe.Family != "flagship") Check(model.Geometry.Group == 0);
             }
-            int products = models.Count + tiles.Count + sounds.Count;
+            int products = models.Count + tiles.Count + sounds.Count + family.Surfaces.Count;
+            Check(family.Surfaces.Count == 0 || family.Surfaces.Count == products);
+            if (recipe.Family is not ("trees" or "weather")) System.Threading.Tasks.Parallel.ForEach(family.Surfaces,
+                new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, Slice);
             switch (recipe.Family)
             {
                 case "flagship":
@@ -132,9 +355,10 @@ namespace Labyrinth.Baking
                     }
                     break;
                 case "bower":
-                    Check(products == 2 * count);
+                    Check(products == 3 * count);
                     for (int i = 0; i < count; i++)
                     {
+                        Check(family.Model("frond-" + i).Max.Z < .8f);
                         var near = family.Model("near-" + i);
                         var far = family.Model("far-" + i);
                         Twigs(near, 6);
@@ -142,22 +366,6 @@ namespace Labyrinth.Baking
                         Check(near.Identity == far.Identity && far.Geometry.Indices.Length < near.Geometry.Indices.Length);
                         Check(near.Max.Y == far.Max.Y && near.Min.Y == far.Min.Y);
                     }
-                    break;
-                case "leafage":
-                    var cutouts = family.Tile("cutouts");
-                    Check(products == count + 1 && cutouts.Linear && cutouts.Width == 512 && cutouts.Height == 512);
-                    for (int layer = 0; layer < 4; layer++)
-                    {
-                        int opaque = 0, feet = 0;
-                        for (int j = layer; j < cutouts.Rgba.Length; j += 4)
-                        {
-                            if (cutouts.Rgba[j] < 87) continue;
-                            if (j < 4 * cutouts.Width) feet++;
-                            opaque++;
-                        }
-                        Check(feet > 0 && opaque > 20000 && opaque < 176000);
-                    }
-                    for (int i = 0; i < count; i++) Check(family.Model("frond-" + i).Max.Z < .8f);
                     break;
                 case "skerries":
                     Check(products == count);
@@ -167,134 +375,28 @@ namespace Labyrinth.Baking
                         Check(rock.Min.Y < 0 && rock.Max.Y > .5f);
                     }
                     break;
-                case "people":
-                    Check(products == 4);
-                    for (int i = 0; i < 4; i++)
-                    {
-                        var body = family.Model("crew-" + i);
-                        Check(body.Identity == (ulong)i && body.Height == BodyShape.For((ulong)i).Height);
-                        Check(body.JointCount == (int)Bone.Count && body.Joints.Length == body.Geometry.Vertices.Length);
-                        Check(body.Min.Length() < 1 && body.Max.Length() < 1);
-                        var pose = Gallery.Stand(body);
-                        var mesh = body.Geometry;
-                        var shape = BodyShape.For(body.Identity);
-                        Vector3 At(int j) => Gallery.Vertex(shape, body, pose, mesh.Indices[j], out _);
-                        for (int j = 0; j < mesh.Indices.Length; j += 3)
-                        {
-                            var a = At(j);
-                            Check(Vector3.Cross(At(j + 1) - a, At(j + 2) - a).LengthSquared() > 1e-20f);
-                        }
-                    }
-                    break;
-                case "glazes":
-                    Check(products == 18);
-                    var patina = family.Tile("patina");
-                    Check(patina.Linear && patina.Width == 256 && patina.Height == 256);
-                    int dents = 0, tarnished = 0, polished = 0, luminance = 0;
-                    for (int j = 0; j < patina.Rgba.Length; j += 4)
-                    {
-                        var rgba = patina.Rgba;
-                        float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.02f && rgba[j+3] >= 40);
-                        if (x*x + y*y > .01f) ++dents;
-                        if (rgba[j+3] > 144) ++tarnished;
-                        if (rgba[j+3] < 86) ++polished;
-                        luminance += rgba[j+2];
-                    }
-                    Check(dents > 2000 && tarnished > 3000 && polished > 3000 &&
-                          Math.Abs(luminance / 65536f - 85) < 2);
-                    var skin = family.Tile("skin");
-                    Check(skin.Linear && skin.Width == 256 && skin.Height == 256);
-                    int colour = 0, furrows = 0;
-                    for (int j = 0; j < skin.Rgba.Length; j += 4)
-                    {
-                        var rgba = skin.Rgba;
-                        float x = rgba[j] / 127.5f - 1, y = rgba[j+1] / 127.5f - 1;
-                        Check(x*x + y*y < .99f && rgba[j+3] > 0);
-                        if (x*x + y*y > .01f) ++furrows;
-                        colour += rgba[j+2];
-                    }
-                    Check(furrows > 2000 && Math.Abs(colour / 65536f - 85) < 2);
-                    var plaster = family.Tile("plaster");
-                    Check(plaster.Linear && plaster.Width == 256 && plaster.Height == 256);
-                    int flakes = 0, whitewash = 0;
-                    for (int j = 0; j < plaster.Rgba.Length; j += 4)
-                    {
-                        var rgba = plaster.Rgba;
-                        float x = rgba[j] / 127.5f - 1, y = rgba[j + 1] / 127.5f - 1;
-                        Check(x*x + y*y < 1.02f && rgba[j + 3] > 0);
-                        if (rgba[j + 2] < 65) ++flakes;
-                        if (rgba[j + 2] > 85) ++whitewash;
-                    }
-                    Check(flakes > 512 && whitewash > 12000 && flakes < whitewash);
-                    foreach (string name in new[] { "timber", "stone", "linen", "grass", "soil", "bark", "moss" })
-                    {
-                        var tile = family.Tile(name);
-                        var dye = family.Tile(name + "-dye");
-                        Check(tile.Linear && tile.Width == 256 && tile.Height == 256);
-                        Check(dye.Linear && dye.Width == tile.Width && dye.Height == tile.Height);
-                        var rgba = tile.Rgba;
-                        int countTexels = tile.Width * tile.Height;
-                        var sum = new long[4];
-                        int detail = 0;
-                        int pores = 0, poreDye = 0, poreRoughness = 0;
-                        for (int j = 0; j < rgba.Length; j += 4)
-                        {
-                            var normal = new Vector3(rgba[j], rgba[j + 1], rgba[j + 2]) / 127.5f - Vector3.One;
-                            Check(normal.Z > 0 && Math.Abs(normal.LengthSquared() - 1) < .015f && rgba[j + 3] > 0);
-                            for (int c = 0; c < 4; ++c) sum[c] += dye.Rgba[j + c];
-                            detail += Math.Abs(dye.Rgba[j + 1] - 85);
-                            if (name == "stone" && dye.Rgba[j + 3] < 170)
-                            {
-                                ++pores;
-                                poreDye += dye.Rgba[j + 1];
-                                poreRoughness += rgba[j + 3];
-                            }
-                        }
-                        if (name == "stone")
-                            Check(pores > countTexels/100 && pores < countTexels/8 &&
-                                  poreDye < 68*pores && poreRoughness > 220*pores);
-                        // A coarser mip must retain the measured dry colour.
-                        Check(detail > 4 * countTexels && sum[3] > 180 * countTexels);
-                        for (int c = 0; c < 3; ++c) Check(Math.Abs(sum[c] - 85 * countTexels) < 7 * countTexels);
-                    }
-                    var waves = family.Tile("ripples");
-                    Check(waves.Linear && waves.Width == 256 && waves.Height == 256);
-                    int Crest(int x, int y) => waves.Rgba[4 * ((x & 255) + (y & 255) * 256) + 2];
-                    for (int c = 0; c < 2; c++)
-                    {
-                        int net = 0, energy = 0;
-                        for (int j = c; j < waves.Rgba.Length; j += 4)
-                        {
-                            net += waves.Rgba[j] - 128;
-                            energy += Math.Abs(waves.Rgba[j] - 128);
-                            int x = j / 4 % waves.Width, y = j / 4 / waves.Width;
-                            int rise = c == 0 ? Crest(x+1,y) - Crest(x-1,y) : Crest(x,y+1) - Crest(x,y-1);
-                            Check(rise * (waves.Rgba[j] - 128) >= 0);
-                        }
-                        Check(Math.Abs(net) < waves.Width * waves.Height && energy > 7 * waves.Width * waves.Height);
-                    }
-                    break;
                 case "pigments":
                     var ramp = family.Tile("wetness");
                     Check(products == 1 && !ramp.Linear && ramp.Width == 32 && ramp.Height == 15);
                     break;
-                case "cumulus":
-                    var sky = family.Tile("clouds");
-                    Check(products == 1 && sky.Linear && sky.Width == 512 && sky.Height == 512);
-                    int Mass(int x, int y) => sky.Rgba[4 * ((x & 511) + (y & 511) * 512)];
-                    for (int i = 0; i < sky.Width; i++)
+                case "weather":
+                    Check(products == 2);
+                    var (fields, marks) = Macro.Draw();
+                    var air = family.Surfaces[0]; var land = family.Surfaces[1];
+                    Check(air.Name == "weather" && land.Name == "macro");
+                    // What a player decodes must still be what NatureTiles draws.
+                    foreach (var (coded, wanted, channels) in new[] {
+                        (air.Colour, NatureTiles.Ripples(), 4), (air.Relief, Slices.Flat(NatureTiles.Billows()), 2),
+                        (land.Colour, fields, 4), (land.Relief, marks, 4) })
                     {
-                        int row = i * sky.Width;
-                        Check(Math.Abs(sky.Rgba[4 * row] - sky.Rgba[4 * (row + sky.Width - 1)]) < 40);
-                        Check(Math.Abs(sky.Rgba[4 * i] - sky.Rgba[4 * (i + sky.Width * (sky.Height - 1))]) < 40);
-                        for (int x = 0; x < sky.Width; x++)
+                        var stream = new SurfaceStream(coded, 0);
+                        foreach (bool _ in stream.Decode()) { }
+                        Check(stream.Size == 512 && stream.Texels.Length == wanted.Length);
+                        for (int c = 0; c < channels; c++)
                         {
-                            int at = (row + x) * 4;
-                            int east = Mass(x+6, i) - Mass(x-6, i);
-                            int north = Mass(x, i+6) - Mass(x, i-6);
-                            Check(Math.Abs(2 * sky.Rgba[at+2] - 255 + east) <= 1 &&
-                                  Math.Abs(2 * sky.Rgba[at+3] - 255 + north) <= 1);
+                            double error = 0;
+                            for (int j = c; j < wanted.Length; j += 4) error += (wanted[j] - stream.Texels[j]) * (wanted[j] - stream.Texels[j]);
+                            Check(Math.Sqrt(error / (512 * 512)) < 6);
                         }
                     }
                     break;
@@ -306,6 +408,51 @@ namespace Labyrinth.Baking
                         var clip = family.Sound(name);
                         Check(clip.Rate == 48000 && clip.Mono.Length > clip.Rate / 4);
                     }
+                    break;
+                case "surfaces":
+                    Check(products == Surfaces.Count);
+                    for (int i = 0; i < products; i++)
+                        Check(family.Surfaces[i].Name == Surfaces.Name((Skin)i) && family.Surfaces[i].Metres == Surfaces.Metres((Skin)i));
+                    break;
+                case "foliage":
+                    Check(products == Leaves.Pages.Length && family.Surfaces.All(s => s.Cutout));
+                    for (int i = 0; i < products; i++) Check(family.Surfaces[i].Name == Leaves.Pages[i]);
+                    foreach (var cell in Leaves.All)
+                        Check(cell.Slice < products && cell.X >= 0 && cell.Y >= 0 && cell.X + cell.Wide <= LeafCell.Page &&
+                              cell.Y + cell.High <= LeafCell.Page && cell.Height > .1f && cell.Height < 4);
+                    // No leaf may stick out of the outline its card is cut to.
+                    for (int page = 0; page < products; page++)
+                    {
+                        var stream = new SurfaceStream(family.Surfaces[page].Colour, 0);
+                        foreach (bool _ in stream.Decode()) { }
+                        for (int i = 0; i < Leaves.Count; i++)
+                        {
+                            var cell = Leaves.At(i);
+                            if (cell.Slice != page) continue;
+                            var outline = Leaves.Outline(i);
+                            int corners = outline.Length / 2;
+                            Check(corners >= 3 && corners <= 8 && outline.Length % 2 == 0);
+                            for (int k = 0; k < corners; k++)
+                            {
+                                float ax = outline[2 * k] / 255f * cell.Wide, ay = outline[2 * k + 1] / 255f * cell.High;
+                                int next = (k + 1) % corners, after = (k + 2) % corners;
+                                float dx = outline[2 * next] / 255f * cell.Wide - ax, dy = outline[2 * next + 1] / 255f * cell.High - ay;
+                                Check(dx * (outline[2 * after + 1] / 255f * cell.High - ay) - dy * (outline[2 * after] / 255f * cell.Wide - ax) >= 0);
+                                for (int y = 0; y < cell.High; y++)
+                                    for (int x = 0; x < cell.Wide; x++)
+                                        if (stream.Texels[4 * ((cell.Y + y) * LeafCell.Page + cell.X + x) + 3] >= 128)
+                                            Check(dx * (y + .5f - ay) - dy * (x + .5f - ax) >= 0);
+                            }
+                        }
+                    }
+                    break;
+                case "trees":
+                    Check(products == 2);
+                    Grown(family);
+                    break;
+                case "scans":
+                    Check(products == 0);
+                    Scanned(new ScanPack(family.Scans));
                     break;
                 default: throw new ArgumentException("Unknown recipe.");
             }
@@ -326,6 +473,10 @@ namespace Labyrinth.Baking
                 name = s.Name, rate = s.Rate, samples = s.Mono.Length, seconds = s.Mono.Length / (double)s.Rate,
                 peak = s.Mono.Max(x => Math.Abs((int)x)) / 32768d,
                 rms = Math.Sqrt(s.Mono.Average(x => x * (double)x)) / 32768d
+            }).ToArray(),
+            slices = kit.Surfaces.Select(s => new {
+                name = s.Name, metres = s.Metres, cutout = s.Cutout, meanLinear = Coords(s.Mean),
+                colourBytes = s.Colour.Length, reliefBytes = s.Relief.Length
             }).ToArray()
         };
     }

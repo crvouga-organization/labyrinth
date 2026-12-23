@@ -243,7 +243,7 @@ namespace Labyrinth.Tests.Journey
 
         // The whole island for a run, with its furniture and any wall that
         // has come down. Bounds follow the places a run can send somebody.
-        internal static Passages Country(IIsland site, RunPlan plan, float pad, bool fallen)
+        internal static Passages Country(IIsland site, RunPlan plan, float pad, bool fallen, int bars = 0)
         {
             Point low = site.Port.Landing, high = low;
             void Reach(Point p) { low = Min(low, p); high = Max(high, p); }
@@ -256,10 +256,24 @@ namespace Labyrinth.Tests.Journey
             foreach (var spot in plan.Spots)
                 if (spot.Solid > 0)
                     map.Cover(spot.At, new Point(spot.Solid, spot.Solid), Stone, (p, y) => p.Distance(spot.At) < spot.Solid + pad);
-            if (fallen)
-                foreach (var fall in plan.Falls)
-                    map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
-                        new Point(MathF.Abs(fall.Normal.Z), MathF.Abs(fall.Normal.X)) * Fall.Half, Stone);
+            // What the run built between the walls. A floor overhead is no
+            // obstacle, and a low step is.
+            foreach (var box in plan.Built.All)
+            {
+                if (box.Kind == BuiltKind.Riser && !fallen) continue;
+                map.Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
+                    box.Bottom < y + Mechanics.SailorHeight && box.TopAt(p - box.At) > y + Buildings.Step * .8f);
+            }
+            // The surveyed stems are on every map already.
+            foreach (var trunk in plan.Woods.Trunks)
+                if (!trunk.Surveyed)
+                    map.Cover(trunk.At, new Point(trunk.Radius, trunk.Radius), Stone, (p, y) => p.Distance(trunk.At) < trunk.Radius + pad);
+            foreach (var stone in Stones.For(site, plan).Bodies)
+                map.Cover(stone.At, new Point(stone.Radius, stone.Radius), Stone, (p, y) => p.Distance(stone.At) < stone.Radius + pad);
+            void Wall(Fall fall) => map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
+                new Point(MathF.Abs(fall.Normal.Z), MathF.Abs(fall.Normal.X)) * Fall.Half, Stone);
+            if (fallen) foreach (var fall in plan.Falls) Wall(fall);
+            for (int i = 0; i < plan.Bars.Count; i++) if ((bars & 1 << i) != 0) Wall(plan.Bars[i].Wall);
             return map;
         }
 
@@ -275,11 +289,29 @@ namespace Labyrinth.Tests.Journey
             return map;
         }
 
-        // Every place that cannot be walked to from here with all the gates open.
-        internal List<Point> Beyond(Point from, IEnumerable<Point> places)
+        // The last flood around a point, north up: # solid, . reached, ~ not.
+        internal string Sketch(Point at, float reach)
+        {
+            var text = new System.Text.StringBuilder();
+            int center = Cell(at), n = (int)MathF.Ceiling(reach / spacing);
+            for (int z = n; z >= -n; z--)
+            {
+                for (int x = -n; x <= n; x++)
+                {
+                    int i = center + x + z * width;
+                    text.Append(x == 0 && z == 0 ? 'o' : (uint)i >= barriers.Length ? ' ' : (barriers[i] & Stone) != 0 ? '#' : previous[i] >= 0 ? '.' : '~');
+                }
+                text.Append('\n');
+            }
+            return text.ToString();
+        }
+
+        // Every place that cannot be walked to from here with all the gates
+        // open, or all but the short way home.
+        internal List<Point> Beyond(Point from, IEnumerable<Point> places, bool home = true)
         {
             var cut = new List<Point>();
-            passable = Entrance | Lock | Shortcut | Sluice;
+            passable = (byte)(Entrance | Lock | Sluice | (home ? Shortcut : 0));
             try
             {
                 Flood(Nearby(from), passable, diagonal: true);
@@ -309,6 +341,22 @@ namespace Labyrinth.Tests.Journey
             alive = seen;
             try { return Route(game, target, seat); }
             finally { passable = 0; alive = null; }
+        }
+
+        // How far it is to walk, or infinity. For weighing one way against another.
+        internal float Length(Expedition game, Point from, Point to, float open)
+        {
+            passable = 0;
+            for (int i = 0; i < 4; i++) if (game[(DoorId)i].Lift >= open) passable |= (byte)(1 << i);
+            try
+            {
+                float length = 0;
+                Point last = from;
+                foreach (Point p in Route(from, to)) { length += p.Distance(last); last = p; }
+                return length;
+            }
+            catch (InvalidDataException) { return float.PositiveInfinity; }
+            finally { passable = 0; }
         }
 
         internal static Passages Port(IIsland site)

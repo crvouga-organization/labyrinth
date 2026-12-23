@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import promotion
 import server_image as image
-from player.build import NATIVE_EDITOR
+from player.build import FAMILIES, NATIVE_EDITOR
 from player.test_catalogue import make_catalogue
 from player.test_server_payload import SERVER_ASSEMBLIES, make_server_payload
 
@@ -35,7 +35,7 @@ class ServerImage(unittest.TestCase):
         ingredients.mkdir()
         self.index = ingredients / "ingredients.index"
         self.index.write_bytes(b"fixture ingredients")
-        for i in range(11):
+        for i in range(FAMILIES):
             payload = f"ingredient {i}".encode()
             self.ingredient = ingredients / (sha256(payload).hexdigest() + ".ingredient")
             self.ingredient.write_bytes(payload)
@@ -50,10 +50,10 @@ class ServerImage(unittest.TestCase):
         self.library.write_bytes(header)
         inputs = {"format": 1, "trees": self.source.trees, "reusable": image.file_digest(self.index),
                   "islands.index": image.file_digest(self.collection / "islands.index")}
-        identity = {"id": 0, "revision": self.source.revision, "protocol": 15, "generator": 2, "schema": 1,
+        identity = {"id": 0, "revision": self.source.revision, "protocol": 16, "generator": 2, "schema": 1,
                     "content": sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
         build = dict(platform="StandaloneLinux64", subtarget="Server", editor=self.source.editor, backend="IL2CPP",
-                     output="Builds/Server/LabyrinthServer", release=False, hz=30, protocol=15, generator=2, schema=1,
+                     output="Builds/Server/LabyrinthServer", release=False, hz=30, protocol=16, generator=2, schema=1,
                      assemblies=self.names, size=100, unityBuildId="d" * 32)
         self.record = dict(job="server", release=False, build=build, identity=identity, contentInputs=inputs,
                            revision=self.source.revision, packagesSha256=self.source.packages, image="sha256:" + "e" * 64,
@@ -198,7 +198,7 @@ class ServerImage(unittest.TestCase):
                 ("identity", "protocol", 13), ("identity", "schema", True), ("identity", "generator", 3),
                 ("contentInputs", "trees", {}), ("contentInputs", "reusable", None),
                 ("build", "subtarget", "Player"), ("build", "backend", "Mono2x"),
-                ("build", "release", True), ("build", "protocol", 16), ("build", "schema", 2),
+                ("build", "release", True), ("build", "protocol", 17), ("build", "schema", 2),
                 ("build", "generator", 1), ("build", "hz", 60), ("build", "assemblies", ["Labyrinth.Session"]),
                 ("build", "assemblies", self.names + ["Labyrinth.Rendering"])]:
             with self.subTest(group=group, field=field):

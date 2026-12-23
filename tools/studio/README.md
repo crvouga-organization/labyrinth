@@ -1,0 +1,84 @@
+# Offline pictures
+
+Photograph any island without a Unity build. The scene comes from the game's
+own `District.Build`, the light from `FrameFacts`, the pixels from the game's
+own shaders, translated to GLSL ES 3 and drawn by a headless browser through
+WebGL 2, the way the web player draws them. A picture takes seconds.
+
+```sh
+tools/studio/setup.sh                                          # once per checkout
+tools/studio/shoot.sh look 7 tools/studio/standing.cams        # .local/studio/out/look/*.png
+SIZE=1920x1200 ONLY=beach tools/studio/shoot.sh look 12 my.cams
+NOBUILD=1 NOPACK=1 tools/studio/shoot.sh look 7 x '{"time":40}'  # milliseconds a frame, same scene
+```
+
+A camera is `name eye height look height [day] [rain]`, then optionally
+`clip=6@30` (seconds and frames a second) and `to=eye;height;look;height` to
+move while filming. `standing.cams` holds the views used for matched before
+and after pictures. Cameras are placed by rule, so the same file works on
+every island. `@mouth` is the test place: where the brook that turns the mill
+reaches the beach, in metres along the shore and metres inland.
+
+The sky is the one the game has at that hour of the first day, by its own
+rule for fronts, and packing prints the cloud cover of every view. `FRONT=0`
+leaves the front out, for pairs that must share one sky. `COVER=.3` sets the
+clouds themselves.
+
+Materials are read as plain pixels from `tools/ingredients/Materials/Coded`,
+with the smaller sizes the game averages itself, so a CPU can draw them.
+`BLOCKS=1` takes the BC7 blocks in `.local/studio/surfaces/surfaces.raw`
+instead, as `air.sh` does.
+
+| File | Holds |
+| --- | --- |
+| `Shot.cs` | arguments, camera anchors, the fixtures of a run |
+| `Look.cs` | textures, meshes and what each camera sees. Parts add themselves through the `Add...` hooks in files of their own |
+| `look/studio.hlsl` | stands in for Unity's includes. Only what the shaders use |
+| `look/translate.py` | shaders to `.local/studio/look`, one program for every pass |
+| `look/view.js` | the frame: three shadow cascades, solid, cut out, sky, water |
+
+A mesh may carry placements (`placed`, 8 floats each: x, y, z, size, sine and
+cosine of its turn, two free values) and is then drawn instanced. Vertex
+layouts other than the game's 32 bytes go into `layouts` in `scene.json`.
+
+A texture or mesh given a `cam` belongs to that camera only (maps and tiles
+around the eye). `extra` on a mesh fills the constants a shader declares
+outside the frame, in the order it declares them.
+
+## Time it on a Mac
+
+```sh
+MAC=ssh-alias tools/studio/air.sh 7                                         # every standing view, 2560 x 1664
+MAC=ssh-alias NOBUILD=1 NOPACK=1 ONLY=stone FRAMES=20 tools/studio/air.sh 7 tools/studio/standing.cams \
+  '{"rounds":3,"without":"shadows,ground,part","tries":[{"scale":0.8},{"samples":4}]}'   # what each part costs
+```
+
+One silent headless Chrome with Metal draws the packed scene with the game's
+BC7 blocks. `frame` is the time from one finished frame to the next with two
+in flight, `gpu` the GPU's own clock with one, `cpu` the time to hand a frame
+over. A fanless Mac slows as it warms, so every variant takes turns with the
+plain view and its line gives the change and its spread. Never compare two
+runs to judge a small change. `{"hold":20}` draws 60 frames a second for 20 s
+instead and gives the GPU's time in each third, at the clock and heat a game
+would settle at. `TRY=lines.json` times cheaper shader lines beside the plain
+ones: `{"name": [["exact text", "cheaper text"]]}`. `without` takes passes (`shadows`, `cutout`,
+`water`), shaders (`ground`) or the start of a mesh's name (`part`).
+`shadows:court` leaves out only the shadows of such things, `solid:court` only
+the depth laid down first and `colour:court` only the colour. Use the last for
+walls: without them everything behind comes into the picture and the price.
+`*prop` is any name that contains it.
+
+The maze has its own views and list. This times every view, then takes apart
+the spire and the slowest others until it has three:
+
+```sh
+MAC=ssh-alias tools/studio/air.sh 7 tools/studio/maze7.cams "$(cat tools/studio/maze.json)"
+MAC=ssh-alias tools/studio/air.sh 40 tools/studio/maze40.cams "$(cat tools/studio/maze.json)"
+```
+
+What the number is: this viewer with the game's shaders and meshes. It has no
+simulation, Unity, interface, sound or display, so it is a floor for the game.
+
+What it is not: Unity's own passes, the live game or a frame time of it. Label
+its pictures as offline renders. When a shader, a vertex layout or a texture
+changes, change the exporter in the same commit.

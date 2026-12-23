@@ -44,13 +44,19 @@ namespace Labyrinth.Art
         }
     }
 
+    // How a mesh may be thinned or cut in pieces. Four corners in a row, drawn
+    // as (a, b, c) and (a, c, d), are one board, stone or pane: keep them
+    // together, because the grain and the joints are read from all four. Glass
+    // stays in one mesh with its lamp. In a built mesh, a quad whose shorter
+    // side is under 5 cm is trim. It is less than a pixel wide beyond 100 m
+    // and can go there, from the picture and from the far shadows.
     public sealed class Chunk
     {
         // 0 fixed world, 1 translate by Harbor.Boat(phase) in XZ only, 2 water,
         // 3 rotate in world space about District.Wheel(island).
         public readonly byte Group;
-        public readonly Vertex[] Vertices;
-        public readonly int[] Indices;
+        public Vertex[] Vertices { get; private set; }
+        public int[] Indices { get; private set; }
         // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
         // array means the entire mesh is stationary under wind.
         public readonly byte[] LeafFlex;
@@ -65,6 +71,9 @@ namespace Labyrinth.Art
         // World-fixed meadow tips and their solid stems or fallen leaves.
         // Canopies and trunks remain visible beyond this detail layer.
         public readonly bool PlantDetail;
+        // The stone the old works were cut from, all their walls taken
+        // together. Zero for a mesh that nobody laid in courses.
+        public int Quarry { get; internal set; }
 
         internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null,
                        bool castsShadow = true, byte[] leafCorners = null, bool bark = false,
@@ -86,6 +95,17 @@ namespace Labyrinth.Art
             if (LeafCorners.Length != 0 && (LeafCorners.Length != vertices.Length || bark))
                 throw new System.ArgumentException("One corner per leaf vertex.", nameof(leafCorners));
         }
+
+        // Its faces are drawn from somewhere else. What stays says what it was
+        // made of and where its lamps hang: glass, and a corner between two lamps.
+        public void LetGo()
+        {
+            var kept = new System.Collections.Generic.List<Vertex>();
+            for (int i = 0; i < Vertices.Length; i++)
+                if (i == 0 || Vertices[i].Material == 5 || Vertices[i - 1].Material == 5) kept.Add(Vertices[i]);
+            Vertices = kept.ToArray();
+            Indices = System.Array.Empty<int>();
+        }
     }
 
     public static partial class District
@@ -93,8 +113,8 @@ namespace Labyrinth.Art
         // Fit a mounted chart on the loading thread. Resolve all district parts
         // before handing the first batch to the renderer.
         public static IEnumerable<Chunk> Build(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
-                                               WildlifeRoutes wildlife = null, WildSupports supports = null) =>
-            Finished(Steps(island, ingredients, groupByStreet, wildlife, supports));
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null, bool undergrowth = true) =>
+            Finished(Steps(island, ingredients, groupByStreet, wildlife, supports, undergrowth));
 
         internal static IEnumerable<Chunk> Finished(IEnumerable<Chunk> steps)
         {
@@ -103,12 +123,13 @@ namespace Labyrinth.Art
 
         // The same island for a host with one thread. Fitting the ground takes
         // seconds in a browser, so a null marks each place to rest inside it.
+        // A host that draws its own grass, ferns and bushes asks for no undergrowth.
         public static IEnumerable<Chunk> Steps(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
-                                               WildlifeRoutes wildlife = null, WildSupports supports = null)
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null, bool undergrowth = true)
         {
             if (island == null) throw new System.ArgumentNullException(nameof(island));
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
-            var art = new Workshop(island, new DistrictParts(ingredients));
+            var art = new Workshop(island, new DistrictParts(ingredients)) { Undergrowth = undergrowth };
             art.SurveyRefuges(wildlife, supports);
             foreach (var chunk in ingredients.Fleet(new Harbor(island.Port.Landing))) yield return chunk;
             foreach (var chunk in Shore(island, art, groupByStreet)) yield return chunk;
@@ -138,12 +159,15 @@ namespace Labyrinth.Art
             foreach (var street in art.Village(mount, groupByStreet)) yield return street;
             art.Mill(mount);
             yield return art.Take(3);
-            foreach (var chunk in art.Woodland()) yield return chunk;
+            foreach (var vine in art.Vines) yield return vine;
+
             art.Masonry();
             if (art.HasMesh)
             {
                 var stone = art.Take();
                 art.PlantWalls(stone);
+                // The walls of an issued chart are modelled stone by stone.
+                if (island is ILayeredIsland { Atlas: { } }) stone.Quarry = Workshop.OneQuarry(stone);
                 var ivy = art.Ivy();
                 if (ivy != null) yield return ivy;
                 yield return stone;
@@ -155,10 +179,17 @@ namespace Labyrinth.Art
     internal sealed partial class Workshop
     {
         const int Matte = 0, Wood = 1, Metal = 2, Cloth = 3, Leaf = 4, Glass = 5, Water = 6, Earth = 7;
-        const int Tar = 0x253843, Iron = 0x244556, Pine = 0x1b5255, Jade = 0x398c80,
-            Gold = 0xf4ac50, Brass = 0xc17a38, Copper = 0xa95835, Red = 0xb8422f,
-            Linen = 0xffe3a2, Hemp = 0xc79e6a, Teak = 0x955332, Oak = 0xb47a49,
-            Pitch = 0x442d2a, Umber = 0x674032, Glow = 0xffbc55;
+        // Claddings that need a scan of their own. The renderer lights shakes
+        // and reed as timber, slate and rubble as stone, laid rope as cloth.
+        // Fired is clay out of a kiln, for a tile that is not one flat panel.
+        // See Finishes.cs.
+        const int Shake = 8, Reed = 9, Slate = 10, Rubble = 11, Rope = 12, Fired = 13;
+        // Earth, lime, tar and iron. The few paints are old and thin, the way
+        // ochre, red oxide and verdigris look after some winters by the sea.
+        const int Tar = 0x2b2a28, Iron = 0x3b3e41, Pine = 0x3f4d45, Jade = 0x5f7f70,
+            Gold = 0xb58d50, Brass = 0x9b7242, Copper = 0x7f523b, Red = 0x82402f,
+            Linen = 0xdccfae, Hemp = 0xa9916b, Teak = 0x7b5b40, Oak = 0x957650,
+            Pitch = 0x352b22, Umber = 0x5b4535, Glow = 0xffbc55;
         const float Tau = 2 * PI;
         static readonly V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ;
         static readonly int[] Sides = { -1, 1 };
@@ -223,7 +254,9 @@ namespace Labyrinth.Art
             Add(b, n, color, mat);
             Add(c, n, end < 0 ? color : end, mat);
             Add(d, n, end < 0 ? color : end, mat);
-            Face(i, i + 1, i + 2); Face(i, i + 2, i + 3);
+            // A piece cut to a point, as under the top of a hip, has one face.
+            if (V.Cross(b - a, c - a).LengthSquared() > 1e-14f) Face(i, i + 1, i + 2);
+            if (V.Cross(c - a, d - a).LengthSquared() > 1e-14f) Face(i, i + 2, i + 3);
         }
 
         // Full edge vectors allow cross-grain joinery, tilted roofs and rotated façades.
@@ -290,7 +323,7 @@ namespace Labyrinth.Art
             {
                 float t = (float)i / steps;
                 V next = V.Lerp(a,b,t) - Y*(4*sag*t*(1-t));
-                Spar(prev, next, radius, radius, color, Cloth, 5, false);
+                Spar(prev, next, radius, radius, color, Rope, 5, false);
                 prev = next;
             }
         }
