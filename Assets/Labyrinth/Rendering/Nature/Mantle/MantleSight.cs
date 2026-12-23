@@ -71,32 +71,30 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // What there is to see, one block at a time, so that a browser can
-        // breathe in between. First what was built, while it is still there.
-        public IEnumerable<int> Stand(IReadOnlyList<Fittings.Bed> beds)
+        // What there is to see of a court, asked while it is still there.
+        readonly Dictionary<Fittings.Bed, (Block Court, bool Tall)> stood = new Dictionary<Fittings.Bed, (Block, bool)>();
+        public void Stand(Fittings.Bed bed)
         {
-            int before = courts.Length;
-            Array.Resize(ref courts, beds.Count);
-            Array.Resize(ref tall, beds.Count);
-            for (int i = before; i < courts.Length; i++)
-            {
-                var bed = beds[i];
-                courts[i] = Measure(bed.Origin, Corners(bed.Core, bed.Fine));
-                foreach (var v in bed.Core.Vertices) if (Over(bed.Origin + v.Position)) { tall[i] = true; break; }
-                yield return i;
-            }
+            bool over = false;
+            foreach (var v in bed.Core.Vertices) if (over = Over(bed.Origin + v.Position)) break;
+            stood[bed] = (Measure(bed.Origin, Corners(bed.Core, bed.Fine)), over);
         }
 
-        // Then what has grown there, and where nothing was built.
+        // Then what has grown there, and where nothing was built. One block at
+        // a time, so that a browser can breathe in between.
         public IEnumerable<int> Learn(IReadOnlyList<Fittings.Bed> beds)
         {
-            foreach (int i in Stand(beds)) yield return i;
             blocks = new Block[beds.Count];
+            courts = new Block[beds.Count];
+            tall = new bool[beds.Count];
             for (int i = 0; i < blocks.Length; i++)
             {
+                if (!stood.ContainsKey(beds[i])) Stand(beds[i]);
+                (courts[i], tall[i]) = stood[beds[i]];
                 blocks[i] = Measure(beds[i].Origin, Corners(beds[i].Solid, beds[i].Cards));
                 yield return i;
             }
+            stood.Clear();
         }
 
         static IEnumerable<Vector3> Corners(Mantle a, Mantle b)
