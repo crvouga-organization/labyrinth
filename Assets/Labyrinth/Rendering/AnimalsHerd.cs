@@ -55,7 +55,10 @@ namespace Labyrinth.Rendering
         {
             if (down < .01f) return y;
             float bed = Bed(ground, at, yaw, size, out float rise, out mood.Side, out float arch);
-            down = Rules.Ease(Min(1, down));
+            // On a bank too steep to keep its place on it stays on its feet.
+            float even = 1 - Rules.Clamp((Max(Abs(rise), Abs(mood.Side)) - .55f) * 7, 0, 1);
+            mood.Rest *= even; mood.Sit *= even;
+            down = Rules.Ease(Min(1, down)) * even;
             mood.Arch = arch * down;
             mood.Slope += (rise - mood.Slope) * down;
             return y + (bed - y) * down;

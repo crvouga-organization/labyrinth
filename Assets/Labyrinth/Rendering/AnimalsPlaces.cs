@@ -338,16 +338,17 @@ namespace Labyrinth.Rendering
             // 0 not looked at, 1 open, 2 not.
             var known = new byte[side * side];
             bool Free(int k) { if (known[k] == 0) known[k] = (byte)(Open(At(k), .42f, .42f) ? 1 : 2); return known[k] == 1; }
-            // It lies down there, so rather a few steps further on than over a bump or a crest.
-            float Bump(Point p)
+            // It lies down there, so rather a few steps further on than over a bump, a crest or a bank. In metres of that.
+            float Rough(Point p)
             {
-                float y = Island.Sample(p).Y, most = 0;
+                float y = Island.Sample(p).Y, bump = 0, tilt = 0;
                 for (int d = 0; d < 4; d++)
                 {
                     Point to = Point.Forward(d * PI / 4) * .45f;
-                    most = Max(most, Abs((Island.Sample(p + to).Y + Island.Sample(p - to).Y) * .5f - y));
+                    float a = Island.Sample(p + to).Y, b = Island.Sample(p - to).Y;
+                    bump = Max(bump, Abs((a + b) * .5f - y)); tilt = Max(tilt, Abs(a - b) / .9f);
                 }
-                return most;
+                return 40 * bump + 12 * Max(0, tilt - .1f);
             }
             int Near(Point p)
             {
@@ -355,7 +356,7 @@ namespace Labyrinth.Rendering
                 for (int k = 0; k < known.Length; k++)
                 {
                     float gap = At(k).Distance(p);
-                    if (gap >= 5.5f || gap >= least || !Free(k) || (gap += 40 * Bump(At(k))) >= least) continue;
+                    if (gap >= 5.5f || gap >= least || !Free(k) || (gap += Rough(At(k))) >= least) continue;
                     least = gap; best = k;
                 }
                 return best;

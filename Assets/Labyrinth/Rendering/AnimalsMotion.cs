@@ -121,16 +121,16 @@ namespace Labyrinth.Rendering
         readonly struct Fold
         {
             public readonly Vector3 Press, Joint, Foot;     // the last two out from the middle, over the ground, and on from the shoulder or hip
-            public readonly float Curl;
-            public Fold(Vector3 press, Vector3 joint, Vector3 foot, float curl) { Press = press; Joint = joint; Foot = foot; Curl = curl; }
+            public readonly float Curl, Lean;               // of the foot, and of the thigh with its lower end to the back
+            public Fold(Vector3 press, Vector3 joint, Vector3 foot, float curl, float lean = 0) { Press = press; Joint = joint; Foot = foot; Curl = curl; Lean = lean; }
         }
 
         // Sheep and goats kneel on their forelegs and have the hind ones beside them. A dog has all four paws ahead.
         static readonly Fold
             SheepFore = new Fold(V(1, .55f, 1), V(.095f, .045f, .13f), V(.12f, .035f, -.10f), 2.0f), SheepHind = new Fold(V(1.1f, .5f, 1.15f), V(.135f, .05f, -.02f), V(.20f, .04f, .24f), -.3f),
             GoatFore = new Fold(V(1, .5f, 1.05f), V(.085f, .04f, .13f), V(.10f, .035f, -.09f), 2.0f), GoatHind = new Fold(V(1.15f, .5f, 1.2f), V(.115f, .045f, -.03f), V(.165f, .036f, .25f), -.3f),
-            DogFore = new Fold(V(1, .5f, 1.1f), V(.075f, .04f, -.02f), V(.085f, .023f, .17f), 0), DogHind = new Fold(V(1.15f, .62f, 1.2f), V(.12f, .035f, -.05f), V(.135f, .023f, .13f), 0),
-            DogSits = new Fold(V(1.1f, .95f, 1.15f), V(.095f, .034f, -.045f), V(.11f, .023f, .14f), 0);
+            DogFore = new Fold(V(1, .5f, 1.1f), V(.075f, .04f, -.02f), V(.085f, .023f, .17f), 0), DogHind = new Fold(V(1.15f, .54f, 1.2f), V(.12f, .035f, -.05f), V(.135f, .023f, .13f), 0, .35f),
+            DogSits = new Fold(V(1.1f, .85f, 1.15f), V(.095f, .034f, -.045f), V(.11f, .023f, .14f), 0, .1f);
 
         static Bone Blend(in Bone a, in Bone b, float t) =>
             new Bone(Vector3.Lerp(a.At, b.At, t), Quaternion.Slerp(a.Turn, b.Turn, t)) { Size = Vector3.Lerp(a.Size, b.Size, t) };
@@ -157,7 +157,8 @@ namespace Labyrinth.Rendering
             // Lying on a crest or in a hollow the back gives way to it, half in front and half behind.
             float curve = .5f * m.Arch, arch = Rules.Clamp(m.Arch * .2f, -.2f, .42f) + .2f * sit + (goat ? .13f : .06f) * haunch;
             float Land(float z) => rise * z + curve * (.0729f - Math.Min(z * z, .18f));
-            Vector3 hips = V(go * .012f * Sin(t), hipsY + Land(j[Beast.Hips].Z), j[Beast.Hips].Z + .06f * sit), chest = V(go * .008f * Sin(t + .8f), chestY + Land(j[Beast.Chest].Z), j[Beast.Chest].Z);
+            float seat = j[Beast.Hips].Z + .06f * sit;
+            Vector3 hips = V(go * .012f * Sin(t), hipsY + Land(seat), seat), chest = V(go * .008f * Sin(t + .8f), chestY + Land(j[Beast.Chest].Z), j[Beast.Chest].Z);
             Vector3 rest = j[Beast.Chest] - j[Beast.Hips], back = chest - hips;
             float pitch = Atan2(rest.Y, rest.Z) - Atan2(back.Y, back.Z);
             chest = hips + Vector3.Normalize(back) * rest.Length();
@@ -233,7 +234,7 @@ namespace Labyrinth.Rendering
                 Vector3 joint = V(side * fold.Joint.X, 0, hold.Z + fold.Joint.Z), laidFoot = V(side * fold.Foot.X, 0, hold.Z + fold.Foot.Z);
                 joint.Y = Land(joint.Z) + fold.Joint.Y; laidFoot.Y = Land(laidFoot.Z) + fold.Foot.Y;
                 var trunk = fore ? body.Turn : b[Beast.Hips].Turn;
-                b[upper] = Blend(b[upper], new Bone(hold + V(0, 0, sits ? .04f : 0), sits ? Q(-Atan(rise)) : trunk) { Size = fold.Press }, down_);
+                b[upper] = Blend(b[upper], new Bone(hold + (sits ? V(0, -.005f + .04f * Math.Max(0, rise), .04f) : default), (sits ? Q(-Atan(rise)) : trunk) * Q(fold.Lean)) { Size = fold.Press }, down_);
                 b[lower] = Blend(b[lower], Press(joint, laidFoot, j[end] - j[lower], fore && !dog ? Y : -Y), down_);
                 b[end] = Blend(b[end], new Bone(laidFoot, Q(-Atan2(Land(laidFoot.Z + .05f) - Land(laidFoot.Z - .05f), .1f) + fold.Curl)), down_);
             }
