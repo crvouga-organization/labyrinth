@@ -58,9 +58,12 @@ namespace Labyrinth.Checks
                 if (!piece.Corners.All(c => c.Speed == 0 && c.Bank == 255)) continue;
                 for (int i = 0; i < piece.Faces.Length; i++)
                 {
-                    var middle = (piece.Corners[piece.Faces[i]].Position + piece.Corners[piece.Faces[i - i % 3 + (i + 1) % 3]].Position) * .5f;
+                    ref readonly var a = ref piece.Corners[piece.Faces[i]];
+                    ref readonly var b = ref piece.Corners[piece.Faces[i - i % 3 + (i + 1) % 3]];
+                    var middle = (a.Position + b.Position) * .5f;
                     var key = ((int)MathF.Round(middle.X * 20), (int)MathF.Round(middle.Z * 20));
-                    sides[key] = (middle, sides.TryGetValue(key, out var side) ? side.Uses + 1 : 1);
+                    // It may end over a brook where it has faded out.
+                    sides[key] = (middle, sides.TryGetValue(key, out var side) ? side.Uses + 1 : a.Share + b.Share == 0 ? 2 : 1);
                 }
             }
             foreach (var (at, uses) in sides.Values)
