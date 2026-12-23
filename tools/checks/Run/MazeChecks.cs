@@ -631,18 +631,15 @@ namespace Labyrinth.Checks.Run
             game.Give(-1);
         }
 
-        // In the Library nobody walks while the books are up. They lie still
-        // for long enough to reach a ladder right after they have settled.
-        void Quieten()
+        // Nobody walks in the Library while the books are up, and from the water
+        // in the Flood everybody flees to a bank. Right after they have gone down
+        // there is time to reach a ladder. The treasure keeps the maze awake.
+        void Quieten(AreaKind area)
         {
-            bool flown = false;
-            for (int t = 0; t < 2 * RunRules.FlyAwake && Run.Awake && AreaHere == AreaKind.Library; t++)
-            {
-                bool up = Run.Flying(out _);
-                if (flown && !up) return;
-                flown |= up;
-                Tick();
-            }
+            if (area is not (AreaKind.Library or AreaKind.Flood)) return;
+            int period = area == AreaKind.Library ? RunRules.FlyAwake : RunRules.SurgePeriodAwake;
+            int down = area == AreaKind.Library ? RunRules.FlyAwake * 2 / 5 : RunRules.SurgeLength;
+            for (int t = 0; t < period && (Run.Ticks % period < down || Run.Ticks % period > down + 8); t++) { game.Mend(0); Tick(); }
         }
 
         // Over every ladder, both ways, with both arms round the treasure.
@@ -658,6 +655,8 @@ namespace Labyrinth.Checks.Run
                 Run.Spots[s.Link] |= RunState.Opened;
                 Point start = s.At + (s.At - plan.Spots[s.Link].At).Unit * 1.8f;
                 game.Place(0, start, site.Sample(start).Y);
+                Quieten(plan.AreaAt(s.At));
+                game.Place(0, start, site.Sample(start).Y);
                 Tick();
                 Turnface(s.At);
                 game.Give(0);
@@ -665,7 +664,7 @@ namespace Labyrinth.Checks.Run
                 watch = () => { game.Mend(0); if (lost == null && !Loaded) lost = $"it slipped at {Here} y {Self.Y:F2}, climbing {Me.Climb}, {game.Slip(0)}"; };
                 bool good = false;
                 string note = "";
-                try { Tick(); Quieten(); good = Descend(i) && Loaded; note = report.Log.Count == 0 ? "" : report.Log[^1]; }
+                try { Tick(); good = Descend(i) && Loaded; note = report.Log.Count == 0 ? "" : report.Log[^1]; }
                 catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
                 watch = null;
                 yield return ("ladder loaded", good, $"{s.At} y {s.Y:F2} from {start} in {plan.AreaAt(s.At)}: {lost ?? "still held"}, at {Here}, offered {Me.Hint}, {note}");
