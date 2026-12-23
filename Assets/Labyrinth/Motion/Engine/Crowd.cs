@@ -17,7 +17,7 @@ namespace Labyrinth.Motion
         const int Wide = Figure.Bones * 3 + 1, First = 64, Most = 256;
         static readonly int Bones = Shader.PropertyToID("_Bones");
 
-        internal static readonly VertexAttributeDescriptor[] Layout =
+        public static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
@@ -37,10 +37,15 @@ namespace Labyrinth.Motion
         // Light, air and rain are the frame's own. See LabyrinthFrame.hlsl.
         public Crowd()
         {
+            Material = Skin();
+            Sheet(First);
+        }
+
+        public static Material Skin()
+        {
             var shader = Resources.Load<Shader>("LabyrinthPeople");
             if (!shader || !shader.isSupported) throw new InvalidOperationException("The shader for people is missing.");
-            Material = new Material(shader) { name = "People", hideFlags = HideFlags.DontSave };
-            Sheet(First);
+            return new Material(shader) { name = "People", hideFlags = HideFlags.DontSave };
         }
 
         void Sheet(int count)

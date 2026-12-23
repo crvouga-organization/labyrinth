@@ -7,6 +7,11 @@ mergeInto(LibraryManager.library, {
     }));
   },
   LabyrinthPageMegabytes: function () { return Math.round(HEAPU8.length / 1e6); },
+  // Programs the graphics card holds for this page.
+  LabyrinthPrograms__deps: ['$GL'],
+  LabyrinthPrograms: function () {
+    try { return GL.programs.filter(Boolean).length; } catch (_) { return 0; }
+  },
   $LabyrinthLook: {
     request: function (event) {
       var canvas = Module['canvas'];

@@ -54,9 +54,11 @@ Shader "Labyrinth/People"
             float4 x = 0, y = 0, z = 0;
             for (int i = 0; i < 4; i++)
             {
-                float w = v.weights[i];
+                // Not weights[i]: for that Unity fills a table for every corner drawn.
+                float4 one = float4(i == 0, i == 1, i == 2, i == 3);
+                float w = dot(v.weights, one);
                 if (w <= 0) continue;
-                int at = (int)(v.bones[i] * 255 + .5) * 3;
+                int at = (int)(dot(v.bones, one) * 255 + .5) * 3;
                 x += w * LOAD_TEXTURE2D(_Bones, int2(at, row));
                 y += w * LOAD_TEXTURE2D(_Bones, int2(at + 1, row));
                 z += w * LOAD_TEXTURE2D(_Bones, int2(at + 2, row));
