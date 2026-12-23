@@ -51,7 +51,8 @@ internal static partial class Shot {
       pack.Texture("_LabFacts", "2d", "rgba8", CoverMap.Side, CoverMap.Side, 1, map.Facts, generate: false, cam: cam);
       pack.Texture("_LabSward", "2d", "rgba8", CoverMap.Side, CoverMap.Side, 1, map.Sward, generate: false, cam: cam);
       var tiles = new List<V>[CoverBlades.Levels]; for (int l = 0; l < tiles.Length; l++) tiles[l] = new List<V>();
-      CoverBlades.Choose(eye, map, InFront(eye, look), tiles);
+      Land.Look(new V(1e9f)); Land.Look(eye); var front = InFront(eye, look); bool one = Film(cam).Pictures <= 1;
+      CoverBlades.Choose(eye, map, (low, high) => front(low, high) && !(one && Land.Hides(low, high)), tiles);
       var extra = new float[40]; extra[0] = pixel; extra[5] = -999; for (int k = 0; k < 8; k++) { extra[8 + 4 * k + 1] = -999; extra[8 + 4 * k + 3] = .5f; }
       long total = 0;
       for (int l = 0; l < tiles.Length; l++) {

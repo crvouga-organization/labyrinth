@@ -113,6 +113,16 @@ Shader "Labyrinth/Cover"
             float3 tile = TransformObjectToWorld(float3(0, 0, 0));
             float rank = v.trait.x, t = v.position.z, sided = v.position.w * 2 - 1;
             float2 root = tile.xz + v.position.xy * COVER_TILE;
+            // Too far off for its rank, wherever its tuft draws it: gone before
+            // the maps are read. No tuft shows more than 1.26 of its share.
+            bool flower = v.trait.w > .1;
+            float flat_ = max(0, distance(root, _WorldSpaceCameraPos.xz) - .7);
+            [branch] if (flower ? flat_ > 42 : rank >= 1.26 * StandingAt(flat_))
+            {
+                o = (BladeVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
             // The tile repeats. The place it lies on does not.
             float4 own = float4(Hash12(root * 7.13 + v.trait.y * 31), Hash12(root.yx * 5.37 + v.trait.z * 17),
                                 Hash12(root * 3.71 + v.trait.z * 53), Hash12(root.yx * 9.17 + v.trait.y * 11));
@@ -169,7 +179,6 @@ Shader "Labyrinth/Cover"
             float pixel = _CoverView.x * away;
 
             // Blades that lose their place sink instead of blinking out.
-            bool flower = v.trait.w > .1;
             float kept = saturate((standing * share - rank) * lerp(14, 45, smoothstep(9, 24, away)));
             half3 bloom = 0;
             if (flower)
@@ -303,6 +312,12 @@ Shader "Labyrinth/Cover"
             float3 tile = TransformObjectToWorld(float3(0, 0, 0));
             float t = v.position.z, sided = v.position.w * 2 - 1;
             float2 root = tile.xz + v.position.xy * COVER_TILE;
+            [branch] if (v.trait.x >= RanksAt(max(0, distance(root, _WorldSpaceCameraPos.xz) - .4)))
+            {
+                o = (TuftVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
             float4 own = float4(Hash12(root * 7.13 + v.trait.y * 31), Hash12(root.yx * 5.37 + v.trait.z * 17),
                                 Hash12(root * 3.71 + v.trait.z * 53), Hash12(root.yx * 9.17 + v.trait.y * 11));
             root += (own.xy - .5) * .5;
