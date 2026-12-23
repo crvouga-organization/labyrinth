@@ -212,6 +212,9 @@ namespace Labyrinth.Rendering
             }, Matte);
         }
 
+        // What glows between the logs of a camp fire, as long as it burns.
+        public static Fittings CampCoals() { var f = new Fittings(); f.Coals(Y * .03f, .30f, 13, true, 7); return f; }
+
         // Charcoal heaped on whatever holds it. Burning coals are glass to the
         // district, so the lamp that lights the yard sits right among them.
         void Coals(Vector3 at, float reach, int count, bool lit, ulong seed = 1)
