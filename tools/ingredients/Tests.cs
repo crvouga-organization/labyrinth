@@ -42,6 +42,13 @@ namespace Labyrinth.Baking
                 foreach (var recipe in recipes)
                     Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == family || family == "foliage" && recipe.Family == "trees"));
             }
+            // Whatever a body is made from bakes the foes again, and nothing else.
+            foreach (string file in Recipe.Sources.Keys.Where(s => s.StartsWith("Foes/", StringComparison.Ordinal) || s.StartsWith("Game/Foes/", StringComparison.Ordinal)))
+            {
+                edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
+                edits[file] = new string('4', 64);
+                foreach (var recipe in recipes) Check((recipe.KeyFor(edits) != recipe.Key) == (recipe.Family == "foes"));
+            }
             edits = new System.Collections.Generic.Dictionary<string, string>(Recipe.Sources);
             edits["Game/Contracts/Harbor.cs"] = new string('1', 64);
             var flagship = recipes.Single(r => r.Family == "flagship");
@@ -94,6 +101,7 @@ namespace Labyrinth.Baking
             void InvalidAsset(byte[] data) => Reject(() => Decode(
                 new IngredientInfo(first.Family, first.Recipe, Digest(data), data.Length), data));
             InvalidAsset(asset.Take(asset.Length - 1).ToArray());
+            InvalidAsset(Encode.Family(first.Family, first.Recipe, new IngredientFamily()));
             InvalidAsset(asset.Concat(new byte[] { 0 }).ToArray());
             var stale = (byte[])asset.Clone();
             stale[7] = (byte)'0';

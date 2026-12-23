@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using Labyrinth.Art;
 
 namespace Labyrinth.Baking
@@ -18,6 +19,25 @@ namespace Labyrinth.Baking
                     if (best == null || bytes.Length < best.Length) best = bytes;
                 }
             output.Write(best);
+        }
+
+        // A family of runs, the way IngredientRuns finds them again.
+        internal static byte[] Runs(IReadOnlyList<int[]> runs)
+        {
+            var packed = new byte[runs.Count][];
+            Parallel.For(0, packed.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+            {
+                using var one = new MemoryStream();
+                using var into = new BinaryWriter(one);
+                if (runs[i].Length > 0) Write(into, runs[i]);
+                packed[i] = one.ToArray();
+            });
+            using var buffer = new MemoryStream();
+            using var output = new BinaryWriter(buffer);
+            output.Write(runs.Count);
+            for (int i = 0; i < packed.Length; i++) { output.Write(runs[i].Length); output.Write(packed[i].Length); }
+            foreach (var bytes in packed) output.Write(bytes);
+            return buffer.ToArray();
         }
 
         static byte[] Pack(int[] values, int kind, int contexts)

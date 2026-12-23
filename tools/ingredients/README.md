@@ -80,6 +80,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
 | bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. |
 | flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
+| foes | The body of every kind that lives in the maze, for `FoesStock`: joints, skin and faces in whole numbers, near and from far off. `Foes/` grows them with the game's own `FoesForms*.cs`. Places are within 0.11 mm and normals within 0.08° of what was grown. |
 | foliage | Fourteen coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
 | pigments | `wetness` has 32 dry-to-wet samples per sRGB row. Rows follow tar, iron, pine, jade, gold, brass, copper, red, linen, hemp, teak, oak, pitch, umber and glow. |

@@ -31,7 +31,7 @@ local output checks consistency only.
 | Output below `StreamingAssets/` | Input and consumer |
 |---|---|
 | `Labyrinth/islands.index` and 38 `<seed>.island` pages | [Catalogue staging](../tools/catalogue/README.md) verifies the pinned index and bounded Brotli expansion. [IslandIndex](../Assets/Labyrinth/Persistence/Archive/IslandIndex.cs) binds page membership, geometry, homes, wheel and farm records. Mount through the index. |
-| `Ingredients/ingredients.index` and hashed family files | [Workshop recipes](../tools/ingredients/README.md) bake reusable shapes, garments, pigments, surface tiles and timbres, and collect the [scanned materials and leaf pages](../tools/ingredients/Materials/README.md). [IngredientLibrary](../Assets/Labyrinth/Art/Ingredients/IngredientLibrary.cs) checks the index and selected payloads before fitting. |
+| `Ingredients/ingredients.index` and hashed family files | [Workshop recipes](../tools/ingredients/README.md) bake reusable shapes, garments, pigments, surface tiles, timbres, trees and the bodies of the foes, and collect the [scanned materials and leaf pages](../tools/ingredients/Materials/README.md). [IngredientLibrary](../Assets/Labyrinth/Art/Ingredients/IngredientLibrary.cs) checks the index and selected payloads before fitting. |
 
 Run `./lab ingredients test` for recipe and budget checks. The
 [district checks](../tools/checks/District/README.md) exercise actual placement

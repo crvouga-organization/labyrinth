@@ -406,15 +406,13 @@ namespace Labyrinth.Rendering
             var all = skin.ToArray();
             for (int i = 0; i < all.Length; i++) all[i].Normal = all[i].Normal.LengthSquared() > 1e-8f ? Vector3.Normalize(all[i].Normal) : Vector3.UnitY;
             var left = Thin(all, mesh.ToArray(), keep, 1.7f);
+            // What is left stays in the order it had.
             var kept = new int[all.Length];
             var corners = new List<Flesh.Corner>();
             var indices = new List<int>();
-            foreach (int i in left)
-            {
-                if (i < 0) continue;
-                if (kept[i] == 0) { corners.Add(all[i]); kept[i] = corners.Count; }
-                indices.Add(kept[i] - 1);
-            }
+            foreach (int i in left) if (i >= 0) kept[i] = 1;
+            for (int i = 0; i < kept.Length; i++) if (kept[i] > 0) { kept[i] = corners.Count; corners.Add(all[i]); }
+            foreach (int i in left) if (i >= 0) indices.Add(kept[i]);
             return new Flesh(near.Joints, corners.ToArray(), indices.ToArray());
         }
 
