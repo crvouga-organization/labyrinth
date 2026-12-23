@@ -543,7 +543,7 @@ namespace Labyrinth.Rendering
         internal static Fittings TrumpetFlowers()
         {
             // Along the flower and out from the middle of it, for one a hand long.
-            // The lining only goes in as far as anybody can look.
+            // The lining goes in as far as anybody can look, and there the throat closes.
             (float Along, float Wide)[] shape = { (0, .035f), (.14f, .050f), (.25f, .088f), (.325f, .160f), (.352f, .240f), (.330f, .305f) };
             const int sides = 20, blind = 2;
             var f = new Fittings();
@@ -564,7 +564,7 @@ namespace Labyrinth.Rendering
                 // It nods. Its rim is drawn out into five soft points, curls back and is as thin as a leaf.
                 Vector3 line = Vector3.Normalize(outward - Y * (.18f + .3f * Rules.Unit(8, (ulong)i))), rise = Vector3.Cross(aside, line);
                 var skin = new Vector3[shape.Length, sides];
-                var lining = new Vector3[shape.Length - blind, sides];
+                var lining = new Vector3[shape.Length - blind + 1, sides];
                 for (int j = 0; j < shape.Length; j++)
                 for (int k = 0; k < sides; k++)
                 {
@@ -572,12 +572,13 @@ namespace Labyrinth.Rendering
                     float wide = shape[j].Wide * (1 + (.085f * point + .035f * Sin(2 * turn + i)) * edge * edge), along = shape[j].Along - (.022f * point + .016f * Sin(3 * turn + 2 * i)) * edge * edge;
                     var spoke = aside * Cos(turn) + rise * Sin(turn);
                     skin[j, k] = neck + (line * along + spoke * wide) * size;
-                    if (j >= blind) lining[j - blind, k] = neck + (line * (along + .6f * thick) + spoke * (wide - thick)) * size;
+                    if (j == 0) lining[0, k] = neck + (line * .11f + spoke * .004f) * size;
+                    if (j >= blind) lining[j - blind + 1, k] = neck + (line * (along + .6f * thick) + spoke * (wide - thick)) * size;
                 }
                 uint petal = i % 2 == 0 ? 0xe2dac2u : 0xd8c4c0u, deep = i % 2 == 0 ? 0x8a6a3au : 0x7a4452u;
                 uint On(float t, uint from) => Dye(from, petal, t);
                 f.Skinned(skin, new[] { 0x7f9150u, On(.4f, 0x7f9150), On(.75f, 0x7f9150), On(.95f, 0x7f9150), petal, petal }, Weave, false);
-                f.Skinned(lining, new[] { On(.12f, deep), On(.5f, deep), On(.85f, deep), petal }, Weave, true);
+                f.Skinned(lining, new[] { i % 2 == 0 ? 0x2e2414u : 0x2a1a1cu, On(.12f, deep), On(.5f, deep), On(.85f, deep), petal }, Weave, true);
                 f.Rod(neck + line * .1f * size, neck + line * .33f * size + rise * .02f, .008f, .014f, 0xd8b858, Weave, 5);
             }
             return f;
