@@ -268,6 +268,12 @@ Shader "Labyrinth/People"
             return lerp(inner, white, smoothstep(.425, .475, r));
         }
 
+        // As much light, in another colour.
+        half3 Toned(half3 light, half3 tone, half much)
+        {
+            return lerp(light, dot(light, half3(.2126, .7152, .0722)) * tone, much);
+        }
+
         half4 PeopleFragment(Seen i, bool front : SV_IsFrontFace) : SV_Target
         {
             float3 p = i.world;
@@ -366,8 +372,18 @@ Shader "Labyrinth/People"
             float edge = 1 - saturate(dot(n, eye));
             half rim = edge * edge * edge;
             half3 above = AmbientLight(float3(0, 1, 0), open);
-            half3 sheen = 0;
-            half film = 0;
+            _Swept = 1; // whoever is warm and moving keeps no snow
+            half3 lit = Shine(m, eye, shade), sheen = 0;
+            half film = 0, own = kind == SKIN ? 1 : bare, away = 0;
+            [branch] if (own > 0)
+            {
+                // The shade is blue, but skin in it is not. Light goes in, wanders and comes out
+                // with the red of blood, whatever its colour was, and ground, walls and clothes
+                // near by are warm. All skin alike, so that every complexion stays what it is.
+                away = (1 - shade * saturate(facing * 1.6)) * day * (1 - _LabGlow.w);
+                half3 fallen = AmbientLight(n, m.shelter);
+                sheen += base * (own * (Toned(fallen, half3(1.08, 1, .80), .55 * away) - fallen));
+            }
             if (kind == SKIN)
             {
                 // Red light travels a little farther through skin where the sun leaves it, and
@@ -382,9 +398,9 @@ Shader "Labyrinth/People"
                 // Skin is never quite dry. This film has no colour of its own, so the darker the
                 // skin, the more of its form it shows: brow, nose, cheekbones and knuckles.
                 film = (.017 + .030 * edge * edge) * open * smoothstep(.45, .95, open) * streak;
-                sheen += AmbientLight(reflect(-eye, n), open) * film;
+                sheen += Toned(AmbientLight(reflect(-eye, n), open), half3(1.05, .99, .95), .6 * away) * film;
                 // Ground, clothes and the other cheek light it from below.
-                sheen += base * _LabDown.rgb * _Below * (.55 * open * saturate(.45 - .75 * n.y));
+                sheen += base * _LabDown.rgb * lerp(_Below, half3(.84, .81, .72), away) * (.55 * open * saturate(.45 - .75 * n.y));
             }
             else if (cloth > 0)
                 // Loose fibres catch the light round the outline.
@@ -408,8 +424,7 @@ Shader "Labyrinth/People"
                 along += above * (base * .42 + .015 + .02 * wet) * pow(saturate(1 - sky * sky), 7);
                 sheen += along * ((1 - bare) * gap * (1 + 1.2 * streak));
             }
-            _Swept = 1; // whoever is warm and moving keeps no snow
-            half3 lit = Shine(m, eye, shade) + sheen;
+            lit += sheen;
             // The ground under a lamp sends some of its light back up, into eye sockets and
             // under a chin. The film on the skin shines in it as it does under the sky.
             half3 lamps = LampLight(p, i.clip, n * .9 + float3(0, .80 * saturate(.5 - .5 * n.y), 0), 1);
