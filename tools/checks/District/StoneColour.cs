@@ -39,6 +39,10 @@ namespace Labyrinth.Checks
                     most = MathF.Max(most, green);
                     Require(Finishes.Family((int)v.Material) == 0 && green < .94f * limit,
                         $"stone as green as turf on seed {seed} at {v.X:F1},{v.Z:F1}: {v.R:F2} {v.G:F2} {v.B:F2}, material {v.Material}");
+                    // The earth over the mouth of a cave is the one thing here that is no stone.
+                    if ((int)v.Material == Finishes.SoilClad) continue;
+                    Require(new DistrictCorner(v, null, 0, false, quarry: Finishes.Quarry(rock.Quarry)).Pigment == Finishes.Cliff + 1,
+                        $"one rock in two scans on seed {seed} at {v.X:F1},{v.Z:F1}");
                 }
                 // The other way round, paint in the ground's facts tilled the
                 // old roads and the mouths of caves. Only a farm is tilled.

@@ -31,6 +31,9 @@ namespace Labyrinth.Art
             hollows = null;
             shadeMeshes = false;
             atlasRock = HasMesh ? Take() : null;
+            // One stone, one scan. A rusty or a damp corner is still rock,
+            // and by its own hue it would be drawn as plaster or as courses.
+            if (atlasRock != null) atlasRock.Quarry = 0x808080;
             shadeMeshes = true;
         }
 
@@ -109,21 +112,8 @@ namespace Labyrinth.Art
                 if (attached)
                 {
                     weight = Max(weight,edge[i])*Rules.Ease(5*facing);
-                    // On steep faces with one clear strike, keep all
-                    // corners on the same side of the projection seam.
-                    // Otherwise a bank normal can turn the grain end-on.
-                    bool x = Abs(face.X) > Abs(face.Z);
-                    float axis = x ? face.X : face.Z;
-                    float cross = Abs(x ? face.Z : face.X);
-                    if (Abs(axis) > 2*Max(cross,Abs(face.Y)))
-                    {
-                        float margin = Abs(axis)-cross;
-                        V s = smooth[i];
-                        float over = Abs(x ? s.Z : s.X)-System.MathF.Sign(axis)*(x ? s.X : s.Z);
-                        if (over > -.03f*margin) weight = Min(weight,.97f*margin/(margin+over));
-                    }
                 }
-                V n = V.Normalize(V.Lerp(face,smooth[i],weight));
+                V n = V.Normalize(V.Lerp(face,smooth[i],Along(face,smooth[i],weight)));
                 return Add(Position(i),n,color[i],attached ? Slate : Matte);
             }
             for (int i = 0; i < normals.Length; i++)
@@ -132,6 +122,24 @@ namespace Labyrinth.Art
                 Face(Corner(joints.Index(3*i),face),Corner(joints.Index(3*i+1),face),
                      Corner(joints.Index(3*i+2),face));
             }
+        }
+
+        // The scan is laid on a corner along the strongest axis of its normal.
+        // Keep every corner of a face on the axis of that face, however round
+        // the stone or near the bank, or the grain is stretched across it.
+        static float Along(V face, V smooth, float weight)
+        {
+            static float Part(V v, int k) => k == 0 ? v.X : k == 1 ? v.Y : v.Z;
+            float x = Abs(face.X), y = Abs(face.Y), z = Abs(face.Z);
+            int axis = y >= Max(x,z) ? 1 : x > z ? 0 : 2;
+            float own = Abs(Part(face,axis)), turned = System.MathF.Sign(Part(face,axis))*Part(smooth,axis);
+            for (int k = 0; k < 3; k++)
+            {
+                if (k == axis) continue;
+                float margin = own-Abs(Part(face,k)), over = Abs(Part(smooth,k))-turned;
+                if (over > -.03f*margin) weight = Min(weight,.97f*margin/(margin+over));
+            }
+            return weight;
         }
 
         internal readonly partial struct GroundGrid
