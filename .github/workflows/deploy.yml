@@ -3,6 +3,7 @@ name: Deploy Labyrinth
 run-name: >-
   ${{ inputs.delivery == 'publish-web' && format('Publish reservation {0} from draft {1}', inputs.reservation, inputs.draft)
   || inputs.delivery && format('Manual {0}', inputs.delivery)
+  || vars.LABYRINTH_BROWSER_CI == 'true' && 'Build and publish browser release'
   || 'Prepare release, then hand over to the release host' }}
 on:
   push:
@@ -15,6 +16,10 @@ on:
         type: choice
         default: reserve-web
         options: [reserve-web, browser-ci, browser, publish-web, retire-web]
+      compare:
+        description: Build the same browser-ci reservation on two workers and compare the handoffs
+        type: boolean
+        default: false
       homelab:
         description: Run reserve-web preparation on the approved homelab runner
         type: boolean
@@ -40,8 +45,7 @@ env:
   DOTNET_NOLOGO: '1'
   DOTNET_PROCESSOR_COUNT: '2'
   CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
-  # Browser builds only advance. The operator raises this floor to the
-  # published build after each publish-web; unset means 0.
+  # CI or the trusted publisher advances the floor after deployment.
   LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID || '0' }}
   PERSONAL_PAIR: ${{ github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'browser-ci' || inputs.delivery == 'publish-web' }}
 
@@ -55,12 +59,15 @@ jobs:
     outputs:
       previous: ${{ steps.floor.outputs.previous }}
       runner: ${{ steps.route.outputs.runner }}
+      ci: ${{ steps.route.outputs.ci }}
     steps:
       - name: Select the build host for protected browser preparation
         id: route
         env:
+          CI_BUILD: ${{ inputs.delivery == 'browser-ci' || (github.event_name == 'push' && vars.LABYRINTH_BROWSER_CI == 'true') }}
           HOMELAB: ${{ (github.event_name == 'push' && vars.LABYRINTH_HOMELAB == 'true') || (inputs.delivery == 'reserve-web' && inputs.homelab) }}
         run: |
+          echo "ci=$CI_BUILD" >> "$GITHUB_OUTPUT"
           if [[ "$HOMELAB" == true ]]; then
             echo 'runner=["self-hosted","linux","x64","homelab"]' >> "$GITHUB_OUTPUT"
           else
@@ -75,7 +82,7 @@ jobs:
       - name: Check isolation before scheduling a licensed build
         env:
           PRIVATE: ${{ github.event.repository.private }}
-          CI_BUILD: ${{ inputs.delivery == 'browser-ci' }}
+          CI_BUILD: ${{ steps.route.outputs.ci }}
           RELEASE_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
           HAS_GROUP: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP != '' }}
         run: |
@@ -185,7 +192,7 @@ jobs:
         job: ${{ fromJSON(needs.prepare.outputs.jobs) }}
     runs-on:
       group: ${{ needs.prepare.outputs.group }}
-      labels: [self-hosted, linux, x64]
+      labels: [self-hosted, linux, x64, unity-6000.7]
     timeout-minutes: 60
     env:
       BUILD: ${{ needs.prepare.outputs.id }}
@@ -315,11 +322,25 @@ jobs:
 
   browser-ci:
     name: Build and verify the browser release packages on homelab
-    needs: [preflight, prepare]
+    needs: [preflight, prepare, reserved, access]
     if: >-
       github.repository == 'crvouga-organization/labyrinth' && github.ref == 'refs/heads/main' &&
       github.ref_protected && !github.event.repository.fork &&
-      github.event_name == 'workflow_dispatch' && inputs.delivery == 'browser-ci'
+      needs.preflight.outputs.ci == 'true' && !cancelled() &&
+      needs.preflight.result == 'success' && needs.prepare.result == 'success' &&
+      needs.reserved.result == 'success' &&
+      (inputs.delivery == 'browser-ci' || needs.access.result == 'success')
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        copy: ${{ fromJSON(inputs.delivery == 'browser-ci' && inputs.compare && '["first","second"]' || '["first"]') }}
+    outputs:
+      draft: ${{ steps.intake.outputs.draft }}
+      handoff: ${{ steps.capture.outputs.first }}
+      repeat: ${{ steps.capture.outputs.second }}
+      first_host: ${{ steps.capture.outputs.first_host }}
+      second_host: ${{ steps.capture.outputs.second_host }}
     runs-on:
       group: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
       labels: [self-hosted, linux, x64, unity-6000.7]
@@ -349,6 +370,39 @@ jobs:
           printf 'Verified browser build %s\n\nContent digest %s\n\nHandoff digest %s\n' \
             "$BUILD" "$EXPECTED_CONTENT" "$HANDOFF" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Keep the digest independent of private storage
+        id: capture
+        env:
+          COPY: ${{ matrix.copy }}
+          HANDOFF: ${{ steps.build.outputs.handoff }}
+        run: |
+          [[ "$HANDOFF" =~ ^[0-9a-f]{64}$ ]]
+          echo "$COPY=$HANDOFF" >> "$GITHUB_OUTPUT"
+          host=$(hostname)
+          echo "${COPY}_host=$(printf '%s' "${host:?}" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Send only the verified pair to private intake
+        if: github.event_name == 'push'
+        id: intake
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HANDOFF: ${{ steps.build.outputs.handoff }}
+        run: python3 -IB tools/headless/browser_release.py upload-ci
+
+  compare:
+    needs: browser-ci
+    if: inputs.delivery == 'browser-ci' && inputs.compare && !cancelled() && needs.browser-ci.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require distinct workers and byte-identical packages and receipts
+        env:
+          FIRST: ${{ needs.browser-ci.outputs.handoff }}
+          SECOND: ${{ needs.browser-ci.outputs.repeat }}
+          FIRST_HOST: ${{ needs.browser-ci.outputs.first_host }}
+          SECOND_HOST: ${{ needs.browser-ci.outputs.second_host }}
+        run: |
+          test "${FIRST_HOST:?}" != "${SECOND_HOST:?}"
+          test "${FIRST:?}" = "${SECOND:?}"
+
   access:
     name: Check the existing domain and room store without changing them
     if: >-
@@ -367,6 +421,13 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
+      - name: Check access to the release floor before consuming a Unity worker
+        if: github.event_name == 'push' && vars.LABYRINTH_BROWSER_CI == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.LABYRINTH_FLOOR_TOKEN }}
+        run: |
+          test -n "$GH_TOKEN"
+          test "$(gh variable get LABYRINTH_PREVIOUS_RELEASE_ID --repo "$GITHUB_REPOSITORY")" = "$LABYRINTH_PREVIOUS_RELEASE_ID"
       - name: Check production routing and storage
         env:
           LABYRINTH_ENVIRONMENT: labyrinth-production
@@ -404,7 +465,7 @@ jobs:
   reserved:
     needs: [preflight, prepare]
     if: >-
-      github.ref_protected && (github.event_name == 'push' || inputs.delivery == 'reserve-web')
+      github.ref_protected && (github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'browser-ci')
     # This public receipt contains no game binaries, logs or licensing inputs.
     name: Browser reservation ${{ needs.prepare.outputs.id }} ${{ needs.prepare.outputs.content }}
     runs-on: ubuntu-24.04
@@ -420,7 +481,9 @@ jobs:
           test "$BUILD" = "$((GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT))"
           [[ "$CONTENT" =~ ^[0-9a-f]{64}$ ]]
       - name: Say where the release continues
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && needs.preflight.outputs.ci != 'true'
+        env:
+          BUILD: ${{ needs.prepare.outputs.id }}
         run: |
           {
             echo "**Build $BUILD is prepared, not live yet.**"
@@ -431,10 +494,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   verify-web:
-    needs: [preflight, access]
+    needs: [preflight, access, prepare, browser-ci]
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web' &&
-      github.ref == 'refs/heads/main' && github.ref_protected
+      !cancelled() && needs.preflight.result == 'success' && needs.access.result == 'success' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      ((github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web') ||
+       (github.event_name == 'push' && needs.browser-ci.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Reading a private draft on the public repository requires push access.
@@ -456,13 +521,15 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 10.0.403
-      - name: Reopen the draft against the independent dispatch digest and reservation
+      - name: Reopen the draft against the independent handoff digest and reservation
         id: pair
         env:
           GH_TOKEN: ${{ github.token }}
           RESERVATION: ${{ inputs.reservation }}
-          DRAFT: ${{ inputs.draft }}
-          HANDOFF: ${{ inputs.handoff }}
+          BUILD: ${{ needs.prepare.outputs.id }}
+          EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
+          DRAFT: ${{ needs.browser-ci.outputs.draft || inputs.draft }}
+          HANDOFF: ${{ needs.browser-ci.outputs.handoff || inputs.handoff }}
           LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
         run: python3 -IB tools/headless/browser_release.py restore
       - name: Verify the single-domain site and recover two four-player rooms
@@ -486,13 +553,15 @@ jobs:
         run: node platform/cloudflare/browser-deploy.mjs dry-run
 
   publish-web:
-    needs: [preflight, verify-web]
+    needs: [preflight, prepare, browser-ci, verify-web]
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web' &&
-      github.ref == 'refs/heads/main' && github.ref_protected
+      !cancelled() && needs.preflight.result == 'success' && needs.verify-web.result == 'success' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      ((github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web') ||
+       (github.event_name == 'push' && needs.browser-ci.result == 'success'))
     environment: labyrinth-production
     runs-on: ubuntu-24.04
-    timeout-minutes: 24
+    timeout-minutes: 42
     permissions:
       actions: read
       contents: write
@@ -505,13 +574,15 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
-      - name: Reopen the draft against the independent dispatch digest and reservation
+      - name: Reopen the draft against the independent handoff digest and reservation
         id: pair
         env:
           GH_TOKEN: ${{ github.token }}
           RESERVATION: ${{ inputs.reservation }}
-          DRAFT: ${{ inputs.draft }}
-          HANDOFF: ${{ inputs.handoff }}
+          BUILD: ${{ needs.prepare.outputs.id }}
+          EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
+          DRAFT: ${{ needs.browser-ci.outputs.draft || inputs.draft }}
+          HANDOFF: ${{ needs.browser-ci.outputs.handoff || inputs.handoff }}
           LABYRINTH_PREVIOUS_RELEASE_ID: ${{ needs.preflight.outputs.previous }}
         run: python3 -IB tools/headless/browser_release.py restore
       - name: Stage verified assets on a fresh runner without executing the products
@@ -520,6 +591,21 @@ jobs:
           python3 -IB tools/lobby.py
           python3 -IB platform/cloudflare/web_player.py
           git diff --exit-code HEAD
+      - name: Recheck protected main immediately before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected) | .commit.sha')" = "$GITHUB_SHA"
+      - name: Recheck the live release floor
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.LABYRINTH_FLOOR_TOKEN }}
+          BUILD: ${{ steps.pair.outputs.id }}
+        run: |
+          test -n "$GH_TOKEN"
+          floor=$(gh variable get LABYRINTH_PREVIOUS_RELEASE_ID --repo "$GITHUB_REPOSITORY")
+          [[ "$floor" =~ ^(0|[1-9][0-9]{0,17})$ ]]
+          (( BUILD > floor ))
       - name: Deploy browser rooms under the existing domain
         env:
           LABYRINTH_ENVIRONMENT: labyrinth-production
@@ -527,6 +613,37 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           LABYRINTH_D1_ID: ${{ secrets.LABYRINTH_D1_ID }}
           LABYRINTH_ROOM: ${{ secrets.LABYRINTH_ROOM }}
+          VERIFIED_HANDOFF: ${{ needs.browser-ci.outputs.handoff }}
           BUILD: ${{ steps.pair.outputs.id }}
           EXPECTED_CONTENT: ${{ steps.pair.outputs.content }}
         run: node platform/cloudflare/browser-deploy.mjs deploy
+      - name: Advance the floor after deployment
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.LABYRINTH_FLOOR_TOKEN }}
+          BUILD: ${{ steps.pair.outputs.id }}
+        run: gh variable set LABYRINTH_PREVIOUS_RELEASE_ID --repo "$GITHUB_REPOSITORY" --body "$BUILD"
+      - name: Confirm the live Web package and room directory
+        if: github.event_name == 'push'
+        env:
+          PACKAGE: ${{ steps.pair.outputs.web_package }}
+        run: python3 -IB tools/release/publisher.py verify-live
+
+  release-status:
+    needs: [preflight, publish-web]
+    if: >-
+      always() && github.event_name == 'push' && github.ref_protected &&
+      github.repository == 'crvouga-organization/labyrinth' && !github.event.repository.fork &&
+      github.ref == 'refs/heads/main' && needs.preflight.outputs.ci == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      statuses: write
+    steps:
+      - name: Record the release result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.publish-web.result == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f context=release/browser -f state="$RESULT" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

@@ -106,6 +106,17 @@ class Delivery(unittest.TestCase):
                 with self.subTest(key=key), patch.dict(os.environ, {key: value}), self.assertRaises(ValueError):
                     browser_release.ci_plan(self.source)
 
+    def test_stale_runner_sign_in_survives_the_isolated_build_boundary(self):
+        native = browser_release.native
+        with patch.object(browser_release, "compile_pair", side_effect=native.SignInRequired()), self.assertRaises(SystemExit) as stop:
+            browser_release.compile_isolated("{}", self.root)
+        self.assertEqual(stop.exception.code, 77)
+        with patch.dict(os.environ, HOME=str(self.root), GH_TOKEN="private"), patch.object(
+                subprocess, "check_output", side_effect=subprocess.CalledProcessError(77, "build")) as build:
+            with self.assertRaisesRegex(native.SignInRequired, "ERR_UPM_UNAUTHORIZED"):
+                browser_release.ci_build(self.source, self.root, {})
+            self.assertNotIn("GH_TOKEN", build.call_args.kwargs["env"])
+
     def test_publisher_build_waits_for_its_turn_and_drops_a_replaced_commit(self):
         plan, moved, failure = dict(id=721002), ValueError("moved"), subprocess.CalledProcessError(1, "gh")
         for answers, started, targets, error in (
@@ -201,7 +212,10 @@ class Delivery(unittest.TestCase):
     def test_browser_pair_reopens_only_with_both_independent_digests(self):
         self.browser_handoff(False)
 
-    def browser_handoff(self, personal):
+    def test_push_reopens_the_builder_draft_for_this_attempt_only(self):
+        self.browser_handoff(True, push=True)
+
+    def browser_handoff(self, personal, push=False):
         web = test_web_player.BrowserPlayer()
         web.setUp()
         self.addCleanup(web.doCleanups)
@@ -257,7 +271,39 @@ class Delivery(unittest.TestCase):
                     return draft
                 stream.write(data[assets[int(path.split("/")[-1]) - 1]["name"]])
 
-            with patch.dict(os.environ, GITHUB_ACTOR="owner"), patch.object(browser_release, "api", api):
+            self.enterContext(patch.object(browser_release, "api", api))
+            if push:
+                self.enterContext(patch.dict(os.environ, GITHUB_ACTIONS="true", GITHUB_REPOSITORY=browser_release.REPO,
+                                             HANDOFF=digest, DRAFT="99", RUNNER_ARCH="X64",
+                                             RUNNER_ENVIRONMENT="self-hosted"))
+                self.enterContext(patch.object(browser_release, "ROOT", self.root))
+                head = self.enterContext(patch.object(browser_release.publisher, "check_head"))
+                upload = self.enterContext(patch.object(browser_release.publisher, "upload",
+                    side_effect=lambda state, folder, checkpoint: state.update(draft=99)))
+                self.assertEqual(browser_release.ci_plan(self.source), plan)
+                with patch.dict(os.environ, HANDOFF="0" * 64), self.assertRaises(ValueError):
+                    browser_release.ci_upload(self.source, self.root, plan)
+                upload.assert_not_called()
+                self.assertEqual(browser_release.ci_upload(self.source, self.root, plan), dict(draft=99))
+                self.assertEqual(upload.call_args.args[1], artifacts)
+                os.environ["RUNNER_ENVIRONMENT"] = "github-hosted"
+                destination = self.root / "review"
+                destination.mkdir()
+                with self.assertRaisesRegex(ValueError, "Wrong handoff draft"):
+                    browser_release.restore(self.source, destination)
+                draft["author"]["login"] = "github-actions[bot]"
+                head.side_effect = ValueError("Protected main changed")
+                with self.assertRaisesRegex(ValueError, "main changed"):
+                    browser_release.restore(self.source, destination)
+                head.side_effect = None
+                for change in (dict(GITHUB_RUN_ATTEMPT="3"), dict(LABYRINTH_PREVIOUS_RELEASE_ID="721002"),
+                               dict(GITHUB_EVENT_NAME="pull_request")):
+                    with patch.dict(os.environ, change), self.assertRaises((Blocked, ValueError)):
+                        browser_release.restore(self.source, destination)
+                checked = browser_release.restore(self.source, destination)
+                self.assertEqual(checked["id"], plan["id"])
+            else:
+                os.environ.update(GITHUB_ACTOR="owner", GITHUB_EVENT_NAME="workflow_dispatch")
                 with self.assertRaises(ValueError):
                     browser_release.download(plan, "99", self.root / "wrong", "0" * 64)
                 target = self.root / "verified"

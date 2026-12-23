@@ -1,6 +1,7 @@
 """Local-only build controls. No Editor, license, player or network calls."""
 
 import contextlib
+import fcntl
 import io
 import json
 import os
@@ -423,6 +424,32 @@ class NativePair(unittest.TestCase):
         os.close(handle)
         native.command(["--finish-web", str(source)])
         self.assertEqual(invoke.call_count, 1)
+
+    def test_projects_sharing_preferences_cannot_write_them_together(self):
+        invoke = self.isolated_build()
+        env = dict(os.environ, XDG_DATA_HOME=str(self.temp / "data"))
+        folder = Path(env["XDG_DATA_HOME"]) / "unity3d"
+        folder.mkdir(parents=True)
+        prefs = folder / "prefs"
+        prefs.write_bytes(b"<unity_prefs></unity_prefs>")
+        simulate = invoke.side_effect
+
+        def check_lock(command, *args):
+            if command[0] == "cli":
+                with (folder / ".labyrinth-editor.lock").open("a") as other, self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return simulate(command, *args)
+
+        invoke.side_effect = check_lock
+        with patch.dict(os.environ, env):
+            native.command(["--test", "edit"])
+        with native.editor_preferences(env):
+            pass
+        damaged = prefs.read_bytes() + b"efs>"
+        prefs.write_bytes(damaged)
+        with self.assertRaisesRegex(ValueError, "Malformed Unity preferences"), native.editor_preferences(env):
+            self.fail("launched with damaged preferences")
+        self.assertEqual(prefs.read_bytes(), damaged)
 
     def test_invoke_reports_failure_and_waits_for_cleanup(self):
         with patch.object(native, "host"):

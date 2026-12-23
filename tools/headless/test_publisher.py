@@ -106,6 +106,15 @@ class PublisherTest(unittest.TestCase):
         self.assertIn("format('Publish reservation {0} from draft {1}', inputs.reservation, inputs.draft)", workflow)
         self.assertEqual(p.title(dict(id=7001, draft=8)), "Publish reservation 7 from draft 8")
 
+    def test_ci_requires_live_room_directory_and_expected_package(self):
+        self.live.side_effect = [ValueError("unavailable"), None, "e"*64, self.plan["package"]]
+        with patch.object(p.time, "sleep") as sleep:
+            p.verify_live(self.plan["package"])
+            self.assertEqual(sleep.call_count, 3)
+        self.live.side_effect = [None]
+        with patch.object(p, "CONFIRM", 0), self.assertRaisesRegex(ValueError, "live site"):
+            p.verify_live(self.plan["package"])
+
     def test_lost_draft_response_adopts_the_draft(self):
         p.save(dict(self.plan, phase="creating"))
         draft = dict(id=8, draft=True, target_commitish=self.sha, tag_name="browser-intake-7001", assets=[])

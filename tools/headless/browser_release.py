@@ -14,6 +14,8 @@ sys.path.insert(0, str(ROOT / "tools/headless"))
 import delivery
 import native
 import turns
+sys.path.insert(0, str(ROOT / "tools/release"))
+import publisher
 from player.build import Checkout, content_digest, local, read_json, require
 from player.package import file_digest
 
@@ -141,18 +143,27 @@ def compile_pair(initial, plan, base, still_current=lambda: None):
         runner.doctor.PROJECT = previous
 
 
-def ci_plan(source):
+def ci_plan(source, *, builder=True):
     protected(source)
     env = os.environ
-    require(env["GITHUB_EVENT_NAME"] == "workflow_dispatch" and
-            env["RUNNER_ENVIRONMENT"] == "self-hosted" and env["RUNNER_ARCH"] == "X64",
-            "Expected the protected homelab build")
-    build = number(env["BUILD"])
-    require(build == number(env["GITHUB_RUN_ID"]) * 1000 + number(env["GITHUB_RUN_ATTEMPT"]) and
-            int(env["LABYRINTH_PREVIOUS_RELEASE_ID"]) < build < 2**63 and
+    if builder:
+        require(env["RUNNER_ENVIRONMENT"] == "self-hosted" and env["RUNNER_ARCH"] == "X64",
+                "Expected the protected homelab build")
+    else:
+        require(env["GITHUB_EVENT_NAME"] == "push", "Expected a push reservation")
+    build = delivery.identity.release_id(source.revision)
+    require(build % 1000 == number(env["GITHUB_RUN_ATTEMPT"]) and
             re.fullmatch(r"[0-9a-f]{64}", env["EXPECTED_CONTENT"]),
             "Invalid prepared homelab release")
     return dict(id=build, revision=source.revision, content=env["EXPECTED_CONTENT"])
+
+
+def compile_isolated(plan, directory):
+    try:
+        result = compile_pair(Checkout.inspect(ROOT), json.loads(plan), Path(directory))
+    except native.SignInRequired:
+        raise SystemExit(publisher.SIGN_IN) from None
+    print(json.dumps(result))
 
 
 def ci_build(source, directory, plan):
@@ -162,10 +173,14 @@ def ci_build(source, directory, plan):
     command = [sys.executable, "-IB", "-c",
                "import sys; sys.path.insert(0, sys.argv[1]); "
                "import browser_release as release; "
-               "print(release.json.dumps(release.compile_pair(release.Checkout.inspect(release.ROOT), "
-               "release.json.loads(sys.argv[2]), release.Path(sys.argv[3]))))",
+               "release.compile_isolated(sys.argv[2], sys.argv[3])",
                str(ROOT / "tools/headless"), json.dumps(plan), str(directory)]
-    output = subprocess.check_output(command, env=env, text=True)
+    try:
+        output = subprocess.check_output(command, env=env, text=True)
+    except subprocess.CalledProcessError as error:
+        if error.returncode == publisher.SIGN_IN:
+            raise native.SignInRequired(native.SIGN_IN_MESSAGE) from None
+        raise
     return json.loads(output.splitlines()[-1])
 
 
@@ -178,11 +193,22 @@ def ci_restore(source, directory, plan):
     return plan
 
 
+def ci_upload(source, directory, plan):
+    require(os.environ["GITHUB_EVENT_NAME"] == "push", "Only push builds enter private intake")
+    publisher.check_head(source.revision)
+    handoff = directory / "handoff"
+    require(inventory(handoff)[1] == os.environ["HANDOFF"], "Changed build before upload")
+    state = plan.copy()
+    publisher.upload(state, handoff, lambda _: None)
+    return dict(draft=number(str(state["draft"])))
+
+
 def download(plan, draft_id, destination, expected):
     require(re.fullmatch(r"[a-f0-9]{64}", expected), "Invalid independent package digest")
     info = api(f"releases/{number(draft_id)}")
     require(info["draft"] is True and info["target_commitish"] == plan["revision"] and
-            info["author"]["login"] == os.environ["GITHUB_ACTOR"] and
+            info["author"]["login"] == ("github-actions[bot]" if os.environ["GITHUB_EVENT_NAME"] == "push"
+                                          else os.environ["GITHUB_ACTOR"]) and
             info["tag_name"] == "browser-intake-" + str(plan["id"]), "Wrong handoff draft")
     assets = {row["name"]: row for row in info["assets"]}
     require(len(assets) == len(info["assets"]) == 4, "Expected just the two packages and receipts")
@@ -205,14 +231,20 @@ def download(plan, draft_id, destination, expected):
 def restore(source, directory):
     protected(source)
     env = os.environ
-    require(env["GITHUB_EVENT_NAME"] == "workflow_dispatch", "Expected an explicit publication request")
-    plan = reservation(source, env["RESERVATION"])
+    if env["GITHUB_EVENT_NAME"] == "push":
+        # The current run cannot be completed yet. Its successful reservation
+        # and build jobs supply the plan and digest directly through needs.
+        plan = ci_plan(source, builder=False)
+        publisher.check_head(source.revision)
+    else:
+        require(env["GITHUB_EVENT_NAME"] == "workflow_dispatch", "Expected an explicit publication request")
+        plan = reservation(source, env["RESERVATION"])
     require(plan["id"] > int(env["LABYRINTH_PREVIOUS_RELEASE_ID"]), "Stale build")
     destination = directory / "handoff"
     pins = download(plan, env["DRAFT"], destination, env["HANDOFF"])
     local(ROOT / ".local").mkdir(mode=0o700, exist_ok=True)
-    delivery.restore_browser(source, destination, reservation=plan, digests=pins)
-    return plan
+    packages = delivery.restore_browser(source, destination, reservation=plan, digests=pins)
+    return dict(plan, **packages)
 
 
 def main(argv):
@@ -222,6 +254,7 @@ def main(argv):
     commands.add_parser("restore")
     commands.add_parser("build-ci")
     commands.add_parser("restore-ci")
+    commands.add_parser("upload-ci")
     commands.add_parser("build").add_argument("--run", required=True)
     args = parser.parse_args(argv)
     os.umask(0o077)
@@ -235,7 +268,7 @@ def main(argv):
         result = restore(source, temp)
     else:
         plan = ci_plan(source)
-        operation = ci_build if args.step == "build-ci" else ci_restore
+        operation = {"build-ci": ci_build, "restore-ci": ci_restore, "upload-ci": ci_upload}[args.step]
         result = operation(source, temp / f"browser-{plan['id']}", plan)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="ascii") as output:
         for key, value in result.items():

@@ -172,6 +172,8 @@ namespace Labyrinth.Editor
             var assemblies = CheckAssemblies(server);
             var subtarget = server ? StandaloneBuildSubtarget.Server : StandaloneBuildSubtarget.Player;
             var compression = Release ? BuildOptions.CompressWithLz4HC : BuildOptions.CompressWithLz4;
+            // The reserved release ID identifies this pair across independent builds.
+            if (Release) compression |= BuildOptions.NoUniqueIdentifier;
             var defines = Release ? Array.Empty<string>() : new[] { "LABYRINTH_VALIDATION" };
             // Each authority creates and synchronously steps its own ECS world.
             // The default PlayerLoop world would tick separately while empty.
