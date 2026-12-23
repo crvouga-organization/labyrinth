@@ -32,7 +32,7 @@ namespace Labyrinth.Player
             var actor = waiting.Dequeue();
             if (!(actor.Appearance is ResidentAppearance who)) throw new InvalidDataException("Missing resident appearance.");
             var clothes = Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, who.Occupation);
-            Residents.Add(actor.Id, Outfit.Resident(figure, BodyShape.Resident(who.Face, who.Height), clothes));
+            Residents.Add(actor.Id, Outfit.Resident(figure, BodyShape.Resident(who.Face, who.Height), clothes).Packed());
             return true;
         }
     }
