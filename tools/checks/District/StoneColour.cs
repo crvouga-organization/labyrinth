@@ -20,7 +20,8 @@ namespace Labyrinth.Checks
             var grass = new FrameFacts().Values[FrameFacts.Clad + turf];
             float limit = Green(grass.X, grass.Y, grass.Z);
             int outcrops = 0;
-            foreach (ulong seed in new ulong[] { 3, 7, 21, 40 })
+            // Seed 4 has a cave, whose walls lie in the same mesh.
+            foreach (ulong seed in new ulong[] { 3, 4, 7, 21, 40 })
             {
                 var island = Surveyor.Survey(seed, 1, null, default);
                 var art = new Workshop(island);
