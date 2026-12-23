@@ -143,7 +143,7 @@ namespace Labyrinth.Rendering
             float breath = Sin(m.Seconds * (dog ? 3.4f : 2.1f) + own) * (1 - .5f * go);
             // The back goes down first at one end and then at the other.
             float knees = Ease(m.Rest * 1.7f), haunch = Ease(m.Rest * 1.7f - .7f), sit = m.Sit;
-            float belly = sheep ? .235f : goat ? .205f : .125f;
+            float belly = sheep ? .200f : goat ? .160f : .125f;
             float hipsY = Mix(j[Beast.Hips].Y, belly, haunch), chestY = Mix(j[Beast.Chest].Y, dog ? .185f : belly - .005f, knees);
             hipsY = Mix(hipsY, .19f, sit);
             float dive = m.Feed * (sheep ? .085f : goat ? .10f : .06f) * (1 - knees);
