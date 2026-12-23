@@ -130,7 +130,8 @@ namespace Labyrinth.Rendering
 
         // What is cut lies in memory twice. Let go of all that nobody asks for
         // again: the ground is still read for its heights, and what throws no
-        // shadow for the shelter under it.
+        // shadow for the shelter under it. After this one view can be built from
+        // them, and no second.
         public void LetGo(IEnumerable<Chunk> chunks)
         {
             foreach (var chunk in chunks)
