@@ -41,7 +41,8 @@ namespace Labyrinth.Player
 
         public void Quality(int level) => district.Quality(level);
 
-        public IslandPresentation(SceneAssets start, Camera camera, bool silent,
+        // First is the view the island opens on.
+        public IslandPresentation(SceneAssets start, Camera camera, bool silent, in ViewFrame first,
                                   Func<Chunk, IEnumerable<Vector3>> repeat = null)
         {
             Island = start.Island;
@@ -49,7 +50,7 @@ namespace Labyrinth.Player
             Run = start.Run;
             harbor = new Harbor(Island.Port.Landing);
             cut = start.Models;
-            building = Build(start, camera, silent, repeat).GetEnumerator();
+            building = Build(start, camera, silent, first.Eye, first.Yaw, repeat).GetEnumerator();
         }
 
         // Work on the next part. True once the island stands and is in sight.
@@ -68,19 +69,19 @@ namespace Labyrinth.Player
             int left = cut.Left;
             cut.Dispose();
             cut = null;
-            double all = 0;
-            foreach (var step in pace) all += step.Took;
+            double all = 0, grown = 0;
+            foreach (var step in pace) { all += step.Took; if (step.Part == "undergrowth") grown += step.Took; }
             pace.Sort((x, y) => y.Took.CompareTo(x.Took));
             var words = new System.Text.StringBuilder("Island opened: ").Append((int)(1000 * all)).Append(" ms of work in ")
-                .Append(frames).Append(" frames. Cut and never placed: ").Append(left).Append(". Longest steps:");
+                .Append(frames).Append(" frames, ").Append((int)(1000 * grown)).Append(" ms of it on undergrowth. Cut and never placed: ").Append(left).Append(". Longest steps:");
             for (int i = 0; i < pace.Count && i < 6; i++) words.Append(' ').Append(pace[i].Part).Append(' ').Append((int)(1000 * pace[i].Took)).Append(';');
             Debug.Log(words.ToString());
-            if (PageMemory.Tell() is string grown) Debug.Log(grown);
+            if (PageMemory.Tell() is string page) Debug.Log(page);
             pace.Clear();
             return true;
         }
 
-        IEnumerable<object> Build(SceneAssets start, Camera camera, bool silent, Func<Chunk, IEnumerable<Vector3>> repeat)
+        IEnumerable<object> Build(SceneAssets start, Camera camera, bool silent, Point eye, float yaw, Func<Chunk, IEnumerable<Vector3>> repeat)
         {
             district = new DistrictView(Island, camera, start.Game.Library, start.Chunks, start.Plan, repeat, start.Maze, start.Models, start.Water);
             foreach (object part in district.Steps()) yield return part;
@@ -110,6 +111,7 @@ namespace Labyrinth.Player
                     Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
                 sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
             }
+            foreach (object part in district.Fill(eye, yaw)) yield return part;
             // Opening an island drops more than the island needs to stand. Without
             // it there is room for all that play drops, and the page stays as it is.
             PageMemory.Clear();

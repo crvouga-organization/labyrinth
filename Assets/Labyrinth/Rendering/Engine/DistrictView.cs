@@ -109,6 +109,9 @@ namespace Labyrinth.Rendering
             return left ?? Array.Empty<object>();
         }
 
+        // After every other step: what grows where the first view stands and looks.
+        public IEnumerable<object> Fill(Point eye, float yaw) => cover.Fill(eye, Point.Forward(yaw));
+
         // All at once.
         public DistrictView Finish()
         {

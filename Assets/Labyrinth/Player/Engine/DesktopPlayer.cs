@@ -645,10 +645,10 @@ namespace Labyrinth.Player
                 assemblyCancel = null;
                 var scene = job.GetAwaiter().GetResult();
 #if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
-                opening = new IslandPresentation(scene, lens, options.Silent,
+                opening = new IslandPresentation(scene, lens, options.Silent, frame,
                     crowd == null ? null : chunk => CrowdStudy.Scenery(scene.Island, chunk));
 #else
-                opening = new IslandPresentation(scene, lens, options.Silent);
+                opening = new IslandPresentation(scene, lens, options.Silent, frame);
 #endif
             }
             if (opening != null)

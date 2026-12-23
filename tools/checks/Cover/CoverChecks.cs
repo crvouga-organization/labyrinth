@@ -230,6 +230,65 @@ namespace Labyrinth.Checks
                 while (!lost.Follow(at, 4096)) { }
                 Require(Shown(lost).SequenceEqual(Shown(quick)), $"a bed left half planted after {left} frames was finished differently");
             }
+            CheckFirstView(island, survey, stones, at);
+            CheckFirstView(island, survey, stones, new Harbor(island.Port.Landing).Ship);
+            CheckPace(island, survey, stones, at);
+        }
+
+        static readonly List<Strewn>[] seen = Enumerable.Range(0, 3 * Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();
+        static (short, float, float)[] Seen(CoverScatter scatter, CoverSurvey survey, Point eye, Func<Point, bool> view)
+        {
+            scatter.Choose(new V(eye.X, MathF.Max(survey.Level(eye), Harbor.Deck) + 1.6f, eye.Z), (p, _) => view(new Point(p.X, p.Z) - eye), seen);
+            return seen.SelectMany(l => l).Select(t => (t.Part, t.At.X, t.At.Z)).OrderBy(t => t).ToArray();
+        }
+
+        // The loading page opens on a land where all stands that the first view
+        // can show, whichever way it looks, and whatever is near on every side.
+        // Off the coast there is nothing to wait for.
+        static void CheckFirstView(IIsland island, CoverSurvey survey, Stones stones, Point eye)
+        {
+            var whole = new CoverScatter(island, survey, stones);
+            while (!whole.Follow(eye, 4096)) { }
+            for (int k = 0; k < 4; k++)
+            {
+                Point ahead = Point.Forward(.3f + k * MathF.PI / 2);
+                var first = new CoverScatter(island, survey, stones);
+                int beds = first.Fill(eye, ahead).Count();
+                bool View(Point off) => off.Length < 52 || off.Dot(ahead) > .5f * off.Length;
+                int there = Seen(first, survey, eye, View).Length, all = Seen(whole, survey, eye, View).Length;
+                Require(there == all, $"the page opens on {there} of {all} things at {eye.X:F0},{eye.Z:F0} on {island.Seed}");
+                Require(beds <= 20, $"{beds} beds are laid behind the loading page");
+                while (!first.Follow(eye)) { }
+                Require(Seen(first, survey, eye, _ => true).SequenceEqual(Seen(whole, survey, eye, _ => true)), "what the loading page began was finished differently");
+            }
+            for (int far = 200; far <= 700; far += 100)
+            {
+                Point sea = eye - new Point(0, far);
+                if (!survey.Ashore(sea, 230, 1.5f))
+                    Require(!new CoverScatter(island, survey, stones).Fill(sea, new Point(0, 1)).Any(), "the page waits for undergrowth on the open sea");
+            }
+        }
+
+        // Nobody on foot meets bare ground or a long frame. Somebody set down far away has
+        // the land about him within a second, however the bed under him was left.
+        static void CheckPace(IIsland island, CoverSurvey survey, Stones stones, Point at)
+        {
+            foreach (float yaw in new[] { .4f, 2.5f })
+            {
+                var walked = new CoverScatter(island, survey, stones);
+                foreach (bool _ in walked.Fill(at, Point.Forward(yaw))) { }
+                for (int frame = 0; frame < 2400; frame++)
+                {
+                    Point here = at + Point.Forward(yaw) * (.1f * frame);
+                    Require(!walked.Bare(here), $"a runner comes to a bare bed after {.1f * frame:F0} m");
+                    walked.Follow(here);
+                }
+            }
+            var carried = new CoverScatter(island, survey, stones);
+            for (int i = 0; i < 40; i++) carried.Follow(at + new Point(6f * SurveyGrid.Chunk, 0));
+            Require(carried.Bare(at), "beds that were never laid pass for whole");
+            int frames = 0;
+            while (carried.Bare(at)) { carried.Follow(at); Require(++frames <= 60, "the land about a rescued player stays bare for more than a second"); }
         }
 
         // Grass comes up between the slabs of the open courts. No floor, slab

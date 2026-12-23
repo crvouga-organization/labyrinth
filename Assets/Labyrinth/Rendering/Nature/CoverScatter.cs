@@ -65,6 +65,10 @@ namespace Labyrinth.Rendering
         internal const float Knee = .45f;
         // What one frame may plan, in cells. Reckoned to stay near 2 ms in a browser. A bed takes some thirty frames.
         internal const int AFrame = 48;
+        // The same where somebody has just been set down on bare ground. A few long frames are better there.
+        internal const int InHaste = 8 * AFrame;
+        // The tile underfoot first, then the rings round it.
+        static readonly (int X, int Z, int Ring)[] Round = Rings(2);
         const ulong Salt = 0x534341545445UL;
 
         sealed class Bed
@@ -118,54 +122,118 @@ namespace Labyrinth.Rendering
             }
         }
 
+        static (int, int, int)[] Rings(int most)
+        {
+            var round = new List<(int, int, int)>();
+            for (int ring = 0; ring <= most; ring++)
+            for (int j = -ring; j <= ring; j++)
+            for (int i = -ring; i <= ring; i++)
+                if (Math.Max(Math.Abs(i), Math.Abs(j)) == ring) round.Add((i, j, ring));
+            return round.ToArray();
+        }
+
+        // The tile so many from the one at geo, or -1 beyond the survey.
+        static int Beside(Point geo, int i, int j)
+        {
+            int x = (int)Floor((geo.X + SurveyGrid.Span) / Tile) + i, z = (int)Floor((geo.Z + SurveyGrid.Span) / Tile) + j;
+            return (uint)x < SurveyGrid.Chunks && (uint)z < SurveyGrid.Chunks ? z * SurveyGrid.Chunks + x : -1;
+        }
+
+        // Once a frame.
+        public bool Follow(Point eye) => Follow(eye, Bare(eye) ? InHaste : AFrame);
+
+        // Is a bed missing so close by that its small things would show? Never
+        // to somebody on foot: a new bed is begun at least a whole tile away
+        // and lies there long before he comes. After a rescue it is.
+        internal bool Bare(Point eye)
+        {
+            if (plants == null) return false;
+            Point geo = island.Frame.ToGeographic(eye);
+            foreach (var (i, j, ring) in Round)
+            {
+                if (ring > 1) break;
+                int tile = Beside(geo, i, j);
+                if (tile < 0 || beds.TryGetValue(tile, out var bed) && bed.Whole) continue;
+                Point low = SurveyGrid.Corner(tile);
+                float x = Max(0, Max(low.X - geo.X, geo.X - low.X - Tile)), z = Max(0, Max(low.Z - geo.Z, geo.Z - low.Z - Tile));
+                if (x * x + z * z < Near * Near) return true;
+            }
+            return false;
+        }
+
+        // Behind the loading page, a bed each step, the nearest first: whatever
+        // is near, and of the far ones those the first view looks at. The rest
+        // come up in play, behind the back and a whole tile away.
+        public IEnumerable<bool> Fill(Point eye, Point ahead)
+        {
+            if (plants == null) yield break;
+            Point geo = island.Frame.ToGeographic(eye);
+            const float corner = Tile * .7072f;
+            foreach (var (i, j, ring) in Round)
+            {
+                int tile = Beside(geo, i, j);
+                if (tile < 0) continue;
+                var bed = Begin(tile);
+                Point off = bed.Middle - eye;
+                // Sixty degrees to each side, more than the widest lens shows.
+                if (ring > 1 && .5f * Abs(off.Dot(ahead.Right)) - .866f * off.Dot(ahead) > corner || !survey.Ashore(bed.Middle, corner, 1.1f)) continue;
+                int cells = int.MaxValue;
+                Lay(tile, bed, ref cells, cells);
+                yield return true;
+            }
+        }
+
         // Plans at most so many cells round the eye. True once all is laid.
         public bool Follow(Point eye, int cells)
         {
             if (plants == null) return true;
             int most = cells;
             Point geo = island.Frame.ToGeographic(eye);
-            int cx = (int)Floor((geo.X + SurveyGrid.Span) / Tile), cz = (int)Floor((geo.Z + SurveyGrid.Span) / Tile);
-            // The tile underfoot first, then the rings round it.
-            for (int ring = 0; ring <= 2; ring++)
-            for (int j = -ring; j <= ring; j++)
-            for (int i = -ring; i <= ring; i++)
+            foreach (var (i, j, _) in Round)
             {
-                if (Math.Max(Math.Abs(i), Math.Abs(j)) != ring) continue;
-                int x = cx + i, z = cz + j;
-                if ((uint)x >= SurveyGrid.Chunks || (uint)z >= SurveyGrid.Chunks) continue;
-                int tile = z * SurveyGrid.Chunks + x;
-                if (!beds.TryGetValue(tile, out var bed))
-                {
-                    Point corner = SurveyGrid.Corner(tile);
-                    beds.Add(tile, bed = new Bed { Middle = island.Frame.ToWorld(corner + new Point(Tile * .5f, Tile * .5f)) });
-                }
+                int tile = Beside(geo, i, j);
+                if (tile < 0) continue;
+                var bed = Begin(tile);
                 if (bed.Whole) continue;
-                if (!bed.Grown)
-                {
-                    if (bed.Patch == null)
-                    {
-                        // Looking up a tile has a frame for itself.
-                        if (cells < most) return false;
-                        Dig(tile, bed);
-                        cells -= AFrame;
-                    }
-                    while (bed.Set < bed.Patch.Count && cells > 0) { tried = 1; Grow(bed, bed.Patch[bed.Set++]); cells -= tried / 2; }
-                    if (bed.Set < bed.Patch.Count) return false;
-                    bed.Grown = true;
-                    bed.Patch.Clear();
-                    spare.Push(bed.Patch);
-                    bed.Patch = null;
-                }
-                while (bed.Done < Cells && cells-- > 0) Washed(tile, bed.Done++, bed);
-                if (bed.Done < Cells) return false;
-                bed.Whole = true;
-                if (cells <= 0) return false;
+                if (!Lay(tile, bed, ref cells, most) || cells <= 0) return false;
             }
             if (beds.Count <= 40) return true;
             old.Clear();
             foreach (var pair in beds) if (pair.Value.Middle.Distance(eye) > 3.5f * Tile) old.Add(pair.Key);
             foreach (int tile in old) beds.Remove(tile);
             return true;
+        }
+
+        Bed Begin(int tile)
+        {
+            if (beds.TryGetValue(tile, out var bed)) return bed;
+            Point corner = SurveyGrid.Corner(tile);
+            beds.Add(tile, bed = new Bed { Middle = island.Frame.ToWorld(corner + new Point(Tile * .5f, Tile * .5f)) });
+            return bed;
+        }
+
+        // Goes on with a bed for as many cells as are left of so many. True once it is whole.
+        bool Lay(int tile, Bed bed, ref int cells, int most)
+        {
+            if (bed.Whole) return true;
+            if (!bed.Grown)
+            {
+                if (bed.Patch == null)
+                {
+                    // Looking up a tile has a frame for itself.
+                    if (cells < most) return false;
+                    Dig(tile, bed);
+                    cells -= AFrame;
+                }
+                while (bed.Set < bed.Patch.Count && cells > 0) { tried = 1; Grow(bed, bed.Patch[bed.Set++]); cells -= tried / 2; }
+                if (bed.Set < bed.Patch.Count) return false;
+                bed.Grown = true;
+                bed.Patch.Clear();
+                spare.Push(bed.Patch);
+                bed.Patch = null;
+            }
+            while (bed.Done < Cells && cells-- > 0) Washed(tile, bed.Done++, bed);
+            return bed.Whole = bed.Done == Cells;
         }
 
         static void Put(Bed bed, V at, float yaw, float size, int part, bool visited = false)
