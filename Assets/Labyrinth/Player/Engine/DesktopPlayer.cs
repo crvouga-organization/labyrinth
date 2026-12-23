@@ -86,6 +86,7 @@ namespace Labyrinth.Player
 
         void Awake()
         {
+            PagePrograms.Ready();
 #if UNITY_WEBGL && !UNITY_EDITOR
             // Only the public room code can arrive from the page. Browser seats
             // and return credentials are kept inside the session transport.

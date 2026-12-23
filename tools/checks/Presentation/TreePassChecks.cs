@@ -34,6 +34,11 @@ namespace Labyrinth.Checks
                 foreach (Match pass in Regex.Matches(FromRepository($"Assets/Labyrinth/Rendering/Resources/{name}.shader"), "Name \"(\\w+)\"(.*?)ENDHLSL", RegexOptions.Singleline))
                     Require(!pass.Groups[2].Value.Contains("ColorMask 0") || !pass.Groups[2].Value.Contains("AlphaToMask"), $"{name} \"{pass.Groups[1].Value}\" cuts by coverage without writing a colour");
             CheckTables();
+            // For Apple's chips the browser charges every dot for a loop it can't prove to end. The page
+            // has to change the text before the first program of ours is made: LoopWeb.jslib, tried in loop-web.test.mjs.
+            string awake = Regex.Match(FromRepository("Assets/Labyrinth/Player/Engine/DesktopPlayer.cs"), @"void Awake\(\)\s*\{(.*?)#if", RegexOptions.Singleline).Groups[1].Value;
+            Require(awake.Contains("PagePrograms.Ready();") && FromRepository("Assets/Labyrinth/Rendering/Engine/PagePrograms.cs").Contains("Ready() => LabyrinthLoopsEnd();") &&
+                    FromRepository("Assets/Labyrinth/Rendering/Engine/LoopWeb.jslib").Contains("LabyrinthLoopsEnd: function"), "nobody tells the browser that the loops of our programs end");
             string shared = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTrees.hlsl");
             Require(shared.Contains(FormattableString.Invariant($"TreeReach = float3({Forest.Close}, {Forest.Mid}, {Forest.Far});")), "the shader hands trees over at other distances than the picker");
             Console.WriteLine($"Trees: depth and colour share {a.Length} lines that make their corners");
