@@ -25,6 +25,10 @@ namespace Labyrinth.Rendering
                     float low = Min(m.Ground(foot), Min(m.Ground(foot + way.Right * 4), m.Ground(foot - way.Right * 4)));
                     float top = Min(m.Area == AreaKind.Heart ? 40 : 9.5f, m.Plan.Crest(foot + way * .6f, way.Right) - low - .4f);
                     if (top < 3.5f) continue;
+                    // Nothing hangs where a ladder leans.
+                    bool leant = false;
+                    foreach (var spot in m.Plan.Spots) leant |= spot.Kind == SpotKind.Ladder && spot.Arg < 2 && spot.Facing.Dot(way) > .5f && spot.At.Distance(foot) < 4;
+                    if (leant) continue;
                     Lightly(m, () => Hang(m, new Side(m.Put(foot, low), back, 10.4f, top, true), d));
                     continue;
                 }
@@ -358,6 +362,37 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // How far down a cloth may hang: over the heads of whoever stands on a
+        // floor built against this wall, and not at all behind the gallows of a
+        // swing, whose posts stand there.
+        static float Free(Mason m, Side s, int d, float x, float half)
+        {
+            foreach (var loft in m.Plan.Lofts)
+                if (loft.Bay == m.Index && loft.Gap == GapKind.Rope && ((loft.Near + loft.Far) * .5f - m.Bay.At).Dot(Maze.Ways[d]) > 2) return float.MaxValue;
+            var at = s.At(x, 0) + m.Origin;
+            float low = 0;
+            foreach (var b in m.Plan.Built.All)
+                if (b.Bay == m.Index && b.Kind is BuiltKind.Deck or BuiltKind.Stairs or BuiltKind.Trap &&
+                    Abs(b.At.X - at.X) < b.Half.X + half * Abs(s.Along.X) + .3f && Abs(b.At.Z - at.Z) < b.Half.Z + half * Abs(s.Along.Z) + .3f)
+                    low = Max(low, b.Top + b.Rise.Length - at.Y + 1.9f);
+            return low;
+        }
+
+        // How high the fire in the middle of a wall hangs. Over the head of a
+        // statue that stands before it, and nowhere if there is no room for it.
+        static float Clear(Mason m, Side s, float y)
+        {
+            var at = s.At(0, 0, .5f) + m.Origin;
+            foreach (var b in m.Plan.Built.All)
+            {
+                if (b.Bay != m.Index || b.Kind is BuiltKind.Raft or BuiltKind.Riser or BuiltKind.Door || b.Top < at.Y + y - .5f || b.Bottom > at.Y + y + 1 ||
+                    Abs(b.At.X - at.X) > b.Half.X + .35f || Abs(b.At.Z - at.Z) > b.Half.Z + .35f) continue;
+                if (b.Kind != BuiltKind.Statue) return 0;
+                y = b.Top - at.Y + .5f;
+            }
+            return y + 1 < s.Height ? y : 0;
+        }
+
         static void Hang(Mason m, Side s, int d)
         {
             float h = s.Height;
@@ -380,14 +415,16 @@ namespace Labyrinth.Rendering
                     {
                         if (m.Roll() < .35f) continue;
                         // The same device on each: his crown, over the water.
-                        float x = e * 2.45f, top = h * .84f, drop = Min(4.6f, top - 2.4f), w = 1.5f;
+                        float x = e * 2.45f, top = h * .84f, w = 1.5f, drop = Min(4.6f, top - Max(2.4f, Free(m, s, d, x, w / 2)));
+                        if (drop < 1.6f) continue;
                         m.Keep(s, d, x, top - drop / 2, w + .2f, drop + .4f);
                         uint cloth = m.Plan.Theme == Theme.Haunted ? 0x33495cu : m.Plan.Theme == Theme.Plague ? 0x5c5a2cu : 0x6c2a28u;
                         Hanging(m, s, x, top, drop, w, cloth, .15f);
                         f.Rod(s.At(x - w * .56f, top, .17f), s.At(x + w * .56f, top, .17f), .035f, .035f, Bronze, Metal, 6);
                         f.Symbol(1, s.At(x, top - drop * .36f, .21f), s.Reading, .4f, 0xb08a3c);
                     }
-                    if (pick < .6f) Brazier(m, s, 0, 2.9f);
+                    float fire = Clear(m, s, 2.9f);
+                    if (pick < .6f && fire > 0) Brazier(m, s, 0, fire);
                     break;
                 case AreaKind.Heart: Throne(m, s, d); break;
                 case AreaKind.Crypt:

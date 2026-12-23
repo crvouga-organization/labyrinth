@@ -142,6 +142,7 @@ namespace Labyrinth.Checks
                         $"create={elapsed} ms, read={mount} ms, allocated={allocated:N0} B, " +
                         $"SHA256={Convert.ToHexString(SHA256.HashData(bytes))}");
                     if (seed == seeds[0]) CheckGroundFacts((SurveyedIsland)guest.First);
+                    if (seed is 7 or 12) { CheckSurfaces(guest.First); CheckSurfaces(guest.Second); }
                     foreach (SurveyedIsland island in new[] { guest.First, guest.Second })
                     {
                         if (masks.Any(m => m.Seed == island.Seed)) continue;
@@ -220,6 +221,10 @@ namespace Labyrinth.Checks
             var guest = Surveyor.Read(bytes);
             bytes[0] ^= 1;
             Require(guest.Encode().SequenceEqual(chart.Encode()), "Chart aliases supplied bytes");
+            byte[] lent = chart.Encode();
+            var (near, far) = ChartCodec.Islands(lent, chart.First.Seed);
+            Array.Clear(lent);
+            Require(ChartCodec.Encode(near, far).SequenceEqual(chart.Encode()), "Unpacked islands still read from the file");
             Reject(() => Surveyor.Read(bytes), "mutated magic");
             bytes[0] ^= 1;
             Reject(() => Surveyor.Read(bytes, chart.Second.Seed), "unexpected first seed");

@@ -291,6 +291,17 @@ namespace Labyrinth.Contracts
             }
         }
 
+        // How high a climb to a spot goes before it comes down again: over the
+        // wall between the two, or on to the floor.
+        public float Brow(int to)
+        {
+            Spot b = spots[to], a = spots[b.Link];
+            float crest = MathF.Max(a.Y, b.Y) + .12f;
+            return Walled(a, b) ? MathF.Max(crest, Crest((a.At + b.At) * .5f, a.Facing.Right) + .1f) : crest;
+        }
+        // The other ladders lead up to a floor. Their foot is number 2.
+        static bool Walled(in Spot a, in Spot b) => a.Kind == SpotKind.Hold || a.Arg < 2 && b.Arg < 2;
+
         // Where somebody is, part of the way up a ladder, over a wall or
         // through the air on a rope. The far end is a spot, and so is this one.
         public void Carry(int to, float u, out Point at, out float y)
@@ -305,13 +316,13 @@ namespace Labyrinth.Contracts
                 y = a.Y + (b.Y - a.Y) * ease - MathF.Sin(MathF.PI * ease) * .5f + .05f;
                 return;
             }
-            float crest = MathF.Max(a.Y, b.Y) + .12f;
-            bool wall = MathF.Abs(a.Y - b.Y) < 1.6f || a.Kind == SpotKind.Hold;
-            if (wall) crest = MathF.Max(crest, Crest((a.At + b.At) * .5f, a.Facing.Right) + .1f);
+            float crest = Brow(to);
+            // An arm's length from the rungs, and close in on a rope.
+            float reach = !Walled(a, b) ? .3f : a.Kind == SpotKind.Ladder ? .48f : .62f;
             float up = crest - a.Y, over = MathF.Max(.6f, span.Length), down = crest - b.Y, all = up + over + down, s = u * all;
-            if (s < up) { at = a.At + a.Facing * (wall ? .62f : .3f); y = a.Y + s; }
+            if (s < up) { at = a.At + a.Facing * reach; y = a.Y + s; }
             else if (s < up + over) { at = a.At + span * ((s - up) / over); y = crest; }
-            else { at = b.At + b.Facing * (wall ? .62f : .3f); y = crest - (s - up - over); }
+            else { at = b.At + b.Facing * reach; y = crest - (s - up - over); }
             if (u >= 1) { at = b.At; y = b.Y; }
             // The ground may bank up towards the foot of the wall.
             y = MathF.Max(y, island.Sample(at).Y + .02f);

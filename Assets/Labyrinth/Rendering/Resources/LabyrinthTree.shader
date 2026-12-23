@@ -240,7 +240,6 @@ Shader "Labyrinth/Tree"
             // leaves are cut out, for both passes.
             Name "Solid"
             Tags { "LightMode"="LabyrinthSolid" }
-            AlphaToMask On
             ColorMask 0
             HLSLPROGRAM
             #pragma target 3.5
@@ -264,8 +263,9 @@ Shader "Labyrinth/Tree"
                 }
                 cover = LeafCover(i, cover, level);
                 if (i.leaf < 0) cover = Barked(i.normal.w);
-                clip(cover - .02);
-                return half4(0, 0, 0, cover);
+                // Without colour there is no coverage here: a leaf ends in its middle.
+                clip(cover - .5);
+                return half4(0, 0, 0, 1);
             }
             ENDHLSL
         }

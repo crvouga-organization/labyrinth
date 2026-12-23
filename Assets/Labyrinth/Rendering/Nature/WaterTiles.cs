@@ -174,10 +174,12 @@ namespace Labyrinth.Rendering
             return size * Height(p.Dot(d) / Tile, (d.X * p.Z - d.Z * p.X) / Tile, beat - MathF.Floor(beat), waves);
         }
 
-        // One moment of the loop. Slope along and across the wind, height, and
-        // how far the surface is drawn together, where a crest would spill. Half
-        // floats: near the eye one step of a byte shows as a ring in the sky.
-        public static void Slice(int frame, Span<ushort> rgba)
+        // One moment of the loop: slope along and across the wind, and apart
+        // from it height and how far the surface is drawn together, where a
+        // crest would spill. Every pixel of the sea reads slopes several times
+        // and seldom needs the rest. Half floats: near the eye one step of a
+        // byte shows as a ring in the sky.
+        public static void Slice(int frame, Span<ushort> slopes, Span<ushort> heaves)
         {
             Trains();
             const int step = 256 / Side, beat = 256 / Frames;
@@ -201,11 +203,11 @@ namespace Labyrinth.Rendering
                 {
                     // Crests are sharper than troughs.
                     float fold = sums[4 * x + 3], keen = 1 / MathF.Max(.45f, 1 - .30f * fold);
-                    int at = 4 * (z * Side + x);
-                    rgba[at] = Half(Spread * sums[4 * x] * keen);
-                    rgba[at + 1] = Half(Spread * sums[4 * x + 1] * keen);
-                    rgba[at + 2] = Half(Spread / Rise * (sums[4 * x + 2] + .012f * (fold * fold - 1)));
-                    rgba[at + 3] = Half(Spread * fold);
+                    int at = 2 * (z * Side + x);
+                    slopes[at] = Half(Spread * sums[4 * x] * keen);
+                    slopes[at + 1] = Half(Spread * sums[4 * x + 1] * keen);
+                    heaves[at] = Half(Spread / Rise * (sums[4 * x + 2] + .012f * (fold * fold - 1)));
+                    heaves[at + 1] = Half(Spread * fold);
                 }
             }
         }
@@ -217,11 +219,12 @@ namespace Labyrinth.Rendering
             return (ushort)(sign | (rest < 0x38800000 ? 0 : Math.Min(0x7bff, (rest >> 13) - 0x1c000)));
         }
 
-        public static ushort[] Loop()
+        public static (ushort[] Slopes, ushort[] Heaves) Loop()
         {
-            var rgba = new ushort[Side * Side * Frames * 4];
-            for (int f = 0; f < Frames; f++) Slice(f, rgba.AsSpan(f * Side * Side * 4, Side * Side * 4));
-            return rgba;
+            const int page = Side * Side * 2;
+            var all = (Slopes: new ushort[page * Frames], Heaves: new ushort[page * Frames]);
+            for (int f = 0; f < Frames; f++) Slice(f, all.Slopes.AsSpan(f * page, page), all.Heaves.AsSpan(f * page, page));
+            return all;
         }
     }
 }

@@ -36,8 +36,8 @@ Shader "Labyrinth/Animal"
             float3 position : POSITION;
             float4 normal : NORMAL;     // the last is the share of the second joint
             float4 colour : COLOR;
-            float2 cloth : TEXCOORD0;
-            float4 joints : TEXCOORD1;  // two joints, the coat, its grain
+            float4 joints : TEXCOORD0;  // two joints, the coat, its grain
+            float2 cloth : TEXCOORD1;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -184,7 +184,8 @@ Shader "Labyrinth/Animal"
                     tangle = Speck(q + 1.3 * Speck(q * .5 + 11)) * .6 + Speck(q * 2.3 + 5) * .4 - .5;
                     slope = (float2(Speck(q + float2(.7, 0)), Speck(q + float2(0, .7))) - Speck(q)) * (.55 * curly);
                 }
-                n = normalize(n - climb * (lerp(.62, .30, curly) * near * smoothstep(.0, .3, gone)));
+                // Under the belly it is matted and lies flatter, or half of every staple would show the sky.
+                n = normalize(n - climb * (lerp(.56, .30, curly) * near * smoothstep(.0, .3, gone) * lerp(.35, 1, saturate(.75 + 1.5 * n.y))));
                 gap = lerp(.90, lerp(.52, .70, curly) + lerp(.62, .40, curly) * smoothstep(.0, .62, rise) + .5 * tangle * curly, near);
                 base *= (1 + .16 * (lock.w - .5) + .07 * crimp * near + .30 * tangle * curly) * lerp(half3(.86, .78, .66), 1, smoothstep(.05, lerp(.6, .45, curly), rise));
                 m.rough = .95; m.shine = .015; m.through = .10; fringe = 1;

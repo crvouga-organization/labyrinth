@@ -35,7 +35,13 @@ namespace Labyrinth.Checks
                 }
                 return;
             }
-            Require(args.Length == 1, "Use check run, or check run growth");
+            // What stands before the doors of some islands: check run doors 7 12.
+            if (args.Length > 2 && args[1] == "doors")
+            {
+                foreach (string seed in args.Skip(2)) CheckDoors(Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None).First);
+                return;
+            }
+            Require(args.Length == 1, "Use check run, check run growth, or check run doors SEED");
             CheckStory();
             CheckJournal();
             CheckErrands();
@@ -44,6 +50,7 @@ namespace Labyrinth.Checks
             {
                 var chart = Surveyor.Create(seed, null, CancellationToken.None);
                 CheckClimate(chart);
+                CheckDoors(chart.First); CheckDoors(chart.Second);
                 CheckPlans(chart);
             }
             CheckPlans(wrapped);
@@ -127,6 +134,7 @@ namespace Labyrinth.Checks
             var maze = new Labyrinth.Rendering.MazeDrawing(plan, island).Finish();
             var beds = maze.Beds;
             CheckStone(island, plan, beds);
+            CheckLadders(island, plan, maze.Live);
             int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Close.Faces.Count / 3);
             Require(beds.Count(b => !b.Cards.Empty) > 4 && leaves > 20000 && solid + leaves < 420000 && close < 900000,
                 $"seed {island.Seed} has {beds.Count} beds, {solid} triangles of hedge and wood, {leaves} of leaves and {close} close by");

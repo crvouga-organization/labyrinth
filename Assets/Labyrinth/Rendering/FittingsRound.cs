@@ -212,6 +212,9 @@ namespace Labyrinth.Rendering
             }, Matte);
         }
 
+        // What glows between the logs of a camp fire, as long as it burns.
+        public static Fittings CampCoals() { var f = new Fittings(); f.Coals(Y * .03f, .30f, 13, true, 7); return f; }
+
         // Charcoal heaped on whatever holds it. Burning coals are glass to the
         // district, so the lamp that lights the yard sits right among them.
         void Coals(Vector3 at, float reach, int count, bool lit, ulong seed = 1)
@@ -222,7 +225,7 @@ namespace Labyrinth.Rendering
                 var place = at + new Vector3(Sin(a) * far, .52f * (1 - far * far) + .10f, Cos(a) * far) * (reach * .82f);
                 int first = Vertices.Count;
                 // Dead ones are drawn as iron: nothing grows on them.
-                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Metal, 6, 4, .42f, seed * 31 + (ulong)i);
+                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Metal, 8, 5, .42f, seed * 31 + (ulong)i);
                 for (int k = first; hot && k < Vertices.Count; k++) Vertices[k] = new Vertex(Vertices[k].Position, Vertices[k].Normal, Ember, Glass, DistrictPanels.Coal);
             }
             // The dead ones first: one run of glass is one lamp.
@@ -404,7 +407,7 @@ namespace Labyrinth.Rendering
             }, (u, v) =>
             {
                 var d = Way(u, v); float x = Abs(d.X);
-                return Dye(stone, deep, Min(.85f, .10f + .55f * Near(x - .36f, .17f) * Near(d.Y - .10f, .11f) + .55f * Near(d.Y + .45f, .045f) * Near(x, .34f) + .35f * Near(d.Y + .27f, .05f) * Near(x, .2f)
+                return Dye(stone, deep, Min(.85f, .10f + .55f * Near(x - .36f, .17f) * Near(d.Y - .10f, .11f) + .40f * Near(d.Y + .45f, .055f) * Near(x, .34f) + .12f * Near(d.Y + .27f, .07f) * Near(x, .2f)
                     + .35f * Max(0, 1 - 1.6f * Max(0, d.Z))));
             }, Matte);
         }

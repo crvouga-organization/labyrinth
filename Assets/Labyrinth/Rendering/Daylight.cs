@@ -11,6 +11,7 @@ namespace Labyrinth.Rendering
     {
         public readonly Vector3 Sun, Key;
         public readonly float Day, Amber, Rain, Haze, Strength, Clouds;
+        public readonly bool Rising;    // from the middle of the night to noon
 
         // A directional light dim enough to be culled drops the shadow
         // pass for a few frames while the sun and moon exchange places.
@@ -35,6 +36,7 @@ namespace Labyrinth.Rendering
             const float season = 0.44f, lowest = 0.86f;
             float latitude = MathF.Min(lowest, season + climate.Latitude * 0.82f);
             float high = MathF.Sin(angle);
+            Rising = MathF.Cos(angle) > 0;
             Point along = north.Right * MathF.Cos(angle) - north * (MathF.Sin(latitude) * high);
             Sun = new Vector3(along.X, MathF.Cos(latitude) * high, along.Z);
             Day = Rules.Ease((Sun.Y + 0.095f) / 0.28f);

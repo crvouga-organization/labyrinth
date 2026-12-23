@@ -13,7 +13,7 @@ const need = createRequire(process.env.PLAYWRIGHT || join(here, '../../browser/p
 function found() {
   const cache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), '.cache/ms-playwright')
   for (const d of readdirSync(cache).filter(d => /^chromium-/.test(d)).sort().reverse())
-    for (const at of ['chrome-linux64/chrome', 'chrome-linux/chrome']) if (existsSync(join(cache, d, at))) return join(cache, d, at)
+    for (const at of ['chrome-linux64/chrome', 'chrome-linux-arm64/chrome', 'chrome-linux/chrome']) if (existsSync(join(cache, d, at))) return join(cache, d, at)
 }
 const roots = { scene: pack, shaders, ...Object.fromEntries(Object.entries(o.sets ?? {}).map(([k, v]) => ['shaders-' + k, v])) }, second = { scene: 'beside/scene', shaders: 'beside/look' }, types = { html: 'text/html', js: 'text/javascript', json: 'application/json' }
 const server = http.createServer(async (q, r) => {

@@ -175,7 +175,7 @@ namespace Labyrinth.Checks
             ulong first = 7;
             int count = 1, threads = 4;
             string charts = null, only = null;
-            bool log = false, ways = false, pace = false, tally = false, views = false;
+            bool log = false, ways = false, pace = false, tally = false, views = false, ladders = false;
             Point? look = null, stand = null, toward = null;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
@@ -189,10 +189,11 @@ namespace Labyrinth.Checks
                     case "--pace": pace = true; break;
                     case "--tally": tally = true; break;
                     case "--views": views = true; break;
+                    case "--ladders": ladders = true; break;
                     case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--only stairs|foes|hunter|tombs|floors|deeds|loads|stakes|herds] [--at X,Z] [--stand X,Z[,X,Z]]");
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--ladders] [--only stairs|foes|hunter|tombs|floors|deeds|loads|stakes|herds] [--at X,Z] [--stand X,Z[,X,Z]]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
@@ -212,13 +213,30 @@ namespace Labyrinth.Checks
                 if (look is Point spot)
                 {
                     using var one = new HuntBot(chart, false, Players[0]);
-                    lock (totals) { Around(chart.First, spot); if (only == "hunter") foreach (string line in one.Follow(spot)) Console.WriteLine(line); if (only == "foes") foreach (string line in one.Trail(spot)) Console.WriteLine(line); }
+                    lock (totals) { Around(chart.First, spot); if (only == "hunter") foreach (string line in one.Follow(spot)) Console.WriteLine(line); if (only == "foes") foreach (string line in one.Trail(spot)) Console.WriteLine(line);
+                        if (only == "herds") { foreach (var (what, good, note) in one.TryHerds(spot)) if (!good) Console.WriteLine($"{what}: {note}"); foreach (string line in one.Lines) Console.WriteLine(line); } }
                     return;
                 }
                 if (stand is Point here)
                 {
                     using var one = new HuntBot(chart, false, Players[0]);
                     lock (totals) Console.WriteLine($"{here}: {one.Leave(here, toward)}");
+                    return;
+                }
+                if (ladders)
+                {
+                    // Only the ladders and the ropes, over many islands.
+                    foreach (var island in new IIsland[] { chart.First, chart.Second })
+                    {
+                        var plan = RunPlan.For(island);
+                        lock (totals)
+                        {
+                            var (good, all) = totals.GetValueOrDefault("ladders");
+                            try { CheckLadders(island, plan, new Labyrinth.Rendering.MazePieces(plan, island)); good++; }
+                            catch (InvalidDataException e) { faults.Add(e.Message); }
+                            totals["ladders"] = (good, all + 1);
+                        }
+                    }
                     return;
                 }
                 if (ways)
@@ -614,6 +632,17 @@ namespace Labyrinth.Checks.Run
             game.Give(-1);
         }
 
+        // Nobody walks in the Library while the books are up, and from the water
+        // in the Flood everybody flees to a bank. Right after they have gone down
+        // there is time to reach a ladder. The treasure keeps the maze awake.
+        void Quieten(AreaKind area)
+        {
+            if (area is not (AreaKind.Library or AreaKind.Flood)) return;
+            int period = area == AreaKind.Library ? RunRules.FlyAwake : RunRules.SurgePeriodAwake;
+            int down = area == AreaKind.Library ? RunRules.FlyAwake * 2 / 5 : RunRules.SurgeLength;
+            for (int t = 0; t < period && (Run.Ticks % period < down || Run.Ticks % period > down + 8); t++) { game.Mend(0); Tick(); }
+        }
+
         // Over every ladder, both ways, with both arms round the treasure.
         // Last of all, for it wakes the maze.
         internal IEnumerable<(string What, bool Good, string Note)> TryLoads()
@@ -626,6 +655,8 @@ namespace Labyrinth.Checks.Run
                 Run.Spots[i] |= RunState.Opened;
                 Run.Spots[s.Link] |= RunState.Opened;
                 Point start = s.At + (s.At - plan.Spots[s.Link].At).Unit * 1.8f;
+                game.Place(0, start, site.Sample(start).Y);
+                Quieten(plan.AreaAt(s.At));
                 game.Place(0, start, site.Sample(start).Y);
                 Tick();
                 Turnface(s.At);
