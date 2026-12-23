@@ -180,6 +180,8 @@ namespace Labyrinth.Checks
                 if (!t.Planted || t.Visited) continue;
                 var kind = (PlantKind)(t.Part - Scans.Count);
                 Require(!CoverScatter.Brackish(p, survey.At(p), kind), $"a {kind} stands in the sea at {p.X:F0},{p.Z:F0} on {island.Seed}");
+                ref readonly var card = ref CoverPlants.At(kind);
+                Require(card.Height * t.Size <= CoverScatter.Knee || plan.Maze.Contains(p) || survey.Aside(p, card.Radius * t.Size), $"a {kind} leans over a path or a doorstep at {p.X:F1},{p.Z:F1} on {island.Seed}");
             }
             int green = CheckCourts(plan, survey);
             CheckFloors(island, plan);

@@ -64,7 +64,9 @@ Shader "Labyrinth/Rock"
             // The survey's moisture feeds the moss. Past its map, a middling day.
             float moist = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, foot.xz / COVER_METRES, 0).w;
             moist = lerp(moist, .45, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
-            o.tint = float4(.84 + .32 * Hash12(foot.xz * 3.1), smoothstep(.90, .99, moist), smoothstep(.30, .85, moist) * _RockGrain.y, v.sway.y);
+            // Cobbles were scanned washed and dry. Out here dust and earth dull them.
+            float dull = abs(_RockGrain.x - SKIN_GRANITE) < .5 && _RockGrain.z < .5 && _ScanSpan.y < .25 ? .58 : 1;
+            o.tint = float4(dull * (.84 + .32 * Hash12(foot.xz * 3.1)), smoothstep(.90, .99, moist), smoothstep(.30, .85, moist) * _RockGrain.y, v.sway.y);
             return o;
         }
 
