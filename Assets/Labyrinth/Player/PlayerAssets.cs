@@ -39,6 +39,8 @@ namespace Labyrinth.Player
                 var sample = timbres.Sound(name);
                 return (sample.Rate, sample.Mono);
             });
+            // They have copies of their own.
+            library.Forget("timbres");
         }
 
         public static PlayerAssets Load(string root, string expected, byte[] figure, CancellationToken token)
