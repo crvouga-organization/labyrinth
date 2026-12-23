@@ -105,6 +105,15 @@ namespace Labyrinth.Motion
             }
         }
 
+        // For whoever only shows this person. Every level has corners of its
+        // own by now, so the figure they were cut from would lie here twice.
+        public Outfit Packed()
+        {
+            Body.LetGo();
+            Night.Body.LetGo();
+            return this;
+        }
+
         // Corners on an edge with a triangle on one side only.
         internal static bool[] Rim(ushort[] faces, int corners)
         {

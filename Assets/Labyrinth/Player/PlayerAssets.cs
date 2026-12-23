@@ -32,7 +32,7 @@ namespace Labyrinth.Player
             Library = library;
             Figure = figure;
             for (int i = 0; i < crew.Length; ++i)
-                crew[i] = Outfit.Crew(figure, i / Sets, (i % Sets) switch { 1 => Ware.Jerkin, 2 => Ware.Mail, _ => Ware.None });
+                crew[i] = Outfit.Crew(figure, i / Sets, (i % Sets) switch { 1 => Ware.Jerkin, 2 => Ware.Mail, _ => Ware.None }).Packed();
             var timbres = library.Load("timbres");
             Timbres = new ContactTimbres(name =>
             {
