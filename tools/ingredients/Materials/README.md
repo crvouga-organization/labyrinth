@@ -27,6 +27,10 @@ Pipeline for The Order: 1886* (2013). A leaf page hides the same share of the
 background at every level, after Castaño, *Computing Alpha Mipmaps* (2010).
 `SurfaceBlocks` then packs BC7 modes 4, 5 and 6 on the player's machine. Where
 BC7 is missing the 512² level is used as it is.
+In a page `Rendering/Engine/SurfaceWeb.jslib` does the same work in a few
+workers, to the same bytes. Whoever changes a picture or the coder also brings
+`tools/checks/Presentation/surfaces.txt` up to date. `./lab check ingredients`
+prints the lines it wants, and `surface-web.test.mjs` holds the page to them.
 
 ## Materials
 

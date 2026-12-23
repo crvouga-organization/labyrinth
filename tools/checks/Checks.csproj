@@ -29,6 +29,7 @@
     <Fixture Include="Fixtures/room-v1.json" Sha256="af17c86bf0979ef81340ad7a05e6ee2690f78b35a3a079bf602b1233351b888f" />
     <Fixture Include="Fixtures/voyage-v1.json" Sha256="52b3f6569a17833971efacac06a27c2fae062769b53b4429f7e1ca17ecb36ef5" />
     <EmbeddedResource Include="$(Game)/Motion/Resources/LabyrinthFigure.bytes" LogicalName="LabyrinthFigure" />
+    <EmbeddedResource Include="Presentation/surfaces.txt" LogicalName="Surfaces" />
     <EmbeddedResource Include="@(Fixture)" LogicalName="Fixtures/%(Filename)%(Extension)" />
   </ItemGroup>
   <Target Name="CheckFixtures" BeforeTargets="BeforeBuild">

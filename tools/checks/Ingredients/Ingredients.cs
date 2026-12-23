@@ -70,6 +70,7 @@ namespace Labyrinth.Checks
                 Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
             Require(reads == 1 + library.Entries.Count, "one read per family");
             WeatheringChecks.Run(library);
+            Unpacking.Run(library);
             Require(reads == 1 + library.Entries.Count, "preloaded textures are served from memory");
             var root = Path.GetFullPath(args[1]);
             var game = PlayerAssets.Load(root, args[2], PeopleBytes, CancellationToken.None);

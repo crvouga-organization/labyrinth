@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-// The other file of the page that the presentation owns, so that whoever runs this one runs both.
+// The other files of the page that the presentation owns, so that whoever runs this one runs them all.
 import './loop-web.test.mjs';
+import './surface-web.test.mjs';
 
 const source = readFileSync(new URL('../../../Assets/Labyrinth/Audio/Engine/SoundWeb.jslib', import.meta.url), 'utf8');
 

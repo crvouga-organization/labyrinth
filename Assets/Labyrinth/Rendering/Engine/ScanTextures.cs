@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Labyrinth.Art;
 using UnityEngine;
 
@@ -16,6 +17,7 @@ namespace Labyrinth.Rendering
         static ScanTextures shared;
         readonly IngredientLibrary library;
         readonly SurfaceArrays skins, leaves;
+        readonly Stopwatch clock = new Stopwatch();
         Texture2D macro, marks;
 
         ScanTextures(IngredientLibrary library)
@@ -41,11 +43,16 @@ namespace Labyrinth.Rendering
         // Materials and leaves take turns, so that both grow sharp together.
         public void Step(double milliseconds, bool hidden)
         {
-            if (Complete) return;
-            var next = !skins.Complete && (leaves.Complete || skins.Width <= leaves.Width) ? skins : leaves;
-            if (!next.Step(milliseconds, hidden)) return;
-            Bind();
-            if (leaves.Complete) library.Forget("foliage");
+            clock.Restart();
+            while (!Complete)
+            {
+                var next = !skins.Complete && (leaves.Complete || skins.Width <= leaves.Width) ? skins : leaves;
+                if (!next.Step(milliseconds - clock.Elapsed.TotalMilliseconds, hidden)) return;
+                Bind();
+                if (leaves.Complete) library.Forget("foliage");
+                // The next pair may set out in the same frame if it is a long one.
+                if (!hidden || clock.Elapsed.TotalMilliseconds >= milliseconds) return;
+            }
         }
 
         // A scene may not open on empty textures, nor on small ones that would
