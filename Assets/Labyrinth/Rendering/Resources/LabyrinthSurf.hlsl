@@ -8,8 +8,10 @@ SAMPLER(sampler_LabCoast);
 TEXTURE2D(_LabRipple);          // foam: web, bubbles, clouds. Light gathered by ripples
 SAMPLER(sampler_LabRipple);
 #define RIPPLE_SIDE 512
-TEXTURE3D(_LabWaves);           // a wind sea over time: slope along and across the wind, height, crests that fold
+TEXTURE3D(_LabWaves);           // a wind sea over time: slope along and across the wind
 SAMPLER(sampler_LabWaves);
+TEXTURE3D(_LabHeaves);          // the same: height, and crests that fold
+SAMPLER(sampler_LabHeaves);
 TEXTURE2D(_LabGround);          // metres of ground above the sea, from the fitted mesh
 SAMPLER(sampler_LabGround);
 
@@ -146,10 +148,15 @@ float2 Washed(float4 coast, float2 p, float land, float seconds)
 
 // The wind sea at one size of tile, already turned to the wind. Longer tiles
 // roll slower. xy slope, z height in tiles / 100, w folding crests.
-float4 WindTile(float2 p, float tile, float seconds, float lod)
+float2 WindHeave(float2 p, float tile, float seconds, float lod)
 {
     float beat = seconds / (4 * sqrt(.6405 * tile));
-    return SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(p / tile, beat), lod);
+    return SAMPLE_TEXTURE3D_LOD(_LabHeaves, sampler_LabHeaves, float3(p / tile, beat), lod).xy;
+}
+float2 WindTile(float2 p, float tile, float seconds, float lod)
+{
+    float beat = seconds / (4 * sqrt(.6405 * tile));
+    return SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(p / tile, beat), lod).xy;
 }
 
 // Drops that reach the ground. In the cold they come down as snow.
@@ -190,7 +197,8 @@ float4 WindSlopes()
 float4 SeaWind(float2 p, float seconds, float lod)
 {
     float2 d = Downwind();
-    return WindTile(float2(dot(p, d), d.x * p.y - d.y * p.x), TILE_A, seconds, lod);
+    p = float2(dot(p, d), d.x * p.y - d.y * p.x);
+    return float4(WindTile(p, TILE_A, seconds, lod), WindHeave(p, TILE_A, seconds, lod));
 }
 float SeaChop(float4 wind, float4 coast)
 {
