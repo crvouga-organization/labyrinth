@@ -70,8 +70,10 @@ namespace Labyrinth.Simulation
             nudged.Add(j);
         }
 
+        // Somebody who slides past one animal can be held by the next, which
+        // is then as far off as their turning room and a little more.
         bool Against(in WildSpace space, BodyId id, in Body b, Point way) =>
-            space.Overlaps(b.Y, Height(id)) && space.Hit(b.Position, way * .25f, Radius(id) + .06f, out _, out _) && Open(space, b, id);
+            space.Overlaps(b.Y, Height(id)) && space.Hit(b.Position, way * .25f, Radius(id) + .15f, out _, out _) && Open(space, b, id);
 
         static bool OffLane(in WildEncounter e) => e.Aside || e.Push >= WildEncounter.Patience;
 
