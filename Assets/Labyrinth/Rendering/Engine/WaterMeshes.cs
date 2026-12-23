@@ -39,6 +39,7 @@ namespace Labyrinth.Rendering
             return loop;
         }
 
+        // Each part is let go of once the graphics card has it.
         public static IEnumerable<object> Open(WaterDrawing drawing, Transform root, Material stream, Material cobble, List<Object> owned)
         {
             if (drawing.Waves != null)
@@ -47,8 +48,10 @@ namespace Labyrinth.Rendering
                 if (heaves) Object.Destroy(heaves);
                 // Kept for the next island, which has the same wind.
                 waves = Loop("Wind sea", drawing.Waves);
+                drawing.Waves = null;
                 yield return null;
                 heaves = Loop("Wind sea heights", drawing.Heaves);
+                drawing.Heaves = null;
                 WaterDrawing.Kept = true;
             }
             if (!waves || !heaves) throw new InvalidOperationException("Missing wind sea.");
@@ -67,6 +70,7 @@ namespace Labyrinth.Rendering
                 if (piece.CobbleFaces.Length != 0) Place("Stones " + i, piece.Cobbles, piece.CobbleFaces, Stone, box, node, cobble, owned, ShadowCastingMode.On);
                 yield return null;
             }
+            drawing.Pieces.Clear();
         }
 
         // One stretch of water by itself, for whoever moves it.
