@@ -15,7 +15,7 @@ namespace Labyrinth.Rendering
     {
         internal const float Lip = .04f;             // metres the top of a flag may stand over the ground
 
-        readonly struct FloorFlag
+        internal readonly struct FloorFlag
         {
             public readonly float A0, A1, B0, B1;       // along the climb and across it
             public readonly float H00, H10, H11, H01;   // how high its corners lie
@@ -39,12 +39,18 @@ namespace Labyrinth.Rendering
             // Metres a stone may rock, and the shortest stones for a slight bend and a sharp one.
             const float Reach = 5.5f, Bend = .013f, Least = .55f, Sharp = .024f, Small = .24f;
             readonly List<FloorFlag> flags = new List<FloorFlag>();
+            // The flags that reach into each square of the floor. Every edge asks
+            // several times what lies beside it, and a court has hundreds.
+            const float Mesh = .5f;
+            const int Side = (int)(2 * Reach / Mesh) + 1;
+            readonly List<int>[] squares = new List<int>[Side * Side];
+            internal IReadOnlyList<FloorFlag> Flags => flags;
             readonly IIsland island;
             readonly Point middle;
             readonly bool east, boards;
 
             Point Out(float a, float b) => middle + (east ? new Point(a, b) : new Point(b, a));
-            float Ground(float a, float b) => island.Sample(Out(a, b)).Y;
+            internal float Ground(float a, float b) => island.Sample(Out(a, b)).Y;
 
             // Null where the ground itself is the floor.
             public static Terrace Of(IIsland island, AreaKind area, Point middle, ulong seed) => area switch
@@ -112,12 +118,22 @@ namespace Labyrinth.Rendering
                 else if (luck < .11f) { near = bed; far = bed + Min(room, .030f); }    // tilted one way
                 else if (luck < .15f) { near = bed + Min(room, .030f); far = bed; }    // or the other
                 else left = Min(room - lip, .006f) * Rules.Unit(key, 6);
+                for (int i = Square(a0); i <= Square(a1); i++)
+                for (int j = Square(b0); j <= Square(b1); j++) (squares[i * Side + j] ??= new List<int>()).Add(flags.Count);
                 flags.Add(new FloorFlag(a0, a1, b0, b1, flat.H00 + near, flat.H10 + far, flat.H11 + far + left, flat.H01 + near + left, key));
             }
 
-            float Over(float a, float b)
+            static int Square(float a) => (int)((a + Reach) / Mesh);
+
+            internal float Over(float a, float b)
             {
-                foreach (var g in flags) if (g.Holds(a, b)) return g.Top(a, b);
+                int i = Square(a), j = Square(b);
+                var here = i >= 0 && j >= 0 && i < Side && j < Side ? squares[i * Side + j] : null;
+                for (int k = 0; here != null && k < here.Count; k++)
+                {
+                    var g = flags[here[k]];
+                    if (g.Holds(a, b)) return g.Top(a, b);
+                }
                 return Ground(a, b);
             }
 

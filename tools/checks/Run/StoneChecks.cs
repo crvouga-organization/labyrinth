@@ -44,23 +44,7 @@ namespace Labyrinth.Checks
             Require(Enumerable.Range(0, map.Length / 4).Count(i => (map[4 * i + 3] & 8) != 0) == roofed, $"seed {island.Seed} keeps the light out of a court without a roof");
             Require(rocks[(int)AreaKind.Halls] is Lithology.Limestone or Lithology.Sandstone or Lithology.Tuff, $"seed {island.Seed} sawed {rocks[(int)AreaKind.Halls]} for its halls");
 
-            // Boots stand on the ground and not on the drawing of a floor.
-            float proud = 0, sunk = 0;
-            int paved = 0;
-            for (int i = 0; i < plan.Maze.Bays.Count; i++)
-            {
-                var floor = Labyrinth.Rendering.Fittings.Levelled(plan, island, i);
-                if (floor == null) continue;
-                paved++;
-                for (float x = -5.4f; x <= 5.4f; x += .137f)
-                for (float z = -5.4f; z <= 5.4f; z += .137f)
-                {
-                    var at = plan.Maze.Bays[i].At + new Point(x, z);
-                    float over = floor.Over(at) - island.Sample(at).Y;
-                    proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
-                }
-            }
-            Require(proud <= .0405f && sunk >= -.02f, $"seed {island.Seed} draws the flags of {paved} courts up to {proud * 100:F1} cm over the ground and {-sunk * 100:F1} cm under it");
+            CheckFlags(island, plan);
 
             // Up to six metres over the ground nothing in his court stands
             // further out than a hand is wide, and his crown hangs over seven.
@@ -85,6 +69,46 @@ namespace Labyrinth.Checks
             }
             Require(reach >= 6 && relief <= .12f, $"seed {island.Seed} hangs stone {reach:F2} m over the king's court and cuts it {relief:F2} m deep below that");
             Require(crown >= 7, $"seed {island.Seed} hangs the crown {crown:F2} m over the king's court");
+        }
+
+        static string CheckFlags(IIsland island, RunPlan plan)
+        {
+            // Boots stand on the ground and not on the drawing of a floor.
+            float proud = 0, sunk = 0;
+            int paved = 0, asked = 0, wrong = 0;
+            for (int i = 0; i < plan.Maze.Bays.Count; i++)
+            {
+                var floor = Labyrinth.Rendering.Fittings.Levelled(plan, island, i);
+                if (floor == null) continue;
+                paved++;
+                for (float x = -5.4f; x <= 5.4f; x += .137f)
+                for (float z = -5.4f; z <= 5.4f; z += .137f)
+                {
+                    var at = plan.Maze.Bays[i].At + new Point(x, z);
+                    float over = floor.Over(at) - island.Sample(at).Y;
+                    proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
+                }
+                // An edge is cut as deep as what lies beside it, so the floor is
+                // asked on both sides of every edge and at its corners. It has
+                // to answer as if it had gone through all of its flags.
+                void Ask(float a, float b)
+                {
+                    float found = floor.Ground(a, b);
+                    foreach (var flag in floor.Flags) if (flag.Holds(a, b)) { found = flag.Top(a, b); break; }
+                    asked++;
+                    if (floor.Over(a, b) != found) wrong++;
+                }
+                foreach (var flag in floor.Flags)
+                    foreach (float off in new[] { -.03f, -.004f, 0, .004f, .03f })
+                        foreach (float t in new[] { 0, .37f, 1 })
+                        {
+                            float a = flag.A0 + (flag.A1 - flag.A0) * t, b = flag.B0 + (flag.B1 - flag.B0) * t;
+                            Ask(flag.A0 + off, b); Ask(flag.A1 + off, b); Ask(a, flag.B0 + off); Ask(a, flag.B1 + off);
+                        }
+            }
+            Require(proud <= .0405f && sunk >= -.02f, $"seed {island.Seed} draws the flags of {paved} courts up to {proud * 100:F1} cm over the ground and {-sunk * 100:F1} cm under it");
+            Require(wrong == 0, $"seed {island.Seed} finds the wrong flag at {wrong} of {asked} places");
+            return $"seed {island.Seed} ({plan.Theme}): {paved} paved courts, asked at {asked} places";
         }
     }
 }
