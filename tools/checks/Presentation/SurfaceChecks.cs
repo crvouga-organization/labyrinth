@@ -233,10 +233,13 @@ namespace Labyrinth.Checks
         // of it before the next. Nothing made later may ask for it again.
         static void SeeLandSent(IIsland island, IngredientLibrary library)
         {
-            IEnumerable<Chunk> Made()
+            IEnumerable<Chunk> Made(Action<Chunk> next)
             {
                 foreach (var batch in District.Build(island, library, groupByStreet: true, wildlife: new WildlifeRoutes(island), supports: new WildSupports(), undergrowth: false))
+                {
+                    next(batch);
                     foreach (var chunk in District.VisibleSections(batch)) yield return chunk;
+                }
             }
             static (int, int, int) Told(Chunk chunk)
             {
@@ -245,12 +248,15 @@ namespace Labyrinth.Checks
                 sum.AddBytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Indices.AsSpan()));
                 return (chunk.Vertices.Length, chunk.Indices.Length, sum.ToHashCode());
             }
-            var whole = Made().Select(Told).ToArray();
+            var kept = Made(_ => { }).ToArray();
+            var whole = kept.Select(Told).ToArray();
             var cut = new DistrictModels(island, library, new Sent());
+            var left = new List<Chunk>();
             string where = $"seed {island.Seed}, land sent while loading: ";
             int at = 0, sent = 0;
-            foreach (var chunk in Made())
+            foreach (var chunk in Made(cut.Next))
             {
+                left.Add(chunk);
                 Require(at < whole.Length && Told(chunk) == whole[at], $"{where}piece {at} of {whole.Length} came out differently once the ones before it were let go of");
                 at++;
                 int faces = chunk.Indices.Length;
@@ -262,6 +268,18 @@ namespace Labyrinth.Checks
                 sent++;
             }
             Require(at == whole.Length && sent > 0 && cut.Left == 0, $"{where}{at} pieces instead of {whole.Length}, {sent} sent, {cut.Left} left");
+            // The water reads the height of the ground, and a guardian stands on it.
+            GroundHeights then = GroundHeights.Fit(kept), now = cut.Heights;
+            Require(now != null && then.Scale.Equals(now.Scale) && then.Offset.Equals(now.Offset) && then.Metres.AsSpan().SequenceEqual(now.Metres), $"{where}the heights of the ground differ");
+            foreach (var home in Guardians.For(island))
+            {
+                Func<Point, float> before = Workshop.GuardianSupport(island, home, kept), after = Workshop.GuardianSupport(island, home, left);
+                for (int i = 0; i < 400; i++)
+                {
+                    var p = home.At + new Point(i % 20 - 9.5f, i / 20 - 9.5f) * (home.Radius / 9.5f);
+                    Require(before(p) == after(p), $"{where}{home.Kind} stands on other ground at {p}");
+                }
+            }
         }
 
         static void SeePieces(Surfaces all, string name, DistrictCorner[] corners, int[] faces, bool far = false)
@@ -295,7 +313,9 @@ namespace Labyrinth.Checks
                 // so nobody lets go of it.
                 if (chunk.Group == 1) continue;
                 // Once it is cut a browser keeps next to nothing of it, but the
-                // lamps are hung from what is left.
+                // lamps are hung from what is left. What moves is never cut, and
+                // the launch is the library's own.
+                if (chunk.Group != 0) continue;
                 var lamps = Lantern.In(chunk.Vertices).Select(lamp => (lamp.Center, lamp.Radius)).ToArray();
                 chunk.LetGo();
                 Require(lamps.SequenceEqual(Lantern.In(chunk.Vertices).Select(lamp => (lamp.Center, lamp.Radius))), $"seed {island.Seed}: {name} lost one of its {lamps.Length} lamps when it was let go of");

@@ -42,6 +42,10 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // For whoever reads it off piece by piece, before each is let go of.
+        // The whole ground says how far the map has to reach.
+        public static GroundHeights Over(Chunk ground) => Empty(new[] { ground });
+
         static GroundHeights Empty(IReadOnlyList<Chunk> prepared)
         {
             float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
@@ -59,7 +63,7 @@ namespace Labyrinth.Rendering
             return x0 > x1 ? new GroundHeights(default, default) : new GroundHeights(new Point(x0, z0), new Point(x1, z1));
         }
 
-        void Lay(Chunk chunk)
+        public void Lay(Chunk chunk)
         {
             var f = chunk.Indices;
             var v = chunk.Vertices;
