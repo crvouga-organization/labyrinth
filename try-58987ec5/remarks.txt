@@ -51,14 +51,17 @@ GROUP 2: ivy and hedge under a roof
 
 GROUP 3: lamplit passage, hearth, room with candles
 
-3-seed7-librarynight            Far darker than before, the candles on the tables light nothing. Don't judge the game by it: the old viewer gives every draw only eight lamps, and the new flames take some of them. A check with all lamps follows.
+3-seed7-librarynight            Far darker than before, the candles on the tables light nothing. Don't judge the game by it: the old viewer gives every draw only eight lamps, and the new flames take some of them. See the next line.
+3-library-all-lamps             The same room drawn with all lamps: the candle lights wall, floor and shelf around it. Still a very dark room, the front half of the floor and the big shelf are nearly black.
+3-lantern-all-lamps             What the eight lamps do outdoors: a straight edge of light across the road. With all lamps it is gone.
 3-seed7-halls2night             The basket above the statue lights the wall well, but the floor and the feet of the columns are darker than before.
 3-seed7-campnight               A real flame with coals instead of paper petals. The light around it is a bit weaker, and the flame looks thin for so much light on the wall. The black sides of the stones are gone.
 3-seed7-campday                 Same by day, the flame still stands well in its ring.
 3-seed7-table-b                 Nearly the same, the flame is thinner.
 
-GROUP 5: Hunter, trumpet flowers, crew's lantern (the Hunter follows)
+GROUP 5: Hunter, trumpet flowers, crew's lantern
 
+5-hunter-face-41eb4825          Not in 58987ec5 yet. The jagged black mark under the eye is gone, and the eye is dark and shiny instead of a white dot. The crown lies in a blue grey shadow now, with a few bright orange specks in it.
 5-crew-lantern-41eb4825         Not in 58987ec5 yet. Hand and lamp are right now. Wrong: hard black patches with bright spots on the coat of the walking one, head and chest of the standing one nearly black, two pure black shapes in the carried cage.
 5-trumpet-seed21-court4         Throats end in the dark, with one pistil. The rims have visible corners. Behind them the statues have turned blue grey, darker than anything else in the court.
 5-trumpet-seed40-court7         Nothing wrong with the flowers. No pollen to see from here.
@@ -73,3 +76,7 @@ GROUP 6: meadow, tufts, roads
 GROUP 8, item 5: bursts
 
 8-bursts-41eb4825               Not in 58987ec5 yet. Salt is good. The fire jar's flames cross like a lattice and light nothing around them. The hit is pale and bluish, more mist than dust. The smoke is a few thin puffs, not thick.
+
+GROUP 8, item 6: lying animals
+
+8-resting-0c7c72ed              Not in 58987ec5 yet. Sheep, goat, dog. The sheep's front half seems to hover a few centimetres, sheep and goat have no shadow where they touch the ground. The goat reads as lying, the dog is the best.
