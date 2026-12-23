@@ -20,6 +20,10 @@ namespace Labyrinth.Checks
                 .Where(l => !l.StartsWith("fragment ") && !Regex.IsMatch(l, @"^\w+_fragment ")).ToArray();
             string lit = Pass("Tree"), solid = Pass("Solid");
             string[] a = Corners(lit), b = Corners(solid);
+            // Without this line in both, an M5 rounded them apart and showed blue trees.
+            string agree = FromRepository("Assets/Labyrinth/Rendering/Engine/TreeWeb.jslib"), trees = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTrees.hlsl");
+            Require(agree.Contains("'invariant gl_Position;") && agree.Contains("'_TreeDraw'") && Regex.IsMatch(trees, @"^float4 _TreeDraw;", RegexOptions.Multiline), "nothing tells the browser that both programs of a tree must place it alike");
+            Require(FromRepository("Assets/Labyrinth/Rendering/Engine/ForestView.cs").Contains("                LabyrinthTreesAgree();"), "nobody asks for the agreement of the two programs of a tree");
             Require(a.Any(l => l.StartsWith("vertex ")) && a.SequenceEqual(b), $"the depth of a tree and its colour have two vertex programs: {string.Join(" | ", a.Except(b).Concat(b.Except(a)))}");
             Require(!Regex.IsMatch(solid, @"^\s*Offset ", RegexOptions.Multiline), "the depth of a tree lies behind its colour, which is lit only where they are equal");
             foreach (string state in new[] { "ZTest [_TreeTest]", "ZWrite [_TreeWrite]", "AlphaToMask [_TreeMask]", "_LAID" })

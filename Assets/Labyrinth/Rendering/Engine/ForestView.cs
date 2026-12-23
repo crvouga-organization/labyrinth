@@ -21,6 +21,10 @@ namespace Labyrinth.Rendering
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm16, 2)
         };
         static readonly int Draw = Shader.PropertyToID("_TreeDraw");
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // Before the browser makes the first program of a tree, see TreeWeb.jslib.
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void LabyrinthTreesAgree();
+#endif
         readonly Forest forest;
         readonly ForestPicker picker;
         readonly TreeShelf shelf;
@@ -66,6 +70,9 @@ namespace Labyrinth.Rendering
             var trees = DistrictView.MakeMaterial("LabyrinthTree");
             if (laid)
             {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                LabyrinthTreesAgree();
+#endif
                 // The colour then lights only what the depth has left. All of
                 // this goes together: without the depth no tree would show.
                 trees.EnableKeyword("_LAID");
