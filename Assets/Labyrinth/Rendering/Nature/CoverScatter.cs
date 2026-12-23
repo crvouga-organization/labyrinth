@@ -62,6 +62,8 @@ namespace Labyrinth.Rendering
     {
         const int Tile = SurveyGrid.Chunk, Across = 32, Cells = Across * Across;
         const float Cell = Tile / (float)Across, Near = 52;
+        // What one frame may plan, in cells. The plants of a bed cost as much as all of it.
+        internal const int AFrame = 96;
         const ulong Salt = 0x534341545445UL;
 
         sealed class Bed
@@ -69,7 +71,7 @@ namespace Labyrinth.Rendering
             public readonly List<Strewn> Small = new List<Strewn>(), Large = new List<Strewn>();
             public Point Middle;
             public int Done;            // cells read so far
-            public bool Whole;
+            public bool Grown, Whole;   // plants stand, all is laid
         }
 
         readonly IIsland island;
@@ -134,7 +136,7 @@ namespace Labyrinth.Rendering
                     beds.Add(tile, bed = new Bed { Middle = island.Frame.ToWorld(corner + new Point(Tile * .5f, Tile * .5f)) });
                 }
                 if (bed.Whole) continue;
-                if (bed.Done == 0) { Grown(tile, bed); cells -= 96; }
+                if (!bed.Grown) { Grown(tile, bed); bed.Grown = true; cells -= AFrame; }
                 while (bed.Done < Cells && cells-- > 0) Washed(tile, bed.Done++, bed);
                 if (bed.Done < Cells) return false;
                 bed.Whole = true;
