@@ -1,8 +1,10 @@
 # Working on the first expedition
 
-Start from the agreed green commit in a separate T3 worktree. Read the
-[ownership map](owners.md), [art guide](art.md), [current audit](systemic-audit.md)
-and [review practice](review.md). These briefs are independent ways to test
+Start from the agreed green commit in a separate T3 worktree. Run
+`./lab scope PATH` on the paths in one brief below and read what it names.
+Follow the [art guide](art.md), and use the matching rows of the
+[audit](systemic-audit.md) and [review practice](review.md) when you reach
+them. These briefs are independent ways to test
 the same trip. Keep original work at the Twilight Princess quality floor,
 including inhabitants, sound and movement.
 

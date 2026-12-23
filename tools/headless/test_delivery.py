@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -13,6 +14,7 @@ from unittest.mock import patch
 
 import delivery
 import browser_release
+import turns
 from player.build import NATIVE_EDITOR, WEB_MODULE
 from policy import Blocked
 from player.build import receipt_path
@@ -103,6 +105,67 @@ class Delivery(unittest.TestCase):
                                ("GITHUB_RUN_ATTEMPT", "1"), ("LABYRINTH_PREVIOUS_RELEASE_ID", "721002")):
                 with self.subTest(key=key), patch.dict(os.environ, {key: value}), self.assertRaises(ValueError):
                     browser_release.ci_plan(self.source)
+
+    def test_publisher_build_waits_for_its_turn_and_drops_a_replaced_commit(self):
+        plan, moved, failure = dict(id=721002), ValueError("moved"), subprocess.CalledProcessError(1, "gh")
+        for answers, started, targets, error in (
+                ([plan] * 5, True, ["server", "web"], None),
+                ([plan, moved], True, [], ValueError),                       # While it waited.
+                ([plan, plan, plan, moved], True, ["server"], ValueError),   # During the first target.
+                ([plan, failure, failure, failure, plan], True, ["server", "web"], None),
+                ([plan, plan, plan, plan, failure], True, ["server", "web"], subprocess.CalledProcessError),
+                ([plan], False, [], turns.Busy)):
+            with self.subTest(answers=answers), tempfile.TemporaryDirectory() as home, \
+                    patch.dict(os.environ, dict(HOME=home), clear=True), \
+                    patch.object(turns, "obstacle", return_value=None if started else "io pressure is 69%"), \
+                    patch.object(browser_release, "WAIT", 0), patch.object(browser_release, "ROOT", self.root), \
+                    patch.object(browser_release, "reservation", side_effect=answers) as asked, \
+                    patch.object(browser_release.native, "host"):
+                built = []
+
+                def compile_pair(source, plan, base, still_current):
+                    # The queue sees this release for as long as it compiles.
+                    rows = [json.loads(path.read_text()) for path in turns.folder().glob("*.job")]
+                    self.assertEqual([(row["kind"], row["label"]) for row in rows], [("unity", "release 721002")])
+                    self.assertIsNotNone(rows[0]["started"])
+                    still_current()
+                    for target in delivery.TARGETS:
+                        still_current()
+                        built.append(target)
+                    return "built"
+
+                with patch.object(browser_release, "compile_pair", compile_pair):
+                    if error:
+                        with self.assertRaises(error):
+                            browser_release.build(self.source, "721")
+                    else:
+                        self.assertEqual(browser_release.build(self.source, "721"), "built")
+                self.assertEqual(built, targets)
+                self.assertEqual(asked.call_count, len(answers))
+                self.assertEqual(list(turns.folder().glob("*.job")), [])
+
+    def test_replaced_commit_stops_the_real_compile_between_targets(self):
+        native = browser_release.native
+        plan = dict(id=721002, content=self.recipe["content"])
+        answers = iter([None, None, ValueError("moved")])
+
+        def still_current():
+            if error := next(answers):
+                raise error
+
+        base = self.root / "release"
+
+        def package(source, target, folder, reservation):
+            (folder / "candidate").mkdir()
+
+        with patch.object(native, "host"), patch.object(native, "installation"), \
+                patch.object(native, "export", return_value=replace(self.source, root=self.root / "copy")), \
+                patch.object(native.run.doctor, "project_lock"), \
+                patch.object(native, "bake", return_value=self.recipe), \
+                patch.object(native, "compile_target") as compiled, patch.object(delivery, "package", package), \
+                self.assertRaisesRegex(ValueError, "moved"):
+            browser_release.compile_pair(self.source, plan, base, still_current)
+        self.assertEqual([call.args[1] for call in compiled.call_args_list], ["server"])
 
     def test_browser_host_handoff_binds_all_four_private_files(self):
         self.browser_handoff(True)
