@@ -883,7 +883,7 @@ namespace Labyrinth.Rendering
                 if (sound.Winter && kind == LeafKind.Flower) { kind = luck.Roll() < .5f ? LeafKind.Twig : LeafKind.Grass; sprig.Dye = HedgeLook.Straw; }
                 // A tuft of grass is cut off straight at its foot, two fifths as wide as it is tall.
                 float size = tall * (kind == LeafKind.Flower ? 1.35f : kind == LeafKind.Grass ? .45f : .8f);
-                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, b.Top - .13f), size, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
+                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, b.Top - (kind == LeafKind.Flower ? .085f : .13f)), size, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
             }
         }
 
