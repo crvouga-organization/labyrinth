@@ -1,0 +1,14 @@
+Newest trial merge 213b47a5 (right) against 58987ec5 (left), seeds 3, 7, 21 and 40, ten standard views each, most by day and in the evening.
+
+RESULT: nothing broke. One visible change: snow on bushes and ferns (seed 3).
+
+seed3-crop-beach-bushes   MIXED. Ferns: no longer white above a line and green below. But snow now goes by whole fronds: one frond is all white, the next all green, best seen on the fern at the far left. Many ferns have lost nearly all their snow.
+seed3-quay-day            The two large ferns by the path carry almost no snow now. They look like summer plants in untouched snow.
+seed3-crop-wood-bushes    BETTER. Bushes under the trees read as green bushes with snow on them, not as grey white clouds.
+seed3-wood-day            Same, the whole view.
+seed3-beach-eve           Same as by day.
+seed7-wood-day            Same to the eye. Only single dots at the leaf edges of near trees differ. That comes from the viewer (it now colours near trees the way the game does), not from the game.
+seed21-wood-day           Same as seed 7.
+Not shown: seed 40, same as seed 7. In courts, gate and fights nothing differs but trees seen over the walls (most: seed 21 gate, 0.4 % of the dots clearly).
+
+THE TEN UGLIEST: the list for 58987ec5 (branch t3/gfx-pictures-lead, try-58987ec5/remarks.txt, group 7) holds unchanged for 213b47a5. No commit between the two touches any of its ten points.
