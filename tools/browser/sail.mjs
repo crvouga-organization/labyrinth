@@ -4,7 +4,7 @@ import { HOST } from "../../platform/cloudflare/domain.mjs";
 
 export const origin = "https://" + HOST;
 
-export const launch = (host, mesa = false) => chromium.launch({
+export const launch = (host, mesa = true) => chromium.launch({
   headless: true,
   ...(mesa && { env: { ...process.env, EGL_PLATFORM: "surfaceless", LP_NUM_THREADS: "4",
     LIBGL_ALWAYS_SOFTWARE: "true", GALLIUM_DRIVER: "llvmpipe" } }),
