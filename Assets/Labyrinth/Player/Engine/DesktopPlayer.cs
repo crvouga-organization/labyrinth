@@ -299,8 +299,8 @@ namespace Labyrinth.Player
                 crowd = CrowdStudy.Prepare();
                 if (crowd != null) snapshot = crowd.Fill(snapshot);
                 if (crowd == null) // it asks for the size of every house
+                    foreach (var chunk in shaped.Chunks) shaped.Models.LetGo(chunk);
 #endif
-                shaped.Models.LetGo(shaped.Chunks);
                 var dressed = new Dressing(snapshot, content);
                 for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
                 {

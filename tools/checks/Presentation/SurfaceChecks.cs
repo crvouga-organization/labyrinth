@@ -73,7 +73,7 @@ namespace Labyrinth.Checks
             SeeTables(all, plan);
             SeeFoes(all, plan, island);
             var maze = SeeRun(all, plan, island);
-            if (library != null) SeeSent(maze, plan, island, library);
+            if (library != null) { SeeSent(maze, plan, island, library); SeeLandSent(island, library); }
             SeeLand(all, plan, island, library);
             all.Finish($"seed {island.Seed} in {clock.Elapsed.TotalSeconds:F1} s");
         }
@@ -189,12 +189,13 @@ namespace Labyrinth.Checks
         sealed class Sent : ICarrier
         {
             public object Carry(Shape shape) => shape.Faces.Length;
+            public object Carry(Mantle part) => (part.Corners.Count, part.Faces.Count);
             public void Drop(object carried) { }
         }
 
-        // A browser sends each court off once it is cut, before anything grows
-        // there. The same courts have to arrive with every triangle, the same
-        // has to grow, and all of it has to be seen from the same places.
+        // A browser sends each court off once it is cut, and what grows there
+        // after it. Every triangle of both has to arrive, and all of it has to
+        // be seen from the same places.
         static void SeeSent(MazeDrawing whole, RunPlan plan, IIsland island, IngredientLibrary library)
         {
             var cut = new DistrictModels(island, library, new Sent());
@@ -212,8 +213,13 @@ namespace Labyrinth.Checks
                     Require(left.Vertices.Capacity + left.Indices.Capacity == 0, $"{where}{name} {i} is still in memory");
                 }
                 foreach (var (name, all, same) in new[] { ("solid", a.Solid, b.Solid), ("leaves", a.Cards, b.Cards), ("sprigs", a.Close, b.Close), ("distant", a.Distant, b.Distant) })
-                    Require(all.Corners.Count == same.Corners.Count && all.Faces.Count == same.Faces.Count, $"{where}other {name} grow in {i}");
+                {
+                    var came = ((int, int)?)cut.Take(same) ?? (0, 0);
+                    Require(came == (all.Corners.Count, all.Faces.Count), $"{where}{came} of {all.Corners.Count} corners and {all.Faces.Count} indices of the {name} in {i} arrived");
+                    Require(same.Corners.Capacity + same.Faces.Capacity == 0, $"{where}the {name} in {i} are still in memory");
+                }
             }
+            Require(cut.Left == 0, $"{where}{cut.Left} parts belong to no court");
             foreach (var bay in plan.Maze.Bays)
             {
                 var eye = new Vector3(bay.At.X, bay.Y + 1.6f, bay.At.Z);
@@ -221,6 +227,41 @@ namespace Labyrinth.Checks
                     Require(maze.Sight.At(i, eye, MantleSight.Part.Nothing) == whole.Sight.At(i, eye, MantleSight.Part.Nothing) && maze.Sight.Stands(i, eye) == whole.Sight.Stands(i, eye) &&
                             maze.Sight.Throws(i) == whole.Sight.Throws(i), $"{where}court {i} is seen differently from {bay.At}");
             }
+        }
+
+        // It cuts each piece of land as soon as that is made, too, and lets go
+        // of it before the next. Nothing made later may ask for it again.
+        static void SeeLandSent(IIsland island, IngredientLibrary library)
+        {
+            IEnumerable<Chunk> Made()
+            {
+                foreach (var batch in District.Build(island, library, groupByStreet: true, wildlife: new WildlifeRoutes(island), supports: new WildSupports(), undergrowth: false))
+                    foreach (var chunk in District.VisibleSections(batch)) yield return chunk;
+            }
+            static (int, int, int) Told(Chunk chunk)
+            {
+                var sum = new HashCode();
+                sum.AddBytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Vertices.AsSpan()));
+                sum.AddBytes(System.Runtime.InteropServices.MemoryMarshal.AsBytes(chunk.Indices.AsSpan()));
+                return (chunk.Vertices.Length, chunk.Indices.Length, sum.ToHashCode());
+            }
+            var whole = Made().Select(Told).ToArray();
+            var cut = new DistrictModels(island, library, new Sent());
+            string where = $"seed {island.Seed}, land sent while loading: ";
+            int at = 0, sent = 0;
+            foreach (var chunk in Made())
+            {
+                Require(at < whole.Length && Told(chunk) == whole[at], $"{where}piece {at} of {whole.Length} came out differently once the ones before it were let go of");
+                at++;
+                int faces = chunk.Indices.Length;
+                foreach (var _ in cut.Steps(chunk)) { }
+                cut.LetGo(chunk);
+                if (!cut.Holds(chunk)) continue;
+                int came = cut.Take(chunk).Sum(piece => (int)piece.Carried[0]);
+                Require(came == faces, $"{where}{came} of {faces} indices of piece {at - 1} arrived");
+                sent++;
+            }
+            Require(at == whole.Length && sent > 0 && cut.Left == 0, $"{where}{at} pieces instead of {whole.Length}, {sent} sent, {cut.Left} left");
         }
 
         static void SeePieces(Surfaces all, string name, DistrictCorner[] corners, int[] faces, bool far = false)

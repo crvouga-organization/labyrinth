@@ -73,6 +73,7 @@ namespace Labyrinth.Rendering
     internal interface ICarrier
     {
         object Carry(Shape shape);
+        object Carry(Mantle part);
         void Drop(object carried);
     }
 
@@ -121,6 +122,7 @@ namespace Labyrinth.Rendering
     public sealed class DistrictModels : IDisposable
     {
         readonly Dictionary<object, Model[]> made = new Dictionary<object, Model[]>();
+        readonly Dictionary<Mantle, object> grown = new Dictionary<Mantle, object>();
         readonly PigmentRows pigments;
         readonly Pennants pennants;
         readonly ILayeredIsland water;
@@ -161,11 +163,10 @@ namespace Labyrinth.Rendering
         // again: the ground is still read for its heights, and what throws no
         // shadow for the shelter under it. After this one view can be built from
         // them, and no second.
-        public void LetGo(IEnumerable<Chunk> chunks)
+        public void LetGo(Chunk chunk)
         {
-            foreach (var chunk in chunks)
-                if (chunk.CastsShadow && chunk.Waterline.Length == 0 && chunk.Vertices[0].Material != 7 && made.ContainsKey(chunk))
-                    chunk.LetGo();
+            if (chunk.CastsShadow && chunk.Waterline.Length == 0 && chunk.Vertices[0].Material != 7 && made.ContainsKey(chunk))
+                chunk.LetGo();
         }
 
         // The courts of a maze stand still too, all but what the run moves. Each
@@ -185,6 +186,19 @@ namespace Labyrinth.Rendering
                 yield return null;
                 foreach (var _ in Steps(part, new Shape(corners, part.Indices.ToArray()))) yield return null;
                 part.LetGo();
+            }
+        }
+
+        // What grows in a court is never cut, and has its coarse shape already.
+        internal IEnumerable<object> Grown(Fittings.Bed bed)
+        {
+            if (carrier == null) yield break;
+            foreach (var part in new[] { bed.Solid, bed.Cards, bed.Close, bed.Distant })
+            {
+                if (part.Empty) continue;
+                grown.Add(part, carrier.Carry(part));
+                part.LetGo();
+                yield return null;
             }
         }
 
@@ -218,8 +232,10 @@ namespace Labyrinth.Rendering
         // is free again once the graphics card has it.
         internal bool Holds(object source) => made.ContainsKey(source);
         // Once an island stands this is none, or something is missing from it.
-        public int Left => made.Count;
+        public int Left => made.Count + grown.Count;
         internal Model[] Take(object source) => made.Remove(source, out var pieces) ? pieces : null;
+
+        internal object Take(Mantle part) => grown.Remove(part, out var carried) ? carried : null;
 
         // What was carried off for an island that nobody came for.
         public void Dispose()
@@ -229,6 +245,8 @@ namespace Labyrinth.Rendering
                 for (int k = 0; piece.Carried != null && k < piece.Carried.Length; k++)
                     if (piece.Carried[k] != null && (k == 0 || piece.Carried[k] != piece.Carried[k - 1])) carrier.Drop(piece.Carried[k]);
             made.Clear();
+            foreach (var carried in grown.Values) carrier.Drop(carried);
+            grown.Clear();
         }
     }
 }
