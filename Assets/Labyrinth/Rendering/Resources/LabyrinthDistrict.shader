@@ -513,7 +513,7 @@ Shader "Labyrinth/Tide and Timber"
                     float3 rate = _LabSkinRate[SKIN_CLIFF].xyz;
                     float2 bed = p.xz - eye.xz * (.075 / max(.25, eye.y)) + stir * .008;
                     half3 stone = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, bed * rate.x, rate.z, dx.xz * rate.x, dy.xz * rate.x).rgb;
-                    m.albedo = baseColor * half3(1.05, 1.15, 1.9) * clamp(stone / CLAD_MEAN[SKIN_CLIFF].rgb, .4, 1.8);
+                    m.albedo = baseColor * half3(1.2, 1.25, 1.35) * clamp(stone / CLAD_MEAN[SKIN_CLIFF].rgb, .4, 1.8);
                     m.albedo *= lerp(.85, 1.12, smoothstep(.45, 1, panel.x)) * (.86 + .28 * grain) * (1 - mirror);
                     // The low sky, where the sun goes down, is behind the walls
                     // of the court. What it mirrors comes from higher up.
@@ -583,6 +583,9 @@ Shader "Labyrinth/Tide and Timber"
                 float edge = 1 - saturate(dot(n, eye));
                 edge *= edge * edge;
                 half3 above = AmbientLight(float3(0, 1, 0), m.shelter);
+                // A bowl of clear water gathers light from all round, so its bed is
+                // lighter and less blue in the shade than dry stone would be.
+                if (kind == 15u && family == 2u) sheen += m.albedo * dot(above, half3(.33, .33, .33)) * 2.0;
                 #if !defined(_PLAIN)
                 if (body == 1u)
                 {
