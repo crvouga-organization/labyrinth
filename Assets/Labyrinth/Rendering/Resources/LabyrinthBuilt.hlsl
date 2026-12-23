@@ -51,11 +51,10 @@ uint CourtOf(float3 p)
     return w.a < .4 ? 0u : (uint)(w.r * 255 + .5) & 15u;
 }
 
-Mason MasonOf(float3 p, float3 n)
+// w is what CourtAt says.
+Mason MasonOf(float3 p, float4 w)
 {
     Mason o;
-    float2 at = (floor((p.xz + n.xz * .3) / 12 + .5) + 32.5) / 64;
-    float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, at, 0);
     o.area = w.a < .4 ? 0u : (uint)(w.r * 255 + .5) & 15u;
     o.above = p.y + 16 - floor(w.g * 255 + .5) - w.b * (255.0 / 256.0);
     o.set = float4(.92, .62, .52, .44);
@@ -94,6 +93,7 @@ struct Clad
     uint bond;                  // 0 one stone, 1 a wall of them, 2 a row, 3 a pile
     bool carved;                // cut into a wall, in a colour of its own
     float3 world, normal;
+    float4 court;               // what CourtAt says of it
     half3 dye;
 };
 
@@ -302,7 +302,7 @@ Clothed Dress(Clad c, half3 turn)
     half4 paint = 0;
     [branch] if (c.skin != SKIN_PLASTER && c.skin < SKIN_PLANKS)
     {
-        by = MasonOf(c.world, c.normal);
+        by = MasonOf(c.world, c.court);
         [branch] if (by.area != 0u && !c.carved && (laid || c.kind >= 12u))
         {
             const half3 see = half3(.2126, .7152, .0722);
@@ -874,7 +874,7 @@ half3 Opening(Clad c, float2 px, float2 py, float3 eye, half key, half3 lamps)
     half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(_LabClad[c.skin].rgb, weigh), .3, 2);
     stone = lerp(stone, half3(.060, .046, .033) * (.6 + a.a), joist);
     // A lamp has burned on the shelves of the dead for as long as anybody came.
-    if (niche && MasonOf(c.world, c.normal).area == WORKS_CRYPT) stone *= lerp(half3(.62, .55, .46), half3(.22, .19, .16), saturate(hit.y / size.y * .8 + hit.z));
+    if (niche && MasonOf(c.world, c.court).area == WORKS_CRYPT) stone *= lerp(half3(.62, .55, .46), half3(.22, .19, .16), saturate(hit.y / size.y * .8 + hit.z));
     if (face.y > .5)
         stone = room ? stone * half3(.62, .52, .40) : lerp(stone, half3(.060, .064, .022), .7 * smoothstep(.38, .60, Patch(hit.xz * 6 + c.world.y)));
     float3 toward = side * face.x + float3(0, face.y, 0) - c.normal * face.z;
