@@ -197,6 +197,10 @@ first build after changing the pinned Editor or packages. `loggedIn` in
 `unity auth status` does not prove that downloads will work.
 
 The private journal is `~/.local/state/labyrinth-publisher/state.json`.
+After a host reboot the timer repeats an interrupted build from a fresh
+checkout if the same reservation still leads protected main. A recorded build
+failure still counts against its two attempts. A crash on the same boot also
+counts. Older journals without a boot ID retain their original retry count.
 After an interrupted draft or dispatch the publisher looks in GitHub for the
 result by its tag or run title before asking again. To try a red commit again,
 rerun its failed **Prepare release** run in GitHub. For a failed build or

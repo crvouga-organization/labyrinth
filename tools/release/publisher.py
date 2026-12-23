@@ -245,6 +245,10 @@ def confirm(state):
     print(f"Published {state['id']}" + (" with an outdated publisher" if stale else ""))
 
 
+def boot_id():
+    return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+
+
 def tick():
     path = STATE / "state.json"
     state = json.loads(path.read_text()) if path.exists() else {}
@@ -282,7 +286,14 @@ def tick():
         save(dict(phase="published", revision=sha, id=number))
         return
     tries = state.get("tries", 0) + 1 if state.get("id") == number else 1
-    compile_release(dict(phase="building", revision=sha, id=number, tries=tries), root)
+    boot = boot_id()
+    # Only an unfinished build on a previous boot gets its attempt back.
+    # A timeout or a compiler error recorded before shutdown still counts.
+    if (state.get("phase") == "building" and state.get("id") == number and
+            state.get("buildingOn") and state["buildingOn"] != boot):
+        tries -= 1
+        print(f"Host restarted during build {number}. Repeating attempt {tries}.")
+    compile_release(dict(phase="building", revision=sha, id=number, tries=tries), root, boot)
 
 
 def recheck(state, sha, row, number):
@@ -298,14 +309,14 @@ def recheck(state, sha, row, number):
     report(sha, "failure", "Release checks failed. Open the run for the failed step.", row["id"])
 
 
-def compile_release(state, root):
+def compile_release(state, root, boot):
     sha, number, tries = state["revision"], state["id"], state["tries"]
     broken = "Build failed on the release host. See its publisher journal."
     if tries > TRIES:  # The host stopped during the last attempt.
         save(dict(state, phase="failed"))
         report(sha, "failure", broken)
         return
-    save(state)
+    save(dict(state, buildingOn=boot))
     report(sha, "pending", "Building on the release host once it has room")
     try:
         plan = build(sha, number // 1000, root)
@@ -321,6 +332,7 @@ def compile_release(state, root):
             save(dict(state, phase="blocked", tries=tries - 1, retry=time.time() + RETRY))
             report(sha, "failure", "Unity sign-in needed. Run labyrinth-sign-in on the release host.")
             raise
+        save(state)
         main = head()
         if main != sha:
             supersede(state, main)
