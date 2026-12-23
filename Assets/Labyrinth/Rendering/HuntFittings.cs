@@ -655,6 +655,8 @@ namespace Labyrinth.Rendering
                         float a = 2 * PI * i / 5 + .3f;
                         f.Rod(new Vector3(Sin(a) * .42f, .05f, Cos(a) * .42f), new Vector3(-Sin(a) * .05f, .36f, -Cos(a) * .05f), .055f, .045f, i % 2 == 0 ? Heart : Char, Wood, 7);
                     }
+                    // The ring thaws on the side of the fire, and keeps its snow on the other.
+                    f.Warm(0, v => v.Material == Matte ? (.66f - Sqrt(v.Position.X * v.Position.X + v.Position.Z * v.Position.Z)) / .28f : 1);
                     break;
                 case SpotKind.Hold:
                     for (int i = 0; i < 12; i++)

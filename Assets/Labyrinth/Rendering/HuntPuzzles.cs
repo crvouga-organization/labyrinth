@@ -822,15 +822,18 @@ namespace Labyrinth.Rendering
         }
 
         // An iron basket on a stem, cold until somebody earns the fire.
-        public static Fittings Brazier()
+        public static Fittings Brazier() => Brazier(false);
+        public static Fittings Brazier(bool lit)
         {
             var f = new Fittings();
             f.Masonry(Y * .04f, .7f, .2f, .7f, Footing, .06f);
             f.Rod(Y * .12f, Y * .62f, .07f, .05f, Iron, Metal, 8);
             f.Rod(Y * .6f, Y * .645f, .10f, .24f, Wrought, Metal, 12);
+            int basket = f.Vertices.Count;
             f.Grate(default, .64f, .98f, .28f, .38f, 12);
             f.Coals(Y * .69f, .27f, 9, false, 2);
             for (int i = 0; i < 5; i++) { float a = i * 1.26f; var d = new Vector3(Sin(a), 0, Cos(a)) * .22f; f.Rod(Y * .72f - d, Y * (.86f + .02f * i) + d, .045f, .04f, i % 2 == 0 ? Cedar : Ash, Wood, 7); }
+            if (lit) f.Warm(basket);
             return f;
         }
 
