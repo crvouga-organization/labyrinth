@@ -328,7 +328,7 @@ namespace Labyrinth.Checks
 
             public void Corners()
             {
-                int joins = 0, projected = 0;
+                int joins = 0;
                 foreach (var b in island.FinishedWalls)
                 {
                     float half = Max(b.Half.X, b.Half.Z);
@@ -343,14 +343,14 @@ namespace Labyrinth.Checks
                         float y = Min(b.Top - .63f, island.Sample(seam).Y + 1.41f);
                         if (island.FinishedWalls.Any(o => o.Contains(seam + n * .04f + into * .03f))) continue;
                         float back = Setback(face + into * .233f, y, n, out _);
+                        // The courses that are drawn run on from the field over the corner.
                         float near = Setback(seam - into * .013f, y, n, out _);
                         float far = Setback(seam + into * .013f, y, n, out _);
-                        Require(Abs(near - far) < .083f, "Disconnected quoin");
+                        Require(Abs(near - far) < .001f && Abs(back - near) < .001f, "Step between a corner and its wall");
                         ++joins;
-                        if (back > near + .04f) ++projected;
                     }
                 }
-                Require(joins > 0 && projected > 0, "No returning wing in relief");
+                Require(joins > 0, "No corner between two walls");
             }
 
             // Both walks pass around the sides of the offering. A heavy
