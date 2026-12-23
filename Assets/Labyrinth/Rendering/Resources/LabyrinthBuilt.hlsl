@@ -263,6 +263,21 @@ Clothed Dress(Clad c, half3 turn)
     bool laid = c.bond != 0u;
     float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
     [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
+    // A figure or a bowl that was rubbed smooth and then left out in the
+    // garden. What was kept under a roof has stayed pale. It is round, so its
+    // stains are read from where they are and not from the side they face.
+    bool rubbed = c.skin == SKIN_PLASTER && c.kind == 0u && dot(c.dye, half3(.2126, .7152, .0722)) < .30;
+    half grown = 0;
+    [branch] if (rubbed)
+    {
+        float2 at = float2(.8 * c.world.x + .6 * c.world.z, c.world.y + .35 * (c.world.z - c.world.x));
+        mid = Patch(at * 2.9 + 3.1);
+        fine = lerp(Patch(at * 13 + 7.7), .5, smoothstep(12, 24, c.away));
+        // The green in its dye says how much moss would like to grow here.
+        half tone = dot(c.dye, half3(.2126, .7152, .0722));
+        grown = saturate((c.dye.g - c.dye.r) * 28);
+        c.dye = lerp(c.dye, tone * half3(1.05, 1, .88), grown) * (.74 + .52 * mid);
+    }
     Mason by = (Mason)0;
     by.set = float4(.92, .62, .52, .44); by.joint = .5;
     float coat = -1;
@@ -358,7 +373,7 @@ Clothed Dress(Clad c, half3 turn)
     float2 slope = (b.xy * 2 - 1) * rate.y * flip;
     half height = a.a;
     // A dressed face keeps little of the quarry. Pottery, wax, bone and rubbed marble keep next to nothing.
-    half fired = lime && c.kind == 0u && by.area == 0u ? .85 : 0;
+    half fired = lime && c.kind == 0u && by.area == 0u ? rubbed ? .45 : .85 : 0;
     a.rgb = lerp(a.rgb, CLAD_MEAN[c.skin].rgb * (.86 + .28 * height), lime ? fired : by.dressed);
     slope *= 1 - (lime ? fired : .8 * by.dressed);
 
@@ -390,6 +405,7 @@ Clothed Dress(Clad c, half3 turn)
 
     float upright = saturate(1.25 - 1.6 * abs(c.normal.y));
     half3 nature = CladNature(c.skin);
+    if (rubbed) nature.y = 1;
 
     // The dye, no brighter than earth and mineral colours were.
     half4 mean = CLAD_MEAN[c.skin];
@@ -401,7 +417,7 @@ Clothed Dress(Clad c, half3 turn)
     half value = lerp(1, grey / own, lerp(1, cloth || lime ? .92 : painted ? .85 : .74, smoothstep(.011, .022, grey)));
     half3 albedo = a.rgb * clamp(value * lerp(half3(1, 1, 1), dye * own / (grey * mean.rgb), mean.a), .06, 5);
     // A mason's green is something that grew there.
-    half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0);
+    half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0) + 1.3 * grown;
     half rough = b.z;
     half shelter = b.w;
     float drip = 0;
@@ -536,8 +552,9 @@ Clothed Dress(Clad c, half3 turn)
     [branch] if ((lime || stone) && upright * outside > .02 && c.away < 90)
     {
         // Rain has run down from sills and ledges in the same places for years.
-        half run = smoothstep(.56, .92, Patch(float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
-        albedo *= 1 - run * smoothstep(90, 60, c.away) * half3(.26, .29, .33);
+        half run = smoothstep(.56, .92, Patch(rubbed ? float2((c.world.x - c.world.z) * 4.1, c.world.y * .3 + wide) : float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
+        // It washes the dirt off smooth stone and leaves a pale streak.
+        albedo *= 1 + run * smoothstep(90, 60, c.away) * (rubbed ? half3(.40, .39, .35) : -half3(.26, .29, .33));
     }
     if (piece)
     {

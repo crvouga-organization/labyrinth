@@ -481,7 +481,17 @@ Shader "Labyrinth/Tide and Timber"
                     return half4(Develop(Through(Pane(p, n, eye, panel, saw, 1), p)), 1);
                 else
                 #endif
-                if (skin != 0u)
+                if (kind == 15u && family == 2u)
+                {
+                    // Rain that stands in a stone bowl, with leaves gone to mud
+                    // below. It mirrors the sky and hardly ever moves.
+                    float2 at = p.xz * 5 + _LabWind.w * float2(.05, .04);
+                    m.albedo = baseColor * (.20 + .25 * Patch(p.xz * 2.3));
+                    m.normal = n = normalize(n + float3(Patch(at) - .5, 0, Patch(at.yx + 3.7) - .5) * .035);
+                    m.shine = .03;
+                    m.rough = .10;
+                }
+                else if (skin != 0u)
                 {
                     #if !defined(_PLAIN)
                         if ((i.coating & 8u) != 0u) wheel = Spray(p);
