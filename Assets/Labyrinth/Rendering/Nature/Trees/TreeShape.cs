@@ -32,11 +32,12 @@ namespace Labyrinth.Rendering
         // corners agree on whether the crown hides it: six bits of phase, one for
         // a second card across the first, five of bearing, three of how far to the
         // side it looks and not up. The lowest boughs count less: from below they
-        // show under the ones in front, and one card of them is enough for that.
+        // show under the ones in front. Their second card counts least, as it is
+        // the one that faces the eye there; the first alone is a sliver.
         public static float Side(float phase, V way, bool second)
         {
             int limb = (int)(Rules.Clamp(phase, 0, 1) * 63 + .5f) * 2 + (second ? 1 : 0), bearing = (int)MathF.Round(MathF.Atan2(way.Z, way.X) * (16 / MathF.PI)) & 31;
-            float low = second ? 1 : MathF.Max(0, 1 + 2 * MathF.Min(0, way.Y));
+            float low = MathF.Max(0, 1 + (second ? 3 : 2) * MathF.Min(0, way.Y));
             int aside = (int)(MathF.Min(1, MathF.Sqrt(way.X * way.X + way.Z * way.Z) * low) * 7 + .5f);
             return (limb * 256 + bearing * 8 + aside) / 32767f;
         }

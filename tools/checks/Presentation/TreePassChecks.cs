@@ -51,6 +51,9 @@ namespace Labyrinth.Checks
                 var read = new Vector3(MathF.Cos(bearing * MathF.PI / 16), 0, MathF.Sin(bearing * MathF.PI / 16)) * (aside / 7f);
                 Require(Vector3.Distance(read, new Vector3(way.X, 0, way.Z)) < .18f && MathF.Abs((code >> 9) / 63f - phase) < .009f, $"a bough at {way} is read as at {read}");
             }
+            // The lowest boughs are seen from below against the sky. They keep both cards.
+            foreach (bool second in new[] { false, true })
+                Require(((int)MathF.Round(TreeCorner.Side(.5f, Vector3.Normalize(new Vector3(.8f, -.6f, .3f)), second) * 32767) & 7) == 0, "a crown hides its lowest boughs");
         }
     }
 }
