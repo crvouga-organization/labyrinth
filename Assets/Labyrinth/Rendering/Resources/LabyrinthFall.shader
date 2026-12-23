@@ -41,6 +41,8 @@ Shader "Labyrinth/Fall"
                 float drops = _LabWet.x * (1 - _LabLand.x);
                 bool flake = rank < flakes, cinder = !flake && rank < flakes + cinders;
                 bool streak = !flake && !cinder;
+                // Some of the ash is still alight.
+                bool ember = cinder && frac(rank * 91.7) > .93;
                 float shown = streak ? step(rank, flakes + cinders + drops * (1 - flakes - cinders)) * step(.001, drops) : 1;
 
                 float fall = streak ? 7.5 + 2 * odd : flake ? .9 + .6 * odd : .35 + .3 * odd;
@@ -60,7 +62,7 @@ Shader "Labyrinth/Fall"
                 float2 uv = float2(fmod(corner, 2) * 2 - 1, corner >= 2 ? 1 : -1);
                 // As thin as they are, they would slip between the pixels.
                 // Draw them wider there, and fainter by as much.
-                float size = streak ? .0016 : flake ? .0035 + .0045 * odd : .0035 + .006 * odd * odd;
+                float size = streak ? .0016 : flake ? .0035 + .0045 * odd : ember ? .0035 + .006 * odd * odd : .006 + .022 * odd * odd * odd;
                 float least = (streak ? .00055 : .0009) * away, wide = max(size, least), thin = size / wide;
                 float3 along, side;
                 if (streak)
@@ -84,13 +86,11 @@ Shader "Labyrinth/Fall"
                 p += (side * uv.x + along * uv.y) * shown;
 
                 half3 around = .5 * (AmbientLight(float3(0, 1, 0), 1) + _LabSide.rgb), key = _LabKey.rgb * (1 - roof);
-                half3 color = streak ? around * 1.05 + key * .10 : (around + key * .32) * (flake ? .86 : .30 + .16 * other);
+                half3 color = streak ? around * 1.05 + key * .10 : (around + key * .32) * (flake ? .86 : .32 + .46 * frac(other * 13.7));
                 float alpha = streak ? .40 * thin : (flake ? .92 : .78) * thin * thin;
-                // Some of it is still alight.
-                bool ember = cinder && frac(rank * 91.7) > .93;
                 if (ember) { color = half3(2.6, .72, .12) * (.55 + .45 * sin(seconds * 5 + odd * 60)); alpha = .95 * thin; }
                 float3 rim = abs(cell - .5);
-                alpha *= (cinder ? smoothstep(.8, 2.2, away) : smoothstep(.3, .9, away)) * (1 - smoothstep(.40, .5, max(rim.x, max(rim.y, rim.z)))) * shown;
+                alpha *= (cinder ? smoothstep(1.2, 3, away) : smoothstep(.3, .9, away)) * (1 - smoothstep(.40, .5, max(rim.x, max(rim.y, rim.z)))) * shown;
                 o.color = float4(Develop(Through(color, p)), alpha);
                 o.uv = float3(uv, streak ? 1 : flake ? 0 : -.1 - rank * 300);
                 o.clip = TransformWorldToHClip(p);
@@ -104,10 +104,12 @@ Shader "Labyrinth/Fall"
                 float a = i.color.a * lerp(smoothstep(0, .5, 1 - from), q.x * q.y, saturate(i.uv.z));
                 if (i.uv.z < 0)
                 {
-                    // A torn scrap, no two alike.
+                    // A torn scrap, no two alike, charred along its edge.
                     float2 at = i.uv.xy * 2.1 + i.uv.z;
                     float torn = sin(at.x * 2.3 + 1.7 * sin(at.y * 1.9)) * .5 + sin(at.y * 3.1 + at.x) * .3;
-                    a = i.color.a * smoothstep(0, .22, .62 + .34 * torn - from);
+                    float inner = .62 + .34 * torn - from;
+                    a = i.color.a * smoothstep(0, .22, inner);
+                    i.color.rgb *= lerp(.55, 1, smoothstep(.1, .45, inner));
                 }
                 return half4(i.color.rgb * a, a);
             }
