@@ -80,3 +80,19 @@ GROUP 8, item 5: bursts
 GROUP 8, item 6: lying animals
 
 8-resting-0c7c72ed              Not in 58987ec5 yet. Sheep, goat, dog. The sheep's front half seems to hover a few centimetres, sheep and goat have no shadow where they touch the ground. The goat reads as lying, the dog is the best.
+
+GROUP 7: the ten ugliest things in 58987ec5, seeds 3, 7, 21 and 40, the worst first
+(7-nine-views-seedN.jpg: beach, quay, gate / wood, court2, court4 / court7, fight, court7 in the evening)
+
+ 1  Seed 7 beach. The breaker is a turquoise plastic tube with a straight foot. ce3200d6 mends it, it only has to come in.
+ 2  Seed 21 quay. Beach grass as a comb of parallel stripes, all bent at one height. New in 58987ec5.
+ 3  Seed 21 court4 and fight, seed 40 fight. Leaves as big as plates hang right in front of the eyes, and falling leaves are as long as an arm. The one over the path in seed 21 fight is smeared lengthwise into a green rag. They hide the fight.
+ 4  Seed 3 court2 and court4. Summer flowers, lush green and flat pink discs, stand in untouched snow, with no snow on them and no hole in the snow around them.
+ 5  All seeds, by day, close to wood. Single black dots along the dark lines of posts and beams. 96acc81c doesn't remove them.
+ 6  Seed 7 court7. The stone bank on the left is squeezed into long pale and mossy streaks. Surfaces is trying stronger remedies.
+ 7  Seed 3 court7 and fight, seed 21 court4 and court7. The paving ends in saw teeth, with bare dark gaps in between, as if torn from a sheet.
+ 8  Seed 3 and seed 40 beach. The net on the fisher's lap is a stiff wire basket with straight bars. It doesn't sag and lies on nothing.
+ 9  Seed 21 court2 and court4. The statues are cold blue grey with yellow green spots on head and hem, unlike any other stone in the court.
+10  Seed 7 court7 and fight. On the sides and tops of the hedges the leaves are pulled into slanting streaks; only the fronts show clean leaves.
+
+Gone from the last list: the orange fog, the milky wood, black ivy under a roof, white bones of a glowing eye on the Hunter (with 41eb4825), the paper petals of the camp fires.
