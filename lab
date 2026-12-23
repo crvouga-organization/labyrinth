@@ -108,6 +108,8 @@ def main(argv):
         run('dotnet', RUNNER, *(['world'] if command == 'world' else []), *args)
     elif command in ('play', 'review'):
         run(sys.executable, '-m', 'tools.player.command', command, *args)
+    elif command == 'scope':
+        run(sys.executable, '-B', 'tools/scope.py', *args)
     elif command == 'import-build':
         run(sys.executable, '-m', 'tools.player.import_build', *args)
     elif command == 'ingredients':
@@ -125,6 +127,7 @@ def main(argv):
   play [--seed N | --profile ID] [--watch] [--offscreen] [--silent]
   import-build DIRECTORY --archive-sha256 HASH --receipt-sha256 HASH
   review --seed N --crew 1..4 [--actions FILE] [--clip START:DURATION] [--offscreen]
+  scope [PATH...] [--base REF] [--all]  (owner, first check, consumers and other branches' edits)
   world --seed N [--stage coast|water|reserve|chart] [--study]
   ingredients batch DIRECTORY SEEDS [--variants N] [--grain N]
   content DIRECTORY [--version NAME] [--rebuild]

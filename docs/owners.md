@@ -17,7 +17,7 @@ assembly and the room authority independent of presentation.
 |---|---|---|
 | [Contracts](../Assets/Labyrinth/Contracts/) | Units, seed identity, chart queries, commands, presentation observations and shared dimensions | `./lab verify --contracts` |
 | [World](../Assets/Labyrinth/World/) | Unoccupied survey, reservation, coast, settlement, travel, district fit and sealed chart pair | `./lab check world` |
-| [Persistence](../Assets/Labyrinth/Persistence/Archive/) and [catalogue](../tools/catalogue/) | Bounded page and index readers, settlement records and packaged island identity | `dotnet run --project tools/catalogue -c Release -- test` |
+| [Persistence](../Assets/Labyrinth/Persistence/) and [catalogue](../tools/catalogue/) | Bounded page and index readers, settlement records and packaged island identity | `dotnet run --project tools/catalogue -c Release -- test` |
 | [Life](../Assets/Labyrinth/Life/README.md) | Household and animal decisions, sensed events, routes, stock, weather and their checkpoint | `./lab check life` |
 | [Simulation](../Assets/Labyrinth/Simulation/) | Crew, equipment, supported movement, mechanisms, rescue, banking and expedition checkpoints | `./lab check voyage` |
 | [Contracts/Run](../Assets/Labyrinth/Contracts/Run/) and [Simulation/Run](../Assets/Labyrinth/Simulation/Run/) | [One permadeath run](run.md): plan, items, enemies, people, rules and live state | `./lab check run` |
@@ -36,6 +36,13 @@ authorized runner use `./lab test edit` for the two-landfall physics test and
 integrated result in the [packaged player](review.md).
 
 ## Shared changes
+
+`./lab scope PATH...` looks up the rows above, the assemblies that use a path,
+any shared surface below and the branches and worktrees of this repository that
+changed the same files. Without a path it takes what this checkout changed. It
+is advice as of the last `git fetch`. It reserves nothing and always lets you go on.
+Run it before editing and again before opening a pull request. When another
+branch has a version, compare it and build on that work or choose another file.
 
 - Name the starting commit, owned files, source facts and units, compiled
   products, live state owner and consumers. Give each contributor the same
