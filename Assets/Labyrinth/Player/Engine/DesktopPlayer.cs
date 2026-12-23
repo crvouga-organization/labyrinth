@@ -602,6 +602,8 @@ namespace Labyrinth.Player
             {
                 if (rehearsal == null)
                 {
+                    // To compare both on one build.
+                    if ((Application.absoluteURL ?? "").Contains("programs=late")) { rehearsed = true; return; }
                     CardPrograms.Fresh();
                     rehearsal = new Rehearsal(lens, Settings.Quality);
                     const Rehearsal.Role solid = Rehearsal.Role.Seen | Rehearsal.Role.Shade;
