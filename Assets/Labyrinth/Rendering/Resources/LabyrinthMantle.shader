@@ -193,7 +193,10 @@ Shader "Labyrinth/Mantle"
                 m.through = lie.b * lerp(.95, .40, petal);
                 lit = lerp(.4, 1, smoothstep(.3, .95, lie.a));
                 // Snow stays on the outer leaves and falls through between them.
-                _Swept = lerp(.95, .30, smoothstep(.55, 1, lie.a));
+                // Where it does stay it lies in lumps, on a bush in a bed as well.
+                float held = .30;
+                [branch] if (_LabLand.x > 0) held -= .6 * saturate(2.5 * Patch(p.xz * 7 + p.y * 5) - .9);
+                _Swept = lerp(.95, held, smoothstep(.55, 1, lie.a));
             #else
                 [branch] if (i.wears < 63.5)
                 {
@@ -273,19 +276,6 @@ Shader "Labyrinth/Mantle"
                 m.rough = lerp(m.rough, .28, wet * .8);
                 // Leaves in front keep the sun off those behind.
                 half reached = KeyShade(p, n), shade = reached * lit;
-            #ifdef _CUT
-                // On a bush in a bed snow lies in lumps. They have an edge and hide
-                // the leaf below, or they would look like glass.
-                [branch] if (_LabLand.x > 0)
-                {
-                    half lump = saturate(9 * (.6 * Patch(p.xz * 9 + p.y * 6) + .4 * Patch(p.xz * 27 + p.y * 16)) - 4.7) * (1 - _Dry);
-                    lump *= smoothstep(.30, .52, n.y) * smoothstep(.45, .65, lie.a) * smoothstep(.16, .40, m.shelter);
-                    m.albedo = lerp(m.albedo, .30, lump);
-                    m.normal = normalize(lerp(m.normal, n, .8 * lump));
-                    m.through *= 1 - lump;
-                    _Swept = lerp(_Swept, -.8, lump);
-                }
-            #endif
                 half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
                 // Leaves pass the sun on from one to the next, into the shade too,
                 // as LeafLight has it for the woods. In the evening the walls keep
