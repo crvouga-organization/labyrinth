@@ -151,6 +151,7 @@ namespace Labyrinth.Rendering
             scans = ScanTextures.For(ingredients);
             foreach (bool _ in scans.Need()) yield return "scans";
             parts = ScanMeshes.For(ingredients);
+            foreach (bool _ in parts.Need()) yield return "scans";
             yield return "scans";
             water ??= new WaterDrawing(island, plan);
             foreach (object _ in water.Steps()) yield return "water";
@@ -435,7 +436,7 @@ namespace Labyrinth.Rendering
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
-            if (!forest.Settle(3)) parts.Share(scans, 3);
+            if (!forest.Settle(3)) parts.Share(scans, 3, false);
             nature.Show(light, wind, seconds, camera, new WaterHulls(harbor, boat, ride));
             // The launch keeps its heights in the world, so it turns about its deck.
             var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);

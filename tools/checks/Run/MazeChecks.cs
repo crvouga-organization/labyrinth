@@ -175,7 +175,7 @@ namespace Labyrinth.Checks
             ulong first = 7;
             int count = 1, threads = 4;
             string charts = null, only = null;
-            bool log = false, ways = false, pace = false, tally = false, views = false, ladders = false, walls = false;
+            bool log = false, ways = false, pace = false, tally = false, views = false, ladders = false, walls = false, flags = false;
             Point? look = null, stand = null, toward = null;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
@@ -191,10 +191,11 @@ namespace Labyrinth.Checks
                     case "--views": views = true; break;
                     case "--ladders": ladders = true; break;
                     case "--walls": walls = true; break;
+                    case "--flags": flags = true; break;
                     case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--ladders] [--walls] [--only stairs|foes|hunter|tombs|floors|deeds|loads|stakes|herds] [--at X,Z] [--stand X,Z[,X,Z]]");
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--ladders] [--walls] [--flags] [--only stairs|foes|hunter|tombs|floors|deeds|loads|stakes|herds] [--at X,Z] [--stand X,Z[,X,Z]]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
@@ -236,6 +237,22 @@ namespace Labyrinth.Checks
                             try { CheckLadders(island, plan, new Labyrinth.Rendering.MazePieces(plan, island)); good++; }
                             catch (InvalidDataException e) { faults.Add(e.Message); }
                             totals["ladders"] = (good, all + 1);
+                        }
+                    }
+                    return;
+                }
+                if (flags)
+                {
+                    // Only the paved floors, over many islands.
+                    foreach (var island in new IIsland[] { chart.First, chart.Second })
+                    {
+                        string line = null, fault = null;
+                        try { line = CheckFlags(island, RunPlan.For(island)); } catch (InvalidDataException e) { fault = e.Message; }
+                        lock (totals)
+                        {
+                            if (line != null) Console.WriteLine(line); else faults.Add(fault);
+                            var (good, all) = totals.GetValueOrDefault("flags");
+                            totals["flags"] = (good + (line != null ? 1 : 0), all + 1);
                         }
                     }
                     return;

@@ -32,6 +32,11 @@ namespace Labyrinth.Rendering
         int Goal => Math.Min(widest, blocks ? 1024 : 512);
         public bool Complete => closed || Width == Goal;
         public int Width => Colour ? Colour.width : 0;
+        // Nothing is there yet, or only the first small pair with the full one
+        // begun. That takes long in play, so no island opens before it is done.
+        public bool Blurred => !closed && (Width == 0 || Width == First && leaps && (growing || waiting));
+        const int First = 256;
+        bool behind, leaps;
         public float Milliseconds { get; private set; }
 
         public SurfaceArrays(IReadOnlyList<IngredientSurface> slices, bool resizes = false)
@@ -43,10 +48,11 @@ namespace Labyrinth.Rendering
         }
 
         // Work for about this long. True when the textures changed and the
-        // materials have to be bound again.
-        public bool Step(double milliseconds)
+        // materials have to be bound again. hidden: nobody sees them yet.
+        public bool Step(double milliseconds, bool hidden)
         {
             if (Complete) return false;
+            behind = hidden;
             clock.Restart();
             bool changed = false;
             do
@@ -62,10 +68,12 @@ namespace Labyrinth.Rendering
         IEnumerable<bool> Fill()
         {
             // The middle size costs a quarter more work in all and looks
-            // finished from a few steps away.
+            // finished from a few steps away. Behind a loading page nobody
+            // looks, so the first pair is followed by the full one.
             for (;;)
             {
-                int size = Width == 0 ? 256 : Math.Min(Width * 2, Goal);
+                leaps = behind;
+                int size = Width == 0 ? First : leaps ? Goal : Math.Min(Width * 2, Goal);
                 Texture2DArray first = null;
                 var mips = new SurfaceMips(blocks);
                 for (int map = 0; map < 2; ++map)

@@ -39,21 +39,22 @@ namespace Labyrinth.Rendering
         public float Milliseconds => skins.Milliseconds + leaves.Milliseconds;
 
         // Materials and leaves take turns, so that both grow sharp together.
-        public void Step(double milliseconds)
+        public void Step(double milliseconds, bool hidden)
         {
             if (Complete) return;
             var next = !skins.Complete && (leaves.Complete || skins.Width <= leaves.Width) ? skins : leaves;
-            if (!next.Step(milliseconds)) return;
+            if (!next.Step(milliseconds, hidden)) return;
             Bind();
             if (leaves.Complete) library.Forget("foliage");
         }
 
-        // A scene may not open on empty textures. Usually there is nothing
-        // left to do here.
+        // A scene may not open on empty textures, nor on small ones that would
+        // stay for long. Usually there is nothing left to do here.
         public IEnumerable<bool> Need()
         {
-            while (!skins.Colour) { skins.Step(50); yield return false; }
-            while (!leaves.Colour) { leaves.Step(50); yield return false; }
+            while (skins.Blurred) { skins.Step(50, false); yield return false; }
+            // Sharp ground must not wait in play for leaves that never got a turn.
+            while (leaves.Blurred || !leaves.Complete && leaves.Width < Math.Min(skins.Width, 512)) { leaves.Step(50, false); yield return false; }
             if (!macro)
             {
                 var broad = library.Load("weather").Surfaces[1];
