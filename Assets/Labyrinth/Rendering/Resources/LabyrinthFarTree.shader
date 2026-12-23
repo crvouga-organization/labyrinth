@@ -173,7 +173,7 @@ Shader "Labyrinth/FarTree"
                 // A pass without colour gets no coverage, so it can lay down only
                 // what the colour fills whole. Its soft edge then draws itself.
                 clip(cover - .98);
-                return half4(0, 0, 0, cover);
+                return half4(0, 0, 0, 1);
             }
             ENDHLSL
         }

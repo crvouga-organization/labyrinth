@@ -12,4 +12,8 @@ N=.local/studio/node; mkdir -p "$N"
 if [ ! -f .local/StreamingAssets/Ingredients/ingredients.index ]; then
   dotnet run --project tools/ingredients -c Release -- stage "$PWD/.local/StreamingAssets" --cache "$PWD/.local/art-cache" > .local/studio/ingredients.json
 fi
+if [ ! -f .local/studio/surfaces/surfaces.raw ]; then
+  mkdir -p .local/studio/surfaces; C=tools/ingredients/Materials/Coded
+  dotnet run --project tools/ingredients/Materials -c Release -- blocks $C .local/studio/surfaces/surfaces.raw $(cd $C && ls *.surface | sed 's/\.surface$//') > .local/studio/surfaces.json
+fi
 echo ready
