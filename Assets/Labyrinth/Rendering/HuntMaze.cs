@@ -775,8 +775,19 @@ namespace Labyrinth.Rendering
             foreach (var part in new[] { one, small })
                 for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
             if (!kept) foreach (var part in new[] { one, small }) Weathered(part, .02f, .34f, 5 * Rules.Unit(m.Seed, (ulong)(8350 + (int)Round(b.At.X + 64 * b.At.Z))));
+            // It looks at whoever stands in the middle of its court. One in four
+            // looks to the nearest way in instead, and none at the wall behind.
             Point see = m.Bay.At - b.At;
-            var stands = Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + (b.Face == 3 ? 2.6f : 0)) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_));
+            float turn = 0, near = 1e9f;
+            if (b.Face == 3)
+                for (int d = 0; d < 4; d++)
+                {
+                    if (!m.Plan.Maze.Open(b.Bay, d)) continue;
+                    Point way = m.Bay.At + Maze.Ways[d] * (Maze.Pitch / 2) - b.At;
+                    if (way.Length > near) continue;
+                    near = way.Length; turn = Rules.Clamp(Atan2(see.Z * way.X - see.X * way.Z, see.X * way.X + see.Z * way.Z), -.9f, .9f);
+                }
+            var stands = Matrix4x4.CreateScale(Min(s, r * 2.4f), s, Min(s, r * 2.4f)) * Matrix4x4.CreateRotationY(see.Yaw + turn) * Matrix4x4.CreateTranslation(m.Put(b.At, low + base_));
             f.Add(one, stands);
             m.Fine.Add(small, stands);
         }
