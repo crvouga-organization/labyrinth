@@ -190,7 +190,7 @@ Shader "Labyrinth/Tree"
                     // Wax on the upper side gives some of the sky back.
                     m.shine = .011;
                     m.through = lie.b * .95;
-                    lit = min(1, .05 + 1.5 * deep) * lerp(1, lerp(.35, 1, smoothstep(.12, .62, i.facts.x)), .4 * calm);
+                    lit = min(1, .05 + 1.5 * deep) * lerp(1, lerp(.35, 1, smoothstep(.12, .62, i.facts.x)), calm);
                 }
                 else
                 {
