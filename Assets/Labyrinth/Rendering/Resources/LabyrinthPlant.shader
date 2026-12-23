@@ -126,9 +126,11 @@ Shader "Labyrinth/Plant"
                 float3 face = normalize(cross(ddx(p), ddy(p)) + 1e-9);
                 float open = dot(face, eye);
                 cover *= max(weed ? 1 : 0, smoothstep(.09 * keen, .24 * keen, abs(open)));
-                // Nobody looks at the world through a leaf before the eye. It
-                // thins out from a good metre on and is gone at half of one.
-                cover *= saturate(away * 1.67 - .83);
+                // Nobody looks at the world through a leaf before the eye. They go
+                // one by one from .70 m on, the deeper ones first, and at .55 m
+                // none is left. Each has an edge, as thinned out it is a sieve.
+                [branch] if (away < .71)
+                    cover *= saturate((away - .70 + .15 * SAMPLE_TEXTURE2D_ARRAY_LOD(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z, 1).a) * 300 + .5);
                 clip(cover - .02);
                 half4 vein = SAMPLE_TEXTURE2D_ARRAY(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z);
                 float3 n = normalize(i.normal.xyz), u = normalize(i.along - n * dot(i.along, n)), v = cross(u, n);

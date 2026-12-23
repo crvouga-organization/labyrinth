@@ -180,7 +180,7 @@ Shader "Labyrinth/Mantle"
                     leaf.rgb = lerp(leaf.rgb, hue, petal);
                 }
                 // None hangs right before the eye. LabyrinthPlant says the same.
-                cover *= saturate(away * 1.67 - .83);
+                cover *= saturate((away - .70 + .15 * lie.a) * 300 + .5);
                 clip(cover - .02);
                 m.albedo = leaf.rgb * i.dye;
                 float2 tilt = (lie.xy * 2 - 1) * (1 + 1.6 * petal);
