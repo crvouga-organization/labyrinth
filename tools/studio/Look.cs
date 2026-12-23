@@ -115,6 +115,7 @@ internal static partial class Shot {
     facts.Values[FrameFacts.Bed] = new Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
     Land = new Skyline(heights);
     var shelter = DistrictShade.Fit(S, chunks, (Run ??= ThisRun()).Woods); pack.Texture("_LabShelter", "2d", "r8", DistrictShade.Size, DistrictShade.Size, 1, shelter.Cover, "clamp");
+    pack.Texture("_LabDice", "2d", "rgba8", DiceSheet.Side, DiceSheet.Side, 1, DiceSheet.Fill(), generate: false);
     pack.Texture("_LabWorks", "2d", "rgba8", MazeStone.Side, MazeStone.Side, 1, MazeStone.Map(Run, S), "clamp", generate: false);
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
     Lap("maps");
