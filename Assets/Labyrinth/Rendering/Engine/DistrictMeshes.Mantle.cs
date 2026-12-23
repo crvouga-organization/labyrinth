@@ -37,6 +37,7 @@ namespace Labyrinth.Rendering
         }
         MantleSight sight;
         WallSight walls;
+        internal WallSight Walls => walls;
         int settling;
         MantleSight.Part[] seen;
         Vector3 lookedFrom;

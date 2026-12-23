@@ -244,7 +244,7 @@ const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tun
 // What the hills hide, 64 if its shadow still shows. {"hills":0} draws it all.
 // Land that lies in the light itself has 32 and throws no shadow.
 // Behind the walls of the maze 16 is hidden, and 8 throws no shadow that shows. {"walls":0} draws it all.
-const behind = m => m.of !== undefined && (tune.hills && (now.pass ? levels[m.of] & 160 : levels[m.of] > 63) || tune.walls && (now.pass ? levels[m.of] & 8 : levels[m.of] & 16) > 0)
+const behind = m => m.of === undefined ? tune.walls > 0 && m.name.startsWith('behind walls') : (tune.hills && (now.pass ? levels[m.of] & 160 : levels[m.of] > 63) || tune.walls && (now.pass ? levels[m.of] & 8 : levels[m.of] & 16) > 0)
 // The game hides a block of sprigs this many metres off: DistrictMeshes.SprigReach.
 const SPRIGS = 39
 const gone = m => m.name.startsWith('mantle sprigs') && [0, 1, 2].reduce((d, k) => d + Math.max(m.box[k] - view[64 + k], 0, view[64 + k] - m.box[k + 3]) ** 2, 0) >= SPRIGS * SPRIGS
