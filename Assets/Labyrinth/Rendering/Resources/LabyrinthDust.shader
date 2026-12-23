@@ -18,7 +18,7 @@ Shader "Labyrinth/Dust"
             #pragma target 3.5
             #pragma vertex DustVertex
             #pragma fragment DustFragment
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
             #include "LabyrinthFrame.hlsl"
             #include "LabyrinthSurf.hlsl"
 

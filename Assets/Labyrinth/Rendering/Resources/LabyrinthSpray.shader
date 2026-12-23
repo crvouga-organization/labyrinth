@@ -17,7 +17,7 @@ Shader "Labyrinth/Spray"
             #pragma target 3.5
             #pragma vertex SprayVertex
             #pragma fragment SprayFragment
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
             #include "LabyrinthFrame.hlsl"
             #include "LabyrinthSurf.hlsl"
 

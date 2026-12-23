@@ -79,9 +79,8 @@ Shader "Labyrinth/Ground"
             #pragma target 3.5
             #pragma vertex GroundVertexMain
             #pragma fragment GroundFragment
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _LAB_LAMPS
 
             // The two surfaces that show most at a point. Only these are read.
             // UPRIGHT marks one that stands, and is laid on from the side.
