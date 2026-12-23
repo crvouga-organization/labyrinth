@@ -281,6 +281,7 @@ namespace Labyrinth.Player
                 land = new BrowserLand(snapshot.Island, content.Library, Share);
             }
             var shaped = land;
+            PageMemory.Mark("chart");
             await shaped.Done;
             token.ThrowIfCancellationRequested();
             land = null;
@@ -295,28 +296,33 @@ namespace Labyrinth.Player
             for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
             {
                 if (Time.realtimeSinceStartupAsDouble < until) continue;
+                PageMemory.Mark("people");
                 await Task.Yield();
                 token.ThrowIfCancellationRequested();
                 until = Time.realtimeSinceStartupAsDouble + Share();
             }
             // The maze is the crew's own, so it is shaped after the land is.
             MazeDrawing maze = null;
-            async Task Shape(IEnumerable<object> steps)
+            async Task Shape(string part, IEnumerable<object> steps)
             {
                 double until = Time.realtimeSinceStartupAsDouble + .01;
                 foreach (var _ in steps)
                 {
                     if (Time.realtimeSinceStartupAsDouble < until) continue;
+                    PageMemory.Mark(part);
                     await Task.Yield();
                     token.ThrowIfCancellationRequested();
                     until = Time.realtimeSinceStartupAsDouble + .01;
                 }
+                PageMemory.Mark(part);
             }
-            if (snapshot.HuntPlan != null) await Shape((maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps().Concat(shaped.Models.Steps(maze)));
+            if (snapshot.HuntPlan != null) await Shape("maze", (maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps().Concat(shaped.Models.Steps(maze)));
             var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
-            await Shape(water.Steps());
-            await Shape(AnimalSheet.Prepare());
-            return new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
+            await Shape("brooks", water.Steps());
+            await Shape("animal bodies", AnimalSheet.Prepare());
+            var scene = new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
+            PageMemory.Mark("places");
+            return scene;
         }
 
         // The next run is one key away once this one is over. Shape its island
@@ -471,6 +477,7 @@ namespace Labyrinth.Player
                 ui.Refresh();
                 // The full textures take their time behind the loading page. A
                 // mounted view goes on with what is left.
+                if (district == null) PageMemory.Mark(voyage == null ? "menu" : "between");
                 if (assets != null && district == null)
                 {
                     double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
@@ -478,6 +485,7 @@ namespace Labyrinth.Player
                     materials.Widest = SceneQuality.At(Settings.Quality).Scan;
                     ScanMeshes.For(assets.Library).Share(materials, share * 1.5);
                     TreeShelf.For(assets.Library).Step(share * .5);
+                    PageMemory.Mark("textures");
                 }
                 if (photos != null)
                     while (photos.Result(out bool saved)) ui.Notice(saved ? "Photograph saved" : "Couldn't save photograph");

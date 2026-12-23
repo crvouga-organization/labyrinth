@@ -39,6 +39,7 @@ namespace Labyrinth.Player
             bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend;
             async Task Rest()
             {
+                PageMemory.Mark("land");
                 await Task.Yield();
                 token.ThrowIfCancellationRequested();
                 resume = Time.realtimeSinceStartupAsDouble;

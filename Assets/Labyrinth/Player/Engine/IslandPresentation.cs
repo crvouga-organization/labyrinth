@@ -60,6 +60,7 @@ namespace Labyrinth.Player
             double began = Time.realtimeSinceStartupAsDouble;
             bool more = building.MoveNext();
             pace.Add((Time.realtimeSinceStartupAsDouble - began, more ? building.Current as string : "opening"));
+            PageMemory.Mark(pace[pace.Count - 1].Part);
             if (more) return false;
             building = null;
             double all = 0;
@@ -69,6 +70,7 @@ namespace Labyrinth.Player
                 .Append(frames).Append(" frames. Longest steps:");
             for (int i = 0; i < pace.Count && i < 6; i++) words.Append(' ').Append(pace[i].Part).Append(' ').Append((int)(1000 * pace[i].Took)).Append(';');
             Debug.Log(words.ToString());
+            if (PageMemory.Tell() is string grown) Debug.Log(grown);
             pace.Clear();
             return true;
         }
