@@ -35,6 +35,9 @@ namespace Labyrinth.Rendering
         readonly Dictionary<long, List<(Point A, Point B, float Half)>> paved = new Dictionary<long, List<(Point, Point, float)>>();
         readonly Dictionary<long, List<(Point At, float Radius)>> discs = new Dictionary<long, List<(Point, float)>>();
 
+        // Nothing flowers under snow, and no insect looks for it there.
+        public bool Snowed => plan != null && plan.Card.Snow > .5f;
+
         public CoverSurvey(IIsland island, RunPlan plan = null)
         {
             this.island = island;
@@ -178,8 +181,24 @@ namespace Labyrinth.Rendering
             return Max(0, room);
         }
 
+        static float Trodden(float wear, float lane) => Rules.Ease(Max(wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
+
+        // Whether something so wide leaves the trodden ground free all round,
+        // and the step before a door.
+        public bool Aside(Point p, float radius)
+        {
+            foreach (var plot in island.Plots) if (plot.Door.Distance(p) < radius + 1.6f) return false;
+            for (int k = 0; k < 6; k++)
+            {
+                Point rim = p + Point.Forward(k * PI / 3) * radius;
+                if (Trodden(island.Sample(rim).Wear, Lane(rim)) > .25f) return false;
+            }
+            return true;
+        }
+
         // The town keeps its grass short, more so the closer it is to a door.
-        float Mown(Point p)
+        // From 1 at a house to 0 some way out.
+        public float Mown(Point p)
         {
             float best = 1e9f;
             foreach (var plot in island.Plots) best = Min(best, (plot.Walls.Center - p).Squared);
@@ -195,7 +214,7 @@ namespace Labyrinth.Rendering
             var facts = new GroundFacts(layered, p, s.Y, 1);
             spot.Sand = facts.Sand / 255f; spot.Litter = facts.Litter / 255f; spot.Moisture = facts.Moisture / 255f;
             float lane = spot.Lane = Lane(p);
-            spot.Wear = Rules.Ease(Max(s.Wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
+            spot.Wear = Trodden(s.Wear, lane);
             float room = Room(p);
             // The crop stands where it was sown, thinner where the soil is poor.
             float grain = Rules.Ease(Farmstead.Sown(island.Farm, p) * 3) * (.70f + .30f * s.Fertility) * (1 - Rules.Ease(spot.Wear * 2));

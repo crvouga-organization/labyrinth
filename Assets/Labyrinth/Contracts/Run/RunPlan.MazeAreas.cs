@@ -169,12 +169,34 @@ namespace Labyrinth.Contracts
                         fronts[kinds.IndexOf((AreaKind)areaOf[near])].Add(i);
                         areaOf[i] = areaOf[near];
                     }
+                KeepFiresDry(kinds, fronts);
                 for (int a = 0; a < fronts.Count; a++)
                 {
                     fronts[a].Sort();
                     areas.Add(new Area(kinds[a], ring, fronts[a], fronts[a][0]));
                 }
             }
+        }
+
+        // A fire is where a crew rests, so none burns where the flood comes up.
+        // The Undercroft trades places with the next area of its ring that has
+        // no fire, or if there is none with a kind that the ring did not get.
+        void KeepFiresDry(List<AreaKind> kinds, List<List<int>> fronts)
+        {
+            bool Fire(int a)
+            {
+                foreach (var s in spots) if (s.Kind == SpotKind.Hearth && fronts[a].Contains(Maze.Find(s.At))) return true;
+                return false;
+            }
+            int wet = kinds.IndexOf(AreaKind.Flood);
+            if (wet < 0 || wet >= fronts.Count || !Fire(wet)) return;
+            int other = -1;
+            for (int k = 1; k < fronts.Count && other < 0; k++) if (!Fire((wet + k) % fronts.Count)) other = (wet + k) % fronts.Count;
+            if (other < 0) other = fronts.Count;
+            if (other >= kinds.Count) return;
+            (kinds[wet], kinds[other]) = (kinds[other], kinds[wet]);
+            foreach (int a in new[] { wet, other })
+                if (a < fronts.Count) foreach (int i in fronts[a]) areaOf[i] = (byte)kinds[a];
         }
 
         // Walls that come up on the way home. Together with those that fall

@@ -288,7 +288,22 @@ namespace Labyrinth.Checks
                 if (PlantSupport.Flower(atlas,home.Food,out var surveyed) && surveyed.At.Equals(blossom.At))
                     lowered = MathF.Max(lowered,surveyed.Y-blossom.Y);
             }
-            var plan = RunPlan.For(island,0);
+            // Insects fly on a run without snow, and find nothing on one with it.
+            RunPlan Run(bool snowed)
+            {
+                for (uint n = 0; n < 128; n += 2)
+                    if (RunPlan.For(island,n) is var r && (r == null || r.Card.Snow > .5f == snowed)) return r;
+                return null;
+            }
+            RunPlan white = Run(true), plan = Run(false);
+            if (white != null)
+            {
+                var winter = new CoverScatter(island,new CoverSurvey(island,white),Stones.For(island,white));
+                foreach (int tile in contacts.Values.Select(b => SurveyGrid.Owner(b.At)).Distinct())
+                    foreach (var t in winter.Survey(tile))
+                        Require(!t.Planted || CoverPlants.Petals((PlantKind)(t.Part-Scans.Count)).X < 0,
+                                $"a {(PlantKind)(t.Part-Scans.Count)} flowers in the snow on tile {tile} of {island.Seed}");
+            }
             var survey = new CoverSurvey(island,plan);
             var scatter = new CoverScatter(island,survey,Stones.For(island,plan));
             var sorted = Enumerable.Range(0,3*Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();

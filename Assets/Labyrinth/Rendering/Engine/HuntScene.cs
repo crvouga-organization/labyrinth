@@ -93,6 +93,8 @@ namespace Labyrinth.Rendering
                         break;
                     case SpotKind.Chime: Put(Shape(kind, Fittings.Chime)); break;
                     case SpotKind.Hearth:
+                        var lie = Fittings.Lie(island, spot);
+                        root.rotation = new Quaternion(lie.X, lie.Y, lie.Z, lie.W) * root.rotation;
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
                         coals = Shape(kind + 1, Fittings.CampCoals);
                         hearths.Add((i, root.position, Fire(root.position + Vector3.up * .8f, 11, 3.4f)));
@@ -155,7 +157,9 @@ namespace Labyrinth.Rendering
                 yield return "hedges";
                 meshes.Place(bed, parent, At(bed.At, bed.Y));
             }
-            meshes.Watch(maze.Sight);
+            // To compare both on one build.
+            bool all = (Application.absoluteURL ?? "").Contains("behind=drawn");
+            meshes.Watch(maze.Sight, all ? null : maze.Walls);
             yield return "hedges";
 
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
@@ -293,7 +297,7 @@ namespace Labyrinth.Rendering
                 bool burns = run.Burning(spot);
                 if (source.enabled != burns) source.enabled = burns;
                 if (!burns || (at - eye).sqrMagnitude >= PropRange * PropRange) continue;
-                Draw(coals, Matrix4x4.Translate(at));
+                Draw(coals, roots[spot].localToWorldMatrix);
                 Burn(AirKind.Fire, at + Vector3.up * .10f, .9f, .95f, time + at.x);
             }
 

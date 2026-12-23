@@ -98,25 +98,36 @@ Shader "Labyrinth/Mantle"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             #ifndef _CUT
-            // One depth of a hedge: leaves standing off whatever lies behind.
-            half Tier(inout Matter m, inout float2 tilt, float2 uv, float page, float2 du, float2 dv, half light, half lost)
+            // What one depth of a hedge shows at a dot, and how much of it.
+            struct Leafage { half3 albedo; float2 tilt; half through, shelter, cover; };
+
+            // Leaves standing off whatever lies behind.
+            Leafage Tier(float2 uv, float page, float2 du, float2 dv, half light, half lost)
             {
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, uv, page, du, dv);
                 half4 lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, uv, page, du, dv);
-                half cover = saturate((leaf.a - .5) * 5 + .5);
+                Leafage s;
                 // Sick plants lose the growth of this year first.
-                cover *= saturate((1.08 - lost - lie.a * lie.a * lost) * 8);
-                m.albedo = lerp(m.albedo, leaf.rgb * light, cover);
-                tilt = lerp(tilt, lie.xy * 2 - 1, cover);
-                m.through = lerp(m.through, lie.b * .8 * light, cover);
-                m.shelter = lerp(m.shelter, lie.a * light, cover);
-                return cover;
+                s.cover = saturate((leaf.a - .5) * 5 + .5) * saturate((1.08 - lost - lie.a * lie.a * lost) * 8);
+                s.albedo = leaf.rgb * light;
+                s.tilt = lie.xy * 2 - 1;
+                s.through = lie.b * .8 * light;
+                s.shelter = lie.a * light;
+                return s;
+            }
+
+            void Over(inout Matter m, inout float2 tilt, Leafage s, half cover)
+            {
+                m.albedo = lerp(m.albedo, s.albedo, cover);
+                tilt = lerp(tilt, s.tilt, cover);
+                m.through = lerp(m.through, s.through, cover);
+                m.shelter = lerp(m.shelter, s.shelter, cover);
             }
 
             // Leaves that stand on edge to the face, as planes a hand apart. They
             // are what somebody sees who looks along a hedge, where a picture on
             // the face would only smear. look: along, up and out of the face.
-            half Fins(inout Matter m, inout float2 tilt, float2 uv, float page, float2 du, float2 dv, float3 look, half slant, half lost)
+            Leafage Fins(float2 uv, float page, float2 du, float2 dv, float3 look, half slant, half lost)
             {
                 const float gap = 1 / 6., deep = .16;
                 bool side = abs(look.x) > abs(look.y);
@@ -131,14 +142,15 @@ Shader "Labyrinth/Mantle"
                 half light = lerp(1, .3, saturate(depth / deep));
                 // Their outer ends are ragged, but no more than the eye can look in.
                 half ragged = min(.06, .45 * gap * slope) * (1 - lie.a);
-                half cover = saturate((leaf.a - .5) * 5 + .5) * saturate((deep - depth) * 25) * saturate((depth - ragged) * 90 + .5);
-                cover *= saturate((1.08 - lost - lie.a * lie.a * lost) * 8) * slant;
+                Leafage fin;
+                fin.cover = saturate((leaf.a - .5) * 5 + .5) * saturate((deep - depth) * 25) * saturate((depth - ragged) * 90 + .5);
+                fin.cover *= saturate((1.08 - lost - lie.a * lie.a * lost) * 8) * slant;
                 float2 lean = float2(-way * .6 + .4 * (lie.x * 2 - 1), .7 * (lie.y * 2 - 1));
-                m.albedo = lerp(m.albedo, leaf.rgb * light, cover);
-                tilt = lerp(tilt, side ? lean : lean.yx, cover);
-                m.through = lerp(m.through, lie.b * .8 * light, cover);
-                m.shelter = lerp(m.shelter, lie.a * light, cover);
-                return cover;
+                fin.albedo = leaf.rgb * light;
+                fin.tilt = side ? lean : lean.yx;
+                fin.through = lie.b * .8 * light;
+                fin.shelter = lie.a * light;
+                return fin;
             }
             #endif
 
@@ -166,18 +178,31 @@ Shader "Labyrinth/Mantle"
                 // What is left of a leaf has an edge, or it would look like a ghost.
                 half eaten = 1.08 - i.facts.w - lie.a * i.facts.w;
                 cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
+                // Herbs, as in LabyrinthPlant: the leaves round a root are cut towards
+                // it, not straight across, and petals are what is neither green nor yellow there.
+                half petal = 0;
+                [branch] if (abs(i.wears - 10) < .5)
+                {
+                    float2 plot = frac(i.uv * float2(4, 2));
+                    float rise = plot.y - .008 - .13 * abs(plot.x - .5);
+                    cover *= saturate(rise / max(2 * (abs(du.y) + abs(dv.y)), .002) + .5);
+                    petal = saturate(5 * max(leaf.b * 1.35, leaf.r * .95) / max(leaf.g, .01) - 5) * smoothstep(.10, .28, max(leaf.r, leaf.b)) * saturate(4 * leaf.b / max(leaf.r, .01) - 1);
+                    // They are paler than their paint, darker along the rim and where they lie deep.
+                    half3 hue = lerp(leaf.rgb, max(leaf.r, max(leaf.g, leaf.b)) * .86, .22) * (lerp(.70, .92, smoothstep(.5, .95, leaf.a)) * lerp(.66, 1, smoothstep(.25, .9, lie.a)));
+                    leaf.rgb = lerp(leaf.rgb, hue, petal);
+                }
                 // None hangs right before the eye. LabyrinthPlant says the same.
-                cover *= saturate(away * 1.67 - .83);
+                cover *= saturate((away - .70 + .15 * lie.a) * 300 + .5);
                 clip(cover - .02);
                 m.albedo = leaf.rgb * i.dye;
-                float2 tilt = lie.xy * 2 - 1;
+                float2 tilt = (lie.xy * 2 - 1) * (1 + 1.6 * petal);
                 float3 blade = cross(dy, dx);
                 blade *= rsqrt(max(1e-12, dot(blade, blade)));
                 blade *= dot(blade, n) < 0 ? -1 : 1;
                 m.normal = normalize(n + blade * .3 + (along * tilt.x + up * tilt.y) * lerp(1.1, .45, saturate(away / 40)));
                 m.rough = .5;
                 m.shelter = i.facts.x * lie.a;
-                m.through = lie.b * .95;
+                m.through = lie.b * lerp(.95, .40, petal);
                 lit = lerp(.4, 1, smoothstep(.3, .95, lie.a));
                 // Snow stays on the outer leaves and falls through between them.
                 _Swept = lerp(.95, .30, smoothstep(.55, 1, lie.a));
@@ -206,35 +231,48 @@ Shader "Labyrinth/Mantle"
                         laid = mul(set, i.uv) + frac(one * float2(.618, .414));
                     }
                     float2 lu = mul(set, du), lv = mul(set, dv), into = mul(set, sight);
+                    // From the outside in. Where the outer leaves close, nobody sees
+                    // what is behind them, and it isn't looked up. Along the hedge
+                    // they count little, and the leaves on edge take their place.
+                    Leafage outer = Tier(laid, i.wears, lu, lv, 1, lost);
+                    half front = outer.cover * (1 - .9 * slant);
                     float2 tilt = 0;
-                    m.albedo = half3(.0042, .0040, .0026); m.through = 0; m.shelter = .06;
-                    [branch] if (near > 0)
+                    [branch] if (front < 1)
                     {
-                        Tier(m, tilt, laid + float2(.37, .61) - into * .20, i.wears, lu, lv, .34, lost * .4);
-                        // Sun comes in only where the outer leaves let it.
-                        half roof = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, laid + mul(set, beam - sight) * .09, i.wears, lu, lv).a;
-                        half second = Tier(m, tilt, laid + float2(.71, .23) - into * .09, i.wears, lu, lv, .62, lost * .7);
-                        lit = lerp(.25, 1 - .75 * roof, second);
-                        [branch] if (slant > 0)
+                        [branch] if (near > 0)
                         {
-                            // Leaves on edge are not turned with the page.
-                            tilt = mul(tilt, set) / large;
-                            half fin = Fins(m, tilt, i.uv, i.wears, du, dv, float3(dot(eye, along), dot(eye, up), max(.04, dot(eye, n))), slant, lost);
-                            lit = lerp(lit, lerp(.4, 1, smoothstep(.2, .8, m.shelter)), fin);
-                            tilt = mul(set, tilt) / large;
+                            m.albedo = half3(.0042, .0040, .0026); m.shelter = .06;
+                            Leafage fin = (Leafage)0;
+                            [branch] if (slant > 0)
+                            {
+                                fin = Fins(i.uv, i.wears, du, dv, float3(dot(eye, along), dot(eye, up), max(.04, dot(eye, n))), slant, lost);
+                                // Leaves on edge are not turned with the page.
+                                fin.tilt = mul(set, fin.tilt) / large;
+                            }
+                            [branch] if (fin.cover < 1)
+                            {
+                                Leafage second = Tier(laid + float2(.71, .23) - into * .09, i.wears, lu, lv, .62, lost * .7);
+                                [branch] if (second.cover < 1)
+                                {
+                                    Leafage deep = Tier(laid + float2(.37, .61) - into * .20, i.wears, lu, lv, .34, lost * .4);
+                                    Over(m, tilt, deep, deep.cover);
+                                }
+                                Over(m, tilt, second, second.cover);
+                                // Sun comes in only where the outer leaves let it.
+                                half roof = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, laid + mul(set, beam - sight) * .09, i.wears, lu, lv).a;
+                                lit = lerp(.25, 1 - .75 * roof, second.cover);
+                            }
+                            Over(m, tilt, fin, fin.cover);
+                            lit = lerp(lit, lerp(.4, 1, smoothstep(.2, .8, m.shelter)), fin.cover);
+                        }
+                        else
+                        {
+                            // From afar the inner tiers are only their mean.
+                            m.albedo = half3(.018, .026, .009); m.shelter = .3; lit = .3;
                         }
                     }
-                    else
-                    {
-                        // From afar the inner tiers are only their mean.
-                        m.albedo = half3(.018, .026, .009); m.shelter = .3; lit = .3;
-                    }
-                    Matter behind = m;
-                    float2 tiltBehind = tilt;
-                    half first = Tier(m, tilt, laid, i.wears, lu, lv, 1, lost);
-                    lit = lerp(lit, lerp(.5, 1, smoothstep(.2, .8, m.shelter)), first * (1 - .9 * slant));
-                    m.albedo = lerp(m.albedo, behind.albedo, .9 * slant); m.through = lerp(m.through, behind.through, .9 * slant);
-                    m.shelter = lerp(m.shelter, behind.shelter, .9 * slant); tilt = lerp(tilt, tiltBehind, .9 * slant);
+                    lit = lerp(lit, lerp(.5, 1, smoothstep(.2, .8, lerp(m.shelter, outer.shelter, outer.cover))), front);
+                    Over(m, tilt, outer, front);
                     tilt = mul(tilt, set) / large;
                     m.albedo *= i.dye;
                     m.normal = normalize(n + (along * tilt.x + up * tilt.y) * lerp(1.15, .5, saturate(away / 40)));

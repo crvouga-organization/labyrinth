@@ -51,6 +51,8 @@ namespace Labyrinth.Player
         RenderTexture canvas, target;
         Voyage voyage;
         IslandPresentation district, opening;       // on show, and still being put up
+        Rehearsal rehearsal;
+        bool rehearsed;
         PlayerAssets assets;
         Task<SceneAssets> assembling;
         CancellationTokenSource assemblyCancel;
@@ -356,6 +358,8 @@ namespace Labyrinth.Player
         double Share()
         {
             double last = Time.unscaledDeltaTime;
+            // A program may take half a second by itself, and the frame after it is free.
+            if (rehearsal != null) return rehearsal.Busy ? 0.03 : 0.25;
             if (district == null) return Math.Min(1, Math.Max(0.1, last * 0.75));
             return frame.Current.Wipe ? Math.Min(0.25, Math.Max(0.03, last * 0.5)) : 0.005;
         }
@@ -489,15 +493,21 @@ namespace Labyrinth.Player
                 ui.Refresh();
                 // The full textures take their time behind the loading page. A
                 // mounted view goes on with what is left.
-                PageMemory.Hidden = district == null;
+                // Behind the summary of a lost run the picture stands still too,
+                // and LookAhead drops half a gigabyte there. A crew that got
+                // away is still sailing.
+                PageMemory.Hidden = district == null || frame.Current?.Wipe == true;
                 if (district == null)
                 {
                     PageMemory.Mark(voyage == null ? "menu" : "between");
                     PageMemory.Due();
+                    Rehearse();
                 }
+                else PageMemory.Watch();
+                CardPrograms.Watch(district != null);
                 if (assets != null && district == null)
                 {
-                    double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
+                    double share = rehearsal?.Busy == true ? 10 : Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
                     var materials = ScanTextures.For(assets.Library);
                     materials.Widest = SceneQuality.At(Settings.Quality).Scan;
                     ScanMeshes.For(assets.Library).Share(materials, share * 1.5);
@@ -585,13 +595,50 @@ namespace Labyrinth.Player
             return Flow != null;
         }
 
+        // Makes the graphics card's programs while the player waits anyway, from
+        // the moment the loading page is up. Once for a page: they stay. If it
+        // goes wrong they are made at the first picture, as they would be without.
+        void Rehearse()
+        {
+            if (rehearsed || opening != null || Application.platform != RuntimePlatform.WebGLPlayer) return;
+            if (voyage == null && Flow?.Busy != true) return;
+            try
+            {
+                if (rehearsal == null)
+                {
+                    // To compare both on one build.
+                    if ((Application.absoluteURL ?? "").Contains("programs=late")) { rehearsed = true; return; }
+                    CardPrograms.Fresh();
+                    rehearsal = new Rehearsal(lens, Settings.Quality);
+                    const Rehearsal.Role solid = Rehearsal.Role.Seen | Rehearsal.Role.Shade;
+                    rehearsal.Add("people", Motion.Crowd.Skin, Motion.Crowd.Layout, solid);
+                    rehearsal.Add("guardian", DistrictView.Surface, Animals.Layout, solid);
+                }
+                bool done = rehearsal.Step();
+                PageMemory.Mark("programs");
+                if (!done) return;
+                Debug.Log("Programs: " + CardPrograms.Fresh() + " made behind the loading page. " + rehearsal.Tell() + ".");
+            }
+            catch (Exception error) { Debug.LogException(error); }
+            EndRehearsal();
+        }
+
+        void EndRehearsal()
+        {
+            rehearsed = true;
+            var over = rehearsal;
+            rehearsal = null;
+            over?.Dispose();
+        }
+
         void Play()
         {
             // Hold the admitted eye, confirmed contacts and command sequence
             // through loading. No catch-up inputs or extra ticks on the new run.
             if (assembling != null)
             {
-                if (!assembling.IsCompleted) return;
+                // The island takes the camera and the light as they were before.
+                if (!assembling.IsCompleted || rehearsal != null) return;
                 var job = assembling;
                 assembling = null;
                 assemblyCancel.Dispose();
@@ -907,6 +954,7 @@ namespace Labyrinth.Player
             RenderPipelineManager.endCameraRendering -= Rendered;
             if (rendererUI) rendererUI.UnregisterUIReloadCallback(Mount);
             Shutdown();
+            if (rehearsal != null) EndRehearsal();
             installed?.Dispose();
             if (target) Destroy(target);
             if (canvas) Destroy(canvas);

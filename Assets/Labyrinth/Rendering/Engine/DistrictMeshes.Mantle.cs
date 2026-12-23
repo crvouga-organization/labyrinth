@@ -11,7 +11,7 @@ namespace Labyrinth.Rendering
     // only show from close by in a third, and coarse hedges for all of it from afar.
     internal sealed partial class DistrictMeshes
     {
-        static readonly VertexAttributeDescriptor[] GrownLayout =
+        internal static readonly VertexAttributeDescriptor[] GrownLayout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
@@ -36,23 +36,30 @@ namespace Labyrinth.Rendering
             public readonly List<Sighted> Large = new List<Sighted>(), Small = new List<Sighted>();
         }
         MantleSight sight;
+        WallSight walls;
+        internal WallSight Walls => walls;
+        int settling;
         MantleSight.Part[] seen;
         Vector3 lookedFrom;
         int lookAt;
+
+        internal static Material Growth(bool leaves)
+        {
+            var growth = DistrictView.MakeMaterial("LabyrinthMantle");
+            growth.name = leaves ? "Climbing leaves" : "Hedge and root";
+            growth.SetInt("_Cull", (int)(leaves ? CullMode.Off : CullMode.Back));
+            growth.SetInt("_Coverage", leaves ? 1 : 0);
+            growth.renderQueue = (int)(leaves ? RenderQueue.AlphaTest : RenderQueue.Geometry);
+            if (leaves) growth.EnableKeyword("_CUT");
+            return growth;
+        }
 
         public void Place(Fittings.Bed bed, Transform parent, Vector3 origin)
         {
             if (!grownSolid)
             {
-                grownSolid = DistrictView.MakeMaterial("LabyrinthMantle");
-                grownSolid.name = "Hedge and root";
-                grownSolid.SetInt("_Cull", (int)CullMode.Back);
-                grownSolid.SetInt("_Coverage", 0);
-                grownSolid.renderQueue = (int)RenderQueue.Geometry;
-                grownLeaves = new Material(grownSolid) { name = "Climbing leaves", renderQueue = (int)RenderQueue.AlphaTest };
-                grownLeaves.EnableKeyword("_CUT");
-                grownLeaves.SetInt("_Cull", (int)CullMode.Off);
-                grownLeaves.SetInt("_Coverage", 1);
+                grownSolid = Growth(false);
+                grownLeaves = Growth(true);
             }
             MeshRenderer Put(string name, Mantle part, Material material, bool casts)
             {
@@ -95,9 +102,10 @@ namespace Labyrinth.Rendering
         }
 
         // The blocks in the order they were placed.
-        public void Watch(MantleSight sight)
+        public void Watch(MantleSight sight, WallSight walls)
         {
             this.sight = sight;
+            this.walls = walls;
             seen = new MantleSight.Part[grown.Count];
             Array.Fill(seen, MantleSight.Part.Near);
             lookedFrom = Vector3.positiveInfinity;
@@ -129,6 +137,25 @@ namespace Labyrinth.Rendering
             void Show(MeshRenderer part, bool on) { if (part && part.enabled != on) part.enabled = on; }
         }
 
+        // Before every picture, after the courts. Nothing that stands still is
+        // drawn behind the walls of the maze, and its shadow only where it may
+        // be seen. All of it is asked at once, so nothing comes late, and none
+        // of it while the eye rests.
+        public void ShowWalls(Vector3 eye, Vector3 toward, float reach)
+        {
+            if (walls == null) return;
+            if (walls.Look(new System.Numerics.Vector3(eye.x, eye.y, eye.z), new System.Numerics.Vector3(toward.x, toward.y, toward.z), reach)) settling = Round;
+            // The courts take a round to follow.
+            else if (--settling < 0) return;
+            for (int i = 0; i < sighted.Count; i++)
+            {
+                var one = sighted[i];
+                one.Measure();
+                bool hidden = walls.Hides(one.Low, one.High);
+                one.Behind(hidden, !one.Casts || !hidden && !one.Walled || walls.Shades(one.Low, one.High));
+            }
+        }
+
         internal static Mesh Send(Mantle grown)
         {
             const MeshUpdateFlags trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
@@ -157,6 +184,7 @@ namespace Labyrinth.Rendering
             grown.Clear();
             courts.Clear();
             sight = null;
+            walls = null;
             if (grownSolid) Object.Destroy(grownSolid);
             if (grownLeaves) Object.Destroy(grownLeaves);
         }

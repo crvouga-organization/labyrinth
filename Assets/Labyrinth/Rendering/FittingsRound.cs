@@ -229,24 +229,34 @@ namespace Labyrinth.Rendering
             for (int k = first; k < Vertices.Count; k++) Vertices[k] = new Vertex(Vertices[k].Position, Vertices[k].Normal, Ember, Glass, DistrictPanels.Coal);
         }
 
+        // No snow stays on what a fire warms. Whatever has no panels has its
+        // corners free to say how warm it is, in the four steps Dress reads.
+        void Warm(int first, Func<Vertex, float> near = null)
+        {
+            for (int k = first; k < Vertices.Count; k++)
+            {
+                var v = Vertices[k];
+                if (v.Material > Metal || (v.Detail & 63) > Ashen) continue;
+                float heat = near?.Invoke(v) ?? 1;
+                int step = heat < .18f ? 0 : heat < .50f ? 1 : heat < .82f ? 3 : 2;
+                Vertices[k] = new Vertex(v.Position, v.Normal, v.Color, v.Material, (byte)(v.Detail | step), v.Lean);
+            }
+        }
+
         // Charcoal heaped on whatever holds it. Burning coals are glass to the
         // district, so the lamp that lights the yard sits right among them.
         void Coals(Vector3 at, float reach, int count, bool lit, ulong seed = 1, float small = 1)
         {
-            // Among small ones a dead one is only a black hole.
-            bool Dead(int i) => !lit || small == 1 && i % 4 == 3;
-            void One(int i, bool hot)
+            // One run of glass is one lamp, so the burning ones follow each other.
+            for (int i = 0; i < count; i++)
             {
                 float a = i * 2.4f + seed, far = Sqrt((i + .4f) / count), size = small * reach * (.26f + .13f * Rules.Unit(seed, (ulong)i));
                 var place = at + new Vector3(Sin(a) * far, .52f * (1 - far * far) + .10f, Cos(a) * far) * (reach * .82f);
                 int first = Vertices.Count;
                 // Dead ones are drawn as iron: nothing grows on them.
-                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Metal, small < 1 ? 7 : 8, small < 1 ? 4 : 5, .42f, seed * 31 + (ulong)i);
-                if (hot) Kindle(first);
+                Lump(place, new Vector3(size, size * .74f, size * .86f), lit ? Ember : i % 3 == 0 ? Dye(Soot, Wrought, .2f) : Soot, Metal, small < 1 ? 7 : 8, small < 1 ? 4 : 5, .42f, seed * 31 + (ulong)i);
+                if (lit) Kindle(first);
             }
-            // The dead ones first: one run of glass is one lamp.
-            for (int i = 0; i < count; i++) if (Dead(i)) One(i, false);
-            for (int i = 0; i < count; i++) if (!Dead(i)) One(i, true);
         }
 
         // A fire basket: a dished floor, bars that bow outward and two straps, all
@@ -279,7 +289,9 @@ namespace Labyrinth.Rendering
                 float a = 2 * PI * i / 3 + .4f; var way = new Vector3(Sin(a), 0, Cos(a));
                 Bent(Wrought, Metal, 5, .013f, .011f, at + way * rim * 1.06f + Y * .004f, at + way * rim * .90f + Y * .02f, at + way * rim * .66f + Y * low * .7f, at + way * rim * .72f + Y * low * 1.15f);
             }
+            int basket = Vertices.Count;
             Grate(at, low, high, rim * .72f, rim, 10);
+            if (lit) Warm(basket);
             var bed = at + Y * (low + (high - low) * .24f);
             Coals(bed, rim * .92f, 15, lit, seed);
             if (lit) Fire(bed + Y * rim * .42f, rim * 1.15f, 5, rim * .42f);

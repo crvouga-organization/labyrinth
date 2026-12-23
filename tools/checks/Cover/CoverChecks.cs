@@ -166,6 +166,7 @@ namespace Labyrinth.Checks
                 }
                 worst = Math.Max(worst, faces);
             }
+            CheckBeds(island, survey, stones, eyes[^1]);
             var solid = new HashSet<(float, float)>(stones.All.Select(s => (s.At.X, s.At.Z)));
             foreach (var t in scatter.All)
             {
@@ -179,10 +180,27 @@ namespace Labyrinth.Checks
                 if (!t.Planted || t.Visited) continue;
                 var kind = (PlantKind)(t.Part - Scans.Count);
                 Require(!CoverScatter.Brackish(p, survey.At(p), kind), $"a {kind} stands in the sea at {p.X:F0},{p.Z:F0} on {island.Seed}");
+                ref readonly var card = ref CoverPlants.At(kind);
+                Require(card.Height * t.Size <= CoverScatter.Knee || plan.Maze.Contains(p) || survey.Aside(p, card.Radius * t.Size), $"a {kind} leans over a path or a doorstep at {p.X:F1},{p.Z:F1} on {island.Seed}");
             }
             int green = CheckCourts(plan, survey);
             CheckFloors(island, plan);
             Console.WriteLine($"island {island.Seed} page {page}: {stones.All.Count} rocks, {scatter.All.Count()} things laid, up to {most} within reach all round, {worst} triangles, {draws} draws, {green}% of the open courts is soil");
+        }
+
+        // The game lays a little each frame and these checks lay all at once. Both
+        // have to end, with the same things, each of them once. The game once
+        // planted the first bed again in every frame and never reached a second.
+        static void CheckBeds(IIsland island, CoverSurvey survey, Stones stones, Point at)
+        {
+            var slow = new CoverScatter(island, survey, stones);
+            var quick = new CoverScatter(island, survey, stones);
+            while (!quick.Follow(at, 4096)) { }
+            int frames = 1;
+            for (; !slow.Follow(at, CoverScatter.AFrame); frames++) Require(frames < 2000, "the game never finishes laying the undergrowth");
+            var once = quick.All.Select(t => (t.Part, t.At.X, t.At.Y, t.At.Z, t.Yaw, t.Size)).OrderBy(t => t).ToArray();
+            var often = slow.All.Select(t => (t.Part, t.At.X, t.At.Y, t.At.Z, t.Yaw, t.Size)).OrderBy(t => t).ToArray();
+            Require(once.Length > 0 && once.SequenceEqual(often), $"frame by frame {often.Length} things are laid, all at once {once.Length}");
         }
 
         // Grass comes up between the slabs of the open courts. No floor, slab

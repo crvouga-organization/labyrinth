@@ -18,7 +18,7 @@ Shader "Labyrinth/Rock"
 
         #include "LabyrinthLand.hlsl"
 
-        float4 _RockGrain;          // slice of the library for close up or -1, takes moss
+        float4 _RockGrain;          // slice of the library for close up or -1, takes moss, see Props.Grain for z and w
         TEXTURE2D(_LabFacts);       // w: moisture, see CoverMap
         SAMPLER(sampler_LabFacts);
 
@@ -64,7 +64,9 @@ Shader "Labyrinth/Rock"
             // The survey's moisture feeds the moss. Past its map, a middling day.
             float moist = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, foot.xz / COVER_METRES, 0).w;
             moist = lerp(moist, .45, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
-            o.tint = float4(.84 + .32 * Hash12(foot.xz * 3.1), smoothstep(.90, .99, moist), smoothstep(.30, .85, moist) * _RockGrain.y, v.sway.y);
+            // Cobbles were scanned washed and dry. Out here dust and earth dull them.
+            float dull = abs(_RockGrain.x - SKIN_GRANITE) < .5 && _RockGrain.z < .5 && _ScanSpan.y < .25 ? .58 : 1;
+            o.tint = float4(dull * (.84 + .32 * Hash12(foot.xz * 3.1)), smoothstep(.90, .99, moist), smoothstep(.30, .85, moist) * _RockGrain.y, v.sway.y);
             return o;
         }
 
@@ -150,15 +152,19 @@ Shader "Labyrinth/Rock"
                     m.albedo = lerp(m.albedo, m.albedo * half3(.62, .55, .46), buried);
                     m.shelter *= lerp(1, .55, smoothstep(.25, 0, i.uv.z));
                     // Dark and bare below the tide's reach, green slime just there.
-                    float tide = smoothstep(1.15, .35, above + .35 * (grown - .5));
+                    // A net or a cask came later. Neither tide nor brook wets it.
+                    float lies = 1 - _RockGrain.z;
+                    float tide = lies * smoothstep(1.15, .35, above + .35 * (grown - .5));
                     m.albedo = lerp(m.albedo, m.albedo * half3(.42, .46, .40), tide);
-                    m.albedo = lerp(m.albedo, half3(.030, .040, .014), .55 * smoothstep(.55, .1, above + .3 * (grown - .5)) * grown);
+                    m.albedo = lerp(m.albedo, half3(.030, .040, .014), .55 * lies * smoothstep(.55, .1, above + .3 * (grown - .5)) * grown);
                     m.rough = lerp(m.rough, .30, tide * .8);
                     // Brook stones are wet as far as the water splashes.
-                    wet = max(wet, i.tint.y * smoothstep(.34, .10, i.uv.z + .12 * (grown - .5)));
+                    wet = max(wet, lies * i.tint.y * smoothstep(.34, .10, i.uv.z + .12 * (grown - .5)));
                 #endif
                 m.albedo *= lerp(1, .58, wet);
                 m.rough = lerp(m.rough, .28, wet * .8);
+                // Cord soaks the rain up and only darkens.
+                m.shine *= 1 - _RockGrain.w;
                 #if defined(_LEAVES)
                     half shade = KeyShade(p, n);
                 #else

@@ -62,6 +62,9 @@ namespace Labyrinth.Rendering
     {
         const int Tile = SurveyGrid.Chunk, Across = 32, Cells = Across * Across;
         const float Cell = Tile / (float)Across, Near = 52;
+        internal const float Knee = .45f;
+        // What one frame may plan, in cells. The plants of a bed cost as much as all of it.
+        internal const int AFrame = 96;
         const ulong Salt = 0x534341545445UL;
 
         sealed class Bed
@@ -69,7 +72,7 @@ namespace Labyrinth.Rendering
             public readonly List<Strewn> Small = new List<Strewn>(), Large = new List<Strewn>();
             public Point Middle;
             public int Done;            // cells read so far
-            public bool Whole;
+            public bool Grown, Whole;   // plants stand, all is laid
         }
 
         readonly IIsland island;
@@ -99,7 +102,7 @@ namespace Labyrinth.Rendering
                 list.Add(rock);
             }
             foreach (var body in stones.Bodies) survey.Mark(body.At, body.Radius * .95f);
-            if (layered?.Atlas?.Wildlife == null) return;
+            if (survey.Snowed || layered?.Atlas?.Wildlife == null) return;
             foreach (var home in layered.Atlas.Wildlife.Homes)
             {
                 if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate || feeding.Contains(home.Food) ||
@@ -134,7 +137,7 @@ namespace Labyrinth.Rendering
                     beds.Add(tile, bed = new Bed { Middle = island.Frame.ToWorld(corner + new Point(Tile * .5f, Tile * .5f)) });
                 }
                 if (bed.Whole) continue;
-                if (bed.Done == 0) { Grown(tile, bed); cells -= 96; }
+                if (!bed.Grown) { Grown(tile, bed); bed.Grown = true; cells -= AFrame; }
                 while (bed.Done < Cells && cells-- > 0) Washed(tile, bed.Done++, bed);
                 if (bed.Done < Cells) return false;
                 bed.Whole = true;
@@ -218,7 +221,7 @@ namespace Labyrinth.Rendering
                 {
                     case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
                     case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
-                    case GrowthForm.Flower: case GrowthForm.Herb: Blossom(bed, root, key, plant); break;
+                    case GrowthForm.Flower: case GrowthForm.Herb: if (!survey.Snowed) Blossom(bed, root, key, plant); break;
                     case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
                 }
             }
@@ -236,8 +239,11 @@ namespace Labyrinth.Rendering
             ref readonly var card = ref CoverPlants.At(kind);
             float size = Rules.Clamp(high / card.Height, .45f, 2.2f);
             // Nothing tall grows in the courts. It would hide what hunts there.
-            if (maze != null && maze.Contains(p)) size = Min(size, .55f / card.Height);
+            bool court = maze != null && maze.Contains(p);
+            if (court) size = Min(size, .55f / card.Height);
             if (!Open(p, card.Radius * size * .6f, out var spot) || Brackish(p, spot, kind) || Hides(p, kind, size) || !Seat(p, .25f, steep, out var at)) return false;
+            // A tuft may lean over a path. What reaches the knee stands aside with all its leaves.
+            if (!court && card.Height * size > Knee && !survey.Aside(p, card.Radius * size)) return false;
             Put(bed, at - new V(0, .02f, 0), 2 * PI * Rules.Unit(key, 61), size, Strewn.Of(kind));
             return true;
         }
@@ -336,7 +342,8 @@ namespace Labyrinth.Rendering
                 Point p = root + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (k * .45f);
                 var spot = survey.At(p);
                 float size = Rules.Clamp(high * (.7f + .45f * Rules.Unit(id, 3)) / CoverPlants.At(kind).Height, .4f, 1.4f);
-                if (spot.Wear > .3f || spot.Lane < 2 || Brackish(p, spot, kind) || Hides(p, kind, size) || !Seat(p, .2f, 1, out var at)) continue;
+                if (spot.Wear > .3f || spot.Lane < 2 || Brackish(p, spot, kind) || Hides(p, kind, size) || !Seat(p, .2f, 1, out var at) ||
+                    !survey.Aside(p, CoverPlants.At(kind).Radius * size)) continue;
                 Put(bed, at, 2 * PI * Rules.Unit(id, 2), size, Strewn.Of(kind));
             }
         }
@@ -350,7 +357,7 @@ namespace Labyrinth.Rendering
             {
                 int part = Scans.Pick(ScanKind.Stump, (uint)(key >> 32));
                 float size = Min(1, .42f / Scans.At(part).Height);
-                if (Open(root, .6f, out _) && Seat(root, .35f, .7f, out at)) Put(bed, at, 2 * PI * Rules.Unit(key, 3), size, part);
+                if (Open(root, .6f, out _) && Seat(root, .35f, .7f, out at) && survey.Aside(root, .5f)) Put(bed, at, 2 * PI * Rules.Unit(key, 3), size, part);
             }
             else if (draw < .42f * mass && Any(ScanKind.Bark))
             {
@@ -379,18 +386,21 @@ namespace Labyrinth.Rendering
             Point down = new Point(east, north), along = down.Squared > .003f ? down.Unit.Right : Point.Forward(2 * PI * Rules.Unit(key, 9));
             float a = survey.Level(p + along * (half * .8f)), b = survey.Level(p - along * (half * .8f)), mid = survey.Level(p);
             if (Abs(a - b) > .22f || mid > Max(a, b) + .15f || mid < Min(a, b) - .25f) return;
+            if (!survey.Aside(p + along * (half * .8f), .2f) || !survey.Aside(p - along * (half * .8f), .2f)) return;
             // Its long side lies along the slope.
             float yaw = (lengthwise ? PI / 2 : 0) - Atan2(along.Z, along.X);
             Put(bed, new V(p.X, Min(mid, .5f * (a + b)) - .02f, p.Z), yaw, size, part);
         }
 
-        void Pebble(Bed bed, V at, ulong key, float scale)
+        // No higher than `most`, in metres.
+        void Pebble(Bed bed, V at, ulong key, float scale, float most = 1)
         {
             int part = From(Loose, key);
             if (part < 0) return;
-            float draw = Rules.Unit(key, 21), high = (.07f + .10f * draw + .20f * draw * draw * draw) * scale;
+            float draw = Rules.Unit(key, 21), high = Min(most, (.07f + .10f * draw + .20f * draw * draw * draw) * scale);
             ref readonly var scan = ref Scans.At(part);
-            float size = Rules.Clamp(high / scan.Height, .25f, 2.2f);
+            // They are cobbles from a brook. Blown up further, one is a smooth dome.
+            float size = Rules.Clamp(high / scan.Height, .25f, 1.3f);
             // Settled to its widest belt: on less, the round underside shows and the stone seems to hover.
             if (scan.Height * size < Stones.Knee * .9f) Put(bed, at - new V(0, .5f * (scan.MinY + scan.MaxY) * size, 0), 2 * PI * Rules.Unit(key, 22), size, part);
         }
@@ -443,7 +453,9 @@ namespace Labyrinth.Rendering
             // up by nothing in particular in the meadow.
             float slope = .5f * (Abs(survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0))) + Abs(survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1))));
             float chance = spot.Lane > 1.25f && spot.Lane < 2.4f ? .16f : spot.Lane < 1.25f ? .015f : .012f + .38f * Rules.Ease((slope - .28f) * 3) + .05f * spot.Litter;
-            if (draw < chance && Seat(p, .1f, 1.6f, out at)) Pebble(bed, at, key, spot.Lane < 2.4f ? .7f : 1);
+            if (draw >= chance || !Seat(p, .1f, 1.6f, out at)) return;
+            // Nobody leaves a stone where feet go, and round a house the big ones have been cleared.
+            Pebble(bed, at, key, spot.Lane < 2.4f ? .7f : 1, spot.Wear > .12f ? .05f : .40f - .30f * survey.Mown(p));
         }
 
         // The nearest place where the last high water turned back, just above

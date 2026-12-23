@@ -66,6 +66,20 @@ namespace Labyrinth.Checks.Run
             return false;
         }
 
+        // Nobody waits for somebody behind a wall where something is about to
+        // come down on them.
+        bool Under(out Point aside)
+        {
+            aside = default;
+            foreach (var h in plan.Hazards)
+            {
+                if (h.At.Distance(Here) > 4 || Run.Still(h.Kind) || h.Kind is HazardKind.Roots or HazardKind.Chimney) continue;
+                for (int k = 1; k <= 45; k++)
+                    if (h.Strikes(Here, Self.Y, .5f, Run.Ticks + k, Run.Awake)) { aside = (Here - h.At).Unit; return true; }
+            }
+            return false;
+        }
+
         // Where the gaps never line up with somebody's pace there is no
         // right moment. After a while anybody takes a blow and runs.
         int dithered, dared;

@@ -593,7 +593,9 @@ namespace Labyrinth.Rendering
             // A bracket out of the wall, a scroll under it and a basket of iron.
             m.F.Bent(Wrought, Metal, 6, .034f, .030f, s.At(x, y - .5f, .03f), s.At(x, y - .42f, .18f), s.At(x, y - .26f, .36f), s.At(x, y - .02f, .5f));
             m.F.Rod(s.At(x, y - .03f, .03f), s.At(x, y - .01f, .5f), .018f, .018f, Wrought, Metal, 6, false, false);
+            int basket = m.F.Vertices.Count;
             m.F.Grate(s.At(x, 0, .5f), y, y + .24f, .17f, .3f, 10);
+            m.F.Warm(basket);
             m.Glow(s.At(x, y + .2f, .5f), GlowKind.Fire);
         }
 

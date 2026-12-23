@@ -17,7 +17,8 @@ namespace Labyrinth.Rendering
         readonly List<(PuzzleMesh Mesh, int Kind, N4 At)> posed = new List<(PuzzleMesh, int, N4)>();
         Transform[] bars;
         Vector3[] barsUp;
-        readonly List<(int Puzzle, Vector3 At, Light Source)> braziers = new List<(int, Vector3, Light)>();
+        readonly List<(int Puzzle, Vector3 At, Light Source, GameObject Cold, GameObject Warm)> braziers = new List<(int, Vector3, Light, GameObject, GameObject)>();
+        Mesh kindled;
         // What a solving stirs up: a mesh for each kind, and one lamp for the court nearest by.
         static readonly int burst = Shader.PropertyToID("_Burst");
         readonly Mesh[] airs = new Mesh[(int)AirKind.Count];
@@ -45,14 +46,17 @@ namespace Labyrinth.Rendering
                 }
                 yield return null;
             }
-            Mesh cold = null;
+            Mesh cold = null, warm = null;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var spot = plan.Spots[i];
                 if (spot.Kind == SpotKind.Riddle && spot.Arg == 1)
                     meshes.Still(meshes.Place(meshes.Upload("Told on stone", Fittings.Slab(plan.Puzzles[spot.Link], 1)), parent, At(spot.At, spot.Y))).localRotation = Turn(spot.Facing.Yaw);
                 if (spot.Kind != SpotKind.Brazier) continue;
-                meshes.Still(meshes.Place(cold ??= meshes.Upload("Brazier", Fittings.Brazier()), parent, At(spot.At, spot.Y)));
+                // Snow lies on it until it burns.
+                var before = meshes.Still(meshes.Place(cold ??= meshes.Upload("Brazier", Fittings.Brazier()), parent, At(spot.At, spot.Y))).gameObject;
+                var after = meshes.Still(meshes.Place(warm ??= meshes.Upload("Burning brazier", Fittings.Brazier(true)), parent, At(spot.At, spot.Y))).gameObject;
+                after.SetActive(false);
                 var light = meshes.Lit.Kindle(new GameObject("Brazier").AddComponent<Light>());
                 light.transform.SetParent(parent, false);
                 light.transform.position = At(spot.At, spot.Y + 1.3f);
@@ -61,8 +65,9 @@ namespace Labyrinth.Rendering
                 light.color = new Color(1, .62f, .28f);
                 light.range = 11;
                 light.enabled = false;
-                braziers.Add((spot.Link, At(spot.At, spot.Y + .78f), light));
+                braziers.Add((spot.Link, At(spot.At, spot.Y + .78f), light, before, after));
             }
+            if (cold) kindled = meshes.Upload("Coals of a brazier", Fittings.BrazierCoals());
             yield return null;
             bars = new Transform[plan.Bars.Count];
             barsUp = new Vector3[bars.Length];
@@ -165,12 +170,13 @@ namespace Labyrinth.Rendering
             }
             int burning = 0;
             float flicker = 1 + .1f * Mathf.Sin(time * 11.3f) + .07f * Mathf.Sin(time * 17.9f + 1);
-            foreach (var (puzzle, at, source) in braziers)
+            foreach (var (puzzle, at, source, unlit, hot) in braziers)
             {
                 bool lit = run.Puzzles[puzzle].Solved;
-                if (source.enabled != lit) source.enabled = lit;
+                if (source.enabled != lit) { source.enabled = lit; unlit.SetActive(!lit); hot.SetActive(lit); }
                 if (!lit || (at - eye).sqrMagnitude > PropRange * PropRange) continue;
                 source.intensity = 3.2f * flicker;
+                Draw(kindled, Matrix4x4.Translate(at));
                 Burn(AirKind.Fire, at, 1, 1, time + puzzle * 2.3f);
             }
             for (int i = 0; i < courts.Length; i++)

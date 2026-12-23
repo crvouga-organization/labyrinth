@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Labyrinth.Rendering;
@@ -19,6 +20,10 @@ namespace Labyrinth.Checks
                 .Where(l => !l.StartsWith("fragment ") && !Regex.IsMatch(l, @"^\w+_fragment ")).ToArray();
             string lit = Pass("Tree"), solid = Pass("Solid");
             string[] a = Corners(lit), b = Corners(solid);
+            // Without this line in both, an M5 rounded them apart and showed blue trees.
+            string agree = FromRepository("Assets/Labyrinth/Rendering/Engine/TreeWeb.jslib"), trees = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTrees.hlsl");
+            Require(agree.Contains("'invariant gl_Position;") && agree.Contains("'_TreeDraw'") && Regex.IsMatch(trees, @"^float4 _TreeDraw;", RegexOptions.Multiline), "nothing tells the browser that both programs of a tree must place it alike");
+            Require(FromRepository("Assets/Labyrinth/Rendering/Engine/ForestView.cs").Contains("                LabyrinthTreesAgree();"), "nobody asks for the agreement of the two programs of a tree");
             Require(a.Any(l => l.StartsWith("vertex ")) && a.SequenceEqual(b), $"the depth of a tree and its colour have two vertex programs: {string.Join(" | ", a.Except(b).Concat(b.Except(a)))}");
             Require(!Regex.IsMatch(solid, @"^\s*Offset ", RegexOptions.Multiline), "the depth of a tree lies behind its colour, which is lit only where they are equal");
             foreach (string state in new[] { "ZTest [_TreeTest]", "ZWrite [_TreeWrite]", "AlphaToMask [_TreeMask]", "_LAID" })
@@ -28,9 +33,29 @@ namespace Labyrinth.Checks
             foreach (string name in new[] { "LabyrinthTree", "LabyrinthFarTree", "LabyrinthPlant" })
                 foreach (Match pass in Regex.Matches(FromRepository($"Assets/Labyrinth/Rendering/Resources/{name}.shader"), "Name \"(\\w+)\"(.*?)ENDHLSL", RegexOptions.Singleline))
                     Require(!pass.Groups[2].Value.Contains("ColorMask 0") || !pass.Groups[2].Value.Contains("AlphaToMask"), $"{name} \"{pass.Groups[1].Value}\" cuts by coverage without writing a colour");
+            CheckTables();
             string shared = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTrees.hlsl");
             Require(shared.Contains(FormattableString.Invariant($"TreeReach = float3({Forest.Close}, {Forest.Mid}, {Forest.Far});")), "the shader hands trees over at other distances than the picker");
             Console.WriteLine($"Trees: depth and colour share {a.Length} lines that make their corners");
+        }
+
+        // Unity hands the browser every constant table as a writable one. Each dot
+        // or corner fills it before it reads one entry, and the graphics chip then
+        // keeps all its working values in memory. FrameFacts holds such tables.
+        static void CheckTables()
+        {
+            // The offline viewer sets aside as much as the frame holds, or it draws black.
+            Require(FromRepository("tools/studio/look/view.js").Contains(FormattableString.Invariant($"frame = new Float32Array({4 * FrameFacts.All})")), $"the offline viewer does not hold the frame's {FrameFacts.All} rows");
+            string folder = Path.GetDirectoryName(PathInRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthFrame.hlsl"));
+            foreach (string file in Directory.GetFiles(folder).Where(f => f.EndsWith(".hlsl") || f.EndsWith(".shader")))
+            {
+                string source = Regex.Replace(File.ReadAllText(file), "//.*", "");
+                foreach (Match table in Regex.Matches(source, @"\bconst\s+\w+\s+(\w+)\s*\[\s*\d*\s*\]\s*="))
+                    Require(false, $"{Path.GetFileName(file)} keeps the table {table.Groups[1].Value}: the browser fills it again for every dot. Give it to FrameFacts");
+                // v[i] on a vector or a local array ends as such a table too. Only what the engine sets, _Name[i], may be read by a computed place.
+                foreach (Match pick in Regex.Matches(source, @"(?<![\w.])([A-Za-z]\w*(?:\.\w+)*)\[([^\]\n]+)\]"))
+                    Require(Regex.IsMatch(pick.Groups[2].Value, @"^\s*\d+u?\s*$") || Regex.IsMatch(pick.Value, @"^(\w+)\[_\w+\]$"), $"{Path.GetFileName(file)} picks {pick.Value} by a computed place: Unity makes a table of it that is filled again for every dot. Write the choice out");
+            }
         }
     }
 }

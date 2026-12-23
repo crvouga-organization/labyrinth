@@ -14,7 +14,17 @@ namespace Labyrinth.Rendering
     // trees of a build and level, and carries what a tree needs in its matrix.
     internal sealed class ForestView : IDisposable
     {
+        internal static readonly VertexAttributeDescriptor[] FarLayout =
+        {
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm16, 2)
+        };
         static readonly int Draw = Shader.PropertyToID("_TreeDraw");
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // Before the browser makes the first program of a tree, see TreeWeb.jslib.
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern void LabyrinthTreesAgree();
+#endif
         readonly Forest forest;
         readonly ForestPicker picker;
         readonly TreeShelf shelf;
@@ -39,10 +49,30 @@ namespace Labyrinth.Rendering
             forest = new Forest(woods, shelf.Stock, p => island.Sample(p).Y);
             picker = new ForestPicker(forest);
             for (int i = 0; i < blocks.Length; i++) blocks[i] = new MaterialPropertyBlock();
-            trees = DistrictView.MakeMaterial("LabyrinthTree");
+            trees = Trees(laid, false);
+            solid = Trees(laid, true);
             plates = DistrictView.MakeMaterial("LabyrinthFarTree");
+            Bind();
+            var corners = forest.Plates(out int[] faces);
+            farTriangles = faces.Length / 3;
+            far = new Mesh { name = "Far trees" };
+            far.SetVertexBufferParams(corners.Length, FarLayout);
+            far.SetVertexBufferData(corners, 0, 0, corners.Length);
+            far.indexFormat = IndexFormat.UInt32;
+            far.SetIndices(faces, MeshTopology.Triangles, 0, false);
+            far.bounds = new Bounds(Vector3.zero, Vector3.one * 4000);
+            far.UploadMeshData(true);
+        }
+
+        // Solid: those that throw a shadow from so far off that no leaf shows in it.
+        internal static Material Trees(bool laid, bool solid)
+        {
+            var trees = DistrictView.MakeMaterial("LabyrinthTree");
             if (laid)
             {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                LabyrinthTreesAgree();
+#endif
                 // The colour then lights only what the depth has left. All of
                 // this goes together: without the depth no tree would show.
                 trees.EnableKeyword("_LAID");
@@ -50,21 +80,8 @@ namespace Labyrinth.Rendering
                 trees.SetFloat("_TreeWrite", 0);
                 trees.SetFloat("_TreeMask", 0);
             }
-            solid = new Material(trees) { name = "Solid casters" };
-            solid.EnableKeyword("_SOLID");
-            Bind();
-            var corners = forest.Plates(out int[] faces);
-            farTriangles = faces.Length / 3;
-            far = new Mesh { name = "Far trees" };
-            far.SetVertexBufferParams(corners.Length,
-                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 4),
-                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm16, 2));
-            far.SetVertexBufferData(corners, 0, 0, corners.Length);
-            far.indexFormat = IndexFormat.UInt32;
-            far.SetIndices(faces, MeshTopology.Triangles, 0, false);
-            far.bounds = new Bounds(Vector3.zero, Vector3.one * 4000);
-            far.UploadMeshData(true);
+            if (solid) { trees.name = "Solid casters"; trees.EnableKeyword("_SOLID"); }
+            return trees;
         }
 
         void Bind()
@@ -113,8 +130,8 @@ namespace Labyrinth.Rendering
             if (placed.Length < many) placed = new Matrix4x4[Math.Max(many, placed.Length * 2)];
             for (int i = 0; i < many; i++) placed[i] = Place(picker.Placed, 8 * i);
 
-            // The engine offers every caster to every map. A map is known by its
-            // scale, one over its half width, and takes its own list only.
+            // The engine offers a caster to every map that its box can shade. A map is
+            // known by its scale, one over its half width, and takes its own list only.
             float inner = 1 / Mathf.Sqrt(a * b), outer = 1 / Mathf.Sqrt(b * c);
             for (int l = 0; l < 3; l++) blocks[l].SetVector(Draw, new Vector4(l, 0, 1e9f, 0));
             for (int l = 3; l < blocks.Length; l++)
@@ -136,7 +153,11 @@ namespace Labyrinth.Rendering
                 for (int k = 0; k < d.Count; k += 500)
                 {
                     int some = Math.Min(500, d.Count - k);
-                    look.worldBounds = cast ? new Bounds(at, Vector3.one * 800) : Copies.Box(mesh, placed, d.From + k, some);
+                    // The true box, so that a map nobody shades here is spared the
+                    // draw. The wind moves the tips of a tree over its edge.
+                    var box = Copies.Box(mesh, placed, d.From + k, some);
+                    if (cast) box.Expand(4);
+                    look.worldBounds = box;
                     Graphics.RenderMeshInstanced(look, mesh, 0, placed, some, d.From + k);
                     Calls++;
                 }

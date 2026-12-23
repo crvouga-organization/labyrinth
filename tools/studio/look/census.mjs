@@ -14,6 +14,8 @@ const seen = (b, M, near) => { // not wholly outside one of the six planes
     for (let i = 0; i < 8 && out; i++) { const x = b[i & 1 ? 3 : 0], y = b[i & 2 ? 4 : 1], z = b[i & 4 ? 5 : 2], c = M[a] * x + M[4 + a] * y + M[8 + a] * z + M[12 + a], w = M[3] * x + M[7] * y + M[11] * z + M[15]; if (w + s * c >= 0) out = false }
     if (out) return false }
   return true }
+// WALLS=0 counts what stands behind the walls of the maze as well.
+const marks = process.env.WALLS === '0' ? 231 : 255
 const own = m => m.layout === 'corner' && !/^(ground|canopy|trunk|plant)/.test(m.name)
 // Whole fittings: corners at the same place belong together.
 const cache = new Map()
@@ -39,10 +41,11 @@ scene.cams.forEach((cam, ci) => {
   const total = { calls: 0, tris: 0 }, places = new Map(), stuff = new Map(), rows = []
   for (const m of scene.meshes) {
     if (m.cam !== undefined && m.cam !== ci && !m.cam.includes?.(ci) || m.frame !== undefined && m.frame !== 0) continue
-    // As in view.js: 128 is gone behind a hill, 64 shows only its shadow, 32 is land that throws none.
-    const mark = m.of === undefined || !levels ? 0 : levels[m.of], level = mark & 31
+    // As in view.js: 128 is gone behind a hill, 64 shows only its shadow, 32 is land that throws none. 16 and 8 say the same of walls: hidden, and no shadow.
+    const mark = m.of === undefined || !levels ? 0 : levels[m.of] & marks, level = mark & 7
+    if (marks === 255 && m.name.startsWith('behind walls')) continue
     if (m.of !== undefined && levels && !(level >= m.at[0] && level <= m.at[1]) || mark & 128) continue
-    const colour = m.pass !== 'casting' && !(mark & 64) && (!m.box || seen(m.box, V)), maps = m.shadow && !(mark & 32) ? [0, 1, 2].filter(i => !(m.cascades && !(m.cascades >> i & 1)) && (!m.box || seen(m.box, M(i + 1), true))) : []
+    const colour = m.pass !== 'casting' && !(mark & 80) && (!m.box || seen(m.box, V)), maps = m.shadow && !(mark & 40) ? [0, 1, 2].filter(i => !(m.cascades && !(m.cascades >> i & 1)) && (!m.box || seen(m.box, M(i + 1), true))) : []
     if (!colour && !maps.length) continue
     const laid = colour && m.pass === 'opaque' ? 1 : 0, calls = (colour ? 1 : 0) + laid + maps.length, tris = m.count / 3 * calls
     total.calls += calls; total.tris += tris
