@@ -105,6 +105,7 @@ namespace Labyrinth.Simulation
             int step = (Clock - oldClock + Rules.Day) % Rules.Day;
             int keep = changed;
             changed = 0;
+            FindNudges(oldClock);
             for (int j = 0; j < visits.Count; ++j)
             {
                 var v = visits[j];
@@ -129,7 +130,12 @@ namespace Labyrinth.Simulation
                 int target = NormalPace + Math.Min(12, Math.Max(-12, lag / 16));
                 if (Abs(lag) < 16) target = NormalPace + Sign(lag);
                 float start = WildEncounter.Clock(oldClock, old.Delay);
-                if (v.Outside && EnRoute(v.Pose.Action))
+                if (OffLane(old))
+                {
+                    pressure.Wait = true;
+                    if (EnRoute(v.Pose.Action)) target = 0;
+                }
+                else if (v.Outside && EnRoute(v.Pose.Action))
                 {
                     YieldLane(v, start, ref pressure);
                     if (GiveWay(v, start)) pressure.Wait = pressure.Back = true;
@@ -166,15 +172,15 @@ namespace Labyrinth.Simulation
                     int home = Entrance(v, delay);
                     if (home != delay) { delay = home; rate = NormalPace; }
                 }
-                var next = new WildEncounter(old.Range, old.Slot, delay, rate, turn, lift, pressure.Hold);
-                if (advance != 0)
+                var next = Beside(v, new WildEncounter(old.Range, old.Slot, delay, rate, turn, lift, pressure.Hold), nudges[j]);
+                if (advance != 0 || next.Push != old.Push || next.Aside || old.Aside)
                 {
                     bool outside = v.Route.ObserveSlot(WildEncounter.Clock(Clock, delay), old.Slot, out _, out var pose);
-                    visits[j] = new Visit(v.Route, next, pose, outside);
+                    visits[j] = new Visit(v.Route, next, next.Place(pose), outside);
                 }
                 if (next.Quiet) continue;
                 // Reserve the second half for real changes of pace.
-                if (old.Quiet && delay == 0 && changed + keep >= WildRecords.Limit / 2) continue;
+                if (old.Quiet && delay == 0 && next.Push == 0 && changed + keep >= WildRecords.Limit / 2) continue;
                 changes[changed++] = next;
             }
         }
@@ -194,6 +200,7 @@ namespace Labyrinth.Simulation
             // Backing out of the mouth takes a walker home to its bed.
             if (!v.Route.ObserveSlot(at, v.Old.Slot, out _, out var pose))
                 return advance > 0 || v.Outside && v.Pose.Action == WildAction.Outward;
+            pose = v.Old.Place(pose);
             if (advance < 0 && (pose.Action != v.Pose.Action || pose.Travel > v.Pose.Travel)) return false;
             if (v.Outside && pose.At.Equals(v.Pose.At) && pose.Forward.Equals(v.Pose.Forward)) return true;
             if (!ClearLane(v, pose, advance)) return false;

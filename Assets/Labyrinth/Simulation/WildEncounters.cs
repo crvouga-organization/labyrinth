@@ -81,7 +81,7 @@ namespace Labyrinth.Simulation
                     bool seen = range.ObserveSlot(time, j, out _, out var pose);
                     if (!seen && !active && !range.ObserveSlot(Clock, j, out _, out _)) continue;
                     if (!active && !late && !NearCrew(pose.At, radius)) continue;
-                    visits.Add(new Visit(range, state, pose, seen));
+                    visits.Add(new Visit(range, state, state.Place(pose), seen));
                 }
             }
         }

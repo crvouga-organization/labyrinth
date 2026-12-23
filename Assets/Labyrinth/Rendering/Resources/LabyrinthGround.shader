@@ -17,8 +17,6 @@ Shader "Labyrinth/Ground"
         // lie on the survey itself, as feet do. See HuntMazeFloors.cs. So that
         // the land never comes up through them, it gives way to whatever lies
         // this many metres deeper in the old works, or just beside them.
-        TEXTURE2D(_LabWorks);
-        SAMPLER(sampler_LabWorks);
         float Paved(float3 p)
         {
             float deep = 0;
@@ -26,7 +24,7 @@ Shader "Labyrinth/Ground"
             {
                 float2 court = floor((p.xz + float2((i & 1) * 3 - 1.5, (i >> 1) * 3 - 1.5)) / 12 + .5);
                 float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (court + 32.5) / 64, 0);
-                uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
+                uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5) & 15u;
                 deep = max(deep, area == 5u || area == 7u || area == 10u ? .12 : area >= 4u && area <= 10u ? .06 : 0);
             }
             return deep;
@@ -202,7 +200,7 @@ Shader "Labyrinth/Ground"
                     // Nothing grows under the boards of a library. Trodden earth
                     // lies there, as far as its own court goes and no farther.
                     float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(flat / 12 + .5) + 32.5) / 64, 0);
-                    if (works.a >= .4 && (uint)(works.r * 255 + .5) == 7u) { wear = 1; tilled = litter = moist = sown = stand = 0; }
+                    if (works.a >= .4 && ((uint)(works.r * 255 + .5) & 15u) == 7u) { wear = 1; tilled = litter = moist = sown = stand = 0; }
                 }
 
                 // Shares, from the top of the pile down. The grain breaks every

@@ -16,6 +16,7 @@ import native
 import retention
 import run
 import scratch
+import turns
 from player import build
 from player.package import file_digest
 
@@ -132,6 +133,7 @@ class NativePair(unittest.TestCase):
         self.enterContext(patch.object(os, "geteuid", return_value=1000))
         self.enterContext(patch.object(native, "installation", return_value=("cli", "editor")))
         self.enterContext(patch.object(run.doctor, "project_lock"))
+        self.enterContext(patch.object(turns, "obstacle", return_value=None))
         # Each test chooses where projects are staged, whatever this host has free.
         self.headroom = self.enterContext(patch.object(scratch, "headroom", return_value=0))
         ingredients = run.identity.ingredient_files(web.index.parent)
@@ -386,6 +388,30 @@ class NativePair(unittest.TestCase):
         invoke.reset_mock()
         self.assertNotIn(native.command([])["source"], {first["source"]})
         self.assertEqual(invoke.call_count, 3)
+
+    def test_another_worktree_copies_and_verifies_the_pair_instead_of_building(self):
+        invoke = self.isolated_build()
+        first = native.command([])
+        invoke.reset_mock()
+        other = self.temp / "other"
+        build.git(native.ROOT, "worktree", "add", "--quiet", "--detach", str(other), "HEAD")
+        product = Path("Builds/Web/Build/Labyrinth.wasm.gz")
+        with patch.object(native, "ROOT", other), contextlib.chdir(other):
+            second = native.command([])
+            invoke.assert_not_called()
+            self.assertTrue(Path(second["source"]).is_relative_to(other))
+            self.assertEqual(dict(second, source=None), dict(first, source=None))
+            theirs, mine = [Path(pair["source"]) / product for pair in (first, second)]
+            self.assertEqual(mine.read_bytes(), theirs.read_bytes())
+            self.assertNotEqual(mine.stat().st_ino, theirs.stat().st_ino)
+            self.assertEqual(native.command([]), second)
+            # A damaged original is never copied. This worktree builds its own.
+            shutil.rmtree(other / ".local/pairs")
+            theirs.write_bytes(b"changed")
+            third = native.command([])
+            self.assertEqual(invoke.call_count, 3)
+            self.assertEqual([p.parent for p in (other / ".local/pairs").glob("*/Source")],
+                             [Path(third["source"]).parent])
 
     def test_finish_refuses_a_copy_that_another_run_holds(self):
         invoke = self.isolated_build()
