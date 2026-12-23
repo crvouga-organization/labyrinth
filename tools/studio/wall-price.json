@@ -17,15 +17,13 @@
   ["else if (family == 4u && kind >= 12u)", "else if (false)"],
   ["else if (family == 4u)\n", "else if (false)\n"]],
  "noise-read": [
-  ["// Smooth noise in metres, 0 to 1, without a texture.", "#ifndef RIPPLE_BOUND\n#define RIPPLE_BOUND\nTEXTURE2D(_LabRipple);\nSAMPLER(sampler_LabRipple);\n#endif"],
-  ["TEXTURE2D(_LabRipple);          // foam: web, bubbles, clouds. Light gathered by ripples\nSAMPLER(sampler_LabRipple);", "#ifndef RIPPLE_BOUND\n#define RIPPLE_BOUND\nTEXTURE2D(_LabRipple);\nSAMPLER(sampler_LabRipple);\n#endif"],
-  ["float a = Hash12(c), b = Hash12(c + float2(1, 0)), d = Hash12(c + float2(0, 1)), e = Hash12(c + 1);\n    return lerp(lerp(a, b, f.x), lerp(d, e, f.x), f.y);", "return SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, (c + f + .5) / 512, 0).b;"]],
+  ["#include \"LabyrinthSkins.hlsl\"\n#include \"LabyrinthSurf.hlsl\"\n", "#include \"LabyrinthSkins.hlsl\"\n#include \"LabyrinthSurf.hlsl\"\nfloat Stain(float2 p)\n{\n    float2 c = floor(p), f = p - c;\n    f = f * f * (3 - 2 * f);\n    return SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, (c + f + .5) / 512, 0).b;\n}\n#define Patch Stain\n"]],
  "noise-none": [
-  ["float a = Hash12(c), b = Hash12(c + float2(1, 0)), d = Hash12(c + float2(0, 1)), e = Hash12(c + 1);\n    return lerp(lerp(a, b, f.x), lerp(d, e, f.x), f.y);", "return .5 * (f.x + f.y);"]],
+  ["#include \"LabyrinthSkins.hlsl\"\n#include \"LabyrinthSurf.hlsl\"\n", "#include \"LabyrinthSkins.hlsl\"\n#include \"LabyrinthSurf.hlsl\"\nfloat Stain(float2 p)\n{\n    float2 c = floor(p), f = p - c;\n    f = f * f * (3 - 2 * f);\n    return .5 * (f.x + f.y);\n}\n#define Patch Stain\n"]],
  "no-scan": [
   ["half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, st, rate.z, sx, sy);\n    half4 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, st, rate.z, sx, sy);", "half4 a = half4(.21, .20, .16, .5 + .001 * st.x), b = half4(.5, .5, .8, .9 + .001 * sx.x + .001 * sy.y);"]],
  "no-shadow-reads": [
-  ["[branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;", "return facing <= -past ? 0 : 1;"]],
+  ["direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);", "_Roofed = RoofOver(p, i.normal);\n                [branch] if (_LabLand.x + _LabLand.y > 0) _Dry = Dry(_Roofed, p.xz);\n                direct *= dot(i.normal, _LabSun.xyz) <= 0 ? 0 : 1;"]],
  "no-painting": [
   ["coat = Fresco(c, by, uv, wide, mid, fine, paint);", "coat = -1;"]],
  "no-air": [
