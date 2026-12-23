@@ -21,7 +21,7 @@ from player.package import file_digest
 
 REPO = "crvouga-organization/labyrinth"
 SEQUENCE = "Browser reservation "
-# The publisher allows two hours for the wait and the build together.
+# The build job's timeout covers this wait and the build.
 WAIT = 2700
 FILES = {"product.tar.gz": "ARCHIVE", "receipt.json": "RECEIPT"}
 
@@ -281,10 +281,10 @@ if __name__ == "__main__":
         print(json.dumps(main(sys.argv[1:]), sort_keys=True))
     except native.SignInRequired as error:
         print(f"Browser release stopped. {error}", file=sys.stderr)
-        raise SystemExit(77) from None  # The publisher retries this one.
+        raise SystemExit(77) from None
     except turns.Busy as error:
         print(f"Browser release put off. {error}", file=sys.stderr)
-        raise SystemExit(turns.BUSY) from None  # Not a failed attempt. The publisher asks again.
+        raise SystemExit(turns.BUSY) from None  # Not a failed build. Rerun all jobs.
     except (OSError, KeyError, ValueError, delivery.policy.Blocked) as error:
         raise SystemExit(f"Browser release stopped. {error}") from None
     except subprocess.SubprocessError:
