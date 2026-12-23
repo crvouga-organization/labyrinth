@@ -135,6 +135,7 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Day life: seven things in {triangles} triangles; boots within {worstBoot * 1000:F1} mm of the ground, " +
                               $"hands within {worstGrip * 100:F1}% of a height of what they hold, never faster than {worstPace:F1} m/s, mug to {nearest * 100:F0}% of a height from the head");
             CheckSkirts();
+            CheckFlakes();
             Require(worstBoot < .012f, "a boot leaves the ground: " + boot);
             Require(worstGrip < .02f, "a hand lets go of its tool");
             Require(worstPace < 4.5f, "a hand jumps");
