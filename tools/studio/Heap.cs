@@ -109,8 +109,8 @@ namespace Studio { internal static partial class Shot {
 
     // What the pages of the graphics card go through. TreeShelf and SurfaceArrays do this between the other stages.
     var scans = new ScanPack(library.Load("scans").Scans);
-    IEnumerable<bool> Pages(IReadOnlyList<IngredientSurface> from, int size) { for (int map = 0; map < 2; map++) { var mips = new SurfaceMips(true, size); foreach (var s in from) foreach (bool b in mips.Run(s, map == 1)) yield return b; } }
-    IEnumerable<bool> Sheet(IngredientSurface from, int side, int lie) { foreach (bool b in new SurfaceMips(true, side).Run(from, false)) yield return b; foreach (bool b in new SurfaceMips(true, lie).Run(from, true)) yield return b; }
+    IEnumerable<bool> Pages(IReadOnlyList<IngredientSurface> from, int size) { for (int map = 0; map < 2; map++) { var mips = new SurfaceMips(true); foreach (var s in from) foreach (bool b in mips.Run(s, map == 1, size)) yield return b; } }
+    IEnumerable<bool> Sheet(IngredientSurface from, int side, int lie) { foreach (bool b in new SurfaceMips(true).Run(from, false, side)) yield return b; foreach (bool b in new SurfaceMips(true).Run(from, true, lie)) yield return b; }
     foreach (int size in quiet ? new[] { 256 } : new[] { 256, 512, 1024 }) foreach (var (what, from) in new[] { ("materials", library.Load("surfaces").Surfaces), ("leaves", library.Load("foliage").Surfaces), ("scans", scans.Pages) }) m.Steps($"{what} {from.Count} x {size}", Pages(from, size));
     var trees = library.Load("trees"); if (!quiet) { m.Steps($"boughs {TreeLeaf.Sheet}", Sheet(trees.Surfaces[0], TreeLeaf.Sheet, TreeLeaf.Sheet)); m.Steps($"far trees {TreeStock.Sheet}", Sheet(trees.Surfaces[1], TreeStock.Sheet, TreeStock.LieSheet)); }
 
