@@ -117,7 +117,7 @@ namespace Studio { internal static partial class Shot {
     // The game lets go of these once their pages are on the card.
     library.Forget("foliage"); library.Forget("scans"); scans = null; if (!quiet) m.Run("leaves, scans let go", () => { });
 
-    IIsland island = null, other = null; m.Run("chart", () => { var pair = Surveyor.Read(chart, seed); island = second ? pair.Second : pair.First; other = second ? pair.First : pair.Second; });
+    IIsland island = null, other = null; m.Run("chart", () => { var pair = Surveyor.Islands(chart, seed); island = second ? pair.Second : pair.First; other = second ? pair.First : pair.Second; });
     RunPlan plan = null; m.Run("run plan", () => plan = RunPlan.For(island));
     WildlifeRoutes routes = null; m.Run("wildlife routes", () => routes = WildlifeRoutes.For(island, default)); m.Steps("brooks", Brook.Steps(island));
     var away = new Away(); var models = new DistrictModels(island, library, away); var chunks = new List<Chunk>(); var supports = new WildSupports();
