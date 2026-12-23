@@ -112,10 +112,10 @@ namespace Labyrinth.Checks
             foreach (var (name, make) in new (string, Func<Fittings>)[]
             {
                 ("hung rope", Fittings.HungRope), ("spike plate", Fittings.SpikePlate), ("spike teeth", Fittings.SpikeTeeth), ("rubble", () => Fittings.Rubble(plan.Seed)),
-                ("stake", Fittings.Stake), ("lamp", Fittings.HandLamp), ("camp coals", Fittings.CampCoals), ("brazier", Fittings.Brazier), ("toll pole", Fittings.TollPole),
+                ("stake", Fittings.Stake), ("lamp", Fittings.HandLamp), ("brazier", Fittings.Brazier), ("toll pole", Fittings.TollPole),
                 ("snare", Fittings.Noose), ("smoke", () => Fittings.Billow(0x9ba3a2)), ("songbird", Fittings.Songbird), ("apple", Fittings.Apple), ("cask", Fittings.Barrel),
                 ("draw irons", Fittings.DrawIrons), ("lever", Fittings.Lever), ("drawbar", Fittings.Drawbar), ("coffer", () => Fittings.Coffer(false)),
-                ("hood", () => Fittings.Coffer(true)), ("spear", Fittings.Spear), ("Tideglass", Fittings.Tideglass), ("transfer wheels", Fittings.TransferWheel)
+                ("hood", () => Fittings.Coffer(true)), ("spear", Fittings.Spear), ("camp coals", Fittings.CampCoals), ("Tideglass", Fittings.Tideglass), ("transfer wheels", Fittings.TransferWheel)
             }) all.See(name, make);
             for (int l = 0; l < CoverBlades.Levels; l++) { CoverBlades.Build(l, out var corners, out var faces); all.See("blades " + l, corners.Length, faces.Length, ushort.MaxValue); }
             for (int l = 0; l < CoverBlades.TuftLevels; l++) { CoverBlades.BuildTufts(l, out var corners, out var faces); all.See("tufts " + l, corners.Length, faces.Length, ushort.MaxValue); }
