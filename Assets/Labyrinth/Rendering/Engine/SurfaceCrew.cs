@@ -13,11 +13,11 @@ namespace Labyrinth.Rendering
     {
         internal enum State { Waiting, Here, Lost }
 
-        // Whatever is away or waits to be taken lies in memory, so all the
-        // arrays together stay below this. Each may always have a little out.
-        // Behind the loading page a frame is long and the workers would run dry
-        // in it, while most of what an island needs isn't there yet.
-        const int Hidden = 32 << 20, Seen = 8 << 20, Least = 4 << 20;
+        // Whatever is away or waits to be taken lies in memory. So each pair of
+        // arrays has a few pictures out and no more. Behind the loading page a
+        // frame is long and the workers would run dry in it, while most of what
+        // an island needs isn't there yet: then more, but all together.
+        const int Few = 8 << 20, Many = 32 << 20;
         static int everywhere;
 
         readonly bool blocks;
@@ -59,7 +59,7 @@ namespace Labyrinth.Rendering
                 bool second = sent >= slices.Count;
                 var coded = second ? slice.Relief : slice.Colour;
                 int cost = coded.Length + whole;
-                if (away.Count > 0 && held + cost > Least && everywhere + cost > (hidden ? Hidden : Seen)) break;
+                if (away.Count > 0 && held + cost > Few && (!hidden || everywhere + cost > Many)) break;
                 away.Enqueue((Ask(coded, coded.Length, size, blocks ? 1 : 0, second ? 2 : slice.Cutout ? 1 : 0), cost));
                 held += cost;
                 everywhere += cost;
