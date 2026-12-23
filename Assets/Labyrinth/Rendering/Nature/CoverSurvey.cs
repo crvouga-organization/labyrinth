@@ -270,7 +270,7 @@ namespace Labyrinth.Rendering
         }
 
         static float Part(float x) => x - Floor(x);
-        internal static float Hash(float x, float z)
+        static float Hash(float x, float z)
         {
             float a = Part(x * .1031f), b = Part(z * .1031f), c = a;
             float d = a * (b + 33.33f) + b * (c + 33.33f) + c * (a + 33.33f);

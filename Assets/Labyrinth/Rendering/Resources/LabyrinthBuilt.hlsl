@@ -6,20 +6,6 @@
 #include "LabyrinthSkins.hlsl"
 #include "LabyrinthSurf.hlsl"
 
-// The noise of LabyrinthSkins.hlsl with its numbers looked up. Each texel holds
-// those of the four corners of its cell, see DiceSheet.cs.
-TEXTURE2D(_LabDice);
-SAMPLER(sampler_LabDice);
-float Stain(float2 p)
-{
-    float2 c = floor(p), f = p - c;
-    f = f * f * (3 - 2 * f);
-    float4 n = SAMPLE_TEXTURE2D_LOD(_LabDice, sampler_LabDice, (c + .5) / 256, 0);
-    n.xy = lerp(n.xz, n.yw, f.x);
-    return lerp(n.x, n.y, f.y);
-}
-#define Patch Stain
-
 // _LabClad: the mean linear colour of each scan, then how much of the dye's
 // hue it takes. _LabRock: the rocks of the survey, freshly cut. FrameFacts.cs
 // fills both. As constants in here they cost the player's Mac dearly: Unity
