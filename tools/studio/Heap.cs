@@ -113,6 +113,8 @@ namespace Studio { internal static partial class Shot {
     IEnumerable<bool> Sheet(IngredientSurface from, int side, int lie) { foreach (bool b in new SurfaceMips(true).Run(from, false, side)) yield return b; foreach (bool b in new SurfaceMips(true).Run(from, true, lie)) yield return b; }
     foreach (int size in quiet ? new[] { 256 } : new[] { 256, 512, 1024 }) foreach (var (what, from) in new[] { ("materials", library.Load("surfaces").Surfaces), ("leaves", library.Load("foliage").Surfaces), ("scans", scans.Pages) }) m.Steps($"{what} {from.Count} x {size}", Pages(from, size));
     var trees = library.Load("trees"); if (!quiet) { m.Steps($"boughs {TreeLeaf.Sheet}", Sheet(trees.Surfaces[0], TreeLeaf.Sheet, TreeLeaf.Sheet)); m.Steps($"far trees {TreeStock.Sheet}", Sheet(trees.Surfaces[1], TreeStock.Sheet, TreeStock.LieSheet)); }
+    // The game lets go of these once their pages are on the card.
+    library.Forget("foliage"); library.Forget("scans"); scans = null; if (!quiet) m.Run("leaves, scans let go", () => { });
 
     IIsland island = null, other = null; m.Run("chart", () => { var pair = Surveyor.Read(chart, seed); island = second ? pair.Second : pair.First; other = second ? pair.First : pair.Second; });
     RunPlan plan = null; m.Run("run plan", () => plan = RunPlan.For(island));
@@ -139,14 +141,14 @@ namespace Studio { internal static partial class Shot {
     m.Run("cover filled", () => cover.Fill(island.Port.Landing));
     m.Run("blades", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });
     TreeStock stock = null; IEnumerable<int> Grow() { stock = Stocked(trees); foreach (int done in stock.Prepare(Forest.Wanted(plan.Woods))) { if (done >= 0) stock[done].Levels = null; yield return done; } }
-    m.Steps("trees", Grow()); Forest forest = null; ForestPicker picker = null; m.Run("forest", () => { forest = new Forest(plan.Woods, stock, p => island.Sample(p).Y); picker = new ForestPicker(forest); forest.Plates(out _); });
+    m.Steps("trees", Grow()); Forest forest = null; ForestPicker picker = null; m.Run("forest", () => { forest = new Forest(plan.Woods, stock, p => island.Sample(p).Y); picker = new ForestPicker(forest); forest.Plates(out _); }); library.Forget("trees"); trees = null; m.Run("tree pack let go", () => { });
 
     // Mounted: DistrictMeshes takes the pieces and thins them out over the next seconds.
     var pieces = new List<Model>(); m.Run("pieces taken", () => { foreach (var c in chunks) pieces.AddRange(models.Take(c) ?? Array.Empty<Model>()); foreach (var bed in maze.Beds) foreach (var part in new[] { bed.Core, bed.Fine }) pieces.AddRange(models.Take(part) ?? Array.Empty<Model>()); maze.LetGo(); });
     m.Run("land and water let go", () => { chunks = null; models = null; water = null; });
     Console.WriteLine($"    sent while loading {away.Bytes / 1e6:F1}, pieces {pieces.Count}, not sent {pieces.Count(p => p.Carried == null)}"); pieces = null; m.Run("on screen", () => { });
 
-    foreach (var entry in library.Entries) Keep("library " + entry.Family, library.Load(entry.Family)); Keep("library", library); Keep("scan pack", scans); Keep("figure", game.Figure); Keep("crew", game); Keep("residents", dressed); Keep("cast", cast);
+    foreach (var entry in library.Entries) if (entry.Family is not ("timbres" or "foliage" or "scans" or "trees")) Keep("library " + entry.Family, library.Load(entry.Family)); Keep("library", library); Keep("figure", game.Figure); Keep("crew", game); Keep("residents", dressed); Keep("cast", cast);
     Keep("island", island); Keep("other island", other); Keep("run plan", plan); Keep("routes", routes); Keep("inspector", inspector); Keep("supports", supports); Keep("maze drawing", maze); Keep("animals", animals); Keep("wild batch", wild); Keep("guardians", guardians); Keep("spears", spears);
     Keep("cover map", cover); Keep("cover scatter", scatter); Keep("tree stock", stock); Keep("forest", forest); Keep("forest picker", picker); return held;
   }
