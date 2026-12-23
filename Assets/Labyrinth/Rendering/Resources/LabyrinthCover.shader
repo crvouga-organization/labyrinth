@@ -263,7 +263,7 @@ Shader "Labyrinth/Cover"
             if (flower)
             {
                 float eyelet = step(v.trait.w, .8) * step(.5, v.trait.w), petal = step(.8, v.trait.w);
-                float wide = max(.013 + .012 * own.x, pixel * 1.0) * saturate(kept * 3);
+                float wide = max(.0085 + .008 * own.x, pixel * 1.0) * saturate(kept * 3);
                 float round = sided * 3.14159265 + 6.28 * own.y;
                 float3 cup = normalize(up + .9 * float3(lean.x, 0, lean.y) + .35 * look);
                 float3 u = normalize(cross(cup, float3(.31, .2, .93))), w = cross(cup, u);
