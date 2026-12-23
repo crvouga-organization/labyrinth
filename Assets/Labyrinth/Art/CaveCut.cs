@@ -134,8 +134,10 @@ namespace Labyrinth.Art
                     V up = V.Normalize(V.Cross(v-u,w-u));
                     int Floor(CavePoint p, V here)
                     {
-                        const float worn = .9f;
-                        if (!cave.Jointed) return art.Add(here,Y,Facts(worn,1,0),Earth);
+                        // Earth and gravel, all the way in. Called bare, the
+                        // steeper half would be rock with an edge like a carpet's.
+                        const float worn = .72f, bare = .3f;
+                        if (!cave.Jointed) return art.Add(here,Y,Facts(worn,bare,0),Earth);
                         float x = cave.Across(p.At), z = cave.Along(p.At);
                         float inset = cave.Reach(z,x>0)-Abs(x);
                         float cut = Rules.Ease((z+cave.Apron)/(cave.Depth*.57f));
@@ -153,7 +155,7 @@ namespace Labyrinth.Art
                         V slope = new V(bank.NX,bank.NY,bank.NZ);
                         V smooth = V.Normalize(V.Lerp(slope,up,Rules.Ease(1.53f*cut)));
                         if (V.Dot(smooth,up) < .05f) smooth = up;
-                        return art.Add(here,smooth,Untilled(bank,worn,1,cut),Earth);
+                        return art.Add(here,smooth,Untilled(bank,worn,bare,cut),Earth);
                     }
                     art.Face(Floor(a,u),Floor(b,v),Floor(c,w));
                 }
