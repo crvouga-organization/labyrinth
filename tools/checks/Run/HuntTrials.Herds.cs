@@ -85,6 +85,10 @@ namespace Labyrinth.Checks.Run
                 int off = game.Encounters.ToArray().Count(e => e.Range == herd.Index && (e.Aside || e.Push > 0));
                 yield return ("back to its lanes", off == 0 || site.Port.Exit.Distance(herd.Food[0].At) < 40, $"{herd.Species.Form} {herd.Index}: {off} still stand aside");
             }
+            // Sooner or later a herd moves on by itself, and whoever turns often enough gets out of it without any
+            // help. So it has to be the rare one who needs that: 1 in 270 at most where they give way, 1 in 20 where they don't.
+            if (only == null)
+                yield return ("herds give way", slow <= 1 + walks / 50, $"{slow} of {walks} got out of a herd only after ten seconds or by turning");
             Say($"stood in {rings} herds and walked off {walks} times, {slow} of them only after ten seconds or by turning");
         }
 
