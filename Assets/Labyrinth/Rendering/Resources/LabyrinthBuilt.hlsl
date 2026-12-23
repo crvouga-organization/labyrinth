@@ -420,11 +420,16 @@ Clothed Dress(Clad c, half3 turn)
         least = by.joint;
         // A stone sits a little out of true and its arrises have gone.
         half near = smoothstep(60, 25, c.away);
-        slope += (.13 * (float2(bond.key, frac(bond.key * 7.31)) - .5) + bond.away * (.55 * smoothstep(.050, .006, edge))) * near * (1 - .6 * by.dressed);
-        // The biggest blocks have a margin cut round them and a rough middle.
-        if (by.area == WORKS_HEART && !c.carved) slope += bond.away * (.75 * smoothstep(.09, .13, edge) * smoothstep(.20, .15, edge) * near);
-        // The joints of the wall run through whatever was carved from it.
-        if (c.carved) slope += bond.away * (.70 * smoothstep(.030, .004, edge) * near);
+        slope += .13 * (float2(bond.key, frac(bond.key * 7.31)) - .5) * near * (1 - .6 * by.dressed);
+        // Only close to a joint, and on the biggest blocks a hand farther in.
+        [branch] if (edge < (by.area == WORKS_HEART ? .20 : .050))
+        {
+            slope += bond.away * (.55 * smoothstep(.050, .006, edge)) * near * (1 - .6 * by.dressed);
+            // The biggest blocks have a margin cut round them and a rough middle.
+            if (by.area == WORKS_HEART && !c.carved) slope += bond.away * (.75 * smoothstep(.09, .13, edge) * smoothstep(.20, .15, edge) * near);
+            // The joints of the wall run through whatever was carved from it.
+            if (c.carved) slope += bond.away * (.70 * smoothstep(.030, .004, edge) * near);
+        }
     }
     else if (piece)
     {
@@ -436,6 +441,9 @@ Clothed Dress(Clad c, half3 turn)
         edge = min(seam, min(rim.x, rim.y));
         // Too small to see: spread the joint over the pixel.
         edge = max(edge, .35 * length(c.dx) - .01);
+        // Small dressed stones are set closer than quarry blocks.
+        float2 reach = 1 / max(1e-4, float2(length(float2(px.x, py.x)), length(float2(px.y, py.y))));
+        least = min(reach.x, reach.y) * length(c.dx);
     }
 
     float upright = saturate(1.25 - 1.6 * abs(c.normal.y));
@@ -443,7 +451,7 @@ Clothed Dress(Clad c, half3 turn)
     if (rubbed) nature.y = 1;
 
     // Bronze, copper and brass keep a colour that iron has not.
-    half bronze = iron ? smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b))) : 0;
+    half bronze = 0, soot = 0;
     // The dye, no brighter than earth and mineral colours were.
     half4 mean = _LabClad[c.skin];
     if (by.area != 0u && !lime) mean.a = .85;
@@ -461,18 +469,23 @@ Clothed Dress(Clad c, half3 turn)
     // is all rust, scale and pits, which the whetstone took off. Such a dye
     // is six to ten times as light, so the clamp above let the red and the
     // spots through five times as strong, and an axe looked like pink granite.
-    half honed = iron ? smoothstep(.26, .34, grey) * (1 - bronze) : 0;
-    albedo = lerp(albedo, lerp(grey.xxx, c.dye, .4) * half3(.285, .30, .315), honed);
-    rough = lerp(rough, .44 + .08 * mid, honed);
-    shelter = lerp(shelter, 1, honed);
-    slope *= 1 - .88 * honed;
+    half honed = 0;
     float drip = 0;
-    // Soot and charcoal are drawn as iron, so that nothing grows on them, but
-    // they are no mirror. The dark water of a well is one, and is colder.
-    half soot = iron && c.dye.r > c.dye.b ? smoothstep(.034, .022, grey) : 0;
-    rough = lerp(rough, .95, soot);
-    // Ash lies on the bed of a fire in patches. Without it the bed is a hole wherever no sun comes.
-    if (c.kind == 1u) albedo = lerp(albedo, half3(.190, .176, .158) * (.5 + height), soot * (.20 + .60 * smoothstep(.42, .66, .35 * mid + .65 * fine)));
+    [branch] if (iron)
+    {
+        bronze = smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b)));
+        honed = smoothstep(.26, .34, grey) * (1 - bronze);
+        albedo = lerp(albedo, lerp(grey.xxx, c.dye, .4) * half3(.285, .30, .315), honed);
+        rough = lerp(rough, .44 + .08 * mid, honed);
+        shelter = lerp(shelter, 1, honed);
+        slope *= 1 - .88 * honed;
+        // Soot and charcoal are drawn as iron, so that nothing grows on them, but
+        // they are no mirror. The dark water of a well is one, and is colder.
+        soot = c.dye.r > c.dye.b ? smoothstep(.034, .022, grey) : 0;
+        rough = lerp(rough, .95, soot);
+        // Ash lies on the bed of a fire in patches. Without it the bed is a hole wherever no sun comes.
+        if (c.kind == 1u) albedo = lerp(albedo, half3(.190, .176, .158) * (.5 + height), soot * (.20 + .60 * smoothstep(.42, .66, .35 * mid + .65 * fine)));
+    }
     [branch] if (by.area == WORKS_HALLS)
     {
         if (lime) albedo = lerp(albedo, paint.rgb * (.55 + .9 * height), paint.a * (.45 + .55 * smoothstep(.25, .62, height)));
@@ -535,14 +548,14 @@ Clothed Dress(Clad c, half3 turn)
         albedo *= lerp(1, .16 + .84 * back, seen);
         rough = lerp(rough, .55, seen);
     }
-    if (painted)
+    [branch] if (painted)
     {
         // Where the scan has lost its paint the board shows through.
         half bare = saturate(1 - (a.b - a.r) * 26 + 1.1 * smoothstep(.02, .002, edge) + .8 * (mid - .62));
         albedo = lerp(albedo, dot(a.rgb, half3(.4, .4, .2)) * half3(1.16, .96, .74), saturate(bare) * .85);
         rough = lerp(.62 * rough + .10, rough, bare);
     }
-    if (tile)
+    [branch] if (tile)
     {
         // Fired clay, no two alike, freckled with lichen.
         albedo *= .72 + .56 * frac(float(c.cut) * .377 + .21);
@@ -563,7 +576,8 @@ Clothed Dress(Clad c, half3 turn)
     half cover = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r;
     half inside = smoothstep(.62, .72, cover) * smoothstep(3.1, 2.5, c.above) * (stone ? saturate(1.3 - 1.6 * c.normal.y) : 1);
     // The map knows the walls of the maze as it knows a house, but nobody ever roofed them over.
-    [branch] if (inside > 0 && CourtOf(c.world) != 0u) inside = 0;
+    // One question inside the other: `&&` would look the court up for everybody.
+    [branch] if (inside > 0) { if (CourtOf(c.world) != 0u) inside = 0; }
     // From the daylight outside a room is dim, the more the farther in, and
     // the eye opens on the way in. Beams on the outside have the open in front.
     half dim = 0;
@@ -592,13 +606,17 @@ Clothed Dress(Clad c, half3 turn)
         albedo *= lerp(half3(1, 1, 1), lerp(half3(.44, .40, .33), half3(.84, .80, .73), smoothstep(.32, .70, .55 * wide + .45 * mid)), outside);
     }
     // Bronze and copper turn green in the open, where no hand polishes them.
-    if (iron)
+    [branch] if (iron)
     {
         albedo = lerp(albedo, half3(.085, .150, .115) * (.7 + .8 * height), bronze * outside * .60 * smoothstep(.42, .72, mid + .3 * (fine - .5)));
     }
     // Splashed earth and rising damp at the foot of a wall.
-    half foot = upright * smoothstep(.85, .02, c.above + .55 * (mid - .5) + .25 * (fine - .5)) * step(-1.5, c.above);
-    albedo *= lerp(half3(1, 1, 1), half3(.56, .47, .36), foot * nature.z * (.35 + .5 * outside));
+    half foot = 0;
+    [branch] if (upright > 0 && c.above < 1.25 && c.above >= -1.5)
+    {
+        foot = upright * smoothstep(.85, .02, c.above + .55 * (mid - .5) + .25 * (fine - .5));
+        albedo *= lerp(half3(1, 1, 1), half3(.56, .47, .36), foot * nature.z * (.35 + .5 * outside));
+    }
     shelter *= lerp(1, .52 + .48 * saturate(c.above * 2.1 + .1), upright);
     [branch] if ((lime || stone) && upright * outside > .02 && c.away < 90)
     {
@@ -607,16 +625,11 @@ Clothed Dress(Clad c, half3 turn)
         // It washes the dirt off smooth stone and leaves a pale streak.
         albedo *= 1 + run * smoothstep(90, 60, c.away) * (rubbed ? half3(.40, .39, .35) : -half3(.26, .29, .33));
     }
-    if (piece)
+    // No joint is wider than .034 * 1.4 m, and no corner is worn farther in.
+    [branch] if (piece && edge < .048)
     {
         // An open joint is a dark line with earth in it, broken where the
         // arris has gone.
-        // Small dressed stones are set closer than quarry blocks.
-        if (!laid)
-        {
-            float2 reach = 1 / max(1e-4, float2(length(float2(ddx(c.panel.x), ddy(c.panel.x))), length(float2(ddx(c.panel.y), ddy(c.panel.y)))));
-            least = min(reach.x, reach.y) * length(c.dx);
-        }
         half joint = smoothstep(-.002, board ? .006 : tile ? .012 : clamp(least * .045, .006, .034) * (.6 + .8 * mid), edge);
         // Most of its length has silted up level with the face.
         joint = lerp(1, joint, block ? .30 + .70 * smoothstep(.30, .75, mid) : 1);
@@ -628,7 +641,7 @@ Clothed Dress(Clad c, half3 turn)
         if (!painted && !tile) albedo = lerp(albedo, albedo * 1.45 + .012, worn);
         rough *= 1 - .25 * worn;
     }
-    if (wood)
+    [branch] if (wood)
     {
         // Sun turns what faces it to silver.
         half pale = saturate(c.normal.y * 1.5 - .2) * outside * (.35 + .3 * mid);
@@ -645,21 +658,27 @@ Clothed Dress(Clad c, half3 turn)
     // sun never sees. Two of those together and it covers the stone.
     half damp = saturate(foot * .30 + .44 * smoothstep(.25, .8, c.normal.y) + .05 + .45 * (cover * outside) +
                          .16 * saturate(c.normal.z) + .5 * green) * outside;
-    half moss = Mossy(wide, fine, height, nature.y * damp) * saturate(c.above * 3 + 2);
-    // Between flags it has the joints first and then the hollows of the stone.
-    // Nobody but the dead has swept the halls, yet boots keep most of it off.
-    if (by.area != 0u && c.normal.y > .5)
+    half want = nature.y * damp, moss = 0;
+    // Mossy gives none below .40, and that is most of the time.
+    bool flags = by.area != 0u && c.normal.y > .5;
+    [branch] if (want * (.45 + .9 * wide) + (flags ? 0 : .30 * (fine - .5) + .22 * (.5 - height)) > .40)
     {
-        half much = Mossy(wide, .5, .5, nature.y * damp) * (by.area == WORKS_HALLS ? .55 : by.area == WORKS_CRYPT ? .5 : .9) * (.7 + .6 * mid);
-        half low0 = .16 + .30 * much + .34 * much * smoothstep(.10, .0, edge);
-        moss = smoothstep(low0 + .05, low0 - .05, height) * smoothstep(.04, .25, much);
+        // Between flags it has the joints first and then the hollows of the stone.
+        // Nobody but the dead has swept the halls, yet boots keep most of it off.
+        if (flags)
+        {
+            half much = Mossy(wide, .5, .5, want) * (by.area == WORKS_HALLS ? .55 : by.area == WORKS_CRYPT ? .5 : .9) * (.7 + .6 * mid);
+            half low0 = .16 + .30 * much + .34 * much * smoothstep(.10, .0, edge);
+            moss = smoothstep(low0 + .05, low0 - .05, height) * smoothstep(.04, .25, much);
+        }
+        else moss = Mossy(wide, fine, height, want) * saturate(c.above * 3 + 2);
+        // Old moss browns where it dries out between rains.
+        half3 cushion = lerp(half3(.052, .064, .018), half3(.088, .078, .034), saturate(1.5 * mid - .35));
+        // On a figure it is thin and half dry.
+        if (rubbed) cushion = lerp(cushion, half3(.066, .064, .036), .45) * .72;
+        albedo = lerp(albedo, cushion * (.55 + 1.0 * height + .5 * fine), moss * .86);
+        rough = lerp(rough, .92, moss);
     }
-    // Old moss browns where it dries out between rains.
-    half3 cushion = lerp(half3(.052, .064, .018), half3(.088, .078, .034), saturate(1.5 * mid - .35));
-    // On a figure it is thin and half dry.
-    if (rubbed) cushion = lerp(cushion, half3(.066, .064, .036), .45) * .72;
-    albedo = lerp(albedo, cushion * (.55 + 1.0 * height + .5 * fine), moss * .86);
-    rough = lerp(rough, .92, moss);
 
     float3 bump = c.side * slope.x + c.rise * slope.y;
     if (painted) bump = c.side * slope.y + c.rise * slope.x;
@@ -667,17 +686,23 @@ Clothed Dress(Clad c, half3 turn)
     float3 n = normalize(c.normal + bump - c.normal * dot(bump, c.normal));
 
     // Rain on whatever faces the sky or the wind. The tide keeps a dark band.
-    half facing = saturate(.24 + .95 * c.normal.y - .05 * dot(c.normal.xz, _LabWind.xy));
-    half soak = max(_LabWet.y * facing * outside, smoothstep(.55, .04, c.world.y - _LabHaze.w - .10 * _LabSwell.z + .3 * (mid - .5)));
-    soak = max(soak, turn.x);
-    // The king's court never dries out where its floor lies low.
-    if (by.area == WORKS_HEART) soak = max(soak, smoothstep(.10, -.45, by.above + .5 * (wide - .5) + .2 * (mid - .5) + (c.normal.y > .7 ? 0 : -.35)));
-    albedo *= lerp(1, .50 + .2 * grey, soak * nature.x);
-    rough = lerp(rough, .14 + .30 * rough, soak * (cloth ? .25 : .85));
-    half pool = soak * smoothstep(.55, .28, height + .5 * (wide - .5)) * smoothstep(.96, .995, c.normal.y);
-    rough = lerp(rough, .05, pool);
-    // Water fills the grain of a floor long before it stands on it.
-    o.normal = normalize(lerp(n, c.normal, max(.92 * pool, .6 * soak * smoothstep(.7, .9, c.normal.y))));
+    half soak = 0;
+    float tide = c.world.y - _LabHaze.w - .10 * _LabSwell.z;
+    // On a dry day, out of reach of the sea, there is nothing to work out.
+    [branch] if (_LabWet.y > 0 || tide < .70 || turn.x > 0 || by.area == WORKS_HEART)
+    {
+        half facing = saturate(.24 + .95 * c.normal.y - .05 * dot(c.normal.xz, _LabWind.xy));
+        soak = max(max(_LabWet.y * facing * outside, smoothstep(.55, .04, tide + .3 * (mid - .5))), turn.x);
+        // The king's court never dries out where its floor lies low.
+        if (by.area == WORKS_HEART) soak = max(soak, smoothstep(.10, -.45, by.above + .5 * (wide - .5) + .2 * (mid - .5) + (c.normal.y > .7 ? 0 : -.35)));
+        albedo *= lerp(1, .50 + .2 * grey, soak * nature.x);
+        rough = lerp(rough, .14 + .30 * rough, soak * (cloth ? .25 : .85));
+        half pool = soak * smoothstep(.55, .28, height + .5 * (wide - .5)) * smoothstep(.96, .995, c.normal.y);
+        rough = lerp(rough, .05, pool);
+        // Water fills the grain of a floor long before it stands on it.
+        n = normalize(lerp(n, c.normal, max(.92 * pool, .6 * soak * smoothstep(.7, .9, c.normal.y))));
+    }
+    o.normal = n;
     o.albedo = albedo;
     o.rough = rough;
     o.shelter = shelter;

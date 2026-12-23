@@ -187,15 +187,20 @@ half RoofOver(float3 p, float3 n)
     float2 at = (p.xz + n.xz * .3) / 12 + .5;
     float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(at) + 32.5) / 64, 0);
     uint roof = (uint)(w.a * 255 + .5) >> 3u & 15u;
-    float above = p.y + 16 - floor(w.g * 255 + .5) - w.b * (255.0 / 256.0);
-    [branch] if (w.a < .4 || (roof & 1u) == 0u) return 0;
-    // Metres from each end, and how much of the sky before it is seen there.
-    float along = 12 * frac((roof & 2u) != 0u ? at.y : at.x);
-    float2 far = float2(along, 12 - along), seen = 1 - far / sqrt(far * far + 10);
-    half open = dot(seen, float2((roof & 4u) != 0u ? 1 : 0, (roof & 8u) != 0u ? 1 : 0));
-    // Walls go on above it, and it has a top of its own.
-    float hangs = 3.2 + .4 * floor((w.r * 255 + .5) / 16);
-    return saturate(1.3 - 1.3 * open) * (n.y > .5 && above > hangs ? 0 : 1 - smoothstep(hangs + .46, hangs + .70, above));
+    half roofed = 0;
+    // An early return would not do: the compiler works out both ways after one.
+    [branch] if (w.a >= .4 && (roof & 1u) != 0u)
+    {
+        float above = p.y + 16 - floor(w.g * 255 + .5) - w.b * (255.0 / 256.0);
+        // Metres from each end, and how much of the sky before it is seen there.
+        float along = 12 * frac((roof & 2u) != 0u ? at.y : at.x);
+        float2 far = float2(along, 12 - along), seen = 1 - far / sqrt(far * far + 10);
+        half open = dot(seen, float2((roof & 4u) != 0u ? 1 : 0, (roof & 8u) != 0u ? 1 : 0));
+        // Walls go on above it, and it has a top of its own.
+        float hangs = 3.2 + .4 * floor((w.r * 255 + .5) / 16);
+        roofed = saturate(1.3 - 1.3 * open) * (n.y > .5 && above > hangs ? 0 : 1 - smoothstep(hangs + .46, hangs + .70, above));
+    }
+    return roofed;
 }
 
 // What falls from the sky stays out there. The wind drives a little of it in at
@@ -399,12 +404,15 @@ float LampNear(uint k, float3 p, out float3 way)
 {
     float4 at = _LabLamps[2 * k];
     way = at.xyz - p;
-    float squared = dot(way, way), part = squared * at.w;
-    [branch] if (part >= 1) return 0;
-    squared = max(1e-4, squared);
-    way *= rsqrt(squared);
-    part = 1 - part * part;
-    return part * part / squared;
+    float squared = dot(way, way), part = squared * at.w, near = 0;
+    [branch] if (part < 1)
+    {
+        squared = max(1e-4, squared);
+        way *= rsqrt(squared);
+        part = 1 - part * part;
+        near = part * part / squared;
+    }
+    return near;
 }
 
 // Lamps and fires. Few of them, near the eye.
