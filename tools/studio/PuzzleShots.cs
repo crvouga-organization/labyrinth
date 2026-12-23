@@ -52,7 +52,22 @@ internal static partial class Shot {
     var middle = new System.Numerics.Vector3(x, y + PuzzleAir.Middle * tall, z); var reach = System.Numerics.Vector3.UnitY * radius;
     Lantern lamp = default; lamp.Extend(middle - reach); lamp.Extend(middle + reach); Flares.Add(lamp);
   }
+  // What blows and jars leave for a moment. AIR names a file, each line a place,
+  // metres over the ground, which one was thrown (1 bolt, 2 fire, 3 salt or a hit,
+  // 4 smoke), how far it reaches and the seconds since:  @road.12/0/3 1.1 3 .4 .12
+  // "smoke" instead of a number is the cloud that stays:  @road.12/0/6 0 smoke 11 3
+  static void AddBursts() {
+    if (Environment.GetEnvironmentVariable("AIR") is not string file || file.Length == 0) return;
+    foreach (var line in System.IO.File.ReadAllLines(file)) {
+      var part = line.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (part.Length < 5 || part[0][0] == '#') continue;
+      float N(int i) => float.Parse(part[i], CultureInfo.InvariantCulture); var at = Anchor(part[0]);
+      var stand = M.CreateTranslation(at.X, S.Sample(at).Y + N(1), at.Z); float since = N(4);
+      if (part[2] == "smoke") for (int k = 0; k < PuzzleAir.Breaths; k++) { var (turn, size, age, strength) = PuzzleAir.Smoke(k, since, N(3) - since); Airs.Add((AirKind.Smoke, M.CreateScale(size) * M.CreateRotationY(turn) * stand, size, age, strength)); }
+      else { var (kind, size, tall, strength) = PuzzleAir.Burst((int)N(2), N(3), since); if (strength > 0) Airs.Add((kind, M.CreateScale(size, size * tall, size) * stand, size, since, strength)); }
+    }
+  }
   static void AddAirs(Pack pack, List<Lantern> lamps) {
+    AddBursts();
     // The coals glow, but the light comes from the flames over them, as in the game.
     lamps.RemoveAll(l => Airs.Any(a => a.Kind == AirKind.Fire && System.Numerics.Vector3.Distance(l.Center, a.At.Translation) < .6f * a.Size));
     lamps.AddRange(Flares);
@@ -60,7 +75,7 @@ internal static partial class Shot {
       var corners = new List<MarkCorner>(); var faces = new List<int>(); PuzzleAir.Write(kind, corners, faces);
       var moved = corners.ToArray();
       for (int i = 0; i < moved.Length; i++) { var c = moved[i]; var drift = System.Numerics.Vector3.TransformNormal(new System.Numerics.Vector3(c.Motion.X, c.Motion.Y, c.Motion.Z), at); c.Position = System.Numerics.Vector3.Transform(c.Position, at); c.Motion = new System.Numerics.Vector4(drift, c.Motion.W); moved[i] = c; }
-      pack.Mesh("air " + kind, "mark", moved, faces.ToArray(), default, default, "Dust.Dust", "water", twosided: true, writes: false, everywhere: true, extra: new[] { age, strength, size, PuzzleAir.Green(kind) });
+      pack.Mesh("air " + kind, "mark", moved, faces.ToArray(), default, default, "Dust.Dust", "water", twosided: true, writes: false, everywhere: true, extra: new[] { age, strength, size, PuzzleAir.Dye(kind) });
     }
   }
 

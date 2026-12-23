@@ -68,7 +68,7 @@ namespace Labyrinth.Rendering
                 else if (piece.Kind == PieceKind.Spores)
                 {
                     var (age, thick) = maze.Live.Cloud(piece, run, alpha);
-                    if (airs[(int)AirKind.Pollen] != null) Stir(AirKind.Pollen, Convert(pose), 1, age, thick);
+                    Stir(AirKind.Pollen, Convert(pose), 1, age, thick);
                 }
                 else Draw(mazeShapes[shape], Convert(pose));
             }

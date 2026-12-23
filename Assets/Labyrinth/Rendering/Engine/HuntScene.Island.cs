@@ -16,7 +16,7 @@ namespace Labyrinth.Rendering
         List<(Point At, float Y, int Spot)> beacons;
         Transform tollPole;
         float tollLean = 38;
-        Mesh noose, billow, songbird;
+        Mesh noose, songbird;
 
         IEnumerable<object> BuildIsland(IIsland island, DistrictMeshes meshes, Transform parent)
         {
@@ -41,7 +41,6 @@ namespace Labyrinth.Rendering
                 tollPole = meshes.Place(meshes.Upload("Toll pole", Fittings.TollPole()), parent, At(plan.Gate, island.Sample(plan.Gate).Y) +
                     Turn(plan.GateAhead.Yaw) * new Vector3(-IslandPieces.TollReach, IslandPieces.TollPivot, 0));
             noose = meshes.Upload("Snare", Fittings.Noose());
-            billow = meshes.Upload("Smoke", Fittings.Billow(plan.Theme == Theme.Ashen ? 0x6f6d6au : 0x9ba3a2u));
             songbird = meshes.Upload("Songbird", Fittings.Songbird());
         }
 
@@ -72,12 +71,10 @@ namespace Labyrinth.Rendering
                 var cloud = run.Clouds[i];
                 if (cloud.Life <= 0) continue;
                 float age = (IslandRules.SmokeLife - cloud.Life + alpha) / Rules.Hz, left = cloud.Life / (float)Rules.Hz;
-                float size = Rules.Ease(age * 1.4f) * Rules.Ease(left * .5f);
-                for (int k = 0; k < 7; k++)
+                for (int k = 0; k < PuzzleAir.Breaths; k++)
                 {
-                    float a = k * 2.4f + time * .1f, r = 2.1f * Mathf.Sqrt(k / 7f), tall = .5f + .35f * (k % 3) + .12f * Mathf.Sin(time * .7f + k);
-                    Draw(billow, Matrix4x4.TRS(At(cloud.At, cloud.Y) + new Vector3(Mathf.Sin(a) * r, tall, Mathf.Cos(a) * r) * size,
-                        Quaternion.Euler(0, k * 77 + time * 9, 0), Vector3.one * (size * (.8f + .13f * (k % 3)))));
+                    var (turn, size, since, strength) = PuzzleAir.Smoke(k, age, left);
+                    Stir(AirKind.Smoke, Matrix4x4.TRS(At(cloud.At, cloud.Y), Turn(turn), Vector3.one * size), size, since, strength);
                 }
             }
             if (run.Bird > 0)
