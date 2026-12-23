@@ -771,6 +771,7 @@ namespace Labyrinth.Checks.Run
                 Tick(f.State == FoeState.Windup && !answer ? Free(-d.Unit) * .5f : default, -d);
                 return;
             }
+            if (gap > strike && Under(out Point aside)) { Tick(Free(aside), d); return; }
             bool danger = Attacking(f) && !(f.State == FoeState.Windup && f.Timer > arm.Windup + 2 && gap < strike && f.Kind != FoeKind.Hunter);
             // Stand close to him and roll at the last moment, or, with no roll
             // ready, get right out of his reach.
