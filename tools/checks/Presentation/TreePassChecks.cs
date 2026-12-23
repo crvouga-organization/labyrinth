@@ -40,6 +40,8 @@ namespace Labyrinth.Checks
         // keeps all its working values in memory. FrameFacts holds such tables.
         static void CheckTables()
         {
+            // The offline viewer sets aside as much as the frame holds, or it draws black.
+            Require(FromRepository("tools/studio/look/view.js").Contains(FormattableString.Invariant($"frame = new Float32Array({4 * FrameFacts.All})")), $"the offline viewer does not hold the frame's {FrameFacts.All} rows");
             string folder = Path.GetDirectoryName(PathInRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthFrame.hlsl"));
             foreach (string file in Directory.GetFiles(folder).Where(f => f.EndsWith(".hlsl") || f.EndsWith(".shader")))
                 foreach (Match table in Regex.Matches(Regex.Replace(File.ReadAllText(file), "//.*", ""), @"\bconst\s+\w+\s+(\w+)\s*\[\s*\d*\s*\]\s*="))

@@ -72,7 +72,7 @@ namespace Labyrinth.Rendering
                 pipeline.mainLightShadowmapResolution = quality.ShadowMap;
                 pipeline.renderScale = Mathf.Min(scale, SceneResolution.Scale(camera.pixelWidth, camera.pixelHeight, quality.Pixels));
                 root = new GameObject("Rehearsal");
-                var sun = new GameObject("Sun").AddComponent<Light>();
+                var sun = new GameObject("Sun and moon").AddComponent<Light>();
                 sun.transform.SetParent(root.transform, false);
                 sun.transform.localRotation = Quaternion.Euler(50, 30, 0);
                 DistrictView.Shadows(sun);
