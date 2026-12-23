@@ -834,6 +834,16 @@ namespace Labyrinth.Rendering
             return f;
         }
 
+        // What lies between its logs once it burns, from where the flame stands.
+        public static Fittings BrazierCoals()
+        {
+            var f = new Fittings();
+            f.Lump(-Y * .06f, new Vector3(.25f, .10f, .24f), Ember, Metal, 12, 5, .20f, 3);
+            f.Kindle(0);
+            f.Coals(-Y * .06f, .31f, 22, true, 2, .5f);
+            return f;
+        }
+
         public static Fittings Milestone()
         {
             var f = new Fittings();

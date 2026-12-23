@@ -233,20 +233,16 @@ namespace Labyrinth.Rendering
         // district, so the lamp that lights the yard sits right among them.
         void Coals(Vector3 at, float reach, int count, bool lit, ulong seed = 1, float small = 1)
         {
-            // Among small ones a dead one is only a black hole.
-            bool Dead(int i) => !lit || small == 1 && i % 4 == 3;
-            void One(int i, bool hot)
+            // One run of glass is one lamp, so the burning ones follow each other.
+            for (int i = 0; i < count; i++)
             {
                 float a = i * 2.4f + seed, far = Sqrt((i + .4f) / count), size = small * reach * (.26f + .13f * Rules.Unit(seed, (ulong)i));
                 var place = at + new Vector3(Sin(a) * far, .52f * (1 - far * far) + .10f, Cos(a) * far) * (reach * .82f);
                 int first = Vertices.Count;
                 // Dead ones are drawn as iron: nothing grows on them.
-                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Metal, small < 1 ? 7 : 8, small < 1 ? 4 : 5, .42f, seed * 31 + (ulong)i);
-                if (hot) Kindle(first);
+                Lump(place, new Vector3(size, size * .74f, size * .86f), lit ? Ember : i % 3 == 0 ? Dye(Soot, Wrought, .2f) : Soot, Metal, small < 1 ? 7 : 8, small < 1 ? 4 : 5, .42f, seed * 31 + (ulong)i);
+                if (lit) Kindle(first);
             }
-            // The dead ones first: one run of glass is one lamp.
-            for (int i = 0; i < count; i++) if (Dead(i)) One(i, false);
-            for (int i = 0; i < count; i++) if (!Dead(i)) One(i, true);
         }
 
         // A fire basket: a dished floor, bars that bow outward and two straps, all

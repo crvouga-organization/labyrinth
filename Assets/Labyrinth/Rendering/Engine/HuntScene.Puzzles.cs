@@ -18,6 +18,7 @@ namespace Labyrinth.Rendering
         Transform[] bars;
         Vector3[] barsUp;
         readonly List<(int Puzzle, Vector3 At, Light Source)> braziers = new List<(int, Vector3, Light)>();
+        Mesh kindled;
         // What a solving stirs up: a mesh for each kind, and one lamp for the court nearest by.
         static readonly int burst = Shader.PropertyToID("_Burst");
         readonly Mesh[] airs = new Mesh[(int)AirKind.Count];
@@ -63,6 +64,7 @@ namespace Labyrinth.Rendering
                 light.enabled = false;
                 braziers.Add((spot.Link, At(spot.At, spot.Y + .78f), light));
             }
+            if (cold) kindled = meshes.Upload("Coals of a brazier", Fittings.BrazierCoals());
             yield return null;
             bars = new Transform[plan.Bars.Count];
             barsUp = new Vector3[bars.Length];
@@ -171,6 +173,7 @@ namespace Labyrinth.Rendering
                 if (source.enabled != lit) source.enabled = lit;
                 if (!lit || (at - eye).sqrMagnitude > PropRange * PropRange) continue;
                 source.intensity = 3.2f * flicker;
+                Draw(kindled, Matrix4x4.Translate(at));
                 Burn(AirKind.Fire, at, 1, 1, time + puzzle * 2.3f);
             }
             for (int i = 0; i < courts.Length; i++)

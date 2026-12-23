@@ -463,6 +463,10 @@ Clothed Dress(Clad c, half3 turn)
     half rough = b.z;
     half shelter = b.w;
     float drip = 0;
+    // Soot and charcoal are drawn as iron, so that nothing grows on them, but
+    // they are no mirror. The dark water of a well is one, and is colder.
+    half soot = iron && c.dye.r > c.dye.b ? smoothstep(.034, .022, grey) : 0;
+    rough = lerp(rough, .95, soot);
     [branch] if (by.area == WORKS_HALLS)
     {
         if (lime) albedo = lerp(albedo, paint.rgb * (.55 + .9 * height), paint.a * (.45 + .55 * smoothstep(.25, .62, height)));
@@ -673,7 +677,7 @@ Clothed Dress(Clad c, half3 turn)
     o.rough = rough;
     o.shelter = shelter;
     o.soak = soak;
-    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside - moss) : 0;
+    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside - moss - soot) : 0;
     return o;
 }
 

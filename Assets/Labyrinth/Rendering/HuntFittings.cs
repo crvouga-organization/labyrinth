@@ -629,7 +629,11 @@ namespace Labyrinth.Rendering
                         f.Lump(new Vector3(Sin(a) * .56f, .09f, Cos(a) * .56f), new Vector3(.17f, .14f, .16f), i % 2 == 0 ? Shade : Pale, Matte, 7, 5, .25f, (ulong)i);
                     }
                     // Burnt ground. Drawn as iron, or moss would grow under the fire.
-                    f.Lump(default, new Vector3(.47f, .05f, .46f), Char, Metal, 14, 5, .12f, 3);
+                    // Patches run into each other and thin out to crumbs between the stones.
+                    for (int i = 0; i < 9; i++)
+                        f.Lump(f.Out(2.4f * i, .17f * Sqrt(i), -.012f), new Vector3(.25f - .012f * i, .05f, .22f - .010f * i), i % 3 == 1 ? Soot : Char, Metal, 11, 4, .34f, 40 + (ulong)i);
+                    for (int i = 0; i < 12; i++)
+                        f.Lump(f.Out(2.4f * i + 1, .50f + .025f * i, .004f), new Vector3(.034f - .0015f * i, .014f, .026f - .001f * i), Char, Metal, 6, 4, .4f, 60 + (ulong)i);
                     for (int i = 0; i < 5; i++)
                     {
                         float a = 2 * PI * i / 5 + .3f;

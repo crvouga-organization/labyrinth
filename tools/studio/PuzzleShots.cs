@@ -98,7 +98,7 @@ internal static partial class Shot {
     }
     foreach (var q in plan.Spots) {
       if (q.Kind == SpotKind.Riddle && q.Arg == 1) place(Fittings.Slab(plan.Puzzles[q.Link], 1), M.CreateRotationY(q.Facing.Yaw) * M.CreateTranslation(q.At.X, q.Y, q.At.Z));
-      if (q.Kind == SpotKind.Brazier) { place(Fittings.Brazier(), M.CreateTranslation(q.At.X, q.Y, q.At.Z)); if (run.Puzzles[q.Link].Solved) { Airs.Add((AirKind.Fire, M.CreateTranslation(q.At.X, q.Y + .78f, q.At.Z), 1, 1.3f, 1)); Warm.Add((new System.Numerics.Vector3(q.At.X, q.Y + 1.3f, q.At.Z), 3.2f, 11)); } }
+      if (q.Kind == SpotKind.Brazier) { place(Fittings.Brazier(), M.CreateTranslation(q.At.X, q.Y, q.At.Z)); if (run.Puzzles[q.Link].Solved) { place(Fittings.BrazierCoals(), M.CreateTranslation(q.At.X, q.Y + .78f, q.At.Z)); Airs.Add((AirKind.Fire, M.CreateTranslation(q.At.X, q.Y + .78f, q.At.Z), 1, 1.3f, 1)); Warm.Add((new System.Numerics.Vector3(q.At.X, q.Y + 1.3f, q.At.Z), 3.2f, 11)); } }
     }
     for (int i = 0; i < plan.Bars.Count; i++) {
       var w = plan.Bars[i].Wall; place(Fittings.BarFrame(w, S, plan.Puzzles[plan.Bars[i].Puzzle]), M.CreateTranslation(w.At.X, w.Y, w.At.Z));
