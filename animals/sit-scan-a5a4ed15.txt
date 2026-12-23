@@ -1,0 +1,87 @@
+a5a4ed15, animals --bodies in a private copy: 540 settings of the sitting dog on five slopes (-0.3 -0.15 0 0.15 0.3), each depth in metres / share of skin inside out
+SCAN as committed
+  slope -0.3: deepest <-0.20997238, 0.08479606, -0.4053781> which stands at <-0.00017705311, 0.370504, -0.5567513>
+    inside out where it stands at 0.10 0.50 -0.05: 0.36%
+    inside out where it stands at 0.05 0.45 -0.35: 0.28%
+    inside out where it stands at 0.10 0.40 -0.10: 0.15%
+    inside out where it stands at 0.10 0.35 -0.10: 0.14%
+    inside out where it stands at 0.05 0.55 -0.30: 0.12%
+    inside out where it stands at 0.10 0.50 -0.10: 0.11%
+    inside out where it stands at 0.10 0.45 -0.10: 0.08%
+    inside out where it stands at 0.10 0.35 0.10: 0.00%
+  slope -0.3: -0.037 deep, 1.24% inside out
+  slope -0.15: deepest <-0.20028663, 0.025686592, -0.39361227> which stands at <-0.00017705311, 0.370504, -0.5567513>
+    inside out where it stands at 0.10 0.50 -0.05: 0.36%
+    inside out where it stands at 0.05 0.45 -0.35: 0.26%
+    inside out where it stands at 0.10 0.40 -0.10: 0.15%
+    inside out where it stands at 0.10 0.35 -0.10: 0.15%
+    inside out where it stands at 0.10 0.50 -0.10: 0.11%
+    inside out where it stands at 0.05 0.55 -0.30: 0.10%
+    inside out where it stands at 0.10 0.45 -0.10: 0.08%
+    inside out where it stands at 0.10 0.35 0.10: 0.00%
+  slope -0.15: -0.033 deep, 1.20% inside out
+  slope 0: deepest <0.08387601, -0.031392384, -0.1770021> which stands at <0.08285074, 0.206428, -0.2956983>
+    inside out where it stands at 0.10 0.50 -0.05: 0.35%
+    inside out where it stands at 0.10 0.35 -0.10: 0.15%
+    inside out where it stands at 0.10 0.40 -0.10: 0.14%
+    inside out where it stands at 0.10 0.50 -0.10: 0.11%
+    inside out where it stands at 0.05 0.55 -0.30: 0.09%
+    inside out where it stands at 0.10 0.45 -0.10: 0.08%
+    inside out where it stands at 0.05 0.45 -0.35: 0.08%
+    inside out where it stands at 0.10 0.35 0.10: 0.00%
+  slope 0: -0.031 deep, 1.00% inside out
+  slope 0.15: deepest <0.08387601, -0.058334675, -0.14694768> which stands at <0.08285074, 0.206428, -0.2956983>
+    inside out where it stands at 0.10 0.50 -0.05: 0.32%
+    inside out where it stands at 0.10 0.35 -0.05: 0.16%
+    inside out where it stands at 0.10 0.35 -0.10: 0.14%
+    inside out where it stands at 0.10 0.40 -0.10: 0.14%
+    inside out where it stands at 0.05 0.55 -0.30: 0.09%
+    inside out where it stands at 0.10 0.45 -0.10: 0.08%
+    inside out where it stands at 0.05 0.45 -0.35: 0.07%
+    inside out where it stands at 0.10 0.50 -0.10: 0.03%
+  slope 0.15: -0.036 deep, 1.05% inside out
+  slope 0.3: deepest <0.083875954, -0.08108902, -0.11722332> which stands at <0.08285074, 0.206428, -0.2956983>
+    inside out where it stands at 0.10 0.50 -0.05: 0.30%
+    inside out where it stands at 0.10 0.35 -0.10: 0.26%
+    inside out where it stands at 0.10 0.35 -0.05: 0.16%
+    inside out where it stands at 0.10 0.40 -0.10: 0.13%
+    inside out where it stands at 0.05 0.55 -0.30: 0.09%
+    inside out where it stands at 0.10 0.45 -0.10: 0.08%
+    inside out where it stands at 0.05 0.45 -0.35: 0.04%
+    inside out where it stands at 0.10 0.50 -0.10: 0.03%
+  slope 0.3: -0.046 deep, 1.10% inside out
+SCAN best of 540, no deeper than .045
+  press 0.85 lean -0.1 down 0.01 on 0.02 arch 0.1 high 0.205: -0.030/0.60% -0.027/0.59% -0.027/0.54% -0.029/0.30% -0.036/0.37%
+  press 0.75 lean -0.1 down 0.01 on 0.02 arch 0.1 high 0.205: -0.029/0.61% -0.024/0.60% -0.022/0.56% -0.023/0.31% -0.024/0.37%
+  press 0.75 lean -0.1 down -0.01 on 0.02 arch 0.1 high 0.205: -0.029/0.62% -0.025/0.53% -0.025/0.47% -0.026/0.34% -0.032/0.27%
+  press 0.75 lean -0.1 down 0 on 0.02 arch 0.1 high 0.205: -0.029/0.62% -0.024/0.59% -0.022/0.49% -0.023/0.32% -0.027/0.29%
+  press 0.75 lean -0.1 down 0.01 on 0.02 arch 0.1 high 0.19: -0.034/0.65% -0.030/0.63% -0.026/0.58% -0.025/0.35% -0.029/0.39%
+  press 0.75 lean -0.1 down 0 on 0.02 arch 0.1 high 0.19: -0.034/0.66% -0.030/0.64% -0.026/0.51% -0.028/0.33% -0.037/0.30%
+  press 0.85 lean 0 down 0.01 on 0.02 arch 0.1 high 0.205: -0.029/0.68% -0.024/0.66% -0.024/0.63% -0.025/0.57% -0.030/0.31%
+  press 0.75 lean 0 down 0.01 on 0.02 arch 0.1 high 0.205: -0.029/0.69% -0.024/0.67% -0.022/0.64% -0.023/0.51% -0.024/0.32%
+  press 0.85 lean 0 down 0 on 0.02 arch 0.1 high 0.205: -0.029/0.69% -0.027/0.67% -0.027/0.62% -0.029/0.50% -0.038/0.33%
+  press 0.75 lean 0 down 0 on 0.02 arch 0.1 high 0.205: -0.029/0.69% -0.024/0.67% -0.022/0.63% -0.023/0.51% -0.024/0.33%
+  press 0.75 lean 0 down -0.01 on 0.02 arch 0.1 high 0.205: -0.029/0.70% -0.024/0.68% -0.022/0.55% -0.023/0.38% -0.027/0.35%
+  press 0.75 lean -0.1 down 0 on 0.04 arch 0.1 high 0.205: -0.029/0.71% -0.024/0.58% -0.022/0.57% -0.023/0.53% -0.027/0.49%
+  press 0.85 lean 0 down 0.01 on 0.02 arch 0.1 high 0.19: -0.034/0.72% -0.030/0.70% -0.029/0.66% -0.034/0.61% -0.043/0.40%
+  press 0.75 lean 0 down 0.01 on 0.02 arch 0.1 high 0.19: -0.034/0.72% -0.030/0.70% -0.026/0.67% -0.023/0.61% -0.025/0.37%
+  press 0.75 lean 0 down 0 on 0.02 arch 0.1 high 0.19: -0.034/0.73% -0.030/0.70% -0.026/0.67% -0.024/0.53% -0.030/0.35%
+  press 0.75 lean -0.1 down -0.01 on 0.04 arch 0.1 high 0.205: -0.029/0.73% -0.024/0.57% -0.025/0.46% -0.026/0.55% -0.032/0.50%
+  press 0.75 lean 0 down -0.01 on 0.02 arch 0.1 high 0.19: -0.034/0.74% -0.030/0.71% -0.026/0.66% -0.031/0.40% -0.040/0.36%
+  press 0.85 lean 0.1 down 0.01 on 0.02 arch 0.1 high 0.205: -0.029/0.75% -0.024/0.73% -0.022/0.70% -0.023/0.66% -0.025/0.47%
+  press 0.75 lean 0.1 down 0.01 on 0.02 arch 0.1 high 0.205: -0.029/0.76% -0.024/0.74% -0.022/0.71% -0.023/0.67% -0.024/0.40%
+  press 0.85 lean 0.1 down 0 on 0.02 arch 0.1 high 0.205: -0.029/0.76% -0.024/0.74% -0.023/0.70% -0.024/0.66% -0.029/0.41%
+SCAN nearest to what is committed that hold .045 and 1.05 %
+  press 0.85 lean 0.1 down 0 on 0.02 arch 0.2 high 0.19: -0.037/0.99% -0.033/0.96% -0.030/0.89% -0.032/0.84% -0.041/0.79%
+  press 0.85 lean 0.1 down 0 on 0.04 arch 0.1 high 0.19: -0.034/0.99% -0.030/0.95% -0.030/0.91% -0.035/0.69% -0.044/0.61%
+  press 0.85 lean 0.1 down -0.01 on 0.02 arch 0.2 high 0.205: -0.032/0.93% -0.028/0.90% -0.025/0.86% -0.027/0.81% -0.036/0.55%
+  press 0.85 lean 0.1 down 0 on 0.02 arch 0.2 high 0.205: -0.032/0.92% -0.028/0.90% -0.023/0.86% -0.023/0.81% -0.028/0.77%
+  press 0.85 lean 0.1 down 0.01 on 0.02 arch 0.2 high 0.19: -0.037/1.02% -0.033/1.00% -0.030/0.93% -0.026/0.88% -0.032/0.78%
+  press 0.85 lean 0.1 down -0.01 on 0.04 arch 0.1 high 0.205: -0.029/0.94% -0.025/0.92% -0.025/0.73% -0.030/0.66% -0.039/0.47%
+  press 0.85 lean 0.1 down 0 on 0.04 arch 0.1 high 0.205: -0.029/0.95% -0.024/0.91% -0.023/0.85% -0.024/0.68% -0.029/0.60%
+  press 0.85 lean 0.1 down 0.01 on 0.04 arch 0.1 high 0.19: -0.034/0.98% -0.030/0.96% -0.026/0.93% -0.025/0.74% -0.034/0.79%
+  press 0.85 lean 0.1 down 0.01 on 0.02 arch 0.2 high 0.205: -0.032/0.98% -0.028/0.93% -0.023/0.90% -0.023/0.86% -0.025/0.77%
+  press 0.85 lean 0.1 down 0 on 0.02 arch 0.1 high 0.19: -0.034/0.80% -0.030/0.77% -0.030/0.73% -0.035/0.68% -0.044/0.49%
+  press 0.75 lean 0.1 down -0.01 on 0.02 arch 0.2 high 0.19: -0.037/0.97% -0.033/0.93% -0.030/0.89% -0.026/0.84% -0.028/0.57%
+  press 0.75 lean 0.1 down 0 on 0.02 arch 0.2 high 0.19: -0.037/0.96% -0.033/0.93% -0.030/0.89% -0.026/0.85% -0.024/0.80%
+SCAN the rest of the check goes on with the first of those
