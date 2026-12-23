@@ -76,7 +76,7 @@ Shader "Labyrinth/Cover"
         }
         float Under(float bow, float3 foot)
         {
-            [branch] if (_LabLand.x + _LabLand.y > 0) bow = lerp(bow, -1, Dry(RoofOver(foot, float3(0, 1, 0))));
+            [branch] if (_LabLand.x + _LabLand.y > 0) bow = lerp(bow, -1, Dry(RoofOver(foot, float3(0, 1, 0)), foot.xz));
             return bow;
         }
         // A blade is a few dots wide. Its corners are too near to each other for
