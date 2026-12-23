@@ -538,7 +538,7 @@ namespace Labyrinth.Rendering
         // lie in the grass. A floor above the ground is level.
         public static Quaternion Lie(IIsland island, in Spot spot)
         {
-            const float far = .45f, most = .16f;
+            const float far = .45f, most = .36f; // boards over a slope are the steepest
             var (at, y) = (spot.At, spot.Y);
             float Rise(float x, float z) => island.Sample(at + new Point(x, z)).Y - y;
             if (Abs(Rise(0, 0)) > .02f) return Quaternion.Identity;
