@@ -25,6 +25,7 @@ namespace Labyrinth.Rendering
                 meshes.PlaceCourt(bed, parent, At(bed.At, bed.Y));
                 yield return null;
             }
+            maze.LetGo();
             var shapes = maze.Live.Shapes;
             mazeShapes = new Mesh[shapes.Count];
             for (int i = 0; i < mazeShapes.Length; i++)

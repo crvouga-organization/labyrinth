@@ -78,6 +78,13 @@ namespace Labyrinth.Rendering
         public readonly List<int> Faces = new List<int>();
         public bool Empty => Faces.Count == 0;
 
+        // Once the graphics card has it.
+        internal void LetGo()
+        {
+            Corners.Clear(); Corners.Capacity = 0;
+            Faces.Clear(); Faces.Capacity = 0;
+        }
+
         int Corner(Vector3 at, Vector3 facing, int wears, float u, float v, in Sprig s, float sway = 0)
         {
             Corners.Add(new MantleCorner(at, facing, wears, u, v, s, sway));

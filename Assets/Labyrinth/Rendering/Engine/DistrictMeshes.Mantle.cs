@@ -63,13 +63,15 @@ namespace Labyrinth.Rendering
             var distant = Put("Distant hedges", bed.Distant, grownSolid, false);
             if (distant) distant.enabled = false;
             grown.Add((solid, leaves, sprigs, distant, sprigs ? sprigs.bounds : default));
+            foreach (var part in new[] { bed.Solid, bed.Cards, bed.Close, bed.Distant }) part.LetGo();
         }
 
         public void PlaceCourt(Fittings.Bed bed, Transform parent, Vector3 origin)
         {
             var one = new Court();
-            if (bed.Core.Indices.Count > 0) Place("Maze court", bed.Core, parent, origin, true, one.Large);
-            if (bed.Fine.Indices.Count > 0) Place("Maze detail", bed.Fine, parent, origin, false, one.Small);
+            bool Stands(Fittings part) => part.Indices.Count > 0 || Models != null && Models.Holds(part);
+            if (Stands(bed.Core)) Place("Maze court", bed.Core, parent, origin, true, one.Large);
+            if (Stands(bed.Fine)) Place("Maze detail", bed.Fine, parent, origin, false, one.Small);
             courts.Add(one);
         }
 

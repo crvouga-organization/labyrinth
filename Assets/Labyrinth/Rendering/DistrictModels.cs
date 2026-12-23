@@ -128,7 +128,8 @@ namespace Labyrinth.Rendering
             foreach (var _ in Steps(chunk, new Shape(corners, chunk.Indices))) yield return null;
         }
 
-        // The courts of a maze stand still too, all but what the run moves.
+        // The courts of a maze stand still too, all but what the run moves. Each
+        // is let go of as it is cut, or they would all lie in memory twice.
         public IEnumerable<object> Steps(MazeDrawing maze)
         {
             foreach (var bed in maze.Beds)
@@ -139,6 +140,7 @@ namespace Labyrinth.Rendering
                 for (int i = 0; i < corners.Length; i++) corners[i] = new DistrictCorner(part.Vertices[i], pigments);
                 yield return null;
                 foreach (var _ in Steps(part, new Shape(corners, part.Indices.ToArray()))) yield return null;
+                part.LetGo();
             }
         }
 
@@ -162,6 +164,7 @@ namespace Labyrinth.Rendering
 
         // Hands the pieces over and forgets them, so that each one's memory
         // is free again once the graphics card has it.
+        internal bool Holds(object source) => made.ContainsKey(source);
         internal Model[] Take(object source) => made.Remove(source, out var pieces) ? pieces : null;
     }
 }
