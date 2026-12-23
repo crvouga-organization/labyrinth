@@ -1,0 +1,17 @@
+Newest trial be67df68, seeds 3, 7, 21 and 40, sixteen views each: nine by day, two in the evening, five at night. The two commits after it (up to 877730cf) change only the lamps between two islands and the test player, so the list holds for them too.
+All cameras are new. They stand on the path, where a player can stand; the packer gave no warning for any of them. Camp fires and night views are drawn here for the first time.
+
+THE UGLIEST, worst first. Eight points; the list is not filled up with trifles.
+
+ 1  Seed 3, camp fire by day. NEW. The fire burns under snow. Snow lies on the burning logs, on the whole bed of ash and on the inner stones, right beside the flames. On seeds 7, 21 and 40, without snow, the same fire looks good. (1-snow-on-the-fire.jpg, seed 3 left, seed 7 right)
+ 2  Seed 40 and seed 21, the wall behind the camp fire. NEW on the list, but not new in the game. Large flat pieces of the wall stand a few centimetres proud, with straight slanted edges that cut right through the courses of stone, moss on the edge and a shadow above it. It looks like folded cardboard under a stone pattern. Weaker on seed 21 beside the gate. (2-*.jpg)
+ 3  Seed 21 quay and beach. Turf lies on the sand in small bright green pieces with a clean edge; tufts of beach grass end in a blunt wedge that stands on the pebbles. (3)
+ 4  Seed 21 beach. NEW. The dark heap with orange lumps, right at the feet, reads as a wet snake skin and not as a heap of net. The mesh is printed on a shiny lump. (4)
+ 5  Seed 40 court2, seed 3 fight. The paving ends in long points and saw teeth. (5)
+ 6  Seed 21 gate, seed 40 court2. Evening. The stone beside the gate gets a third brighter than by day (64 to 87 and 74 to 100 of 255) while the grass before it drops to half (90 to 47), and no direct sun is to be seen on it. The walls look floodlit. (6)
+ 7  Seeds 40 and 3, beach. The net on the lap is a stiff wire basket. (7)
+ 8  Seed 3 court4. The leaves at the foot of the lily are summer green without a flake, in deep snow. (8)
+
+NIGHT. Harbours and camp fires look good: warm windows, lamps, and the light of the fire on wall and ground. Courts without a lamp are close to black: on seed 21 court7 hardly anything can be told apart but the sky. The pictures know no lantern in the player's hand, so I can't say whether that is too dark in the game.
+
+NOT A FAULT: the pale ball in the hedge on seed 7 fight is the face of the Weaver. I had put her there.
