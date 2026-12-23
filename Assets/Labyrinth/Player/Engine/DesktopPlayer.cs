@@ -759,6 +759,7 @@ namespace Labyrinth.Player
 
         void Leave(Exception error = null)
         {
+            if (error != null) Debug.LogException(error);
             Release();
             if (assemblyCancel != null)
             {

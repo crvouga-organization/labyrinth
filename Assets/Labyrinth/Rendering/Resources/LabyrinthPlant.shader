@@ -101,6 +101,15 @@ Shader "Labyrinth/Plant"
                 bool bracken = abs(i.uv.z - 4) < .5 && i.uv.x > .5;
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY_BIAS(_LabPage, sampler_LabPage, i.uv.xy, i.uv.z, bracken ? -.5 : -1.25);
                 half cover = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
+                // Herbs share one page, four by two. The leaves round the root
+                // of one droop past the lower edge of its card. They are cut
+                // along their length towards the root, not straight across.
+                float herb = step(abs(i.uv.z - 10), .5);
+                float2 plot = frac(i.uv.xy * float2(4, 2));
+                float rise = plot.y - .008 - .13 * abs(plot.x - .5);
+                cover *= lerp(1, saturate(rise / max(fwidth(i.uv.y) * 2, .002) + .5), herb);
+                // Petals are what is not green there.
+                float petal = herb * saturate(5 * max(leaf.b * 1.35, leaf.r * .95) / max(leaf.g, .01) - 5) * smoothstep(.10, .28, max(leaf.r, leaf.b));
                 // A ribbon of weed winds down its card and has a wavy edge. Of
                 // the page it only takes some grain.
                 bool weed = i.tint.a > .5;
@@ -120,17 +129,23 @@ Shader "Labyrinth/Plant"
                 clip(cover - .02);
                 half4 vein = SAMPLE_TEXTURE2D_ARRAY(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z);
                 float3 n = normalize(i.normal.xyz), u = normalize(i.along - n * dot(i.along, n)), v = cross(u, n);
-                float2 tilt = (vein.xy * 2 - 1) * smoothstep(26, 8, away);
+                // The petals of a head tilt outwards all round. Seen flat on
+                // its card only the light can tell that it is a bowl.
+                float2 tilt = (vein.xy * 2 - 1) * smoothstep(26, 8, away) * (1 + 1.6 * petal);
                 Matter m;
                 m.normal = normalize(n + u * tilt.x + v * tilt.y);
-                m.albedo = leaf.rgb * i.tint.rgb;
+                // They don't bleach as leaves do, and are paler than their paint
+                // and a shade darker along the rim, where they turn away.
+                half3 chalk = max(leaf.r, max(leaf.g, leaf.b)) * .86;
+                half3 hue = lerp(leaf.rgb, chalk, .22) * lerp(.74, .94, smoothstep(.5, .95, leaf.a));
+                m.albedo = lerp(leaf.rgb * i.tint.rgb, hue, petal);
                 m.shelter = i.normal.w * lerp(1, vein.a, .7);
                 m.rough = .58;
                 // The facing is that of the whole plant, so a low sun would find
                 // all of a frond at the one angle. Hardly any gloss, and none
                 // where one sees the backs of leaves.
                 m.shine = .007 * smoothstep(22, 5, away) * saturate(4 * dot(m.normal, eye));
-                m.through = weed ? .12 : vein.b * .85;
+                m.through = weed ? .12 : vein.b * lerp(.85, .40, petal);
                 half wet = max(_LabWet.y, i.tint.a * .8);
                 m.albedo *= 1 - .22 * wet;
                 m.rough = lerp(m.rough, .32, wet * .8);

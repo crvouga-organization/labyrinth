@@ -110,12 +110,16 @@ journalctl --user -u labyrinth-publisher.service
 ```
 
 The timer checks protected main every five minutes when idle. Only a successful
-push reservation can start a fresh checkout and native build. The host uses
-`homelab-heavy` when available. The same account uploads the private draft
-and dispatches the existing verification and production jobs. The publisher
-advances the floor only after the matching publish job succeeds. The service
-never updates itself. When main carries a newer publisher, the release status
-asks for a reinstall. Review the change, then run the playbook again.
+push reservation can start a fresh checkout and native build. The build waits
+for its turn among the [other expensive
+jobs](../tools/headless/README.md#share-the-computer) of that account, for up to
+45 minutes. It then steps back and asks again after five, without using up an
+attempt. Each wait starts at the end of the line. A build whose commit is no
+longer the newest stops before its next target. The same account uploads the
+private draft and dispatches the existing verification and production jobs. The
+publisher advances the floor only after the matching publish job succeeds. The
+service never updates itself. When main carries a newer publisher, the release
+status asks for a reinstall. Review the change, then run the playbook again.
 
 A push to main goes through these stages, usually in 30 to 45 minutes:
 

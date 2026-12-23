@@ -487,7 +487,7 @@ namespace Labyrinth.Rendering
         {
             textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
             nature.Standing(Contacts);
-            cover.Show(camera, Contacts);
+            cover.Show(camera, Contacts, nature.Land);
             props.Show(camera, parts);
         }
 

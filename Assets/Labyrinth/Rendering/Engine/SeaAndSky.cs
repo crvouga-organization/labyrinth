@@ -266,11 +266,11 @@ namespace Labyrinth.Rendering
                 Mathf.MoveTowards(soaked, light.Rain, past / (light.Rain > soaked ? 45 : 260));
             last = seconds;
             Point drift = CloudDrift.At(seed, seconds);
-            float low = Fronts.Low(seed, (ulong)(seconds * Rules.Hz), out _, out _);
+            float low = FrameFacts.Front(seed, seconds, light.Rain);
             Facts.Pass(light.Rain, low);
             float cover = Facts.Cover(climate, light.Rain, low);
             Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, cover);
-            Facts.Light(light.Sun, light.Rain, climate.Humidity, cover);
+            Facts.Light(light, climate.Humidity, cover);
             Vector3 eye = camera.transform.position;
             sight.Adapt(new System.Numerics.Vector3(eye.x, eye.y, eye.z), Facts, seconds);
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),

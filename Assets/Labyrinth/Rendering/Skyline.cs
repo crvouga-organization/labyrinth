@@ -177,7 +177,12 @@ namespace Labyrinth.Rendering
         const float Bed = -.3f;
 
         // How many dots ahead the land is looked at along the light.
-        static readonly byte[] Ahead = { 1, 2, 3, 4, 6, 8, 12, 16, 20 };
+        static readonly byte[] Ahead = { 1, 2, 3, 4, 6, 8, 12, 16, 20, 28, 40 };
+
+        // Only the side of a hill that is turned to the sun is drawn into the
+        // shadow maps. Below 30 degrees that side may lie further from where the
+        // land falls away than anybody looks here, so then all land throws one.
+        const float High = .5f;
 
         // Whether the land in this box throws a shadow at all. Somewhere it has
         // to fall away faster than the light comes down, or the light reaches
@@ -186,7 +191,7 @@ namespace Labyrinth.Rendering
         {
             const int n = GroundHeights.Size;
             float flat = MathF.Sqrt(toward.X * toward.X + toward.Z * toward.Z);
-            if (toward.Y < .02f) return true;
+            if (toward.Y < High) return true;
             if (flat < .001f) return false;
             int x0 = Math.Max(0, (int)((lowest.X * scale.X + offset.X) * Dots)), x1 = Math.Min(n - 1, (int)((highest.X * scale.X + offset.X) * Dots));
             int z0 = Math.Max(0, (int)((lowest.Z * scale.Z + offset.Z) * Dots)), z1 = Math.Min(n - 1, (int)((highest.Z * scale.Z + offset.Z) * Dots));

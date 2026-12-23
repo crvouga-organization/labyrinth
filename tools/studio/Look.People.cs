@@ -10,10 +10,11 @@ namespace Studio {
 //   yaw    degrees, or an anchor or @x,z to face
 //   doing  stand, walk, limp, talk, carry, kneel, work-Fisher and so on, thrust,
 //          swing, hit, dodge, fall, down, basket, mend, sweep, sit, drink, angle
+//          A word "lamp" after it lights a lantern in the left hand.
 internal static partial class Shot {
   sealed class Being {
     public string Who = "", Doing = "", Mood = ""; public Outfit Wears, Day; public BodyMotion Motion; public FigureRig Rig; public BodyPose Pose; public Point At;
-    public Point Start, Facing; public float Speed, Phase; public Action<Being, float> Act; public Point Blow; public ActorPose Before; public BodyInput Last; public Fittings Holds;
+    public Point Start, Facing; public float Speed, Phase; public Action<Being, float> Act; public Point Blow; public ActorPose Before; public BodyInput Last; public Fittings Holds; public bool Lamp;
   }
   static Figure bodies; static Figure Bodies => bodies ??= Figure.Read(File.ReadAllBytes("Assets/Labyrinth/Motion/Resources/LabyrinthFigure.bytes"));
   static Being Dress(Outfit wears, string who = "") => new Being { Who = who, Wears = wears, Day = wears, Motion = new BodyMotion(wears), Rig = new FigureRig(wears.Figure, wears.Body) };
@@ -28,7 +29,7 @@ internal static partial class Shot {
         wears = new Outfit(Bodies, BodyShape.Resident(face, (1.52f + .36f * Rules.Unit(face, 5)) * (small ? .985f - .0275f * (17 - age) : 1)), Wardrobe.For(face, 12345, age, Rules.Unit(face, 8), (Trade)(id % 6))); }
       var b = Dress(wears, f[0]); b.At = b.Start = Anchor(f[1]); b.Doing = f[3]; b.Speed = f.Length > 4 && float.TryParse(f[4], out float pace) ? pace : f[3] == "walk" ? 1.4f : f[3] == "limp" ? 1.1f : 0;
       b.Facing = f[2][0] == '@' ? (Anchor(f[2].Length > 1 && (char.IsDigit(f[2][1]) || f[2][1] == '-') ? f[2].Substring(1) : f[2]) - b.At).Unit : Point.Forward(float.Parse(f[2]) * MathF.PI / 180);
-      b.Mood = f[^1];
+      b.Mood = f[^1]; b.Lamp = Array.IndexOf(f, "lamp", 4 < f.Length ? 4 : f.Length) > 0;
       if (b.Doing == "carry") b.Holds = Fittings.Tideglass();
       cast.Add(b);
     }
@@ -61,7 +62,7 @@ internal static partial class Shot {
     if (b.Doing == "dodge" && beat < .5f) { input.Dodge = MathF.Max(.001f, beat / .5f); input.Dash = b.Facing; }
     if (b.Doing == "hit" && beat < .5f) input.Blow = b.Facing * (-.8f * Rules.Ease(beat / .05f) * MathF.Exp(-7 * beat));
     if (b.Doing == "fall" && beat < 1.3f && t > 3) input.Life = Condition.Down; if (b.Act != null) input.Blow = b.Blow;
-    b.Pose = b.Motion.Step(input, dt); b.Last = input;
+    input.Lantern = b.Lamp; b.Pose = b.Motion.Step(input, dt); b.Last = input;
   }
   // The same reading of a resident that Player/Engine/People.cs makes.
   static void Living(Being b, in Resident r, float alpha, float dt) {
@@ -132,11 +133,10 @@ internal static partial class Shot {
           b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, b.Wears.Shape.Height });
           for (int bone = 0; bone < Figure.Bones; bone++) { sheets[at + bone * 12 + 3] += b.Rig.Origin.X; sheets[at + bone * 12 + 7] += b.Rig.Origin.Y; sheets[at + bone * 12 + 11] += b.Rig.Origin.Z; }
         }
-        Held(pack, rows, seen, cam, pictures > 1 ? k : -1);
+        Held(pack, rows, seen, cam, pictures > 1 ? k : -1); Burn(cam, k, seen);
       }
       if (seen.Count == 0) continue;
       pack.Texture("_Bones", "2d", "rgba32f", wide, seen.Count * pictures, 1, Bytes(sheets.ToArray()), "clamp", generate: false, cam: cam);
-      Carry(pack, rows, cam);
       Console.WriteLine($"  people for camera {cam}: {seen.Count}, {triangles} triangles, {casting} casting, {clock.ElapsedMilliseconds} ms: " + string.Join(", ", seen.Take(24).Select(b => $"{b.Who}{(b.Before.Body.Visible ? " " + (Job)b.Before.Pose : "")} {V.Distance(b.Pose.Chest, eye):F0} m at {b.At.X:F1},{b.At.Z:F1}")));
       clock.Restart();
     }
@@ -149,6 +149,7 @@ internal static partial class Shot {
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
     foreach (var b in seen) if (b.Holds != null) Part(b.Holds, System.Numerics.Matrix4x4.CreateRotationY(b.Facing.Yaw) * System.Numerics.Matrix4x4.CreateTranslation(b.At.X + b.Facing.X * .52f, Floor(b.At) + .6f, b.At.Z + b.Facing.Z * .52f));
+    foreach (var b in seen) if (b.Pose.Lantern.Carried) Part(lamp ??= Fittings.HandLamp(), b.Pose.Lantern.Place);
     var have = new DayLife.Held[DayLife.Most];
     foreach (var b in seen) for (int i = 0, n = DayLife.Have(b.Pose, b.Last, b.Wears.Shape.Height, have); i < n; i++) Part(Fittings.Daily(have[i].What), have[i].At);
     if (ids.Count > 0) pack.Mesh("held", "corner", points.ToArray(), ids.ToArray(), default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam, frame: picture);

@@ -26,6 +26,39 @@ namespace Labyrinth.Simulation
         // The same day at another hour, with every animal on its lane.
         internal void Hour(int clock) { crew.Restore(Tick, clock, Phase); changed = 0; }
 
+        // Whether an animal is what somebody walks into that way.
+        internal bool Penned(int seat, Point way)
+        {
+            var id = (BodyId)seat;
+            var b = this[id];
+            for (int j = 0; j < visits.Count; j++) if (visits[j].Outside && Against(visits[j].Space, id, b, way)) return true;
+            return false;
+        }
+
+        // Each animal near somebody: where it is, how far it is out of patience,
+        // and what keeps it from each step it could take out of their way.
+        internal string Herded(int seat, Point way)
+        {
+            Point here = this[(BodyId)seat].Position;
+            string line = "";
+            for (int j = 0; j < visits.Count; j++)
+            {
+                var v = visits[j];
+                if (!v.Outside || v.Pose.At.Distance(here) > 3) continue;
+                Point d = v.Pose.At - here;
+                line += $"\n      {v.Route.Species.Form} {v.Route.Index}/{v.Old.Slot} {v.Pose.Action} {d.Dot(way):F2} ahead {d.Dot(way.Right):F2} right, faces {v.Pose.Forward.Dot(way):F2} {v.Pose.Forward.Dot(way.Right):F2}, " +
+                        $"gap {v.Space.Offset(here).Length - v.Space.Radius - Mechanics.SailorRadius:F2}, push {v.Old.Push}, aside {v.Old.Shift} rise {v.Old.Rise / (float)WildEncounter.Metre:F2}:";
+                if (!v.Route.ObserveSlot(WildEncounter.Clock(Clock, v.Old.Delay), v.Old.Slot, out _, out var lane)) continue;
+                float side = d.Dot(way.Right) < 0 ? -1 : 1;
+                foreach (float turn in Sidesteps)
+                {
+                    Stands(v, lane, v.Old.Shift + Point.Forward(way.Yaw + side * turn) * (AsidePace * Rules.Seconds), 0, true, out int by);
+                    line += $" {turn}:{(by >= 0 ? $"{visits[by].Route.Index}/{visits[by].Old.Slot}" : by switch { Nothing => "free", TooFar => "far", Steep => "steep", Solid => "solid", _ => "somebody" })}";
+                }
+            }
+            return line;
+        }
+
         // Whether a straight walk that way is over open, level and dry ground.
         internal bool Free(Point at, Point way, float far)
         {
@@ -63,7 +96,10 @@ namespace Labyrinth.Simulation
                 line += $"; fallen {fall:F2} it ends {end.Position.Distance(b.Position):F2} m on at y {end.Y:F2}";
             }
             BodyDrive last = frame[id];
-            Body raw = report.Read(id, last), guarded = CheckGuardians(id, last, raw), walked = CheckWalkers(id, last, guarded), built = CheckBuilt(id, last, walked);
+            Body raw;
+            // The bots load their own save now and then, and nothing has moved since.
+            try { raw = report.Read(id, last); } catch (InvalidOperationException) { return line + "; only just loaded"; }
+            Body guarded = CheckGuardians(id, last, raw), walked = CheckWalkers(id, last, guarded), built = CheckBuilt(id, last, walked);
             line += $"; the last tick asked for {last.Velocity} and {last.Vertical:F2} up from {last.Start.Position} y {last.Start.Y:F3}, the solver gave {raw.Position} y {raw.Y:F3} on {raw.Support}, " +
                     $"guardians {guarded.Position}, animals {walked.Position}, boxes {built.Position} y {built.Y:F3}";
             return line + $"; it was {b.Support}, vertical {b.Vertical:F2}";
