@@ -49,7 +49,9 @@ namespace Labyrinth.Rendering
             growth.name = leaves ? "Climbing leaves" : "Hedge and root";
             growth.SetInt("_Cull", (int)(leaves ? CullMode.Off : CullMode.Back));
             growth.SetInt("_Coverage", leaves ? 1 : 0);
-            growth.renderQueue = (int)(leaves ? RenderQueue.AlphaTest : RenderQueue.Geometry);
+            // A closed hedge comes before all else that is solid. It hides the
+            // wall it grows on, which then isn't worked out for nothing.
+            growth.renderQueue = leaves ? (int)RenderQueue.AlphaTest : (int)RenderQueue.Geometry - 1;
             if (leaves) growth.EnableKeyword("_CUT");
             return growth;
         }
