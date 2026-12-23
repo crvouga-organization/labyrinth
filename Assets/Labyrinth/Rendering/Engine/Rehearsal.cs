@@ -28,7 +28,7 @@ namespace Labyrinth.Rendering
         }
 
         const string Shade = "ShadowCaster";
-        static readonly string[] Passes = { Shade, SceneDepth.Tag, "UniversalForwardOnly" };
+        static readonly string[] Passes = { Shade, SceneDepth.Tag, "UniversalForwardOnly" }, Once = { "" };
         static readonly ShaderTagId Mode = new ShaderTagId("LightMode");
         static readonly VertexAttributeDescriptor[] Bare =
         {
@@ -153,11 +153,12 @@ namespace Labyrinth.Rendering
                 try
                 {
                     foreach (string pass in Asked(skin, part.Role))
-                    {
-                        foreach (string other in Passes) skin.SetShaderPassEnabled(other, other == pass);
-                        Draw(skin, mesh, pass == Shade ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off, (part.Role & Role.Copies) != 0);
-                        yield return part.Name + " " + pass;
-                    }
+                        foreach (string kind in pass == Shade ? Once : LitPrograms.Kinds(skin.shader))
+                        {
+                            foreach (string other in Passes) skin.SetShaderPassEnabled(other, other == pass);
+                            Draw(skin, mesh, pass == Shade ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off, (part.Role & Role.Copies) != 0);
+                            yield return part.Name + " " + pass + kind;
+                        }
                 }
                 finally
                 {
@@ -168,7 +169,7 @@ namespace Labyrinth.Rendering
 
             // Whoever hunts in the maze is bent by the engine, on the card too.
             var foe = Foe(out var body);
-            try { yield return "foe"; }
+            try { foreach (string kind in LitPrograms.Kinds(built.shader)) yield return "foe" + kind; }
             finally { Object.Destroy(foe); Object.Destroy(body); }
 
             var dome = DistrictView.MakeMaterial("LabyrinthDome");
@@ -291,6 +292,7 @@ namespace Labyrinth.Rendering
             depth?.Dispose();
             depth = null;
             RenderSettings.sun = before;
+            LitPrograms.Burning(false);
             if (root) Object.Destroy(root);
             if (built) Object.Destroy(built);
             if (corner) Object.Destroy(corner);

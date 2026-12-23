@@ -105,7 +105,7 @@ Shader "Labyrinth/FarTree"
             #pragma target 3.5
             #pragma vertex PlateLit
             #pragma fragment PlateFragment
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
             PlateVaryings PlateLit(PlateVertex v)
             {
                 PlateVaryings o = PlateVertexMain(v);

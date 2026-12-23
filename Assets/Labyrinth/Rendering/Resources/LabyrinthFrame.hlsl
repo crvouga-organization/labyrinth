@@ -397,6 +397,13 @@ half KeyShade(float3 p, float3 n, half past, float4 court)
 half KeyShade(float3 p, float3 n, half past) { return KeyShade(p, n, past, CourtAt(p, n)); }
 half KeyShade(float3 p, float3 n) { return KeyShade(p, n, 1.1); }
 
+// A program costs the player's Mac what it carries, run or not. So all that is lit
+// has one with the lamps and one without, and LitPrograms.cs says which is drawn.
+// The offline studio draws the whole one, or this other to compare them.
+#if defined(LABYRINTH_STUDIO) && !defined(LABYRINTH_STUDIO_SHORT)
+#define _LAB_LAMPS 1
+#endif
+#if defined(_LAB_LAMPS)
 // Every lamp whose light reaches the picture, from LampSheet. All that is drawn
 // reads the same list, so two pieces side by side can't disagree about a lamp.
 // Two entries each: where it burns and 1 over its reach squared, then its light.
@@ -466,4 +473,8 @@ half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
     }
     return sum * seen;
 }
+#else
+half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo) { return 0; }
+half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye) { return 0; }
+#endif
 #endif

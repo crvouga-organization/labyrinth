@@ -9,6 +9,7 @@ SOURCE = FROM / 'Assets/Labyrinth/Rendering/Resources'
 OUT = Path(os.environ.get('LOOK_OUT') or ROOT / '.local/studio/look')
 TOOLS = ROOT / '.local/studio/tools/usr/bin'
 PATCH = json.loads(os.environ.get('LOOK_PATCH') or '[]')   # pairs of exact text, to try a cheaper line
+SHORT = ('LABYRINTH_STUDIO_SHORT',)   # the programs the game draws while no lamp burns, see LitPrograms.cs. LOOK_SHORT=1 takes them for the pictures
 applied = set()
 
 
@@ -126,9 +127,12 @@ def main():
             for variant in variants:
                 name = path.stem.replace('Labyrinth', '') + '.' + title + ''.join(variant)
                 programs[name] = True
+                kinds = [(name, SHORT if os.environ.get('LOOK_SHORT') else ())]
+                if '_LAB_LAMPS' in part and not kinds[0][1]:
+                    kinds.append((name + '.short', SHORT))   # nobody draws these, but they have to compile
                 for stage, pragma in (('vert', 'vertex'), ('frag', 'fragment')):
                     entry = re.search(rf'#pragma {pragma} (\w+)', part).group(1)
-                    jobs.append((shared + part, stage, entry, name, variant + ('_ADDITIONAL_LIGHTS', '_STUDIO_' + title.upper())))
+                    jobs += [(shared + part, stage, entry, to, variant + ('_STUDIO_' + title.upper(),) + kind) for to, kind in kinds]
     with ThreadPoolExecutor(8) as pool:
         errors = [e for e in pool.map(translate, jobs) if e]
     (OUT / 'programs.json').write_text(json.dumps(sorted(programs)))

@@ -667,9 +667,8 @@ Shader "Labyrinth/Tide and Timber"
             // skin code, which costs registers even where no pixel runs it.
             #pragma multi_compile_local _ _FOLIAGE _PLAIN
             #pragma multi_compile_instancing
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHTS_VERTEX
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _LAB_LAMPS
             ENDHLSL
         }
         Pass

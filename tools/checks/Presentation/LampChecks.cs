@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 using V = System.Numerics.Vector3;
@@ -11,6 +12,8 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        const string LampWord = "_LAB_LAMPS";
+
         // Two pieces of a road side by side are lit by the same lamps, or the light
         // of a lantern ends in a straight line where they meet.
         static void CheckLampSheet()
@@ -111,6 +114,8 @@ namespace Labyrinth.Checks
                 Require(!File.ReadAllText(file).Contains("GetAdditional"), Path.GetFileName(file) + " takes the lamps that the pipeline chose for each piece");
             foreach (string file in new[] { "Assets/Labyrinth/Rendering/Resources/LabyrinthFrame.hlsl", "tools/studio/look/studio.hlsl" })
                 Require(FromRepository(file).Contains($"float4 _LabLamps[{2 * LampSheet.Most}];"), file + " has room for another number of lamps");
+            Require(FromRepository("Assets/Labyrinth/Rendering/Engine/LitPrograms.cs").Contains($"Lamps = \"{LampWord}\"") &&
+                    FromRepository("Assets/Labyrinth/Rendering/Engine/LampLights.cs").Contains("LitPrograms.Burning(burning);"), "nobody says when the lamps burn");
             string engine = Path.GetDirectoryName(PathInRepository("Assets/Labyrinth/Rendering/Engine/LampLights.cs"));
             int kindled = 0;
             foreach (string file in Directory.GetFiles(Path.GetDirectoryName(engine), "*.cs", SearchOption.AllDirectories))
@@ -120,7 +125,52 @@ namespace Labyrinth.Checks
                     kindled++;
                 }
             Require(kindled > 4, "the lights of the game have moved");
+            int twins = CheckLampTwins(Directory.GetFiles(rendering).Where(f => f.EndsWith(".hlsl") || f.EndsWith(".shader")).ToDictionary(f => Path.GetFileName(f), File.ReadAllText));
+            Console.WriteLine($"Lamps: {twins} passes carry them and each has a program without");
             Console.WriteLine($"Lamps: {edges} places on the edge between two pieces, all lit alike; with eight a piece {broken} were not");
+        }
+
+        // On the player's Mac a program costs what it carries, run or not. So whatever
+        // may be lit by lamps needs a program without them for the day, and nothing else
+        // needs a second one. Follows the calls from the two entries of every pass.
+        static int CheckLampTwins(Dictionary<string, string> files)
+        {
+            const string word = "#pragma multi_compile _ " + LampWord;
+            static string Bare(string text) => Regex.Replace(text, @"//[^\n]*", "");
+            static IEnumerable<(string Name, string Body)> Functions(string text)
+            {
+                foreach (Match m in Regex.Matches(text, @"\b(?!(?:if|for|while|switch)\b)(\w+)\s*\([^;{}]*\)\s*(?::\s*\w+\s*)?\{"))
+                {
+                    int depth = 0, at = m.Index + m.Length - 1, end = at;
+                    do { if (text[end] == '{') depth++; else if (text[end] == '}') depth--; end++; } while (depth > 0 && end < text.Length);
+                    yield return (m.Groups[1].Value, text.Substring(at, end - at));
+                }
+            }
+            string frame = files["LabyrinthFrame.hlsl"];
+            Require(frame.Contains("#if defined(" + LampWord + ")"), "LabyrinthFrame.hlsl carries the lamps whether they burn or not");
+            var shared = files.Where(f => f.Key.EndsWith(".hlsl")).SelectMany(f => Functions(Bare(f.Value))).ToLookup(f => f.Name, f => f.Body);
+            int twins = 0;
+            foreach (var (file, text) in files.Where(f => f.Key.EndsWith(".shader")).OrderBy(f => f.Key, StringComparer.Ordinal))
+            {
+                string whole = Bare(text);
+                var own = Functions(whole).ToLookup(f => f.Name, f => f.Body);
+                foreach (Match pass in Regex.Matches(whole, "Name \"(\\w+)\"(.*?)ENDHLSL", RegexOptions.Singleline))
+                {
+                    var ahead = new Stack<string>(Regex.Matches(pass.Groups[2].Value, @"#pragma (?:vertex|fragment) (\w+)").Select(m => m.Groups[1].Value));
+                    var seen = new HashSet<string>();
+                    while (ahead.Count > 0)
+                    {
+                        string name = ahead.Pop();
+                        if (!seen.Add(name)) continue;
+                        foreach (string body in own[name].Concat(shared[name]))
+                            foreach (Match call in Regex.Matches(body, @"\b(\w+)\s*\(")) ahead.Push(call.Groups[1].Value);
+                    }
+                    bool lit = seen.Contains("LampLight") || seen.Contains("LampGlint"), split = pass.Groups[2].Value.Contains(word);
+                    Require(lit == split, $"{file} \"{pass.Groups[1].Value}\" " + (lit ? "carries the lamps by day too: it wants " + word : "has two programs and lights nothing by lamps"));
+                    if (lit) twins++;
+                }
+            }
+            return twins;
         }
     }
 }

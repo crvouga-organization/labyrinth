@@ -44,6 +44,7 @@ namespace Labyrinth.Rendering
             sheet.End();
             if (sheet.Count == 0 && !burning) return;
             burning = sheet.Count > 0;
+            LitPrograms.Burning(burning);
             for (int i = 0; i < sent.Length; i++)
             {
                 var one = sheet.Lamps[i];
