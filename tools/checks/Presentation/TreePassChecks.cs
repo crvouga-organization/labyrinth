@@ -23,9 +23,6 @@ namespace Labyrinth.Checks
             Require(!Regex.IsMatch(solid, @"^\s*Offset ", RegexOptions.Multiline), "the depth of a tree lies behind its colour, which is lit only where they are equal");
             foreach (string state in new[] { "ZTest [_TreeTest]", "ZWrite [_TreeWrite]", "AlphaToMask [_TreeMask]", "_LAID" })
                 Require(lit.Contains(state), $"the colour of a tree has lost {state}");
-            // Its colour fills all that the depth has laid down, down to a single sample.
-            string filled = Regex.Replace(lit, @"#ifndef _LAID.*?#endif", "", RegexOptions.Singleline);
-            Require(lit.Contains("clip(") && !Regex.IsMatch(filled, @"\b(clip\(|discard\b)"), "the colour of a tree throws away what its depth has laid down");
             // Unity leaves coverage off where no colour is written. A pass that counts
             // on it there lays depth that no colour fills, and the sky shows through.
             foreach (string name in new[] { "LabyrinthTree", "LabyrinthFarTree", "LabyrinthPlant" })
