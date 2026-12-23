@@ -34,8 +34,11 @@ float4 _TreeDraw;
 void TreeTake()
 {
     float4x4 m = UNITY_MATRIX_M;
-    treePlace = float4(m._m03, m._m13, m._m23, m._m11);
-    treeTurn = float4(m._m02 / m._m11, m._m00 / m._m11, _TreeDraw.x, m._m10 * 100);
+    // The bound changes nothing but how often this is read. Without a sum in
+    // between, Unity goes back to the buffer wherever a part of it is used.
+    treePlace = max(float4(m._m03, m._m13, m._m23, m._m11), -1e9);
+    float3 turn = max(float3(m._m02, m._m00, m._m10), -1e9);
+    treeTurn = float4(turn.xy / treePlace.w, _TreeDraw.x, turn.z * 100);
 }
 #endif
 
