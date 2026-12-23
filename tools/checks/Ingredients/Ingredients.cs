@@ -65,7 +65,7 @@ namespace Labyrinth.Checks
                 return File.ReadAllBytes(file.FullName);
             }
             var library = IngredientLibrary.Open(Read, args[2]);
-            Require(reads == 1 && library.Entries.Count == 12, "mount only the ingredient index");
+            Require(reads == 1 && library.Entries.Count == 13, "mount only the ingredient index");
             foreach (var info in library.Entries)
                 Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
             Require(reads == 1 + library.Entries.Count, "one read per family");
@@ -76,6 +76,8 @@ namespace Labyrinth.Checks
             DistrictChecks.Run(library, (island, chunks) => CheckScene(game, island, chunks));
             Require(reads == 1 + library.Entries.Count, "fitting a district reopened shared content");
             Reject(() => PlayerAssets.Load(root, new string('0', 64), PeopleBytes, default), "wrong packaged art digest");
+            CheckBakedFoes(game.Library);
+            Require(reads == 1 + library.Entries.Count, "a foe reopened shared content");
             using (var cancellation = new CancellationTokenSource())
             {
                 cancellation.Cancel();
@@ -112,6 +114,8 @@ namespace Labyrinth.Checks
             Require(library.Load("timbres").Sound("bell").Mono.Length > 4 * 48000, "preserve the ship bell tail");
             CheckContactTimbres(library.Load("timbres"));
             Reject(() => IngredientLibrary.Open(Read, new string('0', 64)), "mismatched ingredient identity");
+            var kept = new Dictionary<string, byte[]>();
+            byte[] Kept(string name) => kept.TryGetValue(name, out var bytes) ? bytes : kept[name] = Read(name);
             byte[] Damaged(string name)
             {
                 var bytes = Read(name);
@@ -121,6 +125,14 @@ namespace Labyrinth.Checks
             var broken = IngredientLibrary.Open(Damaged, args[2]);
             Reject(() => broken.Load("flagship"), "damaged ship");
             Reject(() => broken.Load("flagship"), "damaged ship reused");
+            // No family is worth less than another. Without one of them, or with
+            // a damaged one, nobody gets as far as the island.
+            foreach (var entry in library.Entries)
+            {
+                Reject(() => broken.Load(entry.Family), "damaged " + entry.Family);
+                var lacking = IngredientLibrary.Open(name => name == entry.Path ? throw new InvalidDataException(name) : Kept(name), args[2]);
+                Reject(() => PlayerAssets.Preload(lacking, PeopleBytes, default), "a game without its " + entry.Family);
+            }
             Console.WriteLine($"Verified {library.Entries.Count} reusable families, two landings and cache isolation.");
         }
     }

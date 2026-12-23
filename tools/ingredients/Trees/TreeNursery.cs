@@ -30,7 +30,7 @@ namespace Labyrinth.Baking
             {
                 Coded("boughs", made.Boughs, TreeLeaf.Cell, 0),
                 Coded("plates", made.Plates, TreeStock.Cell, 1)
-            }, runs: Pack(made.runs));
+            }, runs: Packing.Runs(made.runs));
         }
 
         TreeNursery(Func<int, IngredientSurface> painted)
@@ -110,24 +110,6 @@ namespace Labyrinth.Baking
                 ref byte cover = ref Boughs.Light[4 * i + 3];
                 cover = (byte)MathF.Max(0, cover - 191 * Rules.Clamp((mark - .57f) * 5, 0, 1));
             }
-        }
-
-        static byte[] Pack(List<int[]> runs)
-        {
-            var packed = new byte[runs.Count][];
-            Parallel.For(0, packed.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
-            {
-                using var one = new MemoryStream();
-                using var into = new BinaryWriter(one);
-                if (runs[i].Length > 0) Packing.Write(into, runs[i]);
-                packed[i] = one.ToArray();
-            });
-            using var buffer = new MemoryStream();
-            using var output = new BinaryWriter(buffer);
-            output.Write(runs.Count);
-            for (int i = 0; i < packed.Length; i++) { output.Write(runs[i].Length); output.Write(packed[i].Length); }
-            foreach (var bytes in packed) output.Write(bytes);
-            return buffer.ToArray();
         }
 
         // Colour and cover to a few parts in 255, the way the leaves face to

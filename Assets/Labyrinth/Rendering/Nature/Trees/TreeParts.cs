@@ -65,7 +65,7 @@ namespace Labyrinth.Rendering
         // A direction as a point of an octahedron laid flat. See Cigolla and
         // others 2014, "Survey of Efficient Representations for Independent
         // Unit Vectors".
-        static (int, int) Flat(V n, int steps)
+        internal static (int, int) Flat(V n, int steps)
         {
             n /= MathF.Abs(n.X) + MathF.Abs(n.Y) + MathF.Abs(n.Z);
             float x = n.X, y = n.Z;
@@ -73,7 +73,7 @@ namespace Labyrinth.Rendering
             return (Whole(x * steps), Whole(y * steps));
         }
 
-        static V Round(int a, int b, int steps)
+        internal static V Round(int a, int b, int steps)
         {
             float x = a / (float)steps, z = b / (float)steps, y = 1 - MathF.Abs(x) - MathF.Abs(z);
             if (y < 0) { float was = x; x = (1 - MathF.Abs(z)) * (x < 0 ? -1 : 1); z = (1 - MathF.Abs(was)) * (z < 0 ? -1 : 1); }

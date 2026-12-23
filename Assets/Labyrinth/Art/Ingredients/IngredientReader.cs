@@ -85,10 +85,10 @@ namespace Labyrinth.Art
                 surfaces[i] = new IngredientSurface(name, metres, mean, Exact(input, colour), Exact(input, relief));
             }
             int scans = input.ReadInt32();
-            Check(scans == 0 ? parts > 0 : parts == 0 && scans > 0 && scans <= ScanPack.Limit);
+            Check(scans == 0 || parts == 0 && scans > 0 && scans <= ScanPack.Limit);
             var pack = Exact(input, scans);
             int runs = input.ReadInt32();
-            Check(runs == 0 || runs > 0 && scans == 0 && runs <= RunLimit);
+            Check(runs == 0 ? parts > 0 || scans > 0 : runs > 0 && scans == 0 && runs <= RunLimit);
             return new IngredientFamily(models, tiles, sounds, surfaces, pack, Exact(input, runs));
         }
 
