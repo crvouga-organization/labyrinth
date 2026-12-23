@@ -436,7 +436,7 @@ namespace Labyrinth.Rendering
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
             if (!forest.Settle(3)) parts.Share(scans, 3);
-            nature.Show(light, wind, seconds, camera);
+            nature.Show(light, wind, seconds, camera, new WaterHulls(harbor, boat, ride));
             // The launch keeps its heights in the world, so it turns about its deck.
             var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);
             var pivot = new Vector3(0, Harbor.Deck, 0);

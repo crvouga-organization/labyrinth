@@ -19,6 +19,8 @@ namespace Labyrinth.Rendering
         static readonly int Glow = Shader.PropertyToID("_LabGlow");
         static readonly int Gather = Shader.PropertyToID("_LabGather");
         static readonly int Stand = Shader.PropertyToID("_LabStand");
+        static readonly int Launch = Shader.PropertyToID("_LabLaunch");
+        static readonly int Ship = Shader.PropertyToID("_LabShip");
         static readonly int DomeMap = Shader.PropertyToID("_LabDome");
         static readonly int Coast = Shader.PropertyToID("_LabCoast");
         static readonly int Ripple = Shader.PropertyToID("_LabRipple");
@@ -266,7 +268,7 @@ namespace Labyrinth.Rendering
         public void Scan(int skin, float metres, float relief, int layer) =>
             Facts.Values[FrameFacts.Rates + skin] = new System.Numerics.Vector4(1 / metres, relief, layer, 0);
 
-        public void Show(in Daylight light, Point wind, double seconds, Camera camera)
+        public void Show(in Daylight light, Point wind, double seconds, Camera camera, in WaterHulls hulls)
         {
             Float(camera);
             // Ground drinks a shower in about a minute and dries in several.
@@ -283,7 +285,12 @@ namespace Labyrinth.Rendering
             Vector3 eye = camera.transform.position;
             sight.Adapt(new System.Numerics.Vector3(eye.x, eye.y, eye.z), Facts, seconds);
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
-                FrameFacts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
+                FrameFacts.Under(waters, hulls, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
+            Facts.Values[FrameFacts.Launch] = hulls.Launch;
+            Facts.Values[FrameFacts.Ship] = hulls.Ship;
+            Shader.SetGlobalVector(Launch, Read(hulls.Launch));
+            Shader.SetGlobalVector(Ship, Read(hulls.Ship));
+            if (Trails != null) Trails.Marks.Hulls = hulls;
             // Between two drawings of the sky its clouds are slid along.
             Point moved = FrameFacts.Travel(painted, drift);
             Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, Mathf.Log(2048f / skies[0].width, 2),

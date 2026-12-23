@@ -83,18 +83,23 @@ namespace Labyrinth.Rendering
     internal sealed class FrameFacts
     {
         // Metres of sea over an eye, 0 above it.
-        public static float Under(Waters waters, System.Numerics.Vector3 eye, float seconds, float rain) =>
-            eye.Y > Harbor.Sea + 3 ? 0 : MathF.Max(0, waters.Sea(new Point(eye.X, eye.Z), seconds, rain) - eye.Y);
+        public static float Under(Waters waters, in WaterHulls hulls, System.Numerics.Vector3 eye, float seconds, float rain)
+        {
+            if (eye.Y > Harbor.Sea + 3) return 0;
+            var at = new Point(eye.X, eye.Z);
+            return MathF.Max(0, Harbor.Sea + hulls.Kept(at, waters.Sea(at, seconds, rain) - Harbor.Sea) - eye.Y);
+        }
 
         public static readonly string[] Names =
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
             "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabLand", "_LabSkinRate",
-            "_LabGlow", "_LabGather", "_LabStand", "_LabClad", "_LabRock"
+            "_LabGlow", "_LabGather", "_LabStand", "_LabClad", "_LabRock", "_LabLaunch", "_LabShip"
         };
         public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
             Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Land = 15, Rates = 16, Scans = 32,
-            Glow = 48, Gather = 49, Stand = 50, Clad = Stand + ContactShade.Most, Rock = Clad + Means, All = Rock + Rocks;
+            Glow = 48, Gather = 49, Stand = 50, Clad = Stand + ContactShade.Most, Rock = Clad + Means,
+            Launch = Rock + Rocks, Ship = Launch + 1, All = Ship + 1;
         public readonly Vector4[] Values = new Vector4[All];
 
         // Mean linear colour of each scan, then how much of the dye's hue it takes.

@@ -67,6 +67,7 @@ Shader "Labyrinth/Spray"
                     float4 coast = CoastAt(p);
                     Wave w = WaveAt(coast, p, now);
                     y = _LabHaze.w + SwellLevel(w, w.part, coast.y, coast.z, SwellSize(), GroundAt(p), SWELL_SHEET) + SeaChop(SeaWind(p, now, 0), coast);
+                    y = _LabHaze.w + SeaKept(p, y - _LabHaze.w, 0);
                     passing = exp(-6 * abs(w.part)) * w.high;
                     dry = y - _LabHaze.w + coast.y < .02;
                 }

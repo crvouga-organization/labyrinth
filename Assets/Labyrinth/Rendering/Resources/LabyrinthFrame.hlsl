@@ -33,6 +33,8 @@ float4 _LabGather;       // the circle in which all of these stand: middle, reac
 float4 _LabStand[8];     // who stands near the eye: place and reach
 float4 _LabClad[28];     // mean linear colour of each scan, how much of a dye it takes
 float4 _LabRock[8];      // the rocks of the survey, freshly cut
+float4 _LabLaunch;       // where the launch lies, metres its deck is lifted, its bow up in radians
+float4 _LabShip;         // where the home ship lies, the launch's starboard down in radians, 1 once both are known
 FRAME_END
 
 TEXTURE2D(_LabDome);
