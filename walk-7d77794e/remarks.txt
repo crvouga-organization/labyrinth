@@ -5,7 +5,7 @@ FIXED SINCE THE LAST ROUND
  -  Seed 21, stone beside the camp fire: no longer a smooth lens. It is rounded, rough below and half in the grass. (better-stone-by-the-fire.jpg)
 
 THE UGLIEST, worst first. Eight points; the list is not filled up with trifles.
- 1  Seed 21, quay. UNCHANGED, and now the worst in this version once the net is in. The big tufts of beach grass are stiff fans with torn upper edges, and each ends in a blunt wedge that stands on the pebbles without a root or a shadow at its foot. It stands in the middle of the view where a player lands. (1)
+ 1  Seed 21, quay. UNCHANGED, and now the worst in this version once the net is in. The big tufts of beach grass are stiff fans with torn upper edges, and each ends in a blunt wedge that stands on the pebbles without a root or a shadow at its foot. It fills the middle of the quay view. (1)
  2  Seeds 40 and 3, beach. The disc at the end of the net hovers, the net is a stiff basket. Cured in 6b11225e, which waits to be merged. (2)
  3  Seed 21, beach and quay. UNCHANGED. Bright green turf lies on the sand in small pieces with a clean edge, like cut felt. (3)
  4  Seed 40 court2, seed 3 fight. UNCHANGED. The paving ends in long points and saw teeth. (4, seed 40 left, seed 3 right)
