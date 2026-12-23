@@ -66,12 +66,18 @@ Shader "Labyrinth/Cover"
         // Snow lies in lumps over the upper half of a tuft, and the more of it
         // the farther that leans. About half of the tips stay bare, or tall
         // grass would be a bundle of white spikes. The foot stands dark in the shelter of the
-        // rest. Ash is dust and clings to all of it. "lump" is 0 to 1.
+        // rest. Ash is dust and clings to all of it. "lump" is 0 to 1, and "bow"
+        // sinks to -1 where a roof keeps both off.
         half3 Laid(half3 albedo, float t, float bow, half lump)
         {
-            half snow = smoothstep(.52, .76, smoothstep(.22, .80, t) * saturate(.30 + .45 * bow) + 1.4 * (lump - .5)) * _LabLand.x;
-            half ash = saturate(.42 + .50 * t) * lerp(.55, 1, lump) * .85 * _LabLand.y;
+            half snow = smoothstep(.52, .76, smoothstep(.22, .80, t) * saturate(.30 + .45 * bow) + 1.4 * (lump - .5)) * saturate(1 + bow) * _LabLand.x;
+            half ash = saturate(.42 + .50 * t) * lerp(.55, 1, lump) * saturate(1 + bow) * .85 * _LabLand.y;
             return lerp(lerp(albedo, half3(.17, .163, .155), ash), half3(.70, .72, .75), snow);
+        }
+        float Under(float bow, float3 foot)
+        {
+            [branch] if (_LabLand.x + _LabLand.y > 0) bow = lerp(bow, -1, Dry(RoofOver(foot, float3(0, 1, 0)), foot.xz));
+            return bow;
         }
         // A blade is a few dots wide. Its corners are too near to each other for
         // anybody to miss light worked out in between.
@@ -267,7 +273,7 @@ Shader "Labyrinth/Cover"
             o.clip = TransformWorldToHClip(p);
             Matter leaf;
             // Snow slides off a single blade. Only a few bent ones bear any.
-            leaf.albedo = Laid(base * lerp(1, .74, _LabWet.y), t, bow, .12 + .5 * own.w * own.w);
+            leaf.albedo = Laid(base * lerp(1, .74, _LabWet.y), t, Under(bow, foot), .12 + .5 * own.w * own.w);
             leaf.normal = normal;
             leaf.shelter = deep;
             leaf.rough = lerp(.52, .28, _LabWet.y);
@@ -383,7 +389,7 @@ Shader "Labyrinth/Cover"
             lean *= Laden();
             float bow = min(1.2, length(lean));
             float3 along = float3(lean.x, 0, lean.y), p = foot + up * (high * (t - .30 * bow * t * t) - .012) + along * (high * t * t);
-            o.sheaf.w = bow;
+            o.sheaf.w = Under(bow, foot);
             side = normalize(side - up * dot(side, up));
             p += side * (sided * .5 * broad);
             float3 normal = normalize(cross(side, normalize(up + 2 * t * along)));

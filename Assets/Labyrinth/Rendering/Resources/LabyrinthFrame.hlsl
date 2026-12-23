@@ -162,6 +162,8 @@ static half _Hidden = 0, _Room = 0, _Calm = 0;
 // How far this place lies under a roof of the maze. KeyShade sets it, since
 // whatever is lit asks for the sun first.
 static half _Roofed = 0;
+// How well that keeps the snow off it.
+static half _Dry = 0;
 
 // A roof covers one court of twelve metres and lies on the walls to both
 // sides. The day comes in at its two ends, unless the next court is roofed as
@@ -180,6 +182,15 @@ half RoofOver(float3 p, float3 n)
     // Walls go on above it, and it has a top of its own.
     float hangs = 3.2 + .4 * floor((w.r * 255 + .5) / 16);
     return saturate(1.3 - 1.3 * open) * (n.y > .5 && above > hangs ? 0 : 1 - smoothstep(hangs + .46, hangs + .70, above));
+}
+
+// What falls from the sky stays out there. The wind drives a little of it in at
+// the open ends, in tongues a stride wide that are ragged at the rim.
+half Dry(half roofed, float2 at)
+{
+    [branch] if (roofed <= 0) return 0;
+    float2 far = sin(1.9 * at + .8 * sin(1.3 * at.yx + 1.7)), mid = sin(7.3 * at.yx + 2.6 * far), near = sin(23 * at + 2.4 * mid.yx);
+    return smoothstep(.36, .54, roofed + .08 * (far.x + far.y) + .035 * (mid.x + mid.y) + .05 * near.x * near.y);
 }
 
 // Two thirds of the sky's light find their way in under a roof. The eye opens for the
@@ -228,11 +239,11 @@ static half _Swept = 0;
 // scans draw their hollows dark, and those fill first.
 Matter Settled(Matter m)
 {
-    half pale = dot(m.albedo, half3(.2126, .7152, .0722));
-    half lie = smoothstep(.34, .78, m.normal.y - .9 * (pale - .10) - .9 * _Swept) * smoothstep(.16, .52, m.shelter);
+    half pale = dot(m.albedo, half3(.2126, .7152, .0722)), swept = max(_Swept, _Dry);
+    half lie = smoothstep(.34, .78, m.normal.y - .9 * (pale - .10) - .9 * swept) * smoothstep(.16, .52, m.shelter);
     half snow = lie * _LabLand.x, ash = lie * .8 * _LabLand.y;
     // A film of grey dulls every face the wind can reach.
-    m.albedo = lerp(m.albedo, half3(.17, .163, .155), max(ash, .30 * _LabLand.y * m.shelter * (1 - _Swept)));
+    m.albedo = lerp(m.albedo, half3(.17, .163, .155), max(ash, .30 * _LabLand.y * m.shelter * (1 - swept)));
     // Fresh snow is white. The shade gives it its blue, and the hollows of what
     // it lies on still show through as soft relief.
     m.albedo = lerp(m.albedo, half3(.80, .82, .84) * (.62 + .38 * saturate(pale * 8)), snow);
@@ -341,6 +352,7 @@ half ShadowEdge(float3 at, half cascade)
 half KeyShade(float3 p, float3 n, half past)
 {
     _Roofed = RoofOver(p, n);
+    [branch] if (_LabLand.x + _LabLand.y > 0) _Dry = Dry(_Roofed, p.xz);
     half facing = dot(n, _LabSun.xyz);
     [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;
     half fade = GetMainLightShadowFade(p);
