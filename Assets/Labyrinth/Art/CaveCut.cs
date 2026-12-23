@@ -181,13 +181,14 @@ namespace Labyrinth.Art
                     // The same earth as before the opening, or it would end
                     // under the lintel like a carpet. It lies in the stone's
                     // mesh: the ground has one surface here, over the roof.
+                    // Measured in a picture, this grey comes out as that earth.
                     V up = V.Normalize(V.Cross(v-u,w-u));
                     void Earthen(V at)
                     {
                         var here = new Point(at.X,at.Z);
                         float z = cave.Along(here), x = cave.Across(here);
-                        float dark = .30f*Rules.Ease(z/cave.Depth)+.25f*Rules.Ease(1-2.3f*Max(0,cave.Reach(z,x>0)-Abs(x)));
-                        lining.Add(new Vertex(at,up,Tint(0x87786a,1-dark),Soil));
+                        float dark = .45f*Rules.Ease(z/cave.Depth)+.25f*Rules.Ease(1-2.3f*Max(0,cave.Reach(z,x>0)-Abs(x)));
+                        lining.Add(new Vertex(at,up,Tint(0x9b9794,1-dark),Soil));
                     }
                     Earthen(u); Earthen(v); Earthen(w);
                 }
