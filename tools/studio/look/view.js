@@ -185,7 +185,7 @@ function visible(b, M, pad = 0) {
   return true
 }
 // 72 numbers, then LampSheet's list: eight for each of up to 32 lamps, and how many in the eighth.
-const view = new Float32Array(72 + 8 * 32), ROOM = 4 * view.length, frame = new Float32Array(376)
+const view = new Float32Array(72 + 8 * 32), ROOM = 4 * view.length, frame = new Float32Array(384)
 // The lamps of the picture. All that is drawn reads them all, as in the game.
 // {"lamps":8} gives every draw eight of its own choice, about as Unity's pipeline
 // did: those whose light touches it, the strongest there first.

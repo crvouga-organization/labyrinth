@@ -124,6 +124,7 @@ Shader "Labyrinth/Sea"
             [branch] if (cell < 3 && w.wash > 0)
                 if (.46 * w.tall * SwellRush(w.part) + .03 + .5 * cell > land) h = max(h, land + min(.02 + .06 * cell, .08) * w.wash);
             float2 moved = p + way * shape.y;
+            h = SeaKept(moved, h, cell);
             o.still = float4(p, late);
             o.facts = float4(w.order + .5 + w.part, coast.y, coast.z, bed);
             o.wave = float4(w.tall, w.high, sharp, w.lean);

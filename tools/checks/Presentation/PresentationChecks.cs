@@ -1,7 +1,9 @@
 using System;
+using System.Threading;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 using Labyrinth.Simulation;
+using Labyrinth.World;
 
 namespace Labyrinth.Checks
 {
@@ -15,7 +17,7 @@ namespace Labyrinth.Checks
             {
                 ("people", CheckPeople), ("motion", CheckBodyMotion), ("work", CheckHandWork), ("day", CheckDayLife), ("sleep", CheckSleep),
                 ("hands", CheckHands), ("fittings", CheckFittings), ("growth", CheckMantle), ("eye", CheckEye), ("levels", CheckLevels), ("noise", CheckDice), ("apple", CheckApple), ("audio", () => CheckAudio(args)),
-                ("guardian", GuardianChecks), ("guardian-sound", CheckGuardianSound)
+                ("decks", () => CheckDecks(Surveyor.Create(7, null, CancellationToken.None).First)), ("guardian", GuardianChecks), ("guardian-sound", CheckGuardianSound)
             };
             var asked = Array.FindAll(args, a => Array.Exists(parts, p => p.Name == a));
             foreach (var (name, run) in parts)

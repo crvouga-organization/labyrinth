@@ -57,12 +57,15 @@ namespace Labyrinth.Motion
             float age = look.Build[figure.Morph("old")];
             bool skirted = look.Wears.Exists(w => w.EndsWith("skirt", StringComparison.Ordinal) && w != "undershirt");
             static bool Legs(string name) => name is "trousers" or "tucked" or "breeches";
-            // Nobody sees the seat of the trousers under a skirt, and it would come
-            // through whenever they sit down. The slit of a coat still shows some.
+            // Nobody sees the seat and the waistband of the trousers under a skirt, and they
+            // would come through whenever somebody sits down. The slit of a coat still shows some.
+            // Mail and jerkins end higher up than a smock or a coat.
+            float under = look.Wears.Contains("jerkinskirt") ? .490f : look.Wears.Contains("mailskirt") ? .460f : .450f;
+            bool slit = look.Wears.Contains("coatskirt") || look.Wears.Contains("jerkinskirt");
             bool Hidden(int corner)
             {
                 var at = Corners[corner].At / Height;
-                return at.Y > .490f && at.Y < .603f && !(at.Z > 0 && MathF.Abs(at.X) < .016f);
+                return at.Y > under && !(slit && at.Y < .590f && at.Z > 0 && MathF.Abs(at.X) < .016f);
             }
             foreach (var piece in worn)
             {
@@ -85,6 +88,7 @@ namespace Labyrinth.Motion
                         for (int k = 0; k < 3; k++) arms.Add((ushort)(first + near[i + k]));
                 first += piece.Count;
             }
+            if (skirted) Hang(worn);
             Arms = arms.ToArray();
             for (int l = 0; l < faces.Length; l++) Array.Resize(ref Faces[l], next[l]);
             float hips = Marks[(int)Joint.ThighL].Y;
@@ -94,6 +98,34 @@ namespace Labyrinth.Motion
                 if (bone is Joint.Pelvis or Joint.Waist && v.At.Y > hips && v.At.Y < hips + .06f * Height) Girth = Math.Max(Girth, Math.Abs(v.At.X));
                 if (bone == Joint.FootL || bone == Joint.ToeL) LeftSole = Math.Min(LeftSole, v.At.Y);
                 if (bone == Joint.FootR || bone == Joint.ToeR) RightSole = Math.Min(RightSole, v.At.Y);
+            }
+        }
+
+        // A skirt hangs from the belt. The hips alone would carry its upper edge away from there
+        // behind somebody who sits and leans forward, and one would look down into it.
+        void Hang(Figure.Piece[] worn)
+        {
+            (int First, int End) belt = default, skirt = default;
+            int next = 0;
+            foreach (var piece in worn)
+            {
+                var range = (next, next += piece.Count);
+                if (piece.Name.StartsWith("belt", StringComparison.Ordinal) || piece.Name.StartsWith("sash", StringComparison.Ordinal)) belt = range;
+                else if (piece.Name != "undershirt" && piece.Name.EndsWith("skirt", StringComparison.Ordinal)) skirt = range;
+            }
+            if (belt.End == 0) return;
+            for (int i = skirt.First; i < skirt.End; i++)
+            {
+                if (Corners[i].At.Y < .606f * Height) continue;
+                int over = belt.First;
+                float near = float.MaxValue;
+                for (int k = belt.First; k < belt.End; k++)
+                {
+                    float far = Vector3.DistanceSquared(Corners[k].At, Corners[i].At);
+                    if (far < near) { near = far; over = k; }
+                }
+                Corners[i].Bones = Corners[over].Bones;
+                Corners[i].Weights = Corners[over].Weights;
             }
         }
 

@@ -476,6 +476,7 @@ Shader "Labyrinth/Tide and Timber"
                 float2 panel = float2(i.local.w, i.albedo.a);
                 float2 px = ddx(panel), py = ddy(panel);
                 float direct = 1;
+                float4 court = CourtAt(p, n);
                 half wheel = 0;
                 #if !defined(_PLAIN)
                 if (body != 0u)
@@ -534,10 +535,10 @@ Shader "Labyrinth/Tide and Timber"
                     c.above = i.above;
                     c.away = away;
                     c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond; c.carved = (i.coating & (1u << 23u)) != 0u;
-                    c.world = p; c.normal = n;
+                    c.world = p; c.normal = n; c.court = court;
                     c.dye = baseColor;
                     [branch] if (kind == 3u && family == 0u)
-                        return half4(Develop(Through(Opening(c, px, py, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
+                        return half4(Develop(Through(Opening(c, px, py, eye, KeyShade(p, n, 1.1, court), LampLight(p, i.clip, n, 1)), p)), 1);
                     Clothed o = Dress(c, half3(wheel, 0, 0));
                     // A coloured metal keeps its colour, where iron only mirrors the sky.
                     half most = max(o.albedo.r, max(o.albedo.g, o.albedo.b)), hue = saturate(1.6 - 1.6 * min(o.albedo.r, min(o.albedo.g, o.albedo.b)) / max(most, 1e-3) - .3);
@@ -575,7 +576,7 @@ Shader "Labyrinth/Tide and Timber"
                     if (i.normal.y > .4) _Beside = Beside(p);
                 }
                 // Only cloth, leaves and skin still show light from behind them.
-                direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
+                direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0, court);
                 // Light that only just grazes a wall is stopped by its roughness
                 // before it reaches the bottom of a joint.
                 if (body == 0u && family <= 2u) direct *= smoothstep(0, .16, dot(i.normal, _LabSun.xyz));

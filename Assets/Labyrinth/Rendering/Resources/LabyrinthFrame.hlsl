@@ -33,6 +33,8 @@ float4 _LabGather;       // the circle in which all of these stand: middle, reac
 float4 _LabStand[8];     // who stands near the eye: place and reach
 float4 _LabClad[28];     // mean linear colour of each scan, how much of a dye it takes
 float4 _LabRock[8];      // the rocks of the survey, freshly cut
+float4 _LabLaunch;       // where the launch lies, metres its deck is lifted, its bow up in radians
+float4 _LabShip;         // where the home ship lies, the launch's starboard down in radians, 1 once both are known
 FRAME_END
 
 TEXTURE2D(_LabDome);
@@ -43,6 +45,9 @@ SAMPLER(sampler_LabDome);
 // and its roof.
 TEXTURE2D(_LabWorks);
 SAMPLER(sampler_LabWorks);
+// The court a face looks into. A surface that asks for its own reasons hands the
+// answer on to KeyShade, which wants the same texel for its roof.
+float4 CourtAt(float3 p, float3 n) { return SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor((p.xz + n.xz * .3) / 12 + .5) + 32.5) / 64, 0); }
 
 float Hash12(float2 p)
 {
@@ -182,10 +187,8 @@ static half _Dry = 0;
 // A roof covers one court of twelve metres and lies on the walls to both
 // sides. The day comes in at its two ends, unless the next court is roofed as
 // well or a wall stands there.
-half RoofOver(float3 p, float3 n)
+half RoofOver(float3 p, float3 n, float4 w)
 {
-    float2 at = (p.xz + n.xz * .3) / 12 + .5;
-    float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(at) + 32.5) / 64, 0);
     uint roof = (uint)(w.a * 255 + .5) >> 3u & 15u;
     half roofed = 0;
     // An early return would not do: the compiler works out both ways after one.
@@ -193,6 +196,7 @@ half RoofOver(float3 p, float3 n)
     {
         float above = p.y + 16 - floor(w.g * 255 + .5) - w.b * (255.0 / 256.0);
         // Metres from each end, and how much of the sky before it is seen there.
+        float2 at = (p.xz + n.xz * .3) / 12 + .5;
         float along = 12 * frac((roof & 2u) != 0u ? at.y : at.x);
         float2 far = float2(along, 12 - along), seen = 1 - far / sqrt(far * far + 10);
         half open = dot(seen, float2((roof & 4u) != 0u ? 1 : 0, (roof & 8u) != 0u ? 1 : 0));
@@ -202,6 +206,7 @@ half RoofOver(float3 p, float3 n)
     }
     return roofed;
 }
+half RoofOver(float3 p, float3 n) { return RoofOver(p, n, CourtAt(p, n)); }
 
 // What falls from the sky stays out there. The wind drives a little of it in at
 // the open ends, in tongues a stride wide that are ragged at the rim.
@@ -242,13 +247,16 @@ half Beside(float3 p)
         {
             float3 d = p - _LabStand[k].xyz;
             float r = _LabStand[k].w;
-            // Empty places, and whoever is too far off, above or below to matter.
-            [branch] if (dot(d.xz, d.xz) >= 19 * r * r || d.y > .6 || d.y < -1.47) continue;
-            float trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
-            float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
-            float near = dot(off, off) / (r * r);
-            half held = (.54 - .20 * trail) * exp(-.85 * near) + .28 * exp(-5 * near);
-            open *= 1 - held * saturate(d.y > 0 ? 1.3 - 2.2 * d.y : 1.1 + .75 * d.y);
+            // Empty places, and whoever is too far off, above or below, are left out. Going on
+            // to the next one early would not do: the compiler works out both ways after that.
+            [branch] if (dot(d.xz, d.xz) < 19 * r * r && d.y <= .6 && d.y >= -1.47)
+            {
+                float trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
+                float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
+                float near = dot(off, off) / (r * r);
+                half held = (.54 - .20 * trail) * exp(-.85 * near) + .28 * exp(-5 * near);
+                open *= 1 - held * saturate(d.y > 0 ? 1.3 - 2.2 * d.y : 1.1 + .75 * d.y);
+            }
         }
     return open;
 }
@@ -371,9 +379,9 @@ half ShadowEdge(float3 at, half cascade)
 
 // "past" is how far beyond the edge of the light a surface still shows it:
 // 0 for solid things, 1 for leaves and cloth. Beyond that nothing is looked up.
-half KeyShade(float3 p, float3 n, half past)
+half KeyShade(float3 p, float3 n, half past, float4 court)
 {
-    _Roofed = RoofOver(p, n);
+    _Roofed = RoofOver(p, n, court);
     [branch] if (_LabLand.x + _LabLand.y > 0) _Dry = Dry(_Roofed, p.xz);
     half facing = dot(n, _LabSun.xyz);
     [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;
@@ -386,6 +394,7 @@ half KeyShade(float3 p, float3 n, half past)
     [branch] if (at.z <= 0 || at.z >= 1) return 1;
     return lerp(1 - _MainLightShadowParams.x * (1 - ShadowEdge(at, cascade)), 1, fade);
 }
+half KeyShade(float3 p, float3 n, half past) { return KeyShade(p, n, past, CourtAt(p, n)); }
 half KeyShade(float3 p, float3 n) { return KeyShade(p, n, 1.1); }
 
 // Every lamp whose light reaches the picture, from LampSheet. All that is drawn
