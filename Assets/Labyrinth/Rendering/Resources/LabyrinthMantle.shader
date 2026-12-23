@@ -109,7 +109,7 @@ Shader "Labyrinth/Mantle"
                 s.cover = saturate((leaf.a - .5) * 5 + .5) * saturate((1.08 - lost - lie.a * lie.a * lost) * 8);
                 s.albedo = leaf.rgb * light;
                 s.tilt = lie.xy * 2 - 1;
-                s.through = lie.b * .8 * light;
+                s.through = lie.b * .65 * light;
                 s.shelter = lie.a * light;
                 return s;
             }
@@ -146,7 +146,7 @@ Shader "Labyrinth/Mantle"
                 float2 lean = float2(-way * .6 + .4 * (lie.x * 2 - 1), .7 * (lie.y * 2 - 1));
                 fin.albedo = leaf.rgb * light;
                 fin.tilt = side ? lean : lean.yx;
-                fin.through = lie.b * .8 * light;
+                fin.through = lie.b * .65 * light;
                 fin.shelter = lie.a * light;
                 return fin;
             }
@@ -313,8 +313,14 @@ Shader "Labyrinth/Mantle"
                 half3 color = Shine(m, eye, reached * lit) + LampLight(p, i.clip, m.normal, m.albedo);
                 // Leaves pass the sun on from one to the next, into the shade too,
                 // as LeafLight has it for the woods. In the evening the walls keep
-                // it from all of them, and there is nothing to pass on.
-                color += m.albedo * _LabKey.rgb * (half3(.058, .064, .020) * (m.shelter * m.through * lerp(1, reached, _LabGlow.w) * (1 - .34 * _Roofed)));
+                // it from all of them, and there is nothing to pass on. The small
+                // hard leaves of a hedge let less of the yellow through.
+            #ifdef _CUT
+                const half3 passed = half3(.058, .064, .020);
+            #else
+                const half3 passed = half3(.044, .064, .036);
+            #endif
+                color += m.albedo * _LabKey.rgb * (passed * (m.shelter * m.through * lerp(1, reached, _LabGlow.w) * (1 - .34 * _Roofed)));
                 // Under a roof the pale walls on both sides throw light on them, or
                 // they would stand before the stone like cut black paper. Less of
                 // it finds its way in between them.

@@ -723,6 +723,7 @@ namespace Labyrinth.Rendering
             bool rubbed = b.Area == AreaKind.Halls;
             uint stone = iron ? 0x4a4f52u : rubbed ? Marble(m) : 0x8d897du;
             byte kind = iron ? Metal : rubbed ? Fired : Matte;
+            int first = f.Vertices.Count, fine = m.Fine.Vertices.Count;
             f.Masonry(m.Put(b.At, low + .22f), r * 2, .5f, r * 2, iron ? 0x5b574fu : 0x7b786du, .05f);
             f.Rod(m.Put(b.At, low + .46f), m.Put(b.At, low + .62f), r * .96f, r * .82f, stone, kind, 14, false);
             int drums = Max1((int)(h / 1.5f));
@@ -739,10 +740,57 @@ namespace Labyrinth.Rendering
             }
             f.Rod(m.Put(b.At, b.Top - .58f), m.Put(b.At, b.Top - .3f), r * .7f, r * .98f, stone, kind, 14, false, false);
             f.Masonry(m.Put(b.At, b.Top - .16f), r * 2, .3f, r * 2, stone, .04f);
+            if (!rubbed) return;
+            float luck = 5 * Rules.Unit(m.Seed, (ulong)(8370 + (int)Round(b.At.X + 64 * b.At.Z))), foot = m.Put(b.At, low + .50f).Y;
+            Aged(f, first, null, foot, .7f, luck);
+            Aged(m.Fine, fine, null, foot, .7f, luck);
         }
 
-        // What they had for figures and columns, out of the same ground.
-        static uint Marble(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0xe2d6bc, .45f);
+        // What they had for figures and columns, out of the same ground. Nobody
+        // has rubbed them for a long time, and they are only a little paler than the walls.
+        static uint Marble(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0xaaa394, .7f);
+
+        // What the years leave on marble in the halls: dirt in every fold and
+        // below every edge, and a little moss at the foot. Heights as below.
+        static void Aged(Fittings of, int first, float[] folds, float foot, float climbs, float luck)
+        {
+            const uint moss = 0x46561a, dirt = 0x35322a;
+            for (int i = first; i < of.Vertices.Count; i++)
+            {
+                var v = of.Vertices[i];
+                if (v.Material != Fired) continue;
+                Vector3 p = v.Position;
+                float patch = .5f + .25f * Sin(17 * p.X + 7 * p.Y + 3 * luck) + .25f * Sin(15 * p.Z - 13 * p.Y + 5 * luck);
+                float low = Rules.Clamp(1 - (p.Y - foot) / climbs, 0, 1), flat = Rules.Clamp((v.Normal.Y - .25f) / .6f, 0, 1), under = Rules.Clamp(-v.Normal.Y * 1.3f - .15f, 0, 1);
+                float dark = Rules.Clamp((folds == null ? 0 : .60f * folds[i - first]) + .55f * under + .20f * patch * (1 - flat) + .15f * low, 0, .8f);
+                float green = Rules.Clamp((.75f * low + .25f * flat) * (.10f + 1.35f * patch) - .16f, 0, .7f);
+                of.Vertices[i] = new Vertex(p, v.Normal, Dye(Dye(v.Color, dirt, dark), moss, green), Fired, Finishes.Veined);
+            }
+        }
+
+        // How deep each corner lies between those beside it, 0 to 1, and in a
+        // figure how dark it is right below the sleeves and the hood.
+        static float[] Folds(Fittings of)
+        {
+            var deep = new float[of.Vertices.Count];
+            var beside = new int[deep.Length];
+            for (int i = 0; i < of.Indices.Count; i++)
+            {
+                int a = of.Indices[i], b = of.Indices[i % 3 == 2 ? i - 2 : i + 1];
+                Vector3 way = of.Vertices[b].Position - of.Vertices[a].Position;
+                float far = way.Length();
+                if (far < 1e-5f) continue;
+                deep[a] += Vector3.Dot(of.Vertices[a].Normal, way) / far; beside[a]++;
+                deep[b] -= Vector3.Dot(of.Vertices[b].Normal, way) / far; beside[b]++;
+            }
+            for (int i = 0; i < deep.Length; i++)
+            {
+                Vector3 p = of.Vertices[i].Position;
+                float front = Rules.Clamp(p.Z / .12f, 0, 1), sleeves = (p.Y - 1.00f) / .09f, hood = (p.Y - 1.42f) / .05f;
+                deep[i] = Rules.Clamp(2.4f * deep[i] / Max1(beside[i]) - .04f + front * (.55f * Exp(-sleeves * sleeves) + .45f * Exp(-hood * hood)), 0, 1);
+            }
+            return deep;
+        }
 
         // What stood outside all the while: the stone of the walls, gone grey.
         static uint Garden(Mason m) => Dye(MazeStone.Fresh(m.Rock), 0x5f5e56, .55f);
@@ -801,7 +849,9 @@ namespace Labyrinth.Rendering
             // a sawn wall and from its own block.
             foreach (var part in new[] { one, small })
                 for (int i = 0; i < part.Vertices.Count; i++) if (part.Vertices[i] is { Material: Matte } v) part.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, Fired);
-            if (!kept) foreach (var part in new[] { one, small }) Weathered(part, .02f, .34f, 5 * Rules.Unit(m.Seed, (ulong)(8350 + (int)Round(b.At.X + 64 * b.At.Z))));
+            float luck = 5 * Rules.Unit(m.Seed, (ulong)(8350 + (int)Round(b.At.X + 64 * b.At.Z)));
+            foreach (var part in new[] { one, small })
+                if (kept) Aged(part, 0, Folds(part), .02f, .30f, luck); else Weathered(part, .02f, .34f, luck);
             // It looks at whoever stands in the middle of its court. One in four
             // looks to the nearest way in instead, and none at the wall behind.
             Point see = m.Bay.At - b.At;
