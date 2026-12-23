@@ -53,10 +53,16 @@ internal static partial class Shot {
       var tiles = new List<V>[CoverBlades.Levels]; for (int l = 0; l < tiles.Length; l++) tiles[l] = new List<V>();
       Land.Look(new V(1e9f)); Land.Look(eye); var front = InFront(eye, look); bool one = Film(cam).Pictures <= 1;
       CoverBlades.Choose(eye, map, (low, high) => front(low, high) && !(one && Land.Hides(low, high)), tiles);
+      // Grass behind the walls of the maze, which the game leaves out, has a name of its own: {"walls":0} draws it.
+      var behind = new List<V>[CoverBlades.Levels]; for (int l = 0; l < behind.Length; l++) behind[l] = new List<V>();
+      if (one && BehindWalls != null) { BehindWalls.Look(eye, V.UnitY, 170); CoverBlades.Choose(eye, map, (low, high) => front(low, high) && !Land.Hides(low, high) && BehindWalls.Hides(low, high), behind); }
       var extra = new float[40]; extra[0] = pixel; extra[5] = -999; for (int k = 0; k < 8; k++) { extra[8 + 4 * k + 1] = -999; extra[8 + 4 * k + 3] = .5f; }
       long total = 0;
       for (int l = 0; l < tiles.Length; l++) {
-        var placed = tiles[l].SelectMany(t => new[] { t.X, t.Y, t.Z, 1, 0, 1, 0, 0 }).ToArray(); total += tiles[l].Count * (long)blades[l].F.Length / 3;
+        tiles[l] = tiles[l].Except(behind[l]).ToList(); var placed = tiles[l].SelectMany(t => new[] { t.X, t.Y, t.Z, 1, 0, 1, 0, 0 }).ToArray(); total += tiles[l].Count * (long)blades[l].F.Length / 3;
+        var hidden = behind[l].SelectMany(t => new[] { t.X, t.Y, t.Z, 1, 0, 1, 0, 0 }).ToArray(); if (hidden.Length > 0) Console.WriteLine($"  walls hide {behind[l].Count} tiles of grass of {behind[l].Count + tiles[l].Count} at level {l} from {Names[cam]}");
+        pack.Mesh("behind walls blades " + l, "blade", blades[l].C, blades[l].F, default, default, "Cover.Blade", "opaque", twosided: true, placed: hidden, everywhere: true, cam: cam, extra: extra);
+        if (l < tufts.Length) pack.Mesh("behind walls tufts " + l, "blade", tufts[l].C, tufts[l].F, default, default, "Cover.Blade_TUFTS", "cutout", twosided: true, placed: hidden, everywhere: true, cam: cam, extra: extra);
         pack.Mesh("blades " + l, "blade", blades[l].C, blades[l].F, default, default, "Cover.Blade", "opaque", twosided: true, placed: placed, everywhere: true, cam: cam, extra: extra);
         if (l >= tufts.Length) continue;
         pack.Mesh("tufts " + l, "blade", tufts[l].C, tufts[l].F, default, default, "Cover.Blade_TUFTS", "cutout", twosided: true, placed: placed, everywhere: true, cam: cam, extra: extra); total += tiles[l].Count * (long)tufts[l].F.Length / 3;

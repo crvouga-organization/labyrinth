@@ -397,7 +397,9 @@ namespace Labyrinth.Rendering
                     break;
                 case Quest.Watch:
                     for (int i = 0; i < 3; i++) { float a = 2 * PI * i / 3; f.Rod(f.Out(a, .3f, 0), f.Out(a + PI, .12f, .85f), .022f, .02f, Iron, Metal, 5); }
+                    int basket = f.Vertices.Count;
                     f.Grate(default, .70f, .97f, .15f, .27f, 11, Dye(Wrought, Rust, .3f));
+                    if (done) f.Warm(basket);
                     f.Coals(Y * .84f, .23f, 13, done);
                     if (done) f.Fire(Y * .95f, .5f, 7, .12f);
                     break;

@@ -157,7 +157,9 @@ namespace Labyrinth.Rendering
                 yield return "hedges";
                 meshes.Place(bed, parent, At(bed.At, bed.Y));
             }
-            meshes.Watch(maze.Sight);
+            // To compare both on one build.
+            bool all = (Application.absoluteURL ?? "").Contains("behind=drawn");
+            meshes.Watch(maze.Sight, all ? null : maze.Walls);
             yield return "hedges";
 
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }

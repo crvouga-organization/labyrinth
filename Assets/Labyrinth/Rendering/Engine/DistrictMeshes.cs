@@ -65,7 +65,7 @@ namespace Labyrinth.Rendering
             public readonly MeshRenderer Renderer;
             public System.Numerics.Vector3 Low, High;
             readonly bool casts, turns;
-            bool measured, walled, wallsShade, sunk, hillsShade, dull, off;
+            bool measured, walled, wallsShade, behind, behindShade = true, sunk, hillsShade, dull, off;
             ShadowCastingMode mode;
             public Sighted(MeshRenderer renderer, bool turns = false) { Renderer = renderer; this.turns = turns; mode = renderer.shadowCastingMode; casts = mode == ShadowCastingMode.On; }
 
@@ -92,12 +92,16 @@ namespace Labyrinth.Rendering
             public void Measured(System.Numerics.Vector3 low, System.Numerics.Vector3 high) { measured = true; Low = low; High = high; }
 
             public void Walls(bool hide, bool shades) { if (walled == hide && wallsShade == shades) return; walled = hide; wallsShade = shades; Apply(); }
+            // The same asked of its own box rather than of its whole court.
+            public void Behind(bool hide, bool shades) { if (behind == hide && behindShade == shades) return; behind = hide; behindShade = shades; Apply(); }
+            public bool Walled => walled;
+            public bool Casts => casts && !dull;
             public void Hills(bool hide, bool shades) { if (sunk == hide && hillsShade == shades) return; sunk = hide; hillsShade = shades; Apply(); }
             // Whether it throws a shadow at all as the sun stands.
             public void Throws(bool any) { if (dull != any) return; dull = !any; Apply(); }
             void Apply()
             {
-                bool hidden = walled || sunk, throws = casts && !dull, shades = throws && hidden && (!walled || wallsShade) && (!sunk || hillsShade);
+                bool hidden = walled || behind || sunk, throws = casts && !dull, shades = throws && hidden && (!walled || wallsShade) && (!walled && !behind || behindShade) && (!sunk || hillsShade);
                 if (off != (hidden && !shades)) Renderer.forceRenderingOff = off = !off;
                 var now = shades ? ShadowCastingMode.ShadowsOnly : throws ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (mode != now) Renderer.shadowCastingMode = mode = now;
