@@ -265,7 +265,7 @@ Shader "Labyrinth/Tree"
                 if (i.leaf < 0) cover = Barked(i.normal.w);
                 // Without colour there is no coverage here: a leaf ends in its middle.
                 clip(cover - .5);
-                return half4(0, 0, 0, cover);
+                return half4(0, 0, 0, 1);
             }
             ENDHLSL
         }
