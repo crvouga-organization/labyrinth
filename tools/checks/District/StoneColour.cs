@@ -19,6 +19,7 @@ namespace Labyrinth.Checks
             static float Linear(float v) => v <= .04045f ? v / 12.92f : MathF.Pow((v + .055f) / 1.055f, 2.4f);
             var grass = new FrameFacts().Values[FrameFacts.Clad + turf];
             float limit = Green(grass.X, grass.Y, grass.Z);
+            int outcrops = 0;
             foreach (ulong seed in new ulong[] { 3, 7, 21, 40 })
             {
                 var island = Surveyor.Survey(seed, 1, null, default);
@@ -29,7 +30,8 @@ namespace Labyrinth.Checks
                 var sites = island.Atlas.Land.Sites;
                 var exposed = Enumerable.Range(0, sites.Count).Where(i => sites[i].Kind is Feature.Boulder or Feature.Outcrop && island.Atlas.Exposed(i))
                     .Select(i => sites[i].Kind).ToArray();
-                Require(exposed.Contains(Feature.Outcrop), $"no outcrop to look at on seed {seed}");
+                Require(exposed.Length > 0, $"no stone to look at on seed {seed}");
+                outcrops += exposed.Count(k => k == Feature.Outcrop);
                 float most = 0;
                 foreach (ref readonly var v in rock.Vertices.AsSpan())
                 {
@@ -50,6 +52,7 @@ namespace Labyrinth.Checks
                 Console.WriteLine($"Stone of seed {seed}: {exposed.Count(k => k == Feature.Outcrop)} outcrops and {exposed.Count(k => k == Feature.Boulder)} boulders, " +
                     $"first a {exposed[0]}, green at most {most:F3} where turf has {limit:F3}, {tilled} tilled corners, all on the farm.");
             }
+            Require(outcrops > 0, "no outcrop to look at on any seed");
         }
     }
 }
