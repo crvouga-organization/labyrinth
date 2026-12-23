@@ -11,7 +11,7 @@ namespace Labyrinth.Checks.Run
         // Somebody stands where a herd draws together. It closes round them,
         // and each animal then waits for the others. Whichever way over open
         // ground they walk from there, and keep walking, they get out of it.
-        internal IEnumerable<(string What, bool Good, string Note)> TryHerds()
+        internal IEnumerable<(string What, bool Good, string Note)> TryHerds(Point? only = null)
         {
             watch = () => game.Mend(0);
             const int gather = 8 * Rules.Hz, walk = 10 * Rules.Hz;
@@ -24,7 +24,7 @@ namespace Labyrinth.Checks.Run
                 foreach (int hour in Gathered(herd).Take(3))
                 {
                     int from = (hour - gather + Rules.Day) % Rules.Day;
-                    if (!(Middle(herd, hour) is Point at)) continue;
+                    if (!(Middle(herd, hour) is Point at) || only is Point spot && at.Distance(spot) > 1) continue;
                     rings++;
                     void Close()
                     {
@@ -40,21 +40,35 @@ namespace Labyrinth.Checks.Run
                         if (k > 0) Close();
                         Point start = Here;
                         if (!game.Free(start, way, away + 1)) continue;
+                        // Whoever slides off along an animal goes on to where they were going. The solver of the checks
+                        // stops them dead at a low rock beside the way, so where no animal is what holds them they go
+                        // round it, as people do. Never round an animal: that has to make room.
+                        Point goal = start + way * (away + 1);
+                        int idle = 0, round = 0, tries = 0;
                         float far = 0;
                         int t = 0;
+                        var story = new List<string>();
                         for (; t < walk && far < away; t++)
                         {
-                            Tick(way, way);
+                            Point on = (goal - Here).Unit, was = Here;
+                            if (game.Penned(0, on)) idle = round = 0;
+                            Tick(round > 0 ? Point.Forward(on.Yaw + Rounds[tries % Rounds.Length]) : on, goal - Here);
+                            if (round > 0) { if (--round == 0) tries++; }
+                            else if (Here.Distance(was) > .02f) idle = 0;
+                            else if (++idle == 6) { idle = 0; round = 10; }
                             far = MathF.Max(far, Here.Distance(start));
+                            if (t % Rules.Hz == 0) story.Add($"  after {t / Rules.Hz} s at {Here}{game.Herded(0, way)}\n      {game.Trace(0, (goal - Here).Unit * 4)}");
                             // Nor does it matter if they leave and come back in the middle of it.
                             if (kept || !game.Encounters.ToArray().Any(e => e.Aside)) continue;
                             Reload();
                             kept = true;
                         }
+                        if (far < away) foreach (string line in story) Say(line);
                         yield return ("out of a herd", far >= away,
                             $"{herd.Species.Form} {herd.Index} at {start}, clock {game.Clock}, {near} of them within 2.4 m: {far:F1} m in {t / (float)Rules.Hz:F0} s towards {k * 45}");
                     }
                 }
+                if (only != null) continue;
                 // Left alone, all of them go back to where they were going.
                 game.Place(0, site.Port.Exit, site.Sample(site.Port.Exit).Y);
                 for (int i = 0; i < 20 * Rules.Hz; i++) Tick();
@@ -63,6 +77,9 @@ namespace Labyrinth.Checks.Run
             }
             Say($"stood in {rings} herds");
         }
+
+        // To one side of a rock, to the other, and back out of a corner of it.
+        static readonly float[] Rounds = { 1.2f, -1.2f, 2.4f, -2.4f };
 
         IEnumerable<Point> Around(WildRange herd, int clock)
         {
