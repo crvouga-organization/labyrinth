@@ -246,7 +246,9 @@ internal static partial class Shot {
     if (Seen[^1].Count == 0) Console.WriteLine($"  sky of view {Seen.Count} {Names[Seen.Count - 1]}: cover {cover:F2}, front {low:F2}, rain {rain:F1}");
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
-    facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
+    var hulls = new WaterHulls(H, H.Boat(Phase), Afloat(H.Boat(Phase)));
+    facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), hulls, eye, seconds, rain));
+    facts.Values[FrameFacts.Launch] = hulls.Launch; facts.Values[FrameFacts.Ship] = hulls.Ship;
     var contacts = new ContactShade(); contacts.Begin(eye); if (Standing.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var bodies)) foreach (var who in bodies) who(contacts);
     facts.Standing(contacts);
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);

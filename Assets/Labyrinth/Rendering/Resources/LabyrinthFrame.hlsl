@@ -33,6 +33,8 @@ float4 _LabGather;       // the circle in which all of these stand: middle, reac
 float4 _LabStand[8];     // who stands near the eye: place and reach
 float4 _LabClad[28];     // mean linear colour of each scan, how much of a dye it takes
 float4 _LabRock[8];      // the rocks of the survey, freshly cut
+float4 _LabLaunch;       // where the launch lies, metres its deck is lifted, its bow up in radians
+float4 _LabShip;         // where the home ship lies, the launch's starboard down in radians, 1 once both are known
 FRAME_END
 
 TEXTURE2D(_LabDome);
@@ -245,13 +247,16 @@ half Beside(float3 p)
         {
             float3 d = p - _LabStand[k].xyz;
             float r = _LabStand[k].w;
-            // Empty places, and whoever is too far off, above or below to matter.
-            [branch] if (dot(d.xz, d.xz) >= 19 * r * r || d.y > .6 || d.y < -1.47) continue;
-            float trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
-            float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
-            float near = dot(off, off) / (r * r);
-            half held = (.54 - .20 * trail) * exp(-.85 * near) + .28 * exp(-5 * near);
-            open *= 1 - held * saturate(d.y > 0 ? 1.3 - 2.2 * d.y : 1.1 + .75 * d.y);
+            // Empty places, and whoever is too far off, above or below, are left out. Going on
+            // to the next one early would not do: the compiler works out both ways after that.
+            [branch] if (dot(d.xz, d.xz) < 19 * r * r && d.y <= .6 && d.y >= -1.47)
+            {
+                float trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
+                float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
+                float near = dot(off, off) / (r * r);
+                half held = (.54 - .20 * trail) * exp(-.85 * near) + .28 * exp(-5 * near);
+                open *= 1 - held * saturate(d.y > 0 ? 1.3 - 2.2 * d.y : 1.1 + .75 * d.y);
+            }
         }
     return open;
 }

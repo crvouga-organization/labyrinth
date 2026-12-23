@@ -68,6 +68,13 @@ of it is sent. The lines between the `<twin>` marks in `Swell.cs` and
 measures how far the drawn sea is from the real one and floats a pack down the
 brook.
 
+The home ship lies still and the launch rides only the long waves, so a high
+crest would stand in both. `WaterHulls.cs` holds the drawn sea a hand under
+their decks and lets it rise to its full height a few metres out. The shader has
+the same words between the `<hulls>` marks. `./lab check water decks` follows
+an hour of fair and of stormy sea on four islands and fails when water stands
+on a deck.
+
 The swell slows, bends and breaks by the surveyed depth. Headlands and the
 landing shelter what lies behind them. A brook keeps to its surveyed channel
 and only falls downstream. Its foam, stones and ice follow its speed and its

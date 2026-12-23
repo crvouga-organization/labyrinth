@@ -43,6 +43,9 @@ namespace Labyrinth.Rendering
 
         // Nothing marks ice.
         readonly bool cold;
+        // Where the hulls lie now. No water touches whoever stands on a deck.
+        public WaterHulls Hulls { get; set; }
+
         public WaterMarks(Waters waters, bool cold = false) { this.waters = waters; this.cold = cold; }
 
         public MarkCorner[] Corners => corners;
@@ -93,6 +96,7 @@ namespace Labyrinth.Rendering
 
         Met Meet(Point at, float y, double now, float rain)
         {
+            if (Hulls.Aboard(at, y)) return default;
             var water = waters.At(at, (float)now, rain, cold);
             if (water.Frozen) return default;
             if (!cold)
