@@ -1,0 +1,64 @@
+# cost.py scene seed 40, packed at 8a5e84b9, camera flooddusk ^(fixtures|part wall)
+cast 1232547, seen with the depth pass 984252, together 2216799
+   369315 ground                             cast   191527 seen    88894 depth    88894
+   248529 court                              cast   157305 seen    45612 depth    45612
+   175280 cobbles                            cast    28720 seen    73280 depth    73280
+   128190 far trees                          cast    76914 seen    25638 depth    25638
+   124429 court shadow                       cast   107039 seen    17390 depth        0
+   114861 part                               cast     7971 seen    53445 depth    53445
+    52228 brook                              cast        0 seen    52228 depth        0
+    43505 part wall 16 at 11,28              cast    26103 seen     8701 depth     8701
+    43278 mantle                             cast    29062 seen     7108 depth     7108
+    37795 part wall 13 cut 5 at 11,-12       cast    22677 seen     7559 depth     7559
+    32980 part wall 13 cut 2 at 11,-46       cast    16490 seen     8245 depth     8245
+    32829 part wall 17 at 73,27              cast    32829 seen        0 depth        0
+    31530 part wall 13 cut 6 at 37,-12       cast    18918 seen     6306 depth     6306
+    29192 fixtures at 13,44                  cast    29192 seen        0 depth        0
+    28808 part wall 13 cut 3 at 37,-46       cast    14404 seen     7202 depth     7202
+    28720 part wall 12 cut 9 at -24,-1       cast    17232 seen     5744 depth     5744
+    28420 part wall 16 cut 1 at 38,29        cast    17052 seen     5684 depth     5684
+    28140 part wall 12 cut 7 at -24,-36      cast    16884 seen     5628 depth     5628
+    26720 fixtures at 6,-6                   cast    16032 seen     5344 depth     5344
+    26340 fixtures at 40,11                  cast    15804 seen     5268 depth     5268
+    25712 part wall 14 cut 1 at 72,-31       cast    12856 seen     6428 depth     6428
+    24360 fixtures at 36,18                  cast    14616 seen     4872 depth     4872
+    22044 part wall 13 at 11,-73             cast    11022 seen     5511 depth     5511
+    20748 part wall 13 cut 1 at 37,-73       cast     6916 seen     6916 depth     6916
+    19124 part wall 12 cut 3 at -24,-68      cast     9562 seen     4781 depth     4781
+    18520 part wall 14 cut 3 at 72,1         cast    11112 seen     3704 depth     3704
+    18310 part wall 12 cut 6 at -54,-36      cast    10986 seen     3662 depth     3662
+    16835 part wall 13 cut 8 at 39,10        cast    10101 seen     3367 depth     3367
+    16720 part wall 13 cut 7 at 10,11        cast    10032 seen     3344 depth     3344
+    15708 fixtures at 67,41                  cast    15708 seen        0 depth        0
+    15339 part wall 12 cut 8 at -54,-3       cast    15339 seen        0 depth        0
+    14774 part wall 15 cut 1 at -42,28       cast    14774 seen        0 depth        0
+    14240 fixtures at 9,-6                   cast     8544 seen     2848 depth     2848
+    13608 part wall 16 cut 3 at 38,60        cast    13608 seen        0 depth        0
+    13254 part wall 15 cut 4 at -18,28       cast    13254 seen        0 depth        0
+    12662 part wall 16 cut 2 at 11,60        cast    12662 seen        0 depth        0
+    12000 fall                               cast        0 seen    12000 depth        0
+    11988 people                             cast     5994 seen     3996 depth     1998
+    10708 fixtures at 29,-16                 cast     5354 seen     2677 depth     2677
+    10700 fixtures at 33,7                   cast     6420 seen     2140 depth     2140
+    10518 part wall 17 cut 2 at 72,61        cast    10518 seen        0 depth        0
+    10276 plant                              cast        0 seen     5138 depth     5138
+     9760 fixtures at 36,-15                 cast     5856 seen     1952 depth     1952
+     8100 fixtures at 74,37                  cast     8100 seen        0 depth        0
+     7632 fixtures cut 1 at 69,73            cast     7632 seen        0 depth        0
+     7326 part wall 17 cut 4 at 134,54       cast     7326 seen        0 depth        0
+     7096 part wall 12 cut 2 at -51,-58      cast     3548 seen     1774 depth     1774
+     6918 part wall 14 at 67,-62             cast     2306 seen     2306 depth     2306
+     6388 fixtures at 8,54                   cast     6388 seen        0 depth        0
+     5943 part wall 17 cut 1 at 103,29       cast     5943 seen        0 depth        0
+     5648 fixtures at 30,-5                  cast     2824 seen     1412 depth     1412
+     5504 fixtures at 50,-7                  cast     2752 seen     1376 depth     1376
+     5460 fixtures at 78,24                  cast     5460 seen        0 depth        0
+     5440 wheel                              cast        0 seen     2720 depth     2720
+     5376 fixtures at 42,-5                  cast     2688 seen     1344 depth     1344
+     5180 fixtures at 30,74                  cast     5180 seen        0 depth        0
+     4799 part wall 15 cut 3 at -43,60       cast     4799 seen        0 depth        0
+     4502 part wall 12 cut 5 at -80,4        cast     4502 seen        0 depth        0
+     4476 fixtures at -4,16                  cast     4476 seen        0 depth        0
+     4320 fixtures at 14,53                  cast     4320 seen        0 depth        0
+     4228 part wall 15 at -74,27             cast     4228 seen        0 depth        0
+

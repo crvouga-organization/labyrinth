@@ -1,0 +1,19 @@
+# cost.py scene seed 40, packed at 8a5e84b9, camera halls2 
+cast 958646, seen with the depth pass 893548, together 1852194
+   365069 part wall                          cast   271811 seen    46629 depth    46629
+   332720 cobbles                            cast    72720 seen   130000 depth   130000
+   252101 fixtures                           cast   162211 seen    44945 depth    44945
+   249743 ground                             cast   101823 seen    73960 depth    73960
+   209774 court                              cast   153842 seen    27966 depth    27966
+   128190 far trees                          cast    76914 seen    25638 depth    25638
+    93721 court shadow                       cast    78894 seen    14827 depth        0
+    66582 brook                              cast        0 seen    66582 depth        0
+    32272 blades                             cast        0 seen    16136 depth    16136
+    28684 part                               cast    14624 seen     7030 depth     7030
+    24380 Oak                                cast        0 seen    12190 depth    12190
+    15972 mantle                             cast    13796 seen     1088 depth     1088
+    12000 fall                               cast        0 seen    12000 depth        0
+     6432 plant                              cast        0 seen     3216 depth     3216
+     4928 Fir                                cast        0 seen     2464 depth     2464
+     4480 tufts                              cast        0 seen     2240 depth     2240
+

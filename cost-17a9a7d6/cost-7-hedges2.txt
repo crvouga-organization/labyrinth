@@ -1,0 +1,21 @@
+# cost.py scene seed 7, packed at 40418693, camera hedges2 
+cast 655551, seen with the depth pass 765095, together 1420646
+   233752 part wall                          cast   210658 seen    11547 depth    11547
+   191302 blades                             cast        0 seen    95651 depth    95651
+   189691 ground                             cast   118541 seen    35575 depth    35575
+   130428 mantle                             cast   105260 seen    12584 depth    12584
+   127510 far trees                          cast    76506 seen    25502 depth    25502
+   119672 Pine                               cast     2216 seen    58728 depth    58728
+    75200 tufts                              cast        0 seen    37600 depth    37600
+    71322 fixtures                           cast    65234 seen     3044 depth     3044
+    55970 mantle sprigs                      cast        0 seen    27985 depth    27985
+    49090 court                              cast    41682 seen     3704 depth     3704
+    47951 sea                                cast        0 seen    47951 depth        0
+    25856 Holm                               cast     4548 seen    10654 depth    10654
+    24010 mantle leaves                      cast        0 seen    12005 depth    12005
+    18400 cobbles                            cast     7840 seen     5280 depth     5280
+    12000 fall                               cast        0 seen    12000 depth        0
+    10450 Berry                              cast     6270 seen     2090 depth     2090
+     6564 court shadow                       cast     6564 seen        0 depth        0
+     4340 Bracken                            cast     2604 seen      868 depth      868
+

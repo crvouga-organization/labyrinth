@@ -1,0 +1,21 @@
+# cost.py scene seed 7, packed at 40418693, camera garden2 
+cast 614875, seen with the depth pass 941364, together 1556239
+   459617 part wall                          cast   245177 seen   107220 depth   107220
+   218711 ground                             cast   102091 seen    58310 depth    58310
+   173224 blades                             cast        0 seen    86612 depth    86612
+   159835 fixtures                           cast    90145 seen    34845 depth    34845
+   127510 far trees                          cast    76506 seen    25502 depth    25502
+    84000 tufts                              cast        0 seen    42000 depth    42000
+    73684 sea                                cast        0 seen    73684 depth        0
+    58800 cobbles                            cast    19600 seen    19600 depth    19600
+    48538 court                              cast    26450 seen    11044 depth    11044
+    30862 court shadow                       cast    23164 seen     7698 depth        0
+    23382 people                             cast     9954 seen     8373 depth     5055
+    19400 mantle leaves                      cast        0 seen     9700 depth     9700
+    17004 mantle                             cast    12448 seen     2278 depth     2278
+    14786 mantle sprigs                      cast        0 seen     7393 depth     7393
+    12000 fall                               cast        0 seen    12000 depth        0
+    10380 brook                              cast        0 seen    10380 depth        0
+     4792 plant                              cast        0 seen     2396 depth     2396
+     4066 Holm                               cast     4066 seen        0 depth        0
+

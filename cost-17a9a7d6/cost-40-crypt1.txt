@@ -1,0 +1,22 @@
+# cost.py scene seed 40, packed at 8a5e84b9, camera crypt1 
+cast 931472, seen with the depth pass 772375, together 1703847
+   345181 part wall                          cast   260755 seen    42213 depth    42213
+   261128 court                              cast   182504 seen    39312 depth    39312
+   230989 ground                             cast   105283 seen    62853 depth    62853
+   177196 fixtures                           cast   143298 seen    16949 depth    16949
+   128190 far trees                          cast    76914 seen    25638 depth    25638
+   125760 cobbles                            cast    45280 seen    40240 depth    40240
+   102542 part                               cast        0 seen    51271 depth    51271
+    80570 blades                             cast        0 seen    40285 depth    40285
+    61716 mantle                             cast    53716 seen     4000 depth     4000
+    60467 court shadow                       cast    51891 seen     8576 depth        0
+    30754 brook                              cast        0 seen    30754 depth        0
+    17760 tufts                              cast        0 seen     8880 depth     8880
+    12772 Pine                               cast        0 seen     6386 depth     6386
+    12000 fall                               cast        0 seen    12000 depth        0
+     9168 plant                              cast        0 seen     4584 depth     4584
+     8952 people                             cast     2859 seen     3523 depth     2570
+     5440 wheel                              cast        0 seen     2720 depth     2720
+     5000 shingle-a                          cast     3000 seen     1000 depth     1000
+     4510 Berry                              cast     2706 seen      902 depth      902
+
