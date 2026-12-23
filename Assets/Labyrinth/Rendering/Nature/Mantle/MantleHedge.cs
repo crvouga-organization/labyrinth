@@ -304,8 +304,10 @@ namespace Labyrinth.Rendering
             return new Sprig(dye, sky, small) { Lost = Lost * (.5f + .5f * sick) };
         }
 
-        // Nothing flowers in the snow. Dry stalks stand there instead.
+        // Nothing flowers in the snow. Dry stalks stand there instead, and the
+        // scan of those is straw already.
         public bool Winter;
+        public static readonly Vector3 Straw = new Vector3(1.25f, 1, 1.25f);
         public LeafKind InBed(LeafKind kind) => Winter && kind == LeafKind.Flower ? LeafKind.Grass : kind;
 
         public static HedgeLook Of(Theme theme) => theme switch

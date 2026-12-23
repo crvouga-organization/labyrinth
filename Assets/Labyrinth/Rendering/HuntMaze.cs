@@ -774,8 +774,11 @@ namespace Labyrinth.Rendering
                 var sprig = new Sprig(Vector3.Lerp(sound.Sound, sound.Sick, luck.Roll() * sound.Share) * 1.15f, luck.Between(.6f, .95f), 0) { Sway = .5f };
                 float tall = luck.Between(.8f, 1.35f);
                 var kind = luck.Roll() < sound.Bare ? LeafKind.Twig : luck.Roll() < .62f ? LeafKind.Flower : luck.Roll() < .5f ? LeafKind.Shrub : LeafKind.Fern;
-                if (sound.Winter && kind is LeafKind.Flower or LeafKind.Fern) { kind = sound.InBed(kind); sprig.Dye = sound.Sick; }
-                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, b.Top - .13f), kind == LeafKind.Flower ? tall * 1.35f : tall * .8f, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
+                if (sound.Winter && kind == LeafKind.Fern) sprig.Dye = sound.Sick;
+                if (sound.Winter && kind == LeafKind.Flower) { kind = luck.Roll() < .5f ? LeafKind.Twig : LeafKind.Grass; sprig.Dye = HedgeLook.Straw; }
+                // A tuft of grass is cut off straight at its foot, two fifths as wide as it is tall.
+                float size = tall * (kind == LeafKind.Flower ? 1.35f : kind == LeafKind.Grass ? .45f : .8f);
+                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, b.Top - .13f), size, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
             }
         }
 
@@ -1200,7 +1203,7 @@ namespace Labyrinth.Rendering
                     var luck = new Luck(Rules.Stream(m.Seed, 0x42656c6c));
                     var sound = HedgeLook.Of(m.Plan.Theme);
                     for (int i = 0; i < 3; i++)
-                        Mantle.Clump(m.Bed.Cards, sound.InBed(i == 0 ? LeafKind.Shrub : LeafKind.Flower), at - Y * .08f, i == 0 ? 1.1f : 1.5f, 5, .9f, new Sprig(sound.Sound * 1.1f, .9f, 0) { Sway = .5f }, ref luck);
+                        Mantle.Clump(m.Bed.Cards, sound.InBed(i == 0 ? LeafKind.Shrub : LeafKind.Flower), at - Y * .08f, i == 0 ? 1.1f : sound.Winter ? .5f : 1.5f, 5, .9f, new Sprig(sound.Sound * 1.1f, .9f, 0) { Sway = .5f }, ref luck);
                     break;
                 }
                 case HazardKind.Chimney:
