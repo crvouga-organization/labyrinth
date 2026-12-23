@@ -22,7 +22,7 @@ namespace Labyrinth.Rendering
         readonly Transform[] lids, turning, glowing, ropes;
         readonly float[] lidTurn, dial;
         readonly Transform[] teeth, falls;
-        readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5], puffs = new Mesh[5];
+        readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5];
         Mesh lamp;
         readonly List<(Light Source, float Power)> fires = new List<(Light, float)>();
         readonly List<(int Spot, Vector3 At, Light Source)> hearths = new List<(int, Vector3, Light)>();
@@ -161,7 +161,7 @@ namespace Labyrinth.Rendering
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));
             for (int i = 1; i < piles.Length; i++) { var ware = (Ware)i; piles[i] = Shape(200 + i, () => Fittings.Pile(ware)); }
-            for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); puffs[i] = Shape(310 + i, () => Fittings.Puff(kind)); }
+            for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); }
             lamp = Shape(321, Fittings.HandLamp);
             yield return "wares";
 
@@ -178,6 +178,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < lamps.Length; i++) lamps[i] = Point("Crew lantern", new Color(1, .72f, .38f));
             glow = Point("Burning Tideglass", new Color(1, .8f, .42f));
             foreach (object _ in BuildFoes(island, meshes, parent)) yield return "foes";
+            BuildAir(meshes, parent); // hearths and blows are older than the puzzles
             if (plan.Edition < 2) yield break;
             foreach (object _ in BuildMaze(meshes, parent)) yield return "maze";
             foreach (object _ in BuildPuzzles(island, meshes, parent)) yield return "puzzles";
@@ -315,10 +316,10 @@ namespace Labyrinth.Rendering
             for (int i = flashes.Count - 1; i >= 0; i--)
             {
                 var flash = flashes[i];
-                float age = (float)(seconds - flash.Born) / .45f;
-                if (age < 0 || age >= 1) { flashes.RemoveAt(i); continue; }
-                float wide = flash.Size * Rules.Ease(age * 2.4f), thin = 1 - age * age;
-                Draw(puffs[flash.Kind], Matrix4x4.TRS(flash.At, Turn(i), new Vector3(wide, wide * thin, wide)));
+                float since = (float)(seconds - flash.Born);
+                var (air, size, tall, strength) = PuzzleAir.Burst(flash.Kind, flash.Size, since);
+                if (since < 0 || strength <= 0) { flashes.RemoveAt(i); continue; }
+                Stir(air, Matrix4x4.TRS(flash.At, Turn(flash.At.x * 7), new Vector3(size, size * tall, size)), size, since, strength);
             }
             if (plan.Edition < 2) return;
             ShowMaze(before, run, alpha, time, eye, dt);
@@ -338,18 +339,19 @@ namespace Labyrinth.Rendering
             if (flashes.Count < 16) flashes.Add(new Flash { Kind = kind, At = At(at, y), Born = seconds, Size = size });
         }
 
-        // Light belongs to whoever holds the lantern. It swings a little.
-        public void Lantern(int seat, bool lit, Point at, float y, float yaw, double seconds, bool own)
+        // Light belongs to whoever carries the lantern, and burns where it
+        // hangs. `place` puts the top of its ring in the hand.
+        public void Lantern(int seat, bool lit, Point at, float y, in N4 place, double seconds)
         {
             var light = lamps[seat];
             heads[seat] = seconds > 0 ? At(at, y + 1.6f) : (Vector3?)null; // for whoever is watching them
             if (light.enabled != lit) light.enabled = lit;
             if (!lit) return;
-            var hand = At(at + Point.Forward(yaw) * .32f + Point.Forward(yaw).Right * -.3f, y + 1.12f);
-            light.transform.position = hand + Turn(yaw) * new Vector3(0, -.15f, .25f); // at the glass: any nearer the chin and it burns a face white
+            var flame = Fittings.Flames(place, at, y);
+            light.transform.position = new Vector3(flame.X, flame.Y, flame.Z);
             light.range = 15;
             light.intensity = 4.6f * (1 + .04f * Mathf.Sin((float)(seconds % 512) * 9));
-            if (!own) Draw(lamp, Matrix4x4.TRS(hand, Turn(yaw), Vector3.one));
+            Draw(lamp, Convert(place));
         }
 
         public void Shine(bool on, Point at, float y)

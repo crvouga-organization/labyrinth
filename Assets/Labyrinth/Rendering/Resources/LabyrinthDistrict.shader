@@ -552,7 +552,7 @@ Shader "Labyrinth/Tide and Timber"
                     m.shine = .028;
                     m.rough = .48;
                 }
-                if (body == 2u) { m.rough = .08; m.shine = .05; }
+                if (body == 2u) { m.rough = .08; m.shine = .05; sheen += LampGlint(p, i.clip, n, eye); }
                 if (body == 3u)
                 {
                     // Single Kajiya-Kay lobe along each fibre, after Scheuermann,

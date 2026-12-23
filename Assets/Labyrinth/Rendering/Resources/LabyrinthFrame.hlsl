@@ -381,4 +381,23 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
     LIGHT_LOOP_END
     return albedo * sum * seen;
 }
+
+// What a lamp leaves on an eye, a tongue or slime. It goes where the lamp goes.
+half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
+{
+    half3 sum = 0;
+    half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
+    [branch] if (seen <= 0) return 0;
+    InputData inputData = (InputData)0;
+    inputData.positionWS = p;
+    inputData.normalWS = n;
+    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(clip);
+    uint count = GetAdditionalLightsCount();
+    LIGHT_LOOP_BEGIN(count)
+        Light lamp = GetAdditionalLight(lightIndex, p);
+        float near = lamp.distanceAttenuation;
+        sum += lamp.color * (2.4 * near / (1 + near) * pow(saturate(dot(n, normalize(lamp.direction + eye))), 60));
+    LIGHT_LOOP_END
+    return sum * seen;
+}
 #endif

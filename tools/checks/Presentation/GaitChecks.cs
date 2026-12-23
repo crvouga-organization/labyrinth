@@ -15,6 +15,7 @@ namespace Labyrinth.Checks
             CheckAnimalSkins();
             CheckFastTravel();
             CheckHuntBody();
+            CheckLantern();
             CheckRestingPosture();
             CheckResolvedFootfalls();
             var shape = new BodyShape(61, 1.73f);
