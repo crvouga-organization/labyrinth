@@ -75,6 +75,10 @@ namespace Labyrinth.Checks
                     var deck = plan.Built.All.FirstOrDefault(b => b.Kind == BuiltKind.Deck && MathF.Abs(b.At.X - other.At.X) < b.Half.X && MathF.Abs(b.At.Z - other.At.Z) < b.Half.Z && MathF.Abs(b.Top - other.Y) < .1f);
                     edge = (deck.At - s.At).Dot(s.Facing) - (MathF.Abs(s.Facing.X) > .5f ? deck.Half.X : deck.Half.Z);
                 }
+                // Drawn up it hangs along the edge of its floor, above the ground.
+                if (floor)
+                    Want(MathF.Abs(hung.Max(v => v.Y) - other.Y) < .05f && hung.All(v => v.Y > island.Sample(new Point(v.X, v.Z)).Y + .6f),
+                        $"{name} hangs {hung.Min(v => v.Y - island.Sample(new Point(v.X, v.Z)).Y):F2} over the ground, its upper rail at {hung.Max(v => v.Y):F2} beside a floor at {other.Y:F2}");
                 foreach (var (form, how) in new[] { (let, "let down"), (hung, "drawn up") })
                 {
                     float near = edge - form.Where(v => v.Y > brow - .6f && v.Y < brow).Select(Along).DefaultIfEmpty(-9).Max();

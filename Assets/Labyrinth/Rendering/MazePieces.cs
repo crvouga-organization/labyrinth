@@ -219,12 +219,23 @@ namespace Labyrinth.Rendering
                     break;
                 case PieceKind.Ladder:
                 {
-                    // Drawn up out of reach of whoever stands before it, also
-                    // where the ground falls away towards the wall. It hangs on
-                    // the edge it leant on.
+                    // Drawn up out of reach of whoever stands before it.
                     if (run.Has(p.Index, RunState.Opened)) break;
                     var s = plan.Spots[p.Index];
-                    float rise = plan.Brow(s.Link) - at.Y, drawn = Min(2.5f + Max(0, s.Y - at.Y), rise - .3f);
+                    float rise = plan.Brow(s.Link) - at.Y;
+                    if (s.Arg == 2)
+                    {
+                        // On its side along the edge of the floor, on two pegs.
+                        Point end = Fittings.Stowed(plan, s, out Point along);
+                        at = new Vector3(end.X, plan.Spots[s.Link].Y - .27f, end.Z);
+                        var level = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Atan(Lean(s) / rise));
+                        var side = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, along.Dot(s.Facing.Right) > 0 ? -PI / 2 : PI / 2);
+                        turn = Quaternion.Concatenate(Quaternion.Concatenate(level, side), turn);
+                        break;
+                    }
+                    // It hangs on the wall it leant on, also where the ground
+                    // falls away towards that.
+                    float drawn = Min(2.5f + Max(0, s.Y - at.Y), rise - .3f);
                     at += new Vector3(s.Facing.X, 0, s.Facing.Z) * (Lean(s) * drawn / rise) + Vector3.UnitY * drawn;
                     break;
                 }
@@ -453,6 +464,17 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < 3; i++) Flat(-.5f, .5f + i * .6f, .5f - gap, .56f + i * .6f, 0x2f1a14, .007f);
             f.Lump(new Vector3(.4f - gap, 1.05f, z + .012f), new Vector3(.05f, .05f, .008f), 0xc99a3a, Matte, 8, 4);
             return f;
+        }
+
+        // Where the foot of a ladder to a floor is while that is drawn up. From
+        // there it hangs in front of the floor's edge, away from the wall beside
+        // it. The edge is .83 from the spot at its foot.
+        internal static Point Stowed(RunPlan plan, in Spot foot, out Point along)
+        {
+            along = foot.Facing.Right;
+            float x = (foot.At - plan.Maze.Bays[plan.Maze.Find(foot.At)].At).Dot(along);
+            if (x > 0) { along = along * -1f; x = -x; }
+            return foot.At + foot.Facing * .75f + along * (-5.1f - x);
         }
 
         // Leans towards what is behind it. Foot at the origin.
