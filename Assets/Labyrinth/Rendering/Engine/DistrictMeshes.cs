@@ -95,6 +95,7 @@ namespace Labyrinth.Rendering
             // The same asked of its own box rather than of its whole court.
             public void Behind(bool hide, bool shades) { if (behind == hide && behindShade == shades) return; behind = hide; behindShade = shades; Apply(); }
             public bool Walled => walled;
+            public bool Casts => casts && !dull;
             public void Hills(bool hide, bool shades) { if (sunk == hide && hillsShade == shades) return; sunk = hide; hillsShade = shades; Apply(); }
             // Whether it throws a shadow at all as the sun stands.
             public void Throws(bool any) { if (dull != any) return; dull = !any; Apply(); }

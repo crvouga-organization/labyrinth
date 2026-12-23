@@ -152,7 +152,7 @@ namespace Labyrinth.Rendering
                 var one = sighted[i];
                 one.Measure();
                 bool hidden = walls.Hides(one.Low, one.High);
-                one.Behind(hidden, !hidden && !one.Walled || walls.Shades(one.Low, one.High));
+                one.Behind(hidden, !one.Casts || !hidden && !one.Walled || walls.Shades(one.Low, one.High));
             }
         }
 
