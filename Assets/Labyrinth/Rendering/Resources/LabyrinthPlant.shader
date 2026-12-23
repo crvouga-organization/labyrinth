@@ -134,10 +134,14 @@ Shader "Labyrinth/Plant"
                 half wet = max(_LabWet.y, i.tint.a * .8);
                 m.albedo *= 1 - .22 * wet;
                 m.rough = lerp(m.rough, .32, wet * .8);
-                // Snow lies in patches, mostly on the side of a leaf that looks up,
-                // and leaves the backs green. Salt weed thaws it.
+                // Snow lies in lumps, mostly on the side of a leaf that looks up.
+                // Many of the leaves at the top have shaken it off, those further
+                // down nearly all, and the backs stay green. Salt weed thaws it.
                 [branch] if (_LabLand.x + _LabLand.y > 0)
-                    _Swept = weed ? .78 : .5 - .5 * saturate(.42 + 1.1 * face.y * (open < 0 ? -1 : 1) + 1.3 * (Patch(p.xz * 11 + p.y * 7) - .5));
+                {
+                    float lump = .6 * Patch(p.xz * 6 + p.y * 4) + .4 * Patch(p.xz * 19 + p.y * 11);
+                    _Swept = weed ? .78 : saturate(.40 - .6 * face.y * (open < 0 ? -1 : 1) + 2.2 * (.5 - lump));
+                }
                 // Leaves in front keep the sun off those behind.
                 half shade = KeyShade(p, n) * lerp(.35, 1, i.normal.w * vein.a);
                 half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
