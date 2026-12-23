@@ -378,6 +378,21 @@ namespace Labyrinth.Rendering
             return low;
         }
 
+        // How high the fire in the middle of a wall hangs. Over the head of a
+        // statue that stands before it, and nowhere if there is no room for it.
+        static float Clear(Mason m, Side s, float y)
+        {
+            var at = s.At(0, 0, .5f) + m.Origin;
+            foreach (var b in m.Plan.Built.All)
+            {
+                if (b.Bay != m.Index || b.Kind is BuiltKind.Raft or BuiltKind.Riser or BuiltKind.Door || b.Top < at.Y + y - .5f || b.Bottom > at.Y + y + 1 ||
+                    Abs(b.At.X - at.X) > b.Half.X + .35f || Abs(b.At.Z - at.Z) > b.Half.Z + .35f) continue;
+                if (b.Kind != BuiltKind.Statue) return 0;
+                y = b.Top - at.Y + .5f;
+            }
+            return y + 1 < s.Height ? y : 0;
+        }
+
         static void Hang(Mason m, Side s, int d)
         {
             float h = s.Height;
@@ -408,7 +423,8 @@ namespace Labyrinth.Rendering
                         f.Rod(s.At(x - w * .56f, top, .17f), s.At(x + w * .56f, top, .17f), .035f, .035f, Bronze, Metal, 6);
                         f.Symbol(1, s.At(x, top - drop * .36f, .21f), s.Reading, .4f, 0xb08a3c);
                     }
-                    if (pick < .6f) Brazier(m, s, 0, 2.9f);
+                    float fire = Clear(m, s, 2.9f);
+                    if (pick < .6f && fire > 0) Brazier(m, s, 0, fire);
                     break;
                 case AreaKind.Heart: Throne(m, s, d); break;
                 case AreaKind.Crypt:
