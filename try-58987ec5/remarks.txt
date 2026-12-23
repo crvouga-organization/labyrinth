@@ -40,3 +40,36 @@ GROUP 8: fountain, statues, hound, sills
 
 viewer-near-trees-old-new       Old viewer, new viewer, twice (seed 7 quay by day, beach in the evening). Black specks and dot grids are gone, no tree is missing or black.
 viewer-near-trees-changed-dots  Red: every dot that the new viewer changes. Only near crowns, everything else is byte for byte the same.
+
+GROUP 2: ivy and hedge under a roof
+
+2-ivy-roof-seed21-court7-eve    Ivy is green instead of black: the share of nearly black leaf dots falls from 43 to 14 % in the bush, from 68 to 27 % and to 25 % in the hanging tufts. The leaves are still the darkest thing on the wall.
+2-ivy-roof-seed21-court7-day    Same by day. Each leaf can be told now, but all have the same green.
+2-crop-ivy-seed21               The close crop of both.
+2-hedge-roof-seed7-court7-eve   Clear and green to the far end instead of milky, neither too bright nor flat. Single sprigs of leaves stand in the air and on the paving, in both.
+2-hedge-roof-seed7-court7-day   Same by day.
+
+GROUP 3: lamplit passage, hearth, room with candles
+
+3-seed7-librarynight            Far darker than before, the candles on the tables light nothing. Don't judge the game by it: the old viewer gives every draw only eight lamps, and the new flames take some of them. A check with all lamps follows.
+3-seed7-halls2night             The basket above the statue lights the wall well, but the floor and the feet of the columns are darker than before.
+3-seed7-campnight               A real flame with coals instead of paper petals. The light around it is a bit weaker, and the flame looks thin for so much light on the wall. The black sides of the stones are gone.
+3-seed7-campday                 Same by day, the flame still stands well in its ring.
+3-seed7-table-b                 Nearly the same, the flame is thinner.
+
+GROUP 5: Hunter, trumpet flowers, crew's lantern (the Hunter follows)
+
+5-crew-lantern-41eb4825         Not in 58987ec5 yet. Hand and lamp are right now. Wrong: hard black patches with bright spots on the coat of the walking one, head and chest of the standing one nearly black, two pure black shapes in the carried cage.
+5-trumpet-seed21-court4         Throats end in the dark, with one pistil. The rims have visible corners. Behind them the statues have turned blue grey, darker than anything else in the court.
+5-trumpet-seed40-court7         Nothing wrong with the flowers. No pollen to see from here.
+
+GROUP 6: meadow, tufts, roads
+
+6-beach-tufts-seed21            WORSE THAN BEFORE: the beach grass was full and leafy, now it is a comb of thin parallel stripes, all bent at one height, with a dotted middle. The newer 41eb4825 doesn't mend it: there the tufts get straw-coloured boards instead (see the foes' branch, plants-2).
+6-meadow-seed40-road            Nothing wrong. The meadow is the same, the wood behind is greener and clear.
+6-verge-seed7, 6-crop           From 2 m on the grass is natural, no comb. Some tufts have a dark dotted hollow at the foot.
+6-road-seed7, 6-road-seed3-snow Clear air, no change on the road itself.
+
+GROUP 8, item 5: bursts
+
+8-bursts-41eb4825               Not in 58987ec5 yet. Salt is good. The fire jar's flames cross like a lattice and light nothing around them. The hit is pale and bluish, more mist than dust. The smoke is a few thin puffs, not thick.
