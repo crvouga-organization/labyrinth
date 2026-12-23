@@ -265,16 +265,18 @@ Clothed Dress(Clad c, half3 turn)
     float3 side2 = 0, rise2 = 0;
     half round2 = 0;
     bool laid = c.bond != 0u;
-    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
-    [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
-    // A figure or a bowl that was rubbed smooth and then left out in the
-    // garden. What was kept under a roof has stayed pale. It is round, so its
-    // stains are read from where they are and not from the side they face.
-    bool rubbed = c.skin == SKIN_PLASTER && c.kind == 0u && dot(c.dye, half3(.2126, .7152, .0722)) < .30;
+    // Whatever was turned, modelled or rubbed smooth is round, so its stains
+    // are read from where they are and not from the side they face. A figure
+    // or a bowl that was then left out in the garden is dark. What was kept
+    // under a roof has stayed pale.
+    bool shaped = c.skin == SKIN_PLASTER && c.kind == 0u, rubbed = shaped && dot(c.dye, half3(.2126, .7152, .0722)) < .30;
     half grown = 0;
+    float3 from = rubbed ? c.world : c.at;
+    float2 at = float2(.8 * from.x + .6 * from.z, from.y + .35 * (from.z - from.x)), spot = shaped ? at : uv;
+    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(spot * 1.7 + 3.1), fine = .5;
+    [branch] if (c.away < 30) fine = lerp(Patch(spot * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
     [branch] if (rubbed)
     {
-        float2 at = float2(.8 * c.world.x + .6 * c.world.z, c.world.y + .35 * (c.world.z - c.world.x));
         mid = Patch(at * 2.9 + 3.1);
         fine = lerp(Patch(at * 13 + 7.7), .5, smoothstep(12, 24, c.away));
         // The green in its dye says how much moss would like to grow here. It
@@ -283,6 +285,9 @@ Clothed Dress(Clad c, half3 turn)
         half crumb = lerp(Patch(at * 41 + 1.3), .5, smoothstep(4, 9, c.away));
         grown = smoothstep(-.26, .26, most * 1.05 - (1.5 * (.34 * mid + .34 * fine + .32 * crumb) - .25)) * saturate(most * 5);
         c.dye = lerp(c.dye, tone * half3(1.05, 1, .88), saturate(most * 3)) * half3(1.05, 1, .90) * (.74 + .52 * mid);
+    }
+    [branch] if (shaped)
+    {
         // The scan is laid on from the two sides that see this spot best and
         // fades from one to the other. Told by its corners, a whole row of
         // faces would turn over at once and leave a ruled line.
@@ -373,7 +378,7 @@ Clothed Dress(Clad c, half3 turn)
     // between the two need both.
     half aslant = 0;
     float2 over = 0, ox = 0, oy = 0;
-    [branch] if (rubbed) { aslant = round2; over = uv2 * (rate.x * grow); ox = ux2 * (rate.x * grow); oy = uy2 * (rate.x * grow); }
+    [branch] if (shaped) { aslant = round2; over = uv2 * (rate.x * grow); ox = ux2 * (rate.x * grow); oy = uy2 * (rate.x * grow); }
     else if (lime)
     {
         aslant = smoothstep(.40, .60, .8 * Patch(uv * .73 + 5.3) + .2 * mid);
@@ -389,7 +394,7 @@ Clothed Dress(Clad c, half3 turn)
         half4 a2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, over, rate.z, ox, oy);
         half4 b2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, over, rate.z, ox, oy);
         a = lerp(a, a2, aslant);
-        if (rubbed)
+        if (shaped)
         {
             // Both reliefs as slopes in space, and back into one frame.
             float2 s1 = b.xy * 2 - 1, s2 = b2.xy * 2 - 1;
@@ -580,7 +585,7 @@ Clothed Dress(Clad c, half3 turn)
     [branch] if ((lime || stone) && upright * outside > .02 && c.away < 90)
     {
         // Rain has run down from sills and ledges in the same places for years.
-        half run = smoothstep(.56, .92, Patch(rubbed ? float2((c.world.x - c.world.z) * 4.1, c.world.y * .3 + wide) : float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
+        half run = smoothstep(.56, .92, Patch(shaped ? float2((from.x - from.z) * 4.1, from.y * .3 + wide) : float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
         // It washes the dirt off smooth stone and leaves a pale streak.
         albedo *= 1 + run * smoothstep(90, 60, c.away) * (rubbed ? half3(.40, .39, .35) : -half3(.26, .29, .33));
     }
