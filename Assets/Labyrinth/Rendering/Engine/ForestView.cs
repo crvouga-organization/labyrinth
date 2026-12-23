@@ -66,10 +66,8 @@ namespace Labyrinth.Rendering
             var trees = DistrictView.MakeMaterial("LabyrinthTree");
             if (laid)
             {
-                // The colour then lights only what the depth has left. All of
-                // this goes together: without the depth no tree would show.
+                // The colour then lights only what the depth has left in front.
                 trees.EnableKeyword("_LAID");
-                trees.SetFloat("_TreeTest", (float)CompareFunction.Equal);
                 trees.SetFloat("_TreeWrite", 0);
                 trees.SetFloat("_TreeMask", 0);
             }

@@ -12,9 +12,7 @@ namespace Labyrinth.Rendering
     // exactly. This one stands a little behind and keeps the usual comparison,
     // so rounding can never open a hole. Trees take part with a pass of their
     // own, since a crown is several sprays deep and only its front is worth
-    // lighting. Near trees are lit where the depth is equal, which holds because
-    // both of their passes run one vertex program. Leaves of the built world
-    // stay out: too few of them overlap.
+    // lighting. Leaves of the built world stay out: too few of them overlap.
     internal sealed class SceneDepth : ScriptableRenderPass, IDisposable
     {
         internal const string Tag = "LabyrinthSolid";

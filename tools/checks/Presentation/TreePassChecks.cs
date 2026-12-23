@@ -8,22 +8,21 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
-        // Near trees are lit only where their depth is equal to the last bit.
-        // Nothing in the browser promises that for two vertex programs, so both
-        // passes have to be built from the same lines.
+        // The depth of near trees goes ahead of their colour. Nothing in the browser
+        // promises that two programs put a corner in the same place. Lit only where
+        // the depth was equal, whole trees once stayed dark blue. So the depth has to
+        // lie behind, and the colour has to cut its leaves as the depth did.
         static void CheckTreePasses()
         {
             string shader = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTree.shader");
             string Pass(string name) => Regex.Match(shader, "Name \"" + name + "\"(.*?)ENDHLSL", RegexOptions.Singleline).Groups[1].Value;
-            // All that has a say in the vertex program. What names the fragment alone may differ.
-            string[] Corners(string pass) => Regex.Matches(pass, @"^\s*#pragma (.*?)\s*$", RegexOptions.Multiline).Select(m => m.Groups[1].Value)
-                .Where(l => !l.StartsWith("fragment ") && !Regex.IsMatch(l, @"^\w+_fragment ")).ToArray();
             string lit = Pass("Tree"), solid = Pass("Solid");
-            string[] a = Corners(lit), b = Corners(solid);
-            Require(a.Any(l => l.StartsWith("vertex ")) && a.SequenceEqual(b), $"the depth of a tree and its colour have two vertex programs: {string.Join(" | ", a.Except(b).Concat(b.Except(a)))}");
-            Require(!Regex.IsMatch(solid, @"^\s*Offset ", RegexOptions.Multiline), "the depth of a tree lies behind its colour, which is lit only where they are equal");
-            foreach (string state in new[] { "ZTest [_TreeTest]", "ZWrite [_TreeWrite]", "AlphaToMask [_TreeMask]", "_LAID" })
+            Require(Regex.IsMatch(solid, @"^\s*Offset 1, 1\s*$", RegexOptions.Multiline) && solid.Contains("#pragma vertex GrownBehind") && solid.Contains("TransformWorldToHClip(o.world + sight * ((.002 + 4e-6 * away)"), "the depth of a tree does not lie behind its colour");
+            Require(!lit.Contains("ZTest") && !FromRepository("Assets/Labyrinth/Rendering/Engine/ForestView.cs").Contains("CompareFunction.Equal"), "a tree is lit only where two programs agree on its depth");
+            foreach (string state in new[] { "ZWrite [_TreeWrite]", "AlphaToMask [_TreeMask]", "_LAID", "clip(cover - .45)" })
                 Require(lit.Contains(state), $"the colour of a tree has lost {state}");
+            foreach (string cut in new[] { "LeafLeft(i, ", "LeafCover(i, cover, level)", "Barked(i.normal.w)" })
+                Require(lit.Contains(cut) && solid.Contains(cut), $"the depth of a tree and its colour are cut differently: {cut}");
             // Unity leaves coverage off where no colour is written. A pass that counts
             // on it there lays depth that no colour fills, and the sky shows through.
             foreach (string name in new[] { "LabyrinthTree", "LabyrinthFarTree", "LabyrinthPlant" })
@@ -32,7 +31,7 @@ namespace Labyrinth.Checks
             CheckTables();
             string shared = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthTrees.hlsl");
             Require(shared.Contains(FormattableString.Invariant($"TreeReach = float3({Forest.Close}, {Forest.Mid}, {Forest.Far});")), "the shader hands trees over at other distances than the picker");
-            Console.WriteLine($"Trees: depth and colour share {a.Length} lines that make their corners");
+            Console.WriteLine("Trees: the depth lies behind the colour and is cut the same");
         }
 
         // Unity hands the browser every constant table as a writable one. Each dot

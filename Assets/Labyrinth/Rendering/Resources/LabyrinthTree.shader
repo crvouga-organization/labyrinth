@@ -7,7 +7,6 @@ Shader "Labyrinth/Tree"
         [HideInInspector] [NoScaleOffset] _LabBough ("Boughs, colour and cover", 2D) = "" {}
         [HideInInspector] [NoScaleOffset] _LabBoughLie ("Boughs, facing, light let through, sky", 2D) = "" {}
         // Set by ForestView.cs together with _LAID, where SceneDepth goes ahead.
-        [HideInInspector] _TreeTest ("Depth test", Float) = 4
         [HideInInspector] _TreeWrite ("Depth writing", Float) = 1
         [HideInInspector] _TreeMask ("Cut by coverage", Float) = 1
     }
@@ -108,18 +107,12 @@ Shader "Labyrinth/Tree"
         {
             Name "Tree"
             Tags { "LightMode"="UniversalForwardOnly" }
-            // Where the depth has gone ahead it has cut the leaves out, and only
-            // what it left is lit: with the depth equal, nothing written and
-            // nothing thrown away. A tile GPU has to wait for every dot that
-            // may be thrown away, and that cost more than the light.
-            ZTest [_TreeTest]
+            // Where the depth has gone ahead, only what it left in front is lit,
+            // and nothing more is written.
             ZWrite [_TreeWrite]
             AlphaToMask [_TreeMask]
             HLSLPROGRAM
             #pragma target 3.5
-            // The depth has to be equal to the last bit, and Unity doesn't ask
-            // the browser for that. So both passes have one and the same vertex
-            // program: these lines are the same in "Solid".
             #pragma vertex Lit
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
@@ -158,13 +151,16 @@ Shader "Labyrinth/Tree"
                         leaf = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabPage, sampler_LabPage, i.uv, i.leaf, level);
                         lie = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabVein, sampler_LabVein, i.uv, i.leaf, level);
                     }
-                    #ifndef _LAID
-                        cover = LeafLeft(i, leaf.a, level);
-                    #endif
+                    cover = LeafLeft(i, leaf.a, level);
                 }
-                #ifndef _LAID
-                    cover = LeafCover(i, cover, level);
-                    if (i.leaf < 0) cover = Barked(i.normal.w);
+                cover = LeafCover(i, cover, level);
+                if (i.leaf < 0) cover = Barked(i.normal.w);
+                #ifdef _LAID
+                    // A little wider than the depth was cut. The other way round
+                    // the sky would show at the rim of a leaf.
+                    clip(cover - .45);
+                    cover = 1;
+                #else
                     clip(cover - .02);
                 #endif
                 [branch] if (i.leaf >= 0)
@@ -239,21 +235,30 @@ Shader "Labyrinth/Tree"
         }
         Pass
         {
-            // SceneDepth draws this ahead of the colour. A crown is many
-            // sprays deep, and only the front of it is worth lighting. Here the
-            // leaves are cut out, for both passes.
+            // SceneDepth draws this ahead of the colour, a little behind it. A
+            // crown is many sprays deep, and only its front is worth lighting.
             Name "Solid"
             Tags { "LightMode"="LabyrinthSolid" }
             ColorMask 0
+            Offset 1, 1
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex Lit
+            #pragma vertex GrownBehind
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma fragment SolidFragment
+            // Two programs never put a corner in quite the same place, and the
+            // browser can't be asked to. Turned, bent and moved, a corner is off
+            // by a tenth of a millimetre at most. So the depth lies two behind,
+            // and further out as much more as the depth buffer is coarser.
+            TreeVaryings GrownBehind(TreeVertex v)
+            {
+                TreeVaryings o = Grown(v);
+                float3 sight = o.world - _WorldSpaceCameraPos;
+                float away = dot(sight, sight);
+                if (o.normal.w > 0) o.clip = TransformWorldToHClip(o.world + sight * ((.002 + 4e-6 * away) * rsqrt(max(1e-6, away))));
+                return o;
+            }
             half4 SolidFragment(TreeVaryings i) : SV_Target
             {
                 float2 du = ddx(i.uv), dv = ddy(i.uv);
