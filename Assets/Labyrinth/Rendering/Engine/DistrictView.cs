@@ -153,7 +153,7 @@ namespace Labyrinth.Rendering
             foreach (object _ in water.Steps()) yield return "water";
             var woods = plan?.Woods ?? Woods.Old(island);
             nature = new SeaAndSky(island);
-            foreach (object part in nature.Steps(island, prepared, root.transform, ingredients, water, woods)) yield return part;
+            foreach (object part in nature.Steps(island, prepared, root.transform, ingredients, water, woods, models?.Heights)) yield return part;
             if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
             meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
             {
@@ -487,7 +487,8 @@ namespace Labyrinth.Rendering
         {
             textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
             nature.Standing(Contacts);
-            cover.Show(camera, Contacts);
+            meshes.Lit.Show(camera, nature.Land, nature.Facts.Values[FrameFacts.Wet].Z);
+            cover.Show(camera, Contacts, nature.Land);
             props.Show(camera, parts);
         }
 

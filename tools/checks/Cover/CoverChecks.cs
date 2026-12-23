@@ -46,6 +46,11 @@ namespace Labyrinth.Checks
         static void CheckMeshesEnd()
         {
             var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthCover.shader"));
+            // The shader gives a blade up by how far off it is over the ground,
+            // which is never further than it is from the eye.
+            for (float away = 0; away < 60; away += .25f)
+                foreach (string shares in new[] { "StandingAt", "RanksAt" })
+                    Require(shader.Of(shares, away + .25f) <= shader.Of(shares, away) + 1e-5f, $"{shares} rises again at {away:F1} m");
             float corner = CoverBlades.Tile * MathF.Sqrt(.5f) + .25f;
             for (int level = 1; level <= CoverBlades.Levels; level++)
             {

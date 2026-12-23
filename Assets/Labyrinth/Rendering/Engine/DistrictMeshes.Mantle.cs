@@ -54,8 +54,19 @@ namespace Labyrinth.Rendering
                 grownLeaves.SetInt("_Cull", (int)CullMode.Off);
                 grownLeaves.SetInt("_Coverage", 1);
             }
-            MeshRenderer Put(string name, Mantle part, Material material, bool casts) =>
-                part.Empty ? null : Node(Upload(name, part), parent, origin, material, casts);
+            MeshRenderer Put(string name, Mantle part, Material material, bool casts)
+            {
+                var mesh = (Mesh)Models?.Take(part);
+                if (!mesh)
+                {
+                    if (part.Empty) return null;
+                    mesh = Send(part);
+                }
+                mesh.name = name;
+                owned.Add(mesh);
+                Triangles += (int)mesh.GetIndexCount(0) / 3;
+                return Node(mesh, parent, origin, material, casts);
+            }
             var solid = Put("Hedge and root", bed.Solid, grownSolid, true);
             // The wall behind them already throws their shadow.
             var leaves = Put("Climbing leaves", bed.Cards, grownLeaves, false);
@@ -63,13 +74,15 @@ namespace Labyrinth.Rendering
             var distant = Put("Distant hedges", bed.Distant, grownSolid, false);
             if (distant) distant.enabled = false;
             grown.Add((solid, leaves, sprigs, distant, sprigs ? sprigs.bounds : default));
+            foreach (var part in new[] { bed.Solid, bed.Cards, bed.Close, bed.Distant }) part.LetGo();
         }
 
         public void PlaceCourt(Fittings.Bed bed, Transform parent, Vector3 origin)
         {
             var one = new Court();
-            if (bed.Core.Indices.Count > 0) Place("Maze court", bed.Core, parent, origin, true, one.Large);
-            if (bed.Fine.Indices.Count > 0) Place("Maze detail", bed.Fine, parent, origin, false, one.Small);
+            bool Stands(Fittings part) => part.Indices.Count > 0 || Models != null && Models.Holds(part);
+            if (Stands(bed.Core)) Place("Maze court", bed.Core, parent, origin, true, one.Large);
+            if (Stands(bed.Fine)) Place("Maze detail", bed.Fine, parent, origin, false, one.Small);
             courts.Add(one);
         }
 
@@ -116,12 +129,11 @@ namespace Labyrinth.Rendering
             void Show(MeshRenderer part, bool on) { if (part && part.enabled != on) part.enabled = on; }
         }
 
-        Mesh Upload(string name, Mantle grown)
+        internal static Mesh Send(Mantle grown)
         {
             const MeshUpdateFlags trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             int count = grown.Corners.Count;
-            var mesh = new Mesh { name = name, indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            owned.Add(mesh);
+            var mesh = new Mesh { indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertexBufferParams(count, GrownLayout);
             mesh.SetVertexBufferData(grown.Corners, 0, 0, count, 0, trusted);
             mesh.SetIndices(grown.Faces, MeshTopology.Triangles, 0, false);
@@ -137,7 +149,6 @@ namespace Labyrinth.Rendering
             box.Expand(.3f);
             mesh.bounds = box;
             mesh.UploadMeshData(true);
-            Triangles += grown.Faces.Count / 3;
             return mesh;
         }
 

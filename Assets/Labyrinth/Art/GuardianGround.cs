@@ -89,4 +89,17 @@ namespace Labyrinth.Art
             };
         }
     }
+
+    public static partial class District
+    {
+        // Whether a guardian may stand on this part of the ground.
+        public static bool Guarded(IIsland island, Chunk part)
+        {
+            float x0 = float.MaxValue, x1 = float.MinValue, z0 = x0, z1 = x1;
+            foreach (ref readonly var v in part.Vertices.AsSpan()) { x0 = Min(x0, v.X); x1 = Max(x1, v.X); z0 = Min(z0, v.Z); z1 = Max(z1, v.Z); }
+            foreach (var home in Guardians.For(island))
+                if (x1 >= home.At.X - home.Radius && x0 <= home.At.X + home.Radius && z1 >= home.At.Z - home.Radius && z0 <= home.At.Z + home.Radius) return true;
+            return false;
+        }
+    }
 }

@@ -23,7 +23,9 @@ namespace Labyrinth.Rendering
         };
         static TreeShelf shared;
         readonly IngredientLibrary library;
-        readonly IngredientFamily baked;
+        // Until every build and both sheets are made from it.
+        IngredientFamily baked;
+        int asking;
         readonly Mesh[,] meshes = new Mesh[TreeSpecies.Count, 3];
         readonly Stopwatch clock = new Stopwatch();
         readonly IEnumerator<bool> work;
@@ -66,18 +68,34 @@ namespace Labyrinth.Rendering
             do if (!work.MoveNext()) Complete = true;
             while (!Complete && clock.Elapsed.TotalMilliseconds < milliseconds);
             Milliseconds += (float)clock.Elapsed.TotalMilliseconds;
+            LetGo();
         }
 
         // An island may not open without the builds that stand on it and small
         // sheets. Usually there is nothing left to do here.
         internal IEnumerable<bool> Need(Woods woods)
         {
-            while (!Plate) { work.MoveNext(); yield return false; }
-            foreach (bool _ in Build(Forest.Wanted(woods))) yield return false;
+            asking++;
+            try
+            {
+                while (!Plate) { work.MoveNext(); yield return false; }
+                foreach (bool _ in Build(Forest.Wanted(woods))) yield return false;
+            }
+            finally { asking--; }
+            LetGo();
+        }
+
+        // An island that is still opening may be halfway through a build.
+        void LetGo()
+        {
+            if (!Complete || asking > 0 || baked == null) return;
+            baked = null;
+            library.Forget("trees");
         }
 
         IEnumerable<bool> Fill()
         {
+            var mips = new SurfaceMips(blocks);
             for (int coarse = 2; coarse >= 0; coarse -= 2)
             {
                 // Without blocks a sheet takes four times the room, so it stays
@@ -89,16 +107,16 @@ namespace Labyrinth.Rendering
                     int side = sheet == 0 ? TreeLeaf.Sheet : TreeStock.Sheet, lie = sheet == 0 ? side : TreeStock.LieSheet;
                     // The smallest copy still has four texels to a cell.
                     int least = 4 * side / (sheet == 0 ? TreeLeaf.Cell : TreeStock.Cell);
-                    foreach (bool _ in Grow(from, false, side >> finest, least)) yield return false;
+                    foreach (bool _ in Grow(mips, from, false, side >> finest, least)) yield return false;
                     waiting = growing; growing = null;
-                    foreach (bool _ in Grow(from, true, lie >> finest, least)) yield return false;
+                    foreach (bool _ in Grow(mips, from, true, lie >> finest, least)) yield return false;
                     if (sheet == 0) { Release(Bough); Release(BoughLie); Bough = waiting; BoughLie = growing; }
                     else { Release(Plate); Release(PlateLie); Plate = waiting; PlateLie = growing; }
                     waiting = growing = null;
                     Sharpened++;
                     yield return false;
                 }
-                if (coarse == 0) yield break;
+                if (coarse == 0) { mips = null; yield break; }
                 var all = new int[TreeSpecies.Count];
                 for (int i = 0; i < all.Length; i++) all[i] = i;
                 foreach (bool _ in Build(all)) yield return false;
@@ -114,7 +132,7 @@ namespace Labyrinth.Rendering
             }
         }
 
-        IEnumerable<bool> Grow(IngredientSurface from, bool lie, int size, int least)
+        IEnumerable<bool> Grow(SurfaceMips mips, IngredientSurface from, bool lie, int size, int least)
         {
             int levels = 1;
             while (size >> levels >= least) levels++;
@@ -122,8 +140,7 @@ namespace Labyrinth.Rendering
             {
                 name = from.Name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 1
             };
-            var mips = new SurfaceMips(blocks, size);
-            foreach (bool ready in mips.Run(from, lie))
+            foreach (bool ready in mips.Run(from, lie, size))
             {
                 if (ready && mips.Level < levels) growing.SetPixelData(mips.Bytes, mips.Level);
                 yield return false;

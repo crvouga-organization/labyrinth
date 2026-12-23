@@ -19,7 +19,7 @@ namespace Labyrinth.Player
         {
             void Cut(Outfit[] rack, int place, ulong face, uint skin, uint hair, uint coat, uint sash, Garment cut, int age, uint linen = 0xead6a8, float height = 0) =>
                 work.Enqueue(() => rack[place] = new Outfit(figure, height > 0 ? BodyShape.Resident(face, height) : BodyShape.For(face),
-                    new Wardrobe(skin, hair, coat, sash, linen, cut, age)));
+                    new Wardrobe(skin, hair, coat, sash, linen, cut, age)).Packed());
             Cut(People, (int)Person.Smith, 0x51, 0x8a5a40, 0x2a2325, 0x4a4f55, 0x9e522f, Garment.Apron, 47);
             Cut(People, (int)Person.Healer, 0x52, 0xb87452, 0xada594, 0x5f7f62, 0xf1ce84, Garment.Mantle, 58);
             Cut(People, (int)Person.Builder, 0x53, 0xecbb8f, 0x875439, 0xa8713a, 0x386183, Garment.Vest, 33);

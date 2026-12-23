@@ -11,7 +11,8 @@ namespace Labyrinth.Rendering
         // The waves are the same everywhere. A host keeps its first copy.
         internal static bool Kept { get; set; }
         internal readonly List<WaterBrook.Piece> Pieces = new List<WaterBrook.Piece>();
-        internal ushort[] Waves { get; private set; }
+        internal ushort[] Waves { get; set; }
+        internal ushort[] Heaves { get; set; }
         // Foam round what stands in the sea, and spray over the falls.
         internal readonly List<MarkCorner> Hems = new List<MarkCorner>();
         internal readonly List<int> HemFaces = new List<int>();
@@ -45,14 +46,16 @@ namespace Labyrinth.Rendering
             yield return null;
             if (!Kept)
             {
-                const int page = WaterTiles.Side * WaterTiles.Side * 4;
+                const int page = WaterTiles.Side * WaterTiles.Side * 2;
                 var waves = new ushort[page * WaterTiles.Frames];
+                var heaves = new ushort[page * WaterTiles.Frames];
                 for (int f = 0; f < WaterTiles.Frames; f++)
                 {
-                    WaterTiles.Slice(f, new System.Span<ushort>(waves, f * page, page));
+                    WaterTiles.Slice(f, new System.Span<ushort>(waves, f * page, page), new System.Span<ushort>(heaves, f * page, page));
                     yield return null;
                 }
                 Waves = waves;
+                Heaves = heaves;
             }
             done = true;
         }
@@ -67,6 +70,6 @@ namespace Labyrinth.Rendering
         }
 
         // Let go of what the graphics card holds now.
-        internal void Release() { Pieces.Clear(); Waves = null; Hems.Clear(); HemFaces.Clear(); }
+        internal void Release() { Pieces.Clear(); Waves = Heaves = null; Hems.Clear(); HemFaces.Clear(); }
     }
 }

@@ -13,11 +13,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/headless"))
 import delivery
 import native
+import turns
 from player.build import Checkout, content_digest, local, read_json, require
 from player.package import file_digest
 
 REPO = "crvouga-organization/labyrinth"
 SEQUENCE = "Browser reservation "
+# The publisher allows two hours for the wait and the build together.
+WAIT = 2700
 FILES = {"product.tar.gz": "ARCHIVE", "receipt.json": "RECEIPT"}
 
 
@@ -89,13 +92,27 @@ def inventory(directory):
 def build(initial, run_id):
     native.host()
     plan = reservation(initial, run_id)
-    result = compile_pair(initial, plan, local(ROOT / ".local/browser-release" / str(plan["id"])))
-    require(reservation(initial, run_id) == plan, "Release preparation changed")
+
+    def current():
+        require(reservation(initial, run_id) == plan, "Release preparation changed")
+
+    def still_current():
+        """Drop a release that main has replaced. An unanswered question can wait for the last check."""
+        try:
+            current()
+        except subprocess.SubprocessError:
+            print("Could not ask whether main moved. Building on.", file=sys.stderr, flush=True)
+
+    # Nothing is staged while this release waits. Its place in line is lost only when it gives up.
+    with turns.hold("unity", f"release {plan['id']}", WAIT):
+        result = compile_pair(initial, plan, local(ROOT / ".local/browser-release" / str(plan["id"])), still_current)
+    current()
     return result
 
 
-def compile_pair(initial, plan, base):
+def compile_pair(initial, plan, base, still_current=lambda: None):
     native.host()
+    still_current()
     base.mkdir(mode=0o700, parents=True)
     print(f"Compiling {plan['id']} at {initial.revision}", file=sys.stderr, flush=True)
     source = native.export(initial, base / "Source")
@@ -112,6 +129,7 @@ def compile_pair(initial, plan, base):
         handoff = base / "handoff"
         handoff.mkdir()
         for target in delivery.TARGETS:
+            still_current()
             print("Building " + target, file=sys.stderr, flush=True)
             native.compile_target(source, target, work, record, runner, reservation=plan)
             delivery.package(source, target, base, reservation=plan)
@@ -231,6 +249,9 @@ if __name__ == "__main__":
     except native.SignInRequired as error:
         print(f"Browser release stopped. {error}", file=sys.stderr)
         raise SystemExit(77) from None  # The publisher retries this one.
+    except turns.Busy as error:
+        print(f"Browser release put off. {error}", file=sys.stderr)
+        raise SystemExit(turns.BUSY) from None  # Not a failed attempt. The publisher asks again.
     except (OSError, KeyError, ValueError, delivery.policy.Blocked) as error:
         raise SystemExit(f"Browser release stopped. {error}") from None
     except subprocess.SubprocessError:

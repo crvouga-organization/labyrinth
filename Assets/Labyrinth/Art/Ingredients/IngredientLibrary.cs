@@ -104,6 +104,10 @@ namespace Labyrinth.Art
             throw new KeyNotFoundException(family);
         }
 
+        // For a family that has gone to the graphics card or to the voices for
+        // good. A browser has no file left to read it from a second time.
+        public void Forget(string family) => loaded.Remove(family);
+
         internal static IngredientFamily Decode(IngredientInfo entry, byte[] bytes)
         {
             Check(bytes != null && bytes.Length == entry.Bytes && bytes.Length <= FamilyLimit &&

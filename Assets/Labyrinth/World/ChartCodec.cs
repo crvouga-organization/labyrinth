@@ -116,12 +116,27 @@ namespace Labyrinth.World
             return true;
         }
 
+        // The chart keeps its file, so it reads from a copy of its own.
         internal static Chart Read(byte[] input, ulong? expectedSeed)
+        {
+            Bounded(input);
+            byte[] bytes = (byte[])input.Clone();
+            var (first, second) = Islands(bytes, expectedSeed);
+            return new Chart(first, second, bytes);
+        }
+
+        static void Bounded(byte[] input)
         {
             if (input == null) throw new ArgumentNullException(nameof(input));
             Check(input.Length >= 2 * NaturalBytes && input.Length <= Math.Min(MaxBytes, Rules.ChartLimit),
                   "Size outside the two-landfall budget");
-            byte[] bytes = (byte[])input.Clone();
+        }
+
+        // The islands alone keep nothing of the file: every bank is unpacked
+        // into arrays of its own. The caller leaves the bytes alone meanwhile.
+        internal static (SurveyedIsland First, SurveyedIsland Second) Islands(byte[] bytes, ulong? expectedSeed)
+        {
+            Bounded(bytes);
             try
             {
                 int end = bytes.Length - HashSize;
@@ -181,7 +196,7 @@ namespace Labyrinth.World
                 var a = Mount(first);
                 var b = Mount(second);
                 Check(stream.Position == end, "Unexpected banks");
-                return new Chart(a, b, bytes);
+                return (a, b);
             }
             catch (Exception e) when (e is EndOfStreamException || e is ArgumentException ||
                                       e is OverflowException || e is SiteRejected)
