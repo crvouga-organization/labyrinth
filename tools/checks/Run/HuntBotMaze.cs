@@ -219,12 +219,15 @@ namespace Labyrinth.Checks.Run
 
         // The treasure let go on a bank while the water went by. Only the steps
         // lead up to it, and down again with it. It may lie on the steps
-        // themselves, where no way ends either.
+        // themselves, where no way ends either. Whoever stands on them already
+        // only has to bend down, so that is tried first.
         bool Fetch(Body item)
         {
             foreach (var stair in plan.Built.All)
             {
+                if (slips % 4 != 1) break;
                 if (stair.Kind != BuiltKind.Stairs || stair.Gap(item.Position) > .1f || MathF.Abs(stair.TopAt(item.Position - stair.At) - item.Y) > .5f) continue;
+                if (stair.Gap(Here) <= 0 && MathF.Abs(stair.TopAt(Here - stair.At) - Self.Y) < .5f) continue;
                 try { Go(Foot(stair), .2f); } catch (Blocked) { continue; }
                 Walk(item.Position + (Here - item.Position).Unit * .85f, 90);
                 Face(item.Position, -.7f);

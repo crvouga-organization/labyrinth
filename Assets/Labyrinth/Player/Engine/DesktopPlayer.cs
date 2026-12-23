@@ -504,6 +504,7 @@ namespace Labyrinth.Player
             }
             catch (Exception error)
             {
+                Debug.LogException(error);
                 Leave(error);
                 if (Flow == null || installed != null && !installed.Active) Fatal("Couldn't confirm the saved voyage.");
                 else Failed(Flow.Problem);
