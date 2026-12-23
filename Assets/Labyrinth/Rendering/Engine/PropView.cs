@@ -27,8 +27,7 @@ namespace Labyrinth.Rendering
             laid = Props.For(island, plan);
             yards = Props.Yards(laid);
             places = new Matrix4x4[laid.Count];
-            solid = DistrictView.MakeMaterial("LabyrinthRock");
-            solid.enableInstancing = true;
+            solid = CoverView.Rock(false);
         }
 
         public void Show(Camera camera, ScanMeshes scans)

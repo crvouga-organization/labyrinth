@@ -11,7 +11,7 @@ namespace Labyrinth.Rendering
     internal sealed class WaterTrails
     {
         const MeshUpdateFlags Trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-        static readonly VertexAttributeDescriptor[] Layout =
+        internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),

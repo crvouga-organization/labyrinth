@@ -13,7 +13,7 @@ namespace Labyrinth.Rendering
     // cast a shadow into view. Moving groups inherit the parent transform.
     internal sealed partial class DistrictMeshes : IDisposable
     {
-        static readonly VertexAttributeDescriptor[] Layout =
+        internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.Float32, 3),
@@ -152,15 +152,27 @@ namespace Labyrinth.Rendering
             // in the depth and shadow passes on tile-based GPUs.
             if (material)
             {
-                Foliage = new Material(material) { name = "Leaves and seed heads" };
-                Foliage.EnableKeyword("_FOLIAGE");
-                Foliage.SetInt("_Cull", (int)CullMode.Off);
-                Foliage.SetInt("_Coverage", 1);
-                Foliage.SetShaderPassEnabled(SceneDepth.Tag, false);
-                Plain = new Material(material) { name = "Ground, stone and timber" };
-                Plain.EnableKeyword("_PLAIN");
+                Foliage = Leafy(material);
+                Plain = Simple(material);
             }
             pigments = new PigmentRows(tiles);
+        }
+
+        internal static Material Leafy(Material whole)
+        {
+            var leaves = new Material(whole) { name = "Leaves and seed heads" };
+            leaves.EnableKeyword("_FOLIAGE");
+            leaves.SetInt("_Cull", (int)CullMode.Off);
+            leaves.SetInt("_Coverage", 1);
+            leaves.SetShaderPassEnabled(SceneDepth.Tag, false);
+            return leaves;
+        }
+
+        internal static Material Simple(Material whole)
+        {
+            var plain = new Material(whole) { name = "Ground, stone and timber" };
+            plain.EnableKeyword("_PLAIN");
+            return plain;
         }
 
         public Mesh Upload(Chunk chunk, Transform parent, Vector3 origin)
