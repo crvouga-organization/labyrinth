@@ -21,6 +21,7 @@ half3 CladNature(uint skin)
     if (skin == SKIN_PLASTER) return half3(.6, .30, 1);
     if (skin == SKIN_SHAKES) return half3(.8, .38, .3);
     if (skin == SKIN_THATCH) return half3(.7, .30, .3);
+    if (skin == SKIN_SOIL) return half3(.8, .45, .2);
     return half3(.75, 1, .7);
 }
 
