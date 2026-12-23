@@ -124,7 +124,7 @@ WebGL module files before use. The user manages enrollment and sign-in.
 The wrapper uses the CLI's `run` and `test` commands with display variables
 removed. Unity handles its existing session and package restore.
 The offline content compilers require .NET 10. The protected
-[homelab release build](../../docs/deployment.md#homelab-browser-build) uses
+[release build](../../docs/deployment.md#the-unity-runner) uses
 the same verified installation under the runner account. If Package Manager
 reports `ERR_UPM_UNAUTHORIZED`, refresh that account's standalone Unity
 sign-in before starting a fresh run.
@@ -134,7 +134,7 @@ workers. Native release receipts exclude wall time, retained in the private
 report. [Unity NoUniqueIdentifier](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/BuildOptions.NoUniqueIdentifier.html)
 zeros the random build GUID for releases. The reserved ID, revision, content
 and exact package hashes still identify the pair. Validation builds keep
-their GUIDs. With `LABYRINTH_BROWSER_CI=true`, protected pushes upload the
+their GUIDs. Protected pushes upload the
 pair to a private intake draft and continue through hosted verification
 and deployment in that run. For [manual recovery](../../docs/deployment.md#manual-recovery)
 use `reserve-web` and `python3 -IB tools/headless/browser_release.py build --run RUN_ID`
@@ -227,7 +227,7 @@ These commands wait by themselves:
 
 | Kind | Commands | Counts as | At once |
 |---|---|---|---|
-| `unity` | `native.py` builds and tests, and the publisher's release build | 4 processors, 12 GiB | 2 |
+| `unity` | `native.py` builds and tests, and the Actions release build | 4 processors, 12 GiB | 2 |
 | `render` | `./lab review`, `./lab play --offscreen`, `capture.sh`, `air.py` | 4 processors, 6 GiB | 1 |
 | `browser` | `./lab turn browser -- COMMAND` | 4 processors, 4 GiB | As room allows |
 | `verify` | `./lab verify` without `--contracts`, `./lab content`, and `./lab check` with `--sweep`, `--overnight`, `--survey` or `--recorded` | 2 processors, 4 GiB | As room allows |
@@ -269,9 +269,9 @@ with status 75. Nothing ever stops a live job of another worktree.
 
 Hosted runners never wait. A command inside a turn uses that turn. Set
 `LABYRINTH_TURN=off` to skip the wait when the computer is yours alone. The
-[publisher's](../../docs/deployment.md#automatic-publication) release build waits like
-any other. A release build under the Actions runner's own account takes no turn, but
-its load holds others back. A processor quota on a job's own service counts only
+[release build](../../docs/deployment.md#the-unity-runner) waits like
+any other. A runner under a separate account takes no turn, but its load holds
+others back. A processor quota on a job's own service counts only
 against that job.
 Containers and other users keep separate lists.
 

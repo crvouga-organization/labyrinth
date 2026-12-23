@@ -73,144 +73,80 @@ unavailable, keep using GitHub-hosted preparation.
 
 Run **Deploy Labyrinth** on main with **reserve-web** and **homelab**
 selected. Check the runner assignment, both bakes and the reservation
-digest. Manual reservations do not trigger the automatic publisher.
+digest. Manual reservations build and publish nothing.
 After a successful rehearsal, set the repository variable
 `LABYRINTH_HOMELAB=true` to route push preparation there. To roll back,
 clear the variable and start a fresh run. Cancel a queued rehearsal if no
 runner picks it up, since job timeouts start only after assignment.
 
-### Homelab browser build
+### Release on every push
 
-The public repository can run **Deploy Labyrinth** with **browser-ci** on
-protected main. Configure `LABYRINTH_UNITY_RELEASE_GROUP` only after the
-organization admits this repository to a dedicated group restricted to
+GitHub Actions builds and publishes each push to protected main in one run of
+**Deploy Labyrinth**, titled **Build and publish browser release**.
+
+| Job | Where |
+| --- | --- |
+| Tests, double bake and reservation | GitHub-hosted |
+| Server and Web build | The Unity runner |
+| Two-browser voyage, then deploy and live page check | GitHub-hosted |
+
+`release/browser` on the commit turns green only when the live site serves that
+build. Runs queue one at a time, and GitHub keeps only the newest waiting push.
+To retry, rerun **all jobs**. A partial retry cannot reuse another attempt's
+reservation. If deployment succeeded but the floor was not written, reconcile
+`LABYRINTH_PREVIOUS_RELEASE_ID` against the deployed ID first. Keep the last
+working Worker version available for traffic rollback.
+
+The repository needs `LABYRINTH_UNITY_RELEASE_GROUP=labyrinth-release` and
+`LABYRINTH_PREVIOUS_RELEASE_ID`. The `labyrinth-production` environment needs
+`LABYRINTH_FLOOR_TOKEN`, a fine-grained token for this repository with Actions
+variables read/write, because the job token cannot write variables. Releases
+stop when it expires.
+
+### The Unity runner
+
+One trusted Linux x64 host runs the build, under the account that holds the
+verified [Headless Editor](../tools/headless/README.md) and its standalone
+Unity sign-in. It needs .NET, Git, the GitHub CLI and Python 3, and a lingering
+systemd user manager. The runner belongs to the organization group
+`labyrinth-release`, restricted to this repository and to
 `crvouga-organization/labyrinth/.github/workflows/deploy.yml@refs/heads/main`.
-The group needs a Linux x64 worker with the `unity-6000.7` capability label,
-the verified Headless Editor and modules, and an active standalone Unity
-sign-in under the worker account. Prove fork isolation before admission.
-
-Keep the repository public. The runner writes the products to private scratch.
-For a push release it sends only the four frozen files to the existing private
-GitHub draft with its job token. This preserves isolation between ephemeral
-machines without a shared filesystem. The browser test requires a privileged
-network namespace on a fresh hosted runner. Production credentials stay on a
-separate hosted job. Neither job trusts a digest supplied by the draft.
-Never publish an intake draft.
-
-1. Check the runner group allows only this repository and the exact workflow
-   ref above. From a test fork submit a PR requesting the group and confirm
-   no pool job is assigned. Keep the group disabled if the organization
-   cannot restrict workflows. Install GitHub CLI on both workers.
-2. Run **browser-ci** with **compare** on main. Two parallel builds share a
-   single build number and bake digest. The comparison requires distinct
-   hostnames and equal SHA-256 digests over both archives and both receipts.
-   Configure one Unity slot per machine with a stable, unique hostname.
-   Separate dispatches have different build IDs and cannot prove this.
-   Manual rehearsals upload nothing and never deploy.
-3. Set the existing repository variable `LABYRINTH_PREVIOUS_RELEASE_ID` to
-   the last live ID. Give the production environment a repository-scoped
-   `LABYRINTH_FLOOR_TOKEN` with Actions variables read/write permission.
-   The default job token cannot advance repository variables.
-4. Stop the publisher timer, wait for its service to finish and set
-   `LABYRINTH_BROWSER_CI=true`. Keep the timer off while CI owns publication.
-   On each protected push, check **Build and publish browser release**.
-   The reservation and access checks precede compilation. The builder
-   passes the draft ID and independent digest through job outputs.
-   Both hosted jobs reopen the pair against that reservation and current
-   protected main. Only a successful two-browser voyage allows deployment.
-5. Verify two consecutive merges. Each must advance the floor after deployment
-   and report a green `release/browser` after the live package and rooms API
-   respond. Record both run IDs, package digests and previous Worker versions.
-   If deployment succeeded but the variable write failed, reconcile the floor
-   against the deployed ID before retrying. Rerun **all jobs** for a new
-   attempt. A partial retry cannot reuse another attempt's reservation.
-
-To revert, drain the workflow, clear `LABYRINTH_BROWSER_CI` and use a fresh
-**reserve-web** for [manual recovery](#manual-recovery), or restart the
-trusted publisher for the next push. Keep the last working Worker version
-available for traffic rollback independently of the build route.
-
-### Automatic publication
-
-With `LABYRINTH_BROWSER_CI` unset, pushes use the original timer path.
-
-On **one** trusted, signed-in Linux x64 host with the verified native
-installation, .NET, Git, authenticated GitHub CLI, Python 3 and a persistent
-systemd user manager, install the reviewed publisher from the repository root.
-The GitHub CLI account needs Actions read/write, contents write and repository
-variable read/write. Keep the host separate from untrusted Actions jobs.
+The repository is public, so never widen that group: its jobs run as that
+account. To install it, an organization owner creates the group, then runs
+this on the host from the repository root with a token that may manage
+organization runners:
 
 ```sh
-ansible-playbook -i localhost, tools/release/install.yml
-systemctl --user list-timers labyrinth-publisher.timer
-journalctl --user -u labyrinth-publisher.service
+LABYRINTH_RUNNER_TOKEN=$(gh api -X POST \
+  orgs/crvouga-organization/actions/runners/registration-token --jq .token) \
+  ansible-playbook -i localhost, tools/release/runner.yml
+systemctl --user status labyrinth-runner.service
 ```
 
-The timer checks protected main every five minutes when idle. Only a successful
-push reservation can start a fresh checkout and native build. The build waits
-for its turn among the [other expensive
-jobs](../tools/headless/README.md#share-the-computer) of that account, for up to
-45 minutes. It then steps back and asks again after five, without using up an
-attempt. Each wait starts at the end of the line. A build whose commit is no
-longer the newest stops before its next target. The same account uploads the
-private draft and dispatches the existing verification and production jobs. The
-publisher advances the floor only after the matching publish job succeeds. The
-service never updates itself. When main carries a newer publisher, the release
-status asks for a reinstall. Review the change, then run the playbook again.
+The build waits for its turn among the [other expensive
+jobs](../tools/headless/README.md#share-the-computer) of that account.
 
-A push to main goes through these stages, usually in 30 to 45 minutes:
-
-| Stage | Where | `release/browser` on the commit |
-| --- | --- | --- |
-| Prepare: tests, double bake, reservation | Actions run titled **Prepare release** | none yet |
-| Build server and Web player | Release host | pending |
-| Browser voyage, then deploy | Actions run titled **Publish reservation** | pending, links to the run |
-| Confirm the live page serves this build and rooms answer | Release host | green, or red after 15 minutes |
-
-A green **Prepare release** run is not a release. Only a green
-`release/browser` status is. Each of the first three stages gets one automatic
-second attempt. After that the status turns red and names the place to look.
-If main moves on first, the older commit is marked as not released and the
-newest one continues. Commits merged while another release is running may get
-no status, since only the newest is built.
+Run **browser-ci** to rehearse a build without publishing. With **compare** it
+needs a second runner in the group on a distinct host.
 
 ### Unity sign-in
 
 Expect to sign in only when the pinned Editor or its packages change, or on a
-new host. The CLI renews its session by itself, and builds pass on a renewed
-session as long as every Unity package is already in
-`~/.local/share/labyrinth/upm-cache`. In every refusal logged so far the cache
-was empty and the session was a renewed one. The cache stays outside `~/.cache`,
-which host cleanup empties when disk space is short. Never delete it to save space.
-
-When a download is refused, the commit turns red and asks for one command on
-the release host:
+new host. Builds pass on a renewed session as long as every Unity package is
+already in `~/.local/share/labyrinth/upm-cache`. That cache stays outside
+`~/.cache`, which host cleanup empties when disk space is short. Never delete it.
+If a build reports `ERR_UPM_UNAUTHORIZED`, sign in on the runner and rerun all
+jobs:
 
 ```sh
-labyrinth-sign-in
+~/.local/bin/unity auth logout && ~/.local/bin/unity auth login
 ```
 
-It opens Unity's browser sign-in and then starts the waiting release at once,
-which refills the cache while the new sign-in is accepted. Otherwise the
-publisher tries the same commit again every 30 minutes. Run it too before the
-first build after changing the pinned Editor or packages. `loggedIn` in
-`unity auth status` does not prove that downloads will work.
-
-The private journal is `~/.local/state/labyrinth-publisher/state.json`.
-After a host reboot the timer repeats an interrupted build from a fresh
-checkout if the same reservation still leads protected main. A recorded build
-failure still counts against its two attempts. A crash on the same boot also
-counts. Older journals without a boot ID retain their original retry count.
-After an interrupted draft or dispatch the publisher looks in GitHub for the
-result by its tag or run title before asking again. To try a red commit again,
-rerun its failed **Prepare release** run in GitHub. For a failed build or
-publication stop the timer, wait for the service to finish, delete
-`state.json` and start the timer. That builds the same commit again. Retain the
-private intake for troubleshooting until the live session has been checked.
+`loggedIn` in `unity auth status` does not prove that downloads will work.
 
 ### Manual recovery
 
-Stop the timer and wait for any active publication before manual operation.
+Cancel or finish any release run before manual operation.
 
 1. From a clean checkout of this exact main commit run
    `python3 -IB tools/headless/browser_release.py build --run RUN_ID`.
