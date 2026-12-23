@@ -14,7 +14,7 @@ namespace Labyrinth.Rendering
     // place that sets them. FrameFacts decides the values.
     internal sealed class SeaAndSky : IDisposable
     {
-        const int Strips = 32;
+        const int Strips = 64;
         static readonly int Skins = Shader.PropertyToID("_LabSkinRate");
         static readonly int Glow = Shader.PropertyToID("_LabGlow");
         static readonly int Gather = Shader.PropertyToID("_LabGather");
@@ -43,7 +43,7 @@ namespace Labyrinth.Rendering
         // What the drawing of the sky reads, as it was when the drawing began.
         static readonly int[] Lit = { FrameFacts.Sun, FrameFacts.Key, FrameFacts.Up, FrameFacts.Side, FrameFacts.Down, FrameFacts.Wet, FrameFacts.Deck };
         readonly Vector4[] held = new Vector4[Lit.Length];
-        int strip = -1, shown;
+        int strip = -1, shown, pace = 2;
         float soaked = -1;
         double last;
 
@@ -315,14 +315,23 @@ namespace Labyrinth.Rendering
             if (strip == 0)
             {
                 painting = drift;
-                for (int i = 0; i < Lit.Length; i++) held[i] = Read(Facts.Values[Lit[i]]);
+                float turned = 0;
+                for (int i = 0; i < Lit.Length; i++)
+                {
+                    var now = Read(Facts.Values[Lit[i]]);
+                    if (i > 0 && i < 5) turned = Mathf.Max(turned, Turned(held[i], now));
+                    held[i] = now;
+                }
+                // By day a picture of the sky is good for a second. While the light
+                // turns, that would show as steps, so then it is drawn twice as fast.
+                pace = turned > (pace > 1 ? .006f : .015f) ? 2 : 1;
             }
             var target = skies[1 - shown];
             paint.Clear();
             paint.SetRenderTarget(target);
             if (!first)
             {
-                paint.EnableScissorRect(new Rect(strip * (target.width / Strips), 0, target.width / Strips, target.height));
+                paint.EnableScissorRect(new Rect(strip * (target.width / Strips), 0, pace * (target.width / Strips), target.height));
                 // Every strip belongs to the same moment of the clouds and of the
                 // light. The last one meets the first again, and a change between
                 // the two would stand in the sky as a seam.
@@ -335,13 +344,20 @@ namespace Labyrinth.Rendering
                 foreach (int fact in Lit) paint.SetGlobalVector(names[fact], Read(Facts.Values[fact]));
             }
             Graphics.ExecuteCommandBuffer(paint);
-            strip = first ? 0 : strip + 1;
+            strip = first ? 0 : strip + pace;
             if (!first && strip < Strips) return;
             strip = 0;
             target.GenerateMips();
             shown = 1 - shown;
             painted = painting;
             Shader.SetGlobalTexture(DomeMap, target);
+        }
+
+        // By how much of itself a light has changed.
+        static float Turned(Vector4 from, Vector4 to)
+        {
+            float was = from.x + from.y + from.z, now = to.x + to.y + to.z;
+            return Mathf.Abs(now - was) / Mathf.Max(1e-5f, Mathf.Max(was, now));
         }
 
         public void Dispose()
