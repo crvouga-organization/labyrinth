@@ -331,7 +331,7 @@ function render(cam, index, seconds) {
       view.set(M, 0); put(0, viewBuffer, view); now.pass = k + 1
       for (const m of meshes) {
         if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || shadeless(m) || m.box && !visible(m.box, M, 1)) continue
-        m.twosided || m.shadow.startsWith('District') ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)   // as LabyrinthDistrict's ShadowCaster
+        m.twosided || /^(District|Ground)\./.test(m.shadow) ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)   // as the ShadowCaster of LabyrinthDistrict and LabyrinthGround
         for (let n = 0; n < tune.casts; n++) draw(m, m.shadow)
       }
     }
