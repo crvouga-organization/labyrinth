@@ -74,7 +74,6 @@ namespace Labyrinth.Rendering
                 s.Limb(Cat.Head, head + V(side * .03f, .105f, .09f), head + V(side * .092f, .085f, .035f), .022f, .02f);
                 s.Hollow(Cat.Head, head + V(side * .068f, .057f, .1f), V(.031f, .029f, .036f), 0x14100f);
                 s.Hollow(Cat.Head, head + V(side * .02f, .012f, .33f), V(.012f, .018f, .035f), 0x14100f);
-                s.Hollow(Cat.Head, head + V(side * .062f, -.02f, .15f), V(.014f, .012f, .07f), 0x2a1c18);
             }
             s.Hollow(Cat.Head, head + V(.034f, .1f, .13f), V(.004f, .03f, .06f), 0x241a16, Q(0, .5f)); // the crack
             s.Hide = Hide.Leather; s.Dye = raw;

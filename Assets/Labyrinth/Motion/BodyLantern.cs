@@ -42,19 +42,20 @@ namespace Labyrinth.Motion
         // A fist in a ring turns easily, and the air hardly holds a lamp back.
         const float Ringed = 5.2f, Aired = .25f, Weight = 9.81f;
 
+        readonly float girth;           // from the middle of the hips to the side, dressed
         float lantern;                  // 1 with the arm up
         bool hung;
         Vector3 ring, hang, swinging;   // the ring, the way the foot hangs, and the flame's metres a second
         Vector3 steady;                 // where the chest is over the feet, without the last few steps
 
-        // The forearm level and the fist ahead of the hip, so that the lamp
-        // hangs clear of the thigh that comes up beside it. The shoulders turn
+        // The elbow bent as little as a weight lets it, and the fist beside
+        // the hip and a little ahead, where the lamp hangs clear of the thigh. The shoulders turn
         // and lurch with every step, and whoever carries a light lets the arm
         // take up most of that.
         Vector3 Lifted(in BodyPose pose, float pace)
         {
             var ahead = Point.Forward(shoulderYaw);
-            return Vector3.Lerp(pose.Chest, XYZ(lastPosition) + steady, .7f) + XYZ(ahead * (.187f + .05f * pace) - ahead.Right * .17f, .003f * breathing - .176f) * shape.Height;
+            return Vector3.Lerp(pose.Chest, XYZ(lastPosition) + steady, .7f) + XYZ(ahead * (.14f + .05f * pace) - ahead.Right * .17f, .003f * breathing - .325f + .03f * pace) * shape.Height;
         }
 
         // Beside somebody on one knee it stands on the ground.
@@ -73,8 +74,9 @@ namespace Labyrinth.Motion
             float h = shape.Height, both = Ease(pose.Grip * 2);
             var facing = Point.Forward(pose.HipYaw);
             var outward = -XYZ(facing.Right);
-            // With both hands on the Tideglass it hangs at the belt.
-            var belt = pose.Pelvis + outward * (shape.Hips * .5f + .175f) + Vector3.UnitY * (.02f * h);
+            // With both hands on the Tideglass it hangs at the belt, and leans on the hip.
+            var belt = pose.Pelvis + outward * (girth + .035f) + Vector3.UnitY * (.045f * h);
+            float most = .06f - .31f * both;
             var top = Vector3.Lerp(pose.LeftArm.Hand, belt, both);
             bool rolls = pose.Tumble.LengthSquared() > 0;
             if (rolls)
@@ -96,7 +98,7 @@ namespace Labyrinth.Motion
                 hang = Vector3.Normalize(flame + swinging * slice - root);
                 // It does not swing in through the leg.
                 float inward = -Vector3.Dot(hang, outward);
-                if (!rolls && pose.Recline <= 0 && inward > .06f) hang = Vector3.Normalize(hang + outward * (inward - .06f));
+                if (!rolls && pose.Recline <= 0 && inward > most) hang = Vector3.Normalize(hang + outward * (inward - most));
                 bool lies = Laid(root, input, outward, XYZ(facing));
                 if (slice > 0) swinging = (root + hang * LanternPose.Flame - flame) / slice * (lies ? .8f : 1);
             }

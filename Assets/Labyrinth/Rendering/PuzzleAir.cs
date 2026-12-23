@@ -136,17 +136,18 @@ namespace Labyrinth.Rendering
                     break;
                 case AirKind.Pollen:
                     // Breathed out by flowers in a ring, as wide as it reaches: a haze, and the grains in it.
-                    for (int i = 0; i < 22; i++)
+                    // Wide and faint, so that one runs into the next and none is a puff of its own.
+                    for (int i = 0; i < 18; i++)
                     {
-                        float a = i * 2.4f, r = .18f + .22f * Die(), far = .62f * Sqrt((i + .5f) / 22);
-                        Card(Dust, new Vector3(Sin(a) * r, .55f + .5f * Die(), Cos(a) * r), new Vector3(Sin(a) * far, -.35f + .75f * Die(), Cos(a) * far),
-                            .16f, .50f + .28f * Die(), .30f * Die(), 2.9f + .8f * Die(), .30f + .16f * Die());
+                        float a = i * 2.4f, r = .16f + .2f * Die(), far = .6f * Sqrt((i + .5f) / 18);
+                        Card(Dust, new Vector3(Sin(a) * r, .6f + .4f * Die(), Cos(a) * r), new Vector3(Sin(a) * far, -.2f + .5f * Die(), Cos(a) * far),
+                            .34f, .95f + .4f * Die(), .30f * Die(), 2.9f + .8f * Die(), .15f + .09f * Die());
                     }
-                    for (int i = 0; i < 90; i++)
+                    for (int i = 0; i < 140; i++)
                     {
-                        float a = i * 2.4f, r = .15f + .2f * Die(), far = .85f * Sqrt((i + .5f) / 90);
+                        float a = i * 2.4f, r = .15f + .2f * Die(), far = .85f * Sqrt((i + .5f) / 140);
                         Card(Dust, new Vector3(Sin(a) * r, .5f + .6f * Die(), Cos(a) * r), new Vector3(Sin(a) * far, -.5f + 1.05f * Die(), Cos(a) * far),
-                            .010f, .009f + .009f * Die(), .5f * Die(), 2.7f + .9f * Die(), .9f);
+                            .018f, .014f + .012f * Die(), .5f * Die(), 2.7f + .9f * Die(), 1);
                     }
                     break;
                 case AirKind.Knock:
