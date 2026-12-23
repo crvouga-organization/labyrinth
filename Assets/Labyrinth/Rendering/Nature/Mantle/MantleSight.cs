@@ -83,9 +83,12 @@ namespace Labyrinth.Rendering
             return (court.Low, court.High);
         }
 
-        // Then what has grown there, and where nothing was built. One block at
-        // a time, so that a browser can breathe in between.
-        public IEnumerable<int> Learn(IReadOnlyList<Fittings.Bed> beds)
+        // The same for what has grown there.
+        readonly Dictionary<Fittings.Bed, Block> green = new Dictionary<Fittings.Bed, Block>();
+        public void Grow(Fittings.Bed bed) => green[bed] = Measure(bed.Origin, Corners(bed.Solid, bed.Cards));
+
+        // From here on a court is known by its number.
+        public void Learn(IReadOnlyList<Fittings.Bed> beds)
         {
             blocks = new Block[beds.Count];
             courts = new Block[beds.Count];
@@ -94,10 +97,10 @@ namespace Labyrinth.Rendering
             {
                 if (!stood.ContainsKey(beds[i])) Stand(beds[i]);
                 (courts[i], tall[i]) = stood[beds[i]];
-                blocks[i] = Measure(beds[i].Origin, Corners(beds[i].Solid, beds[i].Cards));
-                yield return i;
+                blocks[i] = green[beds[i]];
             }
             stood.Clear();
+            green.Clear();
         }
 
         static IEnumerable<Vector3> Corners(Mantle a, Mantle b)

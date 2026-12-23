@@ -161,15 +161,18 @@ namespace Labyrinth.Art
             yield return art.Take(3);
             foreach (var vine in art.Vines) yield return vine;
 
-            art.Masonry();
+            foreach (var rest in art.MasonrySteps()) yield return rest;
             if (art.HasMesh)
             {
                 var stone = art.Take();
+                yield return null;
                 art.PlantWalls(stone);
                 // The walls of an issued chart are modelled stone by stone.
                 if (island is ILayeredIsland { Atlas: { } }) stone.Quarry = Workshop.OneQuarry(stone);
+                yield return null;
                 var ivy = art.Ivy();
                 if (ivy != null) yield return ivy;
+                art.PutAway();
                 yield return stone;
             }
             foreach (var chunk in art.WildGround()) yield return chunk;

@@ -89,7 +89,9 @@ def groups():
 
 def processors():
     count = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
-    for group in groups():
+    # The first group is this job's own service or scope. Its quota slows this job
+    # and leaves the rest of the computer to the others.
+    for group in list(groups())[1:]:
         try:
             quota, period = (group / "cpu.max").read_text().split()
         except OSError:

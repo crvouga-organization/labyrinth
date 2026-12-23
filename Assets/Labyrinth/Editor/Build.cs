@@ -102,6 +102,9 @@ namespace Labyrinth.Editor
                 PlayerSettings.WebGL.decompressionFallback = false;
                 PlayerSettings.WebGL.dataCaching = false;
                 PlayerSettings.WebGL.nameFilesAsHashes = false;
+                // The page's memory never shrinks. By default it grows by up to 96 MB
+                // at a time, so a few missing at the peak would keep all of that.
+                PlayerSettings.WebGL.memoryGeometricGrowthCap = 16;
                 PlayerSettings.SetIl2CppCodeGeneration(target, Il2CppCodeGeneration.OptimizeSize);
                 PlayerSettings.SetApplicationIdentifier(target, Identifier);
             }

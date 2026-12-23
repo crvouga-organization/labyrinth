@@ -122,6 +122,9 @@ Shader "Labyrinth/Dome"
                 float power = _LabUp.w;
                 float3 sky = ClearSky(normalize(float3(ray.x, max(.004, ray.y), ray.z)), sun, mist) * power * Opened(ray.y, sun.y, mist);
                 sky += float3(.0011, .0017, .0029) * night * _LabWet.z;
+                // At night the moon lights the air too, and low down one looks
+                // through the most of it. Without that the far sky would be black.
+                sky += _LabSide.rgb * (1.4 * night * night * night * (1 - exp(-.016 * mist / (max(0, ray.y) + .012))));
                 float3 even = _LabUp.rgb * .92;
                 // Under rain the light comes from overhead and the horizon is dim.
                 sky = lerp(sky, even * lerp(.62, 1.0, saturate(ray.y * 2)), .96 * rain);
@@ -129,21 +132,24 @@ Shader "Labyrinth/Dome"
                     sky += _LabKey.rgb * (.012 * pow(saturate(dot(ray, _LabSun.xyz)), 90) + .05 * pow(saturate(dot(ray, _LabSun.xyz)), 900));
                 float cut = 1;
                 float3 light = 0;
-                if (ray.y > .004)
+                // The sea ends a hair below the skyline. What shows there is the
+                // lowest sky, clouds and all, or a dark line would run round it.
+                if (ray.y > -.25)
                 {
+                    float3 look = ray.y > .004 ? ray : normalize(float3(ray.x, .004, ray.z));
                     // March the cloud layer over a curved earth.
-                    float b = GROUND * ray.y;
+                    float b = GROUND * look.y;
                     float nearest = -b + sqrt(b * b + 2 * GROUND * 1.1), furthest = -b + sqrt(b * b + 2 * GROUND * 2.7);
                     float cover = lerp(_LabDeck.z, .97, rain);
                     float away = min(furthest, nearest + 14), span = (away - nearest) / 44;
                     float t = nearest + span * Hash12(i.clip.xy);
-                    float facing = dot(ray, _LabSun.xyz);
+                    float facing = dot(look, _LabSun.xyz);
                     float phase = .55 * (1 - .36) / pow(1.36 - 1.2 * facing, 1.5) + .45 * (1 - .04) / pow(1.04 + .4 * facing, 1.5);
                     phase *= .0795775 * 9;
                     float far = 0, seen = 0;
                     for (int k = 0; k < 44 && cut > .02; k++, t += span)
                     {
-                        float3 p = ray * t;
+                        float3 p = look * t;
                         p.y = p.y + (p.x * p.x + p.z * p.z) / (2 * GROUND);
                         float dull = smoothstep(10, 30, t);
                         float mass = Mass(p, cover, dull, true);

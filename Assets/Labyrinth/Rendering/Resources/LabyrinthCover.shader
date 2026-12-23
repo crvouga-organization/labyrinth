@@ -239,9 +239,9 @@ Shader "Labyrinth/Cover"
             // Hay carries a seed head in its last third.
             float hay = saturate(sward.y * 1.4 - .25) * step(own.w, .10 + .22 * (1 - lush)) * (1 - isDune) * (1 - isReed) * (flower ? 0 : 1);
             float taper = lerp((1 - t * t) * (1 - .25 * t), .28 + 1.6 * smoothstep(.45, .8, t) * smoothstep(1.02, .85, t), hay);
-            // It leaves the ground on a thin foot. The coarse blades of the far
-            // meadow are one triangle each, and their foot is all their width.
-            taper *= lerp(lerp(.38, 1, smoothstep(0, .36, t)), 1, smoothstep(8, 12, away));
+            // It leaves the ground on a thin foot, but not marram. The coarse blades of
+            // the far meadow are one triangle each, and their foot is all their width.
+            taper *= lerp(lerp(.38, 1, smoothstep(0, .36, t)), 1, max(isDune, smoothstep(8, 12, away)));
             float half_ = max(broad, pixel * .62) * saturate(kept * 3);
             float3 normal = normalize(cross(side, tangent));
             normal *= dot(normal, look) < 0 ? -1 : 1;
@@ -312,7 +312,7 @@ Shader "Labyrinth/Cover"
             half3 light : TEXCOORD1;    // for a leaf of the mean colour
             float2 uv : TEXCOORD2;
             half4 veil : TEXCOORD3;     // Air in front
-            float4 sheaf : TEXCOORD4;   // -1 to 1 across times the spread, how far up, its blades and a draw of its own, its lean
+            float4 sheaf : TEXCOORD4;   // -1 to 1 across times the spread, how far up, its blades and a draw of its own or 0 for marram, its lean
         };
 
         TuftVaryings TuftVertexMain(BladeVertex v)
@@ -379,7 +379,7 @@ Shader "Labyrinth/Cover"
             float2 cell = isDune ? float2(1, 1) : pick < .06 + straw * .5 ? float2(0, 1) : pick > 1 - .5 * saturate(tall * 2 - .5) ? float2(1, 0) : float2(0, 0);
             half3 mean = cell.y > 0 ? (cell.x > 0 ? half3(.148, .136, .078) : half3(.179, .143, .077)) : (cell.x > 0 ? half3(.116, .123, .065) : half3(.058, .094, .032));
             float slice = lerp(.27, .60, apart), across = .14 + sheaf.y * (.72 - slice) + slice * (sheaf.z > .5 ? v.position.w : 1 - v.position.w);
-            o.uv = (cell + float2(across, .003 + .62 * t)) * .5;
+            o.uv = (cell + float2(across, .003 + (isDune ? .985 : .62) * t)) * .5;
 
             // Most are low, a few shoot up, and they do so in company.
             float company = Hash12(floor(root / 1.7) + 3.3), shoot = own.x * own.x * own.x;
@@ -387,10 +387,12 @@ Shader "Labyrinth/Cover"
             // Narrow where it leaves the ground, spread at the tips. Short grass
             // grows in low combs, wide for their height, that close over the soil.
             // A tussock on its own comes out of one point.
-            float wide = isDune ? high * max(slice, .36) : max(high * slice * 1.25, lerp(.085, .15, apart) * kept);
-            float spread = lerp(isDune ? .15 : lerp(.17, .45, smoothstep(.55, .95, turf)), 1.55, t), broad = wide * spread;
-            // A blade is as wide as a blade, however tall the tuft.
-            o.sheaf = float4(sided * spread, t, round(clamp(wide / lerp(.0095, .024, apart), 4, 26)) + .05 + .9 * sheaf.z, 0);
+            float wide = isDune ? high * slice : max(high * slice * 1.25, lerp(.085, .15, apart) * kept);
+            float spread = lerp(isDune ? .45 : lerp(.17, .45, smoothstep(.55, .95, turf)), 1.55, t), broad = wide * spread;
+            // A blade is as wide as a blade, however tall the tuft. The picture
+            // of marram has its own blades and needs no others cut out of it.
+            float blades = round(clamp(wide / lerp(.0095, .024, apart), 4, 26));
+            o.sheaf = isDune ? float4(v.position.w * blades, t, 0, 0) : float4(sided * spread, t, blades + .05 + .9 * sheaf.z, 0);
             float3 side = float3(ahead.y, 0, -ahead.x);
             foot.xz += ahead * (high * .10 * sheaf.y);
             float gust = GustAt(root), limp = saturate(high * 2.2);
@@ -474,7 +476,7 @@ Shader "Labyrinth/Cover"
             // corners. The picture gives them their grain.
             half Pointed(float4 sheaf, float spread, out float across, out half tone, out half up)
             {
-                float count = floor(sheaf.z), at = .5 + .5 * sheaf.x / max(.05, spread), grain = fwidth(at), seed = sheaf.z * 7;
+                float count = max(1, floor(sheaf.z)), at = .5 + .5 * sheaf.x / max(.05, spread), grain = fwidth(at), seed = sheaf.z * 7;
                 half dim, far_;
                 half front = Row(at, ceil(count * .62), seed, sheaf.y, grain, .36, tone, up);
                 half back = Row(at, ceil(count * .50), seed + 3.7, sheaf.y, grain, .34, dim, far_);
@@ -489,7 +491,8 @@ Shader "Labyrinth/Cover"
             {
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, GRASS_PAGE);
                 float across;
-                half tone, up, cover = Pointed(i.sheaf, i.tint.w, across, tone, up);
+                half tone, up, cover = Pointed(i.sheaf, i.tint.w, across, tone, up), plain = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
+                if (i.sheaf.z < .5) { cover = plain; tone = 1; up = i.sheaf.y; across = i.sheaf.x; }
                 clip(cover - .02);
                 half3 albedo = leaf.rgb * i.tint.rgb * tone;
                 [branch] if (_LabLand.x + _LabLand.y > 0)

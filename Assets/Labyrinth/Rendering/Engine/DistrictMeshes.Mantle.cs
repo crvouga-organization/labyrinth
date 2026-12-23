@@ -56,8 +56,19 @@ namespace Labyrinth.Rendering
                 grownLeaves.SetInt("_Cull", (int)CullMode.Off);
                 grownLeaves.SetInt("_Coverage", 1);
             }
-            MeshRenderer Put(string name, Mantle part, Material material, bool casts) =>
-                part.Empty ? null : Node(Upload(name, part), parent, origin, material, casts);
+            MeshRenderer Put(string name, Mantle part, Material material, bool casts)
+            {
+                var mesh = (Mesh)Models?.Take(part);
+                if (!mesh)
+                {
+                    if (part.Empty) return null;
+                    mesh = Send(part);
+                }
+                mesh.name = name;
+                owned.Add(mesh);
+                Triangles += (int)mesh.GetIndexCount(0) / 3;
+                return Node(mesh, parent, origin, material, casts);
+            }
             var solid = Put("Hedge and root", bed.Solid, grownSolid, true);
             // The wall behind them already throws their shadow.
             var leaves = Put("Climbing leaves", bed.Cards, grownLeaves, false);
@@ -140,12 +151,11 @@ namespace Labyrinth.Rendering
             }
         }
 
-        Mesh Upload(string name, Mantle grown)
+        internal static Mesh Send(Mantle grown)
         {
             const MeshUpdateFlags trusted = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
             int count = grown.Corners.Count;
-            var mesh = new Mesh { name = name, indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-            owned.Add(mesh);
+            var mesh = new Mesh { indexFormat = count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertexBufferParams(count, GrownLayout);
             mesh.SetVertexBufferData(grown.Corners, 0, 0, count, 0, trusted);
             mesh.SetIndices(grown.Faces, MeshTopology.Triangles, 0, false);
@@ -161,7 +171,6 @@ namespace Labyrinth.Rendering
             box.Expand(.3f);
             mesh.bounds = box;
             mesh.UploadMeshData(true);
-            Triangles += grown.Faces.Count / 3;
             return mesh;
         }
 

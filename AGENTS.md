@@ -26,7 +26,7 @@ seed. Check the expected consequences and at least one independent fact
 that should stay fixed. Apply this test to land, water, mazes, mechanisms,
 shortcuts, resources, wildlife, livelihoods, animation, sound, materials
 and wear. A failed ordinary case belongs in the next review. Keep these
-checks in the offline compiler and focused tests. Long surveys run separately.
+checks in the offline compiler and focused tests.
 
 **Let the ecology carry through to daily life.** Resolve a mixed island
 once from the unoccupied survey. Climate, elevation, exposure and water
@@ -163,7 +163,7 @@ seeds, position scenery, steer inhabitants or trigger events.
   quality, warm-up, p50/p95/p99, missed frames and sustained windows. Mark
   offscreen work and proxies explicitly. The ARM64 Linux Studio is separate.
   Keep optimized packaging, launch/content/compatibility and signed integrity
-  checks short. Run longer surveys and profiles independently.
+  checks short.
 
 **Labyrinth is a browser game only.** The hosted site manages rooms and
 invitations and opens play at `/play/#<id>`. Offer no desktop downloads,
@@ -246,18 +246,21 @@ show intent, anticipation, balance, planted feet and recovery.
 Research established methods and cite what informed the work. Test an
 unseen player seed through the installed game. Give each generator its own fixture, budget, batch comparison and
 reproduction command. Reject broken output mechanically. The creative director
-chooses what is beautiful. Read [the production rules](docs/art.md) first.
+chooses what is beautiful.
 
 Make the fishing quay, uphill market, working mill and forbidden hollow
 distinct at walking speed. Ground daily life in the harbor. Prefer a small
 change in one owner’s directory. Gameplay meets through sensed stimuli, contact
 and resolved facts. Keep the authority usable without graphics or a network account.
 
-Read [owners](docs/owners.md) and [art guide](docs/art.md) before changing
-contracts or presentation. Start each task from the named green commit in a
+Before editing run `./lab scope PATH` for the owner, first check, consumers and
+other branches changing it. Read what it names, not every document. Read
+[shared changes](docs/owners.md#shared-changes) before changing contracts and the
+[art guide](docs/art.md) for contracts, generators or presentation. Search
+PLAN.md and NOTES.md, never load them whole. Start from the named green commit in a
 separate T3 worktree. Leave package pins, project settings, protocol, saves,
-schedule, CI and global style to their owners. Track each source asset's
-`.meta` file. Keep generated assets and build outputs out of Git.
+schedule, CI and global style to their owners. Track each asset's `.meta`
+file. Keep generated assets and build outputs out of Git.
 
 - Run `./lab verify --contracts` for the project graph, seed and input rules.
 - Run `python3 -B tools/assemblies/check.py` for independent player libraries.
@@ -275,9 +278,9 @@ schedule, CI and global style to their owners. Track each source asset's
   [matching worktree player](tools/player/README.md). Never update an
   installation from a development checkout.
 
-For presentation start with [the art guide](docs/art.md). Match daylight
-and lantern frames. Pause to watch village life, improvise a physical
-interaction, then return through the same place. Review in motion with the live mix.
+For presentation match daylight and lantern frames. Pause to watch village
+life, improvise a physical interaction, then return through the same place.
+Review in motion with the live mix.
 
 Before merging any pull request, verify that the branch is up to date
 with its base and all checks have passed on its latest commit. Recheck

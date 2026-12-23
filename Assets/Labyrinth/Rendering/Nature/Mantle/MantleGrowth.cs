@@ -8,12 +8,13 @@ namespace Labyrinth.Rendering
 {
     // Decides what grows on which wall of the maze: hedges in the outer ring,
     // climbers where it is damp, roots where nobody has weeded for longest.
-    // One court at a time, so that a browser can breathe in between.
+    // One court at a time, so that a browser can breathe in between. All that
+    // grows in it is there by then, so it may be sent off and let go of.
     internal static class MantleGrowth
     {
         const float Half = Maze.Pitch / 2 - WallRadius, WallRadius = Stonework.Thickness / 2;
 
-        public static IEnumerable<int> Grow(RunPlan plan, IIsland island, List<Fittings.Bed> beds, IReadOnlyList<FaceOpening> openings)
+        public static IEnumerable<Fittings.Bed> Grow(RunPlan plan, IIsland island, List<Fittings.Bed> beds, IReadOnlyList<FaceOpening> openings)
         {
             var maze = plan.Maze;
             var byKey = new Dictionary<(int, int), Fittings.Bed>();
@@ -67,7 +68,7 @@ namespace Labyrinth.Rendering
                     var outer = Seen(plan, island, bed, bay, way, true, (ulong)(i * 8 + way + 4));
                     if (outer != null && !open) Overgrow(bed, outer, plan.Theme, AreaKind.None, Shade(island, outer, north), float.MinValue);
                 }
-                yield return i;
+                yield return bed;
             }
         }
 
@@ -248,7 +249,9 @@ namespace Labyrinth.Rendering
             var luck = new Luck(seed);
             var look = Fate(new IvyLook(), theme, .5f, 1);
             var cross = Vector3.Cross(Mantle.Up, along);
-            for (float x = -half; x < half; x += .34f)
+            // It hangs right over whoever walks below, so its leaves are no
+            // broader than a hand, and there are more of them.
+            for (float x = -half; x < half; x += .2f)
                 for (int k = 0; k < 3; k++)
                 {
                     bool hangs = k == 2;
@@ -261,8 +264,8 @@ namespace Labyrinth.Rendering
                     var leaf = Mantle.Leafy(look, root, 5, ref luck, true);
                     leaf.Sway = hangs ? .7f : .25f;
                     bool dead = luck.Roll() < look.Bare;
-                    bed.Cards.Card(Leaves.Pick(dead ? LeafKind.Twig : LeafKind.Ivy, (uint)(luck.Roll() * 4096)), root - way * .2f, way, across,
-                        Vector3.Normalize(hangs ? flat + Mantle.Up * .3f : Mantle.Up + flat * .2f), hangs ? luck.Between(.6f, 1.2f) : luck.Between(.8f, 1.15f), .05f, leaf);
+                    bed.Cards.Card(Leaves.Pick(dead ? LeafKind.Twig : LeafKind.Ivy, (uint)(luck.Roll() * 4096)), root - way * .12f, way, across,
+                        Vector3.Normalize(hangs ? flat + Mantle.Up * .3f : Mantle.Up + flat * .2f), hangs ? luck.Between(.35f, .65f) : luck.Between(.45f, .7f), .03f, leaf);
                 }
         }
 

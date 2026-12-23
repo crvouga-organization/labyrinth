@@ -126,7 +126,11 @@ Shader "Labyrinth/FarTree"
                 float2 tilt = lie.xy * 2 - 1;
                 Matter m;
                 half leafy = saturate(lie.b * 3);
-                m.albedo = leaf.rgb * lerp(1, LeafTone(i.extra.w * .7 + .15, lie.a), leafy);
+                // A plate is flat. How deep a dot lies between the boughs has to give
+                // back the dark gaps of the tree it stands for. Painting averages
+                // leaves, and takes some of their blue.
+                half3 gaps = half3(.95, 1.01, 1.12) * lerp(.64, 1.30, saturate((lie.a - .33) * 2.8 + .5));
+                m.albedo = leaf.rgb * lerp(1, gaps * LeafTone(i.extra.w * .7 + .15, lie.a), leafy);
                 m.normal = normalize(i.ray * tilt.x + float3(0, tilt.y, 0) + normalize(out_) * sqrt(saturate(1 - dot(tilt, tilt))) + float3(0, 1e-3, 0));
                 m.rough = .7;
                 // Neighbours take the sky from the lower boughs, as they do near by.
@@ -142,6 +146,9 @@ Shader "Labyrinth/FarTree"
                 half past = MainLightShadowsAvailable() ? GetMainLightShadowFade(p) : 1, deep = .22 + .45 * saturate(_LabSun.y);
                 half sunny = lerp(1, smoothstep(.95 - deep - .30, .95 - deep + .10, i.stand.x), past * smoothstep(.35, .85, i.stand.y));
                 half shade = KeyShade(p, m.normal) * sunny * lerp(.35, 1, smoothstep(.12, .62, lie.a));
+                // It throws no shadow on itself. The side away from the sun has the
+                // whole crown before it, and would glow like a single leaf.
+                shade *= lerp(1, lerp(.24, 1, smoothstep(-.6, .4, dot(m.normal, _LabSun.xyz))), leafy);
                 // Screen slopes are only defined outside a branch.
                 float level = LeafLevel(ddx(i.uv.xy), ddy(i.uv.xy)) + 2.6;
                 [branch] if (_LabLand.x + _LabLand.y > 0)

@@ -133,7 +133,7 @@ namespace Labyrinth.Art
             return bays;
         }
 
-        void BondedWalls(IslandAtlas atlas)
+        IEnumerable<Chunk> BondedWalls(IslandAtlas atlas)
         {
             var joints = new Dictionary<Point, StoneJoint>();
             var arms = new List<StoneArm>(finishedWalls.Count);
@@ -181,6 +181,7 @@ namespace Labyrinth.Art
                     if (axis.Dot(WorkAxis(s.Direction)) < 0) axis = -axis;
                     Slump(b, axis, half, foot, rock, atlas, s, parent);
                     ++i;
+                    yield return null;
                     continue;
                 }
 
@@ -250,6 +251,7 @@ namespace Labyrinth.Art
                 // the lookup table must never decide the order of the mesh.
                 if (arm.Left?.Owner == arm) Quoin(atlas, bays, arm.Left);
                 if (arm.Right?.Owner == arm) Quoin(atlas, bays, arm.Right);
+                yield return null;
             }
         }
 
