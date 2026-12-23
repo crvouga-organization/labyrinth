@@ -19,6 +19,7 @@ namespace Labyrinth.Player
         Soundscape sound;
         HuntFolk folk;
         IEnumerator<object> building;                   // null once the island stands
+        DistrictModels cut;                             // what of it is not up yet
         readonly List<(double Took, string Part)> pace = new List<(double, string)>();
         int frames, seen;
         ulong hummed;
@@ -47,6 +48,7 @@ namespace Labyrinth.Player
             Inspector = start.Inspector;
             Run = start.Run;
             harbor = new Harbor(Island.Port.Landing);
+            cut = start.Models;
             building = Build(start, camera, silent, repeat).GetEnumerator();
         }
 
@@ -63,6 +65,8 @@ namespace Labyrinth.Player
             PageMemory.Mark(pace[pace.Count - 1].Part);
             if (more) return false;
             building = null;
+            cut.Dispose();
+            cut = null;
             double all = 0;
             foreach (var step in pace) all += step.Took;
             pace.Sort((x, y) => y.Took.CompareTo(x.Took));
@@ -410,6 +414,7 @@ namespace Labyrinth.Player
             people?.Dispose();
             crowd?.Dispose();
             district?.Dispose();
+            cut?.Dispose();
         }
     }
 }

@@ -49,7 +49,7 @@ namespace Labyrinth.Player
             Routes = WildlifeRoutes.For(Island, token);
             // The ground asks where the brooks run.
             foreach (var _ in Brook.Steps(Island)) if (Spent()) await Rest();
-            Models = new DistrictModels(Island, library);
+            Models = EarlyMeshes.Cut(Island, library);
             foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {
                 if (batch != null)
@@ -66,6 +66,7 @@ namespace Labyrinth.Player
         {
             stop.Cancel();
             stop.Dispose();
+            Models?.Dispose();
             _ = Done.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
