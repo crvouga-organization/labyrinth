@@ -1,0 +1,19 @@
+Shared branch 7d77794e, seeds 3, 7, 21 and 40, the same sixteen cameras as in walk-9f7651f6, so both rounds can be compared dot by dot. No camera stands inside anything. The new net (6b11225e), the repaired outcrops (56175c46) and the repaired skirts (0957b04d) are not in this version.
+
+FIXED SINCE THE LAST ROUND
+ -  Seeds 40 and 21, wall behind the camp fire: the straight ledge in the shape of a V is gone, the courses run through. This was the worst point. (fixed-wall-behind-the-fire.jpg, before left, now right)
+ -  Seed 21, stone beside the camp fire: no longer a smooth lens. It is rounded, rough below and half in the grass. (better-stone-by-the-fire.jpg)
+
+THE UGLIEST, worst first. Eight points; the list is not filled up with trifles.
+ 1  Seed 21, quay. UNCHANGED, and now the worst in this version once the net is in. The big tufts of beach grass are stiff fans with torn upper edges, and each ends in a blunt wedge that stands on the pebbles without a root or a shadow at its foot. It stands in the middle of the view where a player lands. (1)
+ 2  Seeds 40 and 3, beach. The disc at the end of the net hovers, the net is a stiff basket. Cured in 6b11225e, which waits to be merged. (2)
+ 3  Seed 21, beach and quay. UNCHANGED. Bright green turf lies on the sand in small pieces with a clean edge, like cut felt. (3)
+ 4  Seed 40 court2, seed 3 fight. UNCHANGED. The paving ends in long points and saw teeth. (4, seed 40 left, seed 3 right)
+ 5  Seeds 40 and 21, earth in the beds. UNCHANGED, and small. Flat, light brown and streaked in one direction, so from a few steps away it reads as a planed board. (5, seed 40 left, seed 21 right)
+ 6  Seed 21, gate. The walls on both sides are flush now, but the old shape still shows as a slanted line through the stones, a triangle of darker masonry on each side of the leaf. Only visible within about 10 m. (6)
+ 7  Seed 40 court2, seed 21 gate. UNCHANGED. In the evening the walls are brighter than by day (83 to 103 and 72 to 100 of 255) while the paving before them gets darker (130 to 87). They look floodlit. (7, day left, evening right)
+ 8  Seed 3 court4. UNCHANGED. The leaves at the foot of the lily are summer green in deep snow, and no flake lies on them. (8)
+
+Seed 7 has no point of its own in this round.
+
+NIGHT. As before: harbours and camp fires look good, courts without a lamp are close to black. The pictures know no lantern in the player's hand, so I can't say whether that is too dark in the game.
