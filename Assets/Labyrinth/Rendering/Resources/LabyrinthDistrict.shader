@@ -66,7 +66,13 @@ Shader "Labyrinth/Tide and Timber"
                 float4 local : TEXCOORD1;
             #endif
             half3 normal : TEXCOORD2;
-            half4 albedo : TEXCOORD3;
+            // Its fourth part runs up a piece from 0 to 1, and two dots next to
+            // each other on a post are closer than sixteen bits can tell.
+            #if defined(_FOLIAGE)
+                half4 albedo : TEXCOORD3;
+            #else
+                float4 albedo : TEXCOORD3;
+            #endif
             nointerpolation uint coating : TEXCOORD4;
             #if !defined(_FOLIAGE)
                 // Up the face and metres over the ground. Projected parts
@@ -463,7 +469,7 @@ Shader "Labyrinth/Tide and Timber"
                 #endif
                 float3 dx = ddx(p), dy = ddy(p);
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
-                half2 panel = half2(i.local.w, i.albedo.a);
+                float2 panel = float2(i.local.w, i.albedo.a);
                 float2 px = ddx(panel), py = ddy(panel);
                 float direct = 1;
                 half wheel = 0;
