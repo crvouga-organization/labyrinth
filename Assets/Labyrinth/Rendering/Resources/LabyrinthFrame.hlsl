@@ -236,7 +236,10 @@ half Beside(float3 p)
         for (int k = 0; k < 8; k++)
         {
             float3 d = p - _LabStand[k].xyz;
-            float r = _LabStand[k].w, trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
+            float r = _LabStand[k].w;
+            // Empty places, and whoever is too far off, above or below to matter.
+            [branch] if (dot(d.xz, d.xz) >= 19 * r * r || d.y > .6 || d.y < -1.47) continue;
+            float trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
             float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
             float near = dot(off, off) / (r * r);
             half held = (.54 - .20 * trail) * exp(-.85 * near) + .28 * exp(-5 * near);
