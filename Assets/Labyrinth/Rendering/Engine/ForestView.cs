@@ -130,8 +130,8 @@ namespace Labyrinth.Rendering
             if (placed.Length < many) placed = new Matrix4x4[Math.Max(many, placed.Length * 2)];
             for (int i = 0; i < many; i++) placed[i] = Place(picker.Placed, 8 * i);
 
-            // The engine offers every caster to every map. A map is known by its
-            // scale, one over its half width, and takes its own list only.
+            // The engine offers a caster to every map that its box can shade. A map is
+            // known by its scale, one over its half width, and takes its own list only.
             float inner = 1 / Mathf.Sqrt(a * b), outer = 1 / Mathf.Sqrt(b * c);
             for (int l = 0; l < 3; l++) blocks[l].SetVector(Draw, new Vector4(l, 0, 1e9f, 0));
             for (int l = 3; l < blocks.Length; l++)
@@ -153,7 +153,11 @@ namespace Labyrinth.Rendering
                 for (int k = 0; k < d.Count; k += 500)
                 {
                     int some = Math.Min(500, d.Count - k);
-                    look.worldBounds = cast ? new Bounds(at, Vector3.one * 800) : Copies.Box(mesh, placed, d.From + k, some);
+                    // The true box, so that a map nobody shades here is spared the
+                    // draw. The wind moves the tips of a tree over its edge.
+                    var box = Copies.Box(mesh, placed, d.From + k, some);
+                    if (cast) box.Expand(4);
+                    look.worldBounds = box;
                     Graphics.RenderMeshInstanced(look, mesh, 0, placed, some, d.From + k);
                     Calls++;
                 }
