@@ -1,0 +1,62 @@
+a5a4ed15, maze --only herds --seed 12 --at -25.41,106.91: the first lines are the ground there, then the walkers who were held, second by second
+(-25.41, 106.91) court -1 at (0.00, 0.00) in None, ground 12.85, depth 0.00
+  ground 12.79 12.69 12.59 12.50 12.40 12.30 12.20
+  ground 12.91 12.81 12.71 12.62 12.52 12.42 12.32
+  ground 13.03 12.93 12.83 12.73 12.64 12.54 12.44
+  ground 13.15 13.05 12.95 12.85 12.76 12.65 12.55
+  ground 13.27 13.17 13.07 12.97 12.87 12.77 12.67
+  ground 13.39 13.29 13.19 13.09 12.99 12.88 12.78
+  ground 13.51 13.41 13.31 13.21 13.10 13.00 12.90
+out of a herd: Goat 304 at (-25.41, 106.91), clock 600, 3 of them within 2.4 m: 0.8 m in 10 s towards 270
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 0 s at (-25.41, 106.91)
+      Goat 304/0 Outward 0.63 ahead -0.29 right, faces -0.83 0.56, gap -0.54, push 1, aside (0.00, 0.00) rise 0.00: 1.25:somebody 1:somebody 0.7:somebody 1.6:somebody -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/2 Return -1.48 ahead -1.45 right, faces 0.37 0.93, gap 0.94, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 1.01 ahead -1.70 right, faces -0.09 1.00, gap 0.75, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-4.00, 0.00), animals leaves (-2.75, -1.85); fallen 0.00 it ends 0.11 m on at y 12.89; fallen 0.05 it ends 0.11 m on at y 12.84; fallen 0.12 it ends 0.11 m on at y 12.77; the last tick asked for (-2.75, -1.85) and 0.98 up from (-25.41, 106.91) y 12.853, the solver gave (-25.50, 106.85) y 12.886 on Ground, guardians (-25.50, 106.85), animals (-25.41, 106.91), boxes (-25.41, 106.91) y 12.886; it was Ground, vertical 0.00
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 1 s at (-25.41, 106.91)
+      Goat 304/0 Outward 0.63 ahead -0.29 right, faces -0.83 0.56, gap -0.54, push 31, aside (0.00, 0.00) rise 0.00: 1.25:somebody 1:somebody 0.7:somebody 1.6:somebody -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/2 Return -1.08 ahead -0.02 right, faces -0.08 1.00, gap 0.43, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 1.01 ahead -1.70 right, faces -0.09 1.00, gap 0.75, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-4.00, 0.00), animals leaves (-2.75, -1.85); fallen 0.00 it ends 0.11 m on at y 12.89; fallen 0.05 it ends 0.11 m on at y 12.84; fallen 0.12 it ends 0.11 m on at y 12.77; the last tick asked for (-2.75, -1.85) and -0.33 up from (-25.41, 106.91) y 12.907, the solver gave (-25.50, 106.85) y 12.886 on Ground, guardians (-25.50, 106.85), animals (-25.41, 106.91), boxes (-25.41, 106.91) y 12.886; it was Ground, vertical 0.00
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 2 s at (-26.05, 106.54)
+      Goat 304/0 Outward 0.17 ahead 0.86 right, faces -0.41 0.91, gap -0.00, push 51, aside (-0.18, 0.77) rise -0.15: 1.25:free 1:free 0.7:free 1.6:free -1.25:somebody -0.8:somebody 0.35:free -1.6:somebody 0:free
+      Goat 304/2 Return -2.05 ahead 1.46 right, faces -0.14 -0.99, gap 1.71, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 0.37 ahead -1.32 right, faces -0.09 1.00, gap 0.08, push 8, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-3.98, 0.45), animals leaves (-1.85, 0.82); fallen 0.00 it ends 0.07 m on at y 13.07; fallen 0.05 it ends 0.07 m on at y 13.02; fallen 0.12 it ends 0.07 m on at y 12.95; the last tick asked for (-1.47, 0.78) and 0.10 up from (-26.00, 106.51) y 13.066, the solver gave (-26.05, 106.54) y 13.067 on Ground, guardians (-26.05, 106.54), animals (-26.05, 106.54), boxes (-26.05, 106.54) y 13.067; it was Ground, vertical 0.00
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 3 s at (-26.10, 106.56)
+      Goat 304/0 Outward 0.13 ahead 0.88 right, faces -0.41 0.91, gap -0.00, push 56, aside (-0.18, 0.82) rise -0.16: 1.25:solid 1:solid 0.7:solid 1.6:solid -1.25:somebody -0.8:somebody 0.35:solid -1.6:somebody 0:solid
+      Goat 304/2 Return -0.94 ahead 1.83 right, faces 0.95 0.32, gap 1.38, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 0.34 ahead -1.39 right, faces -0.09 1.00, gap 0.12, push 36, aside (-0.02, -0.04) rise 0.01: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-3.98, 0.42), animals leaves (-2.73, 0.13); fallen 0.00 it ends 0.09 m on at y 13.08; fallen 0.05 it ends 0.09 m on at y 13.03; fallen 0.12 it ends 0.09 m on at y 12.96; the last tick asked for (-2.37, 0.83) and 0.26 up from (-26.10, 106.56) y 13.080, the solver gave (-26.18, 106.59) y 13.080 on Ground, guardians (-26.18, 106.59), animals (-26.10, 106.56), boxes (-26.10, 106.56) y 13.080; it was Ground, vertical 0.00
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 4 s at (-26.10, 106.56)
+      Goat 304/0 Outward 0.13 ahead 0.88 right, faces -0.41 0.91, gap -0.00, push 56, aside (-0.18, 0.82) rise -0.16: 1.25:solid 1:solid 0.7:solid 1.6:solid -1.25:somebody -0.8:somebody 0.35:solid -1.6:somebody 0:solid
+      Goat 304/1 Outward -2.12 ahead 1.44 right, faces -0.41 -0.91, gap 1.87, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/2 Return 0.22 ahead 2.22 right, faces 0.95 0.32, gap 1.45, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 0.34 ahead -1.39 right, faces -0.09 1.00, gap 0.12, push 36, aside (-0.02, -0.04) rise 0.01: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-3.98, 0.42), animals leaves (-2.73, 0.13); fallen 0.00 it ends 0.09 m on at y 13.09; fallen 0.05 it ends 0.09 m on at y 13.04; fallen 0.12 it ends 0.09 m on at y 12.97; the last tick asked for (-2.73, 0.13) and 0.50 up from (-26.10, 106.56) y 13.088, the solver gave (-26.19, 106.57) y 13.094 on None, guardians (-26.19, 106.57), animals (-26.10, 106.56), boxes (-26.10, 106.56) y 13.094; it was None, vertical 0.17
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 5 s at (-26.10, 106.56)
+      Goat 304/0 Outward 0.13 ahead 0.88 right, faces -0.41 0.91, gap -0.00, push 56, aside (-0.18, 0.82) rise -0.16: 1.25:solid 1:solid 0.7:solid 1.6:solid -1.25:somebody -0.8:somebody 0.35:solid -1.6:somebody 0:solid
+      Goat 304/2 Rest 0.22 ahead 2.22 right, faces -0.98 -0.22, gap 1.47, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 0.34 ahead -1.39 right, faces -0.09 1.00, gap 0.12, push 36, aside (-0.02, -0.04) rise 0.01: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-3.98, 0.42), animals leaves (-2.73, 0.13); fallen 0.00 it ends 0.09 m on at y 13.09; fallen 0.05 it ends 0.09 m on at y 13.04; fallen 0.12 it ends 0.09 m on at y 12.97; the last tick asked for (-2.73, 0.13) and 0.50 up from (-26.10, 106.56) y 13.088, the solver gave (-26.19, 106.57) y 13.094 on None, guardians (-26.19, 106.57), animals (-26.10, 106.56), boxes (-26.10, 106.56) y 13.094; it was None, vertical 0.17
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 6 s at (-26.10, 106.56)
+      Goat 304/0 Outward 0.13 ahead 0.88 right, faces -0.41 0.91, gap -0.00, push 56, aside (-0.18, 0.82) rise -0.16: 1.25:solid 1:solid 0.7:solid 1.6:solid -1.25:somebody -0.8:somebody 0.35:solid -1.6:somebody 0:solid
+      Goat 304/2 Rest 0.22 ahead 2.22 right, faces -0.98 -0.22, gap 1.47, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 0.34 ahead -1.39 right, faces -0.09 1.00, gap 0.12, push 36, aside (-0.02, -0.04) rise 0.01: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-3.98, 0.42), animals leaves (-2.73, 0.13); fallen 0.00 it ends 0.09 m on at y 13.09; fallen 0.05 it ends 0.09 m on at y 13.04; fallen 0.12 it ends 0.09 m on at y 12.97; the last tick asked for (-2.73, 0.13) and 0.50 up from (-26.10, 106.56) y 13.088, the solver gave (-26.19, 106.57) y 13.094 on None, guardians (-26.19, 106.57), animals (-26.10, 106.56), boxes (-26.10, 106.56) y 13.094; it was None, vertical 0.17
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 7 s at (-26.10, 106.56)
+      Goat 304/0 Outward 0.13 ahead 0.88 right, faces -0.41 0.91, gap -0.00, push 56, aside (-0.18, 0.82) rise -0.16: 1.25:solid 1:solid 0.7:solid 1.6:solid -1.25:somebody -0.8:somebody 0.35:solid -1.6:somebody 0:solid
+      Goat 304/2 Rest 0.22 ahead 2.22 right, faces -0.98 -0.22, gap 1.47, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 0.34 ahead -1.39 right, faces -0.09 1.00, gap 0.12, push 36, aside (-0.02, -0.04) rise 0.01: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-3.98, 0.42), animals leaves (-2.73, 0.13); fallen 0.00 it ends 0.09 m on at y 13.09; fallen 0.05 it ends 0.09 m on at y 13.04; fallen 0.12 it ends 0.09 m on at y 12.97; the last tick asked for (-2.73, 0.13) and 0.50 up from (-26.10, 106.56) y 13.088, the solver gave (-26.19, 106.57) y 13.094 on None, guardians (-26.19, 106.57), animals (-26.10, 106.56), boxes (-26.10, 106.56) y 13.094; it was None, vertical 0.17
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 8 s at (-26.10, 106.56)
+      Goat 304/0 Outward 0.13 ahead 0.88 right, faces -0.41 0.91, gap -0.00, push 56, aside (-0.18, 0.82) rise -0.16: 1.25:solid 1:solid 0.7:solid 1.6:solid -1.25:somebody -0.8:somebody 0.35:solid -1.6:somebody 0:solid
+      Goat 304/2 Rest 0.22 ahead 2.22 right, faces -0.98 -0.22, gap 1.47, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 0.34 ahead -1.39 right, faces -0.09 1.00, gap 0.12, push 36, aside (-0.02, -0.04) rise 0.01: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-3.98, 0.42), animals leaves (-2.73, 0.13); fallen 0.00 it ends 0.09 m on at y 13.09; fallen 0.05 it ends 0.09 m on at y 13.04; fallen 0.12 it ends 0.09 m on at y 12.97; the last tick asked for (-2.73, 0.13) and 0.50 up from (-26.10, 106.56) y 13.088, the solver gave (-26.19, 106.57) y 13.094 on None, guardians (-26.19, 106.57), animals (-26.10, 106.56), boxes (-26.10, 106.56) y 13.094; it was None, vertical 0.17
+  1.2 day 1 hp 10/10 coins  12 Deck:   after 9 s at (-26.10, 106.56)
+      Goat 304/0 Outward 0.13 ahead 0.88 right, faces -0.41 0.91, gap -0.00, push 56, aside (-0.18, 0.82) rise -0.16: 1.25:solid 1:solid 0.7:solid 1.6:solid -1.25:somebody -0.8:somebody 0.35:solid -1.6:somebody 0:solid
+      Goat 304/2 Rest 0.22 ahead 2.22 right, faces -0.98 -0.22, gap 1.47, push 0, aside (0.00, 0.00) rise 0.00: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      Goat 304/4 Rest 0.34 ahead -1.39 right, faces -0.09 1.00, gap 0.12, push 36, aside (-0.02, -0.04) rise 0.01: 1.25:free 1:free 0.7:free 1.6:free -1.25:free -0.8:free 0.35:free -1.6:free 0:free
+      wants (-3.98, 0.42), animals leaves (-2.73, 0.13); fallen 0.00 it ends 0.09 m on at y 13.09; fallen 0.05 it ends 0.09 m on at y 13.04; fallen 0.12 it ends 0.09 m on at y 12.97; the last tick asked for (-2.73, 0.13) and 0.50 up from (-26.10, 106.56) y 13.088, the solver gave (-26.19, 106.57) y 13.094 on None, guardians (-26.19, 106.57), animals (-26.10, 106.56), boxes (-26.10, 106.56) y 13.094; it was None, vertical 0.17
+  1.3 day 1 hp 10/10 coins  12 Deck: stood in 1 herds
