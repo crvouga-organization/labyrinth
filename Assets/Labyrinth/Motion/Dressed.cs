@@ -56,11 +56,12 @@ namespace Labyrinth.Motion
             int first = 0;
             float age = look.Build[figure.Morph("old")];
             bool skirted = look.Wears.Exists(w => w.EndsWith("skirt", StringComparison.Ordinal) && w != "undershirt");
-            static bool Legs(string name) => name is "trousers" or "tucked" or "breeches";
+            bool gown = look.Wears.Contains("longskirt");
+            bool Legs(string name) => name is "trousers" or "tucked" or "breeches" || gown && name == "stockings";
             // Nobody sees the seat and the waistband of the trousers under a skirt, and they
             // would come through whenever somebody sits down. The slit of a coat still shows some.
-            // Mail and jerkins end higher up than a smock or a coat.
-            float under = look.Wears.Contains("jerkinskirt") ? .490f : look.Wears.Contains("mailskirt") ? .460f : .450f;
+            // Mail and jerkins end higher up than a smock or a coat, a long skirt at the ankles.
+            float under = gown ? .150f : look.Wears.Contains("jerkinskirt") ? .490f : look.Wears.Contains("mailskirt") ? .460f : .450f;
             bool slit = look.Wears.Contains("coatskirt") || look.Wears.Contains("jerkinskirt");
             bool Hidden(int corner)
             {
@@ -89,6 +90,7 @@ namespace Labyrinth.Motion
                 first += piece.Count;
             }
             if (skirted) Hang(worn);
+            Spread(worn);
             Arms = arms.ToArray();
             for (int l = 0; l < faces.Length; l++) Array.Resize(ref Faces[l], next[l]);
             float hips = Marks[(int)Joint.ThighL].Y;
@@ -126,6 +128,45 @@ namespace Labyrinth.Motion
                 }
                 Corners[i].Bones = Corners[over].Bones;
                 Corners[i].Weights = Corners[over].Weights;
+            }
+        }
+
+        // An apron goes where the legs or a long skirt under it go, or a knee tears through it at
+        // every step. Standing it hangs well in front of them. The nearer to the hip and the
+        // further from the leg, the more of it stays with the hips, so that it sinks onto the
+        // lap when the thighs come up. Between the legs it hangs from both.
+        void Spread(Figure.Piece[] worn)
+        {
+            (int First, int End) apron = default, under = default;
+            int next = 0;
+            foreach (var piece in worn)
+            {
+                var range = (next, next += piece.Count);
+                if (piece.Name == "apron") apron = range;
+                else if (piece.Name is "longskirt" or "trousers" or "tucked" or "breeches") under = range;
+            }
+            if (under.End == 0) return;
+            var hip = Marks[(int)Joint.ThighL];
+            for (int i = apron.First; i < apron.End; i++)
+            {
+                ref var corner = ref Corners[i];
+                if (corner.At.Y > .600f * Height) continue;
+                int over = under.First;
+                float near = float.MaxValue;
+                for (int k = under.First; k < under.End; k++)
+                {
+                    float far = Vector3.DistanceSquared(Corners[k].At, corner.At);
+                    if (far < near) { near = far; over = k; }
+                }
+                float legs = 0;
+                for (int k = 0; k < 32; k += 8)
+                    if ((Joint)(Corners[over].Bones >> k & 255) is Joint.ThighL or Joint.ThighR or Joint.ShinL or Joint.ShinR) legs += (Corners[over].Weights >> k & 255) / 255f;
+                float off = MathF.Sqrt(near), down = Math.Max(0, hip.Y - corner.At.Y), ahead = Math.Max(.03f * Height, corner.At.Z - hip.Z);
+                legs = Math.Min(legs, 1 - Math.Max(0, off - .014f * Height) / (down + ahead));
+                float left = Labyrinth.Contracts.Rules.Ease(.5f + corner.At.X * Math.Sign(hip.X) / (.12f * Height));
+                uint thighL = (uint)(255 * legs * left), thighR = (uint)(255 * legs * (1 - left));
+                corner.Bones = (uint)Joint.ThighL | (uint)Joint.ThighR << 8 | (uint)Joint.Pelvis << 16;
+                corner.Weights = thighL | thighR << 8 | 255 - thighL - thighR << 16;
             }
         }
 
