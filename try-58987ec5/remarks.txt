@@ -1,4 +1,29 @@
-Left 83f06f9f, right 58987ec5. One line per picture, the worst first. Group 8, points 1 to 4.
+Left 83f06f9f, right 58987ec5, unless the label says otherwise. The worst first within each group.
+
+GROUP 1: first morning, noon, evening
+
+1-seed7-beach-eve               The breaker is a turquoise plastic tube with a straight foot, although the sun is low. Same in both. The rest is much better: the orange fog is gone, trees keep their green.
+1-seed7-beach-day               Same tube by day, as thick at the foot as at the crest, almost no foam. Water and wood are clear now instead of milky.
+1-seed12-deck-000               Ash island, first morning. Clear, every house readable, sharp shadows on deck. But hardly ash at first glance: a grey, clouded coast. Only the bare grey ground and the grey tips of the crowns say so; the flecks in the air that 83f06f9f had are gone.
+1-seed7-deck-003                Clear, but clouds and light are now the same as at 0.00 and nearly the same as at 0.10: the first morning has lost most of its own mood. The white breaker line is turquoise too.
+1-seed7-deck-000                The sea is deep blue and the island readable house by house; before, a yellow haze lay on it all. A warm edge on wood and sail is left. That is the best gain of the group.
+1-seed7-quay-eve                Fog in front of the mill is gone, warm light stays low in the wood. The slope there is still orange brown.
+1-seed7-wood-eve                Slightly darker and greener; the glow between the trunks has gone. The road is quite dull now.
+1-seed12-landnoon               Closed grey cloud instead of a blue sky with white clouds: this one does say ash. The wood is clear to the end of the bay.
+1-seed7-deck-010                Nothing wrong. Clear air, and the hill keeps some distance.
+1-seed40-quay-eve               Nothing wrong. The orange veil on the right is gone, the tower stands clear.
+
+GROUP 4: ladders and snow. Ladders drawn at 746a33dd, whose ladders are in 58987ec5.
+
+4-ladder-against-wall           The ladder stands upright in front of the platform's edge and passes it by a good metre. Its feet stand on the floor. Nothing holds it at the top.
+4-ladder-ruins-ladder           Drawn up: it lies along the floor's edge on hooks, high and dark, easy to take for a railing.
+4-ladder-swing-ladder, -head    Drawn up, hangs on two iron hooks and clearly is a ladder. It passes in front of the post without touching it.
+4-snow-edge-near-seed3          Left 5c5b8283. The ruler-straight blurred edge on the grass is gone, tongues of snow reach in. Seen from close by they are soft and rounded, like dabs of a brush. On the paving the edge is very good.
+4-snow-court7-day-seed3         Dry under the roof, white outside. It does look like snow outside, but by lying snow: the falling flakes are only single small dots.
+4-snow-court7-eve-seed3         Same. The snow outside is the brightest thing in the picture, which helps. No flakes under the roof.
+4-snow-looking-in-seed3         From the open: flakes seem to fall under the roof too, but they are in front of it. Slab-shaped spots without snow lie beside the paving, with straight edges.
+
+GROUP 8: fountain, statues, hound, sills
 
 8-crop-statue-heads-seed21      Moss is a flat yellow green patch with a hard rim, not a growth. A straight line runs across the nose: light above, dark below. On the right statue a pale streaked band ends in a ruler-straight line across the chest.
 8-crop-hall-statue-hound        Left: in the hall the new fire basket stands right above the head, from the doorway its rod seems to grow out of the hood. The hood also bears a white star of lines. Right: seen from the side the hood is an empty bucket, no head in it.
