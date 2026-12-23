@@ -168,20 +168,18 @@ Shader "Labyrinth/Ground"
                 if (!marine) drowned -= ice;
                 // Where a brook crosses the beach its bed lies under the brook,
                 // whatever the sea does there. Its level is above the sea's.
-                bool fed = under > -.6 && under + above > .03;
-                float inland = 0, fresh = 0, strand = 1, river = marine ? 0 : 1, runs = river, banks = river;
+                bool fed = marine && under > -.6 && under + above > .03;
+                float fresh = 0, strand = 1, bared = 0, river = marine ? 0 : 1, runs = river, banks = river;
                 [branch] if (fed)
                 {
-                    inland = smoothstep(.03, .12, under + above);
-                    if (marine)
-                    {
-                        fresh = max(0, under - ice) * smoothstep(0, .04, above);
-                        drowned = max(drowned, fresh);
-                        river = step(.001, fresh);
-                        runs = inland;
-                        banks = smoothstep(.14, .02, sand) * inland;
-                        strand = lerp(1, max(smoothstep(.02, .14, sand), smoothstep(.04, -.10, above)), inland);
-                    }
+                    float loose = smoothstep(.02, .14, sand);
+                    runs = smoothstep(.03, .12, under + above);
+                    fresh = max(0, under - ice) * smoothstep(0, .04, above);
+                    drowned = max(drowned, fresh);
+                    river = step(.001, fresh);
+                    banks = (1 - loose) * runs;
+                    bared = loose * runs;
+                    strand = lerp(1, max(loose, smoothstep(.04, -.10, above)), runs);
                 }
                 float slope = 1 - n.y;
 
@@ -239,8 +237,8 @@ Shader "Labyrinth/Ground"
                 float deep = smoothstep(.62, .25, bare + .25 * (wide - .5));
                 float cut = smoothstep(.22, .36, slope + .10 * (mid - .5) + .10 * (fine - .5)) * deep * banks;
                 float sod = Torn(turf, (1.5 + 2.2 * cut) * knot + .9 * crumb + .4 * (fine - .5));
-                // No turf goes on under a brook.
-                if (fed) sod *= 1 - inland * smoothstep(-.12, .02, under + .10 * (mid - .5));
+                // No turf goes on from the sand under a brook.
+                if (fed) sod *= 1 - bared * smoothstep(-.12, .02, under + .10 * (mid - .5));
                 // It ends in a low step, and the step shows its roots.
                 float close = smoothstep(24, 12, away);
                 float2 rise = float2(ddx(sod), ddy(sod));
@@ -378,7 +376,7 @@ Shader "Labyrinth/Ground"
                     float line_ = abs(TideMark(flat, above, sqrt(max(0, 1 - n.y * n.y)) / max(.2, n.y)) + .5 * crumb), heap = HeapAt(flat);
                     float fleck = away < 25 ? Patch(flat * 23 + 3) - .5 : 0;
                     float strewn = smoothstep(.14 + .55 * heap, .04, line_) * (.30 + .85 * heap);
-                    strewn = saturate((strewn + .7 * crumb + 1.1 * fleck - .36) * 3.4) * smoothstep(0, .08, strewn) * (1 - sod) * (1 - inland * smoothstep(-.12, 0, under));
+                    strewn = saturate((strewn + .7 * crumb + 1.1 * fleck - .36) * 3.4) * smoothstep(0, .08, strewn) * (1 - sod) * (1 - bared * smoothstep(-.12, 0, under));
                     ground.albedo = lerp(ground.albedo, half3(.050, .036, .019) * (.6 + 1.2 * ground.height), .9 * strewn);
                     ground.rough = lerp(ground.rough, .55, strewn);
                 }
