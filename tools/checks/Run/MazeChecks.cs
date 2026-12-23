@@ -175,7 +175,7 @@ namespace Labyrinth.Checks
             ulong first = 7;
             int count = 1, threads = 4;
             string charts = null, only = null;
-            bool log = false, ways = false, pace = false, tally = false, views = false;
+            bool log = false, ways = false, pace = false, tally = false, views = false, ladders = false;
             Point? look = null, stand = null, toward = null;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
@@ -189,10 +189,11 @@ namespace Labyrinth.Checks
                     case "--pace": pace = true; break;
                     case "--tally": tally = true; break;
                     case "--views": views = true; break;
+                    case "--ladders": ladders = true; break;
                     case "--only": only = args[++i]; break;
                     case "--at": var xz = args[++i].Split(','); look = new Point(float.Parse(xz[0]), float.Parse(xz[1])); break;
                     case "--stand": var on = args[++i].Split(','); stand = new Point(float.Parse(on[0]), float.Parse(on[1])); if (on.Length > 3) toward = new Point(float.Parse(on[2]), float.Parse(on[3])); break;
-                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--only stairs|foes|hunter|tombs|floors|deeds|loads|stakes|herds] [--at X,Z] [--stand X,Z[,X,Z]]");
+                    default: throw new ArgumentException("Use maze [--seed ID] [--count N] [--charts DIRECTORY] [--threads N] [--log] [--ways] [--pace] [--tally] [--views] [--ladders] [--only stairs|foes|hunter|tombs|floors|deeds|loads|stakes|herds] [--at X,Z] [--stand X,Z[,X,Z]]");
                 }
             var totals = new SortedDictionary<string, (int Good, int All)>();
             var faults = new List<string>();
@@ -219,6 +220,22 @@ namespace Labyrinth.Checks
                 {
                     using var one = new HuntBot(chart, false, Players[0]);
                     lock (totals) Console.WriteLine($"{here}: {one.Leave(here, toward)}");
+                    return;
+                }
+                if (ladders)
+                {
+                    // Only the ladders and the ropes, over many islands.
+                    foreach (var island in new IIsland[] { chart.First, chart.Second })
+                    {
+                        var plan = RunPlan.For(island);
+                        lock (totals)
+                        {
+                            var (good, all) = totals.GetValueOrDefault("ladders");
+                            try { CheckLadders(island, plan, new Labyrinth.Rendering.MazePieces(plan, island)); good++; }
+                            catch (InvalidDataException e) { faults.Add(e.Message); }
+                            totals["ladders"] = (good, all + 1);
+                        }
+                    }
                     return;
                 }
                 if (ways)
@@ -614,6 +631,20 @@ namespace Labyrinth.Checks.Run
             game.Give(-1);
         }
 
+        // In the Library nobody walks while the books are up. They lie still
+        // for long enough to reach a ladder right after they have settled.
+        void Quieten()
+        {
+            bool flown = false;
+            for (int t = 0; t < 2 * RunRules.FlyAwake && Run.Awake && AreaHere == AreaKind.Library; t++)
+            {
+                bool up = Run.Flying(out _);
+                if (flown && !up) return;
+                flown |= up;
+                Tick();
+            }
+        }
+
         // Over every ladder, both ways, with both arms round the treasure.
         // Last of all, for it wakes the maze.
         internal IEnumerable<(string What, bool Good, string Note)> TryLoads()
@@ -634,7 +665,7 @@ namespace Labyrinth.Checks.Run
                 watch = () => { game.Mend(0); if (lost == null && !Loaded) lost = $"it slipped at {Here} y {Self.Y:F2}, climbing {Me.Climb}, {game.Slip(0)}"; };
                 bool good = false;
                 string note = "";
-                try { Tick(); good = Descend(i) && Loaded; note = report.Log.Count == 0 ? "" : report.Log[^1]; }
+                try { Tick(); Quieten(); good = Descend(i) && Loaded; note = report.Log.Count == 0 ? "" : report.Log[^1]; }
                 catch (Exception e) when (e is System.IO.InvalidDataException or Blocked or RunOver) { note = e.Message; }
                 watch = null;
                 yield return ("ladder loaded", good, $"{s.At} y {s.Y:F2} from {start} in {plan.AreaAt(s.At)}: {lost ?? "still held"}, at {Here}, offered {Me.Hint}, {note}");
