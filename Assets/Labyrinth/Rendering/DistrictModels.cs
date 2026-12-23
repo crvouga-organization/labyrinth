@@ -172,7 +172,11 @@ namespace Labyrinth.Rendering
         // is let go of as it is cut, or they would all lie in memory twice.
         public IEnumerable<object> Steps(MazeDrawing maze)
         {
-            foreach (var bed in maze.Beds)
+            foreach (var bed in maze.Beds) foreach (var _ in Steps(bed)) yield return null;
+        }
+
+        internal IEnumerable<object> Steps(Fittings.Bed bed)
+        {
             foreach (var part in new[] { bed.Core, bed.Fine })
             {
                 if (part.Indices.Count == 0 || made.ContainsKey(part)) continue;
