@@ -13,7 +13,7 @@ namespace Labyrinth.Rendering
         public const int Side = 64;
         const float Low = -16;      // the lowest floor a map can hold, in metres
 
-        // Freshly cut, as a dye. LabyrinthBuilt.hlsl keeps the same rocks as BED.
+        // Freshly cut, as a dye. LabyrinthBuilt.hlsl reads the same rocks from _LabRock.
         public static uint Fresh(Lithology rock) => rock switch
         {
             Lithology.Sandstone => 0xad9576, Lithology.Limestone => 0xb5ad99, Lithology.Shale => 0x656a6e, Lithology.Granite => 0x958e8a,

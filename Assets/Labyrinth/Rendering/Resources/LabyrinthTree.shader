@@ -62,7 +62,7 @@ Shader "Labyrinth/Tree"
             o.facts = half4((slice < 0 ? v.facts.x : LeafDepth(v.facts.x)) * lerp(1 - .72 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, v.position.w);
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
             o.leaf = slice < 0 ? -1 - round(v.facts.w * 255) : slice;
-            o.tint = TreeTint[slice < 0 ? 0 : (int)(v.facts.w * 255 + .5)];
+            o.tint = TreeTint(slice < 0 ? 0 : (int)(v.facts.w * 255 + .5));
             o.lamps = 0; o.air = 0; o.mirror = 0;
             o.clip = o.normal.w <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
             return o;

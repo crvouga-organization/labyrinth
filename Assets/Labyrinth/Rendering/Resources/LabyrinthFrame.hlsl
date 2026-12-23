@@ -31,6 +31,8 @@ float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
 float4 _LabGlow;         // light a wall gains by facing a low sun's side of the sky, and loses by facing away, and how golden the hour is
 float4 _LabGather;       // the circle in which all of these stand: middle, reach
 float4 _LabStand[8];     // who stands near the eye: place and reach
+float4 _LabClad[28];     // mean linear colour of each scan, how much of a dye it takes
+float4 _LabRock[8];      // the rocks of the survey, freshly cut
 FRAME_END
 
 TEXTURE2D(_LabDome);
