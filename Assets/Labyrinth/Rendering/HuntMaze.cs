@@ -868,14 +868,19 @@ namespace Labyrinth.Rendering
             Shell(m, b, of, b.Top - .1f, 0x938468, Matte, DistrictPanels.Stone, 1.1f);
             var h = b.Half;
             for (int d = 0; d < 4; d++) { var s = of(d, b.Top); m.F.Board(s, 0, s.Height - .06f, -.08f, s.Width, .13f, .2f, 0xa89a7c, Matte, .03f); }
-            m.F.Flat(m.Put(b.At + new Point(-h.X, -h.Z), b.Top - .08f), m.Put(b.At + new Point(h.X, -h.Z), b.Top - .08f), m.Put(b.At + h, b.Top - .08f), m.Put(b.At + new Point(-h.X, h.Z), b.Top - .08f), 0x3f3326, Matte);
+            // Filled to the coping, which has no back to be seen. The coping
+            // falls outwards, so the earth stops under the inner half of it.
+            float soil = b.Top - .01f, wide = h.X - .12f, deep = h.Z - .12f;
+            m.F.Flat(m.Put(b.At + new Point(-wide, -deep), soil), m.Put(b.At + new Point(wide, -deep), soil), m.Put(b.At + new Point(wide, deep), soil),
+                m.Put(b.At + new Point(-wide, deep), soil), 0x5c4a36, Finishes.SoilClad);
             // Nobody has weeded here. One sort has the upper hand in each bed.
             var luck = new Luck(Rules.Stream(m.Seed, (ulong)(long)Round(b.At.X * 8 + b.At.Z * 4096) ^ 0x426564));
             var sound = HedgeLook.Of(m.Plan.Theme);
             int plants = (int)(h.X * h.Z * 9) + 3;
             for (int k = 0; k < plants; k++)
             {
-                var p = b.At + new Point((luck.Roll() * 2 - 1) * (h.X - .2f), (luck.Roll() * 2 - 1) * (h.Z - .2f));
+                // The coping is .18 m wide on the inside, and a clump needs room for its feet.
+                var p = b.At + new Point((luck.Roll() * 2 - 1) * Max(.1f, h.X - .36f), (luck.Roll() * 2 - 1) * Max(.1f, h.Z - .36f));
                 var sprig = new Sprig(Vector3.Lerp(sound.Sound, sound.Sick, luck.Roll() * sound.Share) * 1.15f, luck.Between(.6f, .95f), 0) { Sway = .5f };
                 float tall = luck.Between(.8f, 1.35f);
                 var kind = luck.Roll() < sound.Bare ? LeafKind.Twig : luck.Roll() < .62f ? LeafKind.Flower : luck.Roll() < .5f ? LeafKind.Shrub : LeafKind.Fern;
@@ -883,7 +888,7 @@ namespace Labyrinth.Rendering
                 if (sound.Winter && kind == LeafKind.Flower) { kind = luck.Roll() < .5f ? LeafKind.Twig : LeafKind.Grass; sprig.Dye = HedgeLook.Straw; }
                 // A tuft of grass is cut off straight at its foot, two fifths as wide as it is tall.
                 float size = tall * (kind == LeafKind.Flower ? 1.35f : kind == LeafKind.Grass ? .45f : .8f);
-                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, b.Top - (kind == LeafKind.Flower ? .085f : .13f)), size, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
+                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, soil - (kind == LeafKind.Flower ? .005f : .05f)), size, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
             }
         }
 

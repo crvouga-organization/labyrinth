@@ -49,6 +49,7 @@ namespace Labyrinth.Checks
                     Of(1, 0x7b5b40) == Finishes.Planks + 1 && Of(1, 0x5f7f70) == Finishes.Paint + 1 && Of(2, 0x3b3e41) == Finishes.Iron + 1 &&
                     Of(Finishes.ShakeClad, 0x7b5b40) == Finishes.Shakes + 1 && Of(Finishes.ReedClad, 0xa9916b) == Finishes.Thatch + 1 &&
                     Of(Finishes.RopeClad, 0xa9916b) == Finishes.Cloth + 1 && Finishes.Family(Finishes.RopeClad) == 3 &&
+                    Of(Finishes.SoilClad, 0x5c4a36) == Finishes.Soil + 1 && Finishes.Family(Finishes.SoilClad) == 0 &&
                     Finishes.Family(Finishes.SlateClad) == 0 && Finishes.Family(Finishes.ShakeClad) == 1, "a surface took another scan");
             // A leaning brace keeps its grain along itself.
             for (int i = 1; i < 16; i++)
