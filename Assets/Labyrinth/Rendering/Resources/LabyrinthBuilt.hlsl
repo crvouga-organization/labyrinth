@@ -439,6 +439,8 @@ Clothed Dress(Clad c, half3 turn)
     half3 nature = CladNature(c.skin);
     if (rubbed) nature.y = 1;
 
+    // Bronze, copper and brass keep a colour that iron has not.
+    half bronze = iron ? smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b))) : 0;
     // The dye, no brighter than earth and mineral colours were.
     half4 mean = _LabClad[c.skin];
     if (by.area != 0u && !lime) mean.a = .85;
@@ -452,6 +454,15 @@ Clothed Dress(Clad c, half3 turn)
     half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0) + 1.3 * grown;
     half rough = b.z;
     half shelter = b.w;
+    // A light grey iron is ground steel: an edge, a needle, a mirror. The scan
+    // is all rust, scale and pits, which the whetstone took off. Such a dye
+    // is six to ten times as light, so the clamp above let the red and the
+    // spots through five times as strong, and an axe looked like pink granite.
+    half honed = iron ? smoothstep(.26, .34, grey) * (1 - bronze) : 0;
+    albedo = lerp(albedo, lerp(grey.xxx, c.dye, .4) * half3(.285, .30, .315), honed);
+    rough = lerp(rough, .44 + .08 * mid, honed);
+    shelter = lerp(shelter, 1, honed);
+    slope *= 1 - .88 * honed;
     float drip = 0;
     // Soot and charcoal are drawn as iron, so that nothing grows on them, but
     // they are no mirror. The dark water of a well is one, and is colder.
@@ -580,7 +591,6 @@ Clothed Dress(Clad c, half3 turn)
     // Bronze and copper turn green in the open, where no hand polishes them.
     if (iron)
     {
-        half bronze = smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b)));
         albedo = lerp(albedo, half3(.085, .150, .115) * (.7 + .8 * height), bronze * outside * .60 * smoothstep(.42, .72, mid + .3 * (fine - .5)));
     }
     // Splashed earth and rising damp at the foot of a wall.
@@ -669,7 +679,7 @@ Clothed Dress(Clad c, half3 turn)
     o.rough = rough;
     o.shelter = shelter;
     o.soak = soak;
-    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside - moss - soot) : 0;
+    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside * (1 - honed) - .40 * honed - moss - soot) : 0;
     return o;
 }
 
