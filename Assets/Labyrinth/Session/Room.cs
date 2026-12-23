@@ -45,7 +45,10 @@ namespace Labyrinth.Session
         public const string Host = "labyrinth.chrisvouga.dev";
         public const int Port = 8080, IdleSeconds = 60, RecoverySeconds = 300;
         public const int StartSeconds = 12, SeededStartSeconds = 120;
-        internal const int FirstInputSeconds = 60;
+        // A confirmed WebGL seat can spend more than a minute assembling
+        // its island before the main thread can issue the first command.
+        // Allow the browser's full seating budget only for that mount.
+        internal const int FirstInputSeconds = 120;
         // Either end gives up after this much silence. A browser sends nothing
         // while one frame blocks it: 11 to 15 s on a software renderer. The
         // frame that assembles a new expedition's island gets the first interval.

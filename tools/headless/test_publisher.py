@@ -274,6 +274,30 @@ class PublisherTest(unittest.TestCase):
         p.tick()
         self.assertEqual(self.build.call_count, 2)
 
+    def test_two_reboots_interrupt_one_build_without_consuming_its_retry(self):
+        self.api.side_effect = [dict(workflow_runs=[self.row]), self.variables] * 4
+        self.build.side_effect = [SystemExit(), SystemExit(), ValueError("compiler failed"), SystemExit()]
+        with patch.object(p, "boot_id", side_effect=["one", "two", "three", "four"]):
+            for boot in ("one", "two"):
+                with self.assertRaises(SystemExit):
+                    p.tick()
+                self.assertEqual((self.state()["tries"], self.state()["buildingOn"]), (1, boot))
+            with self.assertRaisesRegex(ValueError, "compiler failed"):
+                p.tick()
+            self.assertNotIn("buildingOn", self.state())
+            with self.assertRaises(SystemExit):
+                p.tick()
+            self.assertEqual((self.state()["tries"], self.state()["buildingOn"]), (2, "four"))
+        self.assertEqual(self.build.call_count, 4)
+        self.assertEqual(self.posts(), [])
+
+    def test_same_boot_crash_does_not_reset_attempts(self):
+        p.save(dict(phase="building", revision=self.sha, id=7001, tries=2, buildingOn=p.boot_id()))
+        self.api.side_effect = [dict(workflow_runs=[self.row]), self.variables]
+        p.tick()
+        self.build.assert_not_called()
+        self.assertEqual(self.state()["phase"], "failed")
+
     def test_host_that_dies_during_every_build_stops_trying(self):
         p.save(dict(phase="building", revision=self.sha, id=7001, tries=2))
         self.api.side_effect = [dict(workflow_runs=[self.row]), self.variables]
