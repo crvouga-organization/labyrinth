@@ -1,10 +1,8 @@
 name: Deploy Labyrinth
-# The publisher finds its own dispatch by this exact publish title.
 run-name: >-
   ${{ inputs.delivery == 'publish-web' && format('Publish reservation {0} from draft {1}', inputs.reservation, inputs.draft)
   || inputs.delivery && format('Manual {0}', inputs.delivery)
-  || vars.LABYRINTH_BROWSER_CI == 'true' && 'Build and publish browser release'
-  || 'Prepare release, then hand over to the release host' }}
+  || 'Build and publish browser release' }}
 on:
   push:
     branches: [main]
@@ -45,7 +43,7 @@ env:
   DOTNET_NOLOGO: '1'
   DOTNET_PROCESSOR_COUNT: '2'
   CHECKS: tools/checks/bin/Release/net10.0/Checks.dll
-  # CI or the trusted publisher advances the floor after deployment.
+  # The release job advances the floor after deployment.
   LABYRINTH_PREVIOUS_RELEASE_ID: ${{ vars.LABYRINTH_PREVIOUS_RELEASE_ID || '0' }}
   PERSONAL_PAIR: ${{ github.event_name == 'push' || inputs.delivery == 'reserve-web' || inputs.delivery == 'browser-ci' || inputs.delivery == 'publish-web' }}
 
@@ -64,7 +62,7 @@ jobs:
       - name: Select the build host for protected browser preparation
         id: route
         env:
-          CI_BUILD: ${{ inputs.delivery == 'browser-ci' || (github.event_name == 'push' && vars.LABYRINTH_BROWSER_CI == 'true') }}
+          CI_BUILD: ${{ inputs.delivery == 'browser-ci' || github.event_name == 'push' }}
           HOMELAB: ${{ (github.event_name == 'push' && vars.LABYRINTH_HOMELAB == 'true') || (inputs.delivery == 'reserve-web' && inputs.homelab) }}
         run: |
           echo "ci=$CI_BUILD" >> "$GITHUB_OUTPUT"
@@ -344,7 +342,7 @@ jobs:
     runs-on:
       group: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
       labels: [self-hosted, linux, x64, unity-6000.7]
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       BUILD: ${{ needs.prepare.outputs.id }}
       EXPECTED_CONTENT: ${{ needs.prepare.outputs.content }}
@@ -422,7 +420,7 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - name: Check access to the release floor before consuming a Unity worker
-        if: github.event_name == 'push' && vars.LABYRINTH_BROWSER_CI == 'true'
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ secrets.LABYRINTH_FLOOR_TOKEN }}
         run: |
@@ -480,18 +478,6 @@ jobs:
           test "$GITHUB_REF_PROTECTED" = true
           test "$BUILD" = "$((GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT))"
           [[ "$CONTENT" =~ ^[0-9a-f]{64}$ ]]
-      - name: Say where the release continues
-        if: github.event_name == 'push' && needs.preflight.outputs.ci != 'true'
-        env:
-          BUILD: ${{ needs.prepare.outputs.id }}
-        run: |
-          {
-            echo "**Build $BUILD is prepared, not live yet.**"
-            echo
-            echo "The release host now builds the game and starts a second run that tests and deploys it."
-            echo "Follow the \`release/browser\` status on [this commit]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)."
-            echo "It turns green only when the live site serves this build."
-          } >> "$GITHUB_STEP_SUMMARY"
 
   verify-web:
     needs: [preflight, access, prepare, browser-ci]
