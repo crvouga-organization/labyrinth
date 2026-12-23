@@ -606,8 +606,12 @@ namespace Labyrinth.Player
             }
             if (opening != null)
             {
+                // First what was dropped, or the island would open on the pause
+                // that takes. From here on nothing is collected by name.
+                if (PageMemory.Due()) return;
                 for (double until = Time.realtimeSinceStartupAsDouble + Share(); !opening.Step();)
                     if (Time.realtimeSinceStartupAsDouble >= until || PageMemory.Due()) return;
+                PageMemory.Hidden = false;
                 district = opening;
                 opening = null;
                 mountedThisFrame = true;
