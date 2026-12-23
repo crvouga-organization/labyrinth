@@ -18,7 +18,7 @@ Shader "Labyrinth/Rock"
 
         #include "LabyrinthLand.hlsl"
 
-        float4 _RockGrain;          // slice of the library for close up or -1, takes moss, 1 for what people set down
+        float4 _RockGrain;          // slice of the library for close up or -1, takes moss, see Props.Grain for z and w
         TEXTURE2D(_LabFacts);       // w: moisture, see CoverMap
         SAMPLER(sampler_LabFacts);
 
@@ -161,6 +161,8 @@ Shader "Labyrinth/Rock"
                 #endif
                 m.albedo *= lerp(1, .58, wet);
                 m.rough = lerp(m.rough, .28, wet * .8);
+                // Dry cord has no edge for the sky to glance off.
+                m.shine *= 1 - _RockGrain.w * (1 - wet);
                 #if defined(_LEAVES)
                     half shade = KeyShade(p, n);
                 #else

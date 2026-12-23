@@ -59,7 +59,8 @@ namespace Labyrinth.Rendering
                 if (parts[part] == null)
                 {
                     scans.Describe(part, parts[part] = new MaterialPropertyBlock());
-                    parts[part].SetVector(Grain, new Vector4(-1, 0, 1, 0));
+                    var grain = Props.Grain(part);
+                    parts[part].SetVector(Grain, new Vector4(grain.X, grain.Y, grain.Z, grain.W));
                 }
                 var draw = new RenderParams(solid)
                 {
