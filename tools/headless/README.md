@@ -216,7 +216,7 @@ These commands wait by themselves:
 
 | Kind | Commands | Counts as | At once |
 |---|---|---|---|
-| `unity` | `native.py` builds and tests | 4 processors, 12 GiB | 2 |
+| `unity` | `native.py` builds and tests, and the publisher's release build | 4 processors, 12 GiB | 2 |
 | `render` | `./lab review`, `./lab play --offscreen`, `capture.sh`, `air.py` | 4 processors, 6 GiB | 1 |
 | `browser` | `./lab turn browser -- COMMAND` | 4 processors, 4 GiB | As room allows |
 | `verify` | `./lab verify` without `--contracts`, `./lab content`, and `./lab check` with `--sweep`, `--overnight`, `--survey` or `--recorded` | 2 processors, 4 GiB | As room allows |
@@ -249,8 +249,11 @@ rest. A waiting job that is interrupted just leaves. `--wait SECONDS` gives up
 with status 75. Nothing ever stops a live job of another worktree.
 
 Hosted runners never wait. A command inside a turn uses that turn. Set
-`LABYRINTH_TURN=off` to skip the wait when the computer is yours alone. A release
-build under the runner's own account takes no turn, but its load holds others back.
+`LABYRINTH_TURN=off` to skip the wait when the computer is yours alone. The
+[publisher's](../../docs/deployment.md#automatic-publication) release build waits like
+any other. A release build under the Actions runner's own account takes no turn, but
+its load holds others back. A processor quota on a job's own service counts only
+against that job.
 Containers and other users keep separate lists.
 
 ### Building in memory
