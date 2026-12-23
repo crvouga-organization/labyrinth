@@ -232,6 +232,14 @@ These commands wait by themselves:
 | `browser` | `./lab turn browser -- COMMAND` | 4 processors, 4 GiB | As room allows |
 | `verify` | `./lab verify` without `--contracts`, `./lab content`, and `./lab check` with `--sweep`, `--overnight`, `--survey` or `--recorded` | 2 processors, 4 GiB | As room allows |
 
+Two Unity jobs can prepare and verify products concurrently. Native Editor
+launches sharing a Unity preferences directory take an exclusive file lock
+through shutdown, including launches from CI. Overlapping writers have left
+trailing bytes after the XML root in `unity3d/prefs`, hiding the existing
+terms record. If the file is malformed, stop all Editors for that account,
+back it up, restore valid preferences and check `unity terms status 6000.7.0f1`
+before retrying. The launcher never changes the operator's terms record.
+
 Everything else starts at once, including contracts, single suites and
 interactive play. Wrap other expensive commands in the kind that fits. `./lab turn`
 alone lists what is running and waiting.

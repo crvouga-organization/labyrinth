@@ -1,6 +1,8 @@
 """Run private tests or build a matching Server and Web pair with the Linux Headless Editor."""
 
+from contextlib import contextmanager
 from dataclasses import replace
+import fcntl
 import hashlib
 import json
 import os
@@ -11,6 +13,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / name) for name in ("tools/headless", "platform/cloudflare", "tools")]
@@ -82,6 +85,25 @@ def installation(runner, home):
     for name, digest in WEB_MODULE.items():
         require(file_digest(local(module / name)) == digest, "Unverified WebGL module")
     return cli, editor
+
+
+@contextmanager
+def editor_preferences(env):
+    # Different projects still write the same XML file on Editor shutdown.
+    # Lock a stable sibling, since the Editor can replace the prefs inode.
+    data = Path(env.get("XDG_DATA_HOME") or Path(env["HOME"]) / ".local/share")
+    folder = data / "unity3d"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (folder / ".labyrinth-editor.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        prefs = folder / "prefs"
+        if prefs.is_file():
+            try:
+                ET.parse(prefs)
+            except ET.ParseError:
+                raise ValueError("Malformed Unity preferences in unity3d/prefs. Restore a valid backup "
+                                 "with the Editor stopped before retrying.") from None
+        yield
 
 
 def invoke(command, cwd, env, log):
@@ -227,7 +249,8 @@ def compile_project(source, job, stage, home, work, record, runner, check, expec
             args += ["-labRelease", "-labBrowserRelease"]
             env.update(BEE_BUILD_THREADS="6", DOTNET_PROCESSOR_COUNT="6", EMCC_CORES="5")
         try:
-            invoke(args, stage, env, stage / log)
+            with editor_preferences(env):
+                invoke(args, stage, env, stage / log)
         except subprocess.CalledProcessError:
             upm = project / "Logs/upm.log"
             if upm.is_file() and "ERR_UPM_UNAUTHORIZED" in upm.read_text(errors="replace"):
