@@ -14,8 +14,8 @@ namespace Labyrinth.Rendering
     // 2.8 MB a slice, without it 512 texels and 2.8 MB a slice too.
     public sealed class SurfaceArrays : IDisposable
     {
-        readonly IReadOnlyList<IngredientSurface> slices;
-        readonly bool blocks;
+        IReadOnlyList<IngredientSurface> slices;
+        readonly bool blocks, resizes;
         readonly IEnumerator<bool> work;
         readonly Stopwatch clock = new Stopwatch();
         Texture2DArray growing;
@@ -25,16 +25,19 @@ namespace Labyrinth.Rendering
         // through, and open sky. Both change once, when Step says so.
         public Texture2DArray Colour { get; private set; }
         public Texture2DArray Relief { get; private set; }
-        // The player's quality may ask for less at any time, or for more again.
-        public int Widest { get; set; } = 1024;
-        int Goal => Math.Min(Widest, blocks ? 1024 : 512);
+        // The player's quality may ask for less at any time, or for more again,
+        // if this was made for it. Then the coded slices have to stay.
+        public int Widest { get => widest; set { if (resizes) widest = value; } }
+        int widest = 1024;
+        int Goal => Math.Min(widest, blocks ? 1024 : 512);
         public bool Complete => closed || Width == Goal;
         public int Width => Colour ? Colour.width : 0;
         public float Milliseconds { get; private set; }
 
-        public SurfaceArrays(IReadOnlyList<IngredientSurface> slices)
+        public SurfaceArrays(IReadOnlyList<IngredientSurface> slices, bool resizes = false)
         {
             this.slices = slices;
+            this.resizes = resizes;
             blocks = SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
             work = Fill().GetEnumerator();
         }
@@ -64,12 +67,12 @@ namespace Labyrinth.Rendering
             {
                 int size = Width == 0 ? 256 : Math.Min(Width * 2, Goal);
                 Texture2DArray first = null;
+                var mips = new SurfaceMips(blocks);
                 for (int map = 0; map < 2; ++map)
                 {
                     growing = Make(size, map == 1);
-                    var mips = new SurfaceMips(blocks, size);
                     for (int slice = 0; slice < slices.Count; ++slice)
-                        foreach (bool ready in mips.Run(slices[slice], map == 1))
+                        foreach (bool ready in mips.Run(slices[slice], map == 1, size))
                         {
                             if (ready) growing.SetPixelData(mips.Bytes, mips.Level, slice);
                             yield return false;
@@ -82,6 +85,9 @@ namespace Labyrinth.Rendering
                 Release(Colour); Release(Relief);
                 Colour = first; Relief = growing;
                 waiting = growing = null;
+                // This may rest here for good, and would hold on to it.
+                mips = null;
+                if (!resizes && size == Goal) slices = null;
                 yield return true;
             }
         }

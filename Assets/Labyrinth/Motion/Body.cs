@@ -135,6 +135,7 @@ namespace Labyrinth.Motion
         public Stint Stint;                // what a resident is busy with where they stand or sit
         public BedSupport Bed;
         public SpearMotion Spear;
+        public bool Lantern;               // a lit one is carried
         public Condition Life;
 
         public BodyInput(Point at, float bottom, float yaw, Point velocity, FootSupport left, FootSupport right)
@@ -188,6 +189,7 @@ namespace Labyrinth.Motion
         public Expression Face;
         public Stint Doing;                 // the tool in hand, which can outlast the wish by a moment
         public BodyTool Tool;
+        public LanternPose Lantern;
         public float Seated;                // 1 down on a stool
         internal Vector3 Tumble, TumbleAbout; // the whole body turned, axis times radians, and the point it turns about
         public float Recline;

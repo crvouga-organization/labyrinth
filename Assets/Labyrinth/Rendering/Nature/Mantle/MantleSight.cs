@@ -23,17 +23,17 @@ namespace Labyrinth.Rendering
         sealed class Block { public Vector3 Low, High; public Vector3[] Looks; }
 
         // What grows there, and what was built there.
-        readonly Block[] blocks, courts;
+        Block[] blocks = Array.Empty<Block>(), courts = Array.Empty<Block>();
         // Blocks with something that stands higher than a wall round its court.
         // Its shadow comes over the wall where it is out of sight itself.
-        readonly bool[] tall;
+        bool[] tall = Array.Empty<bool>();
         // The closed walls: how high they stand on the far side of each court
         // along X and along Z. Nothing where light gets through.
         readonly float[] east, north;
         readonly int wide, deep;
         readonly float left, near;
 
-        public MantleSight(RunPlan plan, IIsland island, int beds)
+        public MantleSight(RunPlan plan, IIsland island)
         {
             var bays = plan.Maze.Bays;
             Point low = bays[0].At, high = low;
@@ -69,21 +69,32 @@ namespace Labyrinth.Rendering
                     kept = kept == float.MinValue ? top : MathF.Min(kept, top);
                 }
             }
-            blocks = new Block[beds];
-            courts = new Block[beds];
-            tall = new bool[beds];
         }
 
         // What there is to see, one block at a time, so that a browser can
-        // breathe in between.
-        public IEnumerable<int> Learn(IReadOnlyList<Fittings.Bed> beds)
+        // breathe in between. First what was built, while it is still there.
+        public IEnumerable<int> Stand(IReadOnlyList<Fittings.Bed> beds)
         {
-            for (int i = 0; i < blocks.Length; i++)
+            int before = courts.Length;
+            Array.Resize(ref courts, beds.Count);
+            Array.Resize(ref tall, beds.Count);
+            for (int i = before; i < courts.Length; i++)
             {
                 var bed = beds[i];
-                blocks[i] = Measure(bed.Origin, Corners(bed.Solid, bed.Cards));
                 courts[i] = Measure(bed.Origin, Corners(bed.Core, bed.Fine));
                 foreach (var v in bed.Core.Vertices) if (Over(bed.Origin + v.Position)) { tall[i] = true; break; }
+                yield return i;
+            }
+        }
+
+        // Then what has grown there, and where nothing was built.
+        public IEnumerable<int> Learn(IReadOnlyList<Fittings.Bed> beds)
+        {
+            foreach (int i in Stand(beds)) yield return i;
+            blocks = new Block[beds.Count];
+            for (int i = 0; i < blocks.Length; i++)
+            {
+                blocks[i] = Measure(beds[i].Origin, Corners(beds[i].Solid, beds[i].Cards));
                 yield return i;
             }
         }

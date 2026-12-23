@@ -162,12 +162,26 @@ namespace Labyrinth.Rendering
             // The jib and the rail that a rope or a raft hangs from.
             foreach (var loft in plan.Lofts)
             {
-                if (loft.Gap is not (GapKind.Rope or GapKind.Raft)) continue;
                 var bay = plan.Maze.Bays[loft.Bay];
                 var bed = beds[Bed.Key(bay.At)];
-                Gallows(bed, loft, bay.At);
+                Pegs(bed, plan, loft);
+                if (loft.Gap is GapKind.Rope or GapKind.Raft) Gallows(bed, loft, bay.At);
             }
             order.RemoveAll(b => b.Core.Indices.Count + b.Fine.Indices.Count == 0);
+        }
+
+        // In the edge of a floor, for its ladder while that is drawn up.
+        static void Pegs(Bed bed, RunPlan plan, Loft loft)
+        {
+            var foot = plan.Spots[plan.Spots[loft.Ladder].Link];
+            Point end = Stowed(plan, foot, out Point along);
+            Vector3 On(float x, float z, float y) { Point p = end + along * x + foot.Facing * z; return new Vector3(p.X - bed.At.X, loft.Deck + y - bed.Y, p.Z - bed.At.Z); }
+            for (int i = 0; i < 2; i++)
+            {
+                float x = .45f + 1.85f * i;
+                bed.Fine.Rod(On(x, .1f, -.085f), On(x, -.07f, -.085f), .018f, .018f, Iron, Metal, 5);
+                bed.Fine.Rod(On(x, -.07f, -.09f), On(x, -.07f, -.02f), .018f, .013f, Iron, Metal, 5);
+            }
         }
 
         static void Gallows(Bed bed, Loft loft, Point court)

@@ -221,6 +221,10 @@ namespace Labyrinth.Checks
             var guest = Surveyor.Read(bytes);
             bytes[0] ^= 1;
             Require(guest.Encode().SequenceEqual(chart.Encode()), "Chart aliases supplied bytes");
+            byte[] lent = chart.Encode();
+            var (near, far) = ChartCodec.Islands(lent, chart.First.Seed);
+            Array.Clear(lent);
+            Require(ChartCodec.Encode(near, far).SequenceEqual(chart.Encode()), "Unpacked islands still read from the file");
             Reject(() => Surveyor.Read(bytes), "mutated magic");
             bytes[0] ^= 1;
             Reject(() => Surveyor.Read(bytes, chart.Second.Seed), "unexpected first seed");

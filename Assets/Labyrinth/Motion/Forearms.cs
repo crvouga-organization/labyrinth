@@ -57,6 +57,13 @@ namespace Labyrinth.Motion
                 PalmUp = Vector3.Normalize(outwards - PalmForward * Vector3.Dot(outwards, PalmForward));
                 return;
             }
+            if (!right && pose.Lantern.Hold > pose.Grip)
+            {
+                // The ring lies across the fingers, palm down and thumb inward.
+                var inward = across - Up * Vector3.Dot(across, Up);
+                if (inward.LengthSquared() > 0.0001f) PalmForward = Vector3.Normalize(inward);
+                return;
+            }
             if (pose.Grip <= 0.0001f) return;
 
             // Local +Z points toward the thumb. The tube runs along that

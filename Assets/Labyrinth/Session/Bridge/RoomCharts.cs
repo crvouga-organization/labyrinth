@@ -72,8 +72,8 @@ namespace Labyrinth.Session
                     var archive = ArchivePair.Read(bytes, seed);
                     return new RoomCharts(archive.First, archive.Second);
                 }
-                var chart = Surveyor.Read(bytes, seed);
-                return new RoomCharts(chart.First, chart.Second);
+                var (first, next) = Surveyor.Islands(bytes, seed);
+                return new RoomCharts(first, next);
             }
 
             using var reader = RoomWire.Reader(bytes);

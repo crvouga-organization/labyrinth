@@ -6,6 +6,7 @@ mergeInto(LibraryManager.library, {
       detail: [chapter, mark, seconds, x, y, z, yaw, pitch]
     }));
   },
+  LabyrinthPageMegabytes: function () { return Math.round(HEAPU8.length / 1e6); },
   $LabyrinthLook: {
     request: function (event) {
       var canvas = Module['canvas'];

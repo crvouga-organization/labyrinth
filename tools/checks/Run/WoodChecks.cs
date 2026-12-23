@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Labyrinth.Contracts;
 using Labyrinth.World;
@@ -37,6 +38,33 @@ namespace Labyrinth.Checks
                     }
                 }
             }
+        }
+
+        // Nobody steps out of a door into a tree. Names every stem of the
+        // island that a run has to fell for that.
+        static void CheckDoors(IIsland island)
+        {
+            var plan = RunPlan.For(island);
+            Require(plan != null, $"seed {island.Seed} has no run to walk");
+            int doors = 0, felled = 0;
+            float nearest = float.MaxValue;
+            foreach (var (sill, outward) in Woods.Doors(island))
+            {
+                Point step = sill + outward * Woods.DoorStep;
+                doors++;
+                foreach (var t in Woods.For(island).Trunks)
+                {
+                    if (!Woods.Reaches(t, sill, step, Woods.DoorRoom)) continue;
+                    felled++;
+                    Console.WriteLine($"  seed {island.Seed}: {(t.Surveyed ? "surveyed" : "grown")} {t.Kind} of {t.Height:F0} m, {200 * t.Radius:F0} cm thick, {(t.At - sill).Dot(outward) - t.Radius:F1} m before the door at {sill}");
+                }
+                foreach (var t in plan.Woods.Trunks)
+                {
+                    Require(!Woods.Reaches(t, sill, step, Woods.DoorRoom), $"seed {island.Seed}: a {t.Kind} stands in the door at {sill}");
+                    nearest = MathF.Min(nearest, t.At.Distance(sill) - t.Radius);
+                }
+            }
+            Console.WriteLine($"Seed {island.Seed}: {doors} doors, {felled} trees felled before them, the nearest left stands {nearest:F1} m from a sill");
         }
     }
 }
