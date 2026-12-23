@@ -93,7 +93,7 @@ namespace Labyrinth.Rendering
                     case SpotKind.Chime: Put(Shape(kind, Fittings.Chime)); break;
                     case SpotKind.Hearth:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
-                        hearths.Add(root.position + Vector3.up * .06f);
+                        hearths.Add(root.position + Vector3.up * .10f);
                         Fire(root.position + Vector3.up * .8f, 11, 3.4f);
                         break;
                     case SpotKind.Hold:
@@ -286,7 +286,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < fires.Count; i++) fires[i].Source.intensity = fires[i].Power * flicker;
             foreach (var at in hearths)
                 if ((at - eye).sqrMagnitude < PropRange * PropRange)
-                    Burn(AirKind.Fire, at, .9f, .95f, time + at.x);
+                    Burn(AirKind.Fire, at, .75f, .95f, time + at.x);
 
             for (int i = 0; i < run.Piles.Count; i++)
             {
