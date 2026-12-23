@@ -171,13 +171,22 @@ Shader "Labyrinth/Mantle"
                 Matter m = (Matter)0;
                 m.shine = .004;
             #ifdef _CUT
-                half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.wears, du, dv);
-                half4 lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv);
-                cover = Edge(leaf.a, du, dv);
-                // Leaves that are gone, and small sprigs that thin with distance.
-                // What is left of a leaf has an edge, or it would look like a ghost.
+                // Small sprigs thin with distance, and nothing is looked up for
+                // one that is gone, nor how a leaf lies where there is none. Only
+                // one that has lost more than a third is eaten into, and has to
+                // know that of the dots beside it as well.
+                half shown = saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
+                half4 leaf = 0, lie = 0;
+                [branch] if (shown > 0) leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.wears, du, dv);
+                cover = Edge(leaf.a, du, dv) * shown;
+                [branch] if (cover >= .02 || i.facts.w > .36) lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv);
+                // What is left of an eaten leaf has an edge, or it would look like a ghost.
                 half eaten = 1.08 - i.facts.w - lie.a * i.facts.w;
-                cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
+                cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5);
+                // None hangs right before the eye. LabyrinthPlant says the same.
+                cover *= saturate((away - .70 + .15 * lie.a) * 300 + .5);
+                // What is cut away ends here, before any light is worked out for it.
+                [branch] if (cover < .02) { discard; return 0; }
                 // Herbs, as in LabyrinthPlant: the leaves round a root are cut towards
                 // it, not straight across, and petals are what is neither green nor yellow there.
                 half petal = 0;
@@ -191,8 +200,6 @@ Shader "Labyrinth/Mantle"
                     half3 hue = lerp(leaf.rgb, max(leaf.r, max(leaf.g, leaf.b)) * .86, .22) * (lerp(.70, .92, smoothstep(.5, .95, leaf.a)) * lerp(.66, 1, smoothstep(.25, .9, lie.a)));
                     leaf.rgb = lerp(leaf.rgb, hue, petal);
                 }
-                // None hangs right before the eye. LabyrinthPlant says the same.
-                cover *= saturate((away - .70 + .15 * lie.a) * 300 + .5);
                 clip(cover - .02);
                 m.albedo = leaf.rgb * i.dye;
                 float2 tilt = (lie.xy * 2 - 1) * (1 + 1.6 * petal);
