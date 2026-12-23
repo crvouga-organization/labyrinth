@@ -93,6 +93,8 @@ namespace Labyrinth.Rendering
                         break;
                     case SpotKind.Chime: Put(Shape(kind, Fittings.Chime)); break;
                     case SpotKind.Hearth:
+                        var lie = Fittings.Lie(island, spot);
+                        root.rotation = new Quaternion(lie.X, lie.Y, lie.Z, lie.W) * root.rotation;
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
                         coals = Shape(kind + 1, Fittings.CampCoals);
                         hearths.Add((i, root.position, Fire(root.position + Vector3.up * .8f, 11, 3.4f)));
@@ -293,7 +295,7 @@ namespace Labyrinth.Rendering
                 bool burns = run.Burning(spot);
                 if (source.enabled != burns) source.enabled = burns;
                 if (!burns || (at - eye).sqrMagnitude >= PropRange * PropRange) continue;
-                Draw(coals, Matrix4x4.Translate(at));
+                Draw(coals, roots[spot].localToWorldMatrix);
                 Burn(AirKind.Fire, at + Vector3.up * .10f, .9f, .95f, time + at.x);
             }
 

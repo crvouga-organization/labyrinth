@@ -534,6 +534,19 @@ namespace Labyrinth.Rendering
             kind is SpotKind.Part or SpotKind.Riddle or SpotKind.Brazier or SpotKind.Grave or SpotKind.Barrel or SpotKind.Ladder or SpotKind.Swing or
                 SpotKind.Place or SpotKind.Errand or SpotKind.Lore or SpotKind.Pool or SpotKind.Blind;
 
+        // A fire laid on open ground leans with it, or one side of its bed would
+        // lie in the grass. A floor above the ground is level.
+        public static Quaternion Lie(IIsland island, in Spot spot)
+        {
+            const float far = .45f, most = .16f;
+            var (at, y) = (spot.At, spot.Y);
+            float Rise(float x, float z) => island.Sample(at + new Point(x, z)).Y - y;
+            if (Abs(Rise(0, 0)) > .02f) return Quaternion.Identity;
+            float Slope(float ahead, float behind) => Max(-most, Min(most, (ahead - behind) / (2 * far)));
+            var up = Vector3.Normalize(new Vector3(-Slope(Rise(far, 0), Rise(-far, 0)), 1, -Slope(Rise(0, far), Rise(0, -far))));
+            return Quaternion.Normalize(new Quaternion(up.Z, 0, -up.X, 1 + up.Y));
+        }
+
         public static Fittings Prop(SpotKind kind, int arg, RunPlan plan)
         {
             var f = new Fittings();
@@ -629,11 +642,11 @@ namespace Labyrinth.Rendering
                         f.Lump(new Vector3(Sin(a) * .56f, .09f, Cos(a) * .56f), new Vector3(.17f, .14f, .16f), i % 2 == 0 ? Shade : Pale, Matte, 7, 5, .25f, (ulong)i);
                     }
                     // Burnt ground. Drawn as iron, or moss would grow under the fire.
-                    // Patches run into each other and thin out to crumbs between the stones.
-                    for (int i = 0; i < 9; i++)
-                        f.Lump(f.Out(2.4f * i, .17f * Sqrt(i), -.012f), new Vector3(.25f - .012f * i, .05f, .22f - .010f * i), i % 3 == 1 ? Soot : Char, Metal, 11, 4, .34f, 40 + (ulong)i);
-                    for (int i = 0; i < 12; i++)
-                        f.Lump(f.Out(2.4f * i + 1, .50f + .025f * i, .004f), new Vector3(.034f - .0015f * i, .014f, .026f - .001f * i), Char, Metal, 6, 4, .4f, 60 + (ulong)i);
+                    // It ends under the ring, and small stones wedged into the gaps hide its edge.
+                    f.Lump(Y * .026f, new Vector3(.56f, .036f, .56f), Soot, Metal, 26, 4, .06f, 3);
+                    for (int i = 0; i < 9; i++) f.Lump(f.Out(2 * PI * (i + .5f) / 9, .57f, .03f), new Vector3(.08f, .066f + .004f * (i % 4), .075f), i % 3 == 0 ? Pale : Shade, Matte, 6, 4, .3f, 80 + (ulong)i);
+                    for (int i = 0; i < 11; i++)
+                        f.Lump(f.Out(2.4f * i + 1, .30f + .017f * i, .055f), new Vector3(.032f - .001f * i, .018f, .025f), i % 2 == 0 ? Char : Soot, Metal, 6, 4, .4f, 60 + (ulong)i);
                     for (int i = 0; i < 5; i++)
                     {
                         float a = 2 * PI * i / 5 + .3f;

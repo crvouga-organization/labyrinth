@@ -18,8 +18,8 @@ namespace Labyrinth.Rendering
 
         // The light of a fire so many metres wide. It comes from the middle of the flames.
         public const float Middle = .35f;
-        // What hangs there: at 1 dust is pollen, and steam is smoke.
-        public static float Dye(AirKind kind) => kind is AirKind.Pollen or AirKind.Smoke ? 1 : 0;
+        // What hangs there: at 1 dust is pollen, and steam is smoke. At -1 dust is earth.
+        public static float Dye(AirKind kind) => kind is AirKind.Pollen or AirKind.Smoke ? 1 : kind == AirKind.Knock ? -1 : 0;
 
         // What a blow or a thrown jar leaves for a moment: which air, how wide,
         // how tall for its width and how strong. With no strength left it is over.
@@ -151,18 +151,19 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 case AirKind.Knock:
-                    // A blow lands: dust flies off the place, and some grit.
-                    for (int i = 0; i < 9; i++)
+                    // A blow lands: earth flies off the place in rags of every size, no
+                    // two as far or as high as each other, and crumbs hop out of it.
+                    for (int i = 0; i < 16; i++)
                     {
-                        float a = i * 2.4f, far = .35f + .45f * Die();
-                        Card(Dust, new Vector3(Sin(a) * .12f, .2f * Die() - .1f, Cos(a) * .12f), new Vector3(Sin(a) * far, .75f * Die() - .15f, Cos(a) * far),
-                            .16f, .42f + .22f * Die(), .03f * Die(), .45f + .3f * Die(), .5f + .3f * Die());
+                        float a = i * 2.4f + Die(), far = (i < 5 ? .10f : .35f) + .55f * Die();
+                        Card(Dust, new Vector3(Sin(a) * .1f, .2f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, .85f * Die() * Die() - .08f, Cos(a) * far),
+                            .15f, .26f + .38f * Die(), .04f * Die(), .5f + .3f * Die(), .75f + .25f * Die());
                     }
-                    for (int i = 0; i < 26; i++)
+                    for (int i = 0; i < 18; i++)
                     {
-                        float a = i * 2.4f, far = .7f + .9f * Die();
-                        Card(Dust, new Vector3(Sin(a) * .1f, .2f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, 1.3f * Die() - .5f, Cos(a) * far),
-                            .032f, .020f, .02f * Die(), .30f + .3f * Die(), 1);
+                        float a = i * 2.4f, far = .4f + .9f * Die(), grain = .012f + .018f * Die() * Die();
+                        Card(Falling, new Vector3(Sin(a) * .1f, .1f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, .25f + .75f * Die(), Cos(a) * far),
+                            grain, grain, .02f * Die(), .40f + .3f * Die(), 1);
                     }
                     break;
                 case AirKind.Salt:
