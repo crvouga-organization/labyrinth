@@ -1,3 +1,4 @@
 rain-walls.jpg: seed 7, drawn from 7d77794e.
 Camera line: stonerain @bay3/.1/0 1.6 @bay3/1.4/0 1.6 .33 .9
-The last value is the rain (0.9). The paving darkens and shines a little; the walls stay as pale and dry as in fair weather.
+The last value is the rain (0.9). Without rain the same view is: stone @bay3/.1/0 1.6 @bay3/1.4/0 1.6 .33
+Measured against the dry view: the back wall goes from 138 to 108 of 255, the paving from 139 to 106. Both only lose the sunlight; neither gets dark streaks or a wet shine.
