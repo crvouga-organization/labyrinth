@@ -196,11 +196,40 @@ namespace Labyrinth.Checks
             var slow = new CoverScatter(island, survey, stones);
             var quick = new CoverScatter(island, survey, stones);
             while (!quick.Follow(at, 4096)) { }
-            int frames = 1;
-            for (; !slow.Follow(at, CoverScatter.AFrame); frames++) Require(frames < 2000, "the game never finishes laying the undergrowth");
-            var once = quick.All.Select(t => (t.Part, t.At.X, t.At.Y, t.At.Z, t.Yaw, t.Size)).OrderBy(t => t).ToArray();
-            var often = slow.All.Select(t => (t.Part, t.At.X, t.At.Y, t.At.Z, t.Yaw, t.Size)).OrderBy(t => t).ToArray();
+            static (short, float, float, float, float, float)[] Listed(IEnumerable<Strewn> things) =>
+                things.Select(t => (t.Part, t.At.X, t.At.Y, t.At.Z, t.Yaw, t.Size)).OrderBy(t => t).ToArray();
+            var sorted = Enumerable.Range(0, 3 * Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();
+            (short, float, float, float, float, float)[] Shown(CoverScatter scatter)
+            {
+                scatter.Choose(new V(at.X, survey.Level(at) + 1.6f, at.Z), (_, _) => true, sorted);
+                return Listed(sorted.SelectMany(l => l));
+            }
+            // A bed shows once all of it lies there, so what is seen grows no more than 25 times.
+            int frames = 1, shown = 0, grown = 0;
+            void Look()
+            {
+                int now = Shown(slow).Length;
+                Require(now >= shown, "undergrowth in reach disappeared");
+                if (now > shown) grown++;
+                shown = now;
+            }
+            for (; !slow.Follow(at, CoverScatter.AFrame); frames++) { Require(frames < 3000, "the game never finishes laying the undergrowth"); Look(); }
+            Look();
+            Require(grown <= 25, $"25 beds came into view in {grown} pieces");
+            var once = Listed(quick.All);
+            var often = Listed(slow.All);
             Require(once.Length > 0 && once.SequenceEqual(often), $"frame by frame {often.Length} things are laid, all at once {once.Length}");
+            // Somebody leaves while a bed is half planted, next door or to the far side, and comes back.
+            foreach (float away in new[] { SurveyGrid.Chunk, 6f * SurveyGrid.Chunk })
+            foreach (int left in new[] { 1, 3, 9 })
+            {
+                var lost = new CoverScatter(island, survey, stones);
+                for (int i = 0; i < left; i++) lost.Follow(at, CoverScatter.AFrame);
+                for (int i = 0; i < 7; i++) lost.Follow(at + new Point(away, 0), CoverScatter.AFrame);
+                if (left == 9) while (!lost.Follow(at + new Point(away, 0), 4096)) { }
+                while (!lost.Follow(at, 4096)) { }
+                Require(Shown(lost).SequenceEqual(Shown(quick)), $"a bed left half planted after {left} frames was finished differently");
+            }
         }
 
         // Grass comes up between the slabs of the open courts. No floor, slab

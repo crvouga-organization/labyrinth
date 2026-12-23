@@ -171,13 +171,22 @@ Shader "Labyrinth/Mantle"
                 Matter m = (Matter)0;
                 m.shine = .004;
             #ifdef _CUT
-                half4 leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.wears, du, dv);
-                half4 lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv);
-                cover = Edge(leaf.a, du, dv);
-                // Leaves that are gone, and small sprigs that thin with distance.
-                // What is left of a leaf has an edge, or it would look like a ghost.
+                // Small sprigs thin with distance, and nothing is looked up for
+                // one that is gone, nor how a leaf lies where there is none. Only
+                // one that has lost more than a third is eaten into, and has to
+                // know that of the dots beside it as well.
+                half shown = saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
+                half4 leaf = 0, lie = 0;
+                [branch] if (shown > 0) leaf = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, i.uv, i.wears, du, dv);
+                cover = Edge(leaf.a, du, dv) * shown;
+                [branch] if (cover >= .02 || i.facts.w > .36) lie = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv);
+                // What is left of an eaten leaf has an edge, or it would look like a ghost.
                 half eaten = 1.08 - i.facts.w - lie.a * i.facts.w;
-                cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
+                cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5);
+                // None hangs right before the eye. LabyrinthPlant says the same.
+                cover *= saturate((away - .70 + .15 * lie.a) * 300 + .5);
+                // What is cut away ends here, before any light is worked out for it.
+                [branch] if (cover < .02) { discard; return 0; }
                 // Herbs, as in LabyrinthPlant: the leaves round a root are cut towards
                 // it, not straight across, and petals are what is neither green nor yellow there.
                 half petal = 0;
@@ -191,8 +200,6 @@ Shader "Labyrinth/Mantle"
                     half3 hue = lerp(leaf.rgb, max(leaf.r, max(leaf.g, leaf.b)) * .86, .22) * (lerp(.70, .92, smoothstep(.5, .95, leaf.a)) * lerp(.66, 1, smoothstep(.25, .9, lie.a)));
                     leaf.rgb = lerp(leaf.rgb, hue, petal);
                 }
-                // None hangs right before the eye. LabyrinthPlant says the same.
-                cover *= saturate((away - .70 + .15 * lie.a) * 300 + .5);
                 clip(cover - .02);
                 m.albedo = leaf.rgb * i.dye;
                 float2 tilt = (lie.xy * 2 - 1) * (1 + 1.6 * petal);
@@ -206,7 +213,9 @@ Shader "Labyrinth/Mantle"
                 lit = lerp(.4, 1, smoothstep(.3, .95, lie.a));
                 // Snow stays on the outer leaves and falls through between them.
                 _Swept = lerp(.95, .30, smoothstep(.55, 1, lie.a));
+                half reached = KeyShade(p, n);
             #else
+                half reached = KeyShade(p, n);
                 [branch] if (i.wears < 63.5)
                 {
                     // The eye looks past the outer leaves into the hedge. A tier
@@ -223,8 +232,11 @@ Shader "Labyrinth/Mantle"
                     float large;
                     {
                         float k = Patch(float2(p.x + p.z, p.y + .7 * p.x) * .8 + 5) * 7, one = floor(k);
-                        half edge = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv).a;
-                        one += k - one + (edge - .5) * .35 > .5 ? 1 : 0;
+                        k -= one;
+                        // Away from the cut no leaf can move a dot across it.
+                        [branch] if (abs(k - .5) <= .175)
+                            k += (SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv).a - .5) * .35;
+                        one += k > .5 ? 1 : 0;
                         float turned = (frac(one * .618) - .5) * 1.3;
                         large = lerp(.8, 1.35, frac(one * .755));
                         set = float2x2(cos(turned), -sin(turned), sin(turned), cos(turned)) * large;
@@ -258,8 +270,11 @@ Shader "Labyrinth/Mantle"
                                     Over(m, tilt, deep, deep.cover);
                                 }
                                 Over(m, tilt, second, second.cover);
-                                // Sun comes in only where the outer leaves let it.
-                                half roof = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, laid + mul(set, beam - sight) * .09, i.wears, lu, lv).a;
+                                // Sun comes in only where the outer leaves let it. In
+                                // the shade there is none to be let in.
+                                half roof = 0;
+                                [branch] if (reached * second.cover > 0)
+                                    roof = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, laid + mul(set, beam - sight) * .09, i.wears, lu, lv).a;
                                 lit = lerp(.25, 1 - .75 * roof, second.cover);
                             }
                             Over(m, tilt, fin, fin.cover);
@@ -297,8 +312,7 @@ Shader "Labyrinth/Mantle"
                 m.albedo *= 1 - .2 * wet;
                 m.rough = lerp(m.rough, .28, wet * .8);
                 // Leaves in front keep the sun off those behind.
-                half reached = KeyShade(p, n), shade = reached * lit;
-                half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
+                half3 color = Shine(m, eye, reached * lit) + LampLight(p, i.clip, m.normal, m.albedo);
                 // Leaves pass the sun on from one to the next, into the shade too,
                 // as LeafLight has it for the woods. In the evening the walls keep
                 // it from all of them, and there is nothing to pass on.

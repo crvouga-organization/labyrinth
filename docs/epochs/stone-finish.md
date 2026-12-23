@@ -78,22 +78,17 @@ owners. Neither the observer nor the route feeds the fit.
   by another arm has no second face.
 * At rising ground and a turn, carry a broader return to the foot. Cut
   the 1.30 m square at each joint out of every arm. The tallest surviving
-  arm owns the exposed faces. Pull the field back 20–25 cm inside the
-  contact plane, then bring the heavier ties forward within that space.
+  arm owns the exposed faces. Keep the field and the corners flush on the
+  contact plane, from the foot to the coping. The shader draws the courses
+  and cannot see the mesh, so a stone or a margin cut into the field runs
+  askew through them. `CheckLedges` finds any such edge.
   The transverse screen by the offering is one short wall with two
   bevelled ends. The courses run through it. Both paths around it stay open.
-* Read precincts from built sites in the adjoining 12 m bay. For the
-  steepest delivery charge the whole run plus 1.75 m per metre climbed.
-  This is a comparative haul cost. A well-used easy link admits broader,
-  paler dressed stones. A bank outside the builders' traffic uses a local
-  split. The cost does not select a new road, load or quarry.
-* In the ballast court bring the plinth up to the recorded load. Deep
-  ties alternate with shallower stone. Water courts have broad battered
-  liners and a darker toe. The store has tall close-set slabs on a
-  raised base. Alternate the broad face with a tapering upright.
-  In a covered gallery keep narrow beds below the sockets. Sink the
-  timber ends 16 cm into the surviving walls. Leave shallow mortises
-  where the plate is gone.
+* Read precincts from built sites in the adjoining 12 m bay. Water courts
+  and dry stores tint their walls. Colour follows damp, rain and a slow
+  drift of the rock from corner to corner, without a jump at any panel.
+  Sink the timber ends 16 cm into the surviving walls. Leave shallow
+  mortises where the plate is gone.
   The fascia meets the adjacent corner at the recorded ceiling elevation.
 * The ruins can leave one cross-bay overturn. Take the start and
   direction from that deposit. Measure the loss on its parent and the
