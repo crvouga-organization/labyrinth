@@ -17,7 +17,7 @@ namespace Labyrinth.Checks
             {
                 ("people", CheckPeople), ("motion", CheckBodyMotion), ("work", CheckHandWork), ("day", CheckDayLife), ("sleep", CheckSleep),
                 ("hands", CheckHands), ("fittings", CheckFittings), ("growth", CheckMantle), ("eye", CheckEye), ("levels", CheckLevels), ("noise", CheckDice), ("stone", DistrictChecks.StoneColour), ("apple", CheckApple), ("audio", () => CheckAudio(args)),
-                ("decks", () => CheckDecks(Surveyor.Create(7, null, CancellationToken.None).First)), ("guardian", GuardianChecks), ("guardian-sound", CheckGuardianSound)
+                ("decks", () => { var island = Surveyor.Create(7, null, CancellationToken.None).First; CheckDecks(island); CheckPools(island); }), ("guardian", GuardianChecks), ("guardian-sound", CheckGuardianSound)
             };
             var asked = Array.FindAll(args, a => Array.Exists(parts, p => p.Name == a));
             foreach (var (name, run) in parts)

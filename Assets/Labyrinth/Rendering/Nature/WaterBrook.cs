@@ -305,6 +305,23 @@ namespace Labyrinth.Rendering
             var land = layered.Atlas.Land;
             const int side = SurveyGrid.Side, block = 12;
             bool Still(int cell) => (land[cell].Form & (Landform.Lake | Landform.Pond)) != 0 && land[cell].Depth > 0 && land[cell].WaterCm > Harbor.Sea * 100 + 6;
+            // Half cells from here to still water, 2 on the rim of the margin.
+            int Off(int x, int z)
+            {
+                int off = 2;
+                for (int j = (z - 2) / 2; j <= (z + 1) / 2; j++) for (int i = (x - 2) / 2; i <= (x + 1) / 2; i++)
+                    if (Still(j * side + i)) off = Math.Min(off, Math.Max(Math.Abs(x - 2 * i - 1), Math.Abs(z - 2 * j - 1)) - 1);
+                return off;
+            }
+            // Where no bank cuts the margin, a brook leaves or the land falls
+            // away. The water goes down with it there, and its rim lies hidden.
+            float Lowered(Point p, float y, float ground, int off)
+            {
+                if (off <= 0 || y < ground) return y;
+                if (Brook.For(island).Abreast(p, out var s, out float across) && Abs(across) <= 1 && s.Share > .5f)
+                    return Min(y, Max(ground, Brook.Surface(s, across, s.Level, ground)) - (off > 1 ? .12f : .05f));
+                return off > 1 ? ground - .12f : y;
+            }
             for (int bj = 1; bj < side - 1; bj += block)
             for (int bi = 1; bi < side - 1; bi += block)
             {
@@ -327,10 +344,10 @@ namespace Labyrinth.Rendering
                         if (at.TryGetValue((x, z), out int known)) return known;
                         Point geo = SurveyGrid.At(cell) + new Point(x - 2 * i - 1, z - 2 * j - 1) * (SurveyGrid.Step * .5f);
                         Point p = layered.Frame.ToWorld(geo);
-                        float y = level * .01f;
+                        float ground = Ground(island, p), y = Lowered(p, level * .01f, ground, Off(x, z));
                         corners.Add(new BrookCorner
                         {
-                            Position = new V(p.X, y, p.Z), Travel = p.X, Across = p.Z, Deep = y - Ground(island, p), Speed = 0,
+                            Position = new V(p.X, y, p.Z), Travel = p.X, Across = p.Z, Deep = y - ground, Speed = 0,
                             WayX = 255, WayZ = 128, Share = 255, Bank = 255, Middle = 64
                         });
                         return at[(x, z)] = corners.Count - 1;

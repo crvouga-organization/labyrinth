@@ -19,18 +19,19 @@ namespace Labyrinth.Checks
         static void WaterChecks(string[] args)
         {
             // The parts do not need each other: water twin, water ice, water
-            // marks, water adrift, water sight, water decks, water 7, water 12 and
-            // water 40 side by side check what water alone does.
+            // marks, water adrift, water sight, water decks, water pools, water 7,
+            // water 12 and water 40 side by side check what water alone does.
             string only = args.Length == 2 ? args[1] : null;
             var islands = new[] { "7", "12", "40" };
-            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || only == "decks" || islands.Contains(only)),
-                    "Use check water [twin|ice|marks|adrift|sight|decks|7|12|40]");
+            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || only == "decks" || only == "pools" || islands.Contains(only)),
+                    "Use check water [twin|ice|marks|adrift|sight|decks|pools|7|12|40]");
             bool Asked(string part) => only == null || only == part;
             if (Asked("twin")) CheckTwin();
             if (Asked("marks")) CheckMarks();
             if (Asked("ice")) CheckIce();
             if (Asked("sight")) CheckSight();
             if (Asked("decks")) foreach (ulong seed in new ulong[] { 3, 7, 21, 40 }) CheckDecks(Surveyor.Create(seed, null, CancellationToken.None).First);
+            if (Asked("pools")) foreach (ulong seed in new ulong[] { 5, 7, 21, 40 }) CheckPools(Surveyor.Create(seed, null, CancellationToken.None).First);
             foreach (string name in islands)
             {
                 if (!Asked(name)) continue;
@@ -42,6 +43,40 @@ namespace Labyrinth.Checks
                 CheckVoices(chart.First);
             }
             if (Asked("adrift")) CheckAdrift(Surveyor.Create(7, null, CancellationToken.None));
+        }
+
+        // A pool is drawn as a sheet that its banks cut. Where a brook leaves or
+        // the land falls away there is no bank, and its rim must not hang in the air.
+        static void CheckPools(IIsland island)
+        {
+            var brook = Brook.For(island);
+            var sides = new System.Collections.Generic.Dictionary<(int, int), (Vector3 At, int Uses)>();
+            float rim = 0, seen = 0, worst = 0;
+            foreach (var piece in WaterBrook.Build(island))
+            {
+                // Pools alone stand still from bank to bank.
+                if (!piece.Corners.All(c => c.Speed == 0 && c.Bank == 255)) continue;
+                for (int i = 0; i < piece.Faces.Length; i++)
+                {
+                    var middle = (piece.Corners[piece.Faces[i]].Position + piece.Corners[piece.Faces[i - i % 3 + (i + 1) % 3]].Position) * .5f;
+                    var key = ((int)MathF.Round(middle.X * 20), (int)MathF.Round(middle.Z * 20));
+                    sides[key] = (middle, sides.TryGetValue(key, out var side) ? side.Uses + 1 : 1);
+                }
+            }
+            foreach (var (at, uses) in sides.Values)
+            {
+                if (uses != 1) continue;
+                var p = new Point(at.X, at.Z);
+                float under = ((IIslandLevels)island).Elevation(p, out _);
+                if (brook.Abreast(p, out var s, out float across) && MathF.Abs(across) <= 1 && s.Share > .5f) under = MathF.Max(under, Brook.Surface(s, across, s.Level, under));
+                // Sides are two metres long, or nearly three across a cell.
+                rim += 2;
+                if (at.Y - under < .05f) continue;
+                seen += 2;
+                worst = MathF.Max(worst, at.Y - under);
+            }
+            Console.WriteLine($"seed {island.Seed}: about {seen:F0} m of {rim:F0} m of the rims of pools hang in the air, at most {worst:F2} m up");
+            Require(rim > 100 && seen <= rim * .004f, $"the rims of pools hang in the air for {seen:F0} m of {rim:F0} m on seed {island.Seed}");
         }
 
         static string FromRepository(string path) => File.ReadAllText(PathInRepository(path));
