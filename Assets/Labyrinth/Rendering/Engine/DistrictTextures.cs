@@ -10,7 +10,8 @@ namespace Labyrinth.Rendering
     {
         static readonly int Feet = Shader.PropertyToID("_Contacts");
         static readonly int FeetMap = Shader.PropertyToID("_ContactMap");
-        readonly Texture2D contacts;
+        static readonly int Dice = Shader.PropertyToID("_LabDice");
+        readonly Texture2D contacts, dice;
 
         public DistrictTextures(Material surface)
         {
@@ -19,6 +20,13 @@ namespace Labyrinth.Rendering
                 name = "Contact shade", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
             };
             surface.SetTexture(Feet, contacts);
+            dice = new Texture2D(DiceSheet.Side, DiceSheet.Side, TextureFormat.RGBA32, false, true)
+            {
+                name = "Dice", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Point
+            };
+            dice.SetPixelData(DiceSheet.Fill(), 0);
+            dice.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+            Shader.SetGlobalTexture(Dice, dice);
         }
 
         public void ShowContacts(Material surface, Material plain, ContactShade field)
@@ -40,6 +48,7 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             if (contacts) Object.Destroy(contacts);
+            if (dice) Object.Destroy(dice);
         }
     }
 }
