@@ -18,8 +18,8 @@ namespace Labyrinth.Rendering
 
         // The light of a fire so many metres wide. It comes from the middle of the flames.
         public const float Middle = .35f;
-        // What hangs there: at 1 dust is pollen, and steam is smoke.
-        public static float Dye(AirKind kind) => kind is AirKind.Pollen or AirKind.Smoke ? 1 : 0;
+        // What hangs there: at 1 dust is pollen, and steam is smoke. At -1 dust is earth.
+        public static float Dye(AirKind kind) => kind is AirKind.Pollen or AirKind.Smoke ? 1 : kind == AirKind.Knock ? -1 : 0;
 
         // What a blow or a thrown jar leaves for a moment: which air, how wide,
         // how tall for its width and how strong. With no strength left it is over.
@@ -151,12 +151,13 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 case AirKind.Knock:
-                    // A blow lands: dust flies off the place, and some grit.
-                    for (int i = 0; i < 9; i++)
+                    // A blow lands: earth flies off the place, thick in the middle and
+                    // in rags around it, and some grit.
+                    for (int i = 0; i < 12; i++)
                     {
-                        float a = i * 2.4f, far = .35f + .45f * Die();
-                        Card(Dust, new Vector3(Sin(a) * .12f, .2f * Die() - .1f, Cos(a) * .12f), new Vector3(Sin(a) * far, .75f * Die() - .15f, Cos(a) * far),
-                            .16f, .42f + .22f * Die(), .03f * Die(), .45f + .3f * Die(), .5f + .3f * Die());
+                        float a = i * 2.4f, far = i < 4 ? .12f : .40f + .5f * Die();
+                        Card(Dust, new Vector3(Sin(a) * .1f, .2f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, .7f * Die() - .12f, Cos(a) * far),
+                            .16f, i < 4 ? .48f : .26f + .2f * Die(), .03f * Die(), .5f + .3f * Die(), .75f + .25f * Die());
                     }
                     for (int i = 0; i < 26; i++)
                     {
