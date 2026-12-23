@@ -23,7 +23,9 @@ namespace Labyrinth.Rendering
         };
         static TreeShelf shared;
         readonly IngredientLibrary library;
-        readonly IngredientFamily baked;
+        // Until every build and both sheets are made from it.
+        IngredientFamily baked;
+        int asking;
         readonly Mesh[,] meshes = new Mesh[TreeSpecies.Count, 3];
         readonly Stopwatch clock = new Stopwatch();
         readonly IEnumerator<bool> work;
@@ -66,14 +68,29 @@ namespace Labyrinth.Rendering
             do if (!work.MoveNext()) Complete = true;
             while (!Complete && clock.Elapsed.TotalMilliseconds < milliseconds);
             Milliseconds += (float)clock.Elapsed.TotalMilliseconds;
+            LetGo();
         }
 
         // An island may not open without the builds that stand on it and small
         // sheets. Usually there is nothing left to do here.
         internal IEnumerable<bool> Need(Woods woods)
         {
-            while (!Plate) { work.MoveNext(); yield return false; }
-            foreach (bool _ in Build(Forest.Wanted(woods))) yield return false;
+            asking++;
+            try
+            {
+                while (!Plate) { work.MoveNext(); yield return false; }
+                foreach (bool _ in Build(Forest.Wanted(woods))) yield return false;
+            }
+            finally { asking--; }
+            LetGo();
+        }
+
+        // An island that is still opening may be halfway through a build.
+        void LetGo()
+        {
+            if (!Complete || asking > 0 || baked == null) return;
+            baked = null;
+            library.Forget("trees");
         }
 
         IEnumerable<bool> Fill()

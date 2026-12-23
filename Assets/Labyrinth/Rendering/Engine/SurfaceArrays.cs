@@ -14,8 +14,8 @@ namespace Labyrinth.Rendering
     // 2.8 MB a slice, without it 512 texels and 2.8 MB a slice too.
     public sealed class SurfaceArrays : IDisposable
     {
-        readonly IReadOnlyList<IngredientSurface> slices;
-        readonly bool blocks;
+        IReadOnlyList<IngredientSurface> slices;
+        readonly bool blocks, resizes;
         readonly IEnumerator<bool> work;
         readonly Stopwatch clock = new Stopwatch();
         Texture2DArray growing;
@@ -25,16 +25,19 @@ namespace Labyrinth.Rendering
         // through, and open sky. Both change once, when Step says so.
         public Texture2DArray Colour { get; private set; }
         public Texture2DArray Relief { get; private set; }
-        // The player's quality may ask for less at any time, or for more again.
-        public int Widest { get; set; } = 1024;
-        int Goal => Math.Min(Widest, blocks ? 1024 : 512);
+        // The player's quality may ask for less at any time, or for more again,
+        // if this was made for it. Then the coded slices have to stay.
+        public int Widest { get => widest; set { if (resizes) widest = value; } }
+        int widest = 1024;
+        int Goal => Math.Min(widest, blocks ? 1024 : 512);
         public bool Complete => closed || Width == Goal;
         public int Width => Colour ? Colour.width : 0;
         public float Milliseconds { get; private set; }
 
-        public SurfaceArrays(IReadOnlyList<IngredientSurface> slices)
+        public SurfaceArrays(IReadOnlyList<IngredientSurface> slices, bool resizes = false)
         {
             this.slices = slices;
+            this.resizes = resizes;
             blocks = SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
             work = Fill().GetEnumerator();
         }
@@ -84,6 +87,7 @@ namespace Labyrinth.Rendering
                 waiting = growing = null;
                 // This may rest here for good, and would hold on to it.
                 mips = null;
+                if (!resizes && size == Goal) slices = null;
                 yield return true;
             }
         }
