@@ -454,6 +454,8 @@ Clothed Dress(Clad c, half3 turn)
     // they are no mirror. The dark water of a well is one, and is colder.
     half soot = iron && c.dye.r > c.dye.b ? smoothstep(.034, .022, grey) : 0;
     rough = lerp(rough, .95, soot);
+    // Ash lies on the bed of a fire in patches. Without it the bed is a hole wherever no sun comes.
+    if (c.kind == 1u) albedo = lerp(albedo, half3(.190, .176, .158) * (.5 + height), soot * (.20 + .60 * smoothstep(.42, .66, .35 * mid + .65 * fine)));
     [branch] if (by.area == WORKS_HALLS)
     {
         if (lime) albedo = lerp(albedo, paint.rgb * (.55 + .9 * height), paint.a * (.45 + .55 * smoothstep(.25, .62, height)));

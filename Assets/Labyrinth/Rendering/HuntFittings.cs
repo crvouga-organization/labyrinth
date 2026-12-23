@@ -10,6 +10,7 @@ namespace Labyrinth.Rendering
     internal sealed partial class Fittings
     {
         const byte Weave = 3;
+        const byte Ashen = 4; // soot with ash on it, for the bed of a fire: Dress in LabyrinthBuilt.hlsl
         const uint Pale = 0x9a9682, Shade = 0x6f7468, Moss = 0x5d6f45, Bone = 0xcfc3a0, Char = 0x2a2523;
         const uint Flame = 0xffa63c, Ember = 0xff6a2a, Sail = 0xc9b78c, Slate = 0x4f5d63, Bronze = 0x9a6a34;
         const uint Canvas = 0xb9a067, Wine = 0x7a2f35, Sea = 0x2f6a70, Leaves = 0x4f7038;
@@ -538,7 +539,7 @@ namespace Labyrinth.Rendering
         // lie in the grass. A floor above the ground is level.
         public static Quaternion Lie(IIsland island, in Spot spot)
         {
-            const float far = .45f, most = .16f;
+            const float far = .45f, most = .36f; // boards over a slope are the steepest
             var (at, y) = (spot.At, spot.Y);
             float Rise(float x, float z) => island.Sample(at + new Point(x, z)).Y - y;
             if (Abs(Rise(0, 0)) > .02f) return Quaternion.Identity;
@@ -643,7 +644,9 @@ namespace Labyrinth.Rendering
                     }
                     // Burnt ground. Drawn as iron, or moss would grow under the fire.
                     // It ends under the ring, and small stones wedged into the gaps hide its edge.
+                    int bed = f.Vertices.Count;
                     f.Lump(Y * .026f, new Vector3(.56f, .036f, .56f), Soot, Metal, 26, 4, .06f, 3);
+                    for (int i = bed; i < f.Vertices.Count; i++) { var v = f.Vertices[i]; f.Vertices[i] = new Vertex(v.Position, v.Normal, v.Color, v.Material, Ashen, v.Lean); }
                     for (int i = 0; i < 9; i++) f.Lump(f.Out(2 * PI * (i + .5f) / 9, .57f, .03f), new Vector3(.08f, .066f + .004f * (i % 4), .075f), i % 3 == 0 ? Pale : Shade, Matte, 6, 4, .3f, 80 + (ulong)i);
                     for (int i = 0; i < 11; i++)
                         f.Lump(f.Out(2.4f * i + 1, .30f + .017f * i, .055f), new Vector3(.032f - .001f * i, .018f, .025f), i % 2 == 0 ? Char : Soot, Metal, 6, 4, .4f, 60 + (ulong)i);
