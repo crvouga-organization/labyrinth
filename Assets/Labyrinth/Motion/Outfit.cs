@@ -14,6 +14,7 @@ namespace Labyrinth.Motion
         internal readonly Dressed Body;
         internal readonly SleepFit Bedding;
         internal readonly bool IsCrew;
+        public readonly bool Gown;          // a skirt down to the boots
         internal readonly float Hide;       // skin, red + 256 green + 65536 blue
         // The same person in bed. Somebody without a hat goes as they are.
         public Outfit Night { get; private set; }
@@ -69,6 +70,7 @@ namespace Labyrinth.Motion
             Figure = figure;
             Shape = shape;
             IsCrew = crew;
+            Gown = look.Wears.Contains("longskirt");
             Hide = look.Hide;
             Night = this;
             Body = new Dressed(figure, shape, look);

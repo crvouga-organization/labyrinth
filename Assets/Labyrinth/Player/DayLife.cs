@@ -32,6 +32,15 @@ namespace Labyrinth.Player
                 Mending => Stint.Mend, Sweeping => Stint.Sweep, Sitting => Stint.Sit,
                 Drinking => Stint.Drink, Angling => Stint.Angle, _ => Stint.None
             };
+            // The beach falls away before whoever faces the sea, and seldom evenly.
+            if (input.Stint == Stint.Mend && island != null)
+            {
+                const float hem = .75f, half = .22f;
+                Point ahead = Point.Forward(actor.Body.Yaw), foot = actor.Body.At + ahead * hem;
+                float Rise(float low, float high, float run) => Math.Clamp((high - low) / run, -.7f, .7f);
+                input.Lie = new Point(Rise(island.Sample(foot - ahead.Right * half).Y, island.Sample(foot + ahead.Right * half).Y, 2 * half),
+                                      Rise(input.Bottom, island.Sample(foot).Y, hem));
+            }
             // The chart measured one bed a house. The others unroll theirs on the
             // floor, square to the walls, with their head the way they face.
             if (actor.Pose != Sleeping || !(island is ISettlement town) || actor.Id < town.Homes.Count) return;
@@ -49,7 +58,7 @@ namespace Labyrinth.Player
             }
         }
 
-        public static int Have(in BodyPose pose, in BodyInput input, float height, Span<Held> into)
+        public static int Have(in BodyPose pose, in BodyInput input, float height, Span<Held> into, bool gown = false)
         {
             int n = 0;
             float size = height / 1.72f;
@@ -79,7 +88,13 @@ namespace Labyrinth.Player
             if (pose.Seated > 0)
                 into[n++] = new Held(Chattel.Stool, Frame(new Vector3(pose.Pelvis.X, input.Bottom, pose.Pelvis.Z), up, forward, size));
             if (pose.Doing == Stint.Mend && pose.Seated > .5f)
-                into[n++] = new Held(Chattel.Net, Frame(new Vector3(input.Position.X, input.Bottom, input.Position.Z), up, forward, size));
+            {
+                // Upright over the lap and level with the ground at its hem.
+                var net = Frame(new Vector3(input.Position.X, input.Bottom, input.Position.Z), up, forward, size);
+                net.M12 = input.Lie.X * size;
+                net.M32 = input.Lie.Z * size;
+                into[n++] = new Held(gown ? Chattel.NetOnGown : Chattel.Net, net);
+            }
             else if (pose.Tool.Hold > .3f)
             {
                 var what = pose.Doing switch { Stint.Drink => Chattel.Mug, Stint.Sweep => Chattel.Broom, _ => Chattel.Rod };

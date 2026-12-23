@@ -22,6 +22,9 @@ namespace Labyrinth.Motion
         const float Perched = .300f;        // hips of somebody on one
         float seated, busy;
         Stint doing;
+        // Of the last net and where it was, so that nothing jumps as it is put away.
+        Point lie;
+        Vector3 spread;
 
         static bool Sits(Stint s) => s is Stint.Mend or Stint.Sit or Stint.Drink;
 
@@ -29,6 +32,7 @@ namespace Labyrinth.Motion
         {
             bool free = input.Life == Condition.Awake && speed < .05f && input.LoadKg == 0 && !input.Handles.Active;
             bool sits = free && Sits(input.Stint), acts = free && input.Stint != Stint.None;
+            if (input.Stint == Stint.Mend) { lie = input.Lie; spread = XYZ(input.Position, input.Bottom); }
             // Change tools only once the last one is out of the hands.
             if (cut) { seated = sits ? 1 : 0; busy = acts ? 1 : 0; doing = acts ? input.Stint : Stint.None; return; }
             if (busy == 0) doing = acts ? input.Stint : Stint.None;
@@ -74,6 +78,11 @@ namespace Labyrinth.Motion
                     // One hand holds the mesh open, the other draws the twine through and away.
                     float t = 2 * MathF.PI * Turnover(2.6f), pull = side == leadingHand ? MathF.Max(0, MathF.Sin(t)) : 0;
                     to = pose.Chest + (across * (.055f + .10f * pull) + forward * (.200f - .015f * MathF.Cos(t)) - up * (.205f - .085f * pull)) * h;
+                    // Down a steep beach the net hangs lower, and the hands go with
+                    // it, but not with hips that slid off the stool after the feet.
+                    var reach = to - spread;
+                    to += up * (lie.X * Vector3.Dot(reach, right) + lie.Z * Vector3.Dot(reach, forward) +
+                                MathF.Max(0, spread.Y + Perched * h - pose.Pelvis.Y));
                     break;
                 }
                 case Stint.Sweep:

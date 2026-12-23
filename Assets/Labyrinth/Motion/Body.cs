@@ -133,6 +133,7 @@ namespace Labyrinth.Motion
         public Handholds Handles;
         public HandWork Work;
         public Stint Stint;                // what a resident is busy with where they stand or sit
+        public Point Lie;                  // metres the ground rises in a metre to their right and ahead, for what lies before them
         public BedSupport Bed;
         public SpearMotion Spear;
         public bool Lantern;               // a lit one is carried
