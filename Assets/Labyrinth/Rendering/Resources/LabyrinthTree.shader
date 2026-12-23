@@ -240,7 +240,10 @@ Shader "Labyrinth/Tree"
             // leaves are cut out, for both passes.
             Name "Solid"
             Tags { "LightMode"="LabyrinthSolid" }
-            ColorMask 0
+            // Unity leaves coverage off in a pass that writes no colour at all, and
+            // leaves end in steps then. The alpha is written over by the colour.
+            ColorMask A
+            AlphaToMask On
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Lit
@@ -263,9 +266,10 @@ Shader "Labyrinth/Tree"
                 }
                 cover = LeafCover(i, cover, level);
                 if (i.leaf < 0) cover = Barked(i.normal.w);
-                // Without colour there is no coverage here: a leaf ends in its middle.
-                clip(cover - .5);
-                return half4(0, 0, 0, 1);
+                // A dot that a leaf fills in part keeps part of its samples. The colour
+                // fills whatever is laid down here, so no sky shows through.
+                clip(cover - .35);
+                return half4(0, 0, 0, cover);
             }
             ENDHLSL
         }
