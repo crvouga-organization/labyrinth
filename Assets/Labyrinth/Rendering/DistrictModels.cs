@@ -213,6 +213,8 @@ namespace Labyrinth.Rendering
         // Hands the pieces over and forgets them, so that each one's memory
         // is free again once the graphics card has it.
         internal bool Holds(object source) => made.ContainsKey(source);
+        // Once an island stands this is none, or something is missing from it.
+        public int Left => made.Count;
         internal Model[] Take(object source) => made.Remove(source, out var pieces) ? pieces : null;
 
         // What was carried off for an island that nobody came for.
