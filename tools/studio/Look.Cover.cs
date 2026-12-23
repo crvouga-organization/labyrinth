@@ -42,7 +42,7 @@ internal static partial class Shot {
     var tufts = Enumerable.Range(0, CoverBlades.TuftLevels).Select(l => { CoverBlades.BuildTufts(l, out var c, out var f); return (C: c, F: f.Select(x => (int)x).ToArray()); }).ToArray();
     float lines = float.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1]), pixel = 2 * MathF.Tan(1.05f / 2) / lines;
     clock.Restart(); var stones = Stones.For(S, Run ??= ThisRun()); Console.WriteLine($"  stones {clock.ElapsedMilliseconds} ms, {stones.All.Count}: " + string.Join(", ", stones.All.GroupBy(s => s.Site).Select(g => $"{g.Key} {g.Count()} up to {g.Max(s => s.Top - s.Y):F1} m")));
-    var parts = Scanned(pack); var scatter = new CoverScatter(S, survey, stones);
+    var parts = Scanned(pack); var scatter = new CoverScatter(S, survey, stones); if (Environment.GetEnvironmentVariable("NEAR") != null) { Means(parts); Near(scatter, survey); Environment.Exit(0); }
     pack.Layout("plant", PlantCorner.Size, "\"position\":[4,\"SHORT\",true,0],\"normal\":[4,\"BYTE\",true,8],\"along\":[4,\"BYTE\",true,12],\"trait\":[4,\"UNSIGNED_BYTE\",true,16],\"uv\":[2,\"UNSIGNED_SHORT\",true,20]");
     for (int cam = 0; cam < Views.Length; cam++) {
       if (!Wanted(cam)) continue;
