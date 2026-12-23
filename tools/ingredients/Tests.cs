@@ -170,6 +170,21 @@ namespace Labyrinth.Baking
                 }
                 Check(!steps.MoveNext());
             }
+            // Nor does it matter what was unpacked in the same arrays before.
+            var used = new SurfaceMips(true);
+            foreach (bool _ in used.Run(sand, true, 256)) { }
+            using (var steps = used.Run(sand, false, 128).GetEnumerator())
+            {
+                var fresh = new SurfaceMips(true);
+                foreach (bool ready in fresh.Run(sand, false, 128))
+                {
+                    if (!ready) continue;
+                    while (steps.MoveNext() && !steps.Current) { }
+                    Check(used.Level == fresh.Level && used.Length == fresh.Length &&
+                        used.Bytes.AsSpan(0, used.Length).SequenceEqual(fresh.Bytes.AsSpan(0, fresh.Length)));
+                }
+                while (steps.MoveNext()) Check(!steps.Current);
+            }
             // Packed numbers come back exactly, whatever they are, and the next
             // run begins where the last one ended. Damage ends in an error.
             var dice = new Random(7);

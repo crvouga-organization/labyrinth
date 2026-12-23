@@ -64,12 +64,12 @@ namespace Labyrinth.Rendering
             {
                 int size = Width == 0 ? 256 : Math.Min(Width * 2, Goal);
                 Texture2DArray first = null;
+                var mips = new SurfaceMips(blocks);
                 for (int map = 0; map < 2; ++map)
                 {
                     growing = Make(size, map == 1);
-                    var mips = new SurfaceMips(blocks, size);
                     for (int slice = 0; slice < slices.Count; ++slice)
-                        foreach (bool ready in mips.Run(slices[slice], map == 1))
+                        foreach (bool ready in mips.Run(slices[slice], map == 1, size))
                         {
                             if (ready) growing.SetPixelData(mips.Bytes, mips.Level, slice);
                             yield return false;
@@ -82,6 +82,8 @@ namespace Labyrinth.Rendering
                 Release(Colour); Release(Relief);
                 Colour = first; Relief = growing;
                 waiting = growing = null;
+                // This may rest here for good, and would hold on to it.
+                mips = null;
                 yield return true;
             }
         }

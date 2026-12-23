@@ -211,6 +211,7 @@ namespace Labyrinth.Player
                 string folder = Application.streamingAssetsPath;
                 var body = Resources.Load<TextAsset>("LabyrinthFigure");
                 byte[] figure = body ? body.bytes : null;
+                if (body) Resources.UnloadAsset(body);
                 try
                 {
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -246,7 +247,9 @@ namespace Labyrinth.Player
         static async Task<PlayerAssets> BrowserAssets(string root, string digest, byte[] figure, CancellationToken token)
         {
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-            async Task Fetch(string relative, int bound)
+            IngredientLibrary library = null;
+            int busy = -1;
+            async Task Fetch(string relative, int bound, string family)
             {
                 token.ThrowIfCancellationRequested();
                 using var request = UnityEngine.Networking.UnityWebRequest.Get(root.TrimEnd('/') + "/" + relative);
@@ -261,16 +264,21 @@ namespace Labyrinth.Player
                 if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success ||
                     request.downloadedBytes == 0 || request.downloadedBytes > (ulong)bound)
                     throw new InvalidDataException();
+                // One family to a frame. Memory comes back only between frames,
+                // and unpacking them all takes twice what is kept of them.
+                while (busy == Time.frameCount) { await Task.Yield(); token.ThrowIfCancellationRequested(); }
+                busy = Time.frameCount;
                 files.Add(relative, request.downloadHandler.data);
+                if (family == null) return;
+                library.Load(family);
+                files.Remove(relative);
             }
-            await Fetch(IngredientLibrary.IndexPath, IngredientLibrary.IndexLimit);
-            var library = IngredientLibrary.Open(path => files[path], digest);
+            await Fetch(IngredientLibrary.IndexPath, IngredientLibrary.IndexLimit, null);
+            library = IngredientLibrary.Open(path => files[path], digest);
             var loads = new List<Task>();
-            foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes));
+            foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes, entry.Family));
             await Task.WhenAll(loads);
-            var playerAssets = PlayerAssets.Preload(library, figure, token);
-            files.Clear();
-            return playerAssets;
+            return PlayerAssets.Preload(library, figure, token);
         }
 
         async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
