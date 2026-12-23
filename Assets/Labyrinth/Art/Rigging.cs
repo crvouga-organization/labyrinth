@@ -364,11 +364,11 @@ namespace Labyrinth.Art
 
         // A cast bell on a bracketed post. Size scales the casting, and the lip
         // hangs `mouth` metres above the deck.
-        void Bell(V p, V outboard, float size = 1, float mouth = 1.315f)
+        void Bell(V p, V outboard, float size = 1, float mouth = 1.315f, int paint = Pine)
         {
             V post = p+outboard*.081f;
             float top = mouth+.625f*size;
-            Box(post+Y*(top*.5f),.138f,top,.145f,Pine);
+            Box(post+Y*(top*.5f),.138f,top,.145f,paint);
             Box(post+Y*.142f,.219f,.284f,.207f,Teak);
             Box(post+Y*(top+.005f),.183f,.072f,.201f,Brass,Metal);
             foreach (float y in new[] { .279f,top-.51f*size,top-.184f*size })

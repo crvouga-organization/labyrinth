@@ -10,6 +10,15 @@ namespace Labyrinth.Art
         static readonly float[] Cuts = { -Harbor.ShipHalfLength, -9.6f,-8.4f,-6.95f,-5.1f,-2.35f,1.5f,
             4.5f,6,7,7.8f,8.4f,8.9f,9.3f,9.65f,10,Harbor.ShipHalfLength };
         static readonly int[] Strakes = { 0x3d352c, 0x4a4136, 0x38332c, 0x3f382f, 0x332f2a, 0xa98d58, 0x4b4437 };
+
+        // The home ship was painted once, and long ago: green above a pale line,
+        // red lead below it. The dyes are stronger than what is seen. The scan
+        // of old paint greys them, and its bare patches and the worn edges show
+        // the board (see Finishes.Painted). What is trodden, stepped or roped
+        // was never painted: deck, wale, rail posts, mast and spars. Hands have
+        // rubbed the top of the upper rail bare.
+        const int Verdigris = 0x1f625e, RedLead = 0xa83a22, Chalked = 0xcfc89a, Handled = 0x86664a;
+        static readonly int[] Coat = { 0x3d352c, RedLead, RedLead, Chalked, Verdigris, 0xa98d58, Verdigris };
         static readonly float[] Levels = { -1.94f,-1.43f,-.83f,-.47f,-.396f,-.11f,-.052f,0 };
         static readonly float[] Spans = { .07f,.72f,.947f,.986f,.993f,1,1,1 };
 
@@ -38,9 +47,9 @@ namespace Labyrinth.Art
             // Bell pull on the outer cheek, within reach of the recall station.
             // It is a ship's bell, not the harbour's. The rail carries it below
             // the eye, so nobody on deck has it between them and the shore.
-            Bell(hull+new V(1.6f,0,9.43f), X, .62f, .99f);
+            Bell(hull+new V(1.6f,0,9.43f), X, .62f, .99f, Verdigris);
             Lantern(hull+new V(-1.62f,1.02f,9.42f), .88f);
-            Beam(hull+new V(-1.62f,.37f,9.42f), hull+new V(-1.62f,1.05f,9.42f), .14f,Pine);
+            Beam(hull+new V(-1.62f,.37f,9.42f), hull+new V(-1.62f,1.05f,9.42f), .14f,Verdigris);
         }
 
         void Mooring(V root)
@@ -70,6 +79,15 @@ namespace Labyrinth.Art
             return boat ? Harbor.LaunchBeam(z) : Harbor.Beam(z);
         }
 
+        // The ship's side does not bend at this cut.
+        static bool Straight(int cut)
+        {
+            if (cut <= 0 || cut >= Cuts.Length-1) return false;
+            float a = Cuts[cut-1], b = Cuts[cut], c = Cuts[cut+1];
+            float bend = Harbor.Beam(b)-Harbor.Beam(a)-(Harbor.Beam(c)-Harbor.Beam(a))*(b-a)/(c-a);
+            return Abs(bend) < .001f;
+        }
+
         void Vessel(V o, bool boat)
         {
             float length = boat ? Harbor.BoatHalfLength : Harbor.ShipHalfLength;
@@ -88,21 +106,27 @@ namespace Labyrinth.Art
                 for (int i = 0; i < n; i++)
                 {
                     float a = Cut(i), b = Cut(i+1);
-                    for (int k = 0; k < 7; k++)
+                    // Where the side runs on straight, one plank covers both spans.
+                    // Two short ones would stand taller than they are long.
+                    int far = i+1;
+                    if (!boat && Straight(far)) far++;
+                    for (int k = 0; k < 7 && (boat || !Straight(i)); k++)
                     {
-                        int c = boat && k == 6 ? Red : Strakes[k];
-                        Panel(Skin(a,s,k), Skin(b,s,k), Skin(b,s,k+1), Skin(a,s,k+1), X*s,
-                              Tint(c,.76f), Wood, Tint(c,.95f+.1f*Rules.Unit((ulong)i, (ulong)k)));
+                        // Paint went over every joint alike. Bare planks differ.
+                        int c = !boat ? Coat[k] : k == 6 ? Red : Strakes[k];
+                        float e = Cut(far), tone = boat ? .95f+.1f*Rules.Unit((ulong)i, (ulong)k) : 1;
+                        Panel(Skin(a,s,k), Skin(e,s,k), Skin(e,s,k+1), Skin(a,s,k+1), X*s,
+                              Tint(c,.76f), Wood, Tint(c,tone));
                     }
                     V left = Skin(a,s,7)-X*(s*.08f), right = Skin(b,s,7)-X*(s*.08f);
                     V foot = left-Y*Sheer(a), end = right-Y*Sheer(b);
                     Panel(foot-X*(s*.07f),end-X*(s*.07f),right-X*(s*.07f),left-X*(s*.07f),-X*s,
-                          Tar,Wood,boat ? Jade : Pine);
-                    Gunwale(left,right,s,boat ? 0x6d4c38 : 0x6e4c37,i == 0,i+1 == n);
+                          boat ? Tar : Tint(Verdigris,.76f),Wood,boat ? Jade : Verdigris);
+                    Gunwale(left,right,s,boat ? 0x6d4c38 : RedLead,boat ? 0x6d4c38 : Tint(RedLead,.84f),i == 0,i+1 == n);
                     float height = boat ? .69f : .894f;
                     if (!boat)
                     {
-                        Gunwale(foot+Y*height,end+Y*height,s,0x794832,i == 0,i+1 == n);
+                        Gunwale(foot+Y*height,end+Y*height,s,RedLead,Handled,i == 0,i+1 == n);
                     }
                     if (boat && i%3 != 0) continue;
                     if (boat)
@@ -131,7 +155,7 @@ namespace Labyrinth.Art
                 {
                     V l = Skin(z,-1,k+1), r = Skin(z,1,k+1);
                     if (k == 6 && (boat || s > 0)) { l.Y = o.Y-.012f; r.Y = l.Y; }
-                    Panel(Skin(z,-1,k), Skin(z,1,k), r,l,Z*s, Strakes[k],Wood);
+                    Panel(Skin(z,-1,k), Skin(z,1,k), r,l,Z*s, (boat ? Strakes : Coat)[k],Wood);
                 }
                 if (boat || s > 0)
                     Box(o+Z*(z-.055f*s)-Y*.011f, 2*Harbor.GangwayHalfWidth,.026f,.11f,Brass,Metal);
@@ -139,8 +163,8 @@ namespace Labyrinth.Art
             if (!boat)
             {
                 V stern = o-Z*(length-.08f);
-                Box(stern+Y*.89f,2*Harbor.Beam(-length),.098f,.15f,Teak);
-                Box(stern+Y*.399f,2*Harbor.Beam(-length),.09f,.15f,Red);
+                Box(stern+Y*.89f,2*Harbor.Beam(-length),.098f,.15f,RedLead);
+                Box(stern+Y*.399f,2*Harbor.Beam(-length),.09f,.15f,RedLead);
                 for (int i = -1; i <= 1; i++) RailPost(stern+X*i,.89f);
             }
             // A continuous covering board follows the hull. It backs the
@@ -234,14 +258,14 @@ namespace Labyrinth.Art
             (.079f,-.023f),(.061f,-.043f),(-.061f,-.043f)
         };
 
-        void Gunwale(V p, V q, int side, int color, bool aft, bool forward)
+        void Gunwale(V p, V q, int side, int color, int crown, bool aft, bool forward)
         {
             V u = X*side;
             for (int i = 0; i < Section.Length; i++)
             {
                 var a = Section[i]; var b = Section[(i+1)%Section.Length];
                 V start = u*a.x+Y*a.y, end = u*b.x+Y*b.y;
-                int Tone(float h) => Tint(color,.94f+4.7f*h);
+                int Tone(float h) => Tint(Min(a.y,b.y) < .04f ? color : crown,.94f+4.7f*h);
                 Panel(p+start,q+start,q+end,p+end,start+end,Tone(a.y),Wood,Tone(b.y));
                 if (aft) Tri(p,p+start,p+end,-Z,Umber,Wood);
                 if (forward) Tri(q,q+start,q+end,Z,Umber,Wood);
