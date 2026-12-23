@@ -195,7 +195,7 @@ Mac and keep the validation site off the public network.
 ./lab verify --contracts
 ./lab check browser-frames --return-index "content/islands/$(cat tools/catalogue/islands.sha256)/islands.index"
 (cd "$PAIR_SOURCE" && ./lab verify --contracts)
-node --test tools/browser/{flight,metrics,observe,probe,record}.test.mjs tools/checks/Presentation/audio-web.test.mjs
+node --test tools/browser/{flight,metrics,observe,probe,record,watch}.test.mjs tools/checks/Presentation/audio-web.test.mjs
 gallery="$HOME/.local/share/labyrinth/review"
 mkdir -p "$gallery"
 python3 -B tools/browser/air.py macbook-air "$PAIR_SOURCE" 7 voyage "$gallery/control-crew" --crew 4
@@ -234,6 +234,16 @@ decoder on the controller.
 - `--crew 4` starts three independent browser guests on the Linux controller.
   During a voyage they walk to the rails to leave the aisle clear. The
   captain's browser alone renders on the Air.
+- Every run lists the console's errors once each, what was downloaded, the
+  longest pauses while loading and the heap at the menu, after the room is
+  created and on deck. `growths.json` holds every growth of the heap with
+  its callers by number. The heap never shrinks, so its size is a peak.
+- `--watch states` adds `states.json`, the state of every draw of one frame
+  on deck. Compare it with what a shader asks for. In the browser a pass
+  with `ColorMask 0` was drawn without its `AlphaToMask`.
+- `--watch exceptions` prints every managed exception with its message, also
+  one the game catches. A finished build says nothing about those by itself.
+  The debugger slows the game to a few frames a second: never time with it.
 - The default `timing` mode records draw-bearing callbacks with no readback.
   `detail` wraps WebGL calls and collects separate CPU callback spans,
   available non-disjoint GPU query results and triangle counts. The spans

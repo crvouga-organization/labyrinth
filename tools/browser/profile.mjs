@@ -18,9 +18,11 @@ import { instrumentDetail, detail, legs } from "./probe.mjs";
 import { instrumentMix, offscreenAudio, record, encode } from "./record.mjs";
 import { chapterOf, observeReview, prepareFlight, review } from "./flight.mjs";
 import { fieldbook } from "./fieldbook.mjs";
+import { watchHeap, watchStates, listen, loading, exceptions } from "./watch.mjs";
 import { isolate, omissions, block, compareShaders, compareTurns } from "./isolate.mjs";
 
-const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd, minutes, quality] = process.argv.slice(2);
+const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd, minutes, quality, watched = ""] = process.argv.slice(2);
+const watch = watched.split(",").filter(Boolean);
 const dpr = Number(scale);
 const movie = mode === "movie";
 assert.ok(!omit || omissions.includes(omit), "Unknown omission");
@@ -103,6 +105,8 @@ try {
   const soak = [];
   const patches = patchFile ? JSON.parse(readFileSync(patchFile, "utf8")) : null;
   if (patches) await context.addInitScript(compareShaders, { patches, block });
+  await context.addInitScript(watchHeap);
+  if (watch.includes("states")) await context.addInitScript(watchStates);
   if (movie) {
     await context.addInitScript(offscreenAudio);
     await context.addInitScript(instrumentMix);
@@ -126,6 +130,7 @@ try {
   page.on("crash", () => console.error("Browser renderer crashed"));
   page.on("pageerror", e => console.error("Page exception", e.message.startsWith("Patch ") ? e.message : e.name));
   const cdp = await context.newCDPSession(page);
+  const said = listen(page), loaded = await loading(cdp);
   const clock = () => page.evaluate(() => performance.now());
   const frame = () => page.evaluate(() => new Promise(done =>
     requestAnimationFrame(() => requestAnimationFrame(() => done()))));
@@ -137,6 +142,8 @@ try {
   await menu(page);
   console.log("Unity menu ready");
   const menuMs = await clock();
+  const heap = async at => console.log("Heap", at, JSON.stringify(await memory()));
+  await heap("menu");
   if (quality) {
     // From the room name: seed, Create room, Join with a code, Settings. The
     // picture quality is the first slider, and starts at High.
@@ -158,6 +165,9 @@ try {
   await menuKey(page, "Enter");
   const room = await (await created).json();
   assert.ok(room.seed === seed && room.name === name);
+  await heap("room created");
+  // From here on, so that Unity's own start is not stopped at every step.
+  if (watch.includes("exceptions")) await exceptions(cdp);
   // The private build repeats the scenery and cast when K is down as the
   // island is mounted.
   if (crowd) await page.keyboard.down("k");
@@ -167,6 +177,11 @@ try {
   await frame();
   const ready = await clock();
   const startupMemory = await memory();
+  await heap("island mounted");
+  const growths = await page.evaluate(() => window.growths);
+  save("growths.json", JSON.stringify(growths, null, 1));
+  console.log("Heap grew (ms:MB)", growths.map(g => g.ms + ":" + Math.round(g.to / 1e6)).join(" "));
+  console.log("Loading", JSON.stringify(loaded(await page.evaluate(() => window.readDraws()), { menuMs, readyMs: ready, seatMs: ready - start })));
   const device = await page.locator("#unity-canvas").evaluate(canvas => {
     const gl = canvas.getContext("webgl2");
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
@@ -236,6 +251,7 @@ try {
     console.log("Observed", name, tick, Math.round(heap / 1e6) + " MB game heap");
   };
   await mark("deck");
+  if (watch.includes("states")) save("states.json", JSON.stringify(await page.evaluate(() => window.recordStates()), null, 1));
   if (scenario !== "deck" && (!survey || voyage)) {
     await board(page, peer);
     await mark("launch");
@@ -265,6 +281,7 @@ try {
     checkReturn?.();
   }
   const endMs = await clock();
+  console.log("Console totals", JSON.stringify([...said].map(([text, count]) => [count, text.slice(0, 160)])));
   const mix = await recording?.finish();
   const endMemory = await memory();
   const frames = await page.evaluate(() => window.readDraws());
@@ -307,6 +324,10 @@ try {
       save("failure-review.json", JSON.stringify(trace));
     }
     if (mode === "stills") await game.screenshot().then(png => save("failure.png", png)).catch(() => {});
+    // A page that failed keeps its browser from closing by itself.
+    const end = await viewer.newBrowserCDPSession().catch(() => null);
+    if (end) await Promise.race([end.send("Browser.close").catch(() => {}), delay(4000)]);
+    pipe?.destroy();
   }
   throw error;
 } finally {
