@@ -413,7 +413,7 @@ namespace Labyrinth.Checks.Run
                 try { way = Way(target); }
                 catch (Blocked) when (attempt < 6)
                 {
-                    if (StepDown() || LetOut() || WadeOut()) continue;
+                    if (StepDown() || LetOut() || WadeOut() || StepOut(target)) continue;
                     // Hemmed in by people at a bridge end, say. Step aside and look again.
                     for (int i = 0; i < 20 + attempt * 10; i++)
                     {
@@ -448,6 +448,7 @@ namespace Labyrinth.Checks.Run
                 }
                 if (Here.Distance(target) <= near + .1f) return;
                 wary = 0;
+                if (StepOut(target)) continue;
                 Point flock = default;
                 int beasts = 0;
                 foreach (var (where, _) in Creatures()) if (where.Distance(Here) < 4) { flock += where; beasts++; }
@@ -483,25 +484,44 @@ namespace Labyrinth.Checks.Run
                 {
                     var herd = Creatures().Select(c => c.Item1 - Here).Where(d => d.Length < 4).ToList();
                     float Room(Point to) => herd.Where(d => d.Dot(to) > 0).Select(d => MathF.Abs(d.Dot(to.Right))).DefaultIfEmpty(4).Min();
-                    way = Enumerable.Range(0, 24).Select(k => Point.Forward(k * MathF.PI / 12)).Where(to => !Wet(Here + to)).OrderByDescending(Room).FirstOrDefault();
+                    way = Enumerable.Range(0, 24).Select(k => Point.Forward(k * MathF.PI / 12)).Where(to => !Shut(Here + to * .6f) && !Shut(Here + to * 1.4f)).OrderByDescending(Room).FirstOrDefault();
                 }
                 Tick(way, way, verb: i % 45 == 0 ? Verb.Call : Verb.None);
             }
         }
 
-        // No way leads through standing water, so nobody backs into it. Along the
-        // bank instead, as near to where they meant to go as it allows.
+        // No way leads through standing water or into a house, so nobody backs
+        // into either. Along the bank or the wall instead, as near to where they meant to go as it allows.
         Point Dry(Point off)
         {
             foreach (float turn in new[] { 0, .5f, -.5f, 1, -1, 1.5f, -1.5f })
             {
                 Point way = Point.Forward(off.Yaw + turn);
-                if (!Wet(Here + way * .5f) && !Wet(Here + way)) return way;
+                if (!Shut(Here + way * .5f) && !Shut(Here + way)) return way;
             }
             return default;
         }
 
         bool Wet(Point at) => site.Sample(at).Depth > .01f && !site.Port.Bridge.Contains(at) && !Harbor.OnPier(at);
+
+        bool Shut(Point at) => Wet(at) || site.Plots.Any(p => p.Walls.Contains(at, .35f));
+
+        // Pushed in at somebody's door, with no business there: out by it again.
+        // From behind its leaf first, and then straight through.
+        bool StepOut(Point target)
+        {
+            foreach (var plot in site.Plots)
+            {
+                if (!plot.Walls.Contains(Here, 0) || plot.Walls.Contains(target, 0)) continue;
+                Point off = plot.Door - plot.Walls.Center;
+                Point way = MathF.Abs(off.X) * plot.Walls.Half.Z > MathF.Abs(off.Z) * plot.Walls.Half.X ? new Point(MathF.Sign(off.X), 0) : new Point(0, MathF.Sign(off.Z));
+                Say($"leaves the house at {plot.Walls.Center} by its door");
+                Walk(plot.Door - way * 1.9f, 150, .25f);
+                Walk(plot.Door - way * .6f, 90, .2f);
+                return Walk(plot.Door + way * 1.2f, 90, .3f);
+            }
+            return false;
+        }
 
         // Straight to the nearest bank, for whoever stands in water all the same.
         bool WadeOut()

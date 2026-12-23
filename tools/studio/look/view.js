@@ -46,7 +46,7 @@ function texture(t) {
   const target = targets[t.kind], id = gl.createTexture()
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, id)
   const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1],
-    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
+    rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], rg16h: [gl.RG16F, gl.RG, gl.HALF_FLOAT, 4], rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
   const flat = t.kind === '2d', block = t.format.startsWith('bc7'), mips = Math.max(1, t.mips || 0)
   const all = t.mips > 0 ? t.mips : 1 + Math.floor(Math.log2(Math.max(t.w, t.h)))
   if (flat) gl.texStorage2D(target, t.generate === false ? mips : all, F[0], t.w, t.h)
@@ -240,12 +240,15 @@ function draw(m, name) {
 let levels, parts = null
 // How far the levels go: {"level":9} asks for the last.
 let most = 0
-const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] : Math.min(tune.level, most))
+const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] & 31 : Math.min(tune.level, most))
+// What the hills hide, 64 if its shadow still shows. {"hills":0} draws it all.
+// Land that lies in the light itself has 32 and throws no shadow.
+const behind = m => m.of !== undefined && tune.hills && (now.pass ? levels[m.of] & 160 : levels[m.of] > 63)
 // The game hides a block of sprigs this many metres off: DistrictMeshes.SprigReach.
 const SPRIGS = 39
 const gone = m => m.name.startsWith('mantle sprigs') && [0, 1, 2].reduce((d, k) => d + Math.max(m.box[k] - view[64 + k], 0, view[64 + k] - m.box[k + 3]) ** 2, 0) >= SPRIGS * SPRIGS
 // Some things have a mesh of their own for every picture of a clip.
-function shown(m, cam) { return (m.cam === undefined || m.cam === cam || m.cam.includes?.(cam)) && (m.frame === undefined || m.frame === now.frame) && level(m) && !gone(m) && (!parts || parts.test(m.name)) }
+function shown(m, cam) { return (m.cam === undefined || m.cam === cam || m.cam.includes?.(cam)) && (m.frame === undefined || m.frame === now.frame) && level(m) && !behind(m) && !gone(m) && (!parts || parts.test(m.name)) }
 // Leave out a pass, a shader, a mesh or everything whose name starts so.
 const skip = new Set()
 // What a quality step may change. "far" and "sky" count frames between redraws.
@@ -253,7 +256,7 @@ const skip = new Set()
 // "solid" lays down the depth of solid things first and "strip" draws a slice of
 // the next sky every frame, both as the game does.
 // "atlas" overrides the side of the shadow map that the frame itself asks for.
-const tune = { atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8 }
+const tune = { hills: 1, atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8 }
 const SLICES = 32
 // While counting, what it names adds a sixteenth of white for every dot it lights.
 let counting = null
@@ -328,7 +331,7 @@ function render(cam, index, seconds) {
       view.set(M, 0); put(0, viewBuffer, view); now.pass = k + 1
       for (const m of meshes) {
         if (!m.shadow || m.cascades && !(m.cascades >> k & 1) || !shown(m, cam) || left(m) || shadeless(m) || m.box && !visible(m.box, M, 1)) continue
-        m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
+        m.twosided || m.shadow.startsWith('District') ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)   // as LabyrinthDistrict's ShadowCaster
         for (let n = 0; n < tune.casts; n++) draw(m, m.shadow)
       }
     }
@@ -480,7 +483,7 @@ window.look = {
     const wide = to.dome ?? 2048
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 8; tune.tick = 0
+    tune.hills = to.hills ?? 1; tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 8; tune.tick = 0
     if (ext.aniso) for (const t of Object.values(textures)) if (t.aniso) {
       const want = Math.min(t.aniso, to.aniso ?? 16)
       if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }

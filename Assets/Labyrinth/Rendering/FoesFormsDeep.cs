@@ -74,7 +74,6 @@ namespace Labyrinth.Rendering
                 s.Limb(Cat.Head, head + V(side * .03f, .105f, .09f), head + V(side * .092f, .085f, .035f), .022f, .02f);
                 s.Hollow(Cat.Head, head + V(side * .068f, .057f, .1f), V(.031f, .029f, .036f), 0x14100f);
                 s.Hollow(Cat.Head, head + V(side * .02f, .012f, .33f), V(.012f, .018f, .035f), 0x14100f);
-                s.Hollow(Cat.Head, head + V(side * .062f, -.02f, .15f), V(.014f, .012f, .07f), 0x2a1c18);
             }
             s.Hollow(Cat.Head, head + V(.034f, .1f, .13f), V(.004f, .03f, .06f), 0x241a16, Q(0, .5f)); // the crack
             s.Hide = Hide.Leather; s.Dye = raw;
@@ -91,8 +90,10 @@ namespace Labyrinth.Rendering
                 Vector3 root = head + V(side * .055f, .085f, -.02f);
                 s.Hide = Hide.Leather;
                 s.Tube(t => root + V(side * (.05f + .28f * t - .12f * t * t), .02f + .26f * Sin(t * 2.1f), -.06f - .42f * t), t => (Cat.Head, Cat.Head, 0), t => (.034f - .03f * t) * (1 + .1f * Cos(t * 80)), 20, 7, (t, a) => Blend(horn, 0x8c7c60, t));
-                s.Hide = Hide.Glow;
-                s.Ball(Cat.Head, head + V(side * .062f, .056f, .096f), .0125f, 0xe9c76a, 7, 5);
+                // Nothing in the socket but the dark, and a wet eye that the lamp finds.
+                s.Ball(Cat.Head, head + V(side * .041f, .057f, .099f), .027f, 0x130e0c, 10, 6);
+                s.Hide = Hide.Wet;
+                s.Ball(Cat.Head, head + V(side * .0585f, .057f, .101f), .0152f, 0x1c0e09, 10, 7);
             }
             // What has been left in it.
             var stuck = new (Vector3 Way, float Long)[] { (V(.35f, 1, -.35f), .42f), (V(-.5f, 1, -.1f), .3f), (V(-.95f, .55f, .1f), .36f) };

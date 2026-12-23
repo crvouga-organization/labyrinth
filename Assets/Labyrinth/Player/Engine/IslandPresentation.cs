@@ -19,6 +19,7 @@ namespace Labyrinth.Player
         Soundscape sound;
         HuntFolk folk;
         IEnumerator<object> building;                   // null once the island stands
+        DistrictModels cut;                             // what of it is not up yet
         readonly List<(double Took, string Part)> pace = new List<(double, string)>();
         int frames, seen;
         ulong hummed;
@@ -47,6 +48,7 @@ namespace Labyrinth.Player
             Inspector = start.Inspector;
             Run = start.Run;
             harbor = new Harbor(Island.Port.Landing);
+            cut = start.Models;
             building = Build(start, camera, silent, repeat).GetEnumerator();
         }
 
@@ -60,15 +62,20 @@ namespace Labyrinth.Player
             double began = Time.realtimeSinceStartupAsDouble;
             bool more = building.MoveNext();
             pace.Add((Time.realtimeSinceStartupAsDouble - began, more ? building.Current as string : "opening"));
+            PageMemory.Mark(pace[pace.Count - 1].Part);
             if (more) return false;
             building = null;
+            int left = cut.Left;
+            cut.Dispose();
+            cut = null;
             double all = 0;
             foreach (var step in pace) all += step.Took;
             pace.Sort((x, y) => y.Took.CompareTo(x.Took));
             var words = new System.Text.StringBuilder("Island opened: ").Append((int)(1000 * all)).Append(" ms of work in ")
-                .Append(frames).Append(" frames. Longest steps:");
+                .Append(frames).Append(" frames. Cut and never placed: ").Append(left).Append(". Longest steps:");
             for (int i = 0; i < pace.Count && i < 6; i++) words.Append(' ').Append(pace[i].Part).Append(' ').Append((int)(1000 * pace[i].Took)).Append(';');
             Debug.Log(words.ToString());
+            if (PageMemory.Tell() is string grown) Debug.Log(grown);
             pace.Clear();
             return true;
         }
@@ -408,6 +415,7 @@ namespace Labyrinth.Player
             people?.Dispose();
             crowd?.Dispose();
             district?.Dispose();
+            cut?.Dispose();
         }
     }
 }

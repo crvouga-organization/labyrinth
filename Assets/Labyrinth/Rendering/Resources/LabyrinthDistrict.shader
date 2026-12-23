@@ -66,7 +66,13 @@ Shader "Labyrinth/Tide and Timber"
                 float4 local : TEXCOORD1;
             #endif
             half3 normal : TEXCOORD2;
-            half4 albedo : TEXCOORD3;
+            // Its fourth part runs up a piece from 0 to 1, and two dots next to
+            // each other on a post are closer than sixteen bits can tell.
+            #if defined(_FOLIAGE)
+                half4 albedo : TEXCOORD3;
+            #else
+                float4 albedo : TEXCOORD3;
+            #endif
             nointerpolation uint coating : TEXCOORD4;
             #if !defined(_FOLIAGE)
                 // Up the face and metres over the ground. Projected parts
@@ -90,16 +96,17 @@ Shader "Labyrinth/Tide and Timber"
         float Widened(float3 p) { return max(0, .62 * _LabSlide.w * distance(p, _WorldSpaceCameraPos) - .016); }
 
         // Slabs of the old ways lie on the ground, and a court that was paved
-        // later has its floor a finger above it. Sink them under that floor,
-        // as LabyrinthGround does with the soil. The cut is Finishes.Trodden.
+        // later has its floor a finger above it. LabyrinthGround lowers the soil
+        // under that floor. They sink a slab's thickness further and are gone,
+        // or their edges would stand out of it. The cut is Finishes.Trodden.
         #define TRODDEN 32u
         bool Worn(InputVertex v, uint family) { return family == 0u && v.surface.z == 0 && (uint)round(255.0 * saturate(v.surface.x)) == TRODDEN; }
         float Buried(float3 p)
         {
             float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
-            uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5);
-            float deep = area == WORKS_HALLS || area == WORKS_HEART || area == WORKS_LIBRARY ? .12 : area >= 4u && area <= 10u ? .06 : 0;
-            return p.y - GroundAt(p.xz) - _LabHaze.w < .3 ? deep : 0;
+            uint area = works.a < .4 ? 0u : (uint)(works.r * 255 + .5) & 15u;
+            float deep = area == WORKS_HALLS || area == WORKS_HEART || area == WORKS_LIBRARY ? .22 : area >= 4u && area <= 10u ? .16 : 0;
+            return p.y - GroundAt(p.xz) - _LabHaze.w < .2 ? deep : 0;
         }
 
         float3 Displaced(InputVertex v, uint family, out float2 waveDirection)
@@ -462,7 +469,7 @@ Shader "Labyrinth/Tide and Timber"
                 #endif
                 float3 dx = ddx(p), dy = ddy(p);
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
-                half2 panel = half2(i.local.w, i.albedo.a);
+                float2 panel = float2(i.local.w, i.albedo.a);
                 float2 px = ddx(panel), py = ddy(panel);
                 float direct = 1;
                 half wheel = 0;
@@ -480,7 +487,17 @@ Shader "Labyrinth/Tide and Timber"
                     return half4(Develop(Through(Pane(p, n, eye, panel, saw, 1), p)), 1);
                 else
                 #endif
-                if (skin != 0u)
+                if (kind == 15u && family == 2u)
+                {
+                    // Rain that stands in a stone bowl, with leaves gone to mud
+                    // below. It mirrors the sky and hardly ever moves.
+                    float2 at = p.xz * 5 + _LabWind.w * float2(.05, .04);
+                    m.albedo = baseColor * (.20 + .25 * Patch(p.xz * 2.3));
+                    m.normal = n = normalize(n + float3(Patch(at) - .5, 0, Patch(at.yx + 3.7) - .5) * .035);
+                    m.shine = .03;
+                    m.rough = .10;
+                }
+                else if (skin != 0u)
                 {
                     #if !defined(_PLAIN)
                         if ((i.coating & 8u) != 0u) wheel = Spray(p);
@@ -551,7 +568,7 @@ Shader "Labyrinth/Tide and Timber"
                     m.shine = .028;
                     m.rough = .48;
                 }
-                if (body == 2u) { m.rough = .08; m.shine = .05; }
+                if (body == 2u) { m.rough = .08; m.shine = .05; sheen += LampGlint(p, i.clip, n, eye); }
                 if (body == 3u)
                 {
                     // Single Kajiya-Kay lobe along each fibre, after Scheuermann,
@@ -595,7 +612,7 @@ Shader "Labyrinth/Tide and Timber"
                         lit = lit * .30 + Dome(reflect(-eye, n), 2) * (.05 + .5 * edge) +
                               lerp(half3(1, .34, .07), half3(1, .70, .34), core * core) * (burning * (.7 + 5.5 * core * core * core) + .02);
                     }
-                    else if (kind == 12u) lit = Embers(above + lamps, p, i.normal.y, (.35 + .65 * _LabWet.w) * max(1, _LabWet.z));
+                    else if (kind == 12u) lit = Embers(above + lamps, p, i.normal.y, (.35 + .30 * _LabWet.w) / max(.5, _LabDeck.w)); // never brighter than the flame over them
                     else if (kind == 14u) lit = Kindled(baseColor, p, saturate(dot(n, eye))) * (.35 + .65 * _LabWet.w) * max(1, _LabWet.z);
                     else if (kind == 15u) lit = Rill(lit, p, n, eye);
                     else lit = TideBulb(i.local.xyz, n, eye, i.albedo.rgb, 0, lamps, du, dv);
@@ -630,6 +647,10 @@ Shader "Labyrinth/Tide and Timber"
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
             ColorMask 0
+            // The bias shifts each face along its own normal, so two that meet
+            // at an angle part, and the sun came through walls in rows of
+            // sparks. The far side of the same wall closes them.
+            Cull Off
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex Cast
@@ -652,14 +673,7 @@ Shader "Labyrinth/Tide and Timber"
                 #else
                     float3 light = _LightDirection;
                 #endif
-                #if !defined(_FOLIAGE)
-                    // The bias shifts each face along its own normal, and two that
-                    // meet at an angle part. The sun came through walls in rows of
-                    // sparks. Along the light the same clearance opens nothing.
-                    p += light * (dot(ApplyShadowBias(p, n, light) - p, n) / max(dot(light, n), .15));
-                #else
-                    p = ApplyShadowBias(p, n, light);
-                #endif
+                p = ApplyShadowBias(p, n, light);
                 float4 projected = TransformWorldToHClip(p);
                 #if UNITY_REVERSED_Z
                     projected.z = min(projected.z, projected.w * UNITY_NEAR_CLIP_VALUE);

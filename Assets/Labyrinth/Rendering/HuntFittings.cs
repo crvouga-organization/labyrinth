@@ -365,7 +365,7 @@ namespace Labyrinth.Rendering
             Laid(first);
         }
 
-        void Lamp(Vector3 at, float size)
+        void Lamp(Vector3 at, float size, bool bail = false)
         {
             // A foot, four stays, a chimney with a cap on it and a ring to carry.
             Turned(at, 12, Iron, Metal, (0, 0), (.072f * size, 0), (.076f * size, .008f * size), (.070f * size, .020f * size), (.050f * size, .032f * size), (0, .032f * size));
@@ -377,7 +377,11 @@ namespace Labyrinth.Rendering
                 Rod(at + side + Y * .015f * size, at + side * .96f + Y * .19f * size, .0062f * size, .0062f * size, Iron, Metal, 5, false, false);
             }
             Turned(at, 12, Iron, Metal, (0, .168f * size), (.074f * size, .172f * size), (.082f * size, .184f * size), (.078f * size, .194f * size), (.050f * size, .222f * size), (.030f * size, .236f * size), (.030f * size, .262f * size), (.038f * size, .268f * size), (.016f * size, .284f * size), (0, .286f * size));
-            Bent(Brass, Metal, 5, .0055f * size, .0055f * size, at + new Vector3(-.004f, .280f, 0) * size, at + new Vector3(-.026f, .300f, 0) * size, at + new Vector3(-.020f, .326f, 0) * size, at + new Vector3(0, .334f, 0) * size,
+            // One that is carried has a bail as wide as four fingers.
+            if (bail)
+                Bent(Brass, Metal, 5, .0045f * size, .0045f * size, at + new Vector3(-.034f, .256f, 0) * size, at + new Vector3(-.048f, .284f, 0) * size, at + new Vector3(-.047f, .318f, 0) * size, at + new Vector3(-.036f, .331f, 0) * size,
+                    at + new Vector3(.036f, .331f, 0) * size, at + new Vector3(.047f, .318f, 0) * size, at + new Vector3(.048f, .284f, 0) * size, at + new Vector3(.034f, .256f, 0) * size);
+            else Bent(Brass, Metal, 5, .0055f * size, .0055f * size, at + new Vector3(-.004f, .280f, 0) * size, at + new Vector3(-.026f, .300f, 0) * size, at + new Vector3(-.020f, .326f, 0) * size, at + new Vector3(0, .334f, 0) * size,
                 at + new Vector3(.020f, .326f, 0) * size, at + new Vector3(.026f, .300f, 0) * size, at + new Vector3(.004f, .280f, 0) * size);
         }
 
@@ -523,6 +527,12 @@ namespace Labyrinth.Rendering
             static void Face(Fittings f, Vector3 a, Vector3 b, Vector3 c, Vector3 e, uint color, byte kind) => f.Face(a, b, c, color, kind, e);
         }
         public const float CasketRim = .46f, CasketBack = -.28f;
+
+        // What HuntScene leaves alone: drawn with its puzzle or its court, and
+        // by Props, MazePieces or IslandPieces. All others have a shape here.
+        public static bool Elsewhere(SpotKind kind) =>
+            kind is SpotKind.Part or SpotKind.Riddle or SpotKind.Brazier or SpotKind.Grave or SpotKind.Barrel or SpotKind.Ladder or SpotKind.Swing or
+                SpotKind.Place or SpotKind.Errand or SpotKind.Lore or SpotKind.Pool or SpotKind.Blind;
 
         public static Fittings Prop(SpotKind kind, int arg, RunPlan plan)
         {
@@ -693,7 +703,6 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public static Fittings Flames() { var f = new Fittings(); f.Fire(default, .74f, 9, .2f); return f; }
 
         void Hut()
         {
@@ -899,20 +908,15 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public static Fittings HandLamp() { var f = new Fittings(); f.Lamp(-Y * .33f, 1); return f; }
+        public static Fittings HandLamp() { var f = new Fittings(); f.Lamp(-Y * .33f, 1, true); return f; }
 
-        // Burst petals, scaled up and out as they fade.
-        public static Fittings Puff(int kind)
+        // Where the light of one stands: at its glass, on the side away from
+        // whoever is at `at`, and never so low that it burns the ground white.
+        public static Vector3 Flames(in Matrix4x4 lamp, Point at, float y)
         {
-            var f = new Fittings();
-            uint hot = kind == 3 ? 0xf0ead8u : kind == 4 ? 0x9ba3a2u : Flame, cool = kind == 3 ? 0xd2cbb6u : kind == 4 ? 0x7b8584u : Ember;
-            byte make = kind >= 3 ? Matte : Glass;
-            for (int i = 0; i < 14; i++)
-            {
-                float a = i * 2.4f, h = Rules.Unit(11, (ulong)i);
-                f.Lump(new Vector3(Sin(a) * (1 - .5f * h), h * .9f, Cos(a) * (1 - .5f * h)), Vector3.One * (.1f + .12f * h), i % 2 == 0 ? hot : cool, make, 6, 4, .3f, (ulong)i);
-            }
-            return f;
+            var flame = Vector3.Transform(-Y * .23f, lamp);
+            var away = new Point(flame.X - at.X, flame.Z - at.Z).Unit * .1f;
+            return new Vector3(flame.X + away.X, Max(flame.Y, y + .5f), flame.Z + away.Z);
         }
     }
 }

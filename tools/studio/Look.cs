@@ -73,7 +73,7 @@ internal static partial class Shot {
     pack.Texture("_LabGrain", "array", "rgba8", size, size, count, grain, mips: levels, generate: false, aniso: Scan);
   }
   // Where each camera stands and looks, for parts that surround the eye.
-  static (V Eye, V Look)[] Views; static string[] Names;
+  static Skyline Land; static (V Eye, V Look)[] Views; static string[] Names;
   static bool Wanted(int cam) { var only = Environment.GetEnvironmentVariable("ONLY"); return only == null || only.Split(',').Contains(Names[cam]); }
   // What each part of the overhaul adds to the picture, in files of its own.
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows);
@@ -113,11 +113,12 @@ internal static partial class Shot {
     Lap("swell");
     var heights = GroundHeights.Fit(chunks); pack.Texture("_LabGround", "2d", "r16f", GroundHeights.Size, GroundHeights.Size, 1, Bytes(heights.Metres), "clamp", generate: false);
     facts.Values[FrameFacts.Bed] = new Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
+    Land = new Skyline(heights);
     var shelter = DistrictShade.Fit(S, chunks, (Run ??= ThisRun()).Woods); pack.Texture("_LabShelter", "2d", "r8", DistrictShade.Size, DistrictShade.Size, 1, shelter.Cover, "clamp");
     pack.Texture("_LabWorks", "2d", "rgba8", MazeStone.Side, MazeStone.Side, 1, MazeStone.Map(Run, S), "clamp", generate: false);
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
     Lap("maps");
-    var reducer = new Reducer(); var surfaces = new List<(V Low, V High)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
+    var reducer = new Reducer(); var surfaces = new List<(V Low, V High, bool Land)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
     var lamps = new List<Lantern>(); var wheel = District.Wheel(S);
     void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true, int[] by = null, int[] casting = null) {
       V low = new V(1e9f), high = new V(-1e9f); foreach (var c in corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
@@ -132,7 +133,7 @@ internal static partial class Shot {
           extra += i == 0 ? 0 : levels[i].Corners.Length * 32L + levels[i].Faces.Length * 2;
           reduction.Stop(); pack.Mesh(cuts == 0 ? name : name + " cut " + cuts, "corner", levels[i].Corners, levels[i].Faces, low, high, program, pass, shadow, twosided, writes: writes, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]", cams: by);
           if (casting?.Length > 0 && shadow != null) pack.Mesh(name + " shadow", "corner", levels[i].Corners, levels[i].Faces, low, high, program, "casting", shadow, twosided, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]", cams: casting); reduction.Start(); }
-        surfaces.Add((low, high)); cuts++;
+        surfaces.Add((low, high, name == "ground")); cuts++;
       }
       reduction.Stop();
     }
@@ -174,7 +175,7 @@ internal static partial class Shot {
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
     AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
-    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAirs(pack); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
+    AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAirs(pack, lamps); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
@@ -191,7 +192,13 @@ internal static partial class Shot {
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
         var at = Along(ease, x => x.Eye); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
-        var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell); return (seen, facts1, shown.Select(x => (byte)x).ToArray());
+        var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
+        // What the hills hide is left out as in the game: 128 is gone, 64 throws its shadow only, 32 throws none.
+        var land = Land; land.Look(new V(1e9f)); land.Look(at); var sun = new V(facts1[0], facts1[1], facts1[2]);
+        var marked = new byte[shown.Length]; for (int i = 0; i < marked.Length; i++) marked[i] = (byte)(shown[i] | (!land.Hides(surfaces[i].Low, surfaces[i].High) ? 0 : land.Shades(surfaces[i].Low, surfaces[i].High, sun, 170) ? 64 : 128)
+          | (surfaces[i].Land && !land.Drops(surfaces[i].Low, surfaces[i].High, sun, Skyline.Unseen(Levels.Metres(at, surfaces[i].Low, surfaces[i].High))) ? 32 : 0));
+        if (k == 0) Console.WriteLine($"  hills hide {marked.Count(m => m > 63)} of {marked.Length} surfaces from {c[0]}, {marked.Count(m => m > 63 && m < 128)} still throw a shadow; so do {marked.Where((m, i) => surfaces[i].Land && (m & 32) == 0).Count()} of {surfaces.Count(x => x.Land)} pieces of land");
+        return (seen, facts1, marked);
       }));
     }
     SeeForest(pack); pack.Finish(); Lap("written");
@@ -230,11 +237,11 @@ internal static partial class Shot {
   static readonly LampPick Pick = new LampPick();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float low = Environment.GetEnvironmentVariable("FRONT") is string front ? float.Parse(front) : Fronts.Low(S.Seed, (ulong)clock, out _, out _); facts.Pass(rain, low);   // the front the game has at this hour of the first day
+    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float low = Environment.GetEnvironmentVariable("FRONT") is string front ? float.Parse(front) : FrameFacts.Front(S.Seed, clock / Rules.Hz, rain); facts.Pass(rain, low);   // the front the game has at this hour of the first day
     float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain, low);
     if (Seen[^1].Count == 0) Console.WriteLine($"  sky of view {Seen.Count} {Names[Seen.Count - 1]}: cover {cover:F2}, front {low:F2}, rain {rain:F1}");
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
-    facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
+    facts.Light(s, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
     var contacts = new ContactShade(); contacts.Begin(eye); if (Standing.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var bodies)) foreach (var who in bodies) who(contacts);
     facts.Standing(contacts);
@@ -259,9 +266,9 @@ internal static partial class Shot {
     if (amount <= .005f) touching.Clear();
     if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {touching.Count} of {lamps.Count} lamps reach the picture, {touching.Count(i => share[i] > 0)} are lit");
     // The viewer chooses from them for each draw.
-    var own = Burning(Seen.Count - 1); int now = Math.Min(Seen[^1].Count, own.Length) - 1; data.AddRange(new[] { (float)touching.Count + Warm.Count + (now < 0 ? 0 : 1), 0, 0, 0 });
-    foreach (var (at, power) in Warm) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / 81f, power, power * .448f, power * .119f, 1 });
-    if (now >= 0) data.AddRange(new[] { own[now].Flame.X, own[now].Flame.Y, own[now].Flame.Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
+    var own = Burning(Seen.Count - 1, Seen[^1].Count - 1); data.AddRange(new[] { (float)touching.Count + Warm.Count + own.Count, 0, 0, 0 });
+    foreach (var (at, power, range) in Warm) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / (range * range), power, power * .448f, power * .119f, 1 });
+    foreach (var at in own) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
     foreach (int i in touching) { var x = lamps[i]; float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, share[i] }); }
     return (data.ToArray(), Floats(facts.Values));
   }

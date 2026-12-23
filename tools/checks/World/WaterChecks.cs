@@ -42,10 +42,12 @@ namespace Labyrinth.Checks
             if (Asked("adrift")) CheckAdrift(Surveyor.Create(7, null, CancellationToken.None));
         }
 
-        static string FromRepository(string path)
+        static string FromRepository(string path) => File.ReadAllText(PathInRepository(path));
+
+        static string PathInRepository(string path)
         {
             for (var at = new DirectoryInfo(Directory.GetCurrentDirectory()); at != null; at = at.Parent)
-                if (File.Exists(Path.Combine(at.FullName, path))) return File.ReadAllText(Path.Combine(at.FullName, path));
+                if (File.Exists(Path.Combine(at.FullName, path))) return Path.Combine(at.FullName, path);
             throw new FileNotFoundException("Run the check inside the repository", path);
         }
 
@@ -67,11 +69,12 @@ namespace Labyrinth.Checks
             for (int i = 0; i <= 4; i++) Require(FrameFacts.Sea(i * .25f) == Waters.Size(i * .25f), "the picture's swell has another size");
             // The wind sea on the processor is the one in the texture.
             Require(Defined("TILE_A") == WaterTiles.Tile && Defined("RISE") == WaterTiles.Rise && shader.Contains(".018 + .0072 * u,") && shader.Contains("coast.z * saturate(coast.y * .45)"), "the picture's wind sea has another size");
-            var slice = new ushort[WaterTiles.Side * WaterTiles.Side * 4];
-            WaterTiles.Slice(17, slice);
+            var slopes = new ushort[WaterTiles.Side * WaterTiles.Side * 2];
+            var heaves = new ushort[slopes.Length];
+            WaterTiles.Slice(17, slopes, heaves);
             for (int i = 0; i < WaterTiles.Side * WaterTiles.Side; i += 37)
             {
-                float drawn = (float)BitConverter.UInt16BitsToHalf(slice[4 * i + 2]) * WaterTiles.Rise * 6.667f, own = WaterTiles.Height((i % WaterTiles.Side + .5f) / WaterTiles.Side, (i / WaterTiles.Side + .5f) / WaterTiles.Side, 17.5f / WaterTiles.Frames);
+                float drawn = (float)BitConverter.UInt16BitsToHalf(heaves[2 * i]) * WaterTiles.Rise * 6.667f, own = WaterTiles.Height((i % WaterTiles.Side + .5f) / WaterTiles.Side, (i / WaterTiles.Side + .5f) / WaterTiles.Side, 17.5f / WaterTiles.Frames);
                 Require(MathF.Abs(drawn - own) < .004f, $"the wind sea at texel {i} is {drawn:F3} tiles high in the texture and {own:F3} on the processor");
             }
             Console.WriteLine($"{a.Length} lines of waves agree");

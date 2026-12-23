@@ -25,18 +25,18 @@ namespace Labyrinth.Rendering
         readonly List<MaterialPropertyBlock> breaths = new List<MaterialPropertyBlock>();
         RenderParams dust;
         Light won;
+        readonly Light[] blazes = new Light[6]; // four lamps and two candles
 
         IEnumerable<object> BuildPuzzles(IIsland island, DistrictMeshes meshes, Transform parent)
         {
             courts = new PuzzleStage[plan.Puzzles.Count];
-            if (courts.Length > 0) BuildAir(meshes, parent);
             for (int i = 0; i < courts.Length; i++)
             {
                 var stage = courts[i] = new PuzzleStage(plan, i, island);
                 var at = new Vector3(stage.Origin.X, stage.Origin.Y, stage.Origin.Z);
                 string name = stage.Puzzle.Kind + " court";
-                meshes.Place(meshes.Upload(name, stage.Still), parent, at);
-                if (stage.Puzzle.Lamps.Length > 0) meshes.Place(meshes.Upload(name + " milestones", stage.Milestones(island)), parent, at);
+                meshes.Still(meshes.Place(meshes.Upload(name, stage.Still), parent, at));
+                if (stage.Puzzle.Lamps.Length > 0) meshes.Still(meshes.Place(meshes.Upload(name + " milestones", stage.Milestones(island)), parent, at));
                 foreach (var (mesh, kind) in stage.Shapes())
                 {
                     while (puzzleShapes.Count <= (int)mesh) puzzleShapes.Add(null);
@@ -50,9 +50,9 @@ namespace Labyrinth.Rendering
             {
                 var spot = plan.Spots[i];
                 if (spot.Kind == SpotKind.Riddle && spot.Arg == 1)
-                    meshes.Place(meshes.Upload("Told on stone", Fittings.Slab(plan.Puzzles[spot.Link], 1)), parent, At(spot.At, spot.Y)).localRotation = Turn(spot.Facing.Yaw);
+                    meshes.Still(meshes.Place(meshes.Upload("Told on stone", Fittings.Slab(plan.Puzzles[spot.Link], 1)), parent, At(spot.At, spot.Y))).localRotation = Turn(spot.Facing.Yaw);
                 if (spot.Kind != SpotKind.Brazier) continue;
-                meshes.Place(cold ??= meshes.Upload("Brazier", Fittings.Brazier()), parent, At(spot.At, spot.Y));
+                meshes.Still(meshes.Place(cold ??= meshes.Upload("Brazier", Fittings.Brazier()), parent, At(spot.At, spot.Y)));
                 var light = new GameObject("Brazier").AddComponent<Light>();
                 light.transform.SetParent(parent, false);
                 light.transform.position = At(spot.At, spot.Y + 1.3f);
@@ -70,7 +70,7 @@ namespace Labyrinth.Rendering
             {
                 var bar = plan.Bars[i];
                 barsUp[i] = At(bar.Wall.At, bar.Wall.Y);
-                meshes.Place(meshes.Upload("Bar jambs", Fittings.BarFrame(bar.Wall, island, plan.Puzzles[bar.Puzzle])), parent, barsUp[i]);
+                meshes.Still(meshes.Place(meshes.Upload("Bar jambs", Fittings.BarFrame(bar.Wall, island, plan.Puzzles[bar.Puzzle])), parent, barsUp[i]));
                 bars[i] = meshes.Place(meshes.Upload("Bars", Fittings.Bars(bar.Wall, island)), parent, barsUp[i]);
                 yield return null;
             }
@@ -102,19 +102,53 @@ namespace Labyrinth.Rendering
                 mesh.bounds = new Bounds(Vector3.up * 1.5f, Vector3.one * 7);
                 meshes.Own(mesh);
             }
-            won = new GameObject("Solved court").AddComponent<Light>();
-            won.transform.SetParent(parent, false);
-            won.type = LightType.Point;
-            won.shadows = LightShadows.None;
-            won.color = new Color(1, .70f, .38f);
-            won.range = 9;
-            won.enabled = false;
+            won = Glowing("Solved court", parent);
+            for (int i = 0; i < blazes.Length; i++) blazes[i] = Glowing("Court fire", parent);
         }
 
-        void Stir(AirKind kind, in Matrix4x4 at, float size, float age, float strength, int nth)
+        static Light Glowing(string name, Transform parent)
         {
+            var light = new GameObject(name).AddComponent<Light>();
+            light.transform.SetParent(parent, false);
+            light.type = LightType.Point;
+            light.shadows = LightShadows.None;
+            light.color = new Color(1, .70f, .38f);
+            light.range = 9;
+            light.enabled = false;
+            return light;
+        }
+
+        // A burning lamp lights its place, from as far off as anybody sees by it.
+        void Blaze(int nth, in N4 at, float size, Vector3 eye, float flicker)
+        {
+            if (nth >= blazes.Length) return;
+            var light = blazes[nth];
+            var place = new Vector3(at.M41, at.M42 + PuzzleAir.Middle * at.M22, at.M43);
+            var (range, power) = PuzzleAir.Light(size);
+            float near = Mathf.Clamp01((34 - (place - eye).magnitude) / 8);
+            if (light.enabled != near > 0) light.enabled = near > 0;
+            if (near <= 0) return;
+            light.transform.position = place;
+            light.range = range;
+            light.intensity = power * near * flicker;
+        }
+
+        // From here on a fire is so small that a few cards do.
+        const float AfarRange = 25;
+        Vector3 onlooker;
+
+        // Any fire of the game, "wide" and "tall" times a metre. "Age" is the time, and a little more for each, so that no two burn alike.
+        void Burn(AirKind kind, Vector3 at, float wide, float tall, float age) =>
+            Stir(kind, Matrix4x4.TRS(at, Quaternion.identity, new Vector3(wide, tall, wide)), wide, age, 1);
+
+        int breath, breathed;
+        void Stir(AirKind kind, in Matrix4x4 at, float size, float age, float strength)
+        {
+            if (breathed != Time.frameCount) { breathed = Time.frameCount; breath = 0; }
+            if (kind == AirKind.Fire && ((Vector3)at.GetColumn(3) - onlooker).sqrMagnitude > AfarRange * AfarRange) kind = AirKind.Afar;
+            int nth = breath++;
             while (breaths.Count <= nth) breaths.Add(new MaterialPropertyBlock());
-            breaths[nth].SetVector(burst, new Vector4(age, strength, size, 0));
+            breaths[nth].SetVector(burst, new Vector4(age, strength, size, PuzzleAir.Dye(kind)));
             dust.matProps = breaths[nth];
             Graphics.RenderMesh(dust, airs[(int)kind], 0, at);
         }
@@ -129,7 +163,7 @@ namespace Labyrinth.Rendering
                 if (bars[i].gameObject.activeSelf != up) bars[i].gameObject.SetActive(up);
                 if (up) bars[i].localPosition = barsUp[i] - Vector3.up * (Fittings.BarDrop * Mathf.Lerp(i < before.Puzzles.Length ? before.Sunk(i) : sunk, sunk, alpha));
             }
-            int breath = 0;
+            int burning = 0;
             float flicker = 1 + .1f * Mathf.Sin(time * 11.3f) + .07f * Mathf.Sin(time * 17.9f + 1);
             foreach (var (puzzle, at, source) in braziers)
             {
@@ -137,7 +171,7 @@ namespace Labyrinth.Rendering
                 if (source.enabled != lit) source.enabled = lit;
                 if (!lit || (at - eye).sqrMagnitude > PropRange * PropRange) continue;
                 source.intensity = 3.2f * flicker;
-                Stir(AirKind.Fire, Matrix4x4.Translate(at), 1, time + puzzle * 2.3f, 1, breath++);
+                Burn(AirKind.Fire, at, 1, 1, time + puzzle * 2.3f);
             }
             for (int i = 0; i < courts.Length; i++)
             {
@@ -152,19 +186,24 @@ namespace Labyrinth.Rendering
                 stage.Pose(plan, live, (run.Ticks - 1) % 1000000 + alpha, time, posed);
                 stirred.Clear();
                 if (x * x + z * z <= PuzzleRange * PuzzleRange) stage.Airs(plan, live, time, stirred);
-                foreach (var (kind, at, size, age, strength) in stirred) Stir(kind, Convert(at), size, age, strength, breath++);
+                foreach (var (kind, at, size, age, strength) in stirred)
+                {
+                    Stir(kind, Convert(at), size, age, strength);
+                    if (kind == AirKind.Fire) Blaze(burning++, at, size, eye, 1 + .08f * Mathf.Sin(age * 11) + .05f * Mathf.Sin(age * 19));
+                }
                 foreach (var (mesh, kind, at) in posed)
                 {
                     if (trail && (new Vector2(at.M41 - eye.x, at.M43 - eye.z)).sqrMagnitude > PuzzleRange * PuzzleRange) continue;
                     Draw(puzzleShapes[(int)mesh][kind], Convert(at));
                 }
             }
+            for (int i = burning; i < blazes.Length; i++) if (blazes[i] != null && blazes[i].enabled) blazes[i].enabled = false;
             // Bars grind down into dust of their own.
             for (int i = 0; i < bars.Length; i++)
             {
                 float since = courts[plan.Bars[i].Puzzle].Since;
                 if (since > 0 && since < PuzzleAir.Lasts && (barsUp[i] - eye).sqrMagnitude < PuzzleRange * PuzzleRange)
-                    Stir(AirKind.Roll, Matrix4x4.TRS(barsUp[i], Quaternion.identity, Vector3.one * 1.5f), 1.5f, since, 1, breath++);
+                    Stir(AirKind.Roll, Matrix4x4.TRS(barsUp[i], Quaternion.identity, Vector3.one * 1.5f), 1.5f, since, 1);
             }
             // One lamp for all of them: the solved court nearest to whoever looks.
             float near = 20 * 20, warm = 0;

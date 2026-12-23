@@ -23,7 +23,7 @@ Shader "Labyrinth/Dust"
             #include "LabyrinthSurf.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _Burst;              // seconds since it began, how strong, how large
+                float4 _Burst;              // seconds since it began, how strong, how large, 1 for pollen and smoke
             CBUFFER_END
 
             struct DustIn
@@ -41,6 +41,12 @@ Shader "Labyrinth/Dust"
                 float2 corner : TEXCOORD2;
             };
 
+            // Up and down again, where a drop is at some moment of its life.
+            float3 Arc(DustIn v, float live)
+            {
+                return TransformObjectToWorld(v.position.xyz + v.flow.xyz * float3(live, 4 * live * (1 - live), live));
+            }
+
             DustVaryings DustVertex(DustIn v)
             {
                 DustVaryings o;
@@ -53,12 +59,24 @@ Shader "Labyrinth/Dust"
                 // Dust slows down in the air, what falls speeds up, a spark wanders.
                 float gone = kind == 1 ? live * live : kind == 2 ? live : eased;
                 float3 at = v.position.xyz + v.flow.xyz * gone;
-                // A tongue stretches as it leaves the coals. A drop goes up and comes down.
+                // A tongue stretches as it leaves the coals.
                 if (kind == 5) at = v.position.xyz + v.flow.xyz * lerp(.5 * live * live, .62 + .75 * live, up);
                 else if (kind == 6) at = v.position.xyz + v.flow.xyz * up;
-                else if (kind == 7) at = v.position.xyz + v.flow.xyz * float3(live, 4 * live * (1 - live), live);
                 if (kind == 2) at.xz += float2(sin(live * 9 + die * 40), cos(live * 7 + die * 31)) * .09;
                 at = TransformObjectToWorld(at);
+                // It burns on this side of the coals too. A drop is drawn out along its way.
+                float3 along = 0;
+                if (kind == 5)
+                {
+                    float2 near = _WorldSpaceCameraPos.xz - at.xz;
+                    at.xz += near * (.2 * _Burst.z / max(.5, length(near)));
+                }
+                else if (kind == 7)
+                {
+                    float3 tail = Arc(v, live - .017), tip = Arc(v, live + .017);
+                    along = normalize(tip - tail + float3(0, 1e-4, 0));
+                    at = lerp(tail, tip, up);
+                }
                 float3 to = _WorldSpaceCameraPos - at;
                 float gap = length(to);
                 to /= max(.01, gap);
@@ -71,8 +89,8 @@ Shader "Labyrinth/Dust"
                 else if (stays)
                 {
                     float size = lerp(v.more.z, v.more.w, kind == 6 ? up : live) * _Burst.z;
-                    at += side * (v.more.x * size);
-                    if (kind == 7) at.y += v.more.y * size * (1 + 3.5 * abs(1 - 2 * live));
+                    if (kind == 7) side = normalize(cross(along, to) + float3(1e-4, 0, 0));
+                    at += (side * v.more.x + along * v.more.y) * size;
                 }
                 else
                 {
@@ -81,8 +99,8 @@ Shader "Labyrinth/Dust"
                 }
                 o.world = at;
                 o.corner = v.more.xy;
-                // Nobody has a card pressed against their eye.
-                o.facts = float4(kind, v.facts.y * _Burst.y * smoothstep(.35, 1.4, gap), die, live);
+                // Nobody has a card pressed against their eye. A fire can be walked up to.
+                o.facts = float4(kind, v.facts.y * _Burst.y * (stays ? smoothstep(.12, .4, gap) : smoothstep(.35, 1.4, gap)), die, live);
                 o.clip = TransformWorldToHClip(at);
                 if (!stays && (age <= 0 || age >= 1)) o.clip = float4(2, 2, 2, 1);
                 return o;
@@ -103,12 +121,14 @@ Shader "Labyrinth/Dust"
                 float wide = 1.3 * sqrt(up + .002) * pow(max(1e-3, 1 - up), .8) + .001;
                 float body = saturate(1 - abs(c.x + (sway - .5) * 1.3 * up) / wide - .8 * (1 - torn) * (.25 + .75 * up));
                 float whole = smoothstep(0, .2, age) * (1 - smoothstep(.5, 1, age));
-                float heat = saturate(body * 1.25 * (1.1 - .65 * up) * (.45 + .55 * whole));
+                // Where it leaves the coals it is thin and red, not pale.
+                float heat = saturate(body * 1.25 * (1.1 - .65 * up) * (.25 + .75 * whole) * lerp(.45, 1, smoothstep(.04, .42, up)));
                 float cover = smoothstep(.02, .6, body) * smoothstep(0, .28, up) * whole * strength;
                 clip(cover - .004);
                 half3 glow = lerp(half3(.55, .05, .004), half3(1, .30, .035), smoothstep(.03, .36, heat));
-                glow = lerp(glow, half3(1, .66, .22), smoothstep(.38, .95, heat)) * (.7 + 5 * heat * heat);
-                glow *= (.35 + .65 * _LabWet.w) * max(1, _LabWet.z);
+                glow = lerp(glow, half3(1, .60, .13), smoothstep(.38, .95, heat)) * (.7 + 5 * heat * heat);
+                // Whatever the eye has opened to, a fire stays yellow and never burns out to white.
+                glow *= (.35 + .10 * _LabWet.w) / max(.5, _LabDeck.w);
                 return half4(Develop(Through(glow, p)) * (cover * .85), cover * .5);
             }
 
@@ -119,8 +139,8 @@ Shader "Labyrinth/Dust"
                 {
                     float up = c.y * .5 + .5, across = saturate(1 - c.x * c.x);
                     float coarse = Cloud(float2(c.x * .10 + die * 7, up * .42 - age)), fine = Cloud(float2(c.x * .21 + die * 3, up * .7 - age));
-                    cover = across * sqrt(across) * (.35 + .65 * smoothstep(.25 + .35 * up, .85, coarse * .6 + fine * .4 + .2 * (1 - up)));
-                    cover *= .85 * smoothstep(0, .04, up) * (1 - smoothstep(.72, 1, up));
+                    cover = across * sqrt(across) * (.25 + .75 * smoothstep(.25 + .4 * up, .85, coarse * .5 + fine * .5 + .2 * (1 - up)));
+                    cover *= smoothstep(0, .04, up) * (1 - smoothstep(.5, 1, up));
                     pale = .72 + .4 * fine;
                 }
                 else
@@ -159,11 +179,15 @@ Shader "Labyrinth/Dust"
                 }
                 float2 u = float2(c.x * cos(die * 6.3) - c.y * sin(die * 6.3), c.x * sin(die * 6.3) + c.y * cos(die * 6.3)) * .13 + float2(die * 7.1, die * 3.7);
                 float cloud = SAMPLE_TEXTURE2D(_LabRipple, sampler_LabRipple, u).b;
-                float body = saturate(1.05 - r - .55 * (1 - cloud) * saturate(r * 2));
-                float cover = min(.9, body * body * (3 - 2 * body) * strength * smoothstep(0, .07, age) * (1 - age) * (.9 + cloud));
+                // Torn to its middle, and thinner the longer it hangs: a round edge looks like cotton wool.
+                cloud = cloud * .62 + .38 * SAMPLE_TEXTURE2D(_LabRipple, sampler_LabRipple, u * 2.85 + float2(die * 2.9, die * 8.3 - age * .12)).b;
+                float body = saturate(1.02 - r - 1.25 * (1 - cloud) * saturate(.25 + 1.3 * r)), left = 1 - age;
+                float cover = min(.65, 1.35 * body * (2 - body) * strength * smoothstep(0, .07, age) * left * sqrt(left));
                 clip(cover - .004);
                 half3 light = DayLight(i.world);
-                half3 tint = kind == 3 ? half3(.80, .84, .85) : lerp(half3(.56, .48, .36), half3(.72, .64, .52), cloud);
+                half3 pale = lerp(half3(.80, .84, .85), lerp(half3(.30, .30, .30), half3(.50, .51, .51), cloud), _Burst.w);
+                half3 dun = lerp(lerp(half3(.56, .48, .36), half3(.72, .64, .52), cloud), lerp(half3(.50, .50, .13), half3(.78, .72, .26), cloud), _Burst.w);
+                half3 tint = kind == 3 ? pale : dun;
                 return half4(Develop(Through(tint * light, i.world)) * cover, cover);
             }
             ENDHLSL

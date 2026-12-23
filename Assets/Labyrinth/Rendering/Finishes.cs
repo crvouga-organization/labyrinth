@@ -198,7 +198,8 @@ namespace Labyrinth.Rendering
                 ref readonly var b = ref v[f[i + 1]];
                 ref readonly var c = ref v[f[i + 2]];
                 if (a.Material != 0) continue;
-                if (a.NY > .9f && panels[f[i]] == 0) { Tread(i); Keep(floors, i); }
+                // Some of the old ways climb steeply: up to one in one and a half.
+                if (a.NY > .85f && panels[f[i]] == 0) { Tread(i); Keep(floors, i); }
                 if (MathF.Abs(a.NY) > .5f) continue;
                 static float Span(in Vertex p, in Vertex q) => (p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z);
                 // A skirt hangs a hand's breadth from its slab, however the slab slopes.

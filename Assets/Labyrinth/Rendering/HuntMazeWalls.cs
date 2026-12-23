@@ -25,6 +25,10 @@ namespace Labyrinth.Rendering
                     float low = Min(m.Ground(foot), Min(m.Ground(foot + way.Right * 4), m.Ground(foot - way.Right * 4)));
                     float top = Min(m.Area == AreaKind.Heart ? 40 : 9.5f, m.Plan.Crest(foot + way * .6f, way.Right) - low - .4f);
                     if (top < 3.5f) continue;
+                    // Nothing hangs where a ladder leans.
+                    bool leant = false;
+                    foreach (var spot in m.Plan.Spots) leant |= spot.Kind == SpotKind.Ladder && spot.Arg < 2 && spot.Facing.Dot(way) > .5f && spot.At.Distance(foot) < 4;
+                    if (leant) continue;
                     Lightly(m, () => Hang(m, new Side(m.Put(foot, low), back, 10.4f, top, true), d));
                     continue;
                 }
@@ -109,6 +113,7 @@ namespace Labyrinth.Rendering
             }
             var luck = new Luck(Rules.Stream(m.Seed, 0x41726368UL + (ulong)(long)Round(at.X * 4 + at.Z * 1024)));
             var side = new Vector3(-along.Z, 0, along.X) * (deep * .5f);
+            Vector2 crownstone = default;
             foreach (int e in Sides)
             {
                 float top = e < 0 ? left : right, from = spring;
@@ -144,6 +149,7 @@ namespace Labyrinth.Rendering
                     return .5f * (k - 1 + (want - run[k - 1]) / Max(1e-4f, run[k] - run[k - 1])) / fine;
                 }
                 int stands = broken ? 3 + (int)(luck.Roll() * 3.99f) : e < 0 ? n + 1 : n;
+                var spans = new Vector2[stands + 1];    // from where to where each stone goes, square out of the curve
                 for (int i = 0; i < stands; i++)
                 {
                     // No two stones were cut alike. An open joint parts each from
@@ -153,6 +159,8 @@ namespace Labyrinth.Rendering
                     float set = .05f * (luck.Roll() - .5f);
                     Vector2 p = Out(u0), q = Out(u1), a = On(u0) + p * set, b = On(u1) + q * set, down = new Vector2(0, -slip);
                     float tall = thick + .09f * luck.Roll(), other = end ? tall * (.72f + .3f * luck.Roll()) : tall;
+                    spans[i] = new Vector2(set, set + tall * (end ? .75f : 1));
+                    if (!broken && i == n) crownstone = spans[i];
                     float near = 1 - .11f * luck.Roll(), far = 1 - .11f * luck.Roll();
                     uint shade = Dye(color, luck.Roll() < .5f ? 0xb3a993u : 0x514d45u, .10f + .38f * luck.Roll());
                     if (!end) { Wedge(m, Put(a), Put(b + down), Put(b + q * other + down), Put(a + p * tall), side * near, side * far, shade, Matte, true, true, Courses(i)); continue; }
@@ -165,15 +173,14 @@ namespace Labyrinth.Rendering
                         Wedge(m, Put(a), Put(c + way * lean), Put(c + r * (tall * lower) - way * lean), Put(a + p * tall), k == 0 ? side * near : side * (split - .02f), k == 0 ? side * -(split + .02f) : side * far, shade, Matte, true, true, Courses(i + k));
                     }
                 }
-                // The lime the stones are set in, a little in from every face.
-                // Without it the sky would shine through the joints.
-                float over = broken ? Joint(stands - 1) : .5f, was = 0;
-                for (int i = 1; was < over; i++)
+                // The lime in each joint, a finger in from the stones on both sides
+                // of it. Without it the sky would shine through.
+                spans[stands] = crownstone;
+                for (int i = 1; i <= (broken ? stands - 1 : n); i++)
                 {
-                    float next = i < (broken ? stands - 1 : n) ? Joint(i) : over;
-                    Vector2 a = On(was), b = On(next), p = Out(was), q = Out(next);
-                    Wedge(m, Put(a + p * .035f), Put(b + q * .035f), Put(b + q * (thick - .035f)), Put(a + p * (thick - .035f)), side * .8f, side * .8f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
-                    was = next;
+                    float by = .045f / run[fine] * .5f, foot = Max(spans[i - 1].X, spans[i].X) + .010f, head = Min(spans[i - 1].Y, spans[i].Y) - .012f;
+                    Vector2 a = On(Joint(i) - by), b = On(Joint(i) + by), p = Out(Joint(i) - by), q = Out(Joint(i) + by);
+                    Wedge(m, Put(a + p * foot), Put(b + q * foot), Put(b + q * head), Put(a + p * head), side * .84f, side * .84f, Dye(color, 0x3f3b33, .6f), Matte, false, false);
                 }
                 // The wall made up behind the lowest stones, in level beds.
                 float reach = Min(top - .12f, On(Joint(stands < n ? stands : n)).Y + .1f), y = from;
@@ -355,6 +362,37 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // How far down a cloth may hang: over the heads of whoever stands on a
+        // floor built against this wall, and not at all behind the gallows of a
+        // swing, whose posts stand there.
+        static float Free(Mason m, Side s, int d, float x, float half)
+        {
+            foreach (var loft in m.Plan.Lofts)
+                if (loft.Bay == m.Index && loft.Gap == GapKind.Rope && ((loft.Near + loft.Far) * .5f - m.Bay.At).Dot(Maze.Ways[d]) > 2) return float.MaxValue;
+            var at = s.At(x, 0) + m.Origin;
+            float low = 0;
+            foreach (var b in m.Plan.Built.All)
+                if (b.Bay == m.Index && b.Kind is BuiltKind.Deck or BuiltKind.Stairs or BuiltKind.Trap &&
+                    Abs(b.At.X - at.X) < b.Half.X + half * Abs(s.Along.X) + .3f && Abs(b.At.Z - at.Z) < b.Half.Z + half * Abs(s.Along.Z) + .3f)
+                    low = Max(low, b.Top + b.Rise.Length - at.Y + 1.9f);
+            return low;
+        }
+
+        // How high the fire in the middle of a wall hangs. Over the head of a
+        // statue that stands before it, and nowhere if there is no room for it.
+        static float Clear(Mason m, Side s, float y)
+        {
+            var at = s.At(0, 0, .5f) + m.Origin;
+            foreach (var b in m.Plan.Built.All)
+            {
+                if (b.Bay != m.Index || b.Kind is BuiltKind.Raft or BuiltKind.Riser or BuiltKind.Door || b.Top < at.Y + y - .5f || b.Bottom > at.Y + y + 1 ||
+                    Abs(b.At.X - at.X) > b.Half.X + .35f || Abs(b.At.Z - at.Z) > b.Half.Z + .35f) continue;
+                if (b.Kind != BuiltKind.Statue) return 0;
+                y = b.Top - at.Y + .5f;
+            }
+            return y + 1 < s.Height ? y : 0;
+        }
+
         static void Hang(Mason m, Side s, int d)
         {
             float h = s.Height;
@@ -377,14 +415,16 @@ namespace Labyrinth.Rendering
                     {
                         if (m.Roll() < .35f) continue;
                         // The same device on each: his crown, over the water.
-                        float x = e * 2.45f, top = h * .84f, drop = Min(4.6f, top - 2.4f), w = 1.5f;
+                        float x = e * 2.45f, top = h * .84f, w = 1.5f, drop = Min(4.6f, top - Max(2.4f, Free(m, s, d, x, w / 2)));
+                        if (drop < 1.6f) continue;
                         m.Keep(s, d, x, top - drop / 2, w + .2f, drop + .4f);
                         uint cloth = m.Plan.Theme == Theme.Haunted ? 0x33495cu : m.Plan.Theme == Theme.Plague ? 0x5c5a2cu : 0x6c2a28u;
                         Hanging(m, s, x, top, drop, w, cloth, .15f);
                         f.Rod(s.At(x - w * .56f, top, .17f), s.At(x + w * .56f, top, .17f), .035f, .035f, Bronze, Metal, 6);
                         f.Symbol(1, s.At(x, top - drop * .36f, .21f), s.Reading, .4f, 0xb08a3c);
                     }
-                    if (pick < .6f) Brazier(m, s, 0, 2.9f);
+                    float fire = Clear(m, s, 2.9f);
+                    if (pick < .6f && fire > 0) Brazier(m, s, 0, fire);
                     break;
                 case AreaKind.Heart: Throne(m, s, d); break;
                 case AreaKind.Crypt:

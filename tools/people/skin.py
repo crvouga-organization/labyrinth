@@ -63,7 +63,8 @@ def skin(k):
     assert 60 < inside.sum() < 700 and ax[inside].max() < .029, 'where is the mouth?'
     slot = np.where(inside, SLOT['mouth'], SLOT['skin'])
     # Where the lips roll in and meet they are as red as in front, and dark.
-    meet = bump((y - .8890) / .0075) * ease((.0175 - ax) / .004) * ease((face_ - z - .0004) / .0022) * (z > .068)
+    # Beside them a face only curves away. That is no seam, and dark there it cut out the lower lip.
+    meet = bump((y - .8890) / .0075) * ease((.0165 - ax) / .008) * ease((face_ - z - .0004 - .19 * ax) / .0022) * (z > .068)
     flush = np.maximum(flush, meet)
     face = np.clip(np.maximum.reduce([lips, lidded, spot(nose, .022), .6 * cheek]), 0, 1)
     front = ease((z - .045) / .03) * ease((y - .868) / .01) * ease((.972 - y) / .012)

@@ -325,8 +325,8 @@ namespace Labyrinth.Rendering
             Put(AirKind.Fall, slab.X, slab.Z, .1f, .9f, .2f);
             switch (p.Kind)
             {
-                case PuzzleKind.Basin: for (int i = 0; i < 3; i++) { float a = i * 2 * PI / 3 + .5f; Put(AirKind.Plume, Sin(a) * .55f, -1.8f + Cos(a) * .55f, .8f, .9f, .25f + .12f * i, 1.4f); } break;
-                case PuzzleKind.Channels: Put(AirKind.Plume, h.X, h.Z, .5f, 1, .3f); break;
+                case PuzzleKind.Basin: for (int i = 0; i < 3; i++) { float a = i * 2 * PI / 3 + .5f; Put(AirKind.Plume, Sin(a) * .55f, -1.8f + Cos(a) * .55f, .8f, .9f, .25f + .12f * i, .4f); } break;
+                case PuzzleKind.Channels: Put(AirKind.Plume, h.X, h.Z, .5f, 1, .3f, .4f); break;
                 case PuzzleKind.Kings: for (int i = 0; i < 4; i++) { Point q = Part(plan, i); Put(AirKind.Roll, q.X, q.Z, .1f, .6f, .1f + .15f * i, .8f); } break;
                 case PuzzleKind.Organ: for (int i = 0; i < Puzzles.Pipes; i++) { Point q = Part(plan, i); Put(AirKind.Plume, q.X, q.Z, 2.4f - .13f * i, 1.1f, .2f + .35f * i); } break;
                 case PuzzleKind.Clock: Put(AirKind.Fall, 0, -3f, .1f, 1.3f, .2f, 1, 2.2f); Put(AirKind.Roll, 0, -3.2f, .1f, 1, .7f, .8f); break;
@@ -927,11 +927,15 @@ namespace Labyrinth.Rendering
             f.Masonry(Y * .06f, .56f, .24f, .56f, Footing, .05f);
             f.Rod(Y * .15f, Y * .74f, .14f, .1f, Dressed, Matte, 10);
             f.Rod(Y * .74f, Y * .8f, .15f, .15f, Bronze, Metal, 12);
-            f.Rod(Y * .8f, Y * 1, r * .45f, r, Bronze, Metal, 16);
-            f.Rod(Y * 1, Y * 1.03f, r, r * 1.03f, Bright, Metal, 16, true, false);
-            f.Rod(Y * .97f, Y * .985f, r * .86f, r * .86f, 0x2b2118, Metal, 16);
+            // A hollow bowl with coals in it, dead until somebody lights it.
+            f.Turned(default, 16, Bronze, Metal, (0, .79f), (r * .45f, .8f), (r * .78f, .90f), (r, 1), (r * 1.03f, 1.03f), (r * .96f, 1.03f));
+            f.Turned(default, 16, Soot, Metal, (r * .96f, 1.03f), (r * .88f, .97f), (r * .60f, .925f), (0, .91f));
+            float wide = .9f - .16f * size;
+            f.Coals(Y * .945f, .29f * wide, 13, false, 5);
             // Rings on the stem say how much it holds, for whoever looks closely.
-            for (int i = 0; i < 4 - size; i++) f.Rod(Y * (.3f + .09f * i), Y * (.33f + .09f * i), .15f, .15f, Bright, Metal, 12);
+            // They are round: a flat one would take all the light of the fire
+            // above on its top, and none on its edge.
+            for (int i = 0; i < 4 - size; i++) f.Band(.315f + .09f * i, .131f - .006f * i, .019f, Bright, 16);
             return f;
         }
 

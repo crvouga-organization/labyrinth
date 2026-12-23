@@ -36,6 +36,12 @@ FRAME_END
 TEXTURE2D(_LabDome);
 SAMPLER(sampler_LabDome);
 
+// The courts of the maze. MazeStone.cs fills one texel a court: the area and how
+// high its roof hangs, its floor in metres over -16 in two parts, then its rock
+// and its roof.
+TEXTURE2D(_LabWorks);
+SAMPLER(sampler_LabWorks);
+
 float Hash12(float2 p)
 {
     float3 q = frac(float3(p.xyx) * .1031);
@@ -54,6 +60,18 @@ float2 DomeUV(float3 ray)
 half3 Dome(float3 ray, float mip)
 {
     return SAMPLE_TEXTURE2D_LOD(_LabDome, sampler_LabDome, DomeUV(ray), mip - _LabSlide.z).rgb;
+}
+
+// The picture is exposed for the ground, and an eye that looks up
+// opens again for the sky. Clear blue is lifted by that much: most
+// near the skyline, under a high sun. A low sun has already lit
+// that part, and smoke, fog or rain keep it shut. Only what is
+// seen is lifted. The light on the land is Atmosphere.cs.
+float3 Opened(float rise, float sun, float mist)
+{
+    float open = smoothstep(.10, .55, sun) * (1 - smoothstep(2.4, 4, mist));
+    float low = 1 - smoothstep(.12, 1, rise);
+    return (1 + open * (.35 + .85 * low)) * (1 + open * float3(-.05, 0, .05));
 }
 
 // Scene light to screen light. AgX, after Troy Sobotka, in Benjamin
@@ -101,17 +119,23 @@ half4 Air(float3 p)
     float fall = _LabHaze.y, low = max(0, _WorldSpaceCameraPos.y - _LabHaze.w);
     float climb = ray.y * fall;
     float run = abs(climb) > 1e-5 ? (1 - exp(-climb * range)) / climb : range;
-    // The mist of an evening keeps clear of the eye and gathers further off.
-    run = max(0, run) * lerp(1, range / (range + 30), _LabGlow.w);
+    // The air is clear for the first hundred metres and gathers further off,
+    // so that near and far stand apart. Only rain hangs before the eye.
+    run = max(0, run) * lerp(range * range / (range * range + 14400), 1, _LabWet.x);
     float thick = _LabHaze.x * exp(-low * fall) * run;
     // Within a few metres clear air changes nothing the eye can see.
     [branch] if (thick < .0015) return half4(0, 0, 0, 1);
     half clear = exp(-thick);
     half3 veil = Dome(normalize(float3(ray.x, .03 + max(0, ray.y), ray.z)), 5 + _LabGlow.w);
     half sunward = saturate(dot(ray, _LabSun.xyz));
-    // It is gold towards the sun, and a little warmer on every side.
-    veil *= lerp(1, half3(1.18, .95, .55), _LabGlow.w * (.35 + .65 * sunward));
-    veil += _LabKey.rgb * (_LabHaze.z * .22 * pow(sunward, 10) + _LabGlow.w * (.05 + .10 * sunward * sunward * sunward));
+    // It is gold towards the sun, and a little warmer on every side. The red
+    // of the low sun itself would lie on the slopes like dust.
+    veil *= lerp(1, half3(1.08, .97, .72), _LabGlow.w * (.35 + .65 * sunward));
+    veil += lerp(_LabKey.rgb, dot(_LabKey.rgb, half3(.2126, .7152, .0722)) * half3(1.12, .98, .72), _LabGlow.w) * (_LabHaze.z * .22 * pow(sunward, 10) + _LabGlow.w * (.05 + .10 * sunward * sunward * sunward));
+    // Thin haze has the soft light of the whole sky. Only where it is thick
+    // does it take the glow of the skyline behind it, and meet it in the end.
+    half3 soft = (_LabSide.rgb + _LabUp.rgb) * lerp(.5, half3(.56, .50, .44), _LabGlow.w);
+    veil = lerp(veil, soft, lerp(.5, .7, _LabGlow.w) * clear);
     return half4(veil * (1 - clear), clear);
 }
 
@@ -147,11 +171,55 @@ static half3 _Below = 1;
 // walls, boards and earth on its way.
 static half _Hidden = 0, _Room = 0, _Calm = 0;
 
+// How far this place lies under a roof of the maze. KeyShade sets it, since
+// whatever is lit asks for the sun first.
+static half _Roofed = 0;
+// How well that keeps the snow off it.
+static half _Dry = 0;
+
+// A roof covers one court of twelve metres and lies on the walls to both
+// sides. The day comes in at its two ends, unless the next court is roofed as
+// well or a wall stands there.
+half RoofOver(float3 p, float3 n)
+{
+    float2 at = (p.xz + n.xz * .3) / 12 + .5;
+    float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(at) + 32.5) / 64, 0);
+    uint roof = (uint)(w.a * 255 + .5) >> 3u & 15u;
+    float above = p.y + 16 - floor(w.g * 255 + .5) - w.b * (255.0 / 256.0);
+    [branch] if (w.a < .4 || (roof & 1u) == 0u) return 0;
+    // Metres from each end, and how much of the sky before it is seen there.
+    float along = 12 * frac((roof & 2u) != 0u ? at.y : at.x);
+    float2 far = float2(along, 12 - along), seen = 1 - far / sqrt(far * far + 10);
+    half open = dot(seen, float2((roof & 4u) != 0u ? 1 : 0, (roof & 8u) != 0u ? 1 : 0));
+    // Walls go on above it, and it has a top of its own.
+    float hangs = 3.2 + .4 * floor((w.r * 255 + .5) / 16);
+    return saturate(1.3 - 1.3 * open) * (n.y > .5 && above > hangs ? 0 : 1 - smoothstep(hangs + .46, hangs + .70, above));
+}
+
+// What falls from the sky stays out there. The wind drives a little of it in at
+// the open ends, in tongues a stride wide that are ragged at the rim.
+half Dry(half roofed, float2 at)
+{
+    [branch] if (roofed <= 0) return 0;
+    float2 far = sin(1.9 * at + .8 * sin(1.3 * at.yx + 1.7)), mid = sin(7.3 * at.yx + 2.6 * far), near = sin(23 * at + 2.4 * mid.yx);
+    return smoothstep(.36, .54, roofed + .08 * (far.x + far.y) + .035 * (mid.x + mid.y) + .05 * near.x * near.y);
+}
+
+// Two thirds of the sky's light find their way in under a roof. The eye opens for the
+// evening, and for what the low sun reaches. There is none of that in here,
+// and it stays as dim as by day.
+half Indoors()
+{
+    half around = dot(_LabSide.rgb, half3(.2126, .7152, .0722));
+    return (1 - .34 * _Roofed) * (1 - _Roofed * smoothstep(0, .15, _LabGlow.w) * (1 - min(1, .27 / max(.01, around))));
+}
+
 half3 AmbientLight(float3 n, half shelter)
 {
-    half3 down = _LabDown.rgb * _Below, sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, down, -n.y);
+    half3 down = _LabDown.rgb * _Below * (1 - .34 * _Roofed), sky = n.y > 0 ? lerp(_LabSide.rgb, _LabUp.rgb, n.y) : lerp(_LabSide.rgb, down, -n.y);
     sky = max(sky * .35, sky + _LabGlow.rgb * dot(n.xz, _LabSun.xz));
     sky = lerp(sky, dot(sky, half3(.2126, .7152, .0722)) * half3(1.0, 1.01, .92), _Calm * saturate(.6 + (n.y > 0 ? .4 : .6) * n.y));
+    sky *= Indoors();
     // Light that has already met the neighbours comes back a little warmer.
     // What hides the sky stands in the same day, and sends some of it on.
     return (sky * lerp(half3(.14, .135, .105) + .86 * shelter, 1, shelter) + down * (1.6 * shelter * (1 - shelter))) * _Beside;
@@ -183,11 +251,11 @@ static half _Swept = 0;
 // scans draw their hollows dark, and those fill first.
 Matter Settled(Matter m)
 {
-    half pale = dot(m.albedo, half3(.2126, .7152, .0722));
-    half lie = smoothstep(.34, .78, m.normal.y - .9 * (pale - .10) - .9 * _Swept) * smoothstep(.16, .52, m.shelter);
+    half pale = dot(m.albedo, half3(.2126, .7152, .0722)), swept = max(_Swept, _Dry);
+    half lie = smoothstep(.34, .78, m.normal.y - .9 * (pale - .10) - .9 * swept) * smoothstep(.16, .52, m.shelter);
     half snow = lie * _LabLand.x, ash = lie * .8 * _LabLand.y;
     // A film of grey dulls every face the wind can reach.
-    m.albedo = lerp(m.albedo, half3(.17, .163, .155), max(ash, .30 * _LabLand.y * m.shelter * (1 - _Swept)));
+    m.albedo = lerp(m.albedo, half3(.17, .163, .155), max(ash, .30 * _LabLand.y * m.shelter * (1 - swept)));
     // Fresh snow is white. The shade gives it its blue, and the hollows of what
     // it lies on still show through as soft relief.
     m.albedo = lerp(m.albedo, half3(.80, .82, .84) * (.62 + .38 * saturate(pale * 8)), snow);
@@ -226,7 +294,7 @@ half3 Shine(Matter m, float3 eye, half shade)
     }
 
     // Only in the shade. The night keeps its blue, and evening is warm already.
-    _Calm = lerp(.35, .8, max(_Hidden, 1 - m.shelter)) * (1 - saturate(shade)) * (1 - _LabWet.w) * (1 - .6 * _LabGlow.w) * (1 - .8 * _Room);
+    _Calm = lerp(.35, .8, max(max(_Hidden, _Roofed), 1 - m.shelter)) * (1 - saturate(shade)) * (1 - _LabWet.w) * (1 - .6 * _LabGlow.w) * (1 - .8 * _Room);
     half3 ambient = AmbientLight(n, m.shelter);
     color += m.albedo * ambient;
     // Karis' fit of the environment term.
@@ -240,7 +308,7 @@ half3 Shine(Matter m, float3 eye, half shade)
     half3 seen = AmbientLight(back, 1);
     half gathered = smoothstep(.35, .70, m.rough);
     [branch] if (gathered < 1)
-        seen = lerp(Dome(back, 2 + 6 * m.rough) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y), seen, gathered);
+        seen = lerp(Dome(back, 2 + 6 * m.rough) * (saturate(1 + 2.2 * back.y) * Indoors()) + _LabDown.rgb * saturate(-2 * back.y), seen, gathered);
     // Between walls a floor mirrors them more than the sky.
     seen = lerp(seen, dot(seen, half3(.2126, .7152, .0722)) * half3(1.0, 1.01, .92), _Calm * _Hidden);
     // Loose foliage has no edge for the sky to glance off.
@@ -295,6 +363,8 @@ half ShadowEdge(float3 at, half cascade)
 // 0 for solid things, 1 for leaves and cloth. Beyond that nothing is looked up.
 half KeyShade(float3 p, float3 n, half past)
 {
+    _Roofed = RoofOver(p, n);
+    [branch] if (_LabLand.x + _LabLand.y > 0) _Dry = Dry(_Roofed, p.xz);
     half facing = dot(n, _LabSun.xyz);
     [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;
     half fade = GetMainLightShadowFade(p);
@@ -319,10 +389,14 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
     inputData.positionWS = p;
     inputData.normalWS = n;
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(clip);
+    // The ground and the walls it lights throw some of it back, most of it from
+    // below. So what faces away from a lamp is dim, and not black.
+    half back = .10 - .05 * n.y;
     uint count = GetAdditionalLightsCount();
     LIGHT_LOOP_BEGIN(count)
         Light lamp = GetAdditionalLight(lightIndex, p);
         half wrap = saturate(.85 * dot(n, lamp.direction) + .15);
+        wrap += (1 - wrap) * back;
         // The closer the flame, the less each step adds, as the eye gives way
         // to it. A lamp in the hand leaves skin its colour and bone its shape,
         // and what lies two metres off is no darker for it.
@@ -330,5 +404,24 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
         sum += lamp.color * (1.2 * near / (1 + .5 * near) * wrap);
     LIGHT_LOOP_END
     return albedo * sum * seen;
+}
+
+// What a lamp leaves on an eye, a tongue or slime. It goes where the lamp goes.
+half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
+{
+    half3 sum = 0;
+    half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
+    [branch] if (seen <= 0) return 0;
+    InputData inputData = (InputData)0;
+    inputData.positionWS = p;
+    inputData.normalWS = n;
+    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(clip);
+    uint count = GetAdditionalLightsCount();
+    LIGHT_LOOP_BEGIN(count)
+        Light lamp = GetAdditionalLight(lightIndex, p);
+        float near = lamp.distanceAttenuation;
+        sum += lamp.color * (2.4 * near / (1 + near) * pow(saturate(dot(n, normalize(lamp.direction + eye))), 60));
+    LIGHT_LOOP_END
+    return sum * seen;
 }
 #endif

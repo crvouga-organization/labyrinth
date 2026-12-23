@@ -22,10 +22,11 @@ namespace Labyrinth.Rendering
         readonly Transform[] lids, turning, glowing, ropes;
         readonly float[] lidTurn, dial;
         readonly Transform[] teeth, falls;
-        readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5], puffs = new Mesh[5];
-        Mesh flames, lamp;
+        readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5];
+        Mesh lamp;
         readonly List<(Light Source, float Power)> fires = new List<(Light, float)>();
-        readonly List<Vector3> hearths = new List<Vector3>();
+        readonly List<(int Spot, Vector3 At, Light Source)> hearths = new List<(int, Vector3, Light)>();
+        Mesh coals;
         readonly Light[] lamps = new Light[Rules.Crew];
         Light glow;
         readonly List<Flash> flashes = new List<Flash>();
@@ -64,7 +65,8 @@ namespace Labyrinth.Rendering
                 root.SetParent(parent, false);
                 root.SetPositionAndRotation(At(spot.At, spot.Y), Turn(spot.Facing.Yaw));
                 roots[i] = root;
-                Transform Put(Mesh mesh, Vector3 at = default) => meshes.Place(mesh, root, at);
+                if (Fittings.Elsewhere(spot.Kind)) continue;
+                Transform Put(Mesh mesh, Vector3 at = default) => meshes.Still(meshes.Place(mesh, root, at), true);
                 int kind = 1000 + (int)spot.Kind * 40;
                 switch (spot.Kind)
                 {
@@ -74,7 +76,6 @@ namespace Labyrinth.Rendering
                         Put(Shape(kind + spot.Arg, () => Fittings.Stall(who).Footed(IslandPieces.Fall(island, spot))));
                         if (who == Person.Smith) Fire(root.TransformPoint(new Vector3(.62f, 1.2f, .4f)), 5, 1.6f);
                         break;
-                    case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Grave: break; // drawn with their puzzle, or their court
                     case SpotKind.Chest: case SpotKind.TurnCoffer: case SpotKind.KeyCoffer: case SpotKind.RuneCoffer: case SpotKind.BellCoffer: case SpotKind.Prize:
                         var box = spot.Kind;
                         Put(Shape(kind, () => Fittings.Casket(box, false)));
@@ -93,17 +94,14 @@ namespace Labyrinth.Rendering
                     case SpotKind.Chime: Put(Shape(kind, Fittings.Chime)); break;
                     case SpotKind.Hearth:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
-                        hearths.Add(root.position + Vector3.up * .06f);
-                        Fire(root.position + Vector3.up * .8f, 11, 3.4f);
+                        coals = Shape(kind + 1, Fittings.CampCoals);
+                        hearths.Add((i, root.position, Fire(root.position + Vector3.up * .8f, 11, 3.4f)));
                         break;
                     case SpotKind.Hold:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hold, 0, plan)));
                         ropes[i] = Put(Shape(kind + 1, Fittings.HungRope));
                         ropes[i].gameObject.SetActive(false);
                         break;
-                    case SpotKind.Barrel: break; // Props
-                    case SpotKind.Ladder: case SpotKind.Swing: break; // MazePieces
-                    case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break; // BuildIsland
                     default:
                         int arg = spot.Kind is SpotKind.Mural or SpotKind.Fallen ? spot.Arg : 0;
                         var prop = spot.Kind;
@@ -112,7 +110,7 @@ namespace Labyrinth.Rendering
                 }
             }
 
-            void Fire(Vector3 at, float range, float power)
+            Light Fire(Vector3 at, float range, float power)
             {
                 var light = new GameObject("Fire").AddComponent<Light>();
                 light.transform.SetParent(parent, false);
@@ -122,6 +120,7 @@ namespace Labyrinth.Rendering
                 light.color = new Color(1, .62f, .28f);
                 light.range = range;
                 fires.Add((light, power));
+                return light;
             }
 
             yield return "furniture";
@@ -129,7 +128,7 @@ namespace Labyrinth.Rendering
             {
                 var lane = plan.Spikes[i];
                 var turn = Turn(lane.Across.Yaw - Mathf.PI / 2);
-                meshes.Place(Shape(1, Fittings.SpikePlate), parent, At(lane.At, lane.Y)).localRotation = turn;
+                meshes.Still(meshes.Place(Shape(1, Fittings.SpikePlate), parent, At(lane.At, lane.Y))).localRotation = turn;
                 teeth[i] = meshes.Place(Shape(2, Fittings.SpikeTeeth), parent, At(lane.At, lane.Y));
                 teeth[i].localRotation = turn;
             }
@@ -148,7 +147,7 @@ namespace Labyrinth.Rendering
                 Trail(plan.Trails[i], island, meshes, parent);
             }
             var spire = plan.Maze.Spire;
-            if (spire != null) meshes.Place(meshes.Upload("Spire", Fittings.Spire(spire, island.Seed)), parent, At(spire.At, spire.Floor));
+            if (spire != null) meshes.Still(meshes.Place(meshes.Upload("Spire", Fittings.Spire(spire, island.Seed)), parent, At(spire.At, spire.Floor)));
             yield return "spire";
             maze = (drawing ?? new MazeDrawing(plan, island)).Finish();
             foreach (var bed in maze.Beds)
@@ -162,8 +161,7 @@ namespace Labyrinth.Rendering
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));
             for (int i = 1; i < piles.Length; i++) { var ware = (Ware)i; piles[i] = Shape(200 + i, () => Fittings.Pile(ware)); }
-            for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); puffs[i] = Shape(310 + i, () => Fittings.Puff(kind)); }
-            flames = Shape(320, Fittings.Flames);
+            for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); }
             lamp = Shape(321, Fittings.HandLamp);
             yield return "wares";
 
@@ -180,6 +178,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < lamps.Length; i++) lamps[i] = Point("Crew lantern", new Color(1, .72f, .38f));
             glow = Point("Burning Tideglass", new Color(1, .8f, .42f));
             foreach (object _ in BuildFoes(island, meshes, parent)) yield return "foes";
+            BuildAir(meshes, parent); // hearths and blows are older than the puzzles
             if (plan.Edition < 2) yield break;
             foreach (object _ in BuildMaze(meshes, parent)) yield return "maze";
             foreach (object _ in BuildPuzzles(island, meshes, parent)) yield return "puzzles";
@@ -220,7 +219,7 @@ namespace Labyrinth.Rendering
                 }
                 left -= length;
             }
-            meshes.Place(meshes.Upload("Trail", f), parent, At(start, ground), shadows: false);
+            meshes.Still(meshes.Place(meshes.Upload("Trail", f), parent, At(start, ground), shadows: false));
         }
 
         public Mesh Weapon(Ware ware) => weapons[(int)ware];
@@ -229,6 +228,7 @@ namespace Labyrinth.Rendering
         public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts)
         {
             float dt = Time.deltaTime, time = (float)(seconds % 4096);
+            onlooker = eye;
             for (int i = 0; i < roots.Length; i++)
             {
                 var spot = plan.Spots[i];
@@ -287,9 +287,15 @@ namespace Labyrinth.Rendering
             }
             float flicker = 1 + .1f * Mathf.Sin(time * 11.3f) + .07f * Mathf.Sin(time * 17.9f + 1);
             for (int i = 0; i < fires.Count; i++) fires[i].Source.intensity = fires[i].Power * flicker;
-            foreach (var at in hearths)
-                if ((at - eye).sqrMagnitude < PropRange * PropRange)
-                    Draw(flames, Matrix4x4.TRS(at, Quaternion.AngleAxis(Mathf.Floor(time * 9) * 41, Vector3.up), new Vector3(1, flicker, 1)));
+            foreach (var (spot, at, source) in hearths)
+            {
+                // One that is out heals nobody, and has to look it.
+                bool burns = run.Burning(spot);
+                if (source.enabled != burns) source.enabled = burns;
+                if (!burns || (at - eye).sqrMagnitude >= PropRange * PropRange) continue;
+                Draw(coals, Matrix4x4.Translate(at));
+                Burn(AirKind.Fire, at + Vector3.up * .10f, .75f, .95f, time + at.x);
+            }
 
             for (int i = 0; i < run.Piles.Count; i++)
             {
@@ -310,10 +316,10 @@ namespace Labyrinth.Rendering
             for (int i = flashes.Count - 1; i >= 0; i--)
             {
                 var flash = flashes[i];
-                float age = (float)(seconds - flash.Born) / .45f;
-                if (age < 0 || age >= 1) { flashes.RemoveAt(i); continue; }
-                float wide = flash.Size * Rules.Ease(age * 2.4f), thin = 1 - age * age;
-                Draw(puffs[flash.Kind], Matrix4x4.TRS(flash.At, Turn(i), new Vector3(wide, wide * thin, wide)));
+                float since = (float)(seconds - flash.Born);
+                var (air, size, tall, strength) = PuzzleAir.Burst(flash.Kind, flash.Size, since);
+                if (since < 0 || strength <= 0) { flashes.RemoveAt(i); continue; }
+                Stir(air, Matrix4x4.TRS(flash.At, Turn(flash.At.x * 7), new Vector3(size, size * tall, size)), size, since, strength);
             }
             if (plan.Edition < 2) return;
             ShowMaze(before, run, alpha, time, eye, dt);
@@ -333,18 +339,19 @@ namespace Labyrinth.Rendering
             if (flashes.Count < 16) flashes.Add(new Flash { Kind = kind, At = At(at, y), Born = seconds, Size = size });
         }
 
-        // Light belongs to whoever holds the lantern. It swings a little.
-        public void Lantern(int seat, bool lit, Point at, float y, float yaw, double seconds, bool own)
+        // Light belongs to whoever carries the lantern, and burns where it
+        // hangs. `place` puts the top of its ring in the hand.
+        public void Lantern(int seat, bool lit, Point at, float y, in N4 place, double seconds)
         {
             var light = lamps[seat];
             heads[seat] = seconds > 0 ? At(at, y + 1.6f) : (Vector3?)null; // for whoever is watching them
             if (light.enabled != lit) light.enabled = lit;
             if (!lit) return;
-            var hand = At(at + Point.Forward(yaw) * .32f + Point.Forward(yaw).Right * -.3f, y + 1.12f);
-            light.transform.position = hand + Turn(yaw) * new Vector3(0, -.15f, .25f); // at the glass: any nearer the chin and it burns a face white
+            var flame = Fittings.Flames(place, at, y);
+            light.transform.position = new Vector3(flame.X, flame.Y, flame.Z);
             light.range = 15;
             light.intensity = 4.6f * (1 + .04f * Mathf.Sin((float)(seconds % 512) * 9));
-            if (!own) Draw(lamp, Matrix4x4.TRS(hand, Turn(yaw), Vector3.one));
+            Draw(lamp, Convert(place));
         }
 
         public void Shine(bool on, Point at, float y)

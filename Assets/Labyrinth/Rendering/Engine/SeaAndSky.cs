@@ -40,6 +40,9 @@ namespace Labyrinth.Rendering
         Renderer falling;
         readonly ulong seed;
         Point painted, painting;
+        // What the drawing of the sky reads, as it was when the drawing began.
+        static readonly int[] Lit = { FrameFacts.Sun, FrameFacts.Key, FrameFacts.Up, FrameFacts.Side, FrameFacts.Down, FrameFacts.Wet, FrameFacts.Deck };
+        readonly Vector4[] held = new Vector4[Lit.Length];
         int strip = -1, shown;
         float soaked = -1;
         double last;
@@ -49,6 +52,8 @@ namespace Labyrinth.Rendering
         readonly WaterSight outlook;
         public Material Sky { get; }
         public Material Ground { get; }
+        // What the hills hide from here.
+        internal Skyline Land { get; private set; }
         public Vector3 Toward => Read(Facts.Values[FrameFacts.Sun]);
 
         // Nothing is here before Steps are done. Whoever stops halfway disposes of it.
@@ -135,6 +140,8 @@ namespace Labyrinth.Rendering
             Facts.Values[FrameFacts.Bed] = new System.Numerics.Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
 
             yield return "land and sea bed";
+            Land = new Skyline(heights);
+            yield return "hills";
             DistrictShade cover = null;
             foreach (var grown in DistrictShade.Steps(island, prepared, woods)) { cover = grown; yield return "ground shelter"; }
             Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, GraphicsFormat.R8_UNorm, cover.Cover));
@@ -260,11 +267,11 @@ namespace Labyrinth.Rendering
                 Mathf.MoveTowards(soaked, light.Rain, past / (light.Rain > soaked ? 45 : 260));
             last = seconds;
             Point drift = CloudDrift.At(seed, seconds);
-            float low = Fronts.Low(seed, (ulong)(seconds * Rules.Hz), out _, out _);
+            float low = FrameFacts.Front(seed, seconds, light.Rain);
             Facts.Pass(light.Rain, low);
             float cover = Facts.Cover(climate, light.Rain, low);
             Facts.Weather(wind, (float)seconds, light.Rain, Mathf.Min(1, soaked * 1.3f), drift, cover);
-            Facts.Light(light.Sun, light.Rain, climate.Humidity, cover);
+            Facts.Light(light, climate.Humidity, cover);
             Vector3 eye = camera.transform.position;
             sight.Adapt(new System.Numerics.Vector3(eye.x, eye.y, eye.z), Facts, seconds);
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
@@ -297,22 +304,27 @@ namespace Labyrinth.Rendering
         {
             bool first = strip < 0;
             if (first) strip = 0;
-            if (strip == 0) painting = drift;
+            if (strip == 0)
+            {
+                painting = drift;
+                for (int i = 0; i < Lit.Length; i++) held[i] = Read(Facts.Values[Lit[i]]);
+            }
             var target = skies[1 - shown];
             paint.Clear();
             paint.SetRenderTarget(target);
             if (!first)
             {
                 paint.EnableScissorRect(new Rect(strip * (target.width / Strips), 0, target.width / Strips, target.height));
-                // Every strip belongs to the same moment of the clouds.
-                var facts = Facts.Values[FrameFacts.Deck];
-                paint.SetGlobalVector(names[FrameFacts.Deck], new Vector4(painting.X, painting.Z, facts.Z, facts.W));
+                // Every strip belongs to the same moment of the clouds and of the
+                // light. The last one meets the first again, and a change between
+                // the two would stand in the sky as a seam.
+                for (int i = 0; i < Lit.Length; i++) paint.SetGlobalVector(names[Lit[i]], held[i]);
             }
             paint.DrawProcedural(Matrix4x4.identity, dome, 0, MeshTopology.Triangles, 3);
             if (!first)
             {
                 paint.DisableScissorRect();
-                paint.SetGlobalVector(names[FrameFacts.Deck], Read(Facts.Values[FrameFacts.Deck]));
+                foreach (int fact in Lit) paint.SetGlobalVector(names[fact], Read(Facts.Values[fact]));
             }
             Graphics.ExecuteCommandBuffer(paint);
             strip = first ? 0 : strip + 1;

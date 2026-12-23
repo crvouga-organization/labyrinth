@@ -33,8 +33,7 @@ namespace Labyrinth.Rendering
         readonly List<Court> courts = new List<Court>();
         sealed class Court
         {
-            public readonly List<MeshRenderer> Large = new List<MeshRenderer>(), Small = new List<MeshRenderer>();
-            public bool Hidden;
+            public readonly List<Sighted> Large = new List<Sighted>(), Small = new List<Sighted>();
         }
         MantleSight sight;
         MantleSight.Part[] seen;
@@ -64,13 +63,15 @@ namespace Labyrinth.Rendering
             var distant = Put("Distant hedges", bed.Distant, grownSolid, false);
             if (distant) distant.enabled = false;
             grown.Add((solid, leaves, sprigs, distant, sprigs ? sprigs.bounds : default));
+            foreach (var part in new[] { bed.Solid, bed.Cards, bed.Close, bed.Distant }) part.LetGo();
         }
 
         public void PlaceCourt(Fittings.Bed bed, Transform parent, Vector3 origin)
         {
             var one = new Court();
-            if (bed.Core.Indices.Count > 0) Place("Maze court", bed.Core, parent, origin, true, one.Large);
-            if (bed.Fine.Indices.Count > 0) Place("Maze detail", bed.Fine, parent, origin, false, one.Small);
+            bool Stands(Fittings part) => part.Indices.Count > 0 || Models != null && Models.Holds(part);
+            if (Stands(bed.Core)) Place("Maze court", bed.Core, parent, origin, true, one.Large);
+            if (Stands(bed.Fine)) Place("Maze detail", bed.Fine, parent, origin, false, one.Small);
             courts.Add(one);
         }
 
@@ -78,12 +79,8 @@ namespace Labyrinth.Rendering
         // still throws its shadow over them.
         static void Hide(Court court, bool hidden, bool throws)
         {
-            if (court.Hidden == hidden) return;
-            court.Hidden = hidden;
-            foreach (var part in court.Small) part.forceRenderingOff = hidden;
-            foreach (var part in court.Large)
-                if (throws) part.shadowCastingMode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-                else part.forceRenderingOff = hidden;
+            foreach (var part in court.Small) part.Walls(hidden, false);
+            foreach (var part in court.Large) part.Walls(hidden, throws);
         }
 
         // The blocks in the order they were placed.
@@ -97,7 +94,7 @@ namespace Labyrinth.Rendering
 
         // Before every picture. A block of courts that nobody can see from here
         // costs nothing, one far off little.
-        public void ShowSprigs(Vector3 eye)
+        public void ShowSprigs(Vector3 eye, Skyline land)
         {
             if (sight == null || grown.Count == 0) return;
             bool all = !((eye - lookedFrom).sqrMagnitude < Leap * Leap);
@@ -106,7 +103,7 @@ namespace Labyrinth.Rendering
             for (int i = all ? grown.Count : (grown.Count + Round - 1) / Round; i > 0; i--)
             {
                 lookAt = (lookAt + 1) % grown.Count;
-                seen[lookAt] = sight.At(lookAt, from, seen[lookAt]);
+                seen[lookAt] = sight.At(lookAt, from, seen[lookAt], land);
                 if (lookAt < courts.Count) Hide(courts[lookAt], !sight.Stands(lookAt, from), sight.Throws(lookAt));
             }
             for (int i = 0; i < grown.Count; i++)
