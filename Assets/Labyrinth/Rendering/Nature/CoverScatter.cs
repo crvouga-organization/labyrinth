@@ -63,15 +63,16 @@ namespace Labyrinth.Rendering
         const int Tile = SurveyGrid.Chunk, Across = 32, Cells = Across * Across;
         const float Cell = Tile / (float)Across, Near = 52;
         internal const float Knee = .45f;
-        // What one frame may plan, in cells. The plants of a bed cost as much as all of it.
-        internal const int AFrame = 96;
+        // What one frame may plan, in cells. Reckoned to stay near 2 ms in a browser. A bed takes some thirty frames.
+        internal const int AFrame = 48;
         const ulong Salt = 0x534341545445UL;
 
         sealed class Bed
         {
             public readonly List<Strewn> Small = new List<Strewn>(), Large = new List<Strewn>();
             public Point Middle;
-            public int Done;            // cells read so far
+            public List<PlantObservation> Patch;    // what grows here, until all of it stands
+            public int Set, Done;       // plants set so far, cells read so far
             public bool Grown, Whole;   // plants stand, all is laid
         }
 
@@ -84,7 +85,8 @@ namespace Labyrinth.Rendering
         readonly Dictionary<int, List<SiteRecord>> visited = new Dictionary<int, List<SiteRecord>>();
         readonly HashSet<int> feeding = new HashSet<int>();
         readonly List<Point> heads = new List<Point>();
-        readonly List<PlantObservation> patch = new List<PlantObservation>();
+        readonly Stack<List<PlantObservation>> spare = new Stack<List<PlantObservation>>();
+        int tried;                      // places looked at for a plant, each half the work of a cell
         readonly List<int> old = new List<int>();
         readonly Maze maze;
 
@@ -120,6 +122,7 @@ namespace Labyrinth.Rendering
         public bool Follow(Point eye, int cells)
         {
             if (plants == null) return true;
+            int most = cells;
             Point geo = island.Frame.ToGeographic(eye);
             int cx = (int)Floor((geo.X + SurveyGrid.Span) / Tile), cz = (int)Floor((geo.Z + SurveyGrid.Span) / Tile);
             // The tile underfoot first, then the rings round it.
@@ -137,7 +140,22 @@ namespace Labyrinth.Rendering
                     beds.Add(tile, bed = new Bed { Middle = island.Frame.ToWorld(corner + new Point(Tile * .5f, Tile * .5f)) });
                 }
                 if (bed.Whole) continue;
-                if (!bed.Grown) { Grown(tile, bed); bed.Grown = true; cells -= AFrame; }
+                if (!bed.Grown)
+                {
+                    if (bed.Patch == null)
+                    {
+                        // Looking up a tile has a frame for itself.
+                        if (cells < most) return false;
+                        Dig(tile, bed);
+                        cells -= AFrame;
+                    }
+                    while (bed.Set < bed.Patch.Count && cells > 0) { tried = 1; Grow(bed, bed.Patch[bed.Set++]); cells -= tried / 2; }
+                    if (bed.Set < bed.Patch.Count) return false;
+                    bed.Grown = true;
+                    bed.Patch.Clear();
+                    spare.Push(bed.Patch);
+                    bed.Patch = null;
+                }
                 while (bed.Done < Cells && cells-- > 0) Washed(tile, bed.Done++, bed);
                 if (bed.Done < Cells) return false;
                 bed.Whole = true;
@@ -190,8 +208,8 @@ namespace Labyrinth.Rendering
         static readonly int[] Shingle = Named("shingle"), Loose = Named("stone");
         static int From(int[] parts, ulong key) => parts.Length == 0 ? -1 : parts[(int)((key >> 32) % (ulong)parts.Length)];
 
-        // Ferns and bushes stand where the survey grew them.
-        void Grown(int tile, Bed bed)
+        // Lays the rocks of a tile and looks up what the survey grew there.
+        void Dig(int tile, Bed bed)
         {
             if (rocks.TryGetValue(tile, out var stones))
                 foreach (var rock in stones)
@@ -208,22 +226,24 @@ namespace Labyrinth.Rendering
                     }
                 }
             if (visited.TryGetValue(tile, out var flowers)) foreach (var flower in flowers) Feed(bed, flower);
-            patch.Clear();
-            plants.Read(tile, patch);
-            foreach (var plant in patch)
+            plants.Read(tile, bed.Patch = spare.Count > 0 ? spare.Pop() : new List<PlantObservation>(1024));
+        }
+
+        // Ferns and bushes stand where the survey grew them.
+        void Grow(Bed bed, in PlantObservation plant)
+        {
+            if (plant.Tier == PlantTier.Tree || plant.Support is Rooting.Masonry or Rooting.Tree or Rooting.StillWater) return;
+            tried++;
+            var species = FieldGuide.Plant(plant.Site.Subtype);
+            ulong key = Rules.Stream(island.Seed ^ Salt, (ulong)(8 * plant.Sample + (int)plant.Tier));
+            Point root = island.Frame.ToWorld(plant.Site.At);
+            if (plant.Tier == PlantTier.Litter) { Fallen(bed, root, key, plant); return; }
+            switch (species.Form)
             {
-                if (plant.Tier == PlantTier.Tree || plant.Support is Rooting.Masonry or Rooting.Tree or Rooting.StillWater) continue;
-                var species = FieldGuide.Plant(plant.Site.Subtype);
-                ulong key = Rules.Stream(island.Seed ^ Salt, (ulong)(8 * plant.Sample + (int)plant.Tier));
-                Point root = island.Frame.ToWorld(plant.Site.At);
-                if (plant.Tier == PlantTier.Litter) { Fallen(bed, root, key, plant); continue; }
-                switch (species.Form)
-                {
-                    case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
-                    case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
-                    case GrowthForm.Flower: case GrowthForm.Herb: if (!survey.Snowed) Blossom(bed, root, key, plant); break;
-                    case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
-                }
+                case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
+                case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
+                case GrowthForm.Flower: case GrowthForm.Herb: if (!survey.Snowed) Blossom(bed, root, key, plant); break;
+                case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
             }
         }
 
@@ -236,6 +256,7 @@ namespace Labyrinth.Rendering
         // Sets a plant down so high, in metres. False where there is no room.
         bool Plant(Bed bed, Point p, ulong key, PlantKind kind, float high, float steep = 1)
         {
+            tried++;
             ref readonly var card = ref CoverPlants.At(kind);
             float size = Rules.Clamp(high / card.Height, .45f, 2.2f);
             // Nothing tall grows in the courts. It would hide what hunts there.
@@ -338,6 +359,7 @@ namespace Labyrinth.Rendering
             float high = Rules.Clamp(plant.Site.Height, .6f, 2.1f);
             for (int k = 0; k < count; k++)
             {
+                tried++;
                 ulong id = Rules.Stream(key, (ulong)k + 11);
                 Point p = root + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (k * .45f);
                 var spot = survey.At(p);
@@ -554,6 +576,8 @@ namespace Labyrinth.Rendering
             var from = new Point(eye.X, eye.Z);
             foreach (var bed in beds.Values)
             {
+                // All of it at once, and a new one comes into reach from afar.
+                if (!bed.Whole) continue;
                 float gap = bed.Middle.Distance(from) - Tile * .7072f;
                 if (gap > 130) continue;
                 Take(bed.Large);
@@ -577,7 +601,8 @@ namespace Labyrinth.Rendering
         internal List<Strewn> Survey(int tile)
         {
             var bed = new Bed();
-            Grown(tile, bed);
+            Dig(tile, bed);
+            foreach (var plant in bed.Patch) Grow(bed, plant);
             bed.Small.AddRange(bed.Large);
             return bed.Small;
         }
