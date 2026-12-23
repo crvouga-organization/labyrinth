@@ -94,7 +94,9 @@ namespace Labyrinth.Rendering
             V side = V.Cross(s.Along, s.Face) * (s.Size * .25f), flat = V.Normalize(new V(s.Along.X, 0, s.Along.Z) + new V(1e-4f, 0, 0));
             int first = Corners.Count, across = folded ? 3 : 2;
             var (slice, u0, v0, u1, v1) = TreeLeaf.Patch(folded ? s.Cell : ~habit.Leaf);
-            float sag = .55f + .25f * s.Phase;
+            // A frond arches over the whole crown and has no far side. As a bough it
+            // has to say so, or the shader takes its phase for one.
+            float sag = .55f + .25f * s.Phase, phase = folded ? s.Phase : TreeCorner.Side(s.Phase, V.Zero, false);
             for (int i = 0; i <= cuts; i++)
             {
                 float t = i / (float)cuts;
@@ -104,7 +106,7 @@ namespace Labyrinth.Rendering
                 {
                     float x = folded ? k - 1 : 2 * k - 1;
                     V q = p + side * x - n * (folded ? MathF.Abs(x) * s.Size * .055f : 0);
-                    Corners.Add(new TreeCorner(q, V.Normalize(n + side * (x * .5f)), s.Phase, slice, s.Sky * (.75f + .25f * t), .35f + .65f * t, .15f + .4f * t, habit.Leaf, u0 + (u1 - u0) * (.5f + .5f * x), v0 + (v1 - v0) * t));
+                    Corners.Add(new TreeCorner(q, V.Normalize(n + side * (x * .5f)), phase, slice, s.Sky * (.75f + .25f * t), .35f + .65f * t, .15f + .4f * t, habit.Leaf, u0 + (u1 - u0) * (.5f + .5f * x), v0 + (v1 - v0) * t));
                 }
                 if (i == 0) continue;
                 for (int k = 0; k + 1 < across; k++)

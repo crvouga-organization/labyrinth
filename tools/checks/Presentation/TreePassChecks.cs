@@ -57,6 +57,10 @@ namespace Labyrinth.Checks
             // The lowest boughs are seen from below against the sky. They keep both cards.
             foreach (bool second in new[] { false, true })
                 Require(((int)MathF.Round(TreeCorner.Side(.5f, Vector3.Normalize(new Vector3(.8f, -.6f, .3f)), second) * 32767) & 7) == 0, "a crown hides its lowest boughs");
+            // Nor has a frond a far side. It wears the picture of a bough from afar.
+            var palm = new TreeShape();
+            palm.Frond(new TreeHabit { Spread = 3, Leaf = TreeLeaf.Palm }, new TreeSpray { Along = Vector3.UnitX, Face = Vector3.UnitY, Size = 3, Sky = 1, Phase = .6f }, 4, false);
+            Require(palm.Corners.All(c => c.Slice > 64 && (c.Phase & 7) == 0), "a crown hides the frond of a palm");
         }
     }
 }
