@@ -19,7 +19,7 @@ namespace Labyrinth.Motion
         public Vector3 Origin { get; private set; }
 
         readonly Quaternion[] turn = new Quaternion[Figure.Bones];
-        readonly Curled leftFist = new Curled(), rightFist = new Curled();
+        readonly Curled leftFist = new Curled(Held), rightFist = new Curled(Held), hook = new Curled(.006f);
         Vector3 leftElbow, rightElbow, leftShoulder, rightShoulder;
         readonly Vector3 hips, shoulders, skull;
         readonly Side left, right;
@@ -266,6 +266,8 @@ namespace Labyrinth.Motion
             // Unloaded hands hang a little in front of the sleeve, thumbs inward.
             float hold = Math.Max(pose.Grip, isRight && pose.SpearAxis.LengthSquared() > .5f ? 1 : 0);
             if (pose.Tool.Hold > 0 && (isRight || pose.Doing != Stint.Drink)) hold = Math.Max(hold, pose.Tool.Hold);
+            bool lamp = !isRight && pose.Lantern.Hold > pose.Grip;
+            if (lamp) hold = Math.Max(hold, pose.Lantern.Hold);
             if (hold < 1)
             {
                 var loose = From(side.HandFrame, Frame(wrist.Forward, wrist.Up));
@@ -312,7 +314,7 @@ namespace Labyrinth.Motion
             if (isRight) { rightElbow = elbow; rightShoulder = shoulder; }
             else { leftElbow = elbow; leftShoulder = shoulder; }
             if (far) return;
-            var fist = isRight ? rightFist : leftFist;
+            var fist = isRight ? rightFist : lamp ? hook : leftFist;
             fist.Close(side, rest, h, hold, Motion.Fingers.Opening(pose));
             for (int i = 0; i < 15; i++)
                 Compose(Bones, side.Hand * Stride, fist.Bones, i * Stride, Bones, (side.Fingers + i) * Stride);
@@ -327,15 +329,18 @@ namespace Labyrinth.Motion
         {
             public readonly float[] Bones = new float[15 * Stride];
             readonly float[] bone = new float[Stride], closed = new float[15];
+            readonly float thick;       // of what they close on
             float hold = -1, open;
             Vector3 thumb;
             bool fitted;
+
+            public Curled(float thick) => this.thick = thick;
 
             // Lay each part of a finger along the round thing in the palm.
             void Fit(in Side side, Vector3[] rest, float h)
             {
                 fitted = true;
-                float around = Held + .0076f * h;
+                float around = thick + .0076f * h;
                 for (int f = 1; f < 5; f++)
                 {
                     var from = rest[side.Fingers + 3 * f] - side.Grip;
@@ -361,7 +366,7 @@ namespace Labyrinth.Motion
                 Span<float> angles = stackalloc float[3];
                 var axis = Vector3.Cross(side.Out, side.Palm);
                 var along = Vector3.Normalize(rest[side.Fingers + 2] - rest[side.Fingers + 1]);
-                around = Held + .0066f * h;
+                around = thick + .0066f * h;
                 float best = 9;
                 for (int way = 0; way < 12; way++)
                 {

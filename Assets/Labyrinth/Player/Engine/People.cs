@@ -98,7 +98,7 @@ namespace Labyrinth.Player
                 {
                     crew[i]?.View.Dispose();
                     crew[i] = null;
-                    hunt?.Lantern(i, false, default, 0, 0, 0, false);
+                    hunt?.Lantern(i, false, default, 0, default, 0);
                     continue;
                 }
                 // Crew appearance stays with the same seat across landfalls.
@@ -114,14 +114,16 @@ namespace Labyrinth.Player
                     person.View.Wear(game.Crew(i, vital.Armour));
                     input.Spear = person.Hands.Observe(current, i, frame.Alpha, space.Around(frame, i, sailor.Position));
                     person.Body.Observe(current.Crew, i, vital, frame.Alpha, dt, ref input);
-                    hunt.Lantern(i, vital.Lit && sailor.Active, sailor.Position, sailor.Y, sailor.Yaw, frame.Seconds, i == frame.EyeSeat);
+                    input.Lantern = vital.Lit;
                 }
                 input.WalkCycle = frame.CrewCycle(i);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
-                person.Show(input, i == frame.EyeSeat ? camera : null,
-                            current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
+                var stance = person.Show(input, i == frame.EyeSeat ? camera : null,
+                                         current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
+                if (hunt != null && current.Hunt != null)
+                    hunt.Lantern(i, input.Lantern && stance.Lantern.Carried, sailor.Position, sailor.Y, stance.Lantern.Place, frame.Seconds);
             }
 
             // Merge two already ID-ordered lists without allocating a per-frame map.

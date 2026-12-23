@@ -66,6 +66,11 @@ namespace Labyrinth.Rendering
                 if (x * x + z * z > piece.Range * piece.Range) continue;
                 if (!maze.Live.Pose(piece, before, run, alpha, time, out int shape, out N4 pose)) continue;
                 if (piece.Kind == PieceKind.Water) Graphics.RenderMesh(torrent, mazeWaters[shape], 0, Convert(pose));
+                else if (piece.Kind == PieceKind.Spores)
+                {
+                    var (age, thick) = maze.Live.Cloud(piece, run, alpha);
+                    if (airs[(int)AirKind.Pollen] != null) Stir(AirKind.Pollen, Convert(pose), 1, age, thick);
+                }
                 else Draw(mazeShapes[shape], Convert(pose));
             }
 

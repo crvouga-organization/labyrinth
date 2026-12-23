@@ -149,7 +149,7 @@ namespace Labyrinth.Rendering
             if (kind == AirKind.Fire && ((Vector3)at.GetColumn(3) - onlooker).sqrMagnitude > AfarRange * AfarRange) kind = AirKind.Afar;
             int nth = breath++;
             while (breaths.Count <= nth) breaths.Add(new MaterialPropertyBlock());
-            breaths[nth].SetVector(burst, new Vector4(age, strength, size, 0));
+            breaths[nth].SetVector(burst, new Vector4(age, strength, size, PuzzleAir.Green(kind)));
             dust.matProps = breaths[nth];
             Graphics.RenderMesh(dust, airs[(int)kind], 0, at);
         }
