@@ -52,6 +52,9 @@ namespace Labyrinth.Checks
                 string source = Regex.Replace(File.ReadAllText(file), "//.*", "");
                 foreach (Match table in Regex.Matches(source, @"\bconst\s+\w+\s+(\w+)\s*\[\s*\d*\s*\]\s*="))
                     Require(false, $"{Path.GetFileName(file)} keeps the table {table.Groups[1].Value}: the browser fills it again for every dot. Give it to FrameFacts");
+                // The offline translator lets a variable be called half. Unity's compiler may not.
+                var named = Regex.Match(source, @"\b(?:float|half|int|uint|bool)[234]?\s+(half|fixed|double|sample|line|point|triangle|linear|centroid|precise|pass)\b");
+                Require(!named.Success, $"{Path.GetFileName(file)} has a variable called {named.Groups[1].Value}, a word of the shader language itself");
                 // v[i] on a vector or a local array ends as such a table too. Only what the engine sets, _Name[i], may be read by a computed place.
                 foreach (Match pick in Regex.Matches(source, @"(?<![\w.])([A-Za-z]\w*(?:\.\w+)*)\[([^\]\n]+)\]"))
                     Require(Regex.IsMatch(pick.Groups[2].Value, @"^\s*\d+u?\s*$") || Regex.IsMatch(pick.Value, @"^(\w+)\[_\w+\]$"), $"{Path.GetFileName(file)} picks {pick.Value} by a computed place: Unity makes a table of it that is filled again for every dot. Write the choice out");

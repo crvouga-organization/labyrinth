@@ -96,6 +96,53 @@ float BrookOpen(float speed)
 }
 // </twin>
 
+// <hulls>
+// Half the width of a deck so far ahead of its middle, for the launch
+// at 0 and the home ship at 1. Harbor.cs has the true lines, and this
+// is nowhere narrower.
+float HullBeam(float along, float ship)
+{
+    float s = along / 4.5f, t = along / 10.5f, fore = max(t, 0), aft = max(-t, 0);
+    float slim = 2.04f * (1 - .215f * s * s * s * s - .055f * s);
+    float wide = max(3.31f * (1 - .72f * fore * fore * fore * fore - .31f * aft * aft * aft), 1.34f);
+    return lerp(slim, wide, ship);
+}
+
+// Metres from a place to the side of a hull, 0 inside of it.
+float HullOff(float across, float along, float ship)
+{
+    float ends = lerp(4.5f, 10.5f, ship), past = max(0, abs(along) - ends);
+    float beside = max(0, abs(across) - HullBeam(clamp(along, -ends, ends), ship));
+    return sqrt(past * past + beside * beside);
+}
+
+// The level of the sea so far off a deck, both in metres over still
+// water: a hand under the deck at most, and less and less held down
+// further out.
+float HullKept(float level, float deck, float off)
+{
+    float over = level - (deck - .10f + .10f * off + .03f * off * off);
+    return level - .5f * (over + sqrt(over * over + .004f));
+}
+// </hulls>
+#define HULL_DECK .74
+#define HULL_SPARE 1.5
+
+// Metres over still water where the sea would stand at this level, drawn with
+// cells of this size. It stays out of the home ship and the launch.
+float SeaKept(float2 p, float level, float cell)
+{
+    float2 a = p - _LabLaunch.xy, b = p - _LabShip.xy;
+    float spare = HULL_SPARE * cell, reach = 20 + spare;
+    [branch] if (_LabShip.w > 0 && min(dot(a, a), dot(b, b)) < reach * reach)
+    {
+        float deck = HULL_DECK + _LabLaunch.z + _LabLaunch.w * a.y - _LabShip.z * a.x;
+        level = HullKept(level, deck, max(0, HullOff(a.x, a.y, 0) - spare));
+        level = HullKept(level, HULL_DECK, max(0, HullOff(b.x, b.y, 1) - spare));
+    }
+    return level;
+}
+
 float2 SwellHeading() { return _LabSwell.xy; }
 float SwellSize() { return _LabSwell.z; }
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Checks.Run;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
@@ -18,17 +19,18 @@ namespace Labyrinth.Checks
         static void WaterChecks(string[] args)
         {
             // The parts do not need each other: water twin, water ice, water
-            // marks, water adrift, water sight, water 7, water 12 and water 40 side by side
-            // check what water alone does.
+            // marks, water adrift, water sight, water decks, water 7, water 12 and
+            // water 40 side by side check what water alone does.
             string only = args.Length == 2 ? args[1] : null;
             var islands = new[] { "7", "12", "40" };
-            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || islands.Contains(only)),
-                    "Use check water [twin|ice|marks|adrift|sight|7|12|40]");
+            Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || only == "decks" || islands.Contains(only)),
+                    "Use check water [twin|ice|marks|adrift|sight|decks|7|12|40]");
             bool Asked(string part) => only == null || only == part;
             if (Asked("twin")) CheckTwin();
             if (Asked("marks")) CheckMarks();
             if (Asked("ice")) CheckIce();
             if (Asked("sight")) CheckSight();
+            if (Asked("decks")) foreach (ulong seed in new ulong[] { 3, 7, 21, 40 }) CheckDecks(Surveyor.Create(seed, null, CancellationToken.None).First);
             foreach (string name in islands)
             {
                 if (!Asked(name)) continue;
@@ -55,18 +57,23 @@ namespace Labyrinth.Checks
         {
             string code = FromRepository("Assets/Labyrinth/Contracts/Sea/Swell.cs");
             string shader = FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthSurf.hlsl");
-            string[] Words(string text)
+            string[] Words(string text, string mark = "twin")
             {
-                var m = Regex.Match(text, @"// <twin>(.*?)// </twin>", RegexOptions.Singleline);
+                var m = Regex.Match(text, $"// <{mark}>(.*?)// </{mark}>", RegexOptions.Singleline);
                 Require(m.Success, "lost the marks round the shared waves");
-                return m.Groups[1].Value.Split('\n').Select(l => Regex.Replace(l.Trim(), @"\b(public|static) ", "")).Where(l => l.Length > 0).ToArray();
+                return m.Groups[1].Value.Split('\n').Select(l => Regex.Replace(l.Trim(), @"\b(public|internal|static) ", "")).Where(l => l.Length > 0).ToArray();
             }
             string[] a = Words(code), b = Words(shader);
             for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
                 Require(i < a.Length && i < b.Length && a[i] == b[i], $"the picture's waves differ from the authority's in line {i + 1}:\n  {(i < a.Length ? a[i] : "")}\n  {(i < b.Length ? b[i] : "")}");
+            string[] kept = Words(FromRepository("Assets/Labyrinth/Rendering/Nature/WaterHulls.cs"), "hulls"), drawnKept = Words(shader, "hulls");
+            Require(kept.SequenceEqual(drawnKept), "the picture keeps the sea out of other hulls than WaterHulls.cs");
             float Defined(string name) => float.Parse(Regex.Match(shader, $@"#define {name} ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             Require(Defined("SWELL_PERIOD") == Swell.Period && Defined("SWELL_SHEET") == Swell.Sheet && MathF.Abs(Defined("SWELL_SPEED") - Swell.Offshore) < .001f, "the picture's swell runs at another pace");
             for (int i = 0; i <= 4; i++) Require(FrameFacts.Sea(i * .25f) == Waters.Size(i * .25f), "the picture's swell has another size");
+            Require(MathF.Abs(Defined("HULL_DECK") - WaterHulls.Deck) < 1e-4f && Defined("HULL_SPARE") == WaterHulls.HULL_SPARE, "the picture's decks lie at another height");
+            Require(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthSea.shader").Contains("h = SeaKept(moved, h, cell);") &&
+                    FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthSpray.shader").Contains("SeaKept(p, y - _LabHaze.w, 0)"), "the sea or its foam is drawn through the hulls");
             // The wind sea on the processor is the one in the texture.
             Require(Defined("TILE_A") == WaterTiles.Tile && Defined("RISE") == WaterTiles.Rise && shader.Contains(".018 + .0072 * u,") && shader.Contains("coast.z * saturate(coast.y * .45)"), "the picture's wind sea has another size");
             var slopes = new ushort[WaterTiles.Side * WaterTiles.Side * 2];
@@ -178,6 +185,156 @@ namespace Labyrinth.Checks
             // In the worst storm, over the bar.
             Require(heave is > .02f and < 1.15f && tilt < .17f && jump < .12f, $"seed {island.Seed}: the launch heaves {heave:F2} m and tilts {tilt:F2}, {jump:F2} m at once");
             Console.WriteLine($"seed {island.Seed}: the launch heaves up to {heave:F2} m and tilts up to {tilt * 57.3f:F0} degrees");
+        }
+
+        // An hour of the sea as it is drawn, fair and in a storm: no water stands
+        // on the deck of the home ship or the launch, near by or far off, with
+        // and without deck motion. Around them the waves keep their height.
+        static void CheckDecks(IIsland island)
+        {
+            var waters = Waters.For(island);
+            var harbor = new Harbor(island.Port.Landing);
+            for (float z = -Harbor.ShipHalfLength; z <= Harbor.ShipHalfLength; z += .05f)
+            {
+                float spare = WaterHulls.HullBeam(z, 1) - Harbor.Beam(z);
+                Require(spare is >= 0 and < .16f, $"the home ship is kept dry {spare:F2} m past its side at {z:F1}");
+                if (MathF.Abs(z) <= Harbor.BoatHalfLength) Require(MathF.Abs(WaterHulls.HullBeam(z, 0) - Harbor.LaunchBeam(z)) < .001f, "the launch is kept dry in another shape");
+            }
+            const int moments = 7200;   // two a second
+            foreach (float rain in new[] { 0f, 1f })
+            {
+                var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain);
+                float size = Waters.Size(rain);
+                float Drawn(Point p, float seconds)
+                {
+                    var at = waters.Swell.At(p);
+                    return Swell.Height(at, p, seconds, size) + WaterTiles.Chop(p, at, wind, seconds);
+                }
+                // A corner of the grid as SeaVertex moves it: along its row to a lip
+                // that leans over, and ahead with it.
+                (Point At, float Level, bool Moved) Corner(Point p, float cell, float seconds)
+                {
+                    var swell = waters.Swell;
+                    var at = swell.At(p);
+                    var w = Swell.SwellWave(p.X, p.Z, seconds, at.Arrival, at.Depth, at.Open, size);
+                    float level = Swell.Height(at, p, seconds, size), chop = WaterTiles.Chop(p, at, wind, seconds) * Rules.Clamp(1.5f - cell * .12f, 0, 1);
+                    if (w.lean <= 0) return (p, level + chop, false);
+                    Point late = new Point(swell.At(p + new Point(3, 0)).Arrival - at.Arrival, swell.At(p + new Point(0, 3)).Arrival - at.Arrival) * (1 / 3f);
+                    float slow = MathF.Max(late.Length, 1e-3f);
+                    Point way = late * (1 / slow);
+                    float bend = Swell.SwellWander(p.X + way.X, p.Z + way.Z, seconds) - Swell.SwellWander(p.X, p.Z, seconds), gain = MathF.Max(.02f, slow / Swell.Period - bend);
+                    bool eastward = MathF.Abs(way.X) > MathF.Abs(way.Z);
+                    float lead = eastward ? way.X : way.Z, cells = w.part / (gain * cell * MathF.Abs(lead)), past = MathF.Max(0, MathF.Abs(cells) - .65f);
+                    float stand = MathF.Floor(past) + Rules.Clamp((past - MathF.Floor(past)) * 2.857f, 0, 1), near = Rules.Ease(Rules.Clamp((7 - MathF.Abs(cells)) / 4.5f, 0, 1));
+                    float pull = (cells - stand * MathF.Sign(cells)) * cell * MathF.Abs(lead) * near * w.lean * (1 - w.wash), part = w.part - pull * gain;
+                    Point q = p + (eastward ? new Point(pull / lead, 0) : new Point(0, pull / lead));
+                    float crest = Swell.SwellCrest(part, w.sharp, w.lean), lip = Rules.Clamp((crest - .30f) * 1.43f, 0, 1);
+                    float fling = w.high * (1 - w.wash) * Rules.Clamp(1.35f - .9f * cell, 0, 1) * (.30f * w.lean * crest + .62f * w.pitch * lip * lip);
+                    return (q + way * fling, Swell.SwellLevel(w, part, at.Depth, at.Open, size, -at.Depth, Swell.Sheet) + chop + .24f * w.high * w.broken, true);
+                }
+                // The highest the grid is drawn over a place, however its cells are cut.
+                float Grid(in WaterHulls hulls, Point p, float cell, float seconds)
+                {
+                    Point low = new Point(MathF.Floor(p.X / cell), MathF.Floor(p.Z / cell)) * cell;
+                    var at = new Point[36];
+                    var level = new float[36];
+                    bool moved = false;
+                    void Fill(int from, int to)
+                    {
+                        for (int z = from; z <= to; z++) for (int x = from; x <= to; x++)
+                        {
+                            var c = Corner(low + new Point(x, z) * cell, cell, seconds);
+                            int i = (z + 2) * 6 + x + 2;
+                            at[i] = c.At; level[i] = c.Level; moved |= c.Moved;
+                        }
+                    }
+                    Fill(0, 1);
+                    int first = 0, last = 0;
+                    if (moved) { Fill(-2, 3); first = -2; last = 2; }
+                    for (int i = 0; i < 36; i++) level[i] = hulls.Kept(at[i], level[i], cell);
+                    float top = -9;
+                    void Face(int a, int b, int c)
+                    {
+                        Point u = at[b] - at[a], v = at[c] - at[a], q = p - at[a];
+                        float whole = u.X * v.Z - u.Z * v.X;
+                        if (MathF.Abs(whole) < 1e-9f) return;
+                        float s = (q.X * v.Z - q.Z * v.X) / whole, t = (u.X * q.Z - u.Z * q.X) / whole;
+                        if (s >= -1e-3f && t >= -1e-3f && s + t <= 1.001f) top = MathF.Max(top, level[a] + (level[b] - level[a]) * s + (level[c] - level[a]) * t);
+                    }
+                    for (int z = first; z <= last; z++) for (int x = first; x <= last; x++)
+                    {
+                        int a = (z + 2) * 6 + x + 2, b = a + 1, c = a + 6, d = a + 7;
+                        Face(a, b, d); Face(a, d, c); Face(a, b, c); Face(b, d, c);
+                    }
+                    return top;
+                }
+                void Hour(string name, bool ship, Func<int, Point> middle, float held)
+                {
+                    float half = ship ? Harbor.ShipHalfLength : Harbor.BoatHalfLength, raw = -9, most = -9, moved = 0, steep = 0;
+                    int awash = 0;
+                    object gate = new object();
+                    Parallel.For(0, moments, new ParallelOptions { MaxDegreeOfParallelism = 4 }, k =>
+                    {
+                        float seconds = k * .5f, above = -9, over = -9, shift = 0, slope = 0;
+                        Point m = middle(k), launch = ship ? harbor.Boat(0) : m;
+                        // Every other moment the launch lies as still as somebody may set it.
+                        Ride ride = (k & 1) == 0 ? default : waters.Aboard(launch, Harbor.BoatHalfLength, Harbor.BoatHalfWidth, seconds, rain, held);
+                        var hulls = new WaterHulls(harbor, launch, ride);
+                        float Deck(Point off) => WaterHulls.Deck + (ship ? 0 : ride.Lift(off));
+                        for (int i = 0; i < 27; i++)
+                        {
+                            float z = (i / 3 / 4f - 1) * half;
+                            var off = new Point((i % 3 - 1) * (ship ? Harbor.Beam(z) : Harbor.LaunchBeam(z)), z);
+                            above = MathF.Max(above, Drawn(m + off, seconds) - Deck(off));
+                        }
+                        if (above > -.2f)
+                        {
+                            for (int i = 0; i < 27; i++)
+                            {
+                                float z = (i / 3 / 4f - 1) * half;
+                                var off = new Point((i % 3 - 1) * (ship ? Harbor.Beam(z) : Harbor.LaunchBeam(z)), z);
+                                Point p = m + off;
+                                // The foam round a hull is drawn at the place itself, the
+                                // sea in triangles between corners of a grid.
+                                over = MathF.Max(over, hulls.Kept(p, Drawn(p, seconds)) - Deck(off));
+                                foreach (float cell in new[] { .18f, 1.44f, 5.76f }) over = MathF.Max(over, Grid(hulls, p, cell, seconds) - Deck(off));
+                            }
+                            // Out from the side: no step, and the whole wave again.
+                            for (int side = -1; side <= 1; side += 2)
+                            {
+                                float last = 0, wild = 0;
+                                for (int i = 0; i <= 48; i++)
+                                {
+                                    float beam = ship ? Harbor.Beam(0) : Harbor.LaunchBeam(0);
+                                    var p = m + new Point(side * (beam + i * .25f), 0);
+                                    float free = Drawn(p, seconds), given = hulls.Kept(p, free);
+                                    if (i > 0) slope = MathF.Max(slope, (MathF.Abs(given - last) - MathF.Abs(free - wild)) / .25f);
+                                    last = given;
+                                    wild = free;
+                                    if (i == 48) shift = MathF.Max(shift, free - given);
+                                }
+                            }
+                            // Neither an eye close over the planks nor a foot on them is in the sea.
+                            float deck = Harbor.Deck + (ship ? 0 : ride.Heave);
+                            Require(FrameFacts.Under(waters, hulls, new Vector3(m.X, deck + .5f, m.Z), seconds, rain) == 0, $"seed {island.Seed}: an eye on the {name} is under water");
+                            Require(hulls.Aboard(m, deck) && !hulls.Aboard(m, Harbor.Sea - .5f), "a foot on deck gets wet, or a swimmer under the hull does not");
+                        }
+                        lock (gate)
+                        {
+                            raw = MathF.Max(raw, above); most = MathF.Max(most, above > -.2f ? over : above); moved = MathF.Max(moved, shift); steep = MathF.Max(steep, slope);
+                            if (above > 0) awash++;
+                        }
+                    });
+                    string sky = rain > 0 ? "storm" : "fair";
+                    Console.WriteLine($"seed {island.Seed}, {sky}, {name}: waves stand up to {raw:F2} m over the deck, {100f * awash / moments:F1} % of the hour. Drawn at most {most:F2} m, up to {steep:F2} steeper beside it, {moved * 1000:F0} mm lower 12 m off");
+                    Require(most < -.02f, $"seed {island.Seed}, {sky}: water stands {most:F2} m over the deck of the {name}");
+                    Require(steep < .75f && moved < .01f, $"seed {island.Seed}, {sky}: the sea round the {name} is {steep:F2} steeper or {moved:F2} m too low 12 m off");
+                }
+                Hour("home ship", true, _ => harbor.Ship, 1);
+                Hour("launch beside it", false, _ => harbor.Boat(0), 1);
+                Hour("launch under way", false, k => harbor.Boat(k * Rules.Hz / 2 % (2 * Harbor.Journey)), 0);
+                Hour("launch at the quay", false, _ => harbor.Boat(Harbor.Journey), 1);
+            }
         }
 
         static void CheckVoices(IIsland island)
