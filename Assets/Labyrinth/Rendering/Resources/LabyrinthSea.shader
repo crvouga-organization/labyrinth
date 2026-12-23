@@ -304,10 +304,14 @@ Shader "Labyrinth/Sea"
                 float often = saturate((SwellSize() * coast.z * 1.12 / max(.05, coast.y) - .82) * 2.2);
                 float caps = saturate((_LabWind.z - 5) * .13) * saturate(coast.y * .4);
                 [branch] if (caps > 0) caps *= smoothstep(.10, .26, a.z + .75 * WindHeave(qb + 3.1, TILE_B, seconds, lod.y).y * gust);
+                // A wave that leans over crumbles before it breaks: along its thin
+                // top, and where its front stands up out of the trough.
+                float crumb = saturate((w.high - .16) * 2.6) * smoothstep(.30, .85, w.lean) * (1 - w.broken) * (1 - w.wash);
+                crumb *= max(smoothstep(.78, .96, crest), w.part < 0 ? .85 * smoothstep(.36, .16, crest) * smoothstep(.01, .07, crest) : 0);
                 float white = 0, heap = 0, churn = 0, close = 0;
                 float keen = 3.14159 * w.sharp * (1 + 1.7 * w.lean);
                 half3 foam = 0;
-                [branch] if (often + w.broken + w.pitch + w.wash + caps > .012)
+                [branch] if (often + w.broken + w.pitch + w.wash + caps + crumb > .012)
                 {
                     float age = max(0, w.part), old = exp(-3 * age), older = exp(-11 * age);
                     float roll = w.broken * smoothstep(-2.6 / keen, -.7 / keen, w.part) * older;
@@ -323,7 +327,7 @@ Shader "Labyrinth/Sea"
                     edge = max(edge, push * saturate(w.wash * 1.6) * smoothstep(.12, .60, abs(rise)) * (.42 + .62 * drift));
                     float sheet = saturate(w.wash * 1.4) * lerp(.12, .52, up) * (.45 + .9 * drift) * smoothstep(-.6, .1, w.tall - .2);
                     float amount = saturate(max(max(trail * .92, sheet), caps * .85));
-                    [branch] if (amount + roll + lip + edge > .012 && shore > 0)
+                    [branch] if (amount + roll + lip + edge + crumb > .012 && shore > 0)
                     {
                         float2 f = lie - .3 * borne - d * (.05 * seconds);
                         // Drawn out along the way it runs. One frame serves the whole
@@ -349,6 +353,7 @@ Shader "Labyrinth/Sea"
                         // bubbles and holes where it thins.
                         float torn = .62 * (1 - t.r) + .30 * (1 - s.b) + .16 * (1 - t.g);
                         white = max(white, smoothstep(-.08, .20, churn * 1.02 - torn));
+                        white = max(white, smoothstep(-.06, .16, crumb * .62 - torn));
                         white = max(white, smoothstep(.20, .55, edge * 1.3 - .75 * (1 - thick)));
                         heap = s.b * .55 + t.r * .30 + t.g * .15;
                     }
@@ -444,21 +449,29 @@ Shader "Labyrinth/Sea"
                     float look = WaterLook(max(0, deep), eye.y);
                     half3 body = lerp(half3(.0042, .0300, .0440), half3(.0165, .0680, .0640), saturate(1.15 - .11 * coast.y));
                     body = lerp(body, half3(.105, .110, .078), stir * .55);
+                    float stand = saturate((abs(rise) - .10) * 1.9) * (1 - w.wash) * saturate(coast.y * 2.2 - .5) * saturate((w.high - .16) * 2.6);
+                    // Turquoise is sunlight from high up that has been down to pale
+                    // sand. A low sun and the moon leave a wave grey green.
+                    half noon = _LabSun.w * saturate(_LabSun.y * 2.2);
+                    body = lerp(body, dot(body, half3(.2126, .7152, .0722)) * half3(.86, 1.04, .98), .8 * stand * (1 - noon));
                     float veil = 1 - exp(-look * lerp(.20, .62, stir));
                     seen += body * (_LabUp.rgb + key * saturate(_LabSun.y) * .9) * (veil * (1 - fresnel));
 
-                    // Through a wave that stands up the light behind it shows,
-                    // green where it is thin.
-                    // Too thin, and it is as clear as a window.
-                    float stand = saturate((abs(rise) - .10) * 1.9) * (1 - w.wash) * saturate(coast.y * 2.2 - .5) * saturate((w.high - .16) * 2.6);
+                    // Through the thin top of a wave the light behind it shows. Down
+                    // towards the foot there is more and more water in its way.
                     [branch] if (stand > 0)
                     {
                         float inside = (w.high * (1 - crest) * 1.7 + .10) / max(.25, stand);
                         // Over the last of the beach it is full of sand.
-                        half3 lit = exp(-inside * lerp(float3(2.6, .85, 1.0), float3(1.3, 1.5, 2.2), stir));
+                        half3 lit = exp(-inside * (lerp(float3(2.6, .85, 1.0), float3(1.3, 1.5, 2.2), stir) + 1.3)) * 1.14;
+                        half3 tint = lerp(half3(.50, .57, .50), half3(.42, .80, .70), noon);
+                        // Where it is as thin as a window it keeps the colour of the sun.
+                        tint = lerp(tint, half3(.92, .86, .78), (1 - noon) * saturate(1 - 1.5 * inside));
+                        tint = lerp(tint, half3(.58, .54, .40), stir);
+                        // From above only a high sun gets in, from behind also a low one.
                         float toward = saturate(dot(-eye, normalize(_LabSun.xyz + n * .4)));
-                        half3 behind = _LabSide.rgb * .55 + key * (.10 + .75 * toward * toward * toward);
-                        seen += lit * lerp(half3(.42, .80, .70), half3(.58, .54, .40), stir) * behind * (stand * .50 * (1 - fresnel));
+                        half3 behind = _LabSide.rgb * (.55 * lerp(.12 + .18 * _LabSun.w, 1, noon)) + key * (.10 * noon + .75 * toward * toward * toward);
+                        seen += lit * tint * behind * (stand * .50 * (1 - fresnel));
                     }
                     cover = 1 - (1 - fresnel) * (1 - veil * .93) * (1 - .75 * stand);
 
