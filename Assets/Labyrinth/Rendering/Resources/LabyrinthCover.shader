@@ -89,9 +89,6 @@ Shader "Labyrinth/Cover"
             _Swept = 1; // Laid has done it
             _Roofed = RoofOver(p, float3(0, 1, 0));
             half3 color = Shine(m, normalize(_WorldSpaceCameraPos - p), shade);
-            #if _CLUSTER_LIGHT_LOOP
-                clip = float4((clip.xy * float2(1, _ProjectionParams.x) / max(1e-4, clip.w) * .5 + .5) * GetScaledScreenParams().xy, 0, 1);
-            #endif
             return color + LampLight(p, clip, m.normal, m.albedo);
         }
         // It weighs a blade down.
@@ -454,9 +451,8 @@ Shader "Labyrinth/Cover"
             #pragma multi_compile_local _ _TUFTS
             #pragma vertex CoverVertex
             #pragma fragment CoverFragment
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _LAB_LAMPS
 
             half4 BladeFragment(BladeVaryings i) { return half4(i.color, 1); }
 

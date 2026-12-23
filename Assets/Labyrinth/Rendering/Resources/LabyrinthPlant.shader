@@ -89,9 +89,8 @@ Shader "Labyrinth/Plant"
             #pragma multi_compile_instancing
             #pragma vertex PlantVertexMain
             #pragma fragment PlantFragment
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _LAB_LAMPS
 
             half4 PlantFragment(PlantVaryings i) : SV_Target
             {

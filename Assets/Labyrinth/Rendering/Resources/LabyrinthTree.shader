@@ -97,9 +97,7 @@ Shader "Labyrinth/Tree"
         {
             TreeVaryings o = Grown(v);
             [branch] if (o.leaf >= 0 && o.normal.w > 0) { o.air = Air(o.world); o.mirror = LeafMirror(o.world, o.normal.xyz); }
-            #if !_CLUSTER_LIGHT_LOOP
-                [branch] if (o.leaf >= 0) o.lamps = LampLight(o.world, float4(0, 0, 0, 1), o.normal.xyz, 1);
-            #endif
+            [branch] if (o.leaf >= 0) o.lamps = LampLight(o.world, float4(0, 0, 0, 1), o.normal.xyz, 1);
             return o;
         }
         ENDHLSL
@@ -123,9 +121,8 @@ Shader "Labyrinth/Tree"
             #pragma vertex Lit
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _LAB_LAMPS
             #pragma fragment TreeFragment
             #pragma multi_compile_local_fragment _ _LAID
 
@@ -225,11 +222,7 @@ Shader "Labyrinth/Tree"
                     [branch] if (_LabLand.x + _LabLand.y > 0)
                         _Swept = Shaken(.65, i.facts.x, i.uv * (i.leaf >= TREE_BOUGH ? .7 : .3) + i.facts.w * 5.7 + i.facts.z * 2.3, LeafLevel(du, dv) - (i.leaf >= TREE_BOUGH ? 1.5 : 2.7));
                     color = LeafLight(m, eye, shade, away, i.mirror);
-                    #if _CLUSTER_LIGHT_LOOP
-                        color += LampLight(p, i.clip, m.normal, m.albedo);
-                    #else
-                        color += m.albedo * i.lamps;
-                    #endif
+                    color += m.albedo * i.lamps;
                     color = LeafAir(color, i.air, p);
                 }
                 else color = Through(Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo), p);
@@ -250,9 +243,8 @@ Shader "Labyrinth/Tree"
             #pragma vertex Lit
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _LAB_LAMPS
             #pragma fragment SolidFragment
             half4 SolidFragment(TreeVaryings i) : SV_Target
             {

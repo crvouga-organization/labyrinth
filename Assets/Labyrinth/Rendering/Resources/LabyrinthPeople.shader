@@ -448,9 +448,8 @@ Shader "Labyrinth/People"
             #pragma target 3.5
             #pragma vertex PeopleVertex
             #pragma fragment PeopleFragment
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _LAB_LAMPS
             ENDHLSL
         }
         Pass
