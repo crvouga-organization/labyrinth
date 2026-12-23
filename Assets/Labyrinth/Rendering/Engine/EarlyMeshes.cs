@@ -14,6 +14,7 @@ namespace Labyrinth.Rendering
         public static DistrictModels Cut(IIsland island, IngredientLibrary library) => new DistrictModels(island, library, new EarlyMeshes());
 
         object ICarrier.Carry(Shape shape) => DistrictMeshes.Send("Still", shape);
+        object ICarrier.Carry(Mantle part) => DistrictMeshes.Send(part);
         void ICarrier.Drop(object carried) { if (carried is Mesh mesh && mesh) Object.Destroy(mesh); }
     }
 }
