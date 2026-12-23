@@ -11,6 +11,22 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // LampLight asks no lamp after the first whose light begins farther from the eye
+        // than the place it works on. So none that reaches a place may stand behind such a one.
+        static void CheckLampOrder(LampSheet sheet, V eye)
+        {
+            for (int k = 0; k < sheet.Count; k++)
+            {
+                Vector4 at = sheet.Lamps[2 * k];
+                // Of all it reaches, what lies nearest to the eye.
+                float nearest = MathF.Max(0, V.Distance(new V(at.X, at.Y, at.Z), eye) - 1 / MathF.Sqrt(at.W));
+                for (int j = 1; j <= k; j++)
+                    Require(sheet.Lamps[2 * j + 1].W <= nearest,
+                            $"the light of lamp {k} begins {nearest:F2} m from the eye, and nobody there asks beyond lamp {j}, which begins at {sheet.Lamps[2 * j + 1].W:F2}");
+            }
+            Require(sheet.Lamps[1].W == sheet.Count, "the first lamp says how many there are");
+        }
+
         // Two pieces of a road side by side are lit by the same lamps, or the light
         // of a lantern ends in a straight line where they meet.
         static void CheckLampSheet()
@@ -40,6 +56,7 @@ namespace Labyrinth.Checks
                 var view = Matrix4x4.CreateLookAtLeftHanded(eye, look, V.UnitY) * Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, 1.54f, .08f, 6000);
                 ForestPicker.Planes(view, planes);
                 sheet.Begin(eye); foreach (var lamp in all) sheet.Add(lamp.At, lamp.Range, lamp.Light, planes); sheet.End();
+                CheckLampOrder(sheet, eye);
                 Require(sheet.Count > 0 && sheet.Count <= all.Count && sheet.Lamps[1].W == sheet.Count, "lamps of a market");
                 // The rule this one has replaced: every piece had the eight that are strongest at its box.
                 int[] Eight(float x, float z) => Enumerable.Range(0, all.Count).Select(i =>
@@ -86,7 +103,9 @@ namespace Labyrinth.Checks
                 sheet.Begin(eye); foreach (var lamp in street) sheet.Add(lamp.At, lamp.Range, lamp.Light, planes); sheet.End();
                 var now = new Dictionary<float, float>();
                 for (int k = 0; k < sheet.Count; k++) now[sheet.Lamps[2 * k].Z] = sheet.Lamps[2 * k + 1].X;
-                Require(sheet.Count == LampSheet.Most && sheet.Lamps[1].X == 1 && sheet.Lamps[2 * LampSheet.Most - 1].X < .35f, "a long street of lamps");
+                var burn = Enumerable.Range(0, sheet.Count).Select(k => sheet.Lamps[2 * k + 1].X).ToArray();
+                Require(sheet.Count == LampSheet.Most && burn.Max() == 1 && burn.Min() < .35f, "a long street of lamps");
+                CheckLampOrder(sheet, eye);
                 // Lamps beside the eye come and go with the edge of the picture. Further off none may jump.
                 foreach (float at in before == null ? Enumerable.Empty<float>() : before.Keys.Union(now.Keys).Where(at => at > z + 12))
                     Require(MathF.Abs(now.GetValueOrDefault(at) - before.GetValueOrDefault(at)) < .35f, $"the lamp at {at} jumps from {before.GetValueOrDefault(at)} to {now.GetValueOrDefault(at)}");

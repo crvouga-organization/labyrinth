@@ -91,8 +91,10 @@ namespace Labyrinth.Rendering
     {
         // As many as LabyrinthFrame.hlsl reads.
         public const int Most = 32;
-        // Two entries a lamp, the nearest first: where it burns and 1 over its
-        // reach squared, then its light. The first one's also says how many burn.
+        // Two entries a lamp: where it burns and 1 over its reach squared, then its
+        // light. They stand in the order in which their light begins as seen from
+        // the eye, and each says how many metres off that is: whatever is nearer
+        // needs to ask no further. The first one says how many burn instead.
         public Vector4[] Lamps { get; } = new Vector4[2 * Most];
         public int Count { get; private set; }
 
@@ -125,8 +127,13 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < Count; i++)
             {
                 // The one that finds no room has faded out before it goes.
-                Lamps[2 * i] = places[i];
-                Lamps[2 * i + 1] = float.IsPositiveInfinity(last) ? lights[i] : lights[i] * Math.Clamp((last - far[i]) / (.2f * last), 0, 1);
+                var light = float.IsPositiveInfinity(last) ? lights[i] : lights[i] * Math.Clamp((last - far[i]) / (.2f * last), 0, 1);
+                // A hair nearer than it is, for the rounding of the graphics card.
+                var p = places[i];
+                light.W = Vector3.Distance(new Vector3(p.X, p.Y, p.Z), eye) - 1 / MathF.Sqrt(p.W) - .01f;
+                int k = i;
+                for (; k > 0 && Lamps[2 * k - 1].W > light.W; k--) { Lamps[2 * k] = Lamps[2 * k - 2]; Lamps[2 * k + 1] = Lamps[2 * k - 1]; }
+                Lamps[2 * k] = p; Lamps[2 * k + 1] = light;
             }
             Lamps[1].W = Count;
         }
