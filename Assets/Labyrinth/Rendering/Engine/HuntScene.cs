@@ -294,7 +294,7 @@ namespace Labyrinth.Rendering
                 if (source.enabled != burns) source.enabled = burns;
                 if (!burns || (at - eye).sqrMagnitude >= PropRange * PropRange) continue;
                 Draw(coals, Matrix4x4.Translate(at));
-                Burn(AirKind.Fire, at + Vector3.up * .10f, .75f, .95f, time + at.x);
+                Burn(AirKind.Fire, at + Vector3.up * .10f, .9f, .95f, time + at.x);
             }
 
             for (int i = 0; i < run.Piles.Count; i++)

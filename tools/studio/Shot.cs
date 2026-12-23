@@ -169,7 +169,7 @@ internal static partial class Shot {
         case SpotKind.Chime: Part(Fittings.Chime(), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Hearth: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw);
           if (q.Ring == Ring.Heart) break; // the end of the Warden lights that one
-          Part(Fittings.CampCoals(), q.At, q.Y, 0); Burn(AirKind.Fire, q.At.X, q.Y + .10f, q.At.Z, .75f, .95f, .4f); break;
+          Part(Fittings.CampCoals(), q.At, q.Y, 0); Burn(AirKind.Fire, q.At.X, q.Y + .10f, q.At.Z, .9f, .95f, .4f); break;
         case SpotKind.Hold: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw); Part(Fittings.HungRope(), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break;
         default: Part(Fittings.Prop(q.Kind, q.Arg, plan), q.At, q.Y, q.Facing.Yaw); break;
