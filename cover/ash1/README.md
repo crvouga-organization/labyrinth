@@ -27,3 +27,8 @@ Camera lines (name, place, eye height, target, target height, time of day):
 
     verge @road0.30 1.6 @road0.34 1.6 .30
     wood @road0.55 1.6 @road0.60 1.4 .34
+
+## The repair, c08e8e68
+
+Drawn again from the same two cameras, with its own code, shaders, bake and scene: both pictures are the same as
+`before`, byte for byte. So no new files here; the counts in the table are those of `before` again.
