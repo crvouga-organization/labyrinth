@@ -304,12 +304,16 @@ namespace Labyrinth.Rendering
             return new Sprig(dye, sky, small) { Lost = Lost * (.5f + .5f * sick) };
         }
 
+        // Nothing flowers in the snow. Dry stalks stand there instead.
+        public bool Winter;
+        public LeafKind InBed(LeafKind kind) => Winter && kind == LeafKind.Flower ? LeafKind.Grass : kind;
+
         public static HedgeLook Of(Theme theme) => theme switch
         {
             Theme.Plague => new HedgeLook { Sound = new Vector3(1.10f, 1.06f, .80f), Sick = new Vector3(2.0f, 1.45f, .82f), Share = .48f, Growth = .85f, Lost = .35f, Bare = .10f },
             Theme.Haunted => new HedgeLook { Sound = new Vector3(.92f, .98f, 1.25f), Sick = new Vector3(1.35f, 1.15f, 1.5f), Share = .3f, Growth = .8f, Lost = .3f, Bare = .18f },
             Theme.Overgrown => new HedgeLook { Sound = new Vector3(.95f, 1.12f, .80f), Sick = new Vector3(1.22f, 1.24f, .82f), Share = .3f, Growth = 1.3f },
-            Theme.Frozen => new HedgeLook { Sound = new Vector3(.95f, .85f, .85f), Sick = new Vector3(1.9f, 1.05f, .8f), Share = .3f, Growth = .7f, Lost = .3f, Bare = .15f },
+            Theme.Frozen => new HedgeLook { Sound = new Vector3(.95f, .85f, .85f), Sick = new Vector3(1.9f, 1.05f, .8f), Share = .3f, Growth = .7f, Lost = .3f, Bare = .15f, Winter = true },
             Theme.Ashen => new HedgeLook { Sound = new Vector3(1.6f, .95f, .8f), Sick = new Vector3(2.2f, 1.05f, .85f), Share = .6f, Growth = .8f, Lost = .8f, Bare = .55f },
             Theme.Flooded => new HedgeLook { Sound = new Vector3(.86f, 1f, .92f), Sick = new Vector3(1.25f, 1.12f, .8f), Share = .25f, Growth = 1f },
             Theme.Pirates => new HedgeLook { Sound = new Vector3(1.12f, 1.08f, .85f), Sick = new Vector3(1.35f, 1.2f, .85f), Share = .3f, Growth = .9f },

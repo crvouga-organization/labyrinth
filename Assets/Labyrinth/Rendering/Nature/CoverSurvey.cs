@@ -35,6 +35,9 @@ namespace Labyrinth.Rendering
         readonly Dictionary<long, List<(Point A, Point B, float Half)>> paved = new Dictionary<long, List<(Point, Point, float)>>();
         readonly Dictionary<long, List<(Point At, float Radius)>> discs = new Dictionary<long, List<(Point, float)>>();
 
+        // Nothing flowers under snow, and no insect looks for it there.
+        public bool Snowed => plan != null && plan.Card.Snow > .5f;
+
         public CoverSurvey(IIsland island, RunPlan plan = null)
         {
             this.island = island;
