@@ -46,7 +46,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < flameAt.Length; i++) { var at = maze.Glows[i].At; flameAt[i] = new Vector3(at.X, at.Y, at.Z); }
             for (int i = 0; i < MazeLights; i++)
             {
-                var light = mazeLights[i] = new GameObject("Maze flame").AddComponent<Light>();
+                var light = mazeLights[i] = meshes.Lit.Kindle(new GameObject("Maze flame").AddComponent<Light>());
                 light.transform.SetParent(parent, false);
                 light.type = LightType.Point;
                 light.shadows = LightShadows.None;

@@ -112,7 +112,7 @@ namespace Labyrinth.Rendering
 
             Light Fire(Vector3 at, float range, float power)
             {
-                var light = new GameObject("Fire").AddComponent<Light>();
+                var light = meshes.Lit.Kindle(new GameObject("Fire").AddComponent<Light>());
                 light.transform.SetParent(parent, false);
                 light.transform.position = at;
                 light.type = LightType.Point;
@@ -167,7 +167,7 @@ namespace Labyrinth.Rendering
 
             Light Point(string name, Color color)
             {
-                var light = new GameObject(name).AddComponent<Light>();
+                var light = meshes.Lit.Kindle(new GameObject(name).AddComponent<Light>());
                 light.transform.SetParent(parent, false);
                 light.type = LightType.Point;
                 light.shadows = LightShadows.None;
