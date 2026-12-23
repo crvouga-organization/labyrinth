@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
 
@@ -11,7 +12,7 @@ namespace Labyrinth.Rendering
         internal readonly List<MazeGlow> Glows = new List<MazeGlow>();
         internal MazePieces Live { get; private set; }
         internal MantleSight Sight { get; private set; }
-        bool grown;
+        bool grown, spent;
         readonly RunPlan plan;
         readonly IIsland island;
 
@@ -19,6 +20,7 @@ namespace Labyrinth.Rendering
 
         public IEnumerable<object> Steps()
         {
+            if (spent) throw new InvalidOperationException("The shapes of this maze were let go of. Draw it anew.");
             foreach (var _ in FoesForms.Grow(plan)) yield return null;
             if (grown) yield break;
             var openings = new List<FaceOpening>();
@@ -30,6 +32,9 @@ namespace Labyrinth.Rendering
             if (plan.Edition >= 2) Live = new MazePieces(plan, island);
             grown = true;
         }
+
+        // Once the graphics card has every court. What moves is still needed.
+        internal void LetGo() { Beds.Clear(); spent = true; }
 
         public MazeDrawing Finish() { foreach (var _ in Steps()) { } return this; }
     }

@@ -128,7 +128,18 @@ namespace Labyrinth.Rendering
             foreach (var _ in Steps(chunk, new Shape(corners, chunk.Indices))) yield return null;
         }
 
-        // The courts of a maze stand still too, all but what the run moves.
+        // What is cut lies in memory twice. Let go of all that nobody asks for
+        // again: the ground is still read for its heights, and what throws no
+        // shadow for the shelter under it.
+        public void LetGo(IEnumerable<Chunk> chunks)
+        {
+            foreach (var chunk in chunks)
+                if (chunk.CastsShadow && chunk.Waterline.Length == 0 && chunk.Vertices[0].Material != 7 && made.ContainsKey(chunk))
+                    chunk.LetGo();
+        }
+
+        // The courts of a maze stand still too, all but what the run moves. Each
+        // is let go of as it is cut, or they would all lie in memory twice.
         public IEnumerable<object> Steps(MazeDrawing maze)
         {
             foreach (var bed in maze.Beds)
@@ -139,6 +150,7 @@ namespace Labyrinth.Rendering
                 for (int i = 0; i < corners.Length; i++) corners[i] = new DistrictCorner(part.Vertices[i], pigments);
                 yield return null;
                 foreach (var _ in Steps(part, new Shape(corners, part.Indices.ToArray()))) yield return null;
+                part.LetGo();
             }
         }
 
@@ -162,6 +174,7 @@ namespace Labyrinth.Rendering
 
         // Hands the pieces over and forgets them, so that each one's memory
         // is free again once the graphics card has it.
+        internal bool Holds(object source) => made.ContainsKey(source);
         internal Model[] Take(object source) => made.Remove(source, out var pieces) ? pieces : null;
     }
 }
