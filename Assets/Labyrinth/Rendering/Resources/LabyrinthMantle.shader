@@ -167,14 +167,14 @@ Shader "Labyrinth/Mantle"
                 half eaten = 1.08 - i.facts.w - lie.a * i.facts.w;
                 cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
                 // Herbs, as in LabyrinthPlant: the leaves round a root are cut towards
-                // it, not straight across, and petals are what is not green there.
+                // it, not straight across, and petals are what is neither green nor yellow there.
                 half petal = 0;
                 [branch] if (abs(i.wears - 10) < .5)
                 {
                     float2 plot = frac(i.uv * float2(4, 2));
                     float rise = plot.y - .008 - .13 * abs(plot.x - .5);
                     cover *= saturate(rise / max(2 * (abs(du.y) + abs(dv.y)), .002) + .5);
-                    petal = saturate(5 * max(leaf.b * 1.35, leaf.r * .95) / max(leaf.g, .01) - 5) * smoothstep(.10, .28, max(leaf.r, leaf.b));
+                    petal = saturate(5 * max(leaf.b * 1.35, leaf.r * .95) / max(leaf.g, .01) - 5) * smoothstep(.10, .28, max(leaf.r, leaf.b)) * saturate(4 * leaf.b / max(leaf.r, .01) - 1);
                     // They are paler than their paint, darker along the rim and where they lie deep.
                     half3 hue = lerp(leaf.rgb, max(leaf.r, max(leaf.g, leaf.b)) * .86, .22) * (lerp(.70, .92, smoothstep(.5, .95, leaf.a)) * lerp(.66, 1, smoothstep(.25, .9, lie.a)));
                     leaf.rgb = lerp(leaf.rgb, hue, petal);

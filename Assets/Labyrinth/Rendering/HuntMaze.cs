@@ -879,7 +879,7 @@ namespace Labyrinth.Rendering
                 var sprig = new Sprig(Vector3.Lerp(sound.Sound, sound.Sick, luck.Roll() * sound.Share) * 1.15f, luck.Between(.6f, .95f), 0) { Sway = .5f };
                 float tall = luck.Between(.8f, 1.35f);
                 var kind = luck.Roll() < sound.Bare ? LeafKind.Twig : luck.Roll() < .62f ? LeafKind.Flower : luck.Roll() < .5f ? LeafKind.Shrub : LeafKind.Fern;
-                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, b.Top - .13f), kind == LeafKind.Flower ? tall * 1.35f : tall * .8f, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
+                Mantle.Clump(m.Bed.Cards, kind, m.Put(p, b.Top - (kind == LeafKind.Flower ? .085f : .13f)), kind == LeafKind.Flower ? tall * 1.35f : tall * .8f, kind == LeafKind.Flower ? 4 : 3, .5f, sprig, ref luck);
             }
         }
 
