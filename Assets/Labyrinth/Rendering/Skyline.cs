@@ -19,10 +19,11 @@ namespace Labyrinth.Rendering
         // of the eye after which all of them are at once.
         public const int Round = 8;
         const float Leap = 1.25f;
-        // Metres by which the land may be drawn too low from afar, and by which
-        // the eye may rise before its next look. A thing may stand out of its
-        // box a little: leaves, ropes and the far levels.
-        const float Slack = .8f, Loose = .3f;
+        // Metres by which the land may be drawn too low: a far level by .24, and
+        // .12 where it gives way to a floor. And by which the eye may rise before
+        // its next look. A thing may stand out of its box a little: leaves,
+        // ropes and the far levels.
+        const float Slack = .5f, Loose = .3f;
         // A shadow is followed down to the ground in steps of so many metres.
         const float Stride = 12;
 
