@@ -70,12 +70,26 @@ namespace Labyrinth.Checks
             var clock = Stopwatch.StartNew();
             var plan = RunPlan.For(island);
             var all = new Surfaces();
+            CheckWarmth(plan);
             SeeTables(all, plan);
             SeeFoes(all, plan, island);
             var maze = SeeRun(all, plan, island);
             if (library != null) { SeeSent(maze, plan, island, library); SeeLandSent(island, library); }
             SeeLand(all, plan, island, library);
             all.Finish($"seed {island.Seed} in {clock.Elapsed.TotalSeconds:F1} s");
+        }
+
+        // Snow keeps off whatever a fire burns on, and lies on the far side of
+        // the stones round it. A basket that waits for its fire has snow in it.
+        static void CheckWarmth(RunPlan plan)
+        {
+            static int Heat(Fittings.Vertex v) => v.Material > 2 || (v.Detail & 60) > 4 ? 0 : (v.Detail & 3) switch { 0 => 0, 1 => 1, 3 => 2, _ => 3 };
+            var hearth = Fittings.Prop(SpotKind.Hearth, 0, plan).Vertices;
+            float Far(Fittings.Vertex v) => new Point(v.Position.X, v.Position.Z).Length;
+            Require(hearth.Where(v => v.Material != 0).All(v => Heat(v) == 3), "snow lies on the bed or the logs of a camp fire");
+            var ring = hearth.Where(v => v.Material == 0).ToArray();
+            Require(ring.Where(v => Far(v) > .65f).All(v => Heat(v) == 0) && ring.Where(v => Far(v) < .42f).All(v => Heat(v) == 3), "the stones round a camp fire thaw on the wrong side");
+            Require(Fittings.Brazier(false).Vertices.All(v => Heat(v) == 0) && Fittings.Brazier(true).Vertices.Any(v => Heat(v) == 3), "a basket is warm before it burns, or cold after");
         }
 
         // Every kind there is, whether this run has one or not.

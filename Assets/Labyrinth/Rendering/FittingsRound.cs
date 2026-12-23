@@ -229,6 +229,20 @@ namespace Labyrinth.Rendering
             for (int k = first; k < Vertices.Count; k++) Vertices[k] = new Vertex(Vertices[k].Position, Vertices[k].Normal, Ember, Glass, DistrictPanels.Coal);
         }
 
+        // No snow stays on what a fire warms. Whatever has no panels has its
+        // corners free to say how warm it is, in the four steps Dress reads.
+        void Warm(int first, Func<Vertex, float> near = null)
+        {
+            for (int k = first; k < Vertices.Count; k++)
+            {
+                var v = Vertices[k];
+                if (v.Material > Metal || (v.Detail & 63) > Ashen) continue;
+                float heat = near?.Invoke(v) ?? 1;
+                int step = heat < .18f ? 0 : heat < .50f ? 1 : heat < .82f ? 3 : 2;
+                Vertices[k] = new Vertex(v.Position, v.Normal, v.Color, v.Material, (byte)(v.Detail | step), v.Lean);
+            }
+        }
+
         // Charcoal heaped on whatever holds it. Burning coals are glass to the
         // district, so the lamp that lights the yard sits right among them.
         void Coals(Vector3 at, float reach, int count, bool lit, ulong seed = 1, float small = 1)
@@ -275,7 +289,9 @@ namespace Labyrinth.Rendering
                 float a = 2 * PI * i / 3 + .4f; var way = new Vector3(Sin(a), 0, Cos(a));
                 Bent(Wrought, Metal, 5, .013f, .011f, at + way * rim * 1.06f + Y * .004f, at + way * rim * .90f + Y * .02f, at + way * rim * .66f + Y * low * .7f, at + way * rim * .72f + Y * low * 1.15f);
             }
+            int basket = Vertices.Count;
             Grate(at, low, high, rim * .72f, rim, 10);
+            if (lit) Warm(basket);
             var bed = at + Y * (low + (high - low) * .24f);
             Coals(bed, rim * .92f, 15, lit, seed);
             if (lit) Fire(bed + Y * rim * .42f, rim * 1.15f, 5, rim * .42f);

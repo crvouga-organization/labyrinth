@@ -564,7 +564,8 @@ Clothed Dress(Clad c, half3 turn)
     shelter *= lerp(1, .46, inside) * (1 - .75 * dim);
     // It has met boards and limewash on the way and lost its blue.
     albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside) * (1 - .3 * dim);
-    _Swept = inside;
+    // What a fire warms brings how much in place of a panel: Warm in FittingsRound.cs.
+    _Swept = c.kind < 2u ? max(inside, .35 * c.panel.x + .65 * c.panel.y) : inside;
     _Hidden = smoothstep(.10, .60, cover);
     _Room = inside;
 
