@@ -150,19 +150,19 @@ Shader "Labyrinth/Rock"
                     m.albedo = lerp(m.albedo, m.albedo * half3(.62, .55, .46), buried);
                     m.shelter *= lerp(1, .55, smoothstep(.25, 0, i.uv.z));
                     // Dark and bare below the tide's reach, green slime just there.
-                    // A net or a cask came later and lies there dry.
+                    // A net or a cask came later. Neither tide nor brook wets it.
                     float lies = 1 - _RockGrain.z;
                     float tide = lies * smoothstep(1.15, .35, above + .35 * (grown - .5));
                     m.albedo = lerp(m.albedo, m.albedo * half3(.42, .46, .40), tide);
                     m.albedo = lerp(m.albedo, half3(.030, .040, .014), .55 * lies * smoothstep(.55, .1, above + .3 * (grown - .5)) * grown);
                     m.rough = lerp(m.rough, .30, tide * .8);
                     // Brook stones are wet as far as the water splashes.
-                    wet = max(wet, i.tint.y * smoothstep(.34, .10, i.uv.z + .12 * (grown - .5)));
+                    wet = max(wet, lies * i.tint.y * smoothstep(.34, .10, i.uv.z + .12 * (grown - .5)));
                 #endif
                 m.albedo *= lerp(1, .58, wet);
                 m.rough = lerp(m.rough, .28, wet * .8);
-                // Dry cord has no edge for the sky to glance off.
-                m.shine *= 1 - _RockGrain.w * (1 - wet);
+                // Cord soaks the rain up and only darkens.
+                m.shine *= 1 - _RockGrain.w;
                 #if defined(_LEAVES)
                     half shade = KeyShade(p, n);
                 #else

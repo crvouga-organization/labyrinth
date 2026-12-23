@@ -56,7 +56,7 @@ namespace Labyrinth.Rendering
             3 * Scans.Count * (away < Close ? yard : 0) + 3 * t.Part + t.Level(away);
 
         // _RockGrain for a part that people set down: no grain of rock, no moss,
-        // out of the tide's reach, and 1 for cord and wicker, which never gleam.
+        // out of reach of tide and brook, and 1 for cord and wicker, which never gleam.
         internal static System.Numerics.Vector4 Grain(int part)
         {
             var scan = Scans.At(part);
