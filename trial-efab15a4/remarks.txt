@@ -1,0 +1,26 @@
+Newest trial efab15a4, seeds 3, 7, 21 and 40, eight standard views each, by day and in the evening (all-seedN-*.jpg). Compared with 09b71daa.
+
+THE TEN UGLIEST, worst first
+
+ 1  Seed 21 court4. Vine leaves as big as a statue's head hang right before the eye on one straight green thread. WORSE THAN LAST TIME: the nearest ones used to fade out, now they stand there solid and blurred and fill the whole upper edge. (01)
+ 2  Seed 21 court4, seed 7 court7. Falling leaves are as long as a shoe and hang upright in the air, like small fir trees. (02)
+ 3  Seed 40 court2. The planted bed has no earth: the flowers grow out of dark blue-grey rock with moss on it. (03)
+ 4  Seed 21 quay and beach. Patches of bright green turf lie on the sand with a clean edge, like cut pieces of carpet. (04-05)
+ 5  Seed 21 quay, seed 40 beach. Tufts of beach grass end in a blunt wedge that stands on the ground as if stuck in. (04-05)
+ 6  Seed 21 court4, seed 3 fight. The paving ends in long saw teeth. (06)
+ 7  Seed 7 gate, seed 21 court2. Stone in the shade is brighter in the evening than by day, while the floor gets darker. The evening walls look floodlit. (07)
+ 8  Seed 40 and seed 3 beach. The net on the fisher's lap is a stiff wire basket. (08)
+ 9  Seed 7 court7, seed 3 court7. On the sides of the hedges that one sees at an angle the leaves are pulled into streaks. (09)
+10  Seed 3 court2 and court4. NEW ON THE LIST, but far better than the grey lumps it replaces. The large leaves are bright summer green without one flake, in the middle of deep snow. (10)
+
+BETTER THAN 09b71daa
+ -  Seed 40 fight, seed 21 court2. The water in bowls and basins is clear, with a green bottom, and no longer black or blue. This was the ugliest thing last time.
+ -  Seed 3 court2 and court4, seed 40 court2. Leaves, daisies and ferns before the eye are whole. No sieve of holes any more.
+ -  Seed 3 court2 and court4. No grey lumps of snow on the leaves.
+
+THE SAME: seed 7 in all sixteen views, to one step of 255 (that step is the colour tables of 804924cd).
+
+LEFT AS DECIDED: the pink straw in the snow and the straight cut at its foot.
+
+NOT CHECKED: views at night, and the camp fire and the dust of a fight, which stand in none of these views.
+The studio of this commit draws only with two changed lines in tools/studio/look/view.js (4096 and 376); these pictures were made with them.
