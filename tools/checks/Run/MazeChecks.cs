@@ -212,7 +212,8 @@ namespace Labyrinth.Checks
                 if (look is Point spot)
                 {
                     using var one = new HuntBot(chart, false, Players[0]);
-                    lock (totals) { Around(chart.First, spot); if (only == "hunter") foreach (string line in one.Follow(spot)) Console.WriteLine(line); if (only == "foes") foreach (string line in one.Trail(spot)) Console.WriteLine(line); }
+                    lock (totals) { Around(chart.First, spot); if (only == "hunter") foreach (string line in one.Follow(spot)) Console.WriteLine(line); if (only == "foes") foreach (string line in one.Trail(spot)) Console.WriteLine(line);
+                        if (only == "herds") { foreach (var (what, good, note) in one.TryHerds(spot)) if (!good) Console.WriteLine($"{what}: {note}"); foreach (string line in one.Lines) Console.WriteLine(line); } }
                     return;
                 }
                 if (stand is Point here)
