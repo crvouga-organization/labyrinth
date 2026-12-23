@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     public sealed class AnimalView : IDisposable
     {
         // In the order of AnimalCorner: the engine lays them one behind the other.
-        static readonly VertexAttributeDescriptor[] Layout =
+        internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
@@ -36,9 +36,7 @@ namespace Labyrinth.Rendering
         public AnimalView(Camera camera)
         {
             this.camera = camera;
-            var shader = Resources.Load<Shader>("LabyrinthAnimal");
-            if (!shader || !shader.isSupported) throw new InvalidOperationException("The shader for animals is missing.");
-            material = new Material(shader) { name = "Animals", hideFlags = HideFlags.DontSave, enableInstancing = true };
+            material = Skin();
             for (int i = 0; i < meshes.Length; i++)
             {
                 var cut = AnimalSheet.Cut(i);
@@ -53,6 +51,13 @@ namespace Labyrinth.Rendering
             plain = new RenderParams(material) { shadowCastingMode = ShadowCastingMode.On, receiveShadows = true, lightProbeUsage = LightProbeUsage.Off };
             shadeless = plain;
             shadeless.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        internal static Material Skin()
+        {
+            var shader = Resources.Load<Shader>("LabyrinthAnimal");
+            if (!shader || !shader.isSupported) throw new InvalidOperationException("The shader for animals is missing.");
+            return new Material(shader) { name = "Animals", hideFlags = HideFlags.DontSave, enableInstancing = true };
         }
 
         static Texture2D Rows(int rows) => new Texture2D(AnimalSheet.Wide, rows, TextureFormat.RGBAFloat, false, true)

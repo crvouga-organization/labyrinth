@@ -16,7 +16,7 @@ namespace Labyrinth.Rendering
     // fills. LabyrinthScan.hlsl reads both.
     public sealed class ScanMeshes : IDisposable
     {
-        static readonly VertexAttributeDescriptor[] Layout =
+        internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.UNorm16, 4),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
