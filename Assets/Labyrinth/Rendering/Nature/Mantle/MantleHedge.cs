@@ -167,6 +167,9 @@ namespace Labyrinth.Rendering
             else { Face(a, c, b); Face(a, d, c); }
         }
 
+        // What grew this year is a little warmer than the face behind it.
+        static readonly Vector3 Young = new Vector3(1.10f, 1, .92f);
+
         // Sprigs that stand out of the closed face. The shears missed them.
         // Large ones belong to the outline and stay, small ones end early.
         internal static void Shoots(Mantle cards, Mantle fine, in HedgeBox box, in HedgeLook look, ref Luck luck)
@@ -202,7 +205,7 @@ namespace Labyrinth.Rendering
                     float rise = Rules.Clamp((q.Y - b.Low.Y) / tall, 0, 1), size = (big ? roll.Between(.75f, 1.15f) : roll.Between(.55f, .95f)) * (axis == 1 ? 1 : .62f);
                     var root = b.World(p) - facing * .05f - along * (.10f * size);
                     var s = k.At(root, rise, n.Y);
-                    s.Sky = Min(1, s.Sky * 1.1f + .1f); s.Draw = roll.Roll(); s.Sway = .55f; s.Dye *= roll.Between(.95f, 1.3f);
+                    s.Sky = Min(1, s.Sky * 1.1f + .1f); s.Draw = roll.Roll(); s.Sway = .55f; s.Dye *= Young * roll.Between(.95f, 1.3f);
                     s.Reach = big ? Far : roll.Between(24, 38);
                     int cell = roll.Roll() < k.Bare ? Leaves.Pick(LeafKind.Twig, (uint)i) : first + roll.Pick(count);
                     if (!buried) (big ? cards : fine).Card(cell, root, along, across, Vector3.Normalize(facing + along * .5f), cell >= first + count || cell < first ? size * .5f : size, 0, s);
@@ -240,7 +243,7 @@ namespace Labyrinth.Rendering
                     float rise = Rules.Clamp((p.Y - b.Low.Y) / tall, 0, 1), size = roll.Between(.75f, 1.3f) * (.75f + .3f * b.Wild);
                     var root = b.World(p) - along * (.22f * size);
                     var s = k.At(root, rise, 1);
-                    s.Draw = roll.Roll(); s.Sway = .6f; s.Dye *= roll.Between(1, 1.3f); s.Reach = Far;
+                    s.Draw = roll.Roll(); s.Sway = .6f; s.Dye *= Young * roll.Between(1, 1.3f); s.Reach = Far;
                     bool bare = roll.Roll() < k.Bare;
                     cards.Card(bare ? Leaves.Pick(LeafKind.Twig, (uint)(at * 97)) : first + roll.Pick(count), root, along, Vector3.Normalize(across),
                         Vector3.Normalize(facing + Up * .5f), bare ? size * .5f : size, 0, s);
@@ -286,6 +289,9 @@ namespace Labyrinth.Rendering
     internal struct HedgeLook
     {
         public Vector3 Sound, Sick;    // dyes over the scanned leaf
+        // The same for a clipped hedge. Yew and box are deeper and colder than
+        // whatever stands in the beds, and stay green when they ail.
+        public Vector3 Box, Old;
         public float Share;            // of the sick ones
         public float Growth, Lost, Bare;
         // Where the bed stands, so that age runs on from one hedge to the next.
@@ -298,7 +304,7 @@ namespace Labyrinth.Rendering
             // Drought and age come over metres, and never over all of a plant.
             float sick = Rules.Clamp((broad * .6f + middle * .3f + small * .1f - (1 - Share)) * 1.8f + .5f, 0, 1) * Math.Sign(Share);
             sick *= sick * (3 - 2 * sick);
-            var dye = Vector3.Lerp(Sound, Sick, sick) * (.98f + .28f * small);
+            var dye = Vector3.Lerp(Box, Old, sick) * (.98f + .28f * small);
             // Light falls in from above. The foot of a hedge stands in dusk.
             float sky = Rules.Clamp(.44f + .36f * rise + .30f * Max(0, up), 0, 1);
             return new Sprig(dye, sky, small) { Lost = Lost * (.5f + .5f * sick) };
@@ -310,7 +316,23 @@ namespace Labyrinth.Rendering
         public static readonly Vector3 Straw = new Vector3(1.25f, 1, 1.25f);
         public LeafKind InBed(LeafKind kind) => Winter && kind == LeafKind.Flower ? LeafKind.Grass : kind;
 
-        public static HedgeLook Of(Theme theme) => theme switch
+        public static HedgeLook Of(Theme theme)
+        {
+            var look = Leaf(theme);
+            // The sun and the light through the leaves make them warm again.
+            (look.Box, look.Old) = theme switch
+            {
+                Theme.Frozen or Theme.Ashen => (look.Sound, look.Sick),
+                Theme.Plague => (new Vector3(.82f, .98f, 1.08f), new Vector3(1.12f, 1.10f, .98f)),
+                Theme.Haunted => (new Vector3(.75f, .92f, 1.30f), new Vector3(1.10f, 1.06f, 1.40f)),
+                Theme.Overgrown => (new Vector3(.73f, 1.04f, 1.10f), new Vector3(.95f, 1.15f, 1.05f)),
+                Theme.Flooded => (new Vector3(.70f, .95f, 1.18f), new Vector3(1.0f, 1.06f, 1.0f)),
+                Theme.Pirates => (new Vector3(.82f, 1.0f, 1.15f), new Vector3(1.08f, 1.12f, 1.06f)),
+                _ => (new Vector3(.75f, 1.0f, 1.19f), new Vector3(.98f, 1.10f, 1.05f))
+            };
+            return look;
+        }
+        static HedgeLook Leaf(Theme theme) => theme switch
         {
             Theme.Plague => new HedgeLook { Sound = new Vector3(1.10f, 1.06f, .80f), Sick = new Vector3(2.0f, 1.45f, .82f), Share = .48f, Growth = .85f, Lost = .35f, Bare = .10f },
             Theme.Haunted => new HedgeLook { Sound = new Vector3(.92f, .98f, 1.25f), Sick = new Vector3(1.35f, 1.15f, 1.5f), Share = .3f, Growth = .8f, Lost = .3f, Bare = .18f },
