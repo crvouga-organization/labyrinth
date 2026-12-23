@@ -45,6 +45,7 @@ namespace Labyrinth.Art
                         {
                             int address = order[next++];
                             House(plots[address],address);
+                            yield return null; // a street is long enough to notice
                         }
                         yield return Take();
                         Climbers();
@@ -52,7 +53,11 @@ namespace Labyrinth.Art
                 }
             }
             else
-                for (int i = 0; i < plots.Count; i++) House(plots[i],i);
+                for (int i = 0; i < plots.Count; i++)
+                {
+                    House(plots[i],i);
+                    yield return null;
+                }
             FitFarm();
             townGrid = null;
             var port = island.Port;
