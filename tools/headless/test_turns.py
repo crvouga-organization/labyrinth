@@ -274,6 +274,20 @@ class Pressure(unittest.TestCase):
                     (base / name).unlink()
                 self.assertIn("load is 999", turns.pressure())
 
+    def test_a_quota_on_the_jobs_own_service_leaves_the_computer_to_the_others(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            slices, service = root / "app.slice", root / "app.slice/publisher.service"
+            service.mkdir(parents=True)
+            (slices / "cpu.max").write_text("max 100000\n")
+            (service / "cpu.max").write_text("600000 100000\n")
+            with patch.object(turns.scratch, "CGROUPS", root), \
+                    patch.object(turns.scratch, "cgroup", return_value=service), \
+                    patch.object(turns.os, "sched_getaffinity", return_value=range(32), create=True):
+                self.assertEqual(turns.processors(), 32)
+                (slices / "cpu.max").write_text("1200000 100000\n")  # Shared with the others.
+                self.assertEqual(turns.processors(), 12)
+
     def test_this_computer_can_be_measured(self):
         cpus, memory = turns.capacity()
         self.assertGreater(cpus, 0)
