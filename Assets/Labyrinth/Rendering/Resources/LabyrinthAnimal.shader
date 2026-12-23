@@ -161,6 +161,7 @@ Shader "Labyrinth/Animal"
             half3 base = i.colour.rgb;
             m.rough = .8; m.shine = .03; m.through = 0;
             half open = i.colour.a, gap = 1, fringe = 0, gloss = 0;
+            float3 skin = n;
             float2 slope = 0;           // rise along the coat's own two ways
             if (sort == FLEECE)
             {
@@ -276,7 +277,13 @@ Shader "Labyrinth/Animal"
             m.shelter = open * gap;
             _Swept = 1;
 
-            half shade = KeyShade(p, n, m.through > .3 ? 1.1 : .12) * lerp(1, gap, .6);
+            // Few triangles make a flank. Where the sun grazes it, some of them turn
+            // from it and shade their neighbours, corner by corner. So the shadow is
+            // looked up a little above the skin, and is there before they turn.
+            half turned = dot(skin, _LabSun.xyz), shade;
+            [branch] if (m.through > .3) shade = KeyShade(p, n, 1.1);
+            else shade = KeyShade(p + skin * (.03 * saturate(1 - turned)), skin, 0) * smoothstep(.02, .34, turned);
+            shade *= lerp(1, gap, .6);
             half3 lit = Shine(m, eye, shade);
             // Loose hair takes the light round the outline, and lies sleek along it.
             float facing = dot(n, _LabSun.xyz);
