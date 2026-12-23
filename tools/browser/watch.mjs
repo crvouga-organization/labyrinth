@@ -73,7 +73,7 @@ export function listen(page) {
   const said = new Map();
   page.on("console", message => {
     // What the game says about its own loading, whole.
-    if (/^(Island opened|Page memory)/.test(message.text())) return console.log(message.text());
+    if (/^(Island opened|Page memory|Programs)/.test(message.text())) return console.log(message.text());
     if (!["error", "warning"].includes(message.type())) return;
     const text = message.text().replace(/https?:\/\/\S+/g, "URL").slice(0, 700), count = (said.get(text) ?? 0) + 1;
     said.set(text, count);
