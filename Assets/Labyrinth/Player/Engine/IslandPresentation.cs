@@ -65,13 +65,14 @@ namespace Labyrinth.Player
             PageMemory.Mark(pace[pace.Count - 1].Part);
             if (more) return false;
             building = null;
+            int left = cut.Left;
             cut.Dispose();
             cut = null;
             double all = 0;
             foreach (var step in pace) all += step.Took;
             pace.Sort((x, y) => y.Took.CompareTo(x.Took));
             var words = new System.Text.StringBuilder("Island opened: ").Append((int)(1000 * all)).Append(" ms of work in ")
-                .Append(frames).Append(" frames. Longest steps:");
+                .Append(frames).Append(" frames. Cut and never placed: ").Append(left).Append(". Longest steps:");
             for (int i = 0; i < pace.Count && i < 6; i++) words.Append(' ').Append(pace[i].Part).Append(' ').Append((int)(1000 * pace[i].Took)).Append(';');
             Debug.Log(words.ToString());
             if (PageMemory.Tell() is string grown) Debug.Log(grown);

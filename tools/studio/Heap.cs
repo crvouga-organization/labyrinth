@@ -1,4 +1,4 @@
-using System; using System.Collections; using System.Collections.Generic; using System.IO; using System.Linq; using System.Reflection; using System.Runtime.CompilerServices;
+using System; using System.Collections; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Reflection; using System.Runtime.CompilerServices;
 using Labyrinth.Art; using Labyrinth.Contracts; using Labyrinth.Life; using Labyrinth.Motion; using Labyrinth.Player; using Labyrinth.Rendering; using Labyrinth.World;
 namespace Studio { internal static partial class Shot {
   // What an island costs the browser's heap: Studio.dll OUT SEED 0 heap
@@ -7,7 +7,8 @@ namespace Studio { internal static partial class Shot {
   // in their order, holding what they hold. For every stage: what is alive after
   // it, the most that was alive at once, how much was made and dropped, and the
   // most made in one step. A browser collects only between steps, and its heap
-  // never shrinks, so the last three count as much as the first.
+  // never shrinks, so the last three count as much as the first. Then the longest
+  // step in milliseconds, and how many took more than ten.
   //
   // Then every object is weighed as WebAssembly lays it out, with pointers of
   // four bytes, and booked to whoever reaches it first. Engine code does not run
@@ -20,15 +21,15 @@ namespace Studio { internal static partial class Shot {
     static long Settle() { GC.Collect(2, GCCollectionMode.Forced, true); return GC.GetTotalMemory(false); }
     public void Run(string name, Action work) { IEnumerable<int> Once() { work(); yield return 0; } Steps(name, Once()); }
     public void Steps<T>(string name, IEnumerable<T> work) {
-      long made = 0, since = 0, step = 0, peak = live; using var at = work.GetEnumerator();
+      long made = 0, since = 0, step = 0, peak = live, slow = 0; int slower = 0; using var at = work.GetEnumerator();
       for (bool more = true; more;) {
-        long from = GC.GetAllocatedBytesForCurrentThread(); more = at.MoveNext(); long now = GC.GetAllocatedBytesForCurrentThread() - from;
-        made += now; since += now; step = Math.Max(step, now);
+        long start = Stopwatch.GetTimestamp(), from = GC.GetAllocatedBytesForCurrentThread(); more = at.MoveNext(); long took = Stopwatch.GetTimestamp() - start, now = GC.GetAllocatedBytesForCurrentThread() - from;
+        made += now; since += now; step = Math.Max(step, now); slow = Math.Max(slow, took); if (took * 100 > Stopwatch.Frequency) slower++;
         // Looking costs a collection, so not after every crumb.
         if (since > 4 << 20) { peak = Math.Max(peak, Settle()); since = 0; }
       }
       long after = Settle(); peak = Math.Max(peak, after);
-      if (!quiet) Console.WriteLine($"  {name,-26}{(after - floor) / 1e6,8:F1}{(after - live) / 1e6,9:F1}{(peak - floor) / 1e6,9:F1}{made / 1e6,9:F0}{step / 1e6,9:F1}");
+      if (!quiet) Console.WriteLine($"  {name,-26}{(after - floor) / 1e6,8:F1}{(after - live) / 1e6,9:F1}{(peak - floor) / 1e6,9:F1}{made / 1e6,9:F0}{step / 1e6,9:F1}{slow * 1e3 / Stopwatch.Frequency,9:F1}{slower,8}");
       live = after;
     }
   }
@@ -73,7 +74,7 @@ namespace Studio { internal static partial class Shot {
   static void Heap(byte[] chart, ulong seed, bool second) {
     // Once before, so that the compiler's own memory and one-time tables are not booked to an island.
     HeapRun(chart, seed, second, true); GC.Collect(); GC.WaitForPendingFinalizers(); AnimalSheet.Forget();
-    Console.WriteLine($"heap for seed {seed}, MB\n  {"stage",-26}{"alive",8}{"change",9}{"peak",9}{"made",9}{"one step",9}");
+    Console.WriteLine($"heap for seed {seed}, MB\n  {"stage",-26}{"alive",8}{"change",9}{"peak",9}{"made",9}{"one step",9}{"longest",9}{"over 10",8}");
     var held = HeapRun(chart, seed, second, false); var scales = new Scales(); var all = new List<(string, long)>();
     foreach (var (name, root) in held) foreach (var (way, bytes) in scales.Weigh(name, root)) all.Add((way, bytes));
     foreach (var type in typeof(Rules).Assembly.GetTypes().Where(t => t.Namespace?.StartsWith("Labyrinth", StringComparison.Ordinal) == true && t.Namespace != "Labyrinth.Checks" && !t.ContainsGenericParameters))

@@ -304,7 +304,7 @@ namespace Labyrinth.Player
                 var dressed = new Dressing(snapshot, content);
                 for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
                 {
-                    if (Time.realtimeSinceStartupAsDouble < until) continue;
+                    if (Time.realtimeSinceStartupAsDouble < until && !PageMemory.Due()) continue;
                     PageMemory.Mark("people");
                     await Task.Yield();
                     token.ThrowIfCancellationRequested();
@@ -318,7 +318,7 @@ namespace Labyrinth.Player
                     double until = Time.realtimeSinceStartupAsDouble + share;
                     foreach (var _ in steps)
                     {
-                        if (Time.realtimeSinceStartupAsDouble < until) continue;
+                        if (Time.realtimeSinceStartupAsDouble < until && !PageMemory.Due()) continue;
                         PageMemory.Mark(part);
                         await Task.Yield();
                         token.ThrowIfCancellationRequested();
@@ -489,7 +489,12 @@ namespace Labyrinth.Player
                 ui.Refresh();
                 // The full textures take their time behind the loading page. A
                 // mounted view goes on with what is left.
-                if (district == null) PageMemory.Mark(voyage == null ? "menu" : "between");
+                PageMemory.Hidden = district == null;
+                if (district == null)
+                {
+                    PageMemory.Mark(voyage == null ? "menu" : "between");
+                    PageMemory.Due();
+                }
                 if (assets != null && district == null)
                 {
                     double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
@@ -602,7 +607,7 @@ namespace Labyrinth.Player
             if (opening != null)
             {
                 for (double until = Time.realtimeSinceStartupAsDouble + Share(); !opening.Step();)
-                    if (Time.realtimeSinceStartupAsDouble >= until) return;
+                    if (Time.realtimeSinceStartupAsDouble >= until || PageMemory.Due()) return;
                 district = opening;
                 opening = null;
                 mountedThisFrame = true;

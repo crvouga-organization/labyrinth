@@ -36,7 +36,7 @@ namespace Labyrinth.Player
             // Every Task.Yield resumes on another Web player loop.
             await Task.Yield();
             double resume = Time.realtimeSinceStartupAsDouble, spend = share();
-            bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend;
+            bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend || PageMemory.Due();
             async Task Rest()
             {
                 PageMemory.Mark("land");
