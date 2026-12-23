@@ -36,8 +36,8 @@ Shader "Labyrinth/Animal"
             float3 position : POSITION;
             float4 normal : NORMAL;     // the last is the share of the second joint
             float4 colour : COLOR;
-            float2 cloth : TEXCOORD0;
-            float4 joints : TEXCOORD1;  // two joints, the coat, its grain
+            float4 joints : TEXCOORD0;  // two joints, the coat, its grain
+            float2 cloth : TEXCOORD1;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
