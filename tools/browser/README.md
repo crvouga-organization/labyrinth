@@ -21,7 +21,7 @@ npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
 PLAYWRIGHT_BROWSERS_PATH=0 tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
 python3 -IB tools/lobby.py
 DOTNET_PROCESSOR_COUNT=2 dotnet build tools/checks -c Release --disable-build-servers -m:1
-RUNNER_TEMP="$(mktemp -d)" bash .github/validation/loopback.sh --browser
+RUNNER_TEMP="$(mktemp -d)" ./lab turn browser -- bash .github/validation/loopback.sh --browser
 ```
 
 The isolated job needs the actual Node and dotnet binaries on PATH. If a
@@ -110,6 +110,8 @@ node --test tools/browser/{metrics,observe,record}.test.mjs tools/checks/Present
 tools/browser/capture.sh "$PAIR_SOURCE" 7 crossing "$HOME/.local/share/labyrinth/review/harbor-7"
 ```
 
+The capture and the linked Mac profiler [wait for a turn](../headless/README.md#share-the-computer),
+so two recordings never slow each other down.
 Use a fresh output directory with an existing parent. Choose `deck` for
 a stationary look, `crossing` for walking, boarding and arriving, or
 `market` to continue on foot to the supplier, accept work and hire a spear.
