@@ -494,12 +494,20 @@ Shader "Labyrinth/Tide and Timber"
                 if (kind == 15u && family == 2u)
                 {
                     // Rain that stands in a stone bowl, with leaves gone to mud
-                    // below. It mirrors the sky and hardly ever moves.
-                    float2 at = p.xz * 5 + _LabWind.w * float2(.05, .04);
-                    m.albedo = baseColor * (.20 + .25 * Patch(p.xz * 2.3));
-                    m.normal = n = normalize(n + float3(Patch(at) - .5, 0, Patch(at.yx + 3.7) - .5) * .035);
-                    m.shine = .03;
-                    m.rough = .10;
+                    // below. Its panel runs from the middle to the rim: deep and
+                    // dark there, and the stone shows through where it is shallow.
+                    float2 at = p.xz * 11, drift = _LabWind.w * float2(.32, .23);
+                    half2 stir = half2(Patch(at + drift), Patch(at.yx * 1.6 - drift * 1.4)) - .5;
+                    m.normal = n = normalize(n + float3(stir.x, 0, stir.y) * (.13 * smoothstep(24, 7, away)));
+                    m.albedo = baseColor * lerp(.16, .85, smoothstep(.45, 1, panel.x + .3 * (Patch(p.xz * 6.1) - .5)));
+                    // It mirrors the sky overhead. The low sky, where the sun
+                    // goes down, is behind the walls of the court.
+                    float graze = 1 - saturate(dot(n, eye));
+                    float3 ray = reflect(-eye, n);
+                    half3 mirrored = lerp(_LabDown.rgb * .22, Dome(normalize(float3(ray.x, max(.05, ray.y), ray.z)), 3), smoothstep(.30, .85, ray.y));
+                    sheen += mirrored * (.02 + .90 * graze * graze * graze * graze * graze);
+                    m.shine = 0;
+                    m.rough = .9;
                 }
                 else if (skin != 0u)
                 {
