@@ -291,6 +291,9 @@ namespace Labyrinth.Checks
                 all.See(name, chunk.Vertices.Length, chunk.Indices.Length);
                 if (chunk.Group == 0 && chunk.LeafCorners.Length == 0 && !chunk.Bark && !chunk.PlantDetail && chunk.Indices.Length > 0)
                     SeePieces(all, name + " in pieces", chunk.Vertices.Select(v => new DistrictCorner(default(DistrictCorner), new Vector3(v.X, v.Y, v.Z))).ToArray(), chunk.Indices, library != null);
+                // The launch is the library's own and serves the next island too,
+                // so nobody lets go of it.
+                if (chunk.Group == 1) continue;
                 // Once it is cut a browser keeps next to nothing of it, but the
                 // lamps are hung from what is left.
                 var lamps = Lantern.In(chunk.Vertices).Select(lamp => (lamp.Center, lamp.Radius)).ToArray();
