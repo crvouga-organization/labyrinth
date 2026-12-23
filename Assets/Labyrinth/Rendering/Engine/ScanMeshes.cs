@@ -33,7 +33,7 @@ namespace Labyrinth.Rendering
         ScanPack pack;
         readonly SurfaceArrays arrays;
         readonly int count;
-        readonly Stopwatch clock = new Stopwatch();
+        readonly Stopwatch clock = new Stopwatch(), round = new Stopwatch();
         int made;
         bool turn;
 
@@ -78,9 +78,12 @@ namespace Labyrinth.Rendering
                 }
                 if (clock.Elapsed.TotalMilliseconds >= milliseconds) return;
             }
-            if (!arrays.Step(milliseconds - clock.Elapsed.TotalMilliseconds, hidden)) return;
-            Shader.SetGlobalTexture(Paint, arrays.Colour);
-            Shader.SetGlobalTexture(Slope, arrays.Relief);
+            while (arrays.Step(milliseconds - clock.Elapsed.TotalMilliseconds, hidden))
+            {
+                Shader.SetGlobalTexture(Paint, arrays.Colour);
+                Shader.SetGlobalTexture(Slope, arrays.Relief);
+                if (!hidden || clock.Elapsed.TotalMilliseconds >= milliseconds) return;
+            }
         }
 
         // Parts may arrive after the land, but not stay blurred for long.
@@ -90,12 +93,18 @@ namespace Labyrinth.Rendering
         }
 
         // Materials and parts take turns, so that rocks need not wait until
-        // every floor is sharp.
+        // every floor is sharp. While workers unpack there is time for both.
         public void Share(ScanTextures materials, double milliseconds, bool hidden)
         {
             turn = !turn;
-            if (materials.Complete || turn && !Complete) Step(milliseconds, hidden);
-            else materials.Step(milliseconds, hidden);
+            round.Restart();
+            bool parts = materials.Complete || turn && !Complete;
+            for (int i = 0; i < 2; i++, parts = !parts)
+            {
+                double left = milliseconds - round.Elapsed.TotalMilliseconds;
+                if (left <= 0) return;
+                if (parts) Step(left, hidden); else materials.Step(left, hidden);
+            }
         }
 
         void Make(int i)

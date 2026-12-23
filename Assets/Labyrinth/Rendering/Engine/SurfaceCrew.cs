@@ -15,7 +15,9 @@ namespace Labyrinth.Rendering
 
         // Whatever is away or waits to be taken lies in memory, so all the
         // arrays together stay below this. Each may always have a little out.
-        const int Room = 12 << 20, Least = 4 << 20;
+        // Behind the loading page a frame is long and the workers would run dry
+        // in it, while most of what an island needs isn't there yet.
+        const int Hidden = 32 << 20, Seen = 8 << 20, Least = 4 << 20;
         static int everywhere;
 
         readonly bool blocks;
@@ -48,7 +50,7 @@ namespace Labyrinth.Rendering
 
         // Asks for the next picture and does not wait for it. One that is lost
         // is the caller's to unpack, and the next call is about the one after.
-        internal State Next()
+        internal State Next(bool hidden)
         {
             int whole = Start(size, 32, blocks);
             for (; sent < 2 * slices.Count; sent++)
@@ -57,7 +59,7 @@ namespace Labyrinth.Rendering
                 bool second = sent >= slices.Count;
                 var coded = second ? slice.Relief : slice.Colour;
                 int cost = coded.Length + whole;
-                if (away.Count > 0 && held + cost > Least && everywhere + cost > Room) break;
+                if (away.Count > 0 && held + cost > Least && everywhere + cost > (hidden ? Hidden : Seen)) break;
                 away.Enqueue((Ask(coded, coded.Length, size, blocks ? 1 : 0, second ? 2 : slice.Cutout ? 1 : 0), cost));
                 held += cost;
                 everywhere += cost;

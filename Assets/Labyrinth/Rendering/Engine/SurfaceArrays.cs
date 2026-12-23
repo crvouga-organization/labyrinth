@@ -87,7 +87,7 @@ namespace Labyrinth.Rendering
                     {
                         // Workers of the page have it, or it is unpacked here.
                         var found = SurfaceCrew.State.Lost;
-                        while (crew != null && (found = crew.Next()) == SurfaceCrew.State.Waiting) { resting = true; yield return false; }
+                        while (crew != null && (found = crew.Next(behind)) == SurfaceCrew.State.Waiting) { resting = true; yield return false; }
                         if (found == SurfaceCrew.State.Here)
                         {
                             for (int level = 0; level < growing.mipmapCount; level++)
