@@ -35,6 +35,9 @@ for over five seconds of the nine-second crossing. The test logs the largest
 gap between observations in ticks (30 per second) for each seat. Frame rates
 here describe software rendering only.
 
+The release run sets `LABYRINTH_GPU=1` on the Unity runner, so both browsers
+draw on its GPU. On GitHub's hosted runners software rendering timed out.
+
 The two-browser run exposed a stall when consecutive frames took about
 700 ms. Test it with `dotnet run --project tools/checks -c Release -- room --browser`.
 After a gap longer than the 16-command window the client sends one current

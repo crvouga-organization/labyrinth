@@ -542,8 +542,6 @@ jobs:
           LABYRINTH_GPU: '1'
         run: |
           export PATH=$(printf %s "$PATH" | tr : '\n' | grep -v /mise/shims | paste -sd:)
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
           npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
           tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
           dotnet build tools/checks -c Release --disable-build-servers -m:1
