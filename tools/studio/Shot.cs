@@ -41,6 +41,7 @@ internal static partial class Shot {
     if (a[3] == "visits") { Visits(); return; }
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "loading") { Loading(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
+    if (a[3] == "heap") { Heap(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
     if (a[3] == "outlook") { Outlook(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
