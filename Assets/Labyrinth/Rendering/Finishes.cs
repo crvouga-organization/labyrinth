@@ -21,6 +21,8 @@ namespace Labyrinth.Rendering
         public const byte Trodden = 32;
         // A cord has no panels, so its corners are free to say what they are.
         public const byte Lay = 4;
+        // Nor has anything turned or carved. Marble shows the grain of its rock.
+        public const byte Veined = 4;
         // The angle of the grain in the high five bits, the cut in the low three.
         const float Step = MathF.PI / 32;
 
