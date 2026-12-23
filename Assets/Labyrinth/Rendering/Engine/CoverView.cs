@@ -15,12 +15,12 @@ namespace Labyrinth.Rendering
     internal sealed class CoverView : IDisposable
     {
         const int Spots = 1500, Cells = 96, Batch = 511;
-        static readonly VertexAttributeDescriptor[] Layout =
+        internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.UNorm16, 4),
             new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4)
         };
-        static readonly VertexAttributeDescriptor[] PlantLayout =
+        internal static readonly VertexAttributeDescriptor[] PlantLayout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.SNorm16, 4),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
@@ -63,19 +63,11 @@ namespace Labyrinth.Rendering
             ball = (at, reach) => GeometryUtility.TestPlanesAABB(frustum, new Bounds(new Vector3(at.X, at.Y, at.Z), Vector3.one * (2 * reach)));
             try
             {
-                grass = DistrictView.MakeMaterial("LabyrinthCover");
-                tuft = DistrictView.MakeMaterial("LabyrinthCover");
-                tuft.EnableKeyword("_TUFTS");
-                tuft.SetInt("_Mask", 1);
-                tuft.renderQueue = (int)RenderQueue.AlphaTest;
-                stone = DistrictView.MakeMaterial("LabyrinthRock");
-                leaves = DistrictView.MakeMaterial("LabyrinthRock");
-                leaves.EnableKeyword("_LEAVES");
-                leaves.SetInt("_Cull", (int)CullMode.Off);
-                leaves.SetInt("_Mask", 1);
-                leaves.renderQueue = (int)RenderQueue.AlphaTest;
-                green = DistrictView.MakeMaterial("LabyrinthPlant");
-                foreach (var material in new[] { grass, tuft, stone, leaves, green }) material.enableInstancing = true;
+                grass = Grass(false);
+                tuft = Grass(true);
+                stone = Rock(false);
+                leaves = Rock(true);
+                green = Green();
                 lay = Map("Height round the eye", TextureFormat.RGBAHalf);
                 facts = Map("Soil round the eye", TextureFormat.RGBA32);
                 sward = Map("Sward round the eye", TextureFormat.RGBA32);
@@ -91,6 +83,36 @@ namespace Labyrinth.Rendering
                 Dispose();
                 throw;
             }
+        }
+
+        internal static Material Grass(bool tufts)
+        {
+            var grass = DistrictView.MakeMaterial("LabyrinthCover");
+            grass.enableInstancing = true;
+            if (!tufts) return grass;
+            grass.EnableKeyword("_TUFTS");
+            grass.SetInt("_Mask", 1);
+            grass.renderQueue = (int)RenderQueue.AlphaTest;
+            return grass;
+        }
+
+        internal static Material Rock(bool leaves)
+        {
+            var rock = DistrictView.MakeMaterial("LabyrinthRock");
+            rock.enableInstancing = true;
+            if (!leaves) return rock;
+            rock.EnableKeyword("_LEAVES");
+            rock.SetInt("_Cull", (int)CullMode.Off);
+            rock.SetInt("_Mask", 1);
+            rock.renderQueue = (int)RenderQueue.AlphaTest;
+            return rock;
+        }
+
+        internal static Material Green()
+        {
+            var green = DistrictView.MakeMaterial("LabyrinthPlant");
+            green.enableInstancing = true;
+            return green;
         }
 
         public IEnumerable<object> Steps()

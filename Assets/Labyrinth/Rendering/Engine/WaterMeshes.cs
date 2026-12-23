@@ -13,14 +13,14 @@ namespace Labyrinth.Rendering
     internal static class WaterMeshes
     {
         static readonly int Waves = Shader.PropertyToID("_LabWaves"), Heaves = Shader.PropertyToID("_LabHeaves");
-        static readonly VertexAttributeDescriptor[] Water =
+        internal static readonly VertexAttributeDescriptor[] Water =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.UNorm8, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.UNorm8, 4)
         };
-        static readonly VertexAttributeDescriptor[] Stone =
+        internal static readonly VertexAttributeDescriptor[] Stone =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),

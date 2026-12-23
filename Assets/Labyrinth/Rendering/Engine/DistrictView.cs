@@ -142,7 +142,7 @@ namespace Labyrinth.Rendering
                                   Func<Chunk, IEnumerable<Vector3>> repeat, MazeDrawing maze, DistrictModels models, WaterDrawing water)
         {
             var tiles = new DistrictTiles(ingredients);
-            SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
+            SurfaceMaterial = Surface();
             textures = new DistrictTextures(SurfaceMaterial);
             yield return "surface";
             scans = ScanTextures.For(ingredients);
@@ -168,18 +168,10 @@ namespace Labyrinth.Rendering
             props = new PropView(island, plan);
             yield return "props";
             key = Group("Sun and moon").gameObject.AddComponent<Light>();
-            key.type = LightType.Directional;
-            key.shadows = LightShadows.Soft;
-            key.shadowStrength = 0.91f;
-            key.shadowBias = 0.035f;
-            key.shadowNormalBias = 0.34f;
-            key.gameObject.AddComponent<UniversalAdditionalLightData>().softShadowQuality = SoftShadowQuality.Medium;
+            Shadows(key);
             if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
             {
-                pipeline.shadowDistance = quality.ShadowMetres;
-                // Sharp at the feet, whole trees across the village.
-                pipeline.shadowCascadeCount = 3;
-                pipeline.cascade3Split = new Vector2(NearShadow, MiddleShadow);
+                Shadows(pipeline, quality);
                 if (Application.platform == RuntimePlatform.WebGLPlayer)
                 {
                     webPipeline = pipeline;
@@ -306,6 +298,26 @@ namespace Labyrinth.Rendering
             }
             meshes.Finish();
         }
+
+        internal static void Shadows(Light key)
+        {
+            key.type = LightType.Directional;
+            key.shadows = LightShadows.Soft;
+            key.shadowStrength = 0.91f;
+            key.shadowBias = 0.035f;
+            key.shadowNormalBias = 0.34f;
+            key.gameObject.AddComponent<UniversalAdditionalLightData>().softShadowQuality = SoftShadowQuality.Medium;
+        }
+
+        internal static void Shadows(UniversalRenderPipelineAsset pipeline, in SceneQuality quality)
+        {
+            pipeline.shadowDistance = quality.ShadowMetres;
+            // Sharp at the feet, whole trees across the village.
+            pipeline.shadowCascadeCount = 3;
+            pipeline.cascade3Split = new Vector2(NearShadow, MiddleShadow);
+        }
+
+        public static Material Surface() => MakeMaterial("LabyrinthDistrict");
 
         internal static Material MakeMaterial(string resource)
         {

@@ -6,19 +6,10 @@
 #include "LabyrinthSkins.hlsl"
 #include "LabyrinthSurf.hlsl"
 
-// Mean linear colour of each scan, then how much of the dye's hue it takes.
-// How light or dark a maker left a surface comes through on every one of
-// them. A plank keeps most of its own colour. Paint and cloth are mostly dye.
-static const float4 CLAD_MEAN[28] =
-{
-    float4(.409, .320, .202, .3), float4(.229, .210, .154, .3), float4(.209, .200, .172, .3), float4(.192, .167, .137, .3),
-    float4(.120, .078, .053, .3), float4(.179, .170, .149, .4), float4(.119, .109, .089, .3), float4(.076, .093, .030, .3),
-    float4(.202, .165, .120, .3), float4(.092, .073, .047, .3), float4(.112, .082, .036, .3), float4(.138, .094, .051, .3),
-    float4(.265, .201, .136, .5), float4(.293, .222, .125, .4), float4(.212, .199, .177, .38), float4(.124, .112, .052, .30),
-    float4(.233, .221, .176, .34), float4(.241, .207, .152, .3), float4(.198, .167, .115, .3), float4(.553, .518, .442, .80),
-    float4(.162, .124, .091, .50), float4(.132, .180, .186, .82), float4(.208, .164, .119, .62), float4(.193, .167, .132, .45),
-    float4(.125, .090, .058, .3), float4(.206, .165, .110, .3), float4(.441, .311, .196, .90), float4(.077, .050, .040, .72)
-};
+// _LabClad: the mean linear colour of each scan, then how much of the dye's
+// hue it takes. _LabRock: the rocks of the survey, freshly cut. FrameFacts.cs
+// fills both. As constants in here they cost the player's Mac dearly: Unity
+// hands the browser a table that every single dot fills again before reading it.
 
 // How much rain a scan drinks, how readily moss takes, and how far dirt shows.
 half3 CladNature(uint skin)
@@ -52,10 +43,6 @@ struct Mason
     half3 stone;
 };
 
-// The rocks of the survey, freshly cut: MazeStone.Fresh.
-static const half3 BED[8] = { half3(.32, .27, .19), half3(.42, .30, .18), half3(.47, .42, .32), half3(.13, .14, .155),
-    half3(.30, .27, .255), half3(.085, .088, .090), half3(.36, .27, .17), half3(.32, .27, .19) };
-
 // What the court at a place was for, whoever built it.
 uint CourtOf(float3 p)
 {
@@ -75,21 +62,21 @@ Mason MasonOf(float3 p, float3 n)
     uint rock = (uint)(w.a * 255 + .5) & 7u;
     // Sawn blocks of one size for a king's gallery, out of the softest rock
     // that lies under the works.
-    if (o.area == WORKS_HALLS) { o.set = float4(.90, 1.02, 0, .04); o.joint = .20; o.dressed = .70; o.stone = BED[rock]; }
+    if (o.area == WORKS_HALLS) { o.set = float4(.90, 1.02, 0, .04); o.joint = .20; o.dressed = .70; o.stone = _LabRock[rock].rgb; }
     // Nobody knows who moved these. They were split out of the ground they
     // stand on, so slate came in thinner beds than granite did, and the sea
     // wind has laid one dark crust over all of it.
     else if (o.area == WORKS_HEART)
     {
         o.set = float4(rock == 3u ? 1.76 : rock == 1u || rock == 6u ? 2.10 : 2.44, 1.75, 1.1, .46);
-        o.joint = .75; o.dressed = 0; o.stone = lerp(BED[rock], half3(.072, .090, .072), .58);
+        o.joint = .75; o.dressed = 0; o.stone = lerp(_LabRock[rock].rgb, half3(.072, .090, .072), .58);
     }
     // Dug out of its own ground, sawn small enough for one man to carry, and
     // limewashed for the dead.
-    else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(BED[rock], half3(.42, .39, .32), .62); }
+    else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(_LabRock[rock].rgb, half3(.42, .39, .32), .62); }
     // Houses. One man laid these with what he could lift, and all of one row
     // came out of the same hole.
-    else if (o.area == WORKS_RUINS) { o.set = float4(.64, .40, .42, .40); o.joint = .62; o.dressed = .25; o.stone = lerp(BED[rock], half3(.37, .32, .24), .40); }
+    else if (o.area == WORKS_RUINS) { o.set = float4(.64, .40, .42, .40); o.joint = .62; o.dressed = .25; o.stone = lerp(_LabRock[rock].rgb, half3(.37, .32, .24), .40); }
     else o.area = 0u;
     return o;
 }
@@ -410,13 +397,13 @@ Clothed Dress(Clad c, half3 turn)
     [branch] if (stone && c.normal.y > .7)
     {
         half flatly = smoothstep(.40, .12, abs(dot(c.normal, normalize(_WorldSpaceCameraPos - c.world))));
-        half3 usual = CLAD_MEAN[c.skin].rgb;
+        half3 usual = _LabClad[c.skin].rgb;
         half bright = dot(a.rgb, half3(.2126, .7152, .0722)) / dot(usual, half3(.2126, .7152, .0722));
         a.rgb = lerp(a.rgb * lerp(1, min(1, 1.1 / max(.01, bright)), flatly), usual, .60 * flatly);
     }
     // A dressed face keeps little of the quarry. Pottery, wax, bone and rubbed marble keep next to nothing.
     half fired = lime && c.kind == 0u && by.area == 0u ? rubbed ? .45 : .85 : 0;
-    a.rgb = lerp(a.rgb, CLAD_MEAN[c.skin].rgb * (.86 + .28 * height), lime ? fired : by.dressed);
+    a.rgb = lerp(a.rgb, _LabClad[c.skin].rgb * (.86 + .28 * height), lime ? fired : by.dressed);
     slope *= 1 - (lime ? fired : .8 * by.dressed);
 
     // Metres to the nearest edge of the piece.
@@ -450,7 +437,7 @@ Clothed Dress(Clad c, half3 turn)
     if (rubbed) nature.y = 1;
 
     // The dye, no brighter than earth and mineral colours were.
-    half4 mean = CLAD_MEAN[c.skin];
+    half4 mean = _LabClad[c.skin];
     if (by.area != 0u && !lime) mean.a = .85;
     const half3 weigh = half3(.2126, .7152, .0722);
     half grey = max(.004, dot(c.dye, weigh)), own = dot(mean.rgb, weigh);
@@ -843,7 +830,7 @@ half3 Opening(Clad c, float2 px, float2 py, float3 eye, half key, half3 lamps)
     float pixel = length(c.dx) * rate.x * 1.3;
     half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv * rate.x, rate.z, float2(pixel, 0), float2(0, pixel));
     const half3 weigh = half3(.2126, .7152, .0722);
-    half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(CLAD_MEAN[c.skin].rgb, weigh), .3, 2);
+    half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(_LabClad[c.skin].rgb, weigh), .3, 2);
     stone = lerp(stone, half3(.060, .046, .033) * (.6 + a.a), joist);
     // A lamp has burned on the shelves of the dead for as long as anybody came.
     if (niche && MasonOf(c.world, c.normal).area == WORKS_CRYPT) stone *= lerp(half3(.62, .55, .46), half3(.22, .19, .16), saturate(hit.y / size.y * .8 + hit.z));

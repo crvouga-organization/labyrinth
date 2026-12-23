@@ -66,6 +66,8 @@ namespace Labyrinth.Rendering
             swell = Swell.For(island);
             waters = Waters.For(island);
             for (int i = 0; i < names.Length; i++) names[i] = Shader.PropertyToID(FrameFacts.Names[i]);
+            Table("_LabClad", FrameFacts.Clad, FrameFacts.Means);
+            Table("_LabRock", FrameFacts.Rock, FrameFacts.Rocks);
             try
             {
                 dome = Own(DistrictView.MakeMaterial("LabyrinthDome"));
@@ -249,6 +251,13 @@ namespace Labyrinth.Rendering
             falling.shadowCastingMode = ShadowCastingMode.Off;
             falling.lightProbeUsage = LightProbeUsage.Off;
             falling.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        }
+
+        void Table(string name, int first, int count)
+        {
+            var rows = new Vector4[count];
+            for (int i = 0; i < count; i++) rows[i] = Read(Facts.Values[first + i]);
+            Shader.SetGlobalVectorArray(name, rows);
         }
 
         static Vector4 Read(System.Numerics.Vector4 v) => new Vector4(v.X, v.Y, v.Z, v.W);
