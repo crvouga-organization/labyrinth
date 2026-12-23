@@ -110,11 +110,16 @@ namespace Labyrinth.Art
                         float q = Cut(i+3);
                         end = o+X*(s*(Breadth(q,true)-.08f))+Z*q;
                     }
+                    // Where the side turns in, a post is nearer to the planks than
+                    // the rail's .08 m says. Set its foot back by the difference,
+                    // or it comes out through them. The head stays under the rail.
+                    float turn = (Breadth(b,boat)-Breadth(a,boat))/(b-a);
+                    V heel = X*(s*.08f*(1-Sqrt(1+turn*turn)));
                     int posts = boat ? 1 : (int)Ceiling((b-a)/1.45f);
                     for (int j = 0; j < posts; j++)
                     {
                         V p = V.Lerp(foot,end,j/(float)posts), q = V.Lerp(foot,end,(j+1f)/posts);
-                        RailPost(p,height);
+                        RailPost(p,height,heel);
                         if (!boat)
                         {
                             V cap = p+Y*(height+.047f);
@@ -251,9 +256,9 @@ namespace Labyrinth.Art
             Panel(p+band,q+band,q+band+Y*.011f,p+band+Y*.011f,-u,0x725737,Metal,0xb58551);
         }
 
-        void RailPost(V p, float height)
+        void RailPost(V p, float height, V heel = default)
         {
-            Spar(p,p+Y*height,.077f,.063f,Umber,Wood,7);
+            Spar(p+heel,p+Y*height,.077f,.063f,Umber,Wood,7);
             foreach (float y in new[] { height-.136f, height-.015f })
                 Spar(p+Y*y,p+Y*(y+.047f),.079f,.078f,Brass,Metal,7,false);
         }
