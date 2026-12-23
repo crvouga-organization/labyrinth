@@ -488,8 +488,11 @@ jobs:
       github.ref == 'refs/heads/main' && github.ref_protected &&
       ((github.event_name == 'workflow_dispatch' && inputs.delivery == 'publish-web') ||
        (github.event_name == 'push' && needs.browser-ci.result == 'success'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The voyage needs a GPU, which hosted runners lack.
+    runs-on:
+      group: ${{ vars.LABYRINTH_UNITY_RELEASE_GROUP }}
+      labels: [self-hosted, linux, x64, unity-6000.7]
+    timeout-minutes: 60
     # Reading a private draft on the public repository requires push access.
     # No Git token is persisted and neither player inherits an Actions environment.
     permissions:
@@ -507,6 +510,8 @@ jobs:
           node-version: 26
           package-manager-cache: false
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
           dotnet-version: 10.0.403
       - name: Reopen the draft against the independent handoff digest and reservation
@@ -522,6 +527,8 @@ jobs:
         run: python3 -IB tools/headless/browser_release.py restore
       - name: Verify the single-domain site and recover two four-player rooms
         run: |
+          # Version-manager shims fail in the tests' scrubbed environment.
+          export PATH=$(printf %s "$PATH" | tr : '\n' | grep -v /mise/shims | paste -sd:)
           npm --prefix platform/cloudflare ci --ignore-scripts --no-audit --no-fund
           npm --prefix platform/cloudflare run check
           python3 -IB tools/lobby.py
@@ -532,13 +539,15 @@ jobs:
       - name: Cross the harbor and rejoin through two independent WebGL players
         env:
           PLAYWRIGHT_BROWSERS_PATH: '0'
+          LABYRINTH_GPU: '1'
         run: |
+          export PATH=$(printf %s "$PATH" | tr : '\n' | grep -v /mise/shims | paste -sd:)
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
           npm --prefix tools/browser ci --ignore-scripts --no-audit --no-fund
           tools/browser/node_modules/.bin/playwright-core install --only-shell --no-remove chromium
           dotnet build tools/checks -c Release --disable-build-servers -m:1
-          bash .github/validation/loopback.sh --browser
+          ./lab turn browser -- bash .github/validation/loopback.sh --browser
       - name: Rehearse the Worker and image configuration
         run: node platform/cloudflare/browser-deploy.mjs dry-run
 

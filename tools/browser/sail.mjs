@@ -4,14 +4,18 @@ import { HOST } from "../../platform/cloudflare/domain.mjs";
 
 export const origin = "https://" + HOST;
 
+// LABYRINTH_GPU draws on the host's GPU. The release voyage needs it: the
+// software renderers cannot keep a player in its seat through the crossing.
+const gpu = !!process.env.LABYRINTH_GPU;
+
 export const launch = (host, mesa = false) => chromium.launch({
   headless: true,
-  ...(mesa && { env: { ...process.env, EGL_PLATFORM: "surfaceless", LP_NUM_THREADS: "4",
-    LIBGL_ALWAYS_SOFTWARE: "true", GALLIUM_DRIVER: "llvmpipe" } }),
+  ...((mesa || gpu) && { env: { ...process.env, EGL_PLATFORM: "surfaceless",
+    ...(!gpu && { LP_NUM_THREADS: "4", LIBGL_ALWAYS_SOFTWARE: "true", GALLIUM_DRIVER: "llvmpipe" }) } }),
   args: [
     "--host-resolver-rules=MAP " + HOST + " 127.0.0.1:" + host.port,
     "--ignore-certificate-errors-spki-list=" + host.spki,
-    "--use-gl=angle", ...(mesa
+    "--use-gl=angle", ...(mesa || gpu
       ? ["--use-angle=gl-egl", "--ignore-gpu-blocklist"]
       : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
     "--disable-renderer-backgrounding", "--disable-background-timer-throttling"
