@@ -211,10 +211,10 @@ Shader "Labyrinth/Animal"
                 // Tufts are as wide as a hand, on a face or a leg as a thumb. They follow the
                 // body and not the strands, whose way changes from one triangle to the next
                 // where two parts meet.
-                float small = 1 - smoothstep(.050, .080, grain);
+                float small = 1 - smoothstep(.012, .030, grain);
                 float3 r = i.rest * float3(62, 62, 38), lie = sin(r.zxy + 1.8 * sin(r.yzx * .6));
                 float3 q = i.rest * float3(230, 230, 170);
-                lie = lerp(lie, 1.4 * sin(q.zxy + 1.8 * sin(q.yzx * .6)), small);
+                lie = lerp(lie, .7 * sin(q.zxy + 1.8 * sin(q.yzx * .6)), small);
                 float tuft = .25 * (lie.x + lie.y);
                 n = normalize(n + lie * (.09 * far));
                 slope.x = strand * lerp(.45, .8, small) * close;
