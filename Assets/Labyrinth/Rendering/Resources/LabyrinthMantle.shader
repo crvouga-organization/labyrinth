@@ -206,7 +206,9 @@ Shader "Labyrinth/Mantle"
                 lit = lerp(.4, 1, smoothstep(.3, .95, lie.a));
                 // Snow stays on the outer leaves and falls through between them.
                 _Swept = lerp(.95, .30, smoothstep(.55, 1, lie.a));
+                half reached = KeyShade(p, n);
             #else
+                half reached = KeyShade(p, n);
                 [branch] if (i.wears < 63.5)
                 {
                     // The eye looks past the outer leaves into the hedge. A tier
@@ -223,8 +225,11 @@ Shader "Labyrinth/Mantle"
                     float large;
                     {
                         float k = Patch(float2(p.x + p.z, p.y + .7 * p.x) * .8 + 5) * 7, one = floor(k);
-                        half edge = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv).a;
-                        one += k - one + (edge - .5) * .35 > .5 ? 1 : 0;
+                        k -= one;
+                        // Away from the cut no leaf can move a dot across it.
+                        [branch] if (abs(k - .5) <= .175)
+                            k += (SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabVein, sampler_LabVein, i.uv, i.wears, du, dv).a - .5) * .35;
+                        one += k > .5 ? 1 : 0;
                         float turned = (frac(one * .618) - .5) * 1.3;
                         large = lerp(.8, 1.35, frac(one * .755));
                         set = float2x2(cos(turned), -sin(turned), sin(turned), cos(turned)) * large;
@@ -258,8 +263,11 @@ Shader "Labyrinth/Mantle"
                                     Over(m, tilt, deep, deep.cover);
                                 }
                                 Over(m, tilt, second, second.cover);
-                                // Sun comes in only where the outer leaves let it.
-                                half roof = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, laid + mul(set, beam - sight) * .09, i.wears, lu, lv).a;
+                                // Sun comes in only where the outer leaves let it. In
+                                // the shade there is none to be let in.
+                                half roof = 0;
+                                [branch] if (reached * second.cover > 0)
+                                    roof = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabPage, sampler_LabPage, laid + mul(set, beam - sight) * .09, i.wears, lu, lv).a;
                                 lit = lerp(.25, 1 - .75 * roof, second.cover);
                             }
                             Over(m, tilt, fin, fin.cover);
@@ -297,8 +305,7 @@ Shader "Labyrinth/Mantle"
                 m.albedo *= 1 - .2 * wet;
                 m.rough = lerp(m.rough, .28, wet * .8);
                 // Leaves in front keep the sun off those behind.
-                half reached = KeyShade(p, n), shade = reached * lit;
-                half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
+                half3 color = Shine(m, eye, reached * lit) + LampLight(p, i.clip, m.normal, m.albedo);
                 // Leaves pass the sun on from one to the next, into the shade too,
                 // as LeafLight has it for the woods. In the evening the walls keep
                 // it from all of them, and there is nothing to pass on.
