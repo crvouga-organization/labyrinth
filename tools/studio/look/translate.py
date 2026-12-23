@@ -40,8 +40,8 @@ def frame_first(code):
     block = re.search(r'^FRAME_START$.*?^FRAME_END$', code, re.S | re.M)
     if not block:
         return PROXY + code
-    head, tail = PROXY.split('struct Light', 1)
-    return head + block.group(0) + '\nstruct Light' + tail + code.replace(block.group(0), '')
+    head, tail = PROXY.split('cbuffer View', 1)
+    return head + block.group(0) + '\ncbuffer View' + tail + code.replace(block.group(0), '')
 
 
 def translate(job):

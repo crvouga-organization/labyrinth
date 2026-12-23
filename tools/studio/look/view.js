@@ -184,11 +184,11 @@ function visible(b, M, pad = 0) {
   }
   return true
 }
-// 72 numbers, then eight for a lamp. The shaders read 32 lamps, a second set of them may read 256.
-const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256), frame = new Float32Array(232)
-// The lamps that reach the picture, and the lists that draws have asked for. As in
-// the game a draw gets up to eight lamps whose light touches it, the strongest there
-// first. {"lamps":256} gives every draw every lamp, to show what the lists leave out.
+// 72 numbers, then LampSheet's list: eight for each of up to 32 lamps, and how many in the eighth.
+const view = new Float32Array(72 + 8 * 32), ROOM = 4 * view.length, frame = new Float32Array(232)
+// The lamps of the picture. All that is drawn reads them all, as in the game.
+// {"lamps":8} gives every draw eight of its own choice, about as Unity's pipeline
+// did: those whose light touches it, the strongest there first.
 const lamps = { all: [], stamp: '', lists: new Map(), bound: null }
 function extent(m, list) {
   if (m.box || !m.inst) return m.box
@@ -202,7 +202,7 @@ function light(m, list) {
     const b = lamps.all.length ? extent(m, list) : null, near = []
     lamps.all.forEach((x, i) => {
       let d = 0; if (b) for (let k = 0; k < 3; k++) d += (x[k] - Math.min(b[k + 3], Math.max(b[k], x[k]))) ** 2
-      if (tune.lamps > 8 || d * x[3] < 1 && x[7] > 0) near.push([x[4] * x[7] / (1 + d), i])
+      if (d * x[3] < 1) near.push([x[4] / (1 + d), i])
     })
     m.lamps = { stamp: lamps.stamp, key: near.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, tune.lamps).map(x => x[1]).join() }
   }
@@ -211,7 +211,7 @@ function light(m, list) {
   if (own.stamp !== lamps.stamp) {
     own.stamp = lamps.stamp
     const some = m.lamps.key === '' ? [] : m.lamps.key.split(',').map(i => lamps.all[i])
-    const v = new Float32Array(72 + 8 * Math.max(1, some.length)); v.set(view.subarray(0, 72)); some.forEach((x, i) => { v.set(x, 72 + 8 * i); if (tune.lamps <= 8) for (let k = 4; k < 7; k++) v[72 + 8 * i + k] *= x[7] }); v[79] = some.length
+    const v = new Float32Array(72 + 8 * Math.max(1, some.length)); v.set(view.subarray(0, 72)); some.forEach((x, i) => v.set(x, 72 + 8 * i)); v[79] = some.length
     gl.bindBuffer(gl.UNIFORM_BUFFER, own.id); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, v)
   }
   if (lamps.bound !== own.id) { gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, own.id); lamps.bound = own.id }
@@ -222,7 +222,7 @@ function draw(m, name) {
   const list = m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
   if (m.lists && !list?.[1]) return
   use(name); bindMesh(m, name)
-  if (now.lit) light(m, list)
+  if (now.lit && tune.lamps < 32) light(m, list)
   if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, m.own)
   if (list) {
     gl.bindBuffer(gl.ARRAY_BUFFER, m.inst)
@@ -258,7 +258,7 @@ const skip = new Set()
 // "atlas" overrides the side of the shadow map that the frame itself asks for.
 // Shaders that bring Tree_LAID colour near trees by it, on the depth that Solid laid without an offset.
 const laid = m => !counting && tune.solid && m.program === 'Tree.Tree' && !!programs['Tree.Tree_LAID']
-const tune = { hills: 1, atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 8 }
+const tune = { hills: 1, atlas: 0, level: -1, far: 1, sky: 0, casts: 1, solid: 1, strip: 0, tick: 0, lamps: 32 }
 const SLICES = 32
 // While counting, what it names adds a sixteenth of white for every dot it lights.
 let counting = null
@@ -287,7 +287,9 @@ function render(cam, index, seconds) {
   view.set(new Float32Array(bin, F.view, 72))
   view.fill(0, 72)
   const lit = new Float32Array(bin, F.view + 288, 1)[0]
-  lamps.all = Array.from({ length: lit }, (_, i) => [...new Float32Array(bin, F.view + 304 + 32 * i, 8)])
+  // Scenes packed before LampSheet also hold lamps that don't burn, with a share of 0.
+  lamps.all = Array.from({ length: lit }, (_, i) => [...new Float32Array(bin, F.view + 304 + 32 * i, 8)]).filter(x => x[7] > 0).slice(0, 32).map(x => [...x.slice(0, 4), x[4] * x[7], x[5] * x[7], x[6] * x[7], 0])
+  lamps.all.forEach((x, i) => view.set(x, 72 + 8 * i)); view[79] = lamps.all.length
   frame.set(new Float32Array(bin, F.frame, frame.length))
   levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)
   if (seconds !== undefined) frame[27] = seconds
@@ -489,7 +491,7 @@ window.look = {
     const wide = to.dome ?? 2048
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.hills = to.hills ?? 1; tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 8; tune.tick = 0
+    tune.hills = to.hills ?? 1; tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 32; tune.tick = 0
     if (ext.aniso) for (const t of Object.values(textures)) if (t.aniso) {
       const want = Math.min(t.aniso, to.aniso ?? 16)
       if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }

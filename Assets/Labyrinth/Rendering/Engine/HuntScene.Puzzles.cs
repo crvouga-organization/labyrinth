@@ -53,7 +53,7 @@ namespace Labyrinth.Rendering
                     meshes.Still(meshes.Place(meshes.Upload("Told on stone", Fittings.Slab(plan.Puzzles[spot.Link], 1)), parent, At(spot.At, spot.Y))).localRotation = Turn(spot.Facing.Yaw);
                 if (spot.Kind != SpotKind.Brazier) continue;
                 meshes.Still(meshes.Place(cold ??= meshes.Upload("Brazier", Fittings.Brazier()), parent, At(spot.At, spot.Y)));
-                var light = new GameObject("Brazier").AddComponent<Light>();
+                var light = meshes.Lit.Kindle(new GameObject("Brazier").AddComponent<Light>());
                 light.transform.SetParent(parent, false);
                 light.transform.position = At(spot.At, spot.Y + 1.3f);
                 light.type = LightType.Point;
@@ -102,13 +102,13 @@ namespace Labyrinth.Rendering
                 mesh.bounds = new Bounds(Vector3.up * 1.5f, Vector3.one * 7);
                 meshes.Own(mesh);
             }
-            won = Glowing("Solved court", parent);
-            for (int i = 0; i < blazes.Length; i++) blazes[i] = Glowing("Court fire", parent);
+            won = Glowing("Solved court", meshes, parent);
+            for (int i = 0; i < blazes.Length; i++) blazes[i] = Glowing("Court fire", meshes, parent);
         }
 
-        static Light Glowing(string name, Transform parent)
+        static Light Glowing(string name, DistrictMeshes meshes, Transform parent)
         {
-            var light = new GameObject(name).AddComponent<Light>();
+            var light = meshes.Lit.Kindle(new GameObject(name).AddComponent<Light>());
             light.transform.SetParent(parent, false);
             light.type = LightType.Point;
             light.shadows = LightShadows.None;
