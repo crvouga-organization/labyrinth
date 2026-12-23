@@ -511,7 +511,7 @@ namespace Labyrinth.Player
                     double share = rehearsal?.Busy == true ? 10 : Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
                     var materials = ScanTextures.For(assets.Library);
                     materials.Widest = SceneQuality.At(Settings.Quality).Scan;
-                    ScanMeshes.For(assets.Library).Share(materials, share * 1.5);
+                    ScanMeshes.For(assets.Library).Share(materials, share * 1.5, true);
                     TreeShelf.For(assets.Library).Step(share * .5);
                     PageMemory.Mark("textures");
                 }

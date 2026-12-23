@@ -64,7 +64,7 @@ namespace Labyrinth.Rendering
 
         // Work for about this long: behind the loading page for longer, in play
         // for the little a frame can spare.
-        public void Step(double milliseconds)
+        public void Step(double milliseconds, bool hidden)
         {
             if (Complete) return;
             clock.Restart();
@@ -78,18 +78,24 @@ namespace Labyrinth.Rendering
                 }
                 if (clock.Elapsed.TotalMilliseconds >= milliseconds) return;
             }
-            if (!arrays.Step(milliseconds - clock.Elapsed.TotalMilliseconds)) return;
+            if (!arrays.Step(milliseconds - clock.Elapsed.TotalMilliseconds, hidden)) return;
             Shader.SetGlobalTexture(Paint, arrays.Colour);
             Shader.SetGlobalTexture(Slope, arrays.Relief);
         }
 
+        // Parts may arrive after the land, but not stay blurred for long.
+        public IEnumerable<bool> Need()
+        {
+            while (arrays.Width > 0 && arrays.Blurred) { Step(50, false); yield return false; }
+        }
+
         // Materials and parts take turns, so that rocks need not wait until
         // every floor is sharp.
-        public void Share(ScanTextures materials, double milliseconds)
+        public void Share(ScanTextures materials, double milliseconds, bool hidden)
         {
             turn = !turn;
-            if (materials.Complete || turn && !Complete) Step(milliseconds);
-            else materials.Step(milliseconds);
+            if (materials.Complete || turn && !Complete) Step(milliseconds, hidden);
+            else materials.Step(milliseconds, hidden);
         }
 
         void Make(int i)
