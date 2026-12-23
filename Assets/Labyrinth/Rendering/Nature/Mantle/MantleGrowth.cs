@@ -248,7 +248,9 @@ namespace Labyrinth.Rendering
             var luck = new Luck(seed);
             var look = Fate(new IvyLook(), theme, .5f, 1);
             var cross = Vector3.Cross(Mantle.Up, along);
-            for (float x = -half; x < half; x += .34f)
+            // It hangs right over whoever walks below, so its leaves are no
+            // broader than a hand, and there are more of them.
+            for (float x = -half; x < half; x += .2f)
                 for (int k = 0; k < 3; k++)
                 {
                     bool hangs = k == 2;
@@ -261,8 +263,8 @@ namespace Labyrinth.Rendering
                     var leaf = Mantle.Leafy(look, root, 5, ref luck, true);
                     leaf.Sway = hangs ? .7f : .25f;
                     bool dead = luck.Roll() < look.Bare;
-                    bed.Cards.Card(Leaves.Pick(dead ? LeafKind.Twig : LeafKind.Ivy, (uint)(luck.Roll() * 4096)), root - way * .2f, way, across,
-                        Vector3.Normalize(hangs ? flat + Mantle.Up * .3f : Mantle.Up + flat * .2f), hangs ? luck.Between(.6f, 1.2f) : luck.Between(.8f, 1.15f), .05f, leaf);
+                    bed.Cards.Card(Leaves.Pick(dead ? LeafKind.Twig : LeafKind.Ivy, (uint)(luck.Roll() * 4096)), root - way * .12f, way, across,
+                        Vector3.Normalize(hangs ? flat + Mantle.Up * .3f : Mantle.Up + flat * .2f), hangs ? luck.Between(.35f, .65f) : luck.Between(.45f, .7f), .03f, leaf);
                 }
         }
 

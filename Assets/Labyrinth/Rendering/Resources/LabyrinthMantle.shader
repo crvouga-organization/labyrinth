@@ -166,6 +166,8 @@ Shader "Labyrinth/Mantle"
                 // What is left of a leaf has an edge, or it would look like a ghost.
                 half eaten = 1.08 - i.facts.w - lie.a * i.facts.w;
                 cover *= saturate(eaten / max(.02, fwidth(eaten)) + .5) * saturate((i.facts.z * 1.3 - i.facts.y * .3) * 3);
+                // None hangs right before the eye. LabyrinthPlant says the same.
+                cover *= saturate(away * 1.67 - .83);
                 clip(cover - .02);
                 m.albedo = leaf.rgb * i.dye;
                 float2 tilt = lie.xy * 2 - 1;
