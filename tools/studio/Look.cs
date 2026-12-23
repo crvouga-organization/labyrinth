@@ -262,13 +262,13 @@ internal static partial class Shot {
     // The lamps of this picture, as LampLights has them in the game.
     Span<Vector4> sides = stackalloc Vector4[4]; ForestPicker.Planes(view, sides); Pick.Choose(lamps.Select(x => (x.Center, x.Range)).ToList(), eye, sides);
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
-    var own = Burning(Seen.Count - 1); int now = Math.Min(Seen[^1].Count, own.Length) - 1;
+    var own = Burning(Seen.Count - 1, Seen[^1].Count - 1);
     Land.Look(new V(1e9f)); Land.Look(eye); Lit.Begin(eye);
     foreach (var (at, power, range) in Warm) Lit.Add(at, range, power * new V(1, .448f, .119f), sides, Land);
-    if (now >= 0) Lit.Add(own[now].Flame, 15, 4.6f * new V(1, .477f, .119f), sides, Land); // HuntScene.Lantern
+    foreach (var at in own) Lit.Add(at, 15, 4.6f * new V(1, .477f, .119f), sides, Land); // HuntScene.Lantern
     if (amount > .005f) for (int i = 0; i < lamps.Count; i++) Lit.Add(lamps[i].Center, lamps[i].Range, lamps[i].Strength * amount * Pick.Share[i] * new V(1, .434f, .084f), sides, Land);
     Lit.End();
-    if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {Lit.Count} of {lamps.Count + Warm.Count + (now < 0 ? 0 : 1)} lamps light the picture");
+    if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {Lit.Count} of {lamps.Count + Warm.Count + own.Count} lamps light the picture");
     data.AddRange(new[] { (float)Lit.Count, 0, 0, 0 });
     for (int i = 0; i < Lit.Count; i++) { Vector4 at = Lit.Lamps[2 * i], light = Lit.Lamps[2 * i + 1]; data.AddRange(new[] { at.X, at.Y, at.Z, at.W, light.X, light.Y, light.Z, 1 }); }
     return (data.ToArray(), Floats(facts.Values));
