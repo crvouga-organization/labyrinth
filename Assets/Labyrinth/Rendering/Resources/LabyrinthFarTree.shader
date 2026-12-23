@@ -146,7 +146,11 @@ Shader "Labyrinth/FarTree"
                 float level = LeafLevel(ddx(i.uv.xy), ddy(i.uv.xy)) + 2.6;
                 [branch] if (_LabLand.x + _LabLand.y > 0)
                     _Swept = Shaken(.82, smoothstep(.40, .95, i.stand.x), i.uv.xy * 12 + i.extra.w * 7.1, level);
-                half3 color = LeafLight(m, eye, shade, 1e3, i.mirror);
+                // Bark takes its light as it does near by. In the shade that is less
+                // blue than what leaves get, and a pale trunk shows it.
+                half3 color;
+                [branch] if (leafy < .5) color = Shine(m, eye, shade);
+                else color = LeafLight(m, eye, shade, 1e3, i.mirror);
                 return half4(Develop(LeafAir(color, i.air, p)), cover);
             }
             ENDHLSL
