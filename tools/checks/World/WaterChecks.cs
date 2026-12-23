@@ -42,10 +42,12 @@ namespace Labyrinth.Checks
             if (Asked("adrift")) CheckAdrift(Surveyor.Create(7, null, CancellationToken.None));
         }
 
-        static string FromRepository(string path)
+        static string FromRepository(string path) => File.ReadAllText(PathInRepository(path));
+
+        static string PathInRepository(string path)
         {
             for (var at = new DirectoryInfo(Directory.GetCurrentDirectory()); at != null; at = at.Parent)
-                if (File.Exists(Path.Combine(at.FullName, path))) return File.ReadAllText(Path.Combine(at.FullName, path));
+                if (File.Exists(Path.Combine(at.FullName, path))) return Path.Combine(at.FullName, path);
             throw new FileNotFoundException("Run the check inside the repository", path);
         }
 

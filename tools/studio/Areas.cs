@@ -45,6 +45,8 @@ namespace Studio { internal static partial class Shot {
     Blocks.Add((shape.Vertices.Select(v => new DistrictCorner(new Fittings.Vertex(v.Position + at, v.Normal, v.Color, v.Material, v.Detail, v.Lean), rows)).ToArray(), shape.Indices.ToArray(), casts, number));
   }
   static readonly List<(WaterBrook.Piece Piece, V At)> Surges = new List<(WaterBrook.Piece, V)>();
+  // The sixteen candles nearest to a camera burn softly, within 12 metres of it, as in the game.
+  static bool Soft(V at, GlowKind kind) => kind == GlowKind.Candle && Views != null && Enumerable.Range(0, Views.Length).Any(c => Wanted(c) && V.Distance(at, Views[c].Eye) < 12 && Glows.Count(g => g.Kind == GlowKind.Candle && V.Distance(g.At, Views[c].Eye) < V.Distance(at, Views[c].Eye)) < 16);
   // The live half of the maze as it stands on one tick: TICK=, AWAKE= seconds.
   static void MazeLive(List<DistrictCorner> points, List<int> ids, PigmentRows rows, RunPlan plan) {
     int Read(string name, int other) => int.TryParse(Environment.GetEnvironmentVariable(name), out int n) ? n : other;
@@ -64,8 +66,8 @@ namespace Studio { internal static partial class Shot {
     foreach (var bed in beds) { Block(bed, bed.Core, rows, true, Beds.Count); Block(bed, bed.Fine, rows, false, Beds.Count); Beds.Add(bed); }
     int seen = 0;
     Works = (live, run);
-    foreach (var piece in live.Pieces) if (piece.Kind is PieceKind.Blade or PieceKind.Sweep && Names != null) continue; else if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { if (piece.Kind == PieceKind.Water) Surges.Add((live.Waters[shape], pose.Translation)); else Put(live.Shapes[shape], pose); seen++; }
-    for (int i = Glows.Count - 1; i >= 0; i--) { if (!Glows[i].Burns(run, i)) { Glows.RemoveAt(i); continue; } Put(Fittings.Glow(Glows[i].Kind), M.CreateTranslation(Glows[i].At)); }
+    foreach (var piece in live.Pieces) if (piece.Kind is PieceKind.Blade or PieceKind.Sweep && Names != null) continue; else if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { if (piece.Kind == PieceKind.Water) Surges.Add((live.Waters[shape], pose.Translation)); else if (piece.Kind == PieceKind.Spores) { var (age, thick) = live.Cloud(piece, run, 1); Airs.Add((AirKind.Pollen, pose, 1, age, thick)); } else Put(live.Shapes[shape], pose); seen++; }
+    for (int i = Glows.Count - 1; i >= 0; i--) { if (!Glows[i].Burns(run, i)) { Glows.RemoveAt(i); continue; } var g = Glows[i].At; if (Soft(g, Glows[i].Kind)) Burn(AirKind.Candle, g.X, g.Y, g.Z, .09f, .09f, .045f); else Put(Fittings.Glow(Glows[i].Kind), M.CreateTranslation(g)); if (Glows[i].Kind == GlowKind.Fire) Burn(AirKind.Fire, g.X, g.Y, g.Z, .62f, .64f, .35f); }
     Console.WriteLine($"courts {beds.Count} beds, {beds.Sum(b => b.Core.Indices.Count / 3)} triangles that cast, worst {beds.Max(b => b.Core.Indices.Count / 3)}, {beds.Sum(b => b.Fine.Indices.Count / 3)} that do not, worst {beds.Max(b => b.Fine.Indices.Count / 3)}; with the growth in {still:F0} ms, worst court {worst:F1}; {live.Pieces.Count} pieces of {live.Shapes.Count} shapes, {seen} showing; {Glows.Count} flames");
     { long[] kinds = new long[4]; foreach (var b in beds) { foreach (var (part, at) in new[] { (b.Solid, 0), (b.Cards, 2), (b.Close, 3) }) for (int i = 0; i < part.Faces.Count; i += 3) kinds[at + (at == 0 && part.Corners[part.Faces[i]].Wears >= Mantle.Scan ? 1 : 0)]++; }
       Console.WriteLine($"growth on {plan.Maze.Bays.Count} courts: hedge {kinds[0]}, bark {kinds[1]}, leaves {kinds[2]}, close {kinds[3]} triangles; {beds.Sum(b => b.Solid.Corners.Count + b.Cards.Corners.Count + b.Close.Corners.Count) * 28 / 1e6:F1} MB"); }
