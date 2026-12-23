@@ -219,10 +219,12 @@ namespace Labyrinth.Rendering
                     break;
                 case PieceKind.Ladder:
                 {
-                    // Drawn up out of reach. It hangs on the edge it leant on.
+                    // Drawn up out of reach of whoever stands before it, also
+                    // where the ground falls away towards the wall. It hangs on
+                    // the edge it leant on.
                     if (run.Has(p.Index, RunState.Opened)) break;
                     var s = plan.Spots[p.Index];
-                    float rise = plan.Brow(s.Link) - at.Y, drawn = Min(2.5f, rise - .3f);
+                    float rise = plan.Brow(s.Link) - at.Y, drawn = Min(2.5f + Max(0, s.Y - at.Y), rise - .3f);
                     at += new Vector3(s.Facing.X, 0, s.Facing.Z) * (Lean(s) * drawn / rise) + Vector3.UnitY * drawn;
                     break;
                 }
