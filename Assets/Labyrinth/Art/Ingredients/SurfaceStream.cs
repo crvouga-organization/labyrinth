@@ -13,29 +13,34 @@ namespace Labyrinth.Art
     // 2 x 2 group as the next coarser level, so a level is an ordinary box
     // filtered mip before its fitted correction. The differences are quantized
     // and coded with range asymmetric numeral systems (Duda, 2013) in a context
-    // of the neighbours already known.
+    // of the neighbours already known. All differences of a level are read
+    // first, then it is put together in strips from the lowest row up.
     public sealed class SurfaceStream
     {
         internal const int Contexts = 14, Symbols = 16, TableBits = 11, Fraction = 3, Bands = 3;
         const uint Floor = 1u << 16;
-        static readonly byte[] ContextOf = MakeContexts();
+        static readonly byte[] ContextOf = MakeContexts(), SizeOf = MakeSizes();
         static readonly short[] Grain = MakeGrain();
 
         readonly byte[] data;
-        readonly int start;
-        readonly uint[] table = new uint[Contexts << TableBits];
-        readonly short[][] low = new short[4][], next = new short[4][], band = new short[Bands][];
-        readonly byte[][] size = new byte[12][], parent = new byte[12][];
-        readonly short[] top0, top1, side0, side1;
+        readonly SurfaceRoom room;
+        readonly uint[] table;
+        readonly bool strips;
+        readonly int[] step = new int[12], fill = new int[12];
+        readonly int[] gain = new int[4], lift = new int[4];
         int at, rawAt, rawEnd, codeEnd;
         uint state;
         ulong pool;
         int pooled;
 
         public readonly int Size, Levels;
-        // The level now ready in Texels. Size >> Level texels wide.
+        // The level now ready in Texels. Size >> Level texels wide. In strips
+        // only these rows of it are there, the first of them at the start.
         public int Level { get; private set; }
-        public readonly byte[] Texels;
+        internal int From { get; private set; }
+        internal int To { get; private set; }
+        public byte[] Texels => room.Texels;
+        public readonly int Finest;
 
         static byte[] MakeContexts()
         {
@@ -46,6 +51,14 @@ namespace Labyrinth.Art
                 if (i > ends[c]) c++;
                 map[i] = (byte)c;
             }
+            return map;
+        }
+
+        // The sizes that neighbours are judged by, from a stored difference.
+        static byte[] MakeSizes()
+        {
+            var map = new byte[256];
+            for (int i = 0; i < 256; i++) map[i] = (byte)Math.Min(40, i >> 1);
             return map;
         }
 
@@ -71,27 +84,23 @@ namespace Labyrinth.Art
         internal static int Noise(int index) => Grain[index & 4095];
 
         // The stream begins at an offset in a verified family. limit stops at a
-        // coarser level when the browser cannot use the finest one.
-        public SurfaceStream(byte[] data, int start, int limit = int.MaxValue)
+        // coarser level when the browser cannot use the finest one. A room may
+        // serve one stream after another, never two at once.
+        public SurfaceStream(byte[] data, int start, int limit = int.MaxValue, SurfaceRoom room = null, bool strips = false)
         {
             this.data = data;
-            this.start = at = start;
+            this.strips = strips;
+            at = start;
             Need(at + 4 <= data.Length);
             Levels = data[at++];
             Need(Levels >= 2 && Levels <= 13);
             Size = 1 << (Levels - 1);
-            Finest = 0;
             while (Size >> Finest > limit) Finest++;
-            int full = Size >> Finest;
-            for (int p = 0; p < 4; p++) { low[p] = new short[full * full]; next[p] = new short[full * full]; }
-            for (int b = 0; b < Bands; b++) band[b] = new short[full * full / 4];
-            for (int i = 0; i < 12; i++) { size[i] = new byte[full * full / 4]; parent[i] = new byte[full * full / 4]; }
-            top0 = new short[full]; top1 = new short[full]; side0 = new short[full]; side1 = new short[full];
-            Texels = new byte[full * full * 4];
+            this.room = room ?? new SurfaceRoom();
+            this.room.Fit(Size >> Finest, strips);
+            table = this.room.Table;
             Level = Levels;
         }
-
-        public readonly int Finest;
 
         static void Need(bool condition)
         {
@@ -139,91 +148,90 @@ namespace Labyrinth.Art
             }
         }
 
-        // Yields between slices of work. Each time Ready is true the mip in
-        // Texels is complete. The caller must take it before moving on.
+        // Yields between slices of work, and true when the mip in Texels is
+        // complete, or a strip of it. Take it before moving on.
         public IEnumerable<bool> Decode()
         {
-            var shift = new int[4];
             bool luma = data[at++] == 1;
             ReadTables();
+            var low = Means(Levels - 1);
             for (int p = 0; p < 4; p++) low[p][0] = (short)S16();
-            for (int level = Levels - 1; ; level--)
+            ReadGains();
+            Show(low, 0, 1, 0, 1, 0, luma);
+            Level = Levels - 1; From = 0; To = 1;
+            yield return true;
+            for (int level = Levels - 2; level >= Finest; level--)
             {
-                int wide = Size >> level;
-                var gain = new int[4]; var lift = new int[4];
-                for (int c = 0; c < 4; c++) { gain[c] = U16(); lift[c] = S16(); }
-                for (int y = 0; y < wide; y += 64)
-                {
-                    Show(wide, y, Math.Min(wide, y + 64), gain, lift, luma);
-                    if (y + 64 < wide) yield return false;
-                }
-                Level = level;
-                yield return true;
-                if (level == Finest) yield break;
-
                 // One stream per level holds the three bands of all channels.
+                int half = Size >> level + 1, wide = 2 * half;
                 int code = U16() | U16() << 16, raw = U16() | U16() << 16;
-                var step = new int[12]; var fill = new int[12];
                 for (int i = 0; i < 12; i++) { step[i] = U16(); fill[i] = U16(); }
                 Need(code >= 4 && raw >= 0 && code <= data.Length - at && raw <= data.Length - at - code);
                 codeEnd = at + code; rawAt = codeEnd; rawEnd = rawAt + raw;
                 state = (uint)(U16() | U16() << 16);
                 pool = 0; pooled = 0;
-                for (int p = 0; p < 4; p++)
-                {
-                    for (int b = 0; b < Bands; b++)
+                room.FarAt.Clear(); room.Far.Clear();
+                byte[][] sizes = room.Bands[level - Finest & 1], above = room.Bands[level - Finest + 1 & 1];
+                for (int i = 0; i < 12; i++)
+                    for (int y = 0; y < half; y += 32)
                     {
-                        int i = 3 * p + b;
-                        for (int y = 0; y < wide; y += 32)
-                        {
-                            Coefficients(i, b, wide, y, Math.Min(wide, y + 32), step[i], fill[i]);
-                            if (wide > 64) yield return false;
-                        }
+                        Coefficients(i, sizes, above[i], half, y, Math.Min(half, y + 32));
+                        if (half > 64) yield return false;
                     }
-                    for (int y = 0; y < wide; y += 32)
-                    {
-                        Join(p, wide, y, Math.Min(wide, y + 32));
-                        if (wide > 64) yield return false;
-                    }
-                }
                 Need(at == codeEnd && state == Floor);
                 at = rawEnd;
-                for (int p = 0; p < 4; p++) (low[p], next[p]) = (next[p], low[p]);
-                for (int i = 0; i < 12; i++) (size[i], parent[i]) = (parent[i], size[i]);
+                ReadGains();
+                // The finest level is shown and forgotten. Any other is kept
+                // whole, for the next one to start from.
+                bool kept = level > Finest;
+                var into = kept ? Means(level) : room.Rows;
+                low = Means(level + 1);
+                const int strip = SurfaceRoom.Strip;
+                for (int y = 0; y < wide; y += strip)
+                {
+                    int end = Math.Min(wide, y + strip), first = kept ? y : 0;
+                    for (int p = 0; p < 4; p++) Join(p, low[p], sizes, half, y / 2, end / 2, into[p], first * wide);
+                    Show(into, first * wide, wide, y, end, strips ? 0 : 4 * y * wide, luma);
+                    From = y; To = end;
+                    if (strips || end == wide) { Level = level; yield return true; }
+                    else yield return false;
+                }
             }
         }
 
-        void Coefficients(int i, int b, int wide, int from, int to, int step, int fill)
+        // The planes a level is kept in until the next one is done.
+        short[][] Means(int level) => room.Means[level - Finest + 1 & 1];
+
+        void ReadGains()
         {
-            var into = band[b];
-            var sizes = size[i];
-            var above = parent[i];
-            var beside = i >= 3 ? size[b] : null;
-            bool rooted = wide > 1;
-            int half = wide >> 1;
-            if (step == 0)
+            for (int c = 0; c < 4; c++) { gain[c] = U16(); lift[c] = S16(); }
+        }
+
+        void Coefficients(int i, byte[][] bands, byte[] above, int wide, int from, int to)
+        {
+            var into = bands[i];
+            if (step[i] == 0)
             {
                 // Nothing of this band was kept. Only the grain it had.
-                for (int y = from; y < to; y++)
-                    for (int x = 0; x < wide; x++)
-                    {
-                        sizes[y * wide + x] = 0;
-                        into[y * wide + x] = fill == 0 ? (short)0 : (short)(fill * Grain[(y * 709 + x + i * 977) & 4095] >> 6);
-                    }
+                Array.Clear(into, from * wide, (to - from) * wide);
                 return;
             }
+            var beside = i >= 3 ? bands[i % Bands] : null;
+            var sizeOf = SizeOf;
+            bool rooted = wide > 1;
+            int half = wide >> 1;
             uint x32 = state;
             int read = at;
             for (int y = from; y < to; y++)
             {
                 int row = y * wide, up = row - wide, west = 0, northwest = 0;
-                int north = y > 0 ? sizes[up] : 0;
+                int north = y > 0 ? sizeOf[into[up]] : 0;
                 for (int x = 0; x < wide; x++)
                 {
-                    int northeast = y > 0 && x + 1 < wide ? sizes[up + x + 1] : 0;
+                    int northeast = y > 0 && x + 1 < wide ? sizeOf[into[up + x + 1]] : 0;
                     int sum = 2 * (west + north) + northwest + northeast;
-                    if (rooted) sum += 2 * above[(y >> 1) * half + (x >> 1)];
-                    if (beside != null) sum += beside[row + x];
+                    if (rooted) sum += 2 * sizeOf[above[(y >> 1) * half + (x >> 1)]];
+                    if (beside != null) sum += sizeOf[beside[row + x]];
                     uint slot = x32 & ((1u << TableBits) - 1);
                     uint entry = table[(ContextOf[sum > 255 ? 255 : sum] << TableBits) + (int)slot];
                     x32 = (entry >> 4 & 4095) * (x32 >> TableBits) + (entry >> 16);
@@ -236,8 +244,7 @@ namespace Labyrinth.Art
                     int v = (int)(entry & 15);
                     if (v == 0)
                     {
-                        sizes[row + x] = 0;
-                        into[row + x] = fill == 0 ? (short)0 : (short)(fill * Grain[(y * 709 + x + i * 977) & 4095] >> 6);
+                        into[row + x] = 0;
                         west = 0;
                     }
                     else
@@ -248,9 +255,9 @@ namespace Labyrinth.Art
                             v += Bits(width) + (1 << width) - 1;
                         }
                         west = v > 40 ? 40 : v;
-                        sizes[row + x] = (byte)west;
-                        int value = v * step >> 2;
-                        into[row + x] = (short)(Bits(1) != 0 ? -value : value);
+                        int below = Bits(1);
+                        if (v > 126) { room.FarAt.Add(i << 22 | row + x); room.Far.Add(v); v = 127; }
+                        into[row + x] = (byte)(v << 1 | below);
                     }
                     northwest = north;
                     north = northeast;
@@ -260,25 +267,56 @@ namespace Labyrinth.Art
             at = read;
         }
 
-        // Inverse of the 2/6 split, first down the columns, then along the rows.
-        void Join(int p, int wide, int from, int to)
+        // One row of differences as they were before they were coded.
+        void Open(int i, byte[] band, int wide, int y, short[] into, int to)
         {
-            short[] mean = low[p], over = band[0], under = band[1], cross = band[2], result = next[p];
-            int mask = wide - 1, full = 2 * wide;
+            int row = y * wide, scale = step[i], noise = fill[i], grain = y * 709 + i * 977;
+            for (int x = 0; x < wide; x++)
+            {
+                int v = band[row + x];
+                if (v == 0)
+                {
+                    into[to + x] = noise == 0 ? (short)0 : (short)(noise * Grain[(grain + x) & 4095] >> 6);
+                    continue;
+                }
+                int size = v >> 1;
+                if (size == 127) size = room.Far[room.FarAt.BinarySearch(i << 22 | row + x)];
+                int value = size * scale >> 2;
+                into[to + x] = (short)((v & 1) != 0 ? -value : value);
+            }
+        }
+
+        // Inverse of the 2/6 split, first down the columns, then along the rows.
+        void Join(int p, short[] mean, byte[][] bands, int wide, int from, int to, short[] result, int start)
+        {
+            short[] over = room.Over[p], under = room.Under, cross = room.Cross;
+            short[] top0 = room.Top0, top1 = room.Top1, side0 = room.Side0, side1 = room.Side1;
+            int mask = wide - 1, full = 2 * wide, i = 3 * p;
+            // Three rows of the first band are open at a time, and stay so from
+            // one strip to the next.
+            if (from == 0)
+            {
+                Open(i, bands[i], wide, mask, over, 2 * wide);
+                Open(i, bands[i], wide, 0, over, 0);
+            }
             for (int y = from; y < to; y++)
             {
                 int row = y * wide, before = ((y - 1) & mask) * wide, after = ((y + 1) & mask) * wide;
+                int here = y % 3 * wide, last = (y + 2) % 3 * wide, coming = (y + 1) % 3 * wide;
+                Open(i, bands[i], wide, (y + 1) & mask, over, coming);
+                Open(i + 1, bands[i + 1], wide, y, under, 0);
+                Open(i + 2, bands[i + 2], wide, y, cross, 0);
                 for (int x = 0; x < wide; x++)
                 {
-                    int d = under[row + x] + ((mean[before + x] - mean[after + x] + 2) >> 2);
+                    int d = under[x] + ((mean[before + x] - mean[after + x] + 2) >> 2);
                     int a = mean[row + x] + ((d + 1) >> 1);
                     top0[x] = (short)a; top1[x] = (short)(a - d);
-                    d = cross[row + x] + ((over[before + x] - over[after + x] + 2) >> 2);
-                    a = over[row + x] + ((d + 1) >> 1);
+                    d = cross[x] + ((over[last + x] - over[coming + x] + 2) >> 2);
+                    a = over[here + x] + ((d + 1) >> 1);
                     side0[x] = (short)a; side1[x] = (short)(a - d);
                 }
-                Row(top0, side0, wide, result, 2 * y * full);
-                Row(top1, side1, wide, result, (2 * y + 1) * full);
+                Row(top0, side0, wide, result, start + 2 * (y - from) * full);
+                Row(top1, side1, wide, result, start + (2 * (y - from) + 1) * full);
             }
         }
 
@@ -298,14 +336,15 @@ namespace Labyrinth.Art
 
         // Bytes with the correction that makes a plain mean the right mip:
         // light averaged as light, slopes at unit length, roughness raised.
-        void Show(int wide, int from, int to, int[] gain, int[] lift, bool luma)
+        void Show(short[][] planes, int first, int wide, int from, int to, int o, bool luma)
         {
-            short[] p0 = low[0], p1 = low[1], p2 = low[2], p3 = low[3];
+            short[] p0 = planes[0], p1 = planes[1], p2 = planes[2], p3 = planes[3];
+            var texels = room.Texels;
             int g0 = gain[0], g1 = gain[1], g2 = gain[2], g3 = gain[3];
             const int down = 12 + Fraction;
             int l0 = (lift[0] << 8) + (1 << (down - 1)), l1 = (lift[1] << 8) + (1 << (down - 1));
             int l2 = (lift[2] << 8) + (1 << (down - 1)), l3 = (lift[3] << 8) + (1 << (down - 1));
-            for (int i = from * wide, end = to * wide, o = 4 * i; i < end; i++, o += 4)
+            for (int i = first, end = first + (to - from) * wide; i < end; i++, o += 4)
             {
                 int a = p0[i], b = p1[i], c = p2[i];
                 if (luma)
@@ -314,10 +353,10 @@ namespace Labyrinth.Art
                     int t = a - (c >> 1), green = c + t, blue = t - (b >> 1);
                     a = blue + b; b = green; c = blue;
                 }
-                Texels[o] = Byte((a * g0 + l0) >> down);
-                Texels[o + 1] = Byte((b * g1 + l1) >> down);
-                Texels[o + 2] = Byte((c * g2 + l2) >> down);
-                Texels[o + 3] = Byte((p3[i] * g3 + l3) >> down);
+                texels[o] = Byte((a * g0 + l0) >> down);
+                texels[o + 1] = Byte((b * g1 + l1) >> down);
+                texels[o + 2] = Byte((c * g2 + l2) >> down);
+                texels[o + 3] = Byte((p3[i] * g3 + l3) >> down);
             }
         }
     }
