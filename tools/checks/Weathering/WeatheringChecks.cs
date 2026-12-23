@@ -34,6 +34,7 @@ namespace Labyrinth.Checks
             Require(IngredientLibrary.Digest(palette) == digest, "upload changed the mounted pigments");
             Drift();
             Spells();
+            Mornings();
             Console.WriteLine($"Weathering checked {DistrictTiles.Rows} dyes, " +
                 $"{ship.Vertices.Length} ship vertices, all leaf weights and a turning wind.");
         }
@@ -452,6 +453,36 @@ namespace Labyrinth.Checks
             }
             Reject(() => CloudDrift.At(7, double.NaN), "invalid sky time");
             Reject(() => CloudDrift.At(7, -1), "invalid sky time");
+        }
+
+        // A voyage opens under a fair sky, in clear air. Haze and gold belong
+        // to the evening, and neither comes or goes with a jump.
+        static void Mornings()
+        {
+            var climate = new Climate(100, .5f, 12, .7f, 20);
+            foreach (var theme in new[] { Theme.Plague, Theme.Haunted, Theme.Ashen })
+                for (ulong seed = 0; seed < 8; seed++)
+                {
+                    var facts = new FrameFacts();
+                    facts.Settle(Themes.Card(theme));
+                    float last = -1, before = 0, morning = 0, evening = 0;
+                    for (int t = 0; t < 2 * (Rules.Day / Rules.Hz); t++)
+                    {
+                        float low = FrameFacts.Front(seed, t, 0);
+                        facts.Pass(0, low);
+                        float cover = facts.Cover(climate, 0, low);
+                        facts.Light(new Daylight(t * Rules.Hz, new Point(0, 1), climate, 0), climate.Humidity, cover);
+                        float haze = facts.Values[FrameFacts.Haze].X, gold = facts.Values[FrameFacts.Glow].W;
+                        if (t < 120) Require(cover < .25f, $"{theme} {seed}: the voyage opens under {cover:P0} cloud");
+                        if (t == 0) morning = haze;
+                        if (t == 625) evening = haze;
+                        if (t < 300) Require(gold <= .25f, $"{theme} {seed}: the morning is as golden as an evening");
+                        Require(last < 0 || MathF.Abs(haze - last) < .0008f && MathF.Abs(gold - before) < .12f, $"{theme} {seed}: the air jumped at {t} s");
+                        last = haze;
+                        before = gold;
+                    }
+                    Require(morning < .0004f && evening > 1.3f * morning, $"{theme} {seed}: haze {morning:F5} in the first light and {evening:F5} at dusk");
+                }
         }
 
         // What falls comes and goes, and what lies stays. Switched off, it

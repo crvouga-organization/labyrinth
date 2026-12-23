@@ -94,8 +94,6 @@ half3 Depths(float3 ray)
 
 // Air between the eye and a point, thinner with height, or the sea: the
 // light it adds, and the share of what lies behind that comes through.
-// _Walled: how far down between the walls of the maze p lies.
-static half _Walled = 0;
 half4 Air(float3 p)
 {
     float3 d = p - _WorldSpaceCameraPos;
@@ -109,8 +107,9 @@ half4 Air(float3 p)
     float fall = _LabHaze.y, low = max(0, _WorldSpaceCameraPos.y - _LabHaze.w);
     float climb = ray.y * fall;
     float run = abs(climb) > 1e-5 ? (1 - exp(-climb * range)) / climb : range;
-    // The mist of an evening keeps clear of the eye and gathers further off.
-    run = max(0, run) * lerp(1, range / (range + 30), _LabGlow.w);
+    // The air is clear for the first hundred metres and more, and gathers
+    // further off. Only rain hangs before the eye.
+    run = max(0, run) * lerp(range * range / (range * range + 32400), 1, _LabWet.x);
     float thick = _LabHaze.x * exp(-low * fall) * run;
     // Within a few metres clear air changes nothing the eye can see.
     [branch] if (thick < .0015) return half4(0, 0, 0, 1);
@@ -120,9 +119,10 @@ half4 Air(float3 p)
     // It is gold towards the sun, and a little warmer on every side.
     veil *= lerp(1, half3(1.18, .95, .55), _LabGlow.w * (.35 + .65 * sunward));
     veil += _LabKey.rgb * (_LabHaze.z * .22 * pow(sunward, 10) + _LabGlow.w * (.05 + .10 * sunward * sunward * sunward));
-    // A low sun does not reach the air between two walls. For the length of a
-    // court it has the light of the whole sky, not of the sunset at its end.
-    veil = lerp(veil, _LabSide.rgb, .6 * _LabGlow.w * _Walled * saturate(1.75 - range / 40));
+    // Thin haze has the soft light of the whole sky. Only where it is thick
+    // does it take the glow of the skyline behind it, and meet it in the end.
+    half3 soft = (_LabSide.rgb + _LabUp.rgb) * lerp(.5, half3(.58, .50, .41), _LabGlow.w);
+    veil = lerp(veil, soft, .9 * clear);
     return half4(veil * (1 - clear), clear);
 }
 
@@ -171,7 +171,6 @@ half RoofOver(float3 p, float3 n)
     float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(at) + 32.5) / 64, 0);
     uint roof = (uint)(w.a * 255 + .5) >> 3u & 15u;
     float above = p.y + 16 - floor(w.g * 255 + .5) - w.b * (255.0 / 256.0);
-    _Walled = w.a < .4 ? 0 : 1 - smoothstep(4, 8, above);
     [branch] if (w.a < .4 || (roof & 1u) == 0u) return 0;
     // Metres from each end, and how much of the sky before it is seen there.
     float along = 12 * frac((roof & 2u) != 0u ? at.y : at.x);
