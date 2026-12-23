@@ -88,7 +88,7 @@ half Barked(float share)
 // A plate opens with its bark, which the near tree drops at half way, and then
 // from the deep of the crown out to its tips. Its rim is a pixel wide at any
 // distance: a cover in between, over a whole crown, is a grid of dots.
-half Opened(half cover, half4 lie, float shown)
+half PlateCover(half cover, half4 lie, float shown)
 {
     half deep = lie.a * saturate(lie.b * 3);
     half rim = saturate((cover - .38) / max(fwidth(cover), .06) + .5), front = (lerp(.1, 1.05, shown * shown) - deep) / max(fwidth(deep), .04) + .5;
