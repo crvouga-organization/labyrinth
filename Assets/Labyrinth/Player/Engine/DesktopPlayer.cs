@@ -358,8 +358,8 @@ namespace Labyrinth.Player
         double Share()
         {
             double last = Time.unscaledDeltaTime;
-            // A program may take half a second by itself.
-            if (rehearsal != null) return 0.1;
+            // A program may take half a second by itself, and the frame after it is free.
+            if (rehearsal != null) return rehearsal.Busy ? 0.03 : 0.25;
             if (district == null) return Math.Min(1, Math.Max(0.1, last * 0.75));
             return frame.Current.Wipe ? Math.Min(0.25, Math.Max(0.03, last * 0.5)) : 0.005;
         }
@@ -503,7 +503,7 @@ namespace Labyrinth.Player
                 CardPrograms.Watch(district != null);
                 if (assets != null && district == null)
                 {
-                    double share = rehearsal != null ? 20 : Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
+                    double share = rehearsal?.Busy == true ? 10 : Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
                     var materials = ScanTextures.For(assets.Library);
                     materials.Widest = SceneQuality.At(Settings.Quality).Scan;
                     ScanMeshes.For(assets.Library).Share(materials, share * 1.5);

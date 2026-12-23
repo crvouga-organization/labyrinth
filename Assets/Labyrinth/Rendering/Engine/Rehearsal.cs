@@ -51,7 +51,10 @@ namespace Labyrinth.Rendering
         // For the log: what took longest, in seconds.
         string now, longest;
         double began, took, most, all;
-        int frames;
+        int steps;
+
+        // Whether this frame has a program to make. Every other one has none.
+        public bool Busy { get; private set; }
 
         public Rehearsal(Camera camera, int level)
         {
@@ -118,16 +121,21 @@ namespace Labyrinth.Rendering
         public void Add(string name, Func<Material> dress, VertexAttributeDescriptor[] layout, Role role) =>
             parts.Add(new Part { Name = name, Dress = dress, Layout = layout, Role = role });
 
-        // Once a frame, before it is drawn. True in the frame after the last one.
+        // Once a frame, before it is drawn. True after the last one. The card goes
+        // on with a program once it has drawn with it, for up to half a second, and
+        // whoever asks it anything then has to wait. So the next frame asks nothing,
+        // and other work of the loading page fills the time.
         public bool Step()
         {
+            if (Busy) { Busy = false; return false; }
             Note();
             double from = Time.realtimeSinceStartupAsDouble;
             var eye = camera.transform;
             root.transform.SetPositionAndRotation(eye.position + 3 * eye.forward, eye.rotation);
             if (!work.MoveNext()) return true;
             now = work.Current;
-            frames++;
+            Busy = true;
+            steps++;
             // Without something to throw a shadow the light has none, and a
             // program without shadows is another program.
             Draw(built, corner, ShadowCastingMode.ShadowsOnly, false);
@@ -273,7 +281,7 @@ namespace Labyrinth.Rendering
             now = null;
         }
 
-        public string Tell() => frames + " steps, " + (int)(1000 * all) + " ms, the longest " + (int)(1000 * most) + " ms for " + longest;
+        public string Tell() => steps + " steps, " + (int)(1000 * all) + " ms, the longest " + (int)(1000 * most) + " ms for " + longest;
 
         public void Dispose()
         {
