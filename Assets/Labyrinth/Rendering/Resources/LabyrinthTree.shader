@@ -175,18 +175,22 @@ Shader "Labyrinth/Tree"
                     // Leaves shade one another. The pages keep that in the upper
                     // half of their range, the painted boughs in the middle.
                     half deep = saturate(bough ? lie.a * 1.5 - .22 : lie.a * 2 - 1);
+                    // Single boughs stand out less and less, until the plates take
+                    // over with one light for the whole crown.
+                    half calm = bough ? smoothstep(30, TreeReach.z, away) : 0;
+                    deep = lerp(deep, .55, .45 * calm);
                     m.albedo *= .66 + .60 * deep;
                     float2 tilt = lie.xy * 2 - 1;
                     float3 blade = cross(dy, dx);
                     blade *= rsqrt(max(1e-12, dot(blade, blade)));
                     blade *= dot(blade, n) < 0 ? -1 : 1;
-                    m.normal = normalize(n + blade * .22 + (along * tilt.x + up * tilt.y) * (bough ? 1.3 : lerp(1.9, 1, saturate(away / 20))));
+                    m.normal = normalize(n + blade * .22 + (along * tilt.x + up * tilt.y) * (bough ? 1.3 - .52 * calm : lerp(1.9, 1, saturate(away / 20))));
                     m.rough = .5;
                     m.shelter = min(1, LeafSky(i.facts.x) * (.20 + 1.35 * deep));
                     // Wax on the upper side gives some of the sky back.
                     m.shine = .011;
                     m.through = lie.b * .95;
-                    lit = min(1, .05 + 1.5 * deep);
+                    lit = min(1, .05 + 1.5 * deep) * lerp(1, lerp(.35, 1, smoothstep(.12, .62, i.facts.x)), calm);
                 }
                 else
                 {

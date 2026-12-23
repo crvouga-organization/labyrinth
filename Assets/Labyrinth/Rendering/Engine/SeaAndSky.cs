@@ -79,7 +79,7 @@ namespace Labyrinth.Rendering
             }
         }
 
-        public IEnumerable<object> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
+        public IEnumerable<object> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null, GroundHeights heights = null)
         {
             var stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
             var cobble = Own(DistrictView.MakeMaterial("LabyrinthCobble"));
@@ -132,8 +132,7 @@ namespace Labyrinth.Rendering
                 Facts.Values[FrameFacts.FieldTo] = new System.Numerics.Vector4(origin.X * texel + .5f, origin.Z * texel + .5f, 0, 0);
             }
 
-            GroundHeights heights = null;
-            foreach (var grown in GroundHeights.Steps(prepared)) { heights = grown; yield return "land and sea bed"; }
+            if (heights == null) foreach (var grown in GroundHeights.Steps(prepared)) { heights = grown; yield return "land and sea bed"; }
             var halves = new ushort[heights.Metres.Length];
             for (int i = 0; i < halves.Length; i++) halves[i] = Mathf.FloatToHalf(heights.Metres[i]);
             Shader.SetGlobalTexture(Bed, Map("Land and sea bed", GroundHeights.Size, GraphicsFormat.R16_SFloat, halves));

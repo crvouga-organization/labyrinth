@@ -378,31 +378,54 @@ half KeyShade(float3 p, float3 n, half past)
 }
 half KeyShade(float3 p, float3 n) { return KeyShade(p, n, 1.1); }
 
+// Every lamp whose light reaches the picture, from LampSheet. All that is drawn
+// reads the same list, so two pieces side by side can't disagree about a lamp.
+// Two entries each: where it burns and 1 over its reach squared, then its light.
+// The first one's also says how many there are.
+#ifndef LABYRINTH_STUDIO
+float4 _LabLamps[64];
+#endif
+
+// Lamps are set for the eye at night. In full day it does not see them.
+half LampsSeen() { return _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z); }
+
+// How much of a lamp arrives, and from where. 0 beyond its reach.
+float LampNear(uint k, float3 p, out float3 way)
+{
+    float4 at = _LabLamps[2 * k];
+    way = at.xyz - p;
+    float squared = dot(way, way), part = squared * at.w;
+    [branch] if (part >= 1) return 0;
+    squared = max(1e-4, squared);
+    way *= rsqrt(squared);
+    part = 1 - part * part;
+    return part * part / squared;
+}
+
 // Lamps and fires. Few of them, near the eye.
 half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
 {
     half3 sum = 0;
-    // Lamps are set for the eye at night. In full day it does not see them.
-    half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
+    half seen = LampsSeen();
     [branch] if (seen <= 0) return 0;
-    InputData inputData = (InputData)0;
-    inputData.positionWS = p;
-    inputData.normalWS = n;
-    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(clip);
     // The ground and the walls it lights throw some of it back, most of it from
     // below. So what faces away from a lamp is dim, and not black.
     half back = .10 - .05 * n.y;
-    uint count = GetAdditionalLightsCount();
-    LIGHT_LOOP_BEGIN(count)
-        Light lamp = GetAdditionalLight(lightIndex, p);
-        half wrap = saturate(.85 * dot(n, lamp.direction) + .15);
-        wrap += (1 - wrap) * back;
-        // The closer the flame, the less each step adds, as the eye gives way
-        // to it. A lamp in the hand leaves skin its colour and bone its shape,
-        // and what lies two metres off is no darker for it.
-        float near = lamp.distanceAttenuation;
-        sum += lamp.color * (1.2 * near / (1 + .5 * near) * wrap);
-    LIGHT_LOOP_END
+    uint count = (uint)_LabLamps[1].w;
+    for (uint k = 0; k < count; k++)
+    {
+        float3 way;
+        float near = LampNear(k, p, way);
+        [branch] if (near > 0)
+        {
+            half wrap = saturate(.85 * dot(n, way) + .15);
+            wrap += (1 - wrap) * back;
+            // The closer the flame, the less each step adds, as the eye gives way
+            // to it. A lamp in the hand leaves skin its colour and bone its shape,
+            // and what lies two metres off is no darker for it.
+            sum += _LabLamps[2 * k + 1].rgb * (1.2 * near / (1 + .5 * near) * wrap);
+        }
+    }
     return albedo * sum * seen;
 }
 
@@ -410,18 +433,15 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
 half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
 {
     half3 sum = 0;
-    half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
+    half seen = LampsSeen();
     [branch] if (seen <= 0) return 0;
-    InputData inputData = (InputData)0;
-    inputData.positionWS = p;
-    inputData.normalWS = n;
-    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(clip);
-    uint count = GetAdditionalLightsCount();
-    LIGHT_LOOP_BEGIN(count)
-        Light lamp = GetAdditionalLight(lightIndex, p);
-        float near = lamp.distanceAttenuation;
-        sum += lamp.color * (2.4 * near / (1 + near) * pow(saturate(dot(n, normalize(lamp.direction + eye))), 60));
-    LIGHT_LOOP_END
+    uint count = (uint)_LabLamps[1].w;
+    for (uint k = 0; k < count; k++)
+    {
+        float3 way;
+        float near = LampNear(k, p, way);
+        [branch] if (near > 0) sum += _LabLamps[2 * k + 1].rgb * (2.4 * near / (1 + near) * pow(saturate(dot(n, normalize(way + eye))), 60));
+    }
     return sum * seen;
 }
 #endif

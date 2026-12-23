@@ -42,6 +42,9 @@ namespace Labyrinth.Art
         }
 
         internal void Clear() => Count = 0;
+
+        // The pages too, for as long as nothing is written.
+        internal void LetGo() { Clear(); pages.Clear(); current = null; }
     }
 
     internal sealed partial class Workshop
@@ -52,6 +55,9 @@ namespace Labyrinth.Art
         readonly MeshPages<byte> leafCorners = new MeshPages<byte>();
         const int BucketBits = 17;
         readonly int[] corners = new int[1 << BucketBits];
+
+        // After the largest mesh, or whoever cuts it has both in memory.
+        internal void PutAway() { vertices.LetGo(); indices.LetGo(); flex.LetGo(); leafCorners.LetGo(); }
 
         static int Bits(float value) => BitConverter.SingleToInt32Bits(value);
 

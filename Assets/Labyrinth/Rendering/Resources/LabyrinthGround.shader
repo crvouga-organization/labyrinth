@@ -189,7 +189,7 @@ Shader "Labyrinth/Ground"
 
                 // The map round the eye knows what stands here and how far off
                 // the middle of the path is.
-                float lane = 9, stand = 0, sown = 0;
+                float lane = 9, stand = 0, sown = 0, open = 1;
                 [branch] if (away < 46)
                 {
                     float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, flat / COVER_METRES, 0);
@@ -200,6 +200,7 @@ Shader "Labyrinth/Ground"
                     // Nothing grows under the boards of a library. Trodden earth
                     // lies there, as far as its own court goes and no farther.
                     float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(flat / 12 + .5) + 32.5) / 64, 0);
+                    open = works.a >= .4 ? 0 : 1;
                     if (works.a >= .4 && ((uint)(works.r * 255 + .5) & 15u) == 7u) { wear = 1; tilled = litter = moist = sown = stand = 0; }
                 }
 
@@ -404,10 +405,10 @@ Shader "Labyrinth/Ground"
                 }
                 else
                 {
-                    // The sea licks the beach bare, and carts keep a road half open.
-                    _Swept = saturate(max(1.4 * wash, max(.55 * path + .30 * rut, .35 * smoothstep(1.2, .6, lane))));
+                    // The sea licks the beach bare, and carts keep a road half open. None ever comes into the maze.
+                    _Swept = saturate(max(1.4 * wash, open * max(.55 * path + .30 * rut, .35 * smoothstep(1.2, .6, lane))));
                     // Ash is lighter than snow, and wheels and wind carry it off.
-                    _Swept = max(_Swept, .80 * path * saturate(2 * _LabLand.y));
+                    _Swept = max(_Swept, open * .80 * path * saturate(2 * _LabLand.y));
                     // Snow drifts against the ice of a brook and rounds its bank.
                     if (_LabLand.w > .5 && !marine) m.normal = normalize(m.normal + float3(0, 2.2 * smoothstep(-.55, -.25, under) * (1 - path), 0));
                     color = Shine(m, eye, shade) + LampLight(p, i.clip, facing, m.albedo);

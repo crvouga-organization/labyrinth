@@ -59,7 +59,10 @@ Shader "Labyrinth/Tide and Timber"
         struct DistrictVaryings
         {
             float4 clip : SV_POSITION;
-            float3 world : TEXCOORD0;
+            // Metres from the eye, along the axes of the world. Far from the middle of
+            // the island a place in the world is good to a thirtieth of a millimetre,
+            // and at arm's length the next dot is a third of one away.
+            float3 apart : TEXCOORD0;
             #if defined(_FOLIAGE)
                 float4 card : TEXCOORD1;
             #else
@@ -213,11 +216,12 @@ Shader "Labyrinth/Tide and Timber"
             DistrictVaryings o;
             uint family = MaterialId(v);
             float2 waveDirection;
-            o.world = Displaced(v, family, waveDirection);
+            float3 world = Displaced(v, family, waveDirection);
+            o.apart = world - _WorldSpaceCameraPos;
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.albedo = half4(SRGBToLinear(v.tint.rgb), 0);
             #if defined(_FOLIAGE)
-                o.card = PlantCard(v.surface.w, o.world);
+                o.card = PlantCard(v.surface.w, world);
                 o.coating = (uint)round(255.0 * saturate(v.surface.z));
             #else
                 uint body = (uint)round(max(0, -v.surface.z));
@@ -265,9 +269,9 @@ Shader "Labyrinth/Tide and Timber"
                 // Reuse the spare fourth components for distances to joints.
                 o.local.w = corner == 1u || corner == 2u ? 1 : 0;
                 o.albedo.a = corner >= 2u ? 1 : 0;
-                o.above = o.world.y - max(_LabHaze.w - .4, GroundAt(o.world.xz) + _LabHaze.w);
+                o.above = world.y - max(_LabHaze.w - .4, GroundAt(world.xz) + _LabHaze.w);
             #endif
-            o.clip = TransformWorldToHClip(o.world);
+            o.clip = TransformWorldToHClip(world);
             return o;
         }
 
@@ -417,8 +421,8 @@ Shader "Labyrinth/Tide and Timber"
 
         half4 DistrictFragment(DistrictVaryings i) : SV_Target
         {
-            float3 p = i.world;
-            float3 eye = _WorldSpaceCameraPos - p;
+            float3 p = i.apart + _WorldSpaceCameraPos;
+            float3 eye = -i.apart;
             float away = length(eye);
             eye /= max(1e-3, away);
             float3 n = normalize(i.normal);
@@ -446,7 +450,7 @@ Shader "Labyrinth/Tide and Timber"
                 half openness = smoothstep(0, .6, i.card.y);
                 m.shelter = (.55 + .45 * openness) * vein.a;
                 // The leaf tilts out of its card. Open both sides to the sky.
-                float3 dx = ddx(p), dy = ddy(p);
+                float3 dx = ddx(i.apart), dy = ddy(i.apart);
                 float turn = leaf.dx.x * leaf.dy.y - leaf.dx.y * leaf.dy.x;
                 float3 along = (dx * leaf.dy.y - dy * leaf.dx.y) * sign(turn), up = (dy * leaf.dx.x - dx * leaf.dy.x) * sign(turn);
                 along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
@@ -467,7 +471,7 @@ Shader "Labyrinth/Tide and Timber"
                 #else
                     uint body = (i.coating >> 4u) & 7u;
                 #endif
-                float3 dx = ddx(p), dy = ddy(p);
+                float3 dx = ddx(i.apart), dy = ddy(i.apart);
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
                 float2 panel = float2(i.local.w, i.albedo.a);
                 float2 px = ddx(panel), py = ddy(panel);
@@ -490,12 +494,24 @@ Shader "Labyrinth/Tide and Timber"
                 if (kind == 15u && family == 2u)
                 {
                     // Rain that stands in a stone bowl, with leaves gone to mud
-                    // below. It mirrors the sky and hardly ever moves.
-                    float2 at = p.xz * 5 + _LabWind.w * float2(.05, .04);
-                    m.albedo = baseColor * (.20 + .25 * Patch(p.xz * 2.3));
-                    m.normal = n = normalize(n + float3(Patch(at) - .5, 0, Patch(at.yx + 3.7) - .5) * .035);
-                    m.shine = .03;
-                    m.rough = .10;
+                    // below. Its panel runs from the middle to the rim: deep and
+                    // dark there, and the stone shows through where it is shallow.
+                    float2 drift = _LabWind.w * float2(.21, .16);
+                    float bend = 5 * Patch(p.xz * 2.7 + drift);
+                    // Three small waves that cross, and stretches where it lies still.
+                    half3 wave = cos(float3(dot(p.xz, float2(41, 19)), dot(p.xz, float2(-16, 30)), dot(p.xz, float2(11, -56))) +
+                                     bend * float3(1, 1.6, 2.1) + _LabWind.w * float3(2.3, -1.9, 3.1));
+                    half2 stir = wave.x * half2(.91, .42) + wave.y * half2(-.47, .88) + wave.z * half2(.19, -.98);
+                    m.normal = n = normalize(n + float3(stir.x, 0, stir.y) * (.034 * (.3 + .9 * Patch(p.xz * 1.9 - drift)) * smoothstep(24, 7, away)));
+                    m.albedo = baseColor * half3(.95, 1, 1.35) * lerp(.10, .46, smoothstep(.45, 1, panel.x + .3 * (Patch(p.xz * 6.1) - .5)));
+                    // The low sky, where the sun goes down, is behind the walls
+                    // of the court. What it mirrors comes from higher up.
+                    float graze = 1 - saturate(dot(n, eye));
+                    float3 ray = reflect(-eye, n);
+                    half3 mirrored = lerp(_LabDown.rgb * .35, Dome(normalize(float3(ray.x, max(0, ray.y) + .6, ray.z)), 3), smoothstep(.02, .36, ray.y));
+                    sheen += mirrored * (.02 + .90 * graze * graze * graze * graze * graze);
+                    m.shine = 0;
+                    m.rough = .9;
                 }
                 else if (skin != 0u)
                 {
@@ -504,7 +520,7 @@ Shader "Labyrinth/Tide and Timber"
                     #endif
                     Clad c;
                     c.at = i.local.xyz; c.side = i.side; c.rise = i.rise;
-                    c.dx = du; c.dy = dv;
+                    c.dx = dx; c.dy = dy; c.ax = du; c.ay = dv;
                     c.panel = panel;
                     c.above = i.above;
                     c.away = away;

@@ -135,6 +135,8 @@ namespace Labyrinth.Rendering
         readonly List<(System.Numerics.Vector3 At, float Range)> pools = new List<(System.Numerics.Vector3, float)>();
         readonly System.Numerics.Vector4[] sides = new System.Numerics.Vector4[4];
         readonly LampPick pick = new LampPick();
+        // What lights the scene. A new Light has to be kindled here.
+        public readonly LampLights Lit = new LampLights();
         float brightness = -1;
         public int Count => owned.Count;
         public int Lamps => lanterns.Count;
@@ -262,7 +264,7 @@ namespace Labyrinth.Rendering
 
         void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
         {
-            var lamp = new GameObject("Lantern").AddComponent<Light>();
+            var lamp = Lit.Kindle(new GameObject("Lantern").AddComponent<Light>());
             lamp.transform.SetParent(parent, false);
             var center = glass.Center;
             lamp.transform.localPosition = origin + new Vector3(center.X, center.Y, center.Z);
@@ -279,7 +281,7 @@ namespace Labyrinth.Rendering
             for (int i = from; i < to; ++i)
             {
                 var (source, power, _) = lanterns[i];
-                var lamp = Object.Instantiate(source, parent, false);
+                var lamp = Lit.Kindle(Object.Instantiate(source, parent, false));
                 lamp.transform.localPosition = source.transform.localPosition + shift;
                 Keep(lamp, power, parent);
             }

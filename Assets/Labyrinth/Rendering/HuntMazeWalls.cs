@@ -378,19 +378,16 @@ namespace Labyrinth.Rendering
             return low;
         }
 
-        // How high the fire in the middle of a wall hangs. Over the head of a
-        // statue that stands before it, and nowhere if there is no room for it.
-        static float Clear(Mason m, Side s, float y)
+        // Whether a basket of fire has room on a wall. Nothing may stand in it,
+        // and nobody's head on a floor that was built there.
+        static bool Clear(Mason m, Side s, int d, float x, float y)
         {
-            var at = s.At(0, 0, .5f) + m.Origin;
+            if (y + 1 > s.Height || x != 0 && Free(m, s, d, x, .35f) > y - .5f) return false;
+            var at = s.At(x, 0, .5f) + m.Origin;
             foreach (var b in m.Plan.Built.All)
-            {
-                if (b.Bay != m.Index || b.Kind is BuiltKind.Raft or BuiltKind.Riser or BuiltKind.Door || b.Top < at.Y + y - .5f || b.Bottom > at.Y + y + 1 ||
-                    Abs(b.At.X - at.X) > b.Half.X + .35f || Abs(b.At.Z - at.Z) > b.Half.Z + .35f) continue;
-                if (b.Kind != BuiltKind.Statue) return 0;
-                y = b.Top - at.Y + .5f;
-            }
-            return y + 1 < s.Height ? y : 0;
+                if (b.Bay == m.Index && b.Kind is not (BuiltKind.Raft or BuiltKind.Riser or BuiltKind.Door) && b.Top >= at.Y + y - .5f && b.Bottom <= at.Y + y + 1 &&
+                    Abs(b.At.X - at.X) <= b.Half.X + .35f && Abs(b.At.Z - at.Z) <= b.Half.Z + .35f) return false;
+            return true;
         }
 
         static void Hang(Mason m, Side s, int d)
@@ -411,6 +408,7 @@ namespace Labyrinth.Rendering
                     // with the floor of the court: Fresco in LabyrinthBuilt.
                     float sill = m.Bay.Y - s.At(0, 0).Y - m.Origin.Y + 5.24f;
                     if (sill < h * .92f - .5f) f.Board(s, 0, sill, .03f, 10.4f, .15f, .14f, 0xa39d8c, Matte, .04f);
+                    float cloths = 0;
                     foreach (int e in Sides)
                     {
                         if (m.Roll() < .35f) continue;
@@ -422,9 +420,18 @@ namespace Labyrinth.Rendering
                         Hanging(m, s, x, top, drop, w, cloth, .15f);
                         f.Rod(s.At(x - w * .56f, top, .17f), s.At(x + w * .56f, top, .17f), .035f, .035f, Bronze, Metal, 6);
                         f.Symbol(1, s.At(x, top - drop * .36f, .21f), s.Reading, .4f, 0xb08a3c);
+                        cloths += e;
                     }
-                    float fire = Clear(m, s, 2.9f);
-                    if (pick < .6f && fire > 0) Brazier(m, s, 0, fire);
+                    if (pick >= .6f) break;
+                    // In the middle of the wall, or beside a statue that stands
+                    // there, where no cloth hangs if there is such a side.
+                    float beside = cloths > 0 ? -1.32f : 1.32f;
+                    foreach (float x in new[] { 0, beside, -beside })
+                    {
+                        if (!Clear(m, s, d, x, 2.9f)) continue;
+                        Brazier(m, s, x, 2.9f);
+                        break;
+                    }
                     break;
                 case AreaKind.Heart: Throne(m, s, d); break;
                 case AreaKind.Crypt:

@@ -396,12 +396,13 @@ namespace Labyrinth.Rendering
                 float s = 2 * (u - Floor(u)) - 1, a = PI * s * (.35f + .65f * Abs(s)), b = PI * Rules.Clamp(v, 0, 1);
                 return new Vector3(Sin(b) * Sin(a), -Cos(b), Sin(b) * Cos(a));
             }
-            Skin(12, 17, (u, v) =>
+            // With fewer of them round it the nose ends in a shelf from cheek to cheek.
+            Skin(18, 22, (u, v) =>
             {
                 var d = Way(u, v); float x = Abs(d.X), y = d.Y;
-                float down = Rules.Clamp((.24f - y) / .46f, 0, 1), end = 1 - Rules.Clamp((-.22f - y) / .07f, 0, 1);
-                float rise = .030f * Pow(down, .8f) * end * Near(x, .13f + .10f * down) + .011f * Near(y - .27f, .10f) * Near(x, .62f) - .020f * Near(x - .36f, .19f) * Near(y - .10f, .14f)
-                    + .007f * Near(x - .52f, .24f) * Near(y + .16f, .20f) + (.008f * Near(y + .46f, .13f) - .009f * Near(y + .45f, .040f) + .010f * Near(y + .80f, .15f)) * Near(x, .30f);
+                float down = Rules.Clamp((.24f - y) / .46f, 0, 1), end = 1 - Rules.Clamp((-.22f - y) / .10f, 0, 1);
+                float rise = .036f * Pow(down, .8f) * end * Near(x, .10f + .07f * down) + .011f * Near(y - .27f, .10f) * Near(x, .62f) - .020f * Near(x - .36f, .19f) * Near(y - .10f, .14f)
+                    + .007f * Near(x - .52f, .24f) * Near(y + .16f, .20f) + (.010f * Near(y + .46f, .13f) - .014f * Near(y + .45f, .055f) + .010f * Near(y + .80f, .15f)) * Near(x, .30f);
                 float chin = Max(0, -y);
                 return new Vector3(d.X * .084f * (1 - .24f * chin * chin), 1.700f + y * .116f, .085f + d.Z * .066f + rise * Rules.Clamp(3 * d.Z, 0, 1));
             }, (u, v) =>
