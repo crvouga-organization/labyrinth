@@ -282,11 +282,13 @@ Clothed Dress(Clad c, half3 turn)
         float3 own = TransformWorldToObjectDir(c.normal, false), size = own * own;
         uint least3 = size.x < size.y ? (size.x < size.z ? 0u : 2u) : (size.y < size.z ? 1u : 2u);
         uint one = least3 == 0u ? 1u : 0u, two = least3 == 2u ? 1u : 2u;
-        if (size[two] > size[one]) { uint t = one; one = two; two = t; }
+        // size[one] would do, but Unity turns a computed pick into a table.
+        float wide = least3 == 0u ? size.y : size.x, thin = least3 == 2u ? size.y : size.z;
+        if (thin > wide) { uint t = one; one = two; two = t; float w = wide; wide = thin; thin = w; }
         c.rise = one == 1u ? float3(0, 0, 1) : float3(0, 1, 0); rise2 = two == 1u ? float3(0, 0, 1) : float3(0, 1, 0);
         c.side = one == 0u ? float3(0, 0, own.x < 0 ? 1 : -1) : one == 1u ? float3(own.y < 0 ? 1 : -1, 0, 0) : float3(own.z < 0 ? -1 : 1, 0, 0);
         side2 = two == 0u ? float3(0, 0, own.x < 0 ? 1 : -1) : two == 1u ? float3(own.y < 0 ? 1 : -1, 0, 0) : float3(own.z < 0 ? -1 : 1, 0, 0);
-        round2 = .5 - .5 * saturate((size[one] - size[two]) / (.45 * (size[one] + size[two])));
+        round2 = .5 - .5 * saturate((wide - thin) / (.45 * (wide + thin)));
         uv = float2(dot(c.at, c.side), dot(c.at, c.rise)); uv2 = float2(dot(c.at, side2), dot(c.at, rise2)) + .37;
         ux = float2(dot(c.ax, c.side), dot(c.ax, c.rise)); uy = float2(dot(c.ay, c.side), dot(c.ay, c.rise));
         ux2 = float2(dot(c.ax, side2), dot(c.ax, rise2)); uy2 = float2(dot(c.ay, side2), dot(c.ay, rise2));
@@ -437,6 +439,8 @@ Clothed Dress(Clad c, half3 turn)
     half3 nature = CladNature(c.skin);
     if (rubbed) nature.y = 1;
 
+    // Bronze, copper and brass keep a colour that iron has not.
+    half bronze = iron ? smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b))) : 0;
     // The dye, no brighter than earth and mineral colours were.
     half4 mean = _LabClad[c.skin];
     if (by.area != 0u && !lime) mean.a = .85;
@@ -450,6 +454,15 @@ Clothed Dress(Clad c, half3 turn)
     half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0) + 1.3 * grown;
     half rough = b.z;
     half shelter = b.w;
+    // A light grey iron is ground steel: an edge, a needle, a mirror. The scan
+    // is all rust, scale and pits, which the whetstone took off. Such a dye
+    // is six to ten times as light, so the clamp above let the red and the
+    // spots through five times as strong, and an axe looked like pink granite.
+    half honed = iron ? smoothstep(.26, .34, grey) * (1 - bronze) : 0;
+    albedo = lerp(albedo, lerp(grey.xxx, c.dye, .4) * half3(.285, .30, .315), honed);
+    rough = lerp(rough, .44 + .08 * mid, honed);
+    shelter = lerp(shelter, 1, honed);
+    slope *= 1 - .88 * honed;
     float drip = 0;
     // Soot and charcoal are drawn as iron, so that nothing grows on them, but
     // they are no mirror. The dark water of a well is one, and is colder.
@@ -578,7 +591,6 @@ Clothed Dress(Clad c, half3 turn)
     // Bronze and copper turn green in the open, where no hand polishes them.
     if (iron)
     {
-        half bronze = smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b)));
         albedo = lerp(albedo, half3(.085, .150, .115) * (.7 + .8 * height), bronze * outside * .60 * smoothstep(.42, .72, mid + .3 * (fine - .5)));
     }
     // Splashed earth and rising damp at the foot of a wall.
@@ -667,7 +679,7 @@ Clothed Dress(Clad c, half3 turn)
     o.rough = rough;
     o.shelter = shelter;
     o.soak = soak;
-    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside - moss - soot) : 0;
+    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside * (1 - honed) - .40 * honed - moss - soot) : 0;
     return o;
 }
 

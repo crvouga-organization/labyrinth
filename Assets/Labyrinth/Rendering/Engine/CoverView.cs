@@ -14,7 +14,7 @@ namespace Labyrinth.Rendering
     // stands where. They read a little of the survey each frame.
     internal sealed class CoverView : IDisposable
     {
-        const int Spots = 1500, Cells = 96, Batch = 511;
+        const int Spots = 1500, Batch = 511;
         internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.UNorm16, 4),
@@ -188,7 +188,7 @@ namespace Labyrinth.Rendering
             bool whole = map.Follow(ground, Spots, out bool changed);
             if (changed) Upload();
             // One of the two a frame. The land underfoot comes first.
-            if (whole && !changed) scatter.Follow(ground, Cells);
+            if (whole && !changed) scatter.Follow(ground, CoverScatter.AFrame);
             GeometryUtility.CalculateFrustumPlanes(camera, frustum);
 
             float pixel = 2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Max(1, camera.scaledPixelHeight);
