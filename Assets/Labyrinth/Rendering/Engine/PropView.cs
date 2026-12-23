@@ -59,7 +59,7 @@ namespace Labyrinth.Rendering
                 if (parts[part] == null)
                 {
                     scans.Describe(part, parts[part] = new MaterialPropertyBlock());
-                    parts[part].SetVector(Grain, new Vector4(-1, 0, 0, 0));
+                    parts[part].SetVector(Grain, new Vector4(-1, 0, 1, 0));
                 }
                 var draw = new RenderParams(solid)
                 {
