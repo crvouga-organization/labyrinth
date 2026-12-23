@@ -189,14 +189,19 @@ namespace Labyrinth.Art
             var cells = parts == null && geology == null ? null : new int[size];
             foreach (var rest in FitGround(x,z,depth,cells)) yield return rest;
             var rivers = this.rivers;
+            // Each of these makes and drops much. A browser clears it away in
+            // between, or its memory grows for all of it at once.
             var ground = HasMesh ? TakeGround() : null;
             stages = null;
+            yield return null;
             var grid = new GroundGrid(ground,x,z,cells,samples,wet,rivers);
+            yield return null;
             Dictionary<Point,JointBlock> rocks = null;
             if (ground != null && cells != null && island is ILayeredIsland { Atlas: { } atlas })
             {
                 SetStoneGrid(grid);
                 if (atlas.JointedRock) rocks = grid.RockContacts(island,IslandRelief.For(island).Rocks);
+                yield return null;
             }
             if (ground != null && parts != null)
             {
@@ -209,6 +214,7 @@ namespace Labyrinth.Art
             if (HasMesh) yield return Take(2);
             bool communities = false;
             if (geology != null && ground != null) FitRock(grid);
+            yield return null;
             if (parts != null && ground != null)
             {
                 FitCommunities(grid,ref communities);

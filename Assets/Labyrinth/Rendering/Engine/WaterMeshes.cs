@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     // stones in it, and the wind sea as a volume of slopes over time.
     internal static class WaterMeshes
     {
-        static readonly int Waves = Shader.PropertyToID("_LabWaves");
+        static readonly int Waves = Shader.PropertyToID("_LabWaves"), Heaves = Shader.PropertyToID("_LabHeaves");
         static readonly VertexAttributeDescriptor[] Water =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
@@ -26,24 +26,34 @@ namespace Labyrinth.Rendering
             new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm8, 4)
         };
-        static Texture3D waves;
+        static Texture3D waves, heaves;
+
+        static Texture3D Loop(string name, ushort[] texels)
+        {
+            var loop = new Texture3D(WaterTiles.Side, WaterTiles.Side, WaterTiles.Frames, GraphicsFormat.R16G16_SFloat, TextureCreationFlags.MipChain)
+            {
+                name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear
+            };
+            loop.SetPixelData(texels, 0);
+            loop.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            return loop;
+        }
 
         public static IEnumerable<object> Open(WaterDrawing drawing, Transform root, Material stream, Material cobble, List<Object> owned)
         {
             if (drawing.Waves != null)
             {
                 if (waves) Object.Destroy(waves);
+                if (heaves) Object.Destroy(heaves);
                 // Kept for the next island, which has the same wind.
-                waves = new Texture3D(WaterTiles.Side, WaterTiles.Side, WaterTiles.Frames, GraphicsFormat.R16G16B16A16_SFloat, TextureCreationFlags.MipChain)
-                {
-                    name = "Wind sea", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear
-                };
-                waves.SetPixelData(drawing.Waves, 0);
-                waves.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+                waves = Loop("Wind sea", drawing.Waves);
+                yield return null;
+                heaves = Loop("Wind sea heights", drawing.Heaves);
                 WaterDrawing.Kept = true;
             }
-            if (!waves) throw new InvalidOperationException("Missing wind sea.");
+            if (!waves || !heaves) throw new InvalidOperationException("Missing wind sea.");
             Shader.SetGlobalTexture(Waves, waves);
+            Shader.SetGlobalTexture(Heaves, heaves);
             yield return null;
             var node = new GameObject("Brooks").transform;
             node.SetParent(root, false);

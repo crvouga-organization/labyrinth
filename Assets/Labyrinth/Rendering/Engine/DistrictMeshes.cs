@@ -50,6 +50,12 @@ namespace Labyrinth.Rendering
                 Levels = new Mesh[model.Levels.Length];
                 Levels[0] = whole; Low = model.Low; High = model.High; Skin = skin; Model = model;
             }
+            // One whose levels were all made and sent while the island loaded.
+            public Piece(Model model, Material skin)
+            {
+                Levels = Array.ConvertAll(model.Carried, one => (Mesh)one);
+                Low = model.Low; High = model.High; Skin = skin;
+            }
         }
 
         // One part that stands still. It is drawn unless a wall or a hill hides
@@ -189,10 +195,15 @@ namespace Labyrinth.Rendering
             var pieces = new Piece[models.Length];
             for (int i = 0; i < pieces.Length; i++)
             {
-                var whole = models[i].Levels[0];
-                var skin = whole.Corners[0].Material == 7 && Ground ? Ground :
-                    models[i].Plain ? Plain : material;
-                waiting.Add(pieces[i] = new Piece(Upload(name, whole), models[i], skin));
+                var skin = models[i].Earth && Ground ? Ground : models[i].Plain ? Plain : material;
+                if (models[i].Carried == null)
+                {
+                    waiting.Add(pieces[i] = new Piece(Upload(name, models[i].Levels[0]), models[i], skin));
+                    continue;
+                }
+                var levels = (pieces[i] = new Piece(models[i], skin)).Levels;
+                for (int k = 0; k < levels.Length; k++)
+                    if (levels[k] && (k == 0 || levels[k] != levels[k - 1])) { levels[k].name = name; Own(levels[k]); }
             }
             return pieces;
         }
@@ -230,7 +241,15 @@ namespace Labyrinth.Rendering
 
         Mesh Upload(string name, Shape shape)
         {
-            var mesh = Begin(name, shape.Corners.Length, shape.Faces.Length);
+            var mesh = Send(name, shape);
+            Own(mesh);
+            return mesh;
+        }
+
+        // Whoever asks for it has to let go of it.
+        internal static Mesh Send(string name, Shape shape)
+        {
+            var mesh = Blank(name, shape.Corners.Length, shape.Faces.Length);
             var extent = new DistrictExtent();
             foreach (var corner in shape.Corners) extent.Include(corner.Position);
             mesh.SetVertexBufferData(shape.Corners, 0, 0, shape.Corners.Length);
@@ -338,14 +357,20 @@ namespace Labyrinth.Rendering
 
         Mesh Begin(string name, int vertices, int indices)
         {
+            var mesh = Blank(name, vertices, indices);
+            owned.Add(mesh);
+            Triangles += indices / 3;
+            return mesh;
+        }
+
+        static Mesh Blank(string name, int vertices, int indices)
+        {
             if (indices == 0 || indices % 3 != 0 || vertices < 3)
                 throw new ArgumentException("Incomplete district mesh " + name);
             var mesh = new Mesh();
-            owned.Add(mesh);
             mesh.name = name;
             mesh.indexFormat = MeshPolicy.Wide(vertices) ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertexBufferParams(vertices, Layout);
-            Triangles += indices / 3;
             return mesh;
         }
 

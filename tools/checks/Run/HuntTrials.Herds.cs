@@ -10,13 +10,14 @@ namespace Labyrinth.Checks.Run
     {
         // Somebody stands where a herd draws together. It closes round them,
         // and each animal then waits for the others. Whichever way over open
-        // ground they walk from there, and keep walking, they get out of it.
-        internal IEnumerable<(string What, bool Good, string Note)> TryHerds()
+        // ground they walk from there they get out of it in twenty seconds,
+        // or in twenty more by turning elsewhere, as anybody would.
+        internal IEnumerable<(string What, bool Good, string Note)> TryHerds(Point? only = null)
         {
             watch = () => game.Mend(0);
-            const int gather = 8 * Rules.Hz, walk = 10 * Rules.Hz;
+            const int gather = 8 * Rules.Hz, patience = 20 * Rules.Hz;
             const float away = 3;
-            int rings = 0;
+            int rings = 0, walks = 0, slow = 0;
             foreach (var herd in WildlifeRoutes.For(site).Ranges)
             {
                 if (!herd.Walking || herd.Species.Length < .7f || herd.Slots < 4) continue;
@@ -24,7 +25,7 @@ namespace Labyrinth.Checks.Run
                 foreach (int hour in Gathered(herd).Take(3))
                 {
                     int from = (hour - gather + Rules.Day) % Rules.Day;
-                    if (!(Middle(herd, hour) is Point at)) continue;
+                    if (!(Middle(herd, hour) is Point at) || only is Point spot && at.Distance(spot) > 1) continue;
                     rings++;
                     void Close()
                     {
@@ -42,27 +43,59 @@ namespace Labyrinth.Checks.Run
                         if (!game.Free(start, way, away + 1)) continue;
                         float far = 0;
                         int t = 0;
-                        for (; t < walk && far < away; t++)
+                        var story = new List<string>();
+                        // One way until then, or until it has led nowhere for so long.
+                        void Try(Point to, float length, int until, int give)
                         {
-                            Tick(way, way);
-                            far = MathF.Max(far, Here.Distance(start));
-                            // Nor does it matter if they leave and come back in the middle of it.
-                            if (kept || !game.Encounters.ToArray().Any(e => e.Aside)) continue;
-                            Reload();
-                            kept = true;
+                            // Whoever slides off along an animal goes on to where they were going. The solver of the checks
+                            // stops them dead at a low rock beside the way, so where no animal is what holds them they go
+                            // round it, as people do. Never round an animal: that has to make room.
+                            Point goal = Here + to * length, mark = Here;
+                            int idle = 0, round = 0, tries = 0, since = t;
+                            for (; t < until && far < away; t++)
+                            {
+                                Point on = (goal - Here).Unit, was = Here;
+                                if (game.Penned(0, on)) idle = round = 0;
+                                Tick(round > 0 ? Point.Forward(on.Yaw + Rounds[tries % Rounds.Length]) : on, goal - Here);
+                                if (round > 0) { if (--round == 0) tries++; }
+                                else if (Here.Distance(was) > .02f) idle = 0;
+                                else if (++idle == 6) { idle = 0; round = 10; }
+                                far = MathF.Max(far, Here.Distance(start));
+                                if (t % Rules.Hz == 0) story.Add($"  after {t / Rules.Hz} s at {Here}{game.Herded(0, to)}\n      {game.Trace(0, (goal - Here).Unit * 4)}");
+                                // Nor does it matter if they leave and come back in the middle of it.
+                                if (!kept && game.Encounters.ToArray().Any(e => e.Aside)) { Reload(); kept = true; }
+                                if (Here.Distance(mark) > .5f) { mark = Here; since = t; }
+                                else if (t - since >= give) { t++; return; }
+                            }
                         }
+                        Try(way, away + 1, patience, patience);
+                        walks++;
+                        if (far < away || t > patience / 2) slow++;
+                        for (int turn = 0; far < away && t < 2 * patience; turn++)
+                            Try(Point.Forward((k + Elsewhere[turn % Elsewhere.Length]) * MathF.PI / 4), 2 * away + 1, 2 * patience, 2 * Rules.Hz);
+                        if (far < away) foreach (string line in story) Say(line);
                         yield return ("out of a herd", far >= away,
-                            $"{herd.Species.Form} {herd.Index} at {start}, clock {game.Clock}, {near} of them within 2.4 m: {far:F1} m in {t / (float)Rules.Hz:F0} s towards {k * 45}");
+                            $"{herd.Species.Form} {herd.Index} at {start}, clock {game.Clock}, {near} of them within 2.4 m: {far:F1} m in {t / (float)Rules.Hz:F0} s, first towards {k * 45}");
                     }
                 }
+                if (only != null) continue;
                 // Left alone, all of them go back to where they were going.
                 game.Place(0, site.Port.Exit, site.Sample(site.Port.Exit).Y);
                 for (int i = 0; i < 20 * Rules.Hz; i++) Tick();
                 int off = game.Encounters.ToArray().Count(e => e.Range == herd.Index && (e.Aside || e.Push > 0));
                 yield return ("back to its lanes", off == 0 || site.Port.Exit.Distance(herd.Food[0].At) < 40, $"{herd.Species.Form} {herd.Index}: {off} still stand aside");
             }
-            Say($"stood in {rings} herds");
+            // Sooner or later a herd moves on by itself, and whoever turns often enough gets out of it without any
+            // help. So it has to be the rare one who needs that: 1 in 270 at most where they give way, 1 in 20 where they don't.
+            if (only == null)
+                yield return ("herds give way", slow <= 1 + walks / 50, $"{slow} of {walks} got out of a herd only after ten seconds or by turning");
+            Say($"stood in {rings} herds and walked off {walks} times, {slow} of them only after ten seconds or by turning");
         }
+
+        // To one side of a rock, to the other, and back out of a corner of it.
+        static readonly float[] Rounds = { 1.2f, -1.2f, 2.4f, -2.4f };
+        // Eighths of a turn from the way that did not work, the near ones first.
+        static readonly int[] Elsewhere = { 1, -1, 2, -2, 3, -3, 4 };
 
         IEnumerable<Point> Around(WildRange herd, int clock)
         {

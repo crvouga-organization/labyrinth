@@ -23,6 +23,11 @@ namespace Labyrinth.World
         public static Chart Read(byte[] bytes) => ChartCodec.Read(bytes, null);
         public static Chart Read(byte[] bytes, ulong expectedSeed) => ChartCodec.Read(bytes, expectedSeed);
 
+        // For whoever does not pass the chart on: the same checks, and no second
+        // copy of the file, which weighs as much as an unpacked island.
+        public static (IIsland First, IIsland Second) Islands(byte[] bytes, ulong expectedSeed) =>
+            ChartCodec.Islands(bytes, expectedSeed);
+
         static void Report(string phase, Action<string> progress, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();

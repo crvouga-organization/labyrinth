@@ -1,6 +1,6 @@
 # The triangles of one packed view by the name of its meshes, culled as view.js
 # culls them: cost.py SCENE_DIRECTORY CAMERA [NAMES], where NAMES is a pattern
-# for meshes that shall be listed one by one.
+# for meshes that shall be listed one by one, with the place they stand at.
 import json, sys, re, struct, collections
 d, want = sys.argv[1], sys.argv[2]
 s = json.load(open(d + '/scene.json')); bin_ = open(d + '/scene.bin', 'rb')
@@ -35,7 +35,9 @@ for m in s['meshes']:
         if m.get('lists'):
             l = m['lists'][cam] and m['lists'][cam][0]; l = l and l[2 * p:2 * p + 2]; return m['count'] // 3 * l[1] if l and len(l) > 1 else 0
         return m['count'] // 3 * (m.get('placed') or 1)
-    e = own[kind if len(sys.argv) < 4 else m['name'] if re.search(sys.argv[3], m['name']) else kind]
+    if len(sys.argv) > 3 and re.search(sys.argv[3], m['name']):
+        b = m.get('box'); kind = m['name'] + (f" at {(b[0] + b[3]) / 2:.0f},{(b[2] + b[5]) / 2:.0f}" if b else '')
+    e = own[kind]
     if m.get('shadow'):
         for k in range(3):
             if m.get('cascades') and not m['cascades'] >> k & 1: continue

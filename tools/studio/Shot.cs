@@ -41,6 +41,7 @@ internal static partial class Shot {
     if (a[3] == "visits") { Visits(); return; }
     if (a[3] == "drops") { Drops(); return; }
     if (a[3] == "loading") { Loading(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
+    if (a[3] == "heap") { Heap(File.ReadAllBytes(file), seed, a[2] == "1"); return; }
     if (a[3] == "woods") { WoodsInfo(); return; }
     if (a[3] == "outlook") { Outlook(); return; }
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
@@ -195,7 +196,9 @@ internal static partial class Shot {
     MazeLive(points, ids, rows, plan);
     var spire = plan.Maze.Spire;
     if (spire != null) { var tower = Fittings.Spire(spire, S.Seed); Console.WriteLine($"spire at {spire.At} height {spire.Height:F1} bearing {spire.Bearing - spire.Floor:F1}, {spire.Feet.Count} feet, {spire.At.Distance(w.Chest):F1} m from the coffer, {tower.Indices.Count / 3} triangles"); Part(tower, spire.At, spire.Floor); }
-    // A line of every weapon, in the open, facing the viewer. Look.Foes.cs stands creatures there.
+    // A line of every weapon, in the open, facing the viewer. Look.Foes.cs stands creatures there. The game has no
+    // such thing, so without a camera that looks at it nothing lies there, and no count or timing pays for it.
+    if (Environment.GetEnvironmentVariable("LINE") == null && Plans != null && !Plans.Any(c => c.Any(x => x.Contains("line")))) return;
     var stand = Line();
     if (Environment.GetEnvironmentVariable("LINE") == "island") {
       // Every place, then every thing an errand leaves about, each at its own footprint.

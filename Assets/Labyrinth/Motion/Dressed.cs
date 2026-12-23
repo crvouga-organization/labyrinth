@@ -20,10 +20,10 @@ namespace Labyrinth.Motion
     // A person's own copy of the figure: built and dressed once, on loading.
     public sealed class Dressed
     {
-        public readonly FigureCorner[] Corners;
+        public FigureCorner[] Corners { get; private set; }
         public readonly ushort[][] Faces = new ushort[Figure.Levels][];
         // Bare hands, sleeves and forearms alone, for the owner's own eyes.
-        internal readonly ushort[] Arms;
+        internal ushort[] Arms { get; private set; }
         internal readonly Vector3[] Marks;
         // Hair, a wide brim, a cloak, a hood and a skirt give way under somebody.
         // Corners of these pieces are left out of what a sleeper lies on.
@@ -95,6 +95,14 @@ namespace Labyrinth.Motion
                 if (bone == Joint.FootL || bone == Joint.ToeL) LeftSole = Math.Min(LeftSole, v.At.Y);
                 if (bone == Joint.FootR || bone == Joint.ToeR) RightSole = Math.Min(RightSole, v.At.Y);
             }
+        }
+
+        // What the levels were cut from. The bones ask only for the marks.
+        internal void LetGo()
+        {
+            Corners = Array.Empty<FigureCorner>();
+            Arms = Array.Empty<ushort>();
+            for (int l = 0; l < Faces.Length; l++) Faces[l] = Arms;
         }
 
         internal static bool Limb(uint bone) =>
