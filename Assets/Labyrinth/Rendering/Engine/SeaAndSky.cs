@@ -284,7 +284,7 @@ namespace Labyrinth.Rendering
             Shader.SetGlobalVectorArray(Skins, rates);
             Shader.SetGlobalVector(Glow, Read(Facts.Values[FrameFacts.Glow]));
             var land = Facts.Values[FrameFacts.Land];
-            falling.enabled = light.Rain > 0 || land.X * land.Z > 0 || land.Y * land.Z > 0;
+            falling.enabled = light.Rain > 0 || land.X * land.Z > 0 || land.Y > 0;
             Paint(drift);
         }
 
