@@ -116,12 +116,13 @@ half4 Air(float3 p)
     half clear = exp(-thick);
     half3 veil = Dome(normalize(float3(ray.x, .03 + max(0, ray.y), ray.z)), 5 + _LabGlow.w);
     half sunward = saturate(dot(ray, _LabSun.xyz));
-    // It is gold towards the sun, and a little warmer on every side.
-    veil *= lerp(1, half3(1.18, .95, .55), _LabGlow.w * (.35 + .65 * sunward));
-    veil += _LabKey.rgb * (_LabHaze.z * .22 * pow(sunward, 10) + _LabGlow.w * (.05 + .10 * sunward * sunward * sunward));
+    // It is gold towards the sun, and a little warmer on every side. The red
+    // of the low sun itself would lie on the slopes like dust.
+    veil *= lerp(1, half3(1.08, .97, .72), _LabGlow.w * (.35 + .65 * sunward));
+    veil += lerp(_LabKey.rgb, dot(_LabKey.rgb, half3(.2126, .7152, .0722)) * half3(1.12, .98, .72), _LabGlow.w) * (_LabHaze.z * .22 * pow(sunward, 10) + _LabGlow.w * (.05 + .10 * sunward * sunward * sunward));
     // Thin haze has the soft light of the whole sky. Only where it is thick
     // does it take the glow of the skyline behind it, and meet it in the end.
-    half3 soft = (_LabSide.rgb + _LabUp.rgb) * lerp(.5, half3(.58, .50, .41), _LabGlow.w);
+    half3 soft = (_LabSide.rgb + _LabUp.rgb) * lerp(.5, half3(.56, .50, .44), _LabGlow.w);
     veil = lerp(veil, soft, lerp(.5, .7, _LabGlow.w) * clear);
     return half4(veil * (1 - clear), clear);
 }
