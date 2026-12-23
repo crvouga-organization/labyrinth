@@ -1,0 +1,17 @@
+Left 83f06f9f, right 58987ec5. One line per picture, the worst first. Group 8, points 1 to 4.
+
+8-crop-statue-heads-seed21      Moss is a flat yellow green patch with a hard rim, not a growth. A straight line runs across the nose: light above, dark below. On the right statue a pale streaked band ends in a ruler-straight line across the chest.
+8-crop-hall-statue-hound        Left: in the hall the new fire basket stands right above the head, from the doorway its rod seems to grow out of the hood. The hood also bears a white star of lines. Right: seen from the side the hood is an empty bucket, no head in it.
+8-seed12-doorway                The hall statues stay pale and smooth and turn their backs to whoever comes in. Flames are thinner and look like fire now, no longer like petals.
+8-seed21-court2-eve             The bowl's water is an even orange sheet, like polished brass: no ripple, nothing of the walls, the jug in it has no mirror image. The rest is right: one can see down the whole path.
+8-seed40-fight-eve              Hound well visible. The water is a darker and stronger blue and orange than the sky it mirrors, and the clouds in it are blurred.
+8-statue-a-seed21               Old stone now, not plaster, but a cold blue grey that no wall here has (skirt 51 55 56, wall 56 56 49). The shadow on the skirt has stair steps.
+8-seed21-court2-day             The rim of the bowl is olive green all round and evenly, more like paint than moss. No line under the bowl, no straight sides.
+8-fountain-seed21               Low, dark, quiet. The underside is brown (45 40 31) while basin and walls are grey (74 72 67).
+8-statue-b-seed21               The better of the two: grey, worn, pale at the breast, dark at the hem. Sleeves go into each other, with a dark gap at the join.
+8-seed12-paving                 The bare strip with gravel in the doorway is gone, one row of large slabs closes it. The slabs are flush; one tiny dark chip is left in the joint.
+8-seed12-paving-near            Nothing wrong. Only the shadows are now grey instead of blue.
+8-seed40-fight-day              Hound: head, back and upper forelegs clear above the bowl, only the paws are behind the rim (about a tenth of it). Before, all of it was hidden.
+
+viewer-near-trees-old-new       Old viewer, new viewer, twice (seed 7 quay by day, beach in the evening). Black specks and dot grids are gone, no tree is missing or black.
+viewer-near-trees-changed-dots  Red: every dot that the new viewer changes. Only near crowns, everything else is byte for byte the same.
