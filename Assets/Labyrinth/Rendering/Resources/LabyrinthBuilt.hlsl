@@ -97,7 +97,8 @@ Mason MasonOf(float3 p, float3 n)
 struct Clad
 {
     float3 at, side, rise;      // where, and the frame of the face, in its own space
-    float3 dx, dy;              // one pixel along the face
+    float3 dx, dy;              // one pixel along the face, in the world. Every size comes from this
+    float3 ax, ay;              // the same in its own space, a tenth out at arm's length. Good for directions
     float2 panel;               // across and up a separate piece, 0 to 1
     float above;                // metres over the ground
     float away;
@@ -259,7 +260,7 @@ Clothed Dress(Clad c, half3 turn)
     // Whatever is laid in courses stands still, and is laid in the ground's own metres.
     float3 at0 = c.bond == 1u ? c.world : c.at;
     float2 uv = float2(dot(at0, c.side), dot(at0, c.rise));
-    float2 ux = float2(dot(c.dx, c.side), dot(c.dx, c.rise)), uy = float2(dot(c.dy, c.side), dot(c.dy, c.rise));
+    float2 ux = float2(dot(c.ax, c.side), dot(c.ax, c.rise)), uy = float2(dot(c.ay, c.side), dot(c.ay, c.rise));
     bool laid = c.bond != 0u;
     float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
     [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
@@ -717,7 +718,7 @@ half3 Opening(Clad c, float2 px, float2 py, float3 eye, half key, half3 lamps)
     // Openings are cut to five centimetres, which holds a distant one still.
     float2 size = max(.10, round(20 * float2(length(wide), length(tall))) * .05);
     float3 side = normalize(cross(float3(0, 1, 0), c.normal));
-    if (dot(side, TransformObjectToWorldDir(wide, false)) < 0) side = -side;
+    if (dot(side, wide) < 0) side = -side;
     bool niche = (c.cut & 8u) != 0u;
     float deep = niche ? .46 : .34;
     // Metres across, up and into the wall.

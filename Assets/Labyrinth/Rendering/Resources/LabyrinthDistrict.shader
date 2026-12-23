@@ -59,7 +59,10 @@ Shader "Labyrinth/Tide and Timber"
         struct DistrictVaryings
         {
             float4 clip : SV_POSITION;
-            float3 world : TEXCOORD0;
+            // Metres from the eye, along the axes of the world. Far from the middle of
+            // the island a place in the world is good to a thirtieth of a millimetre,
+            // and at arm's length the next dot is a third of one away.
+            float3 apart : TEXCOORD0;
             #if defined(_FOLIAGE)
                 float4 card : TEXCOORD1;
             #else
@@ -213,11 +216,12 @@ Shader "Labyrinth/Tide and Timber"
             DistrictVaryings o;
             uint family = MaterialId(v);
             float2 waveDirection;
-            o.world = Displaced(v, family, waveDirection);
+            float3 world = Displaced(v, family, waveDirection);
+            o.apart = world - _WorldSpaceCameraPos;
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.albedo = half4(SRGBToLinear(v.tint.rgb), 0);
             #if defined(_FOLIAGE)
-                o.card = PlantCard(v.surface.w, o.world);
+                o.card = PlantCard(v.surface.w, world);
                 o.coating = (uint)round(255.0 * saturate(v.surface.z));
             #else
                 uint body = (uint)round(max(0, -v.surface.z));
@@ -265,9 +269,9 @@ Shader "Labyrinth/Tide and Timber"
                 // Reuse the spare fourth components for distances to joints.
                 o.local.w = corner == 1u || corner == 2u ? 1 : 0;
                 o.albedo.a = corner >= 2u ? 1 : 0;
-                o.above = o.world.y - max(_LabHaze.w - .4, GroundAt(o.world.xz) + _LabHaze.w);
+                o.above = world.y - max(_LabHaze.w - .4, GroundAt(world.xz) + _LabHaze.w);
             #endif
-            o.clip = TransformWorldToHClip(o.world);
+            o.clip = TransformWorldToHClip(world);
             return o;
         }
 
@@ -417,8 +421,8 @@ Shader "Labyrinth/Tide and Timber"
 
         half4 DistrictFragment(DistrictVaryings i) : SV_Target
         {
-            float3 p = i.world;
-            float3 eye = _WorldSpaceCameraPos - p;
+            float3 p = i.apart + _WorldSpaceCameraPos;
+            float3 eye = -i.apart;
             float away = length(eye);
             eye /= max(1e-3, away);
             float3 n = normalize(i.normal);
@@ -446,7 +450,7 @@ Shader "Labyrinth/Tide and Timber"
                 half openness = smoothstep(0, .6, i.card.y);
                 m.shelter = (.55 + .45 * openness) * vein.a;
                 // The leaf tilts out of its card. Open both sides to the sky.
-                float3 dx = ddx(p), dy = ddy(p);
+                float3 dx = ddx(i.apart), dy = ddy(i.apart);
                 float turn = leaf.dx.x * leaf.dy.y - leaf.dx.y * leaf.dy.x;
                 float3 along = (dx * leaf.dy.y - dy * leaf.dx.y) * sign(turn), up = (dy * leaf.dx.x - dx * leaf.dy.x) * sign(turn);
                 along *= rsqrt(max(1e-12, dot(along, along))); up *= rsqrt(max(1e-12, dot(up, up)));
@@ -467,7 +471,7 @@ Shader "Labyrinth/Tide and Timber"
                 #else
                     uint body = (i.coating >> 4u) & 7u;
                 #endif
-                float3 dx = ddx(p), dy = ddy(p);
+                float3 dx = ddx(i.apart), dy = ddy(i.apart);
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
                 float2 panel = float2(i.local.w, i.albedo.a);
                 float2 px = ddx(panel), py = ddy(panel);
@@ -504,7 +508,7 @@ Shader "Labyrinth/Tide and Timber"
                     #endif
                     Clad c;
                     c.at = i.local.xyz; c.side = i.side; c.rise = i.rise;
-                    c.dx = du; c.dy = dv;
+                    c.dx = dx; c.dy = dy; c.ax = du; c.ay = dv;
                     c.panel = panel;
                     c.above = i.above;
                     c.away = away;
