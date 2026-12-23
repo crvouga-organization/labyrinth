@@ -187,7 +187,7 @@ namespace Labyrinth.Rendering
             s.Limb(Beast.Hips, V(0, .728f, -.36f), V(0, .765f, -.05f), .026f, .03f, stripe);
             s.Limb(Beast.Chest, V(0, .765f, -.05f), V(0, .78f, .2f), .03f, .038f, stripe);
             s.Limb(Beast.Neck, V(0, .68f, .24f), V(0, .962f, .425f), .094f, .046f);
-            s.Limb(Beast.Tail, V(0, .720f, -.390f), V(0, .820f, -.460f), .034f, .026f, stripe);
+            s.Limb(Beast.Tail, V(0, .720f, -.390f), V(0, .820f, -.460f), .036f, .034f, stripe);
             foreach (int side in Sides)
             {
                 s.Limb(Front(side), V(side * .095f, .58f, .215f), V(side * .084f, .32f, .247f), .068f, .029f);

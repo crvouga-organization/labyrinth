@@ -234,7 +234,7 @@ namespace Labyrinth.Rendering
                 Vector3 joint = V(side * fold.Joint.X, 0, hold.Z + fold.Joint.Z), laidFoot = V(side * fold.Foot.X, 0, hold.Z + fold.Foot.Z);
                 joint.Y = Land(joint.Z) + fold.Joint.Y; laidFoot.Y = Land(laidFoot.Z) + fold.Foot.Y;
                 var trunk = fore ? body.Turn : b[Beast.Hips].Turn;
-                b[upper] = Blend(b[upper], new Bone(hold + (sits ? V(0, -.005f + .04f * Math.Max(0, rise), .04f) : default), (sits ? Q(-Atan(rise)) : trunk) * Q(fold.Lean)) { Size = fold.Press }, down_);
+                b[upper] = Blend(b[upper], new Bone(hold + (sits ? V(0, .02f * Math.Max(0, rise), .02f) : default), (sits ? Q(-Atan(rise)) : trunk) * Q(fold.Lean)) { Size = fold.Press }, down_);
                 b[lower] = Blend(b[lower], Press(joint, laidFoot, j[end] - j[lower], fore && !dog ? Y : -Y), down_);
                 b[end] = Blend(b[end], new Bone(laidFoot, Q(-Atan2(Land(laidFoot.Z + .05f) - Land(laidFoot.Z - .05f), .1f) + fold.Curl)), down_);
             }
