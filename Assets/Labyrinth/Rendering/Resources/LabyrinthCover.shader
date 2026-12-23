@@ -452,7 +452,6 @@ Shader "Labyrinth/Cover"
             #pragma vertex CoverVertex
             #pragma fragment CoverFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
 
             half4 BladeFragment(BladeVaryings i) { return half4(i.color, 1); }
 

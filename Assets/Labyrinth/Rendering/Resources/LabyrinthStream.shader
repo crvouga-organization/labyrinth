@@ -18,7 +18,6 @@ Shader "Labyrinth/Stream"
             #pragma vertex StreamVertex
             #pragma fragment StreamFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
             #include "LabyrinthFrame.hlsl"
             #include "LabyrinthSurf.hlsl"
 

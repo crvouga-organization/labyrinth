@@ -668,7 +668,6 @@ Shader "Labyrinth/Tide and Timber"
             #pragma multi_compile_local _ _FOLIAGE _PLAIN
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
             ENDHLSL
         }
         Pass

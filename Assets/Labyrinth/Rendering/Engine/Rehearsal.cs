@@ -28,7 +28,7 @@ namespace Labyrinth.Rendering
         }
 
         const string Shade = "ShadowCaster";
-        static readonly string[] Passes = { Shade, SceneDepth.Tag, "UniversalForwardOnly" }, Once = { "" };
+        static readonly string[] Passes = { Shade, SceneDepth.Tag, "UniversalForwardOnly" };
         static readonly ShaderTagId Mode = new ShaderTagId("LightMode");
         static readonly VertexAttributeDescriptor[] Bare =
         {
@@ -153,13 +153,11 @@ namespace Labyrinth.Rendering
                 try
                 {
                     foreach (string pass in Asked(skin, part.Role))
-                        // Of all that lays its depth first, only the trees do it with the corners of what is lit.
-                        foreach (string kind in pass == Shade || pass == SceneDepth.Tag && part.Name != "tree" ? Once : LitPrograms.Kinds(skin.shader))
-                        {
-                            foreach (string other in Passes) skin.SetShaderPassEnabled(other, other == pass);
-                            Draw(skin, mesh, pass == Shade ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off, (part.Role & Role.Copies) != 0);
-                            yield return part.Name + " " + pass + kind;
-                        }
+                    {
+                        foreach (string other in Passes) skin.SetShaderPassEnabled(other, other == pass);
+                        Draw(skin, mesh, pass == Shade ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off, (part.Role & Role.Copies) != 0);
+                        yield return part.Name + " " + pass;
+                    }
                 }
                 finally
                 {
@@ -170,7 +168,7 @@ namespace Labyrinth.Rendering
 
             // Whoever hunts in the maze is bent by the engine, on the card too.
             var foe = Foe(out var body);
-            try { foreach (string kind in LitPrograms.Kinds(built.shader)) yield return "foe" + kind; }
+            try { yield return "foe"; }
             finally { Object.Destroy(foe); Object.Destroy(body); }
 
             var dome = DistrictView.MakeMaterial("LabyrinthDome");
@@ -293,7 +291,6 @@ namespace Labyrinth.Rendering
             depth?.Dispose();
             depth = null;
             RenderSettings.sun = before;
-            LitPrograms.Burning(false);
             if (root) Object.Destroy(root);
             if (built) Object.Destroy(built);
             if (corner) Object.Destroy(corner);

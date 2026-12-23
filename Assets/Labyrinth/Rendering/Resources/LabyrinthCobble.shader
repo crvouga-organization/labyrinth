@@ -25,7 +25,6 @@ Shader "Labyrinth/Cobble"
             #pragma vertex CobbleVertex
             #pragma fragment CobbleFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
 
             struct CobbleVaryings
             {

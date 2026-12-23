@@ -94,7 +94,6 @@ Shader "Labyrinth/Mantle"
             #pragma fragment MantleFragment
             #pragma multi_compile_local _ _CUT
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
 
             #ifndef _CUT
             // What one depth of a hedge shows at a dot, and how much of it.

@@ -449,7 +449,6 @@ Shader "Labyrinth/People"
             #pragma vertex PeopleVertex
             #pragma fragment PeopleFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
             ENDHLSL
         }
         Pass

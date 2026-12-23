@@ -122,7 +122,6 @@ Shader "Labyrinth/Tree"
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
             #pragma fragment TreeFragment
             #pragma multi_compile_local_fragment _ _LAID
 
@@ -244,7 +243,6 @@ Shader "Labyrinth/Tree"
             #pragma multi_compile_instancing
             #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
             #pragma fragment SolidFragment
             half4 SolidFragment(TreeVaryings i) : SV_Target
             {

@@ -334,7 +334,6 @@ Shader "Labyrinth/Animal"
             #pragma vertex BeastVertex
             #pragma fragment BeastFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _LAB_LAMPS
             ENDHLSL
         }
         Pass
