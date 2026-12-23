@@ -164,7 +164,23 @@ Shader "Labyrinth/Ground"
                 float drowned = marine || under < 1.9 && above < .05 ? max(under, -above) : under;
                 if (above < -.3) drowned = max(drowned, -above);
                 // The ice of a brook closes against its bank, and snow lies on both.
-                if (_LabLand.w > .5 && !marine) drowned -= .10;
+                float ice = _LabLand.w > .5 ? .10 : 0;
+                if (!marine) drowned -= ice;
+                // Where a brook crosses the beach its bed lies under the brook,
+                // whatever the sea does there. Its level is above the sea's.
+                bool fed = marine && under > -.6 && under + above > .03;
+                float fresh = 0, strand = 1, bared = 0, river = marine ? 0 : 1, runs = river, banks = river;
+                [branch] if (fed)
+                {
+                    float loose = smoothstep(.02, .14, sand);
+                    runs = smoothstep(.03, .12, under + above);
+                    fresh = max(0, under - ice) * smoothstep(0, .04, above);
+                    drowned = max(drowned, fresh);
+                    river = step(.001, fresh);
+                    banks = (1 - loose) * runs;
+                    bared = loose * runs;
+                    strand = lerp(1, max(loose, smoothstep(.04, -.10, above)), runs);
+                }
                 float slope = 1 - n.y;
 
                 // The sea's reach, moved by the last few waves.
@@ -178,7 +194,12 @@ Shader "Labyrinth/Ground"
                     // The sea now, and the wave the sand still holds.
                     float relief = SandRelief(flat);
                     float2 now = Washed(coast, flat, above, seconds) - relief;
-                    if (marine) drowned = max(0, now.x - above);
+                    if (marine)
+                    {
+                        float over = max(0, now.x - above);
+                        drowned = max(over, fresh);
+                        if (fed) river = smoothstep(-.06, .06, fresh - over);
+                    }
                     wash = smoothstep(.055, -.02, above - now.y);
                     film = smoothstep(.03, -.01, above - now.x - .012) * (1 - smoothstep(.0, .3, drowned));
                     // Sand just left by a wave still mirrors the sky.
@@ -214,8 +235,10 @@ Shader "Labyrinth/Ground"
                 // Where the soil is deep, a steep place is a cut of earth and no
                 // rock. The turf hangs over its edge in tussocks.
                 float deep = smoothstep(.62, .25, bare + .25 * (wide - .5));
-                float cut = smoothstep(.22, .36, slope + .10 * (mid - .5) + .10 * (fine - .5)) * deep * (marine ? 0 : 1);
+                float cut = smoothstep(.22, .36, slope + .10 * (mid - .5) + .10 * (fine - .5)) * deep * banks;
                 float sod = Torn(turf, (1.5 + 2.2 * cut) * knot + .9 * crumb + .4 * (fine - .5));
+                // No turf goes on from the sand under a brook.
+                if (fed) sod *= 1 - bared * smoothstep(-.12, .02, under + .10 * (mid - .5));
                 // It ends in a low step, and the step shows its roots.
                 float close = smoothstep(24, 12, away);
                 float2 rise = float2(ddx(sod), ddy(sod));
@@ -225,8 +248,8 @@ Shader "Labyrinth/Ground"
                 float roots = smoothstep(.28, .50, sod) * smoothstep(.92, .58, sod) * smoothstep(60, 20, away) * smoothstep(.10, .30, turf) * saturate(1 - 4 * litter);
                 rise *= saturate(1 - 3 * litter);
                 float cliff = smoothstep(.24, .42, slope + .20 * (bare - .4) + .12 * (mid - .5)) * (1 - deep * smoothstep(.74, .56, slope));
-                float brook = smoothstep(-.18, .10, under + .16 * (mid - .5)) * (marine ? 0 : 1);
-                float shore = max(edge, marine ? smoothstep(.2, -.4, above) : 0);
+                float brook = smoothstep(-.18, .10, under + .16 * (mid - .5)) * runs;
+                float shore = max(edge, marine ? smoothstep(.2, -.4, above) * strand : 0);
                 float damp = smoothstep(.75, .25, above + .5 * (mid - .5));
                 float stones = smoothstep(.54, .74, wide * .62 + mid * .38 + 1.6 * (slope - .05)) * smoothstep(-.6, .4, above) * smoothstep(2.4, 1.1, above);
                 // Stones weather out where thin soil lies steep. On gentle
@@ -353,7 +376,7 @@ Shader "Labyrinth/Ground"
                     float line_ = abs(TideMark(flat, above, sqrt(max(0, 1 - n.y * n.y)) / max(.2, n.y)) + .5 * crumb), heap = HeapAt(flat);
                     float fleck = away < 25 ? Patch(flat * 23 + 3) - .5 : 0;
                     float strewn = smoothstep(.14 + .55 * heap, .04, line_) * (.30 + .85 * heap);
-                    strewn = saturate((strewn + .7 * crumb + 1.1 * fleck - .36) * 3.4) * smoothstep(0, .08, strewn) * (1 - sod);
+                    strewn = saturate((strewn + .7 * crumb + 1.1 * fleck - .36) * 3.4) * smoothstep(0, .08, strewn) * (1 - sod) * (1 - bared * smoothstep(-.12, 0, under));
                     ground.albedo = lerp(ground.albedo, half3(.050, .036, .019) * (.6 + 1.2 * ground.height), .9 * strewn);
                     ground.rough = lerp(ground.rough, .55, strewn);
                 }
@@ -392,9 +415,13 @@ Shader "Labyrinth/Ground"
                 [branch] if (drowned > .02)
                 {
                     // Seen and lit through water: both paths cost light.
-                    float murk = marine ? saturate(.25 - .02 * drowned) : .55;
+                    float murk = .55, look = drowned / max(.28, eye.y);
+                    [branch] if (river < 1)
+                    {
+                        murk = lerp(saturate(.25 - .02 * drowned), murk, river);
+                        look = lerp(WaterLook(drowned, eye.y), look, river);
+                    }
                     float path = drowned * (1 / max(.3, abs(_LabSun.y))) ;
-                    float look = marine ? WaterLook(drowned, eye.y) : drowned / max(.28, eye.y);
                     m.shine = 0;
                     half focus = Caustic(flat + _LabSun.xz * drowned, _LabWind.w, dx.xz, dy.xz);
                     half3 dance = 1 + (focus * 3.2 - .75) * saturate(drowned * 2.2) * exp(-.22 * drowned);
@@ -410,7 +437,7 @@ Shader "Labyrinth/Ground"
                     // Ash is lighter than snow, and wheels and wind carry it off.
                     _Swept = max(_Swept, open * .80 * path * saturate(2 * _LabLand.y));
                     // Snow drifts against the ice of a brook and rounds its bank.
-                    if (_LabLand.w > .5 && !marine) m.normal = normalize(m.normal + float3(0, 2.2 * smoothstep(-.55, -.25, under) * (1 - path), 0));
+                    if (_LabLand.w > .5) m.normal = normalize(m.normal + float3(0, 2.2 * smoothstep(-.55, -.25, under) * (1 - path) * runs, 0));
                     color = Shine(m, eye, shade) + LampLight(p, i.clip, facing, m.albedo);
                 }
                 return half4(Develop(Through(color, p)), 1);
