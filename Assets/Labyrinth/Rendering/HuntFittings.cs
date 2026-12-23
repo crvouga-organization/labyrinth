@@ -625,7 +625,6 @@ namespace Labyrinth.Rendering
                         f.Lump(new Vector3(Sin(a) * .56f, .09f, Cos(a) * .56f), new Vector3(.17f, .14f, .16f), i % 2 == 0 ? Shade : Pale, Matte, 7, 5, .25f, (ulong)i);
                     }
                     f.Rod(Y * .01f, Y * .03f, .5f, .48f, Char, Matte, 12);
-                    f.Coals(Y * .03f, .30f, 13, true, 7); // it never goes out
                     for (int i = 0; i < 5; i++)
                     {
                         float a = 2 * PI * i / 5 + .3f;
