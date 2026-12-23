@@ -47,6 +47,7 @@ internal static partial class Shot {
     if (a[3] == "map") { MapCommand(a[0], seed); return; }
     if (a[3] == "sight") { SightInfo(District.Build(S, Library(), groupByStreet: true, wildlife: new WildlifeRoutes(S)).ToArray()); return; }
     if (a[3] == "hidden") { Hidden(a[4]); return; }
+    if (a[3] == "holes") { WallHoles(); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
     Phase = int.Parse(Environment.GetEnvironmentVariable("PHASE") ?? "0");
     var timer = System.Diagnostics.Stopwatch.StartNew();
