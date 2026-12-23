@@ -127,9 +127,11 @@ namespace Labyrinth.Rendering
             hangs = Fair ? .25f + .75f * MathF.Max(Rules.Ease(.55f + 1.1f * low), Rules.Ease(4 * rain)) : 1;
         }
 
-        // Smoke in the air, and the mist that hangs with it. A little of the
-        // smoke always stays about. Mist gathers before rain and thins after.
-        float Smoke => Values[Land].Y * Values[Land].Z;
+        // Smoke in the air, and the mist that hangs with it. No ash may fall
+        // for hours, but half the plume always stands over the island, and
+        // its sky is never clean. Mist gathers before rain and thins after.
+        const float Plume = .55f;
+        float Smoke => Values[Land].Y * MathF.Max(Plume, Values[Land].Z);
         float Mist => Hung(0, false);
         float Hung(float low, bool rising) => (rising ? murk * hangs * (1 - low) : MathF.Max(murk * hangs, Dew * low)) *
             (1 - .75f * (Values[Land].Y - Smoke));

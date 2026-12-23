@@ -473,7 +473,9 @@ namespace Labyrinth.Checks
                         float cover = facts.Cover(climate, 0, low);
                         facts.Light(new Daylight(t * Rules.Hz, new Point(0, 1), climate, 0), climate.Humidity, cover);
                         float haze = facts.Values[FrameFacts.Haze].X, gold = facts.Values[FrameFacts.Glow].W;
-                        if (t < 120) Require(cover < .25f, $"{theme} {seed}: the voyage opens under {cover:P0} cloud");
+                        bool ash = facts.Values[FrameFacts.Land].Y > 0;
+                        if (t < 120) Require(cover < (ash ? .35f : .25f), $"{theme} {seed}: the voyage opens under {cover:P0} cloud");
+                        Require(!ash || cover > .2f, $"{theme} {seed}: a clean sky over the ash at {t} s");
                         if (t == 0) morning = haze;
                         if (t == 625) evening = haze;
                         if (t < 300) Require(gold <= .25f, $"{theme} {seed}: the morning is as golden as an evening");

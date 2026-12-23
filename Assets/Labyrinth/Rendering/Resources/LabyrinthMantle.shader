@@ -264,8 +264,10 @@ Shader "Labyrinth/Mantle"
                 // it from all of them, and there is nothing to pass on.
                 color += m.albedo * _LabKey.rgb * (half3(.058, .064, .020) * (m.shelter * m.through * lerp(1, reached, _LabGlow.w) * (1 - .34 * _Roofed)));
                 // Under a roof the pale walls on both sides throw light on them, or
-                // they would stand before the stone like cut black paper.
-                [branch] if (_Roofed > 0 && m.through > 0) color += m.albedo * AmbientLight(n, 1) * (.6 * _Roofed);
+                // they would stand before the stone like cut black paper. Less of
+                // it finds its way in between them.
+                [branch] if (_Roofed > 0 && m.through > 0)
+                    color += m.albedo * AmbientLight(n, 1) * (.8 * _Roofed * (1.6 - .6 * _Roofed) * saturate(.45 + 1.1 * m.shelter));
                 return half4(Develop(Through(color, p)), cover);
             }
             ENDHLSL
