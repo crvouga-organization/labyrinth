@@ -13,7 +13,10 @@ namespace Labyrinth.Baking
         readonly float[] deep, sky, thin;
         readonly V[] color, normal;
         readonly Func<int, LeafSheet> sheets;
-        static readonly V[] Barks = { new V(.36f, .33f, .27f), new V(.42f, .34f, .28f), new V(.45f, .45f, .41f) };
+        // Oak, pine and beech. The mean of each scan, times what LabyrinthTree.shader
+        // makes of it half way up a bole, so that a trunk keeps its colour when the
+        // tree becomes a plate. Beech once was a neutral grey here, and blue in the shade.
+        static readonly V[] Barks = { new V(.38f, .35f, .28f), new V(.39f, .32f, .23f), new V(.49f, .43f, .31f) };
 
         public TreePlate(Func<int, LeafSheet> sheets, int wide, int tall)
         {
