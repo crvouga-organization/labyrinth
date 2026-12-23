@@ -420,11 +420,16 @@ Clothed Dress(Clad c, half3 turn)
         least = by.joint;
         // A stone sits a little out of true and its arrises have gone.
         half near = smoothstep(60, 25, c.away);
-        slope += (.13 * (float2(bond.key, frac(bond.key * 7.31)) - .5) + bond.away * (.55 * smoothstep(.050, .006, edge))) * near * (1 - .6 * by.dressed);
-        // The biggest blocks have a margin cut round them and a rough middle.
-        if (by.area == WORKS_HEART && !c.carved) slope += bond.away * (.75 * smoothstep(.09, .13, edge) * smoothstep(.20, .15, edge) * near);
-        // The joints of the wall run through whatever was carved from it.
-        if (c.carved) slope += bond.away * (.70 * smoothstep(.030, .004, edge) * near);
+        slope += .13 * (float2(bond.key, frac(bond.key * 7.31)) - .5) * near * (1 - .6 * by.dressed);
+        // Only close to a joint, and on the biggest blocks a hand farther in.
+        [branch] if (edge < (by.area == WORKS_HEART ? .20 : .050))
+        {
+            slope += bond.away * (.55 * smoothstep(.050, .006, edge)) * near * (1 - .6 * by.dressed);
+            // The biggest blocks have a margin cut round them and a rough middle.
+            if (by.area == WORKS_HEART && !c.carved) slope += bond.away * (.75 * smoothstep(.09, .13, edge) * smoothstep(.20, .15, edge) * near);
+            // The joints of the wall run through whatever was carved from it.
+            if (c.carved) slope += bond.away * (.70 * smoothstep(.030, .004, edge) * near);
+        }
     }
     else if (piece)
     {
@@ -436,6 +441,9 @@ Clothed Dress(Clad c, half3 turn)
         edge = min(seam, min(rim.x, rim.y));
         // Too small to see: spread the joint over the pixel.
         edge = max(edge, .35 * length(c.dx) - .01);
+        // Small dressed stones are set closer than quarry blocks.
+        float2 reach = 1 / max(1e-4, float2(length(float2(px.x, py.x)), length(float2(px.y, py.y))));
+        least = min(reach.x, reach.y) * length(c.dx);
     }
 
     float upright = saturate(1.25 - 1.6 * abs(c.normal.y));
@@ -540,14 +548,14 @@ Clothed Dress(Clad c, half3 turn)
         albedo *= lerp(1, .16 + .84 * back, seen);
         rough = lerp(rough, .55, seen);
     }
-    if (painted)
+    [branch] if (painted)
     {
         // Where the scan has lost its paint the board shows through.
         half bare = saturate(1 - (a.b - a.r) * 26 + 1.1 * smoothstep(.02, .002, edge) + .8 * (mid - .62));
         albedo = lerp(albedo, dot(a.rgb, half3(.4, .4, .2)) * half3(1.16, .96, .74), saturate(bare) * .85);
         rough = lerp(.62 * rough + .10, rough, bare);
     }
-    if (tile)
+    [branch] if (tile)
     {
         // Fired clay, no two alike, freckled with lichen.
         albedo *= .72 + .56 * frac(float(c.cut) * .377 + .21);
@@ -617,16 +625,11 @@ Clothed Dress(Clad c, half3 turn)
         // It washes the dirt off smooth stone and leaves a pale streak.
         albedo *= 1 + run * smoothstep(90, 60, c.away) * (rubbed ? half3(.40, .39, .35) : -half3(.26, .29, .33));
     }
-    if (piece)
+    // No joint is wider than .034 * 1.4 m, and no corner is worn farther in.
+    [branch] if (piece && edge < .048)
     {
         // An open joint is a dark line with earth in it, broken where the
         // arris has gone.
-        // Small dressed stones are set closer than quarry blocks.
-        if (!laid)
-        {
-            float2 reach = 1 / max(1e-4, float2(length(float2(ddx(c.panel.x), ddy(c.panel.x))), length(float2(ddx(c.panel.y), ddy(c.panel.y)))));
-            least = min(reach.x, reach.y) * length(c.dx);
-        }
         half joint = smoothstep(-.002, board ? .006 : tile ? .012 : clamp(least * .045, .006, .034) * (.6 + .8 * mid), edge);
         // Most of its length has silted up level with the face.
         joint = lerp(1, joint, block ? .30 + .70 * smoothstep(.30, .75, mid) : 1);
@@ -638,7 +641,7 @@ Clothed Dress(Clad c, half3 turn)
         if (!painted && !tile) albedo = lerp(albedo, albedo * 1.45 + .012, worn);
         rough *= 1 - .25 * worn;
     }
-    if (wood)
+    [branch] if (wood)
     {
         // Sun turns what faces it to silver.
         half pale = saturate(c.normal.y * 1.5 - .2) * outside * (.35 + .3 * mid);
