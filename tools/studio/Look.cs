@@ -197,6 +197,10 @@ internal static partial class Shot {
         var land = Land; land.Look(new V(1e9f)); land.Look(at); var sun = new V(facts1[0], facts1[1], facts1[2]);
         var marked = new byte[shown.Length]; for (int i = 0; i < marked.Length; i++) marked[i] = (byte)(shown[i] | (!land.Hides(surfaces[i].Low, surfaces[i].High) ? 0 : land.Shades(surfaces[i].Low, surfaces[i].High, sun, 170) ? 64 : 128)
           | (surfaces[i].Land && !land.Drops(surfaces[i].Low, surfaces[i].High, sun, Skyline.Unseen(Levels.Metres(at, surfaces[i].Low, surfaces[i].High))) ? 32 : 0));
+        // Behind the walls of the maze 16 is hidden, and 8 throws no shadow that shows.
+        if (BehindWalls != null) { BehindWalls.Look(at, sun, 170); int gone = 0, dark = 0;
+          for (int i = 0; i < marked.Length; i++) { if (!BehindWalls.Hides(surfaces[i].Low, surfaces[i].High)) continue; bool shades = BehindWalls.Shades(surfaces[i].Low, surfaces[i].High); marked[i] |= (byte)(shades ? 16 : 24); gone++; if (!shades) dark++; }
+          if (k == 0) Console.WriteLine($"  walls hide {gone} of {marked.Length} surfaces from {c[0]}, {gone - dark} still throw a shadow"); }
         if (k == 0) Console.WriteLine($"  hills hide {marked.Count(m => m > 63)} of {marked.Length} surfaces from {c[0]}, {marked.Count(m => m > 63 && m < 128)} still throw a shadow; so do {marked.Where((m, i) => surfaces[i].Land && (m & 32) == 0).Count()} of {surfaces.Count(x => x.Land)} pieces of land");
         return (seen, facts1, marked);
       }));

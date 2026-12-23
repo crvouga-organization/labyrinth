@@ -71,13 +71,16 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // What there is to see of a court, asked while it is still there.
+        // What there is to see of a court, asked while it is still there, and
+        // the room it takes up.
         readonly Dictionary<Fittings.Bed, (Block Court, bool Tall)> stood = new Dictionary<Fittings.Bed, (Block, bool)>();
-        public void Stand(Fittings.Bed bed)
+        public (Vector3 Low, Vector3 High) Stand(Fittings.Bed bed)
         {
             bool over = false;
             foreach (var v in bed.Core.Vertices) if (over = Over(bed.Origin + v.Position)) break;
-            stood[bed] = (Measure(bed.Origin, Corners(bed.Core, bed.Fine)), over);
+            var court = Measure(bed.Origin, Corners(bed.Core, bed.Fine));
+            stood[bed] = (court, over);
+            return (court.Low, court.High);
         }
 
         // Then what has grown there, and where nothing was built. One block at

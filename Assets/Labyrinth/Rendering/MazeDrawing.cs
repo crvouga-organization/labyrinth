@@ -12,6 +12,7 @@ namespace Labyrinth.Rendering
         internal readonly List<MazeGlow> Glows = new List<MazeGlow>();
         internal MazePieces Live { get; private set; }
         internal MantleSight Sight { get; private set; }
+        internal WallSight Walls { get; private set; }
         bool grown, spent;
         readonly RunPlan plan;
         readonly IIsland island;
@@ -29,12 +30,14 @@ namespace Labyrinth.Rendering
             var openings = new List<FaceOpening>();
             Sight = new MantleSight(plan, island);
             yield return null;
+            Walls = new WallSight(plan, island);
+            yield return null;
             if (plan.Edition >= 2)
                 foreach (int _ in Fittings.Courts(plan, island, Beds, Glows, openings))
                 {
                     yield return null;
                     var court = Beds[Beds.Count - 1];
-                    Sight.Stand(court);
+                    Walls.Deepen(Sight.Stand(court));
                     if (cut != null) foreach (var piece in cut.Steps(court)) yield return null;
                 }
             foreach (int _ in MantleGrowth.Grow(plan, island, Beds, openings)) yield return null;
