@@ -91,12 +91,13 @@ float InFront(float share, inout float limb)
     return seen <= 0 ? 0 : share > 1 ? 1.001 + (share - 1) * seen : share * seen;
 }
 
-// Leaves go one spray after another, so that no pattern shows. A spray on
-// its way out thins over a short while. Bark changes over at half way.
+// Leaves go one spray after another, so that no pattern shows. A spray goes at
+// once: a cover in between, over all of it, is a grid of dots. Bark changes
+// over at half way.
 half Shed(half cover, float share, float draw)
 {
     float shown = share > 1 ? share - 1 : share;
-    return cover * saturate((shown * 1.0834 - draw) * 12);
+    return shown * 1.0834 - draw > .042 ? cover : 0;
 }
 half Barked(float share)
 {
