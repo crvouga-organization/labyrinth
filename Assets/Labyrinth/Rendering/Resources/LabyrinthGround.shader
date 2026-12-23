@@ -421,10 +421,6 @@ Shader "Labyrinth/Ground"
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
             ColorMask 0
-            // Only the pieces where the land falls away faster than the light are
-            // drawn here (Skyline.Drops). On a wide hill the side turned to the
-            // sun is in others, so the far side has to hold the light back.
-            Cull Off
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex GroundCast

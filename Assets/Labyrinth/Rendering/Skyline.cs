@@ -19,11 +19,10 @@ namespace Labyrinth.Rendering
         // of the eye after which all of them are at once.
         public const int Round = 8;
         const float Leap = 1.25f;
-        // Metres by which the land may be drawn too low: a far level by .24, and
-        // .12 where it gives way to a floor. And by which the eye may rise before
-        // its next look. A thing may stand out of its box a little: leaves,
-        // ropes and the far levels.
-        const float Slack = .5f, Loose = .3f;
+        // Metres by which the land may be drawn too low from afar, and by which
+        // the eye may rise before its next look. A thing may stand out of its
+        // box a little: leaves, ropes and the far levels.
+        const float Slack = .8f, Loose = .3f;
         // A shadow is followed down to the ground in steps of so many metres.
         const float Stride = 12;
 
@@ -178,7 +177,12 @@ namespace Labyrinth.Rendering
         const float Bed = -.3f;
 
         // How many dots ahead the land is looked at along the light.
-        static readonly byte[] Ahead = { 1, 2, 3, 4, 6, 8, 12, 16, 20 };
+        static readonly byte[] Ahead = { 1, 2, 3, 4, 6, 8, 12, 16, 20, 28, 40 };
+
+        // Only the side of a hill that is turned to the sun is drawn into the
+        // shadow maps. Below 30 degrees that side may lie further from where the
+        // land falls away than anybody looks here, so then all land throws one.
+        const float High = .5f;
 
         // Whether the land in this box throws a shadow at all. Somewhere it has
         // to fall away faster than the light comes down, or the light reaches
@@ -187,7 +191,7 @@ namespace Labyrinth.Rendering
         {
             const int n = GroundHeights.Size;
             float flat = MathF.Sqrt(toward.X * toward.X + toward.Z * toward.Z);
-            if (toward.Y < .02f) return true;
+            if (toward.Y < High) return true;
             if (flat < .001f) return false;
             int x0 = Math.Max(0, (int)((lowest.X * scale.X + offset.X) * Dots)), x1 = Math.Min(n - 1, (int)((highest.X * scale.X + offset.X) * Dots));
             int z0 = Math.Max(0, (int)((lowest.Z * scale.Z + offset.Z) * Dots)), z1 = Math.Min(n - 1, (int)((highest.Z * scale.Z + offset.Z) * Dots));
