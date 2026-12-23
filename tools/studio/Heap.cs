@@ -24,8 +24,8 @@ namespace Studio { internal static partial class Shot {
     public void Steps<T>(string name, IEnumerable<T> work) {
       long made = 0, since = 0, step = 0, peak = live, slow = 0; int slower = 0; string top = At = null, late = null; using var at = work.GetEnumerator();
       for (bool more = true; more;) {
-        long start = Stopwatch.GetTimestamp(), from = GC.GetAllocatedBytesForCurrentThread(); more = at.MoveNext(); long took = Stopwatch.GetTimestamp() - start, now = GC.GetAllocatedBytesForCurrentThread() - from;
-        made += now; since += now; step = Math.Max(step, now); if (took > slow) { slow = took; late = At; } if (took * 100 > Stopwatch.Frequency) slower++;
+        string was = At; long start = Stopwatch.GetTimestamp(), from = GC.GetAllocatedBytesForCurrentThread(); more = at.MoveNext(); long took = Stopwatch.GetTimestamp() - start, now = GC.GetAllocatedBytesForCurrentThread() - from;
+        made += now; since += now; step = Math.Max(step, now); if (took > slow) { slow = took; late = was == At ? At : was + " and then " + At; } if (took * 100 > Stopwatch.Frequency) slower++;
         // Looking costs a collection, so not after every crumb.
         if (since > 4 << 20) { long here = Settle(); if (here > peak) { peak = here; top = At; } since = 0; }
       }
