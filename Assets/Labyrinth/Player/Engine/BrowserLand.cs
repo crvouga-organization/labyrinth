@@ -57,6 +57,9 @@ namespace Labyrinth.Player
                     {
                         Chunks.Add(chunk);
                         foreach (var _ in Models.Steps(chunk)) if (Spent()) await Rest();
+#if !LABYRINTH_VALIDATION
+                        Models.LetGo(chunk);
+#endif
                     }
                 if (Spent()) await Rest();
             }

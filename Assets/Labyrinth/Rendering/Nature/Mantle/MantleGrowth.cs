@@ -8,12 +8,13 @@ namespace Labyrinth.Rendering
 {
     // Decides what grows on which wall of the maze: hedges in the outer ring,
     // climbers where it is damp, roots where nobody has weeded for longest.
-    // One court at a time, so that a browser can breathe in between.
+    // One court at a time, so that a browser can breathe in between. All that
+    // grows in it is there by then, so it may be sent off and let go of.
     internal static class MantleGrowth
     {
         const float Half = Maze.Pitch / 2 - WallRadius, WallRadius = Stonework.Thickness / 2;
 
-        public static IEnumerable<int> Grow(RunPlan plan, IIsland island, List<Fittings.Bed> beds, IReadOnlyList<FaceOpening> openings)
+        public static IEnumerable<Fittings.Bed> Grow(RunPlan plan, IIsland island, List<Fittings.Bed> beds, IReadOnlyList<FaceOpening> openings)
         {
             var maze = plan.Maze;
             var byKey = new Dictionary<(int, int), Fittings.Bed>();
@@ -67,7 +68,7 @@ namespace Labyrinth.Rendering
                     var outer = Seen(plan, island, bed, bay, way, true, (ulong)(i * 8 + way + 4));
                     if (outer != null && !open) Overgrow(bed, outer, plan.Theme, AreaKind.None, Shade(island, outer, north), float.MinValue);
                 }
-                yield return i;
+                yield return bed;
             }
         }
 
