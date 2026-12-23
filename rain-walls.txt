@@ -1,0 +1,3 @@
+rain-walls.jpg: seed 7, drawn from 7d77794e.
+Camera line: stonerain @bay3/.1/0 1.6 @bay3/1.4/0 1.6 .33 .9
+The last value is the rain (0.9). The paving darkens and shines a little; the walls stay as pale and dry as in fair weather.
