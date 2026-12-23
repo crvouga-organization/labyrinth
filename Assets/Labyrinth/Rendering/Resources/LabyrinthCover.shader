@@ -433,22 +433,35 @@ Shader "Labyrinth/Cover"
 
             half4 BladeFragment(BladeVaryings i) { return half4(i.color, 1); }
 
-            // A sheaf is a handful of blades, each with a point, a length and
-            // a tone of its own, the outer ones shorter. They run straight out
-            // of the foot, as across and spread are divided here and not at the
-            // corners. The picture gives them their grain. From afar they are
-            // finer than a texel and hide what they do on average.
-            half Pointed(float4 sheaf, float spread, out float across, out half tone, out half up)
+            // One row of so many blades, "at" from 0 to 1 across. Each has a point,
+            // a length, a width and a tone of its own, and leans as far as it has
+            // room. The outer ones are shorter. From afar they are finer than a
+            // texel and hide what they do on average.
+            half Row(float at, float count, float seed, float high, float grain, float thick, out half tone, out half up)
             {
-                float count = floor(sheaf.z);
-                across = (.5 + .5 * sheaf.x / max(.05, spread)) * count;
-                float wide = max(fwidth(across), .02), blade = clamp(floor(across), 0, count - 1), outer = (2 * blade + 1) / count - 1;
-                float own = Hash12(float2(blade + .5, sheaf.z * 7)), other = Hash12(float2(sheaf.z * 7, blade + 9.5));
-                up = sheaf.y / (lerp(.45, 1, own) * (1 - .42 * outer * outer));
-                float thin = .42 * (1 - up * up * sqrt(up));
-                float off = across - blade - .5 - (other - .5) * (1 - 2 * max(0, thin)) * .9;
+                float x = at * count, wide = max(grain * count, .02), blade = clamp(floor(x), 0, count - 1), outer = (2 * blade + 1) / count - 1;
+                float own = Hash12(float2(blade + .5, seed)), other = Hash12(float2(seed, blade + 9.5));
+                up = max(0, high) / (lerp(.45, 1, own) * (1 - .42 * outer * outer));
+                float thin = thick * (.8 + .4 * frac(own * 7.3)) * (1 - up * up * sqrt(up));
+                float off = x - blade - .5 - (other - .5) * (1 - 2 * max(0, thin)) * .9;
                 tone = lerp(.70, 1.26, other);
                 return lerp(saturate((thin - abs(off)) / wide + .5), saturate(3.2 * thin - .15), saturate(wide * 1.6 - .5)) * step(up, 1);
+            }
+            // A sheaf is two such rows, one behind the other and never as many
+            // in both, or it would look like a comb. They run straight out of
+            // the foot, as across and spread are divided here and not at the
+            // corners. The picture gives them their grain.
+            half Pointed(float4 sheaf, float spread, out float across, out half tone, out half up)
+            {
+                float count = floor(sheaf.z), at = .5 + .5 * sheaf.x / max(.05, spread), grain = fwidth(at), seed = sheaf.z * 7;
+                half dim, far_;
+                half front = Row(at, ceil(count * .62), seed, sheaf.y, grain, .36, tone, up);
+                half back = Row(at, ceil(count * .50), seed + 3.7, sheaf.y, grain, .34, dim, far_);
+                bool behind = back > front;
+                tone = behind ? dim * .8 : tone;
+                up = behind ? far_ : up;
+                across = at * count;
+                return max(front, back);
             }
 
             half4 TuftFragment(TuftVaryings i)
