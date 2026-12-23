@@ -505,7 +505,9 @@ Shader "Labyrinth/Tide and Timber"
                                      _LabWind.w * float3(1.7, -1.3, 2.3)) * half3(1, .40, .25);
                     half2 stir = wave.x * half2(.26, .97) + wave.y * half2(-.41, .91) + wave.z * half2(.48, .88);
                     m.normal = n = normalize(n + float3(stir.x, 0, stir.y) * (.020 * (.15 + 1.1 * Patch(p.xz * 1.3 - drift)) * smoothstep(24, 7, away)));
-                    m.albedo = baseColor * half3(.95, 1, 1.35) * lerp(.10, .46, smoothstep(.45, 1, panel.x + .3 * (grain - .5)));
+                    // Clear sky overhead is nearly nothing in a mirror one looks down
+                    // into. What is left then is the bottom, and no bowl is deep.
+                    m.albedo = baseColor * half3(.95, 1, 1.8) * lerp(.46, .92, smoothstep(.45, 1, panel.x + .3 * (grain - .5)));
                     // The low sky, where the sun goes down, is behind the walls
                     // of the court. What it mirrors comes from higher up.
                     float graze = 1 - saturate(dot(n, eye));
