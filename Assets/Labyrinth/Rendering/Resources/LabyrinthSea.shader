@@ -304,14 +304,16 @@ Shader "Labyrinth/Sea"
                 float often = saturate((SwellSize() * coast.z * 1.12 / max(.05, coast.y) - .82) * 2.2);
                 float caps = saturate((_LabWind.z - 5) * .13) * saturate(coast.y * .4);
                 [branch] if (caps > 0) caps *= smoothstep(.10, .26, a.z + .75 * WindHeave(qb + 3.1, TILE_B, seconds, lod.y).y * gust);
-                // A wave that leans over crumbles before it breaks: along its thin
-                // top, and where its front stands up out of the trough.
-                float crumb = saturate((w.high - .16) * 2.6) * smoothstep(.30, .85, w.lean) * (1 - w.broken) * (1 - w.wash);
-                crumb *= max(smoothstep(.78, .96, crest), w.part < 0 ? .85 * smoothstep(.36, .16, crest) * smoothstep(.01, .07, crest) : 0);
                 float white = 0, heap = 0, churn = 0, close = 0;
-                float keen = 3.14159 * w.sharp * (1 + 1.7 * w.lean);
+                float keen = 3.14159 * w.sharp * (1 + 1.7 * w.lean), face = w.part * keen;
+                // A wave that leans over crumbles before it breaks, here more and
+                // there less. Foam spills in tongues from its thin top. More lies
+                // at its foot and washes ahead over the shallows.
+                float crumb = saturate((w.high - .16) * 2.6) * smoothstep(.30, .85, w.lean) * (1 - w.broken) * (1 - w.wash) * (.45 + .75 * i.surf.z);
+                float spill = crumb * (face < 0 ? smoothstep(-2.0, -.1, face) : smoothstep(.55, .95, crest));
+                float froth = crumb * smoothstep(-.5, -1.5, face) * smoothstep(-5.0, -1.7, face);
                 half3 foam = 0;
-                [branch] if (often + w.broken + w.pitch + w.wash + caps + crumb > .012)
+                [branch] if (often + w.broken + w.pitch + w.wash + caps + spill + froth > .012)
                 {
                     float age = max(0, w.part), old = exp(-3 * age), older = exp(-11 * age);
                     float roll = w.broken * smoothstep(-2.6 / keen, -.7 / keen, w.part) * older;
@@ -326,8 +328,8 @@ Shader "Labyrinth/Sea"
                     float edge = w.wash * smoothstep(lerp(.030, .085, push), .004, deep) * max(.22 + .78 * up, .9 * push);
                     edge = max(edge, push * saturate(w.wash * 1.6) * smoothstep(.12, .60, abs(rise)) * (.42 + .62 * drift));
                     float sheet = saturate(w.wash * 1.4) * lerp(.12, .52, up) * (.45 + .9 * drift) * smoothstep(-.6, .1, w.tall - .2);
-                    float amount = saturate(max(max(trail * .92, sheet), caps * .85));
-                    [branch] if (amount + roll + lip + edge + crumb > .012 && shore > 0)
+                    float amount = saturate(max(max(trail * .92, sheet), max(caps * .85, froth * .58)));
+                    [branch] if (amount + roll + lip + edge + spill > .012 && shore > 0)
                     {
                         float2 f = lie - .3 * borne - d * (.05 * seconds);
                         // Drawn out along the way it runs. One frame serves the whole
@@ -340,20 +342,24 @@ Shader "Labyrinth/Sea"
                         float4 t = SAMPLE_TEXTURE2D_LOD(_LabRipple, sampler_LabRipple, g2, at - 1.22);
                         close = saturate(1.2 - print * 1.1);
                         float thick = saturate(s.r * .66 + t.r * .44 - .05);
-                        float soft = lerp(.30, .10, close);
+                        float soft = lerp(.30, .10, close) + .12 * froth;
                         // Thick in the middle of a patch, a film along its rim.
                         float heaped = amount * (.55 + .75 * s.b);
                         white = Froth(heaped, thick, soft) * lerp(.34, .94, saturate((thick - 1 + heaped) * 1.6 + .5 * amount));
                         // It spills in lobes, some already at the foot of the face
                         // while others still hang under the crest.
                         float lobe = 1.9 * (s.b - .5) + 1.1 * (t.b - .5) + .5 * (t.r - .5);
-                        roll = w.broken * smoothstep(-2.5, -1.1, w.part * keen + lobe) * older;
+                        roll = w.broken * smoothstep(-2.5, -1.1, face + lobe) * older;
                         churn = saturate(roll * 1.35 + lip * 1.2);
                         // Tumbling foam: whole lumps where it is thick, torn into
                         // bubbles and holes where it thins.
                         float torn = .62 * (1 - t.r) + .30 * (1 - s.b) + .16 * (1 - t.g);
                         white = max(white, smoothstep(-.08, .20, churn * 1.02 - torn));
-                        white = max(white, smoothstep(-.06, .16, crumb * .62 - torn));
+                        // What only crumbles is thin, and has no hard rim.
+                        spill *= smoothstep(-1.7, -.2, min(face, 0) + .9 * lobe);
+                        float loose = max(spill, .72 * froth * smoothstep(-3.0, -1.6, face + .5 * lobe));
+                        white = max(white, .86 * smoothstep(-.24, .34, loose - torn) * saturate(loose * 5));
+                        churn = max(churn, .7 * spill);
                         white = max(white, smoothstep(.20, .55, edge * 1.3 - .75 * (1 - thick)));
                         heap = s.b * .55 + t.r * .30 + t.g * .15;
                     }
@@ -367,7 +373,7 @@ Shader "Labyrinth/Sea"
                         float2 bulge = float2(dh.x * dy.y - dh.y * dx.y, dh.y * dx.x - dh.x * dy.x) / (abs(det) < 1e-9 ? 1e-9 : det);
                         bulge = clamp(bulge * (.22 + .5 * churn), -.9, .9) * close;
                         // The face hangs over, so less and less sky reaches down it.
-                        float puff = lerp(.86, .46 + .68 * heap, saturate(.35 + churn) * lerp(.5, 1, close)) * (1 - .38 * w.broken * smoothstep(0, -2.4, w.part * keen));
+                        float puff = lerp(.86, .46 + .68 * heap, saturate(.35 + churn) * lerp(.5, 1, close)) * (1 - max(.38 * w.broken, .48 * saturate(crumb) * smoothstep(-6, -2.4, face)) * smoothstep(0, -2.4, face));
                         // Foam is many small mirrors, near enough white. The key
                         // light's share waits in w until its shadow is known.
                         float3 fn = normalize(float3(n.x - bulge.x, max(n.y, 0) + .45, n.z - bulge.y));
@@ -449,11 +455,15 @@ Shader "Labyrinth/Sea"
                     float look = WaterLook(max(0, deep), eye.y);
                     half3 body = lerp(half3(.0042, .0300, .0440), half3(.0165, .0680, .0640), saturate(1.15 - .11 * coast.y));
                     body = lerp(body, half3(.105, .110, .078), stir * .55);
-                    float stand = saturate((abs(rise) - .10) * 1.9) * (1 - w.wash) * saturate(coast.y * 2.2 - .5) * saturate((w.high - .16) * 2.6);
+                    // Its top is thin although it lies nearly flat.
+                    float stand = max(saturate((abs(rise) - .10) * 1.9), w.lean * (w.part < 0 ? smoothstep(.55, .90, crest) : smoothstep(.90, 1, crest))) * (1 - w.wash) * saturate(coast.y * 2.2 - .5) * saturate((w.high - .16) * 2.6);
                     // Turquoise is sunlight from high up that has been down to pale
                     // sand. A low sun and the moon leave a wave grey green.
                     half noon = _LabSun.w * saturate(_LabSun.y * 2.2);
                     body = lerp(body, dot(body, half3(.2126, .7152, .0722)) * half3(.86, 1.04, .98), .8 * stand * (1 - noon));
+                    // Further down more water stands in the way of that light.
+                    half dim = stand * smoothstep(.85, .25, crest);
+                    body = lerp(body, dot(body, half3(.2126, .7152, .0722)) * half3(.78, 1.06, 1.02), .5 * dim * noon) * (1 - lerp(.25, .60, noon) * dim);
                     float veil = 1 - exp(-look * lerp(.20, .62, stir));
                     seen += body * (_LabUp.rgb + key * saturate(_LabSun.y) * .9) * (veil * (1 - fresnel));
 
@@ -461,7 +471,7 @@ Shader "Labyrinth/Sea"
                     // towards the foot there is more and more water in its way.
                     [branch] if (stand > 0)
                     {
-                        float inside = (w.high * (1 - crest) * 1.7 + .10) / max(.25, stand);
+                        float inside = (w.high * (1 - crest) * 2.6 + .10) / max(.25, stand);
                         // Over the last of the beach it is full of sand.
                         half3 lit = exp(-inside * (lerp(float3(2.6, .85, 1.0), float3(1.3, 1.5, 2.2), stir) + 1.3)) * 1.14;
                         half3 tint = lerp(half3(.50, .57, .50), half3(.42, .80, .70), noon);
@@ -471,7 +481,7 @@ Shader "Labyrinth/Sea"
                         // From above only a high sun gets in, from behind also a low one.
                         float toward = saturate(dot(-eye, normalize(_LabSun.xyz + n * .4)));
                         half3 behind = _LabSide.rgb * (.55 * lerp(.12 + .18 * _LabSun.w, 1, noon)) + key * (.10 * noon + .75 * toward * toward * toward);
-                        seen += lit * tint * behind * (stand * .50 * (1 - fresnel));
+                        seen += lit * tint * behind * (stand * lerp(.50, .70, noon) * (1 - fresnel));
                     }
                     cover = 1 - (1 - fresnel) * (1 - veil * .93) * (1 - .75 * stand);
 
