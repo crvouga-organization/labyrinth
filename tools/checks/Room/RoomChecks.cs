@@ -310,12 +310,20 @@ namespace Labyrinth.Checks
                 Require(Drive(ended, restarting.ExchangeAsync(new Command(2, default, 0, action: Verb.New))).Run == 1,
                     "a wiped crew did not restart");
                 var clock = Stopwatch.StartNew();
-                while (clock.Elapsed < TimeSpan.FromSeconds(RoomLimits.SilenceSeconds + 2))
+                void WaitUntil(int seconds)
                 {
-                    room.Advance();
-                    ended.Advance();
-                    Thread.Sleep(33);
+                    while (clock.Elapsed < TimeSpan.FromSeconds(seconds))
+                    {
+                        room.Advance();
+                        ended.Advance();
+                        Thread.Sleep(33);
+                    }
                 }
+                WaitUntil(22);
+                Require(server.Connections == 1 && !source.Game.Player(active.Seat).Online &&
+                    source.Game.Player(loading.Seat).Online, "idle play must still expire during another guest's mount");
+                // A real software-rendered browser lost its seat 63 s after Welcome.
+                WaitUntil(65);
                 Require(host.Connections == 1 && Drive(ended, restarting.ExchangeAsync(
                     new Command(3, default, 0, action: Verb.Call))).Ack == 3, "restarting lost the seat while mounting");
                 Require(server.Connections == 1 && !source.Game.Player(active.Seat).Online &&
