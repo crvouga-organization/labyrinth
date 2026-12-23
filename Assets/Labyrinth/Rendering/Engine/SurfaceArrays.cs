@@ -19,7 +19,8 @@ namespace Labyrinth.Rendering
         readonly IEnumerator<bool> work;
         readonly Stopwatch clock = new Stopwatch();
         Texture2DArray growing;
-        bool closed;
+        SurfaceCrew crew;
+        bool closed, resting;
 
         // Colour with height or coverage, then slope, roughness or light let
         // through, and open sky. Both change once, when Step says so.
@@ -27,7 +28,7 @@ namespace Labyrinth.Rendering
         public Texture2DArray Relief { get; private set; }
         // The player's quality may ask for less at any time, or for more again,
         // if this was made for it. Then the coded slices have to stay.
-        public int Widest { get => widest; set { if (resizes) widest = value; } }
+        public int Widest { get => widest; set { if (resizes) { widest = value; if (Complete) Relieve(); } } }
         int widest = 1024;
         int Goal => Math.Min(widest, blocks ? 1024 : 512);
         public bool Complete => closed || Width == Goal;
@@ -57,10 +58,11 @@ namespace Labyrinth.Rendering
             bool changed = false;
             do
             {
+                resting = false;
                 work.MoveNext();
                 changed = work.Current;
             }
-            while (!changed && clock.Elapsed.TotalMilliseconds < milliseconds);
+            while (!changed && !resting && clock.Elapsed.TotalMilliseconds < milliseconds);
             Milliseconds += (float)clock.Elapsed.TotalMilliseconds;
             return changed;
         }
@@ -75,16 +77,31 @@ namespace Labyrinth.Rendering
                 leaps = behind;
                 int size = Width == 0 ? First : leaps ? Goal : Math.Min(Width * 2, Goal);
                 Texture2DArray first = null;
-                var mips = new SurfaceMips(blocks);
+                SurfaceMips mips = null;
+                crew ??= SurfaceCrew.For(blocks);
+                crew?.Begin(slices, size);
                 for (int map = 0; map < 2; ++map)
                 {
                     growing = Make(size, map == 1);
                     for (int slice = 0; slice < slices.Count; ++slice)
+                    {
+                        // Workers of the page have it, or it is unpacked here.
+                        var found = SurfaceCrew.State.Lost;
+                        while (crew != null && (found = crew.Next()) == SurfaceCrew.State.Waiting) { resting = true; yield return false; }
+                        if (found == SurfaceCrew.State.Here)
+                        {
+                            for (int level = 0; level < growing.mipmapCount; level++)
+                                growing.SetPixelData(crew.Bytes, level, slice, SurfaceCrew.Start(size, level, blocks));
+                            yield return false;
+                            continue;
+                        }
+                        mips ??= new SurfaceMips(blocks);
                         foreach (bool ready in mips.Run(slices[slice], map == 1, size))
                         {
                             if (ready) growing.SetPixelData(mips.Bytes, mips.Level, slice);
                             yield return false;
                         }
+                    }
                     // One upload to a frame. The copy in memory goes with it.
                     growing.Apply(updateMipmaps: false, makeNoLongerReadable: true);
                     if (map == 0) { first = growing; growing = null; waiting = first; }
@@ -95,6 +112,7 @@ namespace Labyrinth.Rendering
                 waiting = growing = null;
                 // This may rest here for good, and would hold on to it.
                 mips = null;
+                if (size == Goal) Relieve();
                 if (!resizes && size == Goal) slices = null;
                 yield return true;
             }
@@ -117,6 +135,13 @@ namespace Labyrinth.Rendering
             };
         }
 
+        // The workers go with the last array that wants something.
+        void Relieve()
+        {
+            crew?.Dispose();
+            crew = null;
+        }
+
         static void Release(Texture2DArray texture)
         {
             if (texture) Object.Destroy(texture);
@@ -125,6 +150,7 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             work.Dispose();
+            Relieve();
             Release(Colour); Release(Relief); Release(growing); Release(waiting);
             closed = true;
         }
