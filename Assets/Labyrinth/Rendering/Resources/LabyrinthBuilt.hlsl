@@ -641,14 +641,20 @@ half3 Pane(float3 p, float3 n, float3 eye, float2 panel, uint cut, half shelter)
     // neighbours never mirror quite the same piece of sky.
     float2 bow = panel - .5;
     float2 set = frac(float(cut) * float2(.37, .61)) - .5;
-    float ripple = sin(p.y * 5.1 + float(cut) + 1.1 * sin((p.x + p.z) * 3.7));
     float3 across = float3(n.z, 0, -n.x);
-    float3 bent = normalize(n + across * (.030 * bow.x + .05 * set.x + .004 * ripple) + float3(0, .030 * bow.y + .035 * set.y, 0));
+    // On the pane itself, in metres. A map laid slantwise through the world
+    // drags every fleck out into a streak.
+    float2 on = float2(dot(p, across), p.y) + float(cut) * float2(1.7, .9);
+    float ripple = sin(on.y * 5.1 + 1.1 * sin(on.x * 3.7));
+    float3 bent = normalize(n + across * (.030 * bow.x + .05 * set.x + .009 * ripple) + float3(0, .030 * bow.y + .035 * set.y + .005 * ripple, 0));
     float edge = 1 - saturate(dot(bent, eye));
-    float fresnel = .05 + .95 * edge * edge * edge * edge * edge;
+    // Both faces of the glass mirror.
+    float fresnel = .08 + .92 * edge * edge * edge * edge * edge;
     float dusk = saturate(_LabWet.w * 1.3 + .35 * _LabWet.x);
-    // Dust and salt on the outside.
-    half dust = smoothstep(.45, .95, Patch(p.xz * 19 + p.y * 23)) * .10 + .03;
+    // Dust and salt on the outside: a thin even film, and more of it in the
+    // corners and along the foot, where nobody wipes.
+    float2 brink = min(panel, 1 - panel);
+    half dust = .025 + .025 * Patch(on * 2.3) + .06 * smoothstep(.16, 0, min(brink.x + .04, panel.y)) * (.4 + .6 * Patch(on * 9));
     float2 open = (p.xz + n.xz * .7) * _LabShelterMap.xy + _LabShelterMap.zw;
     half within = smoothstep(.62, .72, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, open, 0).r);
     [branch] if (within > .5)
