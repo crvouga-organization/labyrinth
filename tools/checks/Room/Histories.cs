@@ -75,6 +75,12 @@ namespace Labyrinth.Checks
                 store.PublishChart(seed.Bytes); // interrupted between the two writes
                 using (var recovery = seed.Open(store))
                     Require(recovery.Generation == 1 && seed.Creates == 0, "regenerated interrupted publication");
+                // A server and its page compare their content when they meet. A
+                // room that was saved under another bake opens all the same.
+                byte[] kept = store.ReadCheckpoint();
+                foreach (byte content in new byte[] { 1, 2 })
+                    using (var later = RoomAuthority.Open(store, 32, seed.Create, seed.Verify, seed.Mount, contentId: Enumerable.Repeat(content, 32).ToArray()))
+                        Require(later.Generation == 1 && seed.Creates == 0 && kept.AsSpan().SequenceEqual(store.ReadCheckpoint()), "other art made another room");
                 var save = store.ReadCheckpoint();
                 var record = RoomSave.Decode(save);
                 var original = store.ReadChart();
