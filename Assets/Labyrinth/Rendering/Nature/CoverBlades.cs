@@ -41,7 +41,7 @@ namespace Labyrinth.Rendering
             corners = new BladeCorner[Tufts[level] * cards * 2 * (bends + 1)];
             faces = new ushort[Tufts[level] * cards * 6 * bends];
             int c = 0, f = 0;
-            for (int i = 0; i < Tufts[level]; i++)
+            foreach (int i in Together(Tufts[level]))
             for (int k = 0; k < cards; k++)
             {
                 var (x, z) = Root(i);
@@ -56,6 +56,26 @@ namespace Labyrinth.Rendering
                         };
                 }
             }
+        }
+
+        // The first so many roots, those that stand together listed together.
+        // The graphics card works on some thirty corners at once and is done
+        // early only where none of them stands. The order shows in no picture.
+        static int[] Together(int count)
+        {
+            const int side = 8;
+            var order = new int[count];
+            var keys = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                var (x, z) = Root(i);
+                int a = Math.Min(side - 1, (int)(x * side)), b = Math.Min(side - 1, (int)(z * side)), key = 0;
+                for (int k = 0; k < 3; k++) key |= (a >> k & 1) << 2 * k | (b >> k & 1) << 2 * k + 1;
+                order[i] = i;
+                keys[i] = key * count + i;
+            }
+            Array.Sort(keys, order);
+            return order;
         }
 
         static ushort Wide(float x) => (ushort)(Rules.Clamp(x, 0, 1) * 65535 + .5f);
@@ -74,7 +94,7 @@ namespace Labyrinth.Rendering
                 X = Wide(x), Z = Wide(z), Along = Wide(along), Side = Wide(side * .5f + .5f), Rank = Thin(rank),
                 One = Thin(Rules.Unit(0x424c4144, (ulong)(4 * i))), Two = Thin(Rules.Unit(0x424c4144, (ulong)(4 * i + 1))), Part = (byte)part
             });
-            for (int i = 0; i < count; i++)
+            foreach (int i in Together(count))
             {
                 var (x, z) = Root(i);
                 float rank = i / (float)Blades[0];
