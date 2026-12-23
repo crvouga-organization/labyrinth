@@ -158,7 +158,6 @@ Shader "Labyrinth/FarTree"
             // is a dozen plates deep.
             Name "Solid"
             Tags { "LightMode"="LabyrinthSolid" }
-            AlphaToMask On
             ColorMask 0
             Offset 1, 1
             HLSLPROGRAM
@@ -171,8 +170,10 @@ Shader "Labyrinth/FarTree"
                 Taken(i, false, leaf, lie);
                 clip(leaf.a - .02);
                 half cover = Opened(leaf.a, i.extra.y);
-                clip(cover - .02);
-                return half4(0, 0, 0, cover);
+                // A pass without colour gets no coverage, so it can lay down only
+                // what the colour fills whole. Its soft edge then draws itself.
+                clip(cover - .98);
+                return half4(0, 0, 0, 1);
             }
             ENDHLSL
         }

@@ -524,6 +524,12 @@ namespace Labyrinth.Rendering
         }
         public const float CasketRim = .46f, CasketBack = -.28f;
 
+        // What HuntScene leaves alone: drawn with its puzzle or its court, and
+        // by Props, MazePieces or IslandPieces. All others have a shape here.
+        public static bool Elsewhere(SpotKind kind) =>
+            kind is SpotKind.Part or SpotKind.Riddle or SpotKind.Brazier or SpotKind.Grave or SpotKind.Barrel or SpotKind.Ladder or SpotKind.Swing or
+                SpotKind.Place or SpotKind.Errand or SpotKind.Lore or SpotKind.Pool or SpotKind.Blind;
+
         public static Fittings Prop(SpotKind kind, int arg, RunPlan plan)
         {
             var f = new Fittings();

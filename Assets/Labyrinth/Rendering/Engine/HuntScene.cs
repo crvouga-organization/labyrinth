@@ -64,6 +64,7 @@ namespace Labyrinth.Rendering
                 root.SetParent(parent, false);
                 root.SetPositionAndRotation(At(spot.At, spot.Y), Turn(spot.Facing.Yaw));
                 roots[i] = root;
+                if (Fittings.Elsewhere(spot.Kind)) continue;
                 Transform Put(Mesh mesh, Vector3 at = default) => meshes.Still(meshes.Place(mesh, root, at), true);
                 int kind = 1000 + (int)spot.Kind * 40;
                 switch (spot.Kind)
@@ -74,7 +75,6 @@ namespace Labyrinth.Rendering
                         Put(Shape(kind + spot.Arg, () => Fittings.Stall(who).Footed(IslandPieces.Fall(island, spot))));
                         if (who == Person.Smith) Fire(root.TransformPoint(new Vector3(.62f, 1.2f, .4f)), 5, 1.6f);
                         break;
-                    case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Grave: break; // drawn with their puzzle, or their court
                     case SpotKind.Chest: case SpotKind.TurnCoffer: case SpotKind.KeyCoffer: case SpotKind.RuneCoffer: case SpotKind.BellCoffer: case SpotKind.Prize:
                         var box = spot.Kind;
                         Put(Shape(kind, () => Fittings.Casket(box, false)));
@@ -101,9 +101,6 @@ namespace Labyrinth.Rendering
                         ropes[i] = Put(Shape(kind + 1, Fittings.HungRope));
                         ropes[i].gameObject.SetActive(false);
                         break;
-                    case SpotKind.Barrel: break; // Props
-                    case SpotKind.Ladder: case SpotKind.Swing: break; // MazePieces
-                    case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break; // BuildIsland
                     default:
                         int arg = spot.Kind is SpotKind.Mural or SpotKind.Fallen ? spot.Arg : 0;
                         var prop = spot.Kind;
