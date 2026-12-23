@@ -93,7 +93,8 @@ namespace Labyrinth.Baking
 
         // Sprays lose leaves here and there, and the sky comes through. The
         // small patches of the walls are about as fine as a leaf. Far trees
-        // are painted by now: a plate has no second spray behind the first.
+        // are painted by now: a plate has no second spray behind the first. The
+        // frond of a palm is a single leaf and stays whole.
         void Tear()
         {
             const int n = Macro.Size;
@@ -101,6 +102,7 @@ namespace Labyrinth.Baking
             float Mark(int x, int y) => marks[4 * ((y % n + n) % n * n + (x % n + n) % n) + 3] / 255f;
             for (int i = 0; i < Boughs.Size * Boughs.Size; i++)
             {
+                if (i / Boughs.Size / TreeLeaf.Cell * 4 + i % Boughs.Size / TreeLeaf.Cell == TreeLeaf.Palm) continue;
                 float x = (i % Boughs.Size + .5f) / Boughs.Size * 1.3f * n - .5f, y = (i / Boughs.Size + .5f) / Boughs.Size * 1.3f * n - .5f;
                 int a = (int)MathF.Floor(x), b = (int)MathF.Floor(y);
                 float u = x - a, v = y - b;
