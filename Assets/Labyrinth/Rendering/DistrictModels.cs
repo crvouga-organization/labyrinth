@@ -68,15 +68,26 @@ namespace Labyrinth.Rendering
         }
     }
 
+    // Where a finished surface goes before the island stands. A browser sends
+    // it to the graphics card, so that it never lies in memory with the rest.
+    internal interface ICarrier
+    {
+        object Carry(Shape shape);
+        void Drop(object carried);
+    }
+
     // One still surface, ready to upload, and its far levels once made.
     internal sealed class Model
     {
         public readonly Shape[] Levels = new Shape[1 + Rendering.Levels.Errors.Length];
         public readonly Vector3 Low, High;
-        public readonly bool Plain = true;
+        public readonly bool Plain = true, Earth;
+        // The same levels once somebody carried them off. No shapes are left then.
+        public object[] Carried { get; private set; }
         public Model(Shape whole)
         {
             Levels[0] = whole;
+            Earth = whole.Corners[0].Material == 7;
             Low = new Vector3(float.MaxValue); High = new Vector3(float.MinValue);
             foreach (var c in whole.Corners)
             {
@@ -89,22 +100,40 @@ namespace Labyrinth.Rendering
         // the island is on screen. Each step is a fraction of a millisecond.
         public IEnumerable<int> Steps(Reducer reducer) => Rendering.Levels.Steps(Levels[0], reducer, Levels);
 
+        // Two levels that are one shape are one thing, and a level without
+        // faces is none.
+        public void Carry(ICarrier carrier)
+        {
+            var carried = new object[Levels.Length];
+            for (int k = 0; k < carried.Length; k++)
+                carried[k] = k > 0 && Levels[k] == Levels[k - 1] ? carried[k - 1] :
+                    k > 0 && Levels[k].Faces.Length == 0 ? null : carrier.Carry(Levels[k]);
+            Carried = carried;
+            Array.Clear(Levels, 0, Levels.Length);
+        }
+
         // What saves most comes first, and hands its memory back first.
         public static int Larger(Model a, Model b) => b.Levels[0].Faces.Length.CompareTo(a.Levels[0].Faces.Length);
     }
 
     // Cuts everything still and built into pieces while an island loads. A
     // worker does it in one go. A browser rests between the steps.
-    public sealed class DistrictModels
+    public sealed class DistrictModels : IDisposable
     {
         readonly Dictionary<object, Model[]> made = new Dictionary<object, Model[]>();
         readonly PigmentRows pigments;
         readonly Pennants pennants;
         readonly ILayeredIsland water;
         readonly Reducer reducer = new Reducer();
+        readonly ICarrier carrier;
 
-        public DistrictModels(IIsland island, IngredientLibrary library)
+        public DistrictModels(IIsland island, IngredientLibrary library) : this(island, library, null) { }
+
+        // With a carrier the far levels are made at once, and nothing of a
+        // piece stays in memory.
+        internal DistrictModels(IIsland island, IngredientLibrary library, ICarrier carrier)
         {
+            this.carrier = carrier;
             pigments = new PigmentRows(new DistrictTiles(library));
             pennants = new Pennants(new Harbor(island.Port.Landing));
             water = island as ILayeredIsland;
@@ -163,7 +192,15 @@ namespace Labyrinth.Rendering
                 pieces.Add(new Model(piece));
                 yield return null;
             }
+            whole = null;
             made.Add(source, pieces.ToArray());
+            if (carrier == null) yield break;
+            foreach (var piece in pieces)
+            {
+                foreach (int _ in piece.Steps(reducer)) yield return null;
+                piece.Carry(carrier);
+                yield return null;
+            }
         }
 
         public DistrictModels Finish(IEnumerable<Chunk> chunks, MazeDrawing maze)
@@ -177,5 +214,15 @@ namespace Labyrinth.Rendering
         // is free again once the graphics card has it.
         internal bool Holds(object source) => made.ContainsKey(source);
         internal Model[] Take(object source) => made.Remove(source, out var pieces) ? pieces : null;
+
+        // What was carried off for an island that nobody came for.
+        public void Dispose()
+        {
+            foreach (var pieces in made.Values)
+            foreach (var piece in pieces)
+                for (int k = 0; piece.Carried != null && k < piece.Carried.Length; k++)
+                    if (piece.Carried[k] != null && (k == 0 || piece.Carried[k] != piece.Carried[k - 1])) carrier.Drop(piece.Carried[k]);
+            made.Clear();
+        }
     }
 }

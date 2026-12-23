@@ -88,6 +88,9 @@ namespace Studio { internal static partial class Shot {
     }
   }
 
+  // Stands for the graphics card of a browser.
+  sealed class Away : ICarrier { public long Bytes; public object Carry(Shape shape) { Bytes += 32L * shape.Corners.Length + 2L * shape.Faces.Length; return new object(); } public void Drop(object carried) { } }
+
   // By itself, or what it reads from would hold on to everything beside it.
   static IngredientLibrary Opened(Dictionary<string, byte[]> files) => IngredientLibrary.Open(p => files[p], Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(files[IngredientLibrary.IndexPath])));
 
@@ -113,7 +116,7 @@ namespace Studio { internal static partial class Shot {
     IIsland island = null, other = null; m.Run("chart", () => { var pair = Surveyor.Read(chart, seed); island = second ? pair.Second : pair.First; other = second ? pair.First : pair.Second; });
     RunPlan plan = null; m.Run("run plan", () => plan = RunPlan.For(island));
     WildlifeRoutes routes = null; m.Run("wildlife routes", () => routes = WildlifeRoutes.For(island, default)); m.Steps("brooks", Brook.Steps(island));
-    var models = new DistrictModels(island, library); var chunks = new List<Chunk>(); var supports = new WildSupports();
+    var away = new Away(); var models = new DistrictModels(island, library, away); var chunks = new List<Chunk>(); var supports = new WildSupports();
     IEnumerable<object> Land() { foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: supports, undergrowth: false)) { if (batch != null) foreach (var chunk in District.VisibleSections(batch)) { chunks.Add(chunk); foreach (var s in models.Steps(chunk)) yield return s; } yield return null; } }
     m.Steps("land, cut in pieces", Land());
     if (!quiet) foreach (var kind in chunks.GroupBy(c => (Kind(c), c.CastsShadow))) Console.WriteLine($"    {kind.Key.Item1}{(kind.Key.CastsShadow ? "" : ", no shadow")} {kind.Sum(c => 40L * c.Vertices.Length + 4L * c.Indices.Length) / 1e6:F1}");
@@ -121,9 +124,8 @@ namespace Studio { internal static partial class Shot {
     var dressed = new List<Outfit>(); HuntCast cast = null;
     IEnumerable<int> Dress() { cast = new HuntCast(plan, game.Figure); while (cast.Step()) yield return 0; foreach (var r in new Village(island).Residents.ToArray()) { dressed.Add(Outfit.Resident(game.Figure, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation)).Packed()); yield return 0; } }
     m.Steps("people dressed", Dress());
-    var maze = new MazeDrawing(plan, island); m.Steps("maze", maze.Steps());
+    var maze = new MazeDrawing(plan, island); m.Steps("maze", maze.Steps(models));
     if (!quiet) Console.WriteLine($"    courts alone {maze.Beds.Sum(b => new[] { b.Core, b.Fine }.Sum(f => 32L * f.Vertices.Capacity + 4L * f.Indices.Capacity)) / 1e6:F1}");
-    m.Steps("maze, cut in pieces", models.Steps(maze));
     var water = new WaterDrawing(island, plan); m.Steps("brooks drawn", water.Steps()); m.Steps("animal bodies", AnimalSheet.Prepare());
     AnimalField animals = null; GuardianActor[] guardians = null; SpearSpace spears = null; WildBatch wild = null; AtlasWildlife inspector = null;
     m.Run("animals placed", () => { inspector = new AtlasWildlife(routes, supports); wild = new WildBatch(island.Frame, routes, default, supports, species => AnimalWild.Knows(species, out _)); animals = new AnimalField(island, plan, routes, supports, AnimalField.Lamps(chunks), default); });
@@ -141,8 +143,7 @@ namespace Studio { internal static partial class Shot {
     // Mounted: DistrictMeshes takes the pieces and thins them out over the next seconds.
     var pieces = new List<Model>(); m.Run("pieces taken", () => { foreach (var c in chunks) pieces.AddRange(models.Take(c) ?? Array.Empty<Model>()); foreach (var bed in maze.Beds) foreach (var part in new[] { bed.Core, bed.Fine }) pieces.AddRange(models.Take(part) ?? Array.Empty<Model>()); maze.LetGo(); });
     m.Run("land and water let go", () => { chunks = null; models = null; water = null; });
-    var reducer = new Reducer(); IEnumerable<int> Thin() { pieces.Sort(Model.Larger); for (int i = 0; i < pieces.Count; i++) { foreach (int s in pieces[i].Steps(reducer)) yield return s; pieces[i] = null; } }
-    m.Steps("far levels", Thin()); pieces = null; reducer = null; m.Run("on screen", () => { });
+    Console.WriteLine($"    sent while loading {away.Bytes / 1e6:F1}, pieces {pieces.Count}, not sent {pieces.Count(p => p.Carried == null)}"); pieces = null; m.Run("on screen", () => { });
 
     foreach (var entry in library.Entries) Keep("library " + entry.Family, library.Load(entry.Family)); Keep("library", library); Keep("scan pack", scans); Keep("figure", game.Figure); Keep("crew", game); Keep("residents", dressed); Keep("cast", cast);
     Keep("island", island); Keep("other island", other); Keep("run plan", plan); Keep("routes", routes); Keep("inspector", inspector); Keep("supports", supports); Keep("maze drawing", maze); Keep("animals", animals); Keep("wild batch", wild); Keep("guardians", guardians); Keep("spears", spears);
