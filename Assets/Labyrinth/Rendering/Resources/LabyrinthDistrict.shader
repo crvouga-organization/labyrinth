@@ -496,19 +496,21 @@ Shader "Labyrinth/Tide and Timber"
                     // Rain that stands in a stone bowl, with leaves gone to mud
                     // below. Its panel runs from the middle to the rim: deep and
                     // dark there, and the stone shows through where it is shallow.
-                    float2 drift = _LabWind.w * float2(.21, .16);
-                    float bend = 5 * Patch(p.xz * 2.7 + drift);
-                    // Three small waves that cross, and stretches where it lies still.
-                    half3 wave = cos(float3(dot(p.xz, float2(41, 19)), dot(p.xz, float2(-16, 30)), dot(p.xz, float2(11, -56))) +
-                                     bend * float3(1, 1.6, 2.1) + _LabWind.w * float3(2.3, -1.9, 3.1));
-                    half2 stir = wave.x * half2(.91, .42) + wave.y * half2(-.47, .88) + wave.z * half2(.19, -.98);
-                    m.normal = n = normalize(n + float3(stir.x, 0, stir.y) * (.034 * (.3 + .9 * Patch(p.xz * 1.9 - drift)) * smoothstep(24, 7, away)));
-                    m.albedo = baseColor * half3(.95, 1, 1.35) * lerp(.10, .46, smoothstep(.45, 1, panel.x + .3 * (Patch(p.xz * 6.1) - .5)));
+                    float2 drift = _LabWind.w * float2(.12, .09);
+                    float grain = Patch(p.xz * 6.1), bend = 9 * Patch(p.xz * 1.9 + drift) + 3 * grain;
+                    // One long low wave and two faint ones that fit neither it nor
+                    // each other. As strong as the first they would break the edge
+                    // of a mirrored cloud into a net of dots.
+                    half3 wave = cos(float3(dot(p.xz, float2(9, 34)) + bend, dot(p.xz, float2(-21, 47)) + 1.3 * bend, dot(p.xz, float2(38, 70)) - 1.7 * bend) +
+                                     _LabWind.w * float3(1.7, -1.3, 2.3)) * half3(1, .40, .25);
+                    half2 stir = wave.x * half2(.26, .97) + wave.y * half2(-.41, .91) + wave.z * half2(.48, .88);
+                    m.normal = n = normalize(n + float3(stir.x, 0, stir.y) * (.020 * (.15 + 1.1 * Patch(p.xz * 1.3 - drift)) * smoothstep(24, 7, away)));
+                    m.albedo = baseColor * half3(.95, 1, 1.35) * lerp(.10, .46, smoothstep(.45, 1, panel.x + .3 * (grain - .5)));
                     // The low sky, where the sun goes down, is behind the walls
                     // of the court. What it mirrors comes from higher up.
                     float graze = 1 - saturate(dot(n, eye));
                     float3 ray = reflect(-eye, n);
-                    half3 mirrored = lerp(_LabDown.rgb * .35, Dome(normalize(float3(ray.x, max(0, ray.y) + .6, ray.z)), 3), smoothstep(.02, .36, ray.y));
+                    half3 mirrored = lerp(_LabDown.rgb * .35, Dome(normalize(float3(ray.x, max(0, ray.y) + .6, ray.z)), 4.5), smoothstep(.02, .36, ray.y));
                     sheen += mirrored * (.02 + .90 * graze * graze * graze * graze * graze);
                     m.shine = 0;
                     m.rough = .9;
