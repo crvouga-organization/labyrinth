@@ -55,7 +55,8 @@ def environment(directory, offscreen, silent):
         path = directory / "runtime" / leaf
         path.mkdir(mode=0o700, parents=True)
         env[name] = str(path)
-    inherit = ["LANG", "LC_ALL", "LC_CTYPE", "TZ"]
+    # The turn's token lets the next job stop this player if its launcher is killed.
+    inherit = ["LANG", "LC_ALL", "LC_CTYPE", "TZ", "LABYRINTH_TURN"]
     if not offscreen:
         inherit.extend(("DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"))
         auth = Path.home() / ".Xauthority"

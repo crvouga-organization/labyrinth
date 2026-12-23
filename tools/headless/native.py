@@ -17,6 +17,7 @@ sys.path[:0] = [str(ROOT / name) for name in ("tools/headless", "platform/cloudf
 import retention
 import run
 import scratch
+import turns
 from player import build
 from player.build import Checkout, NATIVE_EDITOR, WEB_MODULE, local, read_json, require
 from player.package import file_digest, package_digest
@@ -404,9 +405,64 @@ def reuse(initial, base):
     return None
 
 
+def worktrees():
+    """Every checkout of this repository on this computer, this one included."""
+    listing = build.git(ROOT, "worktree", "list", "--porcelain")
+    return [Path(line[9:]) for line in listing.splitlines() if line.startswith("worktree ")]
+
+
+def adopt(initial, base):
+    """A pair that another worktree built from this commit, or None.
+
+    The source is exported afresh from this checkout. Only products, receipts
+    and logs are copied, and they pass the same checks as a new pair.
+    """
+    for other in worktrees():
+        pairs = other / ".local/pairs"
+        if other == ROOT or not pairs.is_dir() or pairs.resolve() != pairs:
+            continue
+        for path in sorted(pairs.glob(initial.revision[:12] + "-*/verified.json"), reverse=True):
+            theirs = mine = directory = None
+            try:
+                theirs = retention.lock(path.parent)
+                if theirs is None:
+                    continue
+                with retention.guard(base):
+                    directory = Path(tempfile.mkdtemp(dir=base, prefix=initial.revision[:12] + "-"))
+                    mine = retention.lock(directory)
+                source = export(initial, directory / "Source")
+                for name in ("Builds", ".local/headless"):
+                    shutil.copytree(local(path.parent / "Source" / name), source.root / name, symlinks=True,
+                                    ignore=shutil.ignore_patterns("Project"))
+                pristine(source)
+                server, web = [read_json(build.receipt_path(source.root, job)) for job in ("server", "web")]
+                result = verify_pair(source, server, web, pristine)
+                if dict(result, source=None) == dict(read_json(path), source=None):
+                    publish(directory / "verified.json", result)
+                    directory = None
+                    return result
+            except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError, run.Blocked):
+                continue
+            finally:
+                if directory is not None:
+                    shutil.rmtree(directory, ignore_errors=True)
+                for handle in (mine, theirs):
+                    if handle is not None:
+                        os.close(handle)
+    return None
+
+
 def pair(*, server_only=False, finish_web=None, test=None, rebuild=False):
     host()
     initial = Checkout.inspect(ROOT)
+    if server_only or test or rebuild or finish_web is not None:
+        return produce(initial, server_only=server_only, finish_web=finish_web, test=test, rebuild=rebuild)
+    # Worktrees at one commit need one build. The first makes it and the others copy it.
+    with turns.single("pair-" + initial.revision):
+        return produce(initial)
+
+
+def produce(initial, *, server_only=False, finish_web=None, test=None, rebuild=False):
     require(not initial.dirty and Path.cwd() == ROOT, "Run from a clean project root")
     require((test is None or test in MODES) and sum((server_only, finish_web is not None, test is not None)) <= 1,
             "Choose one local validation job")
@@ -418,6 +474,19 @@ def pair(*, server_only=False, finish_web=None, test=None, rebuild=False):
         if not (server_only or test or rebuild) and (result := reuse(initial, base)):
             retention.say("This commit is already built and still verifies. Use --rebuild for a fresh pair.")
             return result
+        if not (server_only or test or rebuild) and (result := adopt(initial, base)):
+            retention.say("Copied and verified the pair another worktree built from this commit. "
+                          "Use --rebuild for a fresh pair.")
+            retention.sweep(ROOT, base)
+            return result
+    # Nothing is staged while this run waits, so a queue of builds costs no disk or memory.
+    with turns.hold("unity", f"{ROOT.name}, {test or ('web' if finish_web else 'server' if server_only else 'pair')}"):
+        return build_copy(initial, base, usage, server_only, finish_web, test)
+
+
+def build_copy(initial, base, usage, server_only, finish_web, test):
+    require(Checkout.inspect(ROOT) == initial, "The checkout moved while this run waited")
+    if finish_web is None:
         with retention.guard(base):
             directory = Path(tempfile.mkdtemp(dir=base, prefix=initial.revision[:12] + "-"))
             handle = retention.lock(directory)
@@ -519,6 +588,14 @@ def command(args):
         for name in ("pairs", "tests"):
             retention.sweep(ROOT, ROOT / ".local" / name)
         return dict(cleaned=str(ROOT / ".local"))
+    if args == ["--clean-all"]:
+        # The rules each worktree applies to itself, for those whose last run was killed.
+        host()
+        roots = [root for root in worktrees() if root.is_dir()]
+        for root in roots:
+            for name in ("pairs", "tests"):
+                retention.sweep(root, root / ".local" / name)
+        return dict(cleaned=[str(root / ".local") for root in roots])
     if args == ["--server-only"]:
         return pair(server_only=True)
     if len(args) == 2 and args[0] == "--test" and args[1] in MODES:
@@ -534,7 +611,7 @@ def command(args):
                 del os.environ["PATH"]
             else:
                 os.environ["PATH"] = previous
-    raise SystemExit("Usage: python3 -IB tools/headless/native.py [--rebuild | --clean | --server-only | --finish-web SOURCE | --test edit|play]")
+    raise SystemExit("Usage: python3 -IB tools/headless/native.py [--rebuild | --clean | --clean-all | --server-only | --finish-web SOURCE | --test edit|play]")
 
 
 if __name__ == "__main__":

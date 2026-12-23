@@ -44,8 +44,10 @@ internal static partial class Shot {
   }
 
   static readonly List<(AirKind Kind, M At, float Size, float Age, float Strength)> Airs = new List<(AirKind, M, float, float, float)>();
-  static readonly List<(System.Numerics.Vector3 At, float Power)> Warm = new List<(System.Numerics.Vector3, float)>();
-  static void AddAirs(Pack pack) {
+  static readonly List<(System.Numerics.Vector3 At, float Power, float Range)> Warm = new List<(System.Numerics.Vector3, float, float)>();
+  static void AddAirs(Pack pack, List<Lantern> lamps) {
+    // The coals glow, but the light comes from the flames over them, as in the game.
+    lamps.RemoveAll(l => Airs.Any(a => a.Kind == AirKind.Fire && System.Numerics.Vector3.Distance(l.Center, a.At.Translation) < .6f * a.Size));
     foreach (var (kind, at, size, age, strength) in Airs) {
       var corners = new List<MarkCorner>(); var faces = new List<int>(); PuzzleAir.Write(kind, corners, faces);
       var moved = corners.ToArray();
@@ -62,8 +64,9 @@ internal static partial class Shot {
     for (int i = 0; i < plan.Puzzles.Count; i++) {
       var stage = new PuzzleStage(plan, i, S); var live = run.Puzzles[i];
       Bring(plan.Puzzles[i], live, how); stage.Settle(live);
-      stage.Airs(plan, live, 1.3f, Airs);
-      if (live.Solved) Warm.Add((stage.HeartAt, stage.Warmth));
+      int before = Airs.Count; stage.Airs(plan, live, 1.3f, Airs);
+      if (live.Solved) Warm.Add((stage.HeartAt, stage.Warmth, 9));
+      foreach (var a in Airs.Skip(before)) if (a.Kind == AirKind.Fire) { var (range, power) = PuzzleAir.Light(a.Size); Warm.Add((a.At.Translation + System.Numerics.Vector3.UnitY * (PuzzleAir.Middle * a.At.M22), power, range)); }
       place(stage.Still, M.CreateTranslation(stage.Origin)); still += stage.Still.Vertices.Count;
       if (plan.Puzzles[i].Lamps.Length > 0) place(stage.Milestones(S), M.CreateTranslation(stage.Origin));
       var posed = new List<(PuzzleMesh Mesh, int Kind, M At)>(); stage.Pose(plan, live, tick, 1.3f, posed);
@@ -72,7 +75,7 @@ internal static partial class Shot {
     }
     foreach (var q in plan.Spots) {
       if (q.Kind == SpotKind.Riddle && q.Arg == 1) place(Fittings.Slab(plan.Puzzles[q.Link], 1), M.CreateRotationY(q.Facing.Yaw) * M.CreateTranslation(q.At.X, q.Y, q.At.Z));
-      if (q.Kind == SpotKind.Brazier) { place(Fittings.Brazier(), M.CreateTranslation(q.At.X, q.Y, q.At.Z)); if (run.Puzzles[q.Link].Solved) Airs.Add((AirKind.Fire, M.CreateTranslation(q.At.X, q.Y + .78f, q.At.Z), 1, 1.3f, 1)); }
+      if (q.Kind == SpotKind.Brazier) { place(Fittings.Brazier(), M.CreateTranslation(q.At.X, q.Y, q.At.Z)); if (run.Puzzles[q.Link].Solved) { Airs.Add((AirKind.Fire, M.CreateTranslation(q.At.X, q.Y + .78f, q.At.Z), 1, 1.3f, 1)); Warm.Add((new System.Numerics.Vector3(q.At.X, q.Y + 1.3f, q.At.Z), 3.2f, 11)); } }
     }
     for (int i = 0; i < plan.Bars.Count; i++) {
       var w = plan.Bars[i].Wall; place(Fittings.BarFrame(w, S, plan.Puzzles[plan.Bars[i].Puzzle]), M.CreateTranslation(w.At.X, w.Y, w.At.Z));

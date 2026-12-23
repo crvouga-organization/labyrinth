@@ -12,6 +12,9 @@ and start a second worktree without changing another expedition.
 | [Player](../tools/player/README.md) | `.local/player/` | One active session, private history and clean recovery copies |
 | [Checks](../tools/checks/README.md) | `.local/review/`, `.local/survey/` | Recordings, measurements and charts |
 
+The only state worktrees share is the [list of expensive jobs](../tools/headless/README.md#share-the-computer)
+in `~/.local/share/labyrinth/turns/`. It holds no source, product or evidence.
+
 The build runner copies the committed project into private staging. The
 Editor generates the scene, pipeline, material templates and identity
 there. Verify the project version and package lock before import and keep

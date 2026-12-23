@@ -220,7 +220,11 @@ namespace Labyrinth.Rendering
                 void Place(Vector3 at)
                 {
                     if (pieces != null) meshes.Place(pieces, parent, at, chunk.CastsShadow);
-                    else meshes.Place(mesh, parent, at, chunk.CastsShadow);
+                    else
+                    {
+                        var whole = meshes.Place(mesh, parent, at, chunk.CastsShadow);
+                        if (chunk.Group == 0) meshes.Still(whole);
+                    }
                 }
                 Place(offset);
                 if (repeat == null) continue;
@@ -439,7 +443,8 @@ namespace Labyrinth.Rendering
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
-            meshes.ShowSprigs(eye);
+            meshes.ShowLand(nature.Land, eye, toward, quality.ShadowMetres);
+            meshes.ShowSprigs(eye, nature.Land);
             forest.Show(camera, toward, quality.ShadowMetres, NearShadow, MiddleShadow);
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));

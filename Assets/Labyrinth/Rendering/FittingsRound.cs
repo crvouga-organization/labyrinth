@@ -410,10 +410,10 @@ namespace Labyrinth.Rendering
         }
 
         // The hood it looks out of: from the dark behind the face to the brow,
-        // over the brow to the back of the head, and down on the shoulders. Of a
-        // broken one the collar is left, and a stump of the neck in it.
+        // over the brow to the back of the head, and down on the shoulders.
         void Cowl(uint stone, bool broken)
         {
+            if (broken) { Beheaded(stone); return; }
             const uint deep = 0x2c2b27;
             const float middle = 1.68f;
             var rows = new[]
@@ -430,19 +430,60 @@ namespace Labyrinth.Rendering
                 float x = row.Y * Sin(a) * (1 - .10f * up * up * up) * (1 + (.10f + 1.05f * cloth) * down * (1.4f - down)) * (1 + .035f * cloth * Sin(9 * a) * Max(0, .6f - c));
                 float y = middle + (c > 0 ? row.Z - middle : middle - row.W) * c;
                 if (z > .03f) z -= .045f * down * down;
-                if (broken) y = Min(y, 1.572f + .022f * Sin(23 * x + 1) * Cos(19 * z) + .012f * Sin(41 * z + 3 * x) + .10f * z);
                 return new Vector3(x, y, z);
             }, (u, v) => Dye(stone, deep, Max(0, .66f - .20f * v * (rows.Length - 1)) + (v > .35f ? .10f * Max(0, Cos(2 * PI * u)) : 0)), Matte);
-            if (!broken) return;
-            var far = new[] { 0, .55f, 1, 1.12f };
-            Vector3 Ring(int q, float a)
+        }
+
+        // The head came off at the neck, and the hood with it. The break is
+        // rough, still a little fresh, and the cloth lies in a roll round it.
+        void Beheaded(uint stone)
+        {
+            const uint deep = 0x2c2b27;
+            const int along = 9;
+            var rows = new[]
             {
-                float e = far[q] * (1 + .05f * Sin(5 * a)), x = -.092f * e * Sin(a), z = .045f + .100f * e * Cos(a);
-                return new Vector3(x, q == 3 ? 1.46f : 1.668f + .022f * Sin(43 * x + 2) * Cos(37 * z) - .35f * z + .25f * x, z);
+                // Half its width, half its depth, how high, and how rough.
+                new Vector4(0, 0, 1.668f, 1), new Vector4(.050f, .052f, 1.664f, 1), new Vector4(.086f, .088f, 1.655f, 1), new Vector4(.094f, .096f, 1.600f, .25f), new Vector4(.112f, .108f, 1.585f, 0),
+                new Vector4(.160f, .135f, 1.592f, 0), new Vector4(.212f, .168f, 1.556f, 0), new Vector4(.256f, .198f, 1.492f, 0), new Vector4(.266f, .206f, 1.452f, 0), new Vector4(.240f, .178f, 1.436f, 0)
+            };
+            static float Fold(float a) => Sin(7 * a + .6f) + .6f * Sin(12 * a);
+            Skin(18, along, (u, v) =>
+            {
+                float k = Rules.Clamp(v, 0, 1) * along, a = 2 * PI * u; int j = Math.Min((int)k, along - 1);
+                var row = Vector4.Lerp(rows[j], rows[j + 1], k - j); float cloth = Rules.Clamp(k - 4, 0, 1);
+                float x = -row.X * Sin(a) * (1 + .028f * cloth * Fold(a)), z = row.Y * Cos(a) * (1 + .028f * cloth * Fold(a));
+                float rough = .024f * Sin(43 * x + 2) * Cos(37 * z) + .012f * Sin(71 * x + 29 * z) - .32f * z + .22f * x;
+                return new Vector3(x, row.Z + row.W * rough + .006f * cloth * Fold(a), z + .015f);
+            }, (u, v) =>
+            {
+                float k = v * along;
+                return k < 2.4f ? Dye(stone, 0xe6dfcf, .30f) : k < 4.5f ? Dye(stone, deep, .42f) : Dye(stone, deep, .06f + .14f * Max(0, -Fold(2 * PI * u)));
+            }, Matte);
+        }
+
+        // The hands of one that holds up a bowl: five fingers under the bowl,
+        // and the other hand flat on the belt.
+        void Hands(uint stone)
+        {
+            uint dark = Dye(stone, 0x2c2b27, .55f);
+            void Cuff(Vector3 end, Vector3 way, float r) { way = Vector3.Normalize(way); Rod(end - way * .05f, end - way * .012f, r, r, dark, Matte, 9, false); }
+            Cuff(new Vector3(.338f, 1.89f, .19f), new Vector3(.02f, .16f, .075f), .055f);
+            Bent(stone, Matte, 7, .026f, .030f, new Vector3(.334f, 1.86f, .176f), new Vector3(.338f, 1.90f, .195f), new Vector3(.340f, 1.94f, .214f));
+            Lump(new Vector3(.340f, 1.937f, .214f), new Vector3(.040f, .032f, .036f), stone, Matte, 8, 5);
+            foreach (float turn in new[] { -.95f, -.42f, .10f, .62f, 2.9f })
+            {
+                var way = new Vector3(Sin(turn), 0, Cos(turn));
+                Vector3 At(float r, float y) => new Vector3(.34f, 1.962f + y, .22f) + way * r;
+                Bent(stone, Matte, 6, .0135f, .007f, At(.018f, -.014f), At(.062f, -.003f), At(.104f, .036f), At(.124f, .068f));
             }
-            // The break itself is fresh and pale.
-            Skin(13, 3, (u, v) => { float k = Rules.Clamp(v, 0, 1) * 3; int j = Math.Min((int)k, 2); return Vector3.Lerp(Ring(j, 2 * PI * u), Ring(j + 1, 2 * PI * u), k - j); },
-                (_, v) => v < .5f ? Dye(stone, 0xe6dfcf, .18f) : Dye(stone, deep, v < .9f ? .12f : .5f), Matte);
+            Cuff(new Vector3(-.07f, 1.125f, .27f), new Vector3(.08f, .01f, .035f), .076f);
+            Lump(new Vector3(-.030f, 1.122f, .270f), new Vector3(.062f, .036f, .020f), stone, Matte, 9, 6);
+            for (int i = 0; i < 4; i++)
+            {
+                float y = 1.122f + (i - 1.5f) * .0175f, far = i == 0 ? -.012f : i == 3 ? -.006f : 0;
+                Bent(stone, Matte, 6, .0105f, .007f, new Vector3(.008f, y, .272f), new Vector3(.052f + far, y - .001f, .268f), new Vector3(.084f + far, y - .003f, .240f), new Vector3(.090f + far, y - .005f, .198f));
+            }
+            Bent(stone, Matte, 6, .0125f, .008f, new Vector3(-.036f, 1.144f, .272f), new Vector3(-.004f, 1.164f, .274f), new Vector3(.030f, 1.166f, .264f));
         }
     }
 }
