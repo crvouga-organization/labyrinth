@@ -128,7 +128,7 @@ namespace Labyrinth.Rendering
         // Sheep and goats kneel on their forelegs and have the hind ones beside them. A dog has all four paws ahead.
         static readonly Fold
             SheepFore = new Fold(V(1, .55f, 1), V(.095f, .045f, .13f), V(.12f, .035f, -.10f), 2.0f), SheepHind = new Fold(V(1.1f, .5f, 1.15f), V(.135f, .05f, -.02f), V(.20f, .04f, .24f), -.3f),
-            GoatFore = new Fold(V(1, .5f, 1.05f), V(.085f, .04f, .13f), V(.10f, .035f, -.09f), 2.0f), GoatHind = new Fold(V(1.15f, .5f, 1.2f), V(.115f, .045f, -.03f), V(.165f, .036f, .25f), -.3f),
+            GoatFore = new Fold(V(1, .40f, 1.05f), V(.085f, .04f, .13f), V(.10f, .035f, -.09f), 2.0f), GoatHind = new Fold(V(1.15f, .42f, 1.2f), V(.115f, .045f, -.03f), V(.165f, .036f, .25f), -.3f),
             DogFore = new Fold(V(1, .5f, 1.1f), V(.075f, .04f, -.02f), V(.085f, .023f, .17f), 0), DogHind = new Fold(V(1.15f, .54f, 1.2f), V(.12f, .035f, -.05f), V(.135f, .023f, .13f), 0, .35f),
             DogSits = new Fold(V(1.1f, .85f, 1.15f), V(.095f, .034f, -.045f), V(.11f, .023f, .14f), 0, .1f);
 
@@ -143,7 +143,7 @@ namespace Labyrinth.Rendering
             float breath = Sin(m.Seconds * (dog ? 3.4f : 2.1f) + own) * (1 - .5f * go);
             // The back goes down first at one end and then at the other.
             float knees = Ease(m.Rest * 1.7f), haunch = Ease(m.Rest * 1.7f - .7f), sit = m.Sit;
-            float belly = sheep ? .235f : goat ? .205f : .125f;
+            float belly = sheep ? .213f : goat ? .165f : .125f;
             float hipsY = Mix(j[Beast.Hips].Y, belly, haunch), chestY = Mix(j[Beast.Chest].Y, dog ? .185f : belly - .005f, knees);
             hipsY = Mix(hipsY, .19f, sit);
             float dive = m.Feed * (sheep ? .085f : goat ? .10f : .06f) * (1 - knees);
