@@ -10,7 +10,9 @@ The network namespace has no other interfaces. No public DNS, invitations,
 persistent profiles or production credentials are needed.
 
 Use an unprivileged Linux x64 account with Node 26, the .NET 10 SDK, Python 3,
-OpenSSL and the approved namespace runner. Start in a clean project with a
+OpenSSL, Mesa llvmpipe and the approved namespace runner. On Ubuntu install
+`libegl1`, `libegl-mesa0` and `libgl1-mesa-dri` before entering the isolated
+network namespace. Start in a clean project with a
 [verified local build pair](../headless/README.md) in this checkout. For a
 release candidate the protected job must first restore and verify both
 artifacts and stage the public site. It rejects local validation packages.
@@ -27,8 +29,10 @@ RUNNER_TEMP="$(mktemp -d)" ./lab turn browser -- bash .github/validation/loopbac
 The isolated job needs the actual Node and dotnet binaries on PATH. If a
 launcher needs files under your home, put the installed tool directories
 first. When a shared host advertises many CPUs under a small quota, use
-`taskset` to give the job the CPUs it can use. SwiftShader otherwise creates
-workers for every visible CPU and can stall a second browser. Frame rates
+`taskset` to give the job the CPUs it can use. Each rehearsal browser uses
+Mesa with four worker threads. On four CPUs, SwiftShader sometimes stalled
+for over five seconds of the nine-second crossing. The test logs the largest
+gap between observations in ticks (30 per second) for each seat. Frame rates
 here describe software rendering only.
 
 The two-browser run exposed a stall when consecutive frames took about
