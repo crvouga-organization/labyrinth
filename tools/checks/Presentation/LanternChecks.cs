@@ -58,7 +58,7 @@ namespace Labyrinth.Checks
                     // The hand as it is drawn, against the ring it closes on.
                     var fingers = Vector3.Zero;
                     for (int f = 1; f < 5; f++) fingers += rig.Carry((int)Joint.FingersL + 3 * f + 2, rig.Resting((int)Joint.FingersL + 3 * f + 2)) * .25f;
-                    Require(Vector3.Distance(fingers, lamp.Ring) < .05f, $"{what}: fingers {Vector3.Distance(fingers, lamp.Ring):F3} m from the ring");
+                    Require(Vector3.Distance(fingers, lamp.Ring) < .035f, $"{what}: fingers {Vector3.Distance(fingers, lamp.Ring):F3} m from the ring");
                     strain = MathF.Max(strain, Vector3.Distance(arm.Shoulder, arm.Hand) / (outfit.Shape.Arm + outfit.Shape.Forearm));
                     foreach (float down in new[] { .06f, .2f, .33f })
                     {
@@ -89,7 +89,9 @@ namespace Labyrinth.Checks
                     return x;
                 }, null).Pose;
                 var hip = both.Lantern.Ring - both.Pelvis;
-                Require(both.LeftArm.GripError < .03f && both.Lantern.Hold == 0 && MathF.Abs(hip.Y) < .1f && hip.Length() is > .2f and < .4f, $"with the treasure the lamp is at {hip}");
+                float side = new Vector2(hip.X, hip.Z).Length() - outfit.Body.Girth;
+                Require(both.LeftArm.GripError < .03f && both.Lantern.Hold == 0 && MathF.Abs(hip.Y - .045f * h) < .01f && outfit.Body.Girth is > .1f and < .3f && side is > .02f and < .05f && both.Lantern.Down.Y < -.9f,
+                        $"with the treasure the lamp is at {hip} on hips {outfit.Body.Girth:F3} m to the side, hanging {both.Lantern.Down}");
 
                 // On the ground beside a knee.
                 var knelt = Live(0, 2, (t, x) => { x.Kneel = .22f; return x; }, null).Pose;

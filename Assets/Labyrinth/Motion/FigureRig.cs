@@ -19,7 +19,7 @@ namespace Labyrinth.Motion
         public Vector3 Origin { get; private set; }
 
         readonly Quaternion[] turn = new Quaternion[Figure.Bones];
-        readonly Curled leftFist = new Curled(Held), rightFist = new Curled(Held), hook = new Curled(.006f);
+        readonly Curled leftFist = new Curled(Held), rightFist = new Curled(Held), hook = new Curled(0);
         Vector3 leftElbow, rightElbow, leftShoulder, rightShoulder;
         readonly Vector3 hips, shoulders, skull;
         readonly Side left, right;
@@ -274,7 +274,9 @@ namespace Labyrinth.Motion
                 loose = Then(loose, About(wrist.Up, (isRight ? -1 : 1) * .42f));
                 hand = Quaternion.Slerp(loose, hand, hold);
             }
-            var knuckle = arm.Hand + Vector3.Transform(rest[side.Hand] - side.Grip, hand);
+            // A rod lies in the palm, a ring in the crook of the fingers.
+            var grip = lamp ? Vector3.Lerp(side.Grip, hook.Crook(side, rest, h), pose.Lantern.Hold - pose.Grip) : side.Grip;
+            var knuckle = arm.Hand + Vector3.Transform(rest[side.Hand] - grip, hand);
 
             // The collar bone follows a reach. At ease the shoulders keep their own width.
             var collar = rest[side.Clav];
@@ -329,17 +331,53 @@ namespace Labyrinth.Motion
         {
             public readonly float[] Bones = new float[15 * Stride];
             readonly float[] bone = new float[Stride], closed = new float[15];
-            readonly float thick;       // of what they close on
+            readonly float thick;       // of what they close on, or nothing for a ring that hangs from them
             float hold = -1, open;
-            Vector3 thumb;
+            Vector3 thumb, crook;
             bool fitted;
 
             public Curled(float thick) => this.thick = thick;
+
+            // Where a ring lies in the closed hand: on the middle bones of the
+            // four fingers, against the inside of them.
+            public Vector3 Crook(in Side side, Vector3[] rest, float h)
+            {
+                if (!fitted) Fit(side, rest, h);
+                return crook;
+            }
+
+            // Fingers that carry a weight bend at the middle joint and hardly
+            // at the knuckles. The thumb lies over the first of them.
+            void Hook(in Side side, Vector3[] rest, float h)
+            {
+                for (int f = 1; f < 5; f++) { closed[3 * f] = .35f; closed[3 * f + 1] = 1.65f; closed[3 * f + 2] = .75f; }
+                closed[0] = .25f; closed[1] = .35f; closed[2] = .30f;
+                var along = Vector3.Normalize(rest[side.Fingers + 2] - rest[side.Fingers + 1]);
+                var toward = side.Palm * Cos(.5f) + Vector3.Cross(side.Out, side.Palm) * (side.Little * Sin(.5f));
+                thumb = Vector3.Normalize(Vector3.Cross(along, toward));
+                Close(side, rest, h, 1, 0);
+                crook = default;
+                for (int f = 1; f < 5; f++)
+                {
+                    int i = 3 * f + 1;
+                    Vector3 a = At(i, rest[side.Fingers + i]), b = At(i, rest[side.Fingers + i + 1]);
+                    var inside = Vector3.Normalize(Vector3.Cross(side.Curl, b - a));
+                    crook += (Vector3.Lerp(a, b, .45f) + inside * (.0076f * h + .004f)) * .25f;
+                }
+                Vector3 At(int bone, Vector3 p)
+                {
+                    int i = bone * Stride;
+                    return new Vector3(Bones[i] * p.X + Bones[i + 1] * p.Y + Bones[i + 2] * p.Z + Bones[i + 3],
+                                       Bones[i + 4] * p.X + Bones[i + 5] * p.Y + Bones[i + 6] * p.Z + Bones[i + 7],
+                                       Bones[i + 8] * p.X + Bones[i + 9] * p.Y + Bones[i + 10] * p.Z + Bones[i + 11]);
+                }
+            }
 
             // Lay each part of a finger along the round thing in the palm.
             void Fit(in Side side, Vector3[] rest, float h)
             {
                 fitted = true;
+                if (thick <= 0) { Hook(side, rest, h); return; }
                 float around = thick + .0076f * h;
                 for (int f = 1; f < 5; f++)
                 {

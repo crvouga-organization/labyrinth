@@ -33,6 +33,7 @@ namespace Labyrinth.Motion
         {
             if (!(shape.Height > 0)) throw new ArgumentException("Missing proportions");
             this.shape = shape;
+            girth = .1f * shape.Height;
             breathRate = 1.22f + 0.51f * Unit(shape.Identity, 0x45);
             leadingHand = Unit(shape.Identity, 0x81) < 0.5f ? -1 : 1;
             habit = (int)(Stream(shape.Identity, 0x82) % 4);
