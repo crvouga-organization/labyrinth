@@ -281,7 +281,7 @@ Clothed Dress(Clad c, half3 turn)
         // comes in cushions, so a little of it is a few of them and no tint.
         half tone = dot(c.dye, half3(.2126, .7152, .0722)), most = saturate((c.dye.g - c.dye.r) * 28);
         half crumb = lerp(Patch(at * 41 + 1.3), .5, smoothstep(4, 9, c.away));
-        grown = smoothstep(-.13, .13, most * 1.05 - (1.5 * (.42 * mid + .36 * fine + .22 * crumb) - .25)) * saturate(most * 5);
+        grown = smoothstep(-.26, .26, most * 1.05 - (1.5 * (.34 * mid + .34 * fine + .32 * crumb) - .25)) * saturate(most * 5);
         c.dye = lerp(c.dye, tone * half3(1.05, 1, .88), saturate(most * 3)) * half3(1.05, 1, .90) * (.74 + .52 * mid);
         // The scan is laid on from the two sides that see this spot best and
         // fades from one to the other. Told by its corners, a whole row of
