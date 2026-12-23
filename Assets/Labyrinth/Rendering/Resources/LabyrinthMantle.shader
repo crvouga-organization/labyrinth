@@ -258,11 +258,6 @@ Shader "Labyrinth/Mantle"
                 m.rough = lerp(m.rough, .28, wet * .8);
                 // Leaves in front keep the sun off those behind.
                 half reached = KeyShade(p, n), shade = reached * lit;
-            #ifdef _CUT
-                // Pale stone throws the day back at what hangs on it. Where no
-                // sun falls, that light finds its way between the cushions too.
-                m.shelter += .4 * (1 - reached) * (1 - m.shelter);
-            #endif
                 half3 color = Shine(m, eye, shade) + LampLight(p, i.clip, m.normal, m.albedo);
                 // Leaves pass the sun on from one to the next, into the shade too,
                 // as LeafLight has it for the woods. In the evening the walls keep
