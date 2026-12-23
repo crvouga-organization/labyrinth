@@ -18,6 +18,9 @@ namespace Labyrinth.Rendering
         // Metres that may be missing from the rim of a wall, and by which a
         // thing may stand out of its box.
         const float Crumbled = 1, Loose = .3f;
+        // Nobody's body lets them so close to the middle of a wall. An eye that
+        // gets there all the same is as good as in it, and sees out through its back.
+        const float Close = Stonework.Thickness / 2 + .15f;
         const float None = float.MinValue;
 
         // How high the wall stands on the far side of each square, along X and
@@ -78,14 +81,24 @@ namespace Labyrinth.Rendering
         }
 
         // The lowest that a wall stands anywhere from end to end, if it does.
+        // It is made of blocks. Between any two of their ends it is one height.
         static float Rim(List<Block> by, Point edge, Point along)
         {
-            const float half = Maze.Pitch / 2;
+            const float half = Maze.Pitch / 2, crack = .02f;
+            var ends = new List<float> { -half, half };
+            foreach (var one in by)
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float end = (one.Center - edge).Dot(along) + side * MathF.Abs(one.Half.Dot(along));
+                    if (end > -half && end < half) ends.Add(end);
+                }
+            ends.Sort();
             float top = float.MaxValue;
-            for (float s = -half; s <= half && top != None; s += .5f)
+            for (int i = 1; i < ends.Count && top != None; i++)
             {
+                if (ends[i] - ends[i - 1] < crack) continue;
                 float here = None;
-                foreach (var one in by) if (one.Contains(edge + along * s, .1f)) here = MathF.Max(here, one.Top);
+                foreach (var one in by) if (one.Contains(edge + along * ((ends[i] + ends[i - 1]) / 2))) here = MathF.Max(here, one.Top);
                 top = MathF.Min(top, here);
             }
             return top;
@@ -119,13 +132,29 @@ namespace Labyrinth.Rendering
             int x = Column(eye.X), z = Row(eye.Z);
             // Somebody far from the maze has it asked once more, and then no longer.
             bool before = inside;
-            inside = x >= 0 && z >= 0 && x < wide && z < deep;
+            inside = x >= 0 && z >= 0 && x < wide && z < deep && !Within(x, z);
             if (!inside) return before;
             Array.Fill(rise, float.MaxValue); Array.Fill(beyond, float.MaxValue);
             for (int quarter = 0; quarter < 4; quarter++) See(quarter, x, z);
             Shade(reach);
             return true;
         }
+
+        // Whether the eye is in a wall, or all but. Then nothing at all is hidden.
+        bool Within(int startX, int startZ)
+        {
+            float ownX = eye.X - left - startX * Maze.Pitch, ownZ = eye.Z - near - startZ * Maze.Pitch;
+            bool In(float[] walls, int x, int z) => x >= 0 && z >= 0 && x < wide && z < deep && eye.Y < walls[x + wide * z] + Close;
+            // Of the square's own walls, and of those that go on from its corners.
+            for (int line = 0; line < 2; line++)
+            for (int next = -1; next < 2; next++)
+            {
+                if (Beside(ownX, line) && (next == 0 || Beside(ownZ, (next + 1) / 2)) && In(east, startX - 1 + line, startZ + next)) return true;
+                if (Beside(ownZ, line) && (next == 0 || Beside(ownX, (next + 1) / 2)) && In(north, startX + next, startZ - 1 + line)) return true;
+            }
+            return false;
+        }
+        static bool Beside(float own, int line) => MathF.Abs(own - line * Maze.Pitch) < Close;
 
         // A direction within a quarter, 0 along X and 1 along Z.
         static float Turn(float x, float z) => z / (x + z);

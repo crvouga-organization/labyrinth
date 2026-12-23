@@ -27,11 +27,13 @@ namespace Labyrinth.Checks
             var walls = island.Walls.Where(w => w.Center.Distance(middle) < around + 160 && !Moves(w)).ToArray();
             // Rims may be missing. One hair less than what the test itself allows.
             const float worn = .97f;
+            // An eye in a wall sees out through the back of it, however long it is.
+            Block[] solid = walls;
             bool Blocked(Vector3 a, Vector3 b)
             {
                 Vector3 d = b - a;
                 float ix = 1 / (MathF.Abs(d.X) < 1e-6f ? 1e-6f : d.X), iz = 1 / (MathF.Abs(d.Z) < 1e-6f ? 1e-6f : d.Z);
-                foreach (var w in walls)
+                foreach (var w in solid)
                 {
                     float u = (w.Center.X - w.Half.X - a.X) * ix, v = (w.Center.X + w.Half.X - a.X) * ix, p = (w.Center.Z - w.Half.Z - a.Z) * iz, q = (w.Center.Z + w.Half.Z - a.Z) * iz;
                     float from = MathF.Max(0, MathF.Max(MathF.Min(u, v), MathF.Min(p, q))), to = MathF.Min(1, MathF.Min(MathF.Max(u, v), MathF.Max(p, q)));
@@ -46,6 +48,14 @@ namespace Labyrinth.Checks
                 if ((bays[i].Links & 1 << way) != 0) { Eye(bays[i].At + Maze.Ways[way] * (Maze.Pitch / 2 + Any(-1, 1)), bays[i].Y + 1.62f); break; }
             foreach (var loft in plan.Lofts) foreach (var at in new[] { loft.Head, loft.Near, loft.Far }) Eye(at, loft.Deck + 1.62f);
             foreach (var spot in plan.Spots.Where(s => s.Kind == SpotKind.Ladder)) Eye(spot.At, spot.Y + Any(1.6f, 6));
+            // Hard against a wall and in a corner, where a body can just be, and closer still.
+            for (int i = 1; i < bays.Count; i += 4) for (int way = 0; way < 4; way++)
+                if (((bays[i].Links | bays[i].Gates | bays[i].Gaps) & 1 << way) == 0)
+                {
+                    float off = (i / 4 % 5) switch { 0 => .6f, 1 => .2f, _ => Any(.82f, 1) }, half = Maze.Pitch / 2;
+                    Eye(bays[i].At + Maze.Ways[way] * (half - off) + Maze.Ways[way].Right * (i % 8 == 1 ? half - Any(.82f, 1) : Any(-5, 5)), bays[i].Y + 1.62f);
+                    break;
+                }
             for (int k = 0; k < 16; k++) { var p = middle + new Point(MathF.Sin(k), MathF.Cos(k)) * (around + Any(-12, 60)); Eye(p, MathF.Max(0, island.Sample(p).Y) + 1.62f); }
 
             long left = 0, seen = 0, hidden = 0, dropped = 0, shown = 0, shadows = 0, dark = 0, stone = 0, mine = 0, cast = 0, tall = 0;
@@ -58,6 +68,8 @@ namespace Labyrinth.Checks
                 float up = Any(.06f, 1.2f), turn = Any(0, 6.28f);
                 var sun = new Vector3(MathF.Cos(up) * MathF.Sin(turn), MathF.Sin(up), MathF.Cos(up) * MathF.Cos(turn));
                 sight.Look(eye, sun, 170);
+                var spot = new Point(eye.X, eye.Z);
+                solid = walls.Where(w => eye.Y >= w.Top || !w.Contains(spot)).ToArray();
                 for (int i = 0; i < boxes.Length; i++)
                 {
                     Point p = i % 5 == 0 ? middle + new Point(Any(-1, 1), Any(-1, 1)) * (around + 90) : bays[dice.Next(bays.Count)].At + new Point(Any(-6, 6), Any(-6, 6));
