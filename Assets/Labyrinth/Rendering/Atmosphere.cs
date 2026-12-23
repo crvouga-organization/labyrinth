@@ -90,12 +90,45 @@ namespace Labyrinth.Rendering
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
             "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabLand", "_LabSkinRate",
-            "_LabGlow", "_LabGather", "_LabStand"
+            "_LabGlow", "_LabGather", "_LabStand", "_LabClad", "_LabRock"
         };
         public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
             Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Land = 15, Rates = 16, Scans = 32,
-            Glow = 48, Gather = 49, Stand = 50;
-        public readonly Vector4[] Values = new Vector4[Stand + ContactShade.Most];
+            Glow = 48, Gather = 49, Stand = 50, Clad = Stand + ContactShade.Most, Rock = Clad + Means, All = Rock + Rocks;
+        public readonly Vector4[] Values = new Vector4[All];
+
+        // Mean linear colour of each scan, then how much of the dye's hue it takes.
+        // How light or dark a maker left a surface comes through on every one of
+        // them. A plank keeps most of its own colour. Paint and cloth are mostly dye.
+        public const int Means = 28, Rocks = 8;
+        static readonly Vector4[] Mean =
+        {
+            new Vector4(.409f, .320f, .202f, .3f), new Vector4(.229f, .210f, .154f, .3f), new Vector4(.209f, .200f, .172f, .3f), new Vector4(.192f, .167f, .137f, .3f),
+            new Vector4(.120f, .078f, .053f, .3f), new Vector4(.179f, .170f, .149f, .4f), new Vector4(.119f, .109f, .089f, .3f), new Vector4(.076f, .093f, .030f, .3f),
+            new Vector4(.202f, .165f, .120f, .3f), new Vector4(.092f, .073f, .047f, .3f), new Vector4(.112f, .082f, .036f, .3f), new Vector4(.138f, .094f, .051f, .3f),
+            new Vector4(.265f, .201f, .136f, .5f), new Vector4(.293f, .222f, .125f, .4f), new Vector4(.212f, .199f, .177f, .38f), new Vector4(.124f, .112f, .052f, .30f),
+            new Vector4(.233f, .221f, .176f, .34f), new Vector4(.241f, .207f, .152f, .3f), new Vector4(.198f, .167f, .115f, .3f), new Vector4(.553f, .518f, .442f, .80f),
+            new Vector4(.162f, .124f, .091f, .50f), new Vector4(.132f, .180f, .186f, .82f), new Vector4(.208f, .164f, .119f, .62f), new Vector4(.193f, .167f, .132f, .45f),
+            new Vector4(.125f, .090f, .058f, .3f), new Vector4(.206f, .165f, .110f, .3f), new Vector4(.441f, .311f, .196f, .90f), new Vector4(.077f, .050f, .040f, .72f)
+        };
+
+        // What no hour and no weather changes. It is not a constant of the
+        // shader: see the head of LabyrinthBuilt.hlsl.
+        public FrameFacts()
+        {
+            Mean.CopyTo(Values, Clad);
+            for (int i = 0; i < Rocks; i++)
+            {
+                uint dye = MazeStone.Fresh((Lithology)i);
+                Values[Rock + i] = new Vector4(Linear(dye >> 16), Linear(dye >> 8), Linear(dye), 0);
+            }
+        }
+
+        static float Linear(uint part)
+        {
+            float v = (part & 255) / 255f;
+            return v <= .04045f ? v / 12.92f : MathF.Pow((v + .055f) / 1.055f, 2.4f);
+        }
 
         // The sun is drawn a little larger and dimmer than it is.
         const float SunPower = 20, MoonPower = .052f, Tipped = .38f;
@@ -127,8 +160,8 @@ namespace Labyrinth.Rendering
             hangs = Fair ? .25f + .75f * MathF.Max(Rules.Ease(.55f + 1.1f * low), Rules.Ease(4 * rain)) : 1;
         }
 
-        // Smoke in the air, and the mist that hangs with it. No ash may fall
-        // for hours, but half the plume always stands over the island, and
+        // Smoke in the air, and the mist that hangs with it. The plume leans
+        // away for hours, but half of it always stands over the island, and
         // its sky is never clean. Mist gathers before rain and thins after.
         const float Plume = .55f;
         float Smoke => Values[Land].Y * MathF.Max(Plume, Values[Land].Z);

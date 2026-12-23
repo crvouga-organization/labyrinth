@@ -14,7 +14,7 @@ namespace Labyrinth.Rendering
     // outlives a run, and the player may start on it behind the title.
     public sealed class TreeShelf : IDisposable
     {
-        static readonly VertexAttributeDescriptor[] Layout =
+        internal static readonly VertexAttributeDescriptor[] Layout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.SNorm16, 4),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),

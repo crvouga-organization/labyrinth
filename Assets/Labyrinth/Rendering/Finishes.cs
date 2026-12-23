@@ -11,11 +11,11 @@ namespace Labyrinth.Rendering
     // LabyrinthSkins.hlsl lists the slices in the same order.
     internal static class Finishes
     {
-        public const byte Cliff = 5, Oak = 6, Path = 12, Strata = 14, Mossrock = 15, Granite = 16, Masonry = 17,
+        public const byte Cliff = 5, Oak = 6, Soil = 11, Path = 12, Strata = 14, Mossrock = 15, Granite = 16, Masonry = 17,
             Cobbles = 18, Plaster = 19, Planks = 20, Paint = 21, Thatch = 22, Shakes = 23, Cloth = 26, Iron = 27;
         // Claddings a recipe can ask for by name, after the eight families the
         // shader lights. Any Art or Rendering recipe may use them.
-        public const byte ShakeClad = 8, ReedClad = 9, SlateClad = 10, RubbleClad = 11, RopeClad = 12, FiredClad = 13;
+        public const byte ShakeClad = 8, ReedClad = 9, SlateClad = 10, RubbleClad = 11, RopeClad = 12, FiredClad = 13, SoilClad = 14;
         // The cut of a slab of the old ways through the works. Whoever paved a
         // court later laid the floor over it: Displaced in LabyrinthDistrict.
         public const byte Trodden = 32;
@@ -25,11 +25,11 @@ namespace Labyrinth.Rendering
         const float Step = MathF.PI / 32;
 
         // How the shader lights a cladding: split wood and straw as timber,
-        // slate, field stone and fired clay as stone, rope as cloth.
+        // slate, field stone, fired clay and dug earth as stone, rope as cloth.
         public static byte Family(int material) => material switch
         {
             ShakeClad or ReedClad => 1,
-            SlateClad or RubbleClad or FiredClad => 0,
+            SlateClad or RubbleClad or FiredClad or SoilClad => 0,
             RopeClad => 3,
             _ => (byte)material
         };
@@ -55,6 +55,7 @@ namespace Labyrinth.Rendering
                 case SlateClad: return Cliff + 1;
                 case RubbleClad: return Masonry + 1;
                 case FiredClad: return Plaster + 1;
+                case SoilClad: return Soil + 1;
                 default: return 0;
             }
         }

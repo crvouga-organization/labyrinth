@@ -6,19 +6,10 @@
 #include "LabyrinthSkins.hlsl"
 #include "LabyrinthSurf.hlsl"
 
-// Mean linear colour of each scan, then how much of the dye's hue it takes.
-// How light or dark a maker left a surface comes through on every one of
-// them. A plank keeps most of its own colour. Paint and cloth are mostly dye.
-static const float4 CLAD_MEAN[28] =
-{
-    float4(.409, .320, .202, .3), float4(.229, .210, .154, .3), float4(.209, .200, .172, .3), float4(.192, .167, .137, .3),
-    float4(.120, .078, .053, .3), float4(.179, .170, .149, .4), float4(.119, .109, .089, .3), float4(.076, .093, .030, .3),
-    float4(.202, .165, .120, .3), float4(.092, .073, .047, .3), float4(.112, .082, .036, .3), float4(.138, .094, .051, .3),
-    float4(.265, .201, .136, .5), float4(.293, .222, .125, .4), float4(.212, .199, .177, .38), float4(.124, .112, .052, .30),
-    float4(.233, .221, .176, .34), float4(.241, .207, .152, .3), float4(.198, .167, .115, .3), float4(.553, .518, .442, .80),
-    float4(.162, .124, .091, .50), float4(.132, .180, .186, .82), float4(.208, .164, .119, .62), float4(.193, .167, .132, .45),
-    float4(.125, .090, .058, .3), float4(.206, .165, .110, .3), float4(.441, .311, .196, .90), float4(.077, .050, .040, .72)
-};
+// _LabClad: the mean linear colour of each scan, then how much of the dye's
+// hue it takes. _LabRock: the rocks of the survey, freshly cut. FrameFacts.cs
+// fills both. As constants in here they cost the player's Mac dearly: Unity
+// hands the browser a table that every single dot fills again before reading it.
 
 // How much rain a scan drinks, how readily moss takes, and how far dirt shows.
 half3 CladNature(uint skin)
@@ -30,6 +21,7 @@ half3 CladNature(uint skin)
     if (skin == SKIN_PLASTER) return half3(.6, .30, 1);
     if (skin == SKIN_SHAKES) return half3(.8, .38, .3);
     if (skin == SKIN_THATCH) return half3(.7, .30, .3);
+    if (skin == SKIN_SOIL) return half3(.8, .45, .2);
     return half3(.75, 1, .7);
 }
 
@@ -52,10 +44,6 @@ struct Mason
     half3 stone;
 };
 
-// The rocks of the survey, freshly cut: MazeStone.Fresh.
-static const half3 BED[8] = { half3(.32, .27, .19), half3(.42, .30, .18), half3(.47, .42, .32), half3(.13, .14, .155),
-    half3(.30, .27, .255), half3(.085, .088, .090), half3(.36, .27, .17), half3(.32, .27, .19) };
-
 // What the court at a place was for, whoever built it.
 uint CourtOf(float3 p)
 {
@@ -75,21 +63,21 @@ Mason MasonOf(float3 p, float3 n)
     uint rock = (uint)(w.a * 255 + .5) & 7u;
     // Sawn blocks of one size for a king's gallery, out of the softest rock
     // that lies under the works.
-    if (o.area == WORKS_HALLS) { o.set = float4(.90, 1.02, 0, .04); o.joint = .20; o.dressed = .70; o.stone = BED[rock]; }
+    if (o.area == WORKS_HALLS) { o.set = float4(.90, 1.02, 0, .04); o.joint = .20; o.dressed = .70; o.stone = _LabRock[rock].rgb; }
     // Nobody knows who moved these. They were split out of the ground they
     // stand on, so slate came in thinner beds than granite did, and the sea
     // wind has laid one dark crust over all of it.
     else if (o.area == WORKS_HEART)
     {
         o.set = float4(rock == 3u ? 1.76 : rock == 1u || rock == 6u ? 2.10 : 2.44, 1.75, 1.1, .46);
-        o.joint = .75; o.dressed = 0; o.stone = lerp(BED[rock], half3(.072, .090, .072), .58);
+        o.joint = .75; o.dressed = 0; o.stone = lerp(_LabRock[rock].rgb, half3(.072, .090, .072), .58);
     }
     // Dug out of its own ground, sawn small enough for one man to carry, and
     // limewashed for the dead.
-    else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(BED[rock], half3(.42, .39, .32), .62); }
+    else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(_LabRock[rock].rgb, half3(.42, .39, .32), .62); }
     // Houses. One man laid these with what he could lift, and all of one row
     // came out of the same hole.
-    else if (o.area == WORKS_RUINS) { o.set = float4(.64, .40, .42, .40); o.joint = .62; o.dressed = .25; o.stone = lerp(BED[rock], half3(.37, .32, .24), .40); }
+    else if (o.area == WORKS_RUINS) { o.set = float4(.64, .40, .42, .40); o.joint = .62; o.dressed = .25; o.stone = lerp(_LabRock[rock].rgb, half3(.37, .32, .24), .40); }
     else o.area = 0u;
     return o;
 }
@@ -265,16 +253,21 @@ Clothed Dress(Clad c, half3 turn)
     float3 side2 = 0, rise2 = 0;
     half round2 = 0;
     bool laid = c.bond != 0u;
-    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
-    [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
-    // A figure or a bowl that was rubbed smooth and then left out in the
-    // garden. What was kept under a roof has stayed pale. It is round, so its
-    // stains are read from where they are and not from the side they face.
-    bool rubbed = c.skin == SKIN_PLASTER && c.kind == 0u && dot(c.dye, half3(.2126, .7152, .0722)) < .30;
+    // What a fire warms brings how much in place of a panel: Warm in
+    // FittingsRound.cs. Plaster laid over a stone still has that stone's panel.
+    half warm = c.kind < 2u ? .35 * c.panel.x + .65 * c.panel.y : 0;
+    // Whatever was turned, modelled or rubbed smooth is round, so its stains
+    // are read from where they are and not from the side they face. A figure
+    // or a bowl that was then left out in the garden is dark. What was kept
+    // under a roof has stayed pale.
+    bool shaped = c.skin == SKIN_PLASTER && c.kind == 0u, rubbed = shaped && dot(c.dye, half3(.2126, .7152, .0722)) < .30;
     half grown = 0;
+    float3 from = rubbed ? c.world : c.at;
+    float2 at = float2(.8 * from.x + .6 * from.z, from.y + .35 * (from.z - from.x)), spot = shaped ? at : uv;
+    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(spot * 1.7 + 3.1), fine = .5;
+    [branch] if (c.away < 30) fine = lerp(Patch(spot * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
     [branch] if (rubbed)
     {
-        float2 at = float2(.8 * c.world.x + .6 * c.world.z, c.world.y + .35 * (c.world.z - c.world.x));
         mid = Patch(at * 2.9 + 3.1);
         fine = lerp(Patch(at * 13 + 7.7), .5, smoothstep(12, 24, c.away));
         // The green in its dye says how much moss would like to grow here. It
@@ -283,17 +276,22 @@ Clothed Dress(Clad c, half3 turn)
         half crumb = lerp(Patch(at * 41 + 1.3), .5, smoothstep(4, 9, c.away));
         grown = smoothstep(-.26, .26, most * 1.05 - (1.5 * (.34 * mid + .34 * fine + .32 * crumb) - .25)) * saturate(most * 5);
         c.dye = lerp(c.dye, tone * half3(1.05, 1, .88), saturate(most * 3)) * half3(1.05, 1, .90) * (.74 + .52 * mid);
+    }
+    [branch] if (shaped)
+    {
         // The scan is laid on from the two sides that see this spot best and
         // fades from one to the other. Told by its corners, a whole row of
         // faces would turn over at once and leave a ruled line.
         float3 own = TransformWorldToObjectDir(c.normal, false), size = own * own;
         uint least3 = size.x < size.y ? (size.x < size.z ? 0u : 2u) : (size.y < size.z ? 1u : 2u);
         uint one = least3 == 0u ? 1u : 0u, two = least3 == 2u ? 1u : 2u;
-        if (size[two] > size[one]) { uint t = one; one = two; two = t; }
+        // size[one] would do, but Unity turns a computed pick into a table.
+        float wide = least3 == 0u ? size.y : size.x, thin = least3 == 2u ? size.y : size.z;
+        if (thin > wide) { uint t = one; one = two; two = t; float w = wide; wide = thin; thin = w; }
         c.rise = one == 1u ? float3(0, 0, 1) : float3(0, 1, 0); rise2 = two == 1u ? float3(0, 0, 1) : float3(0, 1, 0);
         c.side = one == 0u ? float3(0, 0, own.x < 0 ? 1 : -1) : one == 1u ? float3(own.y < 0 ? 1 : -1, 0, 0) : float3(own.z < 0 ? -1 : 1, 0, 0);
         side2 = two == 0u ? float3(0, 0, own.x < 0 ? 1 : -1) : two == 1u ? float3(own.y < 0 ? 1 : -1, 0, 0) : float3(own.z < 0 ? -1 : 1, 0, 0);
-        round2 = .5 - .5 * saturate((size[one] - size[two]) / (.45 * (size[one] + size[two])));
+        round2 = .5 - .5 * saturate((wide - thin) / (.45 * (wide + thin)));
         uv = float2(dot(c.at, c.side), dot(c.at, c.rise)); uv2 = float2(dot(c.at, side2), dot(c.at, rise2)) + .37;
         ux = float2(dot(c.ax, c.side), dot(c.ax, c.rise)); uy = float2(dot(c.ay, c.side), dot(c.ay, c.rise));
         ux2 = float2(dot(c.ax, side2), dot(c.ax, rise2)); uy2 = float2(dot(c.ay, side2), dot(c.ay, rise2));
@@ -373,7 +371,7 @@ Clothed Dress(Clad c, half3 turn)
     // between the two need both.
     half aslant = 0;
     float2 over = 0, ox = 0, oy = 0;
-    [branch] if (rubbed) { aslant = round2; over = uv2 * (rate.x * grow); ox = ux2 * (rate.x * grow); oy = uy2 * (rate.x * grow); }
+    [branch] if (shaped) { aslant = round2; over = uv2 * (rate.x * grow); ox = ux2 * (rate.x * grow); oy = uy2 * (rate.x * grow); }
     else if (lime)
     {
         aslant = smoothstep(.40, .60, .8 * Patch(uv * .73 + 5.3) + .2 * mid);
@@ -389,7 +387,7 @@ Clothed Dress(Clad c, half3 turn)
         half4 a2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, over, rate.z, ox, oy);
         half4 b2 = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabGrain, sampler_LabGrain, over, rate.z, ox, oy);
         a = lerp(a, a2, aslant);
-        if (rubbed)
+        if (shaped)
         {
             // Both reliefs as slopes in space, and back into one frame.
             float2 s1 = b.xy * 2 - 1, s2 = b2.xy * 2 - 1;
@@ -405,13 +403,13 @@ Clothed Dress(Clad c, half3 turn)
     [branch] if (stone && c.normal.y > .7)
     {
         half flatly = smoothstep(.40, .12, abs(dot(c.normal, normalize(_WorldSpaceCameraPos - c.world))));
-        half3 usual = CLAD_MEAN[c.skin].rgb;
+        half3 usual = _LabClad[c.skin].rgb;
         half bright = dot(a.rgb, half3(.2126, .7152, .0722)) / dot(usual, half3(.2126, .7152, .0722));
         a.rgb = lerp(a.rgb * lerp(1, min(1, 1.1 / max(.01, bright)), flatly), usual, .60 * flatly);
     }
     // A dressed face keeps little of the quarry. Pottery, wax, bone and rubbed marble keep next to nothing.
     half fired = lime && c.kind == 0u && by.area == 0u ? rubbed ? .45 : .85 : 0;
-    a.rgb = lerp(a.rgb, CLAD_MEAN[c.skin].rgb * (.86 + .28 * height), lime ? fired : by.dressed);
+    a.rgb = lerp(a.rgb, _LabClad[c.skin].rgb * (.86 + .28 * height), lime ? fired : by.dressed);
     slope *= 1 - (lime ? fired : .8 * by.dressed);
 
     // Metres to the nearest edge of the piece.
@@ -444,8 +442,10 @@ Clothed Dress(Clad c, half3 turn)
     half3 nature = CladNature(c.skin);
     if (rubbed) nature.y = 1;
 
+    // Bronze, copper and brass keep a colour that iron has not.
+    half bronze = iron ? smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b))) : 0;
     // The dye, no brighter than earth and mineral colours were.
-    half4 mean = CLAD_MEAN[c.skin];
+    half4 mean = _LabClad[c.skin];
     if (by.area != 0u && !lime) mean.a = .85;
     const half3 weigh = half3(.2126, .7152, .0722);
     half grey = max(.004, dot(c.dye, weigh)), own = dot(mean.rgb, weigh);
@@ -457,7 +457,22 @@ Clothed Dress(Clad c, half3 turn)
     half green = saturate((c.dye.g - max(c.dye.r, c.dye.b)) * 9) * (stone ? 1 : 0) + 1.3 * grown;
     half rough = b.z;
     half shelter = b.w;
+    // A light grey iron is ground steel: an edge, a needle, a mirror. The scan
+    // is all rust, scale and pits, which the whetstone took off. Such a dye
+    // is six to ten times as light, so the clamp above let the red and the
+    // spots through five times as strong, and an axe looked like pink granite.
+    half honed = iron ? smoothstep(.26, .34, grey) * (1 - bronze) : 0;
+    albedo = lerp(albedo, lerp(grey.xxx, c.dye, .4) * half3(.285, .30, .315), honed);
+    rough = lerp(rough, .44 + .08 * mid, honed);
+    shelter = lerp(shelter, 1, honed);
+    slope *= 1 - .88 * honed;
     float drip = 0;
+    // Soot and charcoal are drawn as iron, so that nothing grows on them, but
+    // they are no mirror. The dark water of a well is one, and is colder.
+    half soot = iron && c.dye.r > c.dye.b ? smoothstep(.034, .022, grey) : 0;
+    rough = lerp(rough, .95, soot);
+    // Ash lies on the bed of a fire in patches. Without it the bed is a hole wherever no sun comes.
+    if (c.kind == 1u) albedo = lerp(albedo, half3(.190, .176, .158) * (.5 + height), soot * (.20 + .60 * smoothstep(.42, .66, .35 * mid + .65 * fine)));
     [branch] if (by.area == WORKS_HALLS)
     {
         if (lime) albedo = lerp(albedo, paint.rgb * (.55 + .9 * height), paint.a * (.45 + .55 * smoothstep(.25, .62, height)));
@@ -563,7 +578,7 @@ Clothed Dress(Clad c, half3 turn)
     shelter *= lerp(1, .46, inside) * (1 - .75 * dim);
     // It has met boards and limewash on the way and lost its blue.
     albedo *= lerp(half3(1, 1, 1), half3(1.24, 1.03, .80), inside) * (1 - .3 * dim);
-    _Swept = inside;
+    _Swept = max(inside, warm);
     _Hidden = smoothstep(.10, .60, cover);
     _Room = inside;
 
@@ -579,7 +594,6 @@ Clothed Dress(Clad c, half3 turn)
     // Bronze and copper turn green in the open, where no hand polishes them.
     if (iron)
     {
-        half bronze = smoothstep(.45, .70, 1 - min(c.dye.r, c.dye.b) / max(1e-3, max(c.dye.r, c.dye.b)));
         albedo = lerp(albedo, half3(.085, .150, .115) * (.7 + .8 * height), bronze * outside * .60 * smoothstep(.42, .72, mid + .3 * (fine - .5)));
     }
     // Splashed earth and rising damp at the foot of a wall.
@@ -589,7 +603,7 @@ Clothed Dress(Clad c, half3 turn)
     [branch] if ((lime || stone) && upright * outside > .02 && c.away < 90)
     {
         // Rain has run down from sills and ledges in the same places for years.
-        half run = smoothstep(.56, .92, Patch(rubbed ? float2((c.world.x - c.world.z) * 4.1, c.world.y * .3 + wide) : float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
+        half run = smoothstep(.56, .92, Patch(shaped ? float2((from.x - from.z) * 4.1, from.y * .3 + wide) : float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
         // It washes the dirt off smooth stone and leaves a pale streak.
         albedo *= 1 + run * smoothstep(90, 60, c.away) * (rubbed ? half3(.40, .39, .35) : -half3(.26, .29, .33));
     }
@@ -668,7 +682,7 @@ Clothed Dress(Clad c, half3 turn)
     o.rough = rough;
     o.shelter = shelter;
     o.soak = soak;
-    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside - moss) : 0;
+    o.metal = iron ? saturate(1 - .55 * smoothstep(.45, .7, mid) * outside * (1 - honed) - .40 * honed - moss - soot) : 0;
     return o;
 }
 
@@ -832,7 +846,7 @@ half3 Opening(Clad c, float2 px, float2 py, float3 eye, half key, half3 lamps)
     float pixel = length(c.dx) * rate.x * 1.3;
     half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv * rate.x, rate.z, float2(pixel, 0), float2(0, pixel));
     const half3 weigh = half3(.2126, .7152, .0722);
-    half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(CLAD_MEAN[c.skin].rgb, weigh), .3, 2);
+    half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(_LabClad[c.skin].rgb, weigh), .3, 2);
     stone = lerp(stone, half3(.060, .046, .033) * (.6 + a.a), joist);
     // A lamp has burned on the shelves of the dead for as long as anybody came.
     if (niche && MasonOf(c.world, c.normal).area == WORKS_CRYPT) stone *= lerp(half3(.62, .55, .46), half3(.22, .19, .16), saturate(hit.y / size.y * .8 + hit.z));

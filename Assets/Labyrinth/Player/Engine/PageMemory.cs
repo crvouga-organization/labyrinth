@@ -10,7 +10,7 @@ namespace Labyrinth.Player
     // it grow are the ones worth making smaller.
     internal static class PageMemory
     {
-        // Set in every frame: no island is on screen.
+        // Set in every frame: no island is on screen, or none that moves.
         public static bool Hidden;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -18,7 +18,8 @@ namespace Labyrinth.Player
         // Page: all of it. Own: what the game's own objects may lie in. The
         // rest of a part's growth belongs to the engine.
         static readonly List<(string Part, int Page, int Own)> parts = new List<(string, int, int)>();
-        static int before, page, own;
+        static int before, page, own, shown;
+        static double next;
 
         // A browser takes away what was dropped in small slices, one before each
         // frame, and the page grows meanwhile. Asked for by name, it is all
@@ -28,8 +29,8 @@ namespace Labyrinth.Player
         static int asked = -1, times;
 
         // Whether the page would soon grow for things that were dropped. If so
-        // the caller has to rest until the next frame. Only while nothing of an
-        // island shows, or the pause would be seen.
+        // the caller has to rest until the next frame. Only while nothing moves
+        // on the screen, or the pause would be seen.
         public static bool Due()
         {
             if (asked == Time.frameCount) return true;
@@ -37,10 +38,16 @@ namespace Labyrinth.Player
             if (asked >= 0) { kept = used; asked = -1; }
             if (used < kept) kept = used;
             if (!Hidden || used - kept < Litter || Profiler.GetMonoHeapSizeLong() - used > Room) return false;
+            Clear();
+            return true;
+        }
+
+        // Whatever was dropped is gone before the next frame. Not in play.
+        public static void Clear()
+        {
             System.GC.Collect();
             asked = Time.frameCount;
             times++;
-            return true;
         }
 
         static int Megabytes(long bytes) => (int)((bytes + 500_000) / 1_000_000);
@@ -56,20 +63,37 @@ namespace Labyrinth.Player
             page = now; own = mine;
         }
 
+        static string Use() => "Own objects: " + Megabytes(Profiler.GetMonoHeapSizeLong()) + " MB, " + Megabytes(Profiler.GetMonoUsedSizeLong()) +
+            " in use. Engine: " + Megabytes(Profiler.GetTotalReservedMemoryLong()) + " MB, " + Megabytes(Profiler.GetTotalAllocatedMemoryLong()) + " in use.";
+
+        // In every frame on an island. Says when the page has grown, and for whom.
+        public static void Watch()
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (now < next) return;
+            next = now + 1;
+            int size = LabyrinthPageMegabytes();
+            if (size <= shown) return;
+            Debug.Log("Page memory: grew from " + shown + " to " + size + " MB on the island. " + Use());
+            shown = size;
+        }
+
         // Says it once and begins again.
         public static string Tell()
         {
-            var words = new StringBuilder("Page memory: ").Append(before).Append(" MB before the island, ").Append(page).Append(" MB now. Own objects: ")
-                .Append(own).Append(" MB, ").Append(Megabytes(Profiler.GetMonoUsedSizeLong())).Append(" in use. Engine: ")
-                .Append(Megabytes(Profiler.GetTotalReservedMemoryLong())).Append(" MB, ").Append(Megabytes(Profiler.GetTotalAllocatedMemoryLong())).Append(" in use. Cleared ").Append(times).Append(" times. Grew in:");
+            var words = new StringBuilder("Page memory: ").Append(before).Append(" MB before the island, ").Append(page).Append(" MB now. ").Append(Use())
+                .Append(" Cleared ").Append(times).Append(" times. Grew in:");
             foreach (var (part, grew, mine) in parts) words.Append(' ').Append(part).Append(' ').Append(grew).Append(" (own ").Append(mine).Append(");");
             parts.Clear();
+            shown = page;
             before = page = own = times = 0;
             return words.ToString();
         }
 #else
         public static void Mark(string part) { }
         public static bool Due() => false;
+        public static void Clear() { }
+        public static void Watch() { }
         public static string Tell() => null;
 #endif
     }

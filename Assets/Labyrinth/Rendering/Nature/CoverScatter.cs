@@ -62,6 +62,8 @@ namespace Labyrinth.Rendering
     {
         const int Tile = SurveyGrid.Chunk, Across = 32, Cells = Across * Across;
         const float Cell = Tile / (float)Across, Near = 52;
+        // What one frame may plan, in cells. The plants of a bed cost as much as all of it.
+        internal const int AFrame = 96;
         const ulong Salt = 0x534341545445UL;
 
         sealed class Bed
@@ -69,7 +71,7 @@ namespace Labyrinth.Rendering
             public readonly List<Strewn> Small = new List<Strewn>(), Large = new List<Strewn>();
             public Point Middle;
             public int Done;            // cells read so far
-            public bool Whole;
+            public bool Grown, Whole;   // plants stand, all is laid
         }
 
         readonly IIsland island;
@@ -99,7 +101,7 @@ namespace Labyrinth.Rendering
                 list.Add(rock);
             }
             foreach (var body in stones.Bodies) survey.Mark(body.At, body.Radius * .95f);
-            if (layered?.Atlas?.Wildlife == null) return;
+            if (survey.Snowed || layered?.Atlas?.Wildlife == null) return;
             foreach (var home in layered.Atlas.Wildlife.Homes)
             {
                 if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate || feeding.Contains(home.Food) ||
@@ -134,7 +136,7 @@ namespace Labyrinth.Rendering
                     beds.Add(tile, bed = new Bed { Middle = island.Frame.ToWorld(corner + new Point(Tile * .5f, Tile * .5f)) });
                 }
                 if (bed.Whole) continue;
-                if (bed.Done == 0) { Grown(tile, bed); cells -= 96; }
+                if (!bed.Grown) { Grown(tile, bed); bed.Grown = true; cells -= AFrame; }
                 while (bed.Done < Cells && cells-- > 0) Washed(tile, bed.Done++, bed);
                 if (bed.Done < Cells) return false;
                 bed.Whole = true;
@@ -218,7 +220,7 @@ namespace Labyrinth.Rendering
                 {
                     case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
                     case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
-                    case GrowthForm.Flower: case GrowthForm.Herb: Blossom(bed, root, key, plant); break;
+                    case GrowthForm.Flower: case GrowthForm.Herb: if (!survey.Snowed) Blossom(bed, root, key, plant); break;
                     case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
                 }
             }

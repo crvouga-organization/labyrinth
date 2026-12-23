@@ -119,7 +119,7 @@ let DW = 2048, DH = 768
 function setup() {
   for (const slot of [0, 1, 2]) {
     const b = gl.createBuffer()
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, slot ? 1024 : ROOM, gl.DYNAMIC_DRAW)
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, slot ? 4096 : ROOM, gl.DYNAMIC_DRAW)
     if (slot === 0) viewBuffer = b; else if (slot === 1) frameBuffer = b; else extraBuffer = b
   }
   if (scene.extra) { gl.bindBuffer(gl.UNIFORM_BUFFER, extraBuffer); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(scene.extra), gl.STATIC_DRAW) }
@@ -185,7 +185,7 @@ function visible(b, M, pad = 0) {
   return true
 }
 // 72 numbers, then LampSheet's list: eight for each of up to 32 lamps, and how many in the eighth.
-const view = new Float32Array(72 + 8 * 32), ROOM = 4 * view.length, frame = new Float32Array(232)
+const view = new Float32Array(72 + 8 * 32), ROOM = 4 * view.length, frame = new Float32Array(376)
 // The lamps of the picture. All that is drawn reads them all, as in the game.
 // {"lamps":8} gives every draw eight of its own choice, about as Unity's pipeline
 // did: those whose light touches it, the strongest there first.

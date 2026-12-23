@@ -58,6 +58,7 @@ float3 TreeTurned(float3 p)
 // Metres where the near, middle and far build give way. Forest.cs says the same.
 static const float3 TreeReach = float3(18, 40, 84);
 static const float TreeBlend = .14;
+float TreeEnd(int k) { return k < 1 ? TreeReach.x : k < 2 ? TreeReach.y : TreeReach.z; }
 
 // How much of a level shows at this distance. Negative means it is an
 // opening share, so that two levels cut the same noise from both sides.
@@ -67,8 +68,8 @@ float Handover(float3 root, float level)
     float away = distance(root, _WorldSpaceCameraPos);
     int k = (int)(level + .5);
     float leave = 1, enter = 1;
-    if (k < 3) leave = saturate((TreeReach[k] - away) / (TreeReach[k] * TreeBlend));
-    if (k > 0) enter = saturate((TreeReach[k - 1] - away) / (TreeReach[k - 1] * TreeBlend));
+    if (k < 3) leave = saturate((TreeEnd(k) - away) / (TreeEnd(k) * TreeBlend));
+    if (k > 0) enter = saturate((TreeEnd(k - 1) - away) / (TreeEnd(k - 1) * TreeBlend));
     if (k > 0 && enter > 0) return enter >= 1 ? 0 : 2 - enter;     // 1..2: opens where the other closes
     return leave;
 }
@@ -185,7 +186,17 @@ half3 LeafLight(Matter m, float3 eye, half shade, float away, half3 mirror)
 }
 
 // What each kind of tree makes of the painted pages. TreeSpecies.cs has the same.
-static const half3 TreeTint[7] = { half3(1.30, 1.55, 1.60), half3(1.60, 1.80, 1.65), half3(1.30, 1.65, 1.65), half3(1.15, 1.80, 1.85), half3(1.50, 1.95, 2.40), half3(1.75, 2.05, 1.45), half3(1.30, 1.25, 1.30) };
+// Picked one by one: a table would be filled again for every corner drawn.
+half3 TreeTint(int kind)
+{
+    if (kind < 1) return half3(1.30, 1.55, 1.60);
+    if (kind < 2) return half3(1.60, 1.80, 1.65);
+    if (kind < 3) return half3(1.30, 1.65, 1.65);
+    if (kind < 4) return half3(1.15, 1.80, 1.85);
+    if (kind < 5) return half3(1.50, 1.95, 2.40);
+    if (kind < 6) return half3(1.75, 2.05, 1.45);
+    return half3(1.30, 1.25, 1.30);
+}
 
 // One comparison is enough for leaves. Nobody can follow the edge of a shadow
 // from one spray to the next. The sun gets through the outermost of them.

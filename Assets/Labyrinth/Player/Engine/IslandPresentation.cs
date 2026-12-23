@@ -110,6 +110,10 @@ namespace Labyrinth.Player
                     Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
                 sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
             }
+            // Opening an island drops more than the island needs to stand. Without
+            // it there is room for all that play drops, and the page stays as it is.
+            PageMemory.Clear();
+            yield return "clearing";
             district.Open();
         }
 

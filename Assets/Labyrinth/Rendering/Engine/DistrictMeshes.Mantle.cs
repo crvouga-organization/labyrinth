@@ -11,7 +11,7 @@ namespace Labyrinth.Rendering
     // only show from close by in a third, and coarse hedges for all of it from afar.
     internal sealed partial class DistrictMeshes
     {
-        static readonly VertexAttributeDescriptor[] GrownLayout =
+        internal static readonly VertexAttributeDescriptor[] GrownLayout =
         {
             new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
             new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
@@ -43,19 +43,23 @@ namespace Labyrinth.Rendering
         Vector3 lookedFrom;
         int lookAt;
 
+        internal static Material Growth(bool leaves)
+        {
+            var growth = DistrictView.MakeMaterial("LabyrinthMantle");
+            growth.name = leaves ? "Climbing leaves" : "Hedge and root";
+            growth.SetInt("_Cull", (int)(leaves ? CullMode.Off : CullMode.Back));
+            growth.SetInt("_Coverage", leaves ? 1 : 0);
+            growth.renderQueue = (int)(leaves ? RenderQueue.AlphaTest : RenderQueue.Geometry);
+            if (leaves) growth.EnableKeyword("_CUT");
+            return growth;
+        }
+
         public void Place(Fittings.Bed bed, Transform parent, Vector3 origin)
         {
             if (!grownSolid)
             {
-                grownSolid = DistrictView.MakeMaterial("LabyrinthMantle");
-                grownSolid.name = "Hedge and root";
-                grownSolid.SetInt("_Cull", (int)CullMode.Back);
-                grownSolid.SetInt("_Coverage", 0);
-                grownSolid.renderQueue = (int)RenderQueue.Geometry;
-                grownLeaves = new Material(grownSolid) { name = "Climbing leaves", renderQueue = (int)RenderQueue.AlphaTest };
-                grownLeaves.EnableKeyword("_CUT");
-                grownLeaves.SetInt("_Cull", (int)CullMode.Off);
-                grownLeaves.SetInt("_Coverage", 1);
+                grownSolid = Growth(false);
+                grownLeaves = Growth(true);
             }
             MeshRenderer Put(string name, Mantle part, Material material, bool casts)
             {

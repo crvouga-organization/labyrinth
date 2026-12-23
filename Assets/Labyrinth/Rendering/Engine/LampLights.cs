@@ -12,7 +12,8 @@ namespace Labyrinth.Rendering
         readonly LampSheet sheet = new LampSheet();
         readonly Vector4[] sent = new Vector4[2 * LampSheet.Most];
         readonly System.Numerics.Vector4[] sides = new System.Numerics.Vector4[4];
-        bool burning;
+        // The list outlives an island, so the first frame of the next one clears it.
+        bool burning = true;
 
         public Light Kindle(Light lamp)
         {
