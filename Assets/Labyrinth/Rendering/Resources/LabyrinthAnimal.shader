@@ -161,12 +161,16 @@ Shader "Labyrinth/Animal"
             half3 base = i.colour.rgb;
             m.rough = .8; m.shine = .03; m.through = 0;
             half open = i.colour.a, gap = 1, fringe = 0, gloss = 0;
-            float3 skin = n;
+            _Swept = 1;
+            half sun = KeyShade(p, n, sort == MEMBRANE ? 1.1 : .12);
             float2 slope = 0;           // rise along the coat's own two ways
             if (sort == FLEECE)
             {
                 // Staples as thick as a finger, crimped, and darker between.
                 float near = 1 - smoothstep(.006, .024, width);
+                // Only the sun draws every staple. In the shade the sky fills the gaps,
+                // or the wool would be spotted.
+                half deep = lerp(.35, 1, sun);
                 // Never two of a size, nor one with an even edge.
                 float3 curl = sin(i.rest.zxy * 97 + 1.7 * sin(i.rest.yzx * 53));
                 float4 lock = Lock(i.rest * 44 + .55 * sin(i.rest.yzx * 31) + .22 * curl);
@@ -186,21 +190,26 @@ Shader "Labyrinth/Animal"
                     slope = (float2(Speck(q + float2(.7, 0)), Speck(q + float2(0, .7))) - Speck(q)) * (.55 * curly);
                 }
                 // Under the belly it is matted and lies flatter, or half of every staple would show the sky.
-                n = normalize(n - climb * (lerp(.56, .30, curly) * near * smoothstep(.0, .3, gone) * lerp(.35, 1, saturate(.75 + 1.5 * n.y))));
+                n = normalize(n - climb * (deep * lerp(.56, .30, curly) * near * smoothstep(.0, .3, gone) * lerp(.35, 1, saturate(.75 + 1.5 * n.y))));
                 gap = lerp(.90, lerp(.52, .70, curly) + lerp(.62, .40, curly) * smoothstep(.0, .62, rise) + .5 * tangle * curly, near);
-                base *= (1 + .16 * (lock.w - .5) + .07 * crimp * near + .30 * tangle * curly) * lerp(half3(.86, .78, .66), 1, smoothstep(.05, lerp(.6, .45, curly), rise));
+                gap = lerp(.86, gap, deep);
+                base *= (1 + .16 * (lock.w - .5) + .07 * crimp * near + .30 * tangle * curly) * lerp(1, lerp(half3(.86, .78, .66), 1, smoothstep(.05, lerp(.6, .45, curly), rise)), deep);
                 m.rough = .95; m.shine = .015; m.through = .10; fringe = 1;
             }
             else if (sort == FUR)
             {
-                float close = 1 - smoothstep(.0008, .006, width), far = 1 - smoothstep(.006, .03, width);
+                float close = 1 - smoothstep(.0008, .006, width), far = 1 - smoothstep(5, 24, away);
                 float wave = Speck(uv * float2(26, 9)) * 2 - 1;
                 float2 s = float2(uv.x + wave * grain * .16, uv.y);
                 float strand = Speck(s * float2(900, 26 / (grain * 20 + .4))) * .55 + Speck(s * float2(310, 15) + 7) * .45 - .5;
-                float tuft = Speck(s * float2(1.9, .8) / grain + 3) - .5;
-                slope = float2(strand * .8 * close + tuft * .45 * far, tuft * .3 * far);
+                // Tufts are as wide as a hand. They follow the body and not the strands,
+                // whose way changes from one triangle to the next where two parts meet.
+                float3 r = i.rest * float3(62, 62, 38), lie = sin(r.zxy + 1.8 * sin(r.yzx * .6));
+                float tuft = .25 * (lie.x + lie.y);
+                n = normalize(n + lie * (.09 * far));
+                slope.x = strand * .45 * close;
                 base *= 1 + strand * (.24 + .4 * close) + tuft * .34 * far;
-                gap = 1 + min(0, strand * .5 * close + tuft * .35 * far);
+                gap = saturate(.95 + strand * .3 * close + tuft * .25 * far);
                 m.rough = .62; m.shine = .028; fringe = .5; gloss = .5;
             }
             else if (sort == FEATHER)
@@ -275,15 +284,8 @@ Shader "Labyrinth/Animal"
             m.albedo = base;
             m.normal = n;
             m.shelter = open * gap;
-            _Swept = 1;
 
-            // Few triangles make a flank. Where the sun grazes it, some of them turn
-            // from it and shade their neighbours, corner by corner. So the shadow is
-            // looked up a little above the skin, and is there before they turn.
-            half turned = dot(skin, _LabSun.xyz), shade;
-            [branch] if (m.through > .3) shade = KeyShade(p, n, 1.1);
-            else shade = KeyShade(p + skin * (.03 * saturate(1 - turned)), skin, 0) * smoothstep(.02, .34, turned);
-            shade *= lerp(1, gap, .6);
+            half shade = sun * lerp(1, gap, .6);
             half3 lit = Shine(m, eye, shade);
             // Loose hair takes the light round the outline, and lies sleek along it.
             float facing = dot(n, _LabSun.xyz);

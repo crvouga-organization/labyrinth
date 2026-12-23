@@ -73,7 +73,7 @@ namespace Labyrinth.Rendering
         {
             var face = Point.Forward(yaw);
             Weigh(floor, .60f);
-            Stamp(floor, face, face * slope, halfWidth, halfLength, .35f - .13f * down, .38f + .36f * down);
+            Stamp(floor, face, face * slope, halfWidth, halfLength, .35f - .13f * down, .38f + .44f * down);
         }
 
         // Something with feet of its own shape: only where it stands.
