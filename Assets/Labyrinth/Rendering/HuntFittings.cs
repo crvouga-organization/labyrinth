@@ -122,17 +122,17 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < tongues; i++)
             {
                 float a = 2 * PI * i / tongues, tall = height * (.62f + .38f * Rules.Unit(7, (ulong)i)), curl = i % 2 == 0 ? 1 : -1;
-                Vector3 out_ = new Vector3(Sin(a), 0, Cos(a)), side = new Vector3(Cos(a), 0, -Sin(a)) * (.15f * height);
-                var root = at + out_ * spread * (i % 2 == 0 ? .35f : 1);
-                var tip = root + Y * tall - out_ * (spread * .5f) + side * (.45f * curl);
+                Vector3 aside = new Vector3(Sin(a), 0, Cos(a)), side = new Vector3(Cos(a), 0, -Sin(a)) * (.15f * height);
+                var root = at + aside * spread * (i % 2 == 0 ? .35f : 1);
+                var tip = root + Y * tall - aside * (spread * .5f) + side * (.45f * curl);
                 // A tongue bellies out low down, narrows and curls at the tip.
                 // Both its edges are cool, its spine is hot from root to tip.
                 int first = Vertices.Count;
-                void Corner(Vector3 p, int corner) => Vertices.Add(new Vertex(p, out_, Flame, Glass, (byte)(DistrictPanels.Flame | corner)));
+                void Corner(Vector3 p, int corner) => Vertices.Add(new Vertex(p, aside, Flame, Glass, (byte)(DistrictPanels.Flame | corner)));
                 Corner(root, 0); Corner(tip, 2);
                 foreach (int s in Sides)
                     foreach (var e in Tongue)
-                        Corner(root + Y * (tall * e.X) + side * (s * e.Y + curl * e.Z) + out_ * (spread * (.35f * Sin(PI * e.X) - .5f * e.X * e.X)), s > 0 ? 1 : 3);
+                        Corner(root + Y * (tall * e.X) + side * (s * e.Y + curl * e.Z) + aside * (spread * (.35f * Sin(PI * e.X) - .5f * e.X * e.X)), s > 0 ? 1 : 3);
                 for (int side_ = 0; side_ < 2; side_++)
                     for (int k = 0; k < 4; k++)
                     {
@@ -910,13 +910,16 @@ namespace Labyrinth.Rendering
 
         public static Fittings HandLamp() { var f = new Fittings(); f.Lamp(-Y * .33f, 1, true); return f; }
 
-        // Where the light of one stands: at its glass, on the side away from
-        // whoever is at `at`, and never so low that it burns the ground white.
+        // Where the light of one stands. At the glass it would only graze whoever
+        // is at `at` and leave the chest and sleeves black, and burn the ground
+        // white. So it stands a forearm higher and a little ahead, where it falls
+        // on their front, and no farther out than the lamp, or a wall would hide it.
         public static Vector3 Flames(in Matrix4x4 lamp, Point at, float y)
         {
             var flame = Vector3.Transform(-Y * .23f, lamp);
-            var away = new Point(flame.X - at.X, flame.Z - at.Z).Unit * .1f;
-            return new Vector3(flame.X + away.X, Max(flame.Y, y + .5f), flame.Z + away.Z);
+            var aside = new Point(flame.X - at.X, flame.Z - at.Z);
+            var way = (aside + new Point(lamp.M31, lamp.M33) * .08f).Unit * Max(.5f, aside.Length + .1f);
+            return new Vector3(at.X + way.X, Max(flame.Y + .35f, y + .65f), at.Z + way.Z);
         }
     }
 }
