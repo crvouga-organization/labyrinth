@@ -71,7 +71,7 @@ namespace Labyrinth.Checks
                     low = MathF.Min(low, v.Position.Y);
                     Require(MathF.Abs(v.Normal.Length() - 1) < .01f, $"{what} has a bad normal");
                 }
-                bool stands = what is Chattel.Stool or Chattel.Net or Chattel.Mat;
+                bool stands = what is Chattel.Stool or Chattel.Net or Chattel.NetOnGown or Chattel.Mat;
                 Require(!stands || low is > -.08f and < .03f, $"{what} stands {low:F3} m off the ground");
                 Require(shape.Indices.Count / 3 is > 20 and < 1500, $"{what} takes {shape.Indices.Count / 3} triangles");
                 triangles += shape.Indices.Count / 3;
@@ -132,13 +132,56 @@ namespace Labyrinth.Checks
                 for (int i = 0; i < 60; i++) carried = laden.Step(pack, 1 / 60f);
                 Require(DayLife.Have(carried, pack, height, held) == 1 && held[0].What == Chattel.Basket, "a load without a basket");
             }
-            Console.WriteLine($"Day life: seven things in {triangles} triangles; boots within {worstBoot * 1000:F1} mm of the ground, " +
+            Console.WriteLine($"Day life: eight things in {triangles} triangles; boots within {worstBoot * 1000:F1} mm of the ground, " +
                               $"hands within {worstGrip * 100:F1}% of a height of what they hold, never faster than {worstPace:F1} m/s, mug to {nearest * 100:F0}% of a height from the head");
+            CheckNets();
             CheckSkirts();
             Require(worstBoot < .012f, "a boot leaves the ground: " + boot);
             Require(worstGrip < .02f, "a hand lets go of its tool");
             Require(worstPace < 4.5f, "a hand jumps");
             Require(deepest >= 0, "a hand goes into the ground");
+        }
+
+        // However the beach falls, the end of a net lies on it and the rest hangs over the knees.
+        static void CheckNets()
+        {
+            var held = new DayLife.Held[DayLife.Most];
+            foreach (var lie in new[] { default, new Point(.15f, -.20f), new Point(-.15f, -.45f) })
+            foreach (bool gown in new[] { false, true })
+            {
+                var body = new BodyMotion(BodyShape.Resident(Rules.Stream(3, 0x6461), 1.72f));
+                var support = new FootSupport(default, 0, lie);
+                var input = new BodyInput(default, 0, 0, default, support, support) { Stint = Stint.Mend, Lie = lie };
+                BodyPose pose = default;
+                float left = 9, right = 9;
+                var net = Fittings.Daily(gown ? Chattel.NetOnGown : Chattel.Net);
+                for (int i = 0; i < 480; i++)
+                {
+                    pose = body.Step(input, 1 / 60f);
+                    if (i < 120) continue;
+                    // One of them draws the twine away now and then, and comes back.
+                    DayLife.Have(pose, input, 1.72f, held, gown);
+                    foreach (var knot in net.Vertices)
+                    {
+                        var at = Vector3.Transform(knot.Position, held[1].At);
+                        left = MathF.Min(left, Vector3.Distance(at, pose.LeftArm.Hand)); right = MathF.Min(right, Vector3.Distance(at, pose.RightArm.Hand));
+                    }
+                }
+                Require(DayLife.Have(pose, input, 1.72f, held, gown) == 2 && held[1].What == (gown ? Chattel.NetOnGown : Chattel.Net), "nobody mends a net");
+                float low = 9, high = -9, lap = -9;
+                foreach (var v in net.Vertices)
+                {
+                    var at = Vector3.Transform(v.Position, held[1].At);
+                    float over = at.Y - lie.X * at.X - lie.Z * at.Z;
+                    lap = MathF.Max(lap, over);
+                    if (v.Position.Z < .70f) continue;
+                    low = MathF.Min(low, over); high = MathF.Max(high, over);
+                }
+                Console.WriteLine($"{held[1].What}: its end lies {low * 1000:F0} to {high * 1000:F0} mm over a beach that falls {-lie.Z:F2}, its top {lap:F2} m up, hands within {MathF.Max(left, right) * 1000:F0} mm of it");
+                Require(MathF.Max(left, right) < .035f, $"{held[1].What} is out of reach of the hands");
+                Require(low > -.012f && low < .01f && high < .12f, $"{held[1].What} does not lie on the ground");
+                Require(lap > .56f && lap < .68f, $"{held[1].What} slips out of the hands");
+            }
         }
 
         // What a skirt covers on somebody standing it still covers when they sit.

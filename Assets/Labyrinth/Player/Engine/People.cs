@@ -170,7 +170,7 @@ namespace Labyrinth.Player
                         prior < before.Count ? before[prior] : default, frame.Alpha);
                 var shown = person.Show(input, null, carrying, frame, passed, shade);
                 if (carrying || pose.At.Distance(frame.Eye) > Told) continue;
-                int things = DayLife.Have(shown, input, person.Motion.Height, held);
+                int things = DayLife.Have(shown, input, person.Motion.Height, held, worn.Gown);
                 for (int k = 0; k < things; k++)
                     Graphics.RenderMesh(solid, chattels[(int)held[k].What], 0, HuntScene.Convert(held[k].At));
             }

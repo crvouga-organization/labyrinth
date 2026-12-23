@@ -4,7 +4,7 @@ using static System.MathF;
 namespace Labyrinth.Rendering
 {
     // What people have about them on an ordinary day. Metres, for somebody 1.72 m tall.
-    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Count }
+    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, NetOnGown, Count }
 
     internal sealed partial class Fittings
     {
@@ -45,36 +45,25 @@ namespace Labyrinth.Rendering
                     break;
                 }
                 case Chattel.Net:
+                case Chattel.NetOnGown:
                 {
-                    // Drawn over the knees and heaped on the ground before them.
-                    const int cells = 7, rows = 8;
-                    Vector3 On(int i, int j)
-                    {
-                        float across = (i / (float)cells - .5f) * (.44f + .05f * j), t = j / (float)rows;
-                        float along = .16f + .62f * t, high = t < .45f ? .58f - .06f * Cos(across * 9) : .58f * (1 - (t - .45f) / .55f) + .025f;
-                        return new Vector3(across + .02f * Sin(j * 2.1f + i), high + .012f * Sin(i * 1.7f + j), along);
-                    }
-                    for (int j = 0; j <= rows; j++)
-                        for (int i = 0; i <= cells; i++)
+                    var knot = DrapedNet.Hang(kind == Chattel.NetOnGown);
+                    const int columns = DrapedNet.Columns, rows = DrapedNet.Rows;
+                    for (int j = 0; j < rows; j++)
+                        for (int i = j & 1; i <= columns; i += 2)
                         {
-                            if (i < cells && j < rows) { f.Cord(On(i, j), On(i + 1, j + 1), twine); f.Cord(On(i + 1, j), On(i, j + 1), twine); }
-                            if (i < cells && (j == 0 || j == rows)) f.Rod(On(i, j), On(i + 1, j), .007f, .007f, withy, Weave, 4, false, false);
+                            // Nothing but a loose end would hang at the near corners.
+                            if (j == 0 && i % columns == 0) continue;
+                            if (i < columns) f.Cord(knot[i, j], knot[i + 1, j + 1], twine);
+                            if (i > 0) f.Cord(knot[i, j], knot[i - 1, j + 1], twine);
                         }
-                    // The rest lies in a heap, loop over loop.
-                    f.Lump(new Vector3(.05f, .025f, .92f), new Vector3(.25f, .055f, .17f), 0x453c2d, Weave, 13, 5, .22f, 5);
-                    f.Lump(new Vector3(-.10f, .02f, .86f), new Vector3(.15f, .045f, .12f), 0x4d4332, Weave, 11, 5, .22f, 6);
-                    for (int i = 0; i < 13; i++)
+                    // The head rope with its corks comes last over the knees.
+                    for (int i = rows & 1; i + 2 <= columns; i += 2)
                     {
-                        float turn = i * 2.39996f, out_ = .035f * Sqrt(i);
-                        var middle = new Vector3(.02f + Sin(turn) * out_ * 1.35f, .066f - .012f * out_ / .14f, .90f + Cos(turn) * out_ * .9f);
-                        Vector3 Loop(int k)
-                        {
-                            float a = turn * 1.7f + k * 1.15f;
-                            return middle + new Vector3(Sin(a) * .085f, .014f * Sin(a * 2 + i) - .10f * out_, Cos(a) * .058f);
-                        }
-                        for (int k = 0; k < 5; k++) f.Rod(Loop(k), Loop(k + 1), .0042f, .0042f, i % 3 == 0 ? withy : twine, Weave, 3, false, false);
+                        Vector3 a = knot[i, rows], b = knot[i + 2, rows];
+                        f.Rod(a, b, .006f, .006f, withy, Weave, 4, false, false);
+                        if (i % 4 == 1) { var way = Vector3.Normalize(b - a) * .026f; var middle = (a + b) * .5f + Y * .018f; f.Rod(middle - way, middle + way, .024f, .024f, clay, Matte, 7); }
                     }
-                    for (int i = 0; i < 4; i++) f.Rod(On(i * 2, rows) + Y * .01f, On(i * 2, rows) + new Vector3(.06f, .02f, .03f), .024f, .024f, clay, Matte, 7);
                     break;
                 }
                 case Chattel.Mug:
