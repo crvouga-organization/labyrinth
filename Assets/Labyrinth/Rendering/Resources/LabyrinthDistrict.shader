@@ -582,7 +582,8 @@ Shader "Labyrinth/Tide and Timber"
                 half facing = dot(n, _LabSun.xyz);
                 float edge = 1 - saturate(dot(n, eye));
                 edge *= edge * edge;
-                half3 above = AmbientLight(float3(0, 1, 0), m.shelter);
+                half3 above = 0;
+                [branch] if (family == 3u || family == 5u || body == 1u || kind == 15u && family == 2u) above = AmbientLight(float3(0, 1, 0), m.shelter);
                 // A bowl of clear water gathers light from all round, so its bed is
                 // lighter and less blue in the shade than dry stone would be.
                 if (kind == 15u && family == 2u) sheen += m.albedo * dot(above, half3(.33, .33, .33)) * 2.0;
