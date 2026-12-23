@@ -55,6 +55,15 @@ namespace Labyrinth.Rendering
         internal static int Call(in Strewn t, int yard, float away) =>
             3 * Scans.Count * (away < Close ? yard : 0) + 3 * t.Part + t.Level(away);
 
+        // _RockGrain for a part that people set down: no grain of rock, no moss,
+        // out of reach of tide and brook, and 1 for cord and wicker, which never gleam.
+        internal static System.Numerics.Vector4 Grain(int part)
+        {
+            var scan = Scans.At(part);
+            bool cord = scan.Kind == ScanKind.Net || scan.Kind == ScanKind.Basket || scan.Name == "rope-a";
+            return new System.Numerics.Vector4(-1, 0, 1, cord ? 1 : 0);
+        }
+
         static void Put(List<Strewn> laid, string name, V at, float yaw, float size)
         {
             laid.Add(new Strewn(at, yaw, size, Scans.Find(name)));
