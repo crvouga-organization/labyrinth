@@ -20,7 +20,8 @@ namespace Labyrinth.Checks
             var grass = new FrameFacts().Values[FrameFacts.Clad + turf];
             float limit = Green(grass.X, grass.Y, grass.Z);
             int outcrops = 0;
-            foreach (ulong seed in new ulong[] { 3, 7, 21, 40 })
+            // Seed 4 has a cave, whose walls lie in the same mesh.
+            foreach (ulong seed in new ulong[] { 3, 4, 7, 21, 40 })
             {
                 var island = Surveyor.Survey(seed, 1, null, default);
                 var art = new Workshop(island);
@@ -39,7 +40,7 @@ namespace Labyrinth.Checks
                     most = MathF.Max(most, green);
                     Require(Finishes.Family((int)v.Material) == 0 && green < .94f * limit,
                         $"stone as green as turf on seed {seed} at {v.X:F1},{v.Z:F1}: {v.R:F2} {v.G:F2} {v.B:F2}, material {v.Material}");
-                    // The earth over the mouth of a cave is the one thing here that is no stone.
+                    // The earth on a cave's floor and over its mouth is no stone.
                     if ((int)v.Material == Finishes.SoilClad) continue;
                     Require(new DistrictCorner(v, null, 0, false, quarry: Finishes.Quarry(rock.Quarry)).Pigment == Finishes.Cliff + 1,
                         $"one rock in two scans on seed {seed} at {v.X:F1},{v.Z:F1}");

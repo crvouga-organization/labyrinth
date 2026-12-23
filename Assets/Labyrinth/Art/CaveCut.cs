@@ -134,8 +134,9 @@ namespace Labyrinth.Art
                     V up = V.Normalize(V.Cross(v-u,w-u));
                     int Floor(CavePoint p, V here)
                     {
-                        const float worn = .9f;
-                        if (!cave.Jointed) return art.Add(here,Y,Facts(worn,1,0),Earth);
+                        // Trodden earth and gravel. It goes on under the roof.
+                        const float worn = .72f, bare = .3f;
+                        if (!cave.Jointed) return art.Add(here,Y,Facts(worn,bare,0),Earth);
                         float x = cave.Across(p.At), z = cave.Along(p.At);
                         float inset = cave.Reach(z,x>0)-Abs(x);
                         float cut = Rules.Ease((z+cave.Apron)/(cave.Depth*.57f));
@@ -153,7 +154,7 @@ namespace Labyrinth.Art
                         V slope = new V(bank.NX,bank.NY,bank.NZ);
                         V smooth = V.Normalize(V.Lerp(slope,up,Rules.Ease(1.53f*cut)));
                         if (V.Dot(smooth,up) < .05f) smooth = up;
-                        return art.Add(here,smooth,Untilled(bank,worn,1,cut),Earth);
+                        return art.Add(here,smooth,Untilled(bank,worn,bare,cut),Earth);
                     }
                     art.Face(Floor(a,u),Floor(b,v),Floor(c,w));
                 }
@@ -175,6 +176,22 @@ namespace Labyrinth.Art
                     Shoulder(a,u); Shoulder(b,v); Shoulder(c,w);
                 }
                 else if (kind == CaveFace.Wall) Fractures(cave,u,v,w);
+                else if (kind == CaveFace.Floor)
+                {
+                    // The same earth as before the opening, or it would end
+                    // under the lintel like a carpet. It lies in the stone's
+                    // mesh: the ground has one surface here, over the roof.
+                    // Measured in a picture, this grey comes out as that earth.
+                    V up = V.Normalize(V.Cross(v-u,w-u));
+                    void Earthen(V at)
+                    {
+                        var here = new Point(at.X,at.Z);
+                        float z = cave.Along(here), x = cave.Across(here);
+                        float dark = .45f*Rules.Ease(z/cave.Depth)+.25f*Rules.Ease(1-2.3f*Max(0,cave.Reach(z,x>0)-Abs(x)));
+                        lining.Add(new Vertex(at,up,Tint(0x9b9794,1-dark),Soil));
+                    }
+                    Earthen(u); Earthen(v); Earthen(w);
+                }
                 else Lining(cave,u,v,w);
             }
 

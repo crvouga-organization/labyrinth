@@ -68,7 +68,8 @@ namespace Labyrinth.Art
             }
             for (int i = 0; i < stone.Indices.Length; i += 3)
             {
-                if (stone.Vertices[stone.Indices[i]].Material != Matte) continue;
+                // Ferns also stand on the earth of a cave's floor.
+                if (stone.Vertices[stone.Indices[i]].Material is not (Matte or Soil)) continue;
                 V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
                 V normal = V.Cross(b-a,c-a);
                 if (normal.LengthSquared() < .00004f) continue;
