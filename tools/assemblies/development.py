@@ -39,6 +39,10 @@ def stage(root):
     source = root / 'Assets/Labyrinth/Probe.cs'
     source.parent.mkdir(parents=True)
     source.write_text('class Probe { public static int Value => 1; }\n')
+    # The checks embed the figure everybody is dressed from. Nothing here reads it.
+    figure = root / 'Assets/Labyrinth/Motion/Resources/LabyrinthFigure.bytes'
+    figure.parent.mkdir(parents=True)
+    figure.write_bytes(b'')
     (project / 'Main.cs').write_text(
         'class Program { static void Main(string[] args) => '
         'System.Console.WriteLine(args[0] + "=" + Probe.Value); }\n')
