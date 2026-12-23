@@ -204,7 +204,7 @@ function light(m, list) {
       let d = 0; if (b) for (let k = 0; k < 3; k++) d += (x[k] - Math.min(b[k + 3], Math.max(b[k], x[k]))) ** 2
       if (d * x[3] < 1) near.push([x[4] / (1 + d), i])
     })
-    m.lamps = { stamp: lamps.stamp, key: near.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, tune.lamps).map(x => x[1]).join() }
+    m.lamps = { stamp: lamps.stamp, key: near.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, tune.lamps).map(x => x[1]).sort((a, b) => a - b).join() }   // in the list's own order: LampLight stops at the first that begins too far off
   }
   let own = lamps.lists.get(m.lamps.key)
   if (!own) { own = { id: gl.createBuffer() }; lamps.lists.set(m.lamps.key, own); gl.bindBuffer(gl.UNIFORM_BUFFER, own.id); gl.bufferData(gl.UNIFORM_BUFFER, ROOM, gl.DYNAMIC_DRAW) }
@@ -289,7 +289,9 @@ function render(cam, index, seconds) {
   view.fill(0, 72)
   const lit = new Float32Array(bin, F.view + 288, 1)[0]
   // Scenes packed before LampSheet also hold lamps that don't burn, with a share of 0.
-  lamps.all = Array.from({ length: lit }, (_, i) => [...new Float32Array(bin, F.view + 304 + 32 * i, 8)]).filter(x => x[7] > 0).slice(0, 32).map(x => [...x.slice(0, 4), x[4] * x[7], x[5] * x[7], x[6] * x[7], 0])
+  lamps.all = Array.from({ length: lit }, (_, i) => [...new Float32Array(bin, F.view + 304 + 32 * i, 8)]).filter(x => x[7] > 0).slice(0, 32)
+  // As LampSheet hands them to the game: in the order in which their light begins as seen from the eye, with the metres to there.
+    .map(x => [...x.slice(0, 4), x[4] * x[7], x[5] * x[7], x[6] * x[7], Math.hypot(x[0] - view[64], x[1] - view[65], x[2] - view[66]) - 1 / Math.sqrt(x[3]) - .01]).sort((a, b) => a[7] - b[7])
   lamps.all.forEach((x, i) => view.set(x, 72 + 8 * i)); view[79] = lamps.all.length
   frame.set(new Float32Array(bin, F.frame, frame.length))
   levels = F.levels === undefined ? null : new Uint8Array(bin, F.levels)

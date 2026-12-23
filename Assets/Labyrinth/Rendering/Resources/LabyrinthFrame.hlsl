@@ -400,7 +400,8 @@ half KeyShade(float3 p, float3 n) { return KeyShade(p, n, 1.1); }
 // Every lamp whose light reaches the picture, from LampSheet. All that is drawn
 // reads the same list, so two pieces side by side can't disagree about a lamp.
 // Two entries each: where it burns and 1 over its reach squared, then its light.
-// The first one's also says how many there are.
+// The first one's also says how many there are. The others say how far from the eye
+// their light begins, and stand in that order: whoever is nearer asks no further.
 #ifndef LABYRINTH_STUDIO
 float4 _LabLamps[64];
 #endif
@@ -434,8 +435,10 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
     // below. So what faces away from a lamp is dim, and not black.
     half back = .10 - .05 * n.y;
     uint count = (uint)_LabLamps[1].w;
+    float away = distance(p, _WorldSpaceCameraPos);
     for (uint k = 0; k < count; k++)
     {
+        [branch] if (k > 0 && _LabLamps[2 * k + 1].w > away) break;
         float3 way;
         float near = LampNear(k, p, way);
         [branch] if (near > 0)
@@ -458,8 +461,10 @@ half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
     half seen = LampsSeen();
     [branch] if (seen <= 0) return 0;
     uint count = (uint)_LabLamps[1].w;
+    float away = distance(p, _WorldSpaceCameraPos);
     for (uint k = 0; k < count; k++)
     {
+        [branch] if (k > 0 && _LabLamps[2 * k + 1].w > away) break;
         float3 way;
         float near = LampNear(k, p, way);
         [branch] if (near > 0) sum += _LabLamps[2 * k + 1].rgb * (2.4 * near / (1 + near) * pow(saturate(dot(n, normalize(way + eye))), 60));
