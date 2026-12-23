@@ -32,7 +32,7 @@ namespace Labyrinth.Checks
             static string Kind(Chunk c) => c.Group == 1 ? "launch" : c.Group == 2 ? "water" : c.Group == 3 ? "wheel" :
                 c.LeafCorners.Length > 0 ? c.CastsShadow ? "canopy cards" : "meadow cards" : c.Bark ? "bark" :
                 c.PlantDetail ? "plant detail" : c.Waterline.Length > 0 ? "ground" :
-                c.Vertices[0].Material == 0 && !c.CastsShadow ? "loose rock" : "built";
+                c.Vertices[0].Material is 0 or Rendering.Finishes.SlateClad && !c.CastsShadow ? "loose rock" : "built";
             Console.WriteLine($"{"kind",-14}{"meshes",8}{"vertices",12}{"triangles",12}{"MiB",8}{"max tris",10}");
             void Row(string name, IReadOnlyCollection<Chunk> rows)
             {

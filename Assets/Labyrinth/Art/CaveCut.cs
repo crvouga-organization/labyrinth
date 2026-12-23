@@ -79,9 +79,9 @@ namespace Labyrinth.Art
                 foreach (var item in weather) art.vertices[item.vertex] = item.colour;
             }
 
-            // Weather the exposed rim on the actual clipped bank. The
-            // dark band follows its distances to the wall and roof. One
-            // shared corner receives at most one deposit.
+            // Lay the rock bare round the opening, on the actual clipped
+            // bank. The band follows its distances to the wall and roof.
+            // One shared corner is bared at most once.
             int Rim(CavePoint p)
             {
                 int id = Bank(p);
@@ -98,12 +98,9 @@ namespace Labyrinth.Art
                 if (cave.Jointed) edge *= Rules.Ease((z+.22f*cave.Apron)/cave.Radius);
                 if (edge <= 0) return id;
                 float vein = cave.Bedded ? joint : Cos(12.7f*(p.Y+.093f*x-.111f*z)+.37f*crest);
-                float line = Rules.Ease(.5f+3.9f*(vein-.75f));
                 var v = art.vertices[id];
                 V where = new V(v.X,v.Y,v.Z);
-                int baseTint = Byte(v.R*255)<<16 | Byte(v.G*255)<<8 | Byte(v.B*255);
-                int salt = Tint(Pigment(cave,where),1.03f-.25f*line-.18f*edge);
-                // A stain on an uncut bank follows its bearing.
+                // The bank is bare on an uncut face and follows its bearing.
                 // Turning the normal toward the opening can switch the
                 // rock projection partway across the same triangle.
                 var n = new V(v.NX,v.NY,v.NZ);
@@ -113,7 +110,8 @@ namespace Labyrinth.Art
                     Point up = cave.Inward.Right*(turn*(.47f+.12f*vein))-cave.Inward*.18f;
                     n = V.Normalize(n+At(up,Max(-v.NY*.43f,.16f*vein))*edge);
                 }
-                weather.Add((id,new Vertex(where,n,Mix(baseTint,salt,edge),Earth)));
+                // The turf ends in thin tufts before the opening.
+                weather.Add((id,new Vertex(where,n,Untilled(v,Max(v.R,.3f),1,edge),Earth)));
                 return id;
             }
 
@@ -130,14 +128,14 @@ namespace Labyrinth.Art
                 V u = At(a.At,a.Y), v = At(b.At,b.Y), w = At(c.At,c.Y);
                 if (kind == CaveFace.Approach)
                 {
-                    // Preserve the uncut bank's pigment at the exposed
-                    // lip and shoulders. Follow the actual inclined apron
-                    // into the shaded, scoured part of the opening.
+                    // Keep the uncut bank's facts at the exposed lip and
+                    // shoulders. Follow the actual inclined apron into the
+                    // opening, where feet and water have scoured the floor.
                     V up = V.Normalize(V.Cross(v-u,w-u));
                     int Floor(CavePoint p, V here)
                     {
-                        int stone = Pigment(cave,here);
-                        if (!cave.Jointed) return art.Add(here,Y,stone,Earth);
+                        const float worn = .9f;
+                        if (!cave.Jointed) return art.Add(here,Y,Facts(worn,1,0),Earth);
                         float x = cave.Across(p.At), z = cave.Along(p.At);
                         float inset = cave.Reach(z,x>0)-Abs(x);
                         float cut = Rules.Ease((z+cave.Apron)/(cave.Depth*.57f));
@@ -145,18 +143,17 @@ namespace Labyrinth.Art
                         Vertex bank = Interpolate(p);
                         if (cave.Bedded)
                         {
-                            // Preserve the outdoor colour where the cut
-                            // reaches the open slope, even on a dry sill.
+                            // Keep to the open ground where the cut reaches
+                            // the slope, even on a dry sill.
                             float y = art.vertices[first].Y*(1-p.U-p.V)+
                                       art.vertices[second].Y*p.U+art.vertices[third].Y*p.V;
                             float recess = Rules.Ease(2.75f*(y-p.Y)+.06f);
                             cut *= recess;
                         }
-                        int soil = Byte(bank.R*255)<<16 | Byte(bank.G*255)<<8 | Byte(bank.B*255);
                         V slope = new V(bank.NX,bank.NY,bank.NZ);
                         V smooth = V.Normalize(V.Lerp(slope,up,Rules.Ease(1.53f*cut)));
                         if (V.Dot(smooth,up) < .05f) smooth = up;
-                        return art.Add(here,smooth,Mix(soil,stone,cut),Earth);
+                        return art.Add(here,smooth,Untilled(bank,worn,1,cut),Earth);
                     }
                     art.Face(Floor(a,u),Floor(b,v),Floor(c,w));
                 }
@@ -169,11 +166,11 @@ namespace Labyrinth.Art
                     void Shoulder(CavePoint p, V at)
                     {
                         Vertex bank = Interpolate(p);
-                        int soil = Byte(bank.R*255)<<16 | Byte(bank.G*255)<<8 | Byte(bank.B*255);
+                        int loam = Mix(0x99744b,0x453329,art.island.Sample(p.At).Moisture);
                         V bankUp = new V(bank.NX,bank.NY,bank.NZ);
                         V n = V.Normalize(cave.Bedded ? normal+bankUp*.29f : bankUp+normal*.62f);
                         if (V.Dot(n,normal) <= .01f) n = normal;
-                        lining.Add(new Vertex(at,n,Tint(soil,.87f),Earth));
+                        lining.Add(new Vertex(at,n,Tint(loam,.87f),Soil));
                     }
                     Shoulder(a,u); Shoulder(b,v); Shoulder(c,w);
                 }
@@ -298,7 +295,7 @@ namespace Labyrinth.Art
                         float cut = Rules.Ease(1-20f*(high-h))-Rules.Ease(1-20f*(h-low));
                         var face = V.Normalize(n + (Y-n*n.Y)*(.13f*cut));
                         int rock = Tint(Pigment(cave,p),1+.075f*cut);
-                        lining.Add(new Vertex(p,face,rock,Abs(n.Y)<.6f ? Earth : Matte));
+                        lining.Add(new Vertex(p,face,rock,Abs(n.Y)<.6f ? Slate : Matte));
                         return;
                     }
                     float phase = 4.83f*z-3.1f*x+.44f*y;

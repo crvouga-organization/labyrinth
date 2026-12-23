@@ -178,15 +178,7 @@ namespace Labyrinth.Checks
         {
             var bank = new GravelBank(Lithology.Granite,false);
             var rock = new RockProfile(bank.Block,bank.Frame,bank.Atlas.Land,true,((IIsland)bank).Sample);
-            var old = new RockProfile(bank.Block,bank.Frame,bank.Atlas.Land,false);
             const int silt = 0x975876;
-            static Vertex Bed(Point p, float y) => new Vertex(new V(p.X,y,p.Z),V.UnitY,0x776655,7);
-            var here = Bed(rock.Center,rock.Base);
-            float loss = Workshop.RockShade(rock,here);
-            Require(loss > .32f && loss <= .44f && Workshop.RockShade(old,here) == 0 &&
-                    Workshop.RockShade(rock,Bed(rock.Center,rock.Top)) == 0 &&
-                    Workshop.RockShade(rock,Bed(rock.Center+rock.Axis*3,rock.Base)) == 0,
-                    "buried, distant or historic rock shaded the occupied bank");
             var joint = rock.Joints;
             var peak = joint[joint.Sides];
             Point p = peak.At-rock.Axis*.08f;

@@ -113,6 +113,16 @@ namespace Labyrinth.Art
         float HardBed(Point p, float elevation, float patch) =>
             .5f+.5f*Cos(Tau*Bedding(p,elevation,patch));
 
+        // The colour of a ground corner is no paint. It says how trodden, how
+        // bare and how tilled the spot is, and only the ground is drawn by that.
+        // Never mix it into the colour of something else, nor paint into it.
+        static int Facts(float worn, float bare, float tilled) =>
+            Byte(255*worn)<<16 | Byte(255*bare)<<8 | Byte(255*tilled);
+
+        // The same corner, part of the way to ground that nobody tills.
+        static int Untilled(in Vertex bank, float worn, float bare, float t) =>
+            Facts(bank.R+(worn-bank.R)*t,bank.G+(bare-bank.G)*t,bank.B*(1-t));
+
         int GroundCorner(Surface s, Point p, V normal, float lane)
         {
             float edge = Colony(p,.243f), district = Colony(p,.044f);
@@ -128,8 +138,7 @@ namespace Labyrinth.Art
                 compacted *= Rules.Clamp(1+(dust-.53f)*Rules.Ease((lane-1)*1.8f),0,1)*(1-.65f*seam);
             }
             float tilled = Farmstead.Cultivated(island.Farm,p,.48f) ? 1 : Farmstead.Browsed(island,p,0) ? .35f*(1-s.Wear) : 0;
-            int facts = Byte(255*compacted)<<16 | Byte(255*bare)<<8 | Byte(255*tilled);
-            int index = Add(At(p,s.Y),normal,facts,Earth);
+            int index = Add(At(p,s.Y),normal,Facts(compacted,bare,tilled),Earth);
             if (stages != null)
             {
                 // Fitting the bank may have inserted additional vertices

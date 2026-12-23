@@ -91,12 +91,10 @@ namespace Labyrinth.Art
                 if (smooth[i].LengthSquared() > .000001f) smooth[i] = V.Normalize(smooth[i]);
                 if (attached && grid.RockFoot(p.At,out var bank))
                 {
-                    // At daylight pick up the fitted bank's actual pigment
-                    // and normal. Bare mineral replaces soil as it rises.
+                    // The foot leans the way the fitted bank does. It stays
+                    // stone: the bank's corners hold facts and no colour.
                     edge[i] = 1-Rules.Ease((rise+.08f)*1.96f);
-                    int soil = Byte(bank.R*255)<<16 | Byte(bank.G*255)<<8 | Byte(bank.B*255);
-                    int stone = Tint(skin,1.03f+.09f*seam+.11f*sun-.12f*damp);
-                    color[i] = Mix(stone,soil,.29f+.71f*edge[i]);
+                    color[i] = Tint(skin,1.03f+.09f*seam+.11f*sun-.12f*damp);
                     V up = new V(bank.NX,bank.NY,bank.NZ);
                     smooth[i] = V.Normalize(V.Lerp(smooth[i],up,edge[i]));
                 }
@@ -126,7 +124,7 @@ namespace Labyrinth.Art
                     }
                 }
                 V n = V.Normalize(V.Lerp(face,smooth[i],weight));
-                return Add(Position(i),n,color[i],attached ? Earth : Matte);
+                return Add(Position(i),n,color[i],attached ? Slate : Matte);
             }
             for (int i = 0; i < normals.Length; i++)
             {
@@ -138,9 +136,8 @@ namespace Labyrinth.Art
 
         internal readonly partial struct GroundGrid
         {
-            // The original triangle carries exposure, rain, shadows and
-            // soil wear. Interpolate it at a bearing rather than shading
-            // a second fictitious bank underneath each slab.
+            // The original triangle under a bearing, rather than a second
+            // fictitious bank underneath each slab.
             internal bool RockFoot(Point p, out Vertex bank)
             {
                 int i = Cell(x,p.X), j = Cell(z,p.Z);
