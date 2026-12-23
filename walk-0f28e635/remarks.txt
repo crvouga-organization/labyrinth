@@ -1,0 +1,11 @@
+Shared branch 0f28e635, seeds 3, 7, 21 and 40, the same sixteen cameras as in walk-7d77794e, compared dot by dot (64 pictures).
+
+BETTER
+ -  Seed 7, beach: trousers no longer show in blue patches through the shirt below the belt. (better-skirt-seed7-beach.jpg, before left, now right) The same repair changes a few dots on people on the quay of all four seeds and on the beaches of seeds 21 and 40.
+
+EVERYTHING ELSE IS EQUAL
+ -  Apart from people no picture differs by more than 1 of 255 in any place I could see. So the savings in 70d5a75f cost nothing in these views, and nothing became worse.
+ -  No camera of this walk looks at the sea inside a hull (5645e391). This round says nothing about it.
+
+THE UGLIEST
+ -  The eight points in walk-7d77794e/remarks.txt hold unchanged, in the same order. The new net (6b11225e), which cures point 2, and the last outcrops (c4f5501e) are not in this version yet.
