@@ -23,7 +23,7 @@ namespace Labyrinth.Rendering
         readonly float[] lidTurn, dial;
         readonly Transform[] teeth, falls;
         readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5], puffs = new Mesh[5];
-        Mesh flames, lamp;
+        Mesh lamp;
         readonly List<(Light Source, float Power)> fires = new List<(Light, float)>();
         readonly List<Vector3> hearths = new List<Vector3>();
         readonly Light[] lamps = new Light[Rules.Crew];
@@ -160,7 +160,6 @@ namespace Labyrinth.Rendering
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));
             for (int i = 1; i < piles.Length; i++) { var ware = (Ware)i; piles[i] = Shape(200 + i, () => Fittings.Pile(ware)); }
             for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); puffs[i] = Shape(310 + i, () => Fittings.Puff(kind)); }
-            flames = Shape(320, Fittings.Flames);
             lamp = Shape(321, Fittings.HandLamp);
             yield return "wares";
 
@@ -226,6 +225,7 @@ namespace Labyrinth.Rendering
         public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts)
         {
             float dt = Time.deltaTime, time = (float)(seconds % 4096);
+            onlooker = eye;
             for (int i = 0; i < roots.Length; i++)
             {
                 var spot = plan.Spots[i];
@@ -286,7 +286,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < fires.Count; i++) fires[i].Source.intensity = fires[i].Power * flicker;
             foreach (var at in hearths)
                 if ((at - eye).sqrMagnitude < PropRange * PropRange)
-                    Draw(flames, Matrix4x4.TRS(at, Quaternion.AngleAxis(Mathf.Floor(time * 9) * 41, Vector3.up), new Vector3(1, flicker, 1)));
+                    Burn(AirKind.Fire, at, .9f, .95f, time + at.x);
 
             for (int i = 0; i < run.Piles.Count; i++)
             {

@@ -58,8 +58,7 @@ namespace Labyrinth.Rendering
             }
             foreach (var fire in beacons)
                 if (run.Has(fire.Spot, RunState.Opened))
-                    Draw(flames, Matrix4x4.TRS(At(fire.At, fire.Y), Quaternion.AngleAxis(Mathf.Floor(time * 9) * 41, Vector3.up),
-                        new Vector3(1.3f, 1.7f + .15f * Mathf.Sin(time * 11), 1.3f)));
+                    Burn(AirKind.Fire, At(fire.At, fire.Y), 1.3f, 1.8f, time + fire.Spot);
             if (tollPole != null)
             {
                 bool open = run.Knows(Mark.TollPaid) || run.Knows(Mark.Truce) || run.Awake;

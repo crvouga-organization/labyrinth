@@ -364,10 +364,14 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
     inputData.positionWS = p;
     inputData.normalWS = n;
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(clip);
+    // The ground and the walls it lights throw some of it back, most of it from
+    // below. So what faces away from a lamp is dim, and not black.
+    half back = .10 - .05 * n.y;
     uint count = GetAdditionalLightsCount();
     LIGHT_LOOP_BEGIN(count)
         Light lamp = GetAdditionalLight(lightIndex, p);
         half wrap = saturate(.85 * dot(n, lamp.direction) + .15);
+        wrap += (1 - wrap) * back;
         // The closer the flame, the less each step adds, as the eye gives way
         // to it. A lamp in the hand leaves skin its colour and bone its shape,
         // and what lies two metres off is no darker for it.

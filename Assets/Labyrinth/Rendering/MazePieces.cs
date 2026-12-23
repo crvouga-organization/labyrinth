@@ -669,8 +669,8 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             switch (kind)
             {
-                case GlowKind.Candle: f.Fire(default, .075f, 3, .008f); break;
-                case GlowKind.Fire: f.Coals(-Y * .10f, .24f, 12, true, 4); f.Fire(default, .55f, 7, .14f); break;
+                case GlowKind.Candle: f.Fire(default, .075f, 3, .008f); break; // near by the flame is air instead, see PuzzleAir
+                case GlowKind.Fire: f.Coals(-Y * .10f, .24f, 12, true, 4); break; // what burns over them is air
                 default: f.Rod(-Y * .08f, Y * .1f, .06f, .055f, kind == GlowKind.Cold ? 0xa9d4ffu : kind == GlowKind.Green ? 0x9ff0b0u : 0xffbe62u, Glass, 8); break;
             }
             return f;

@@ -45,9 +45,17 @@ internal static partial class Shot {
 
   static readonly List<(AirKind Kind, M At, float Size, float Age, float Strength)> Airs = new List<(AirKind, M, float, float, float)>();
   static readonly List<(System.Numerics.Vector3 At, float Power, float Range)> Warm = new List<(System.Numerics.Vector3, float, float)>();
+  // Any other fire, with the lamp that its glass used to be.
+  static readonly List<Lantern> Flares = new List<Lantern>();
+  static void Burn(AirKind kind, float x, float y, float z, float wide, float tall, float radius) {
+    Airs.Add((kind, M.CreateScale(wide, tall, wide) * M.CreateTranslation(x, y, z), wide, 1.3f + 3.7f * Flares.Count, 1));
+    var middle = new System.Numerics.Vector3(x, y + PuzzleAir.Middle * tall, z); var reach = System.Numerics.Vector3.UnitY * radius;
+    Lantern lamp = default; lamp.Extend(middle - reach); lamp.Extend(middle + reach); Flares.Add(lamp);
+  }
   static void AddAirs(Pack pack, List<Lantern> lamps) {
     // The coals glow, but the light comes from the flames over them, as in the game.
     lamps.RemoveAll(l => Airs.Any(a => a.Kind == AirKind.Fire && System.Numerics.Vector3.Distance(l.Center, a.At.Translation) < .6f * a.Size));
+    lamps.AddRange(Flares);
     foreach (var (kind, at, size, age, strength) in Airs) {
       var corners = new List<MarkCorner>(); var faces = new List<int>(); PuzzleAir.Write(kind, corners, faces);
       var moved = corners.ToArray();
