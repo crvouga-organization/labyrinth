@@ -1,0 +1,144 @@
+    sent while loading 161.9, pieces 680, not sent 0
+heap for seed 7, MB
+  stage                        alive   change     peak     made one step  longest over 10
+  files                         21.1     21.1     21.1       21     21.1      2.8       0
+  open library                  21.1      0.0     21.1        0      0.0      0.2       0
+    ashlar                      21.1      0.0     21.1        0      0.1      0.3       0
+    bower                       21.2      0.1     21.2        0      0.2      0.8       0
+    flagship                    24.8      3.6     24.8        7      7.1     14.7       1
+    foliage                     28.7      4.0     28.7        4      4.0      3.2       0
+    houses                      29.4      0.6     29.4        1      1.3      3.4       0
+    pigments                    29.4      0.0     29.4        0      0.0      0.1       0
+    scans                       32.5      3.1     32.5        3      3.1      2.4       0
+    skerries                    32.5      0.0     32.5        0      0.1      0.3       0
+    surfaces                    41.6      9.1     41.6        9      9.2      7.6       0
+    timbres                     43.7      2.0     43.7        6      6.1     20.1       1
+    trees                       45.9      2.2     45.9        2      2.2      2.0       0
+    weather                     47.0      1.1     47.0        1      1.1      0.9       0
+  files let go                  25.9    -21.1     47.0        0      0.0      0.0       0
+  figure and crew               37.8     11.9     37.8       23     23.1     44.0       1
+  materials 28 x 256            38.0      0.2     38.0        1      0.7      1.8       0
+  leaves 14 x 256               38.0     -0.0     38.0        1      0.7      1.5       0
+  scans 6 x 256                 38.0     -0.0     38.0        1      0.7      1.0       0
+  materials 28 x 512            38.0      0.0     40.3        4      2.2      2.3       0
+  leaves 14 x 512               38.0     -0.0     40.3        4      2.2      1.3       0
+  scans 6 x 512                 38.0     -0.0     40.3        4      2.2      1.2       0
+  materials 28 x 1024           38.0      0.0     46.2       16      8.2      2.7       0
+  leaves 14 x 1024              38.0     -0.0     46.2       16      8.2      3.7       0
+  scans 6 x 1024                38.0      0.0     46.2       16      8.2      2.2       0
+  boughs 1024                   35.7     -2.3     43.8       16      8.2      1.8       0
+  far trees 2048                35.7      0.0     67.1       40     31.4      2.9       0
+  leaves, scans let go          28.6     -7.1     35.7        0      0.0      0.1       0
+  chart                         63.3     34.6     63.3       57     56.8    155.3       1
+  run plan                      63.6      0.3     63.6        6      5.7    136.7       1
+  wildlife routes               64.3      0.7     64.3        3      2.6    125.1       1
+  brooks                        64.5      0.2     64.5        1      0.3      2.3       0
+  land, cut in pieces          109.1     44.6    189.8      397     35.5    320.6      39  peak at cutting piece 32, built of 72992 corners
+    built 0.1
+    boat 0.9
+    land 16.3
+    streams, no shadow 3.6
+    wheel 0.3
+    old trees 0.1
+    land, no shadow 0.6
+    old plants, no shadow 1.3
+  people dressed               122.1     13.0    122.1       36      3.4      5.2       0
+  maze                         124.3      2.2    137.2      352      5.0     45.0      37
+    courts alone 0.0
+  brooks drawn                 137.6     13.3    137.6       18      8.4     30.6       2
+  animal bodies                138.5      0.8    138.5       17      1.9     29.7       5
+  animals placed               144.6      6.1    144.6       14     14.4     18.9       1
+  guardians, spears            149.5      4.9    149.5       15     15.0     19.8       1
+  sea                          149.5     -0.0    149.5        0      0.0      0.0       0
+  ripples and clouds           152.5      3.0    152.5        3      3.0      1.4       0
+  ground heights               153.7      1.2    153.7        4      4.2      5.4       0
+  ground shelter               150.5     -3.1    153.7        1      1.0      0.1       0
+  stones                       149.5     -1.0    150.5        0      0.0      0.0       0
+  cover                        152.6      3.1    152.6        5      5.2      5.1       0
+  cover filled                 152.6     -0.0    152.6        1      0.6     39.8       1
+  blades                       152.6     -0.0    152.6        1      1.0      0.6       0
+  trees                        152.6      0.0    152.9       12      0.8      1.5       0
+  forest                       153.4      0.8    153.4        2      2.5      6.1       0
+  tree pack let go             153.4      0.0    153.4        0      0.0      0.0       0
+  pieces taken                 153.3     -0.1    153.4        0      0.0      0.1       0
+  land and water let go         98.5    -54.8    153.3        0      0.0      0.0       0
+    sent while loading 161.9, pieces 680, not sent 0
+  on screen                     98.3     -0.2     98.5        0      0.0      0.0       0
+
+held once the island is on screen, 102.4 MB as WebAssembly lays it out
+  other island                          17.3
+      Land.banks                                         4.5
+      Atlas.Plants                                       2.5
+      Atlas.Regrowth                                     2.5
+      Land.Cells                                         2.0
+      Atlas.Ruins                                        1.3
+      Atlas.Town                                         1.3
+      Atlas.Ancients                                     1.0
+      Atlas.Wildlife                                     0.9
+      Atlas.Animals                                      0.8
+  island                                17.3
+      Land.banks                                         4.5
+      Atlas.Plants                                       2.6
+      Atlas.Regrowth                                     2.6
+      Land.Cells                                         2.0
+      Atlas.Ruins                                        1.3
+      Atlas.Town                                         1.3
+      Atlas.Ancients                                     1.0
+      Atlas.Animals                                      0.8
+      Atlas.Wildlife                                     0.8
+  cast                                   9.6
+      People.Levels                                      7.5
+      Acolytes.Levels                                    0.7
+      Rivals.Levels                                      0.7
+      Mates.Levels                                       0.7
+  library surfaces                       9.1
+      Surfaces.list                                      9.1
+  crew                                   9.0
+      crew.Levels                                        4.3
+      Timbres.impacts                                    3.9
+      crew.Sleeves                                       0.6
+  wild batch                             5.1
+      all.Near                                           3.0
+      all.Far                                            0.5
+      Frames                                             0.5
+  static FoesForms                       4.7
+      grown                                              3.6
+      distant                                            1.1
+  library flagship                       3.6
+      Models.list                                        3.6
+  residents                              3.4
+      _items.Levels                                      2.0
+      _items.Night                                       1.3
+  animals                                3.0
+      wild.waters                                        2.2
+      Places.solids                                      0.7
+  figure                                 2.8
+      Pieces.Morphs                                      1.3
+  guardians                              2.4
+      Near.Frames                                        0.6
+      Near.rest                                          0.6
+      Near.Indices                                       0.5
+  tree stock                             2.2
+      runs._target                                       2.2
+  spears                                 2.2
+      fixedParts._entries                                1.1
+      parts._items                                       1.0
+  maze drawing                           2.1
+      Live.Shapes                                        1.9
+  cover map                              1.8
+      survey.discs                                       0.8
+  library weather                        1.1
+      Surfaces.list                                      1.1
+  cover scatter                          1.0
+      plants.stems                                       0.5
+      plants.vines                                       0.5
+  static AnimalBody                      0.8
+      grown                                              0.8
+  run plan                               0.8
+  forest picker                          0.7
+  routes                                 0.7
+      Ranges.list                                        0.7
+  library houses                         0.6
+      Models.list                                        0.6
+  static Woods                           0.5
+      charts                                             0.5
