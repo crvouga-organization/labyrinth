@@ -261,7 +261,10 @@ namespace Labyrinth.Checks
                     Require(asleep + 2 <= RunState.MostFoes - 8 && woken >= 6, $"seed {island.Seed} has {asleep} lairs and {woken} that wake");
                     Require(barred >= 3, $"seed {island.Seed} can be walked to the heart past {barred} lairs");
                     foreach (var fire in plan.Spots.Where(s => s.Kind == SpotKind.Hearth && s.Ring != Ring.None))
+                    {
                         Require(plan.Lairs.All(l => l.At.Distance(fire.At) > 6), $"seed {island.Seed} has a lair at the fire at {fire.At}");
+                        Require(plan.AreaAt(fire.At) != AreaKind.Flood, $"seed {island.Seed} has a fire where the flood comes up, at {fire.At}");
+                    }
                     if (plan == plans[1]) Console.WriteLine($"seed {island.Seed}: {plan.Way.Count} courts to the heart, {barred} of them held, {asleep} lairs, {woken} more when it wakes, {healing} healing and {oil} oil");
                     Require(plan.Bane != RunStory.Weaknesses[plan.Decoy], "the rumour and the truth agree");
                     for (int i = 0; i < plan.Spots.Count; i++)
