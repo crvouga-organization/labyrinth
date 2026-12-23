@@ -161,7 +161,7 @@ namespace Labyrinth.Rendering
                     }
                     for (int i = 0; i < 18; i++)
                     {
-                        float a = i * 2.4f, far = .4f + .9f * Die(), grain = .022f + .030f * Die() * Die();
+                        float a = i * 2.4f, far = .4f + .9f * Die(), grain = .012f + .018f * Die() * Die();
                         Card(Falling, new Vector3(Sin(a) * .1f, .1f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, .25f + .75f * Die(), Cos(a) * far),
                             grain, grain, .02f * Die(), .40f + .3f * Die(), 1);
                     }

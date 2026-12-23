@@ -186,14 +186,18 @@ Shader "Labyrinth/Dust"
                 half earth = saturate(-_Burst.w), crumb = earth * step(abs(kind - 1), .5);
                 float body = saturate(1.02 - r - lerp(1.25, 1.75, earth) * (1 - cloud) * saturate(.25 + 1.3 * r)), left = 1 - age;
                 float cover = min(.65, 1.35 * body * (2 - body) * strength * smoothstep(0, .07, age) * left * sqrt(left));
-                cover = lerp(cover, saturate(2.5 - 3 * r) * strength * smoothstep(1, .8, age), crumb);
+                // A crumb has five uneven sides and tumbles as it goes.
+                float roll = die * 6.3 + age * (die - .5) * 14;
+                float2 q = float2(c.x * cos(roll) - c.y * sin(roll), c.x * sin(roll) + c.y * cos(roll));
+                float side = max(max(max(dot(q, float2(1.15, .25)), dot(q, float2(.2, 1.7))), max(dot(q, float2(-1.1, .75)), dot(q, float2(-.9, -1.0)))), dot(q, float2(.45, -1.5)));
+                cover = lerp(cover, saturate(5 - 5 * side) * strength * smoothstep(1, .8, age), crumb);
                 clip(cover - .004);
                 // The sun shines into thrown-up earth from the side as well, however low it stands.
-                half3 light = lerp(DayLight(i.world), _LabKey.rgb * (.85 * KeyShade(i.world, float3(0, 1, 0))) + AmbientLight(float3(0, 1, 0), .8), earth);
+                half3 light = lerp(DayLight(i.world), _LabKey.rgb * (.55 * KeyShade(i.world, float3(0, 1, 0))) + AmbientLight(float3(0, 1, 0), .8), earth);
                 half3 pale = lerp(half3(.80, .84, .85), lerp(half3(.30, .30, .30), half3(.50, .51, .51), cloud), saturate(_Burst.w));
                 half3 dun = lerp(lerp(half3(.56, .48, .36), half3(.72, .64, .52), cloud), lerp(half3(.50, .50, .13), half3(.78, .72, .26), cloud), saturate(_Burst.w));
-                // What a blow throws up is the ground, a little paler as it is dry and fine. Stone dust would be mist in the shade.
-                dun = lerp(dun, lerp(half3(.36, .25, .145), half3(.62, .455, .29), cloud) * lerp(1, .38, crumb), earth);
+                // What a blow throws up is the ground, paler as it is dry and fine, and as brown: the blue of the shade would make smoke of anything greyer.
+                dun = lerp(dun, lerp(half3(.34, .21, .088), half3(.52, .33, .142), cloud) * lerp(1, .5, crumb), earth);
                 half3 tint = kind == 3 ? pale : dun;
                 return half4(Develop(Through(tint * light, i.world)) * cover, cover);
             }
