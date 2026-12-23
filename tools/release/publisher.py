@@ -99,6 +99,35 @@ def build(sha, reservation, root):
     return dict(plan, package=json.loads(receipt.read_text())["packageSha256"])
 
 
+def upload(state, handoff, checkpoint):
+    """Only the four frozen files go to a private draft. CI starts with a fresh attempt."""
+    sha, number = state["revision"], state["id"]
+    tag = f"browser-intake-{number}"
+    if not state.get("draft"):
+        state["phase"] = "creating"
+        checkpoint(state)
+        draft = api("releases", dict(tag_name=tag, name=tag, target_commitish=sha, draft=True))
+        state["phase"] = "ready"
+        state["draft"] = int(draft["id"])
+        checkpoint(state)
+    draft = api(f"releases/{state['draft']}")
+    if not (draft["draft"] is True and draft["target_commitish"] == sha and draft["tag_name"] == tag):
+        raise ValueError("Unexpected intake")
+    assets = {item["name"]: item for item in draft["assets"]}
+    for target in ("server", "web"):
+        for name in ("product.tar.gz", "receipt.json"):
+            path = handoff / target / name
+            key = f"{target}-{name}"
+            if key in assets:
+                if assets[key]["state"] == "uploaded" and assets[key]["size"] == path.stat().st_size:
+                    continue
+                run("gh", "api", "--silent", "--method", "DELETE",
+                    f"repos/{REPO}/releases/assets/{assets[key]['id']}")  # An interrupted upload.
+            run("gh", "api", "--silent", "--method", "POST",
+                f"https://uploads.github.com/repos/{REPO}/releases/{state['draft']}/assets?name={key}",
+                "-H", "Content-Type: application/octet-stream", "--input", path, timeout=600)
+
+
 def publish(state, root):
     sha, number = state["revision"], state["id"]
     check_head(sha)
@@ -117,29 +146,7 @@ def publish(state, root):
         if found:
             dispatched(state, found[0]["id"])
             return
-    if not state.get("draft"):
-        state["phase"] = "creating"
-        save(state)
-        draft = api("releases", dict(tag_name=tag, name=tag, target_commitish=sha, draft=True))
-        state["phase"] = "ready"
-        state["draft"] = int(draft["id"])
-        save(state)
-    draft = api(f"releases/{state['draft']}")
-    if not (draft["draft"] is True and draft["target_commitish"] == sha and draft["tag_name"] == tag):
-        raise ValueError("Unexpected intake")
-    assets = {item["name"]: item for item in draft["assets"]}
-    for target in ("server", "web"):
-        for name in ("product.tar.gz", "receipt.json"):
-            path = root / ".local/browser-release" / str(number) / "handoff" / target / name
-            key = f"{target}-{name}"
-            if key in assets:
-                if assets[key]["state"] == "uploaded" and assets[key]["size"] == path.stat().st_size:
-                    continue
-                run("gh", "api", "--silent", "--method", "DELETE",
-                    f"repos/{REPO}/releases/assets/{assets[key]['id']}")  # An interrupted upload.
-            run("gh", "api", "--silent", "--method", "POST",
-                f"https://uploads.github.com/repos/{REPO}/releases/{state['draft']}/assets?name={key}",
-                "-H", "Content-Type: application/octet-stream", "--input", path, timeout=600)
+    upload(state, root / ".local/browser-release" / str(number) / "handoff", save)
     check_head(sha)
     state["phase"] = "dispatching"
     save(state)
@@ -199,6 +206,21 @@ def live():
     rooms = json.loads(run(*fetch, SITE + "api/rooms"))
     found = re.search('data-package="([0-9a-f]{64})"', run(*fetch, SITE))
     return found[1] if found and isinstance(rooms["rooms"], list) else None
+
+
+def verify_live(package):
+    if not re.fullmatch("[a-f0-9]{64}", package):
+        raise ValueError("Invalid Web package digest")
+    deadline = time.monotonic() + CONFIRM
+    while True:
+        try:
+            if live() == package:
+                return
+        except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+            pass
+        if time.monotonic() >= deadline:
+            raise ValueError("The live site does not serve the published build")
+        time.sleep(30)
 
 
 def confirm(state):
@@ -337,6 +359,9 @@ def sign_in():
 
 if __name__ == "__main__":
     os.umask(0o077)
+    if sys.argv[1:] == ["verify-live"]:
+        verify_live(os.environ["PACKAGE"])
+        raise SystemExit
     STATE.mkdir(parents=True, exist_ok=True)
     if sys.argv[1:] == ["sign-in"]:
         sign_in()

@@ -23,6 +23,10 @@ from player.build import Checkout, NATIVE_EDITOR, WEB_MODULE, local, read_json, 
 from player.package import file_digest, package_digest
 
 
+SIGN_IN_MESSAGE = ("Unity Package Manager rejected the runner sign-in (ERR_UPM_UNAUTHORIZED). "
+                   "Refresh the standalone Unity sign-in on this worker.")
+
+
 class SignInRequired(ValueError):
     """The host's Unity session was refused. The same commit builds after a new sign-in."""
 
@@ -227,8 +231,7 @@ def compile_project(source, job, stage, home, work, record, runner, check, expec
         except subprocess.CalledProcessError:
             upm = project / "Logs/upm.log"
             if upm.is_file() and "ERR_UPM_UNAUTHORIZED" in upm.read_text(errors="replace"):
-                raise SignInRequired("Unity Package Manager rejected the runner sign-in (ERR_UPM_UNAUTHORIZED). "
-                                     "Refresh the standalone Unity sign-in on this worker.") from None
+                raise SignInRequired(SIGN_IN_MESSAGE) from None
             raise
         check(source)
         require(installation(runner, Path.home()) == pins and
@@ -264,6 +267,8 @@ def compile_project(source, job, stage, home, work, record, runner, check, expec
     if job == "web":
         receipt["webModule"] = WEB_MODULE
     if release:
+        # Keep timing in the private build report, outside the reproducible handoff.
+        receipt["build"].pop("seconds", None)
         receipt.update(browserEditor=NATIVE_EDITOR, reservation=expected["id"] // 1000)
         build.check_builder(source, receipt)
     else:

@@ -23,8 +23,12 @@ const required = (ok, message) => { if (!ok) throw new Error(message); };
 function authorize(env, readOnly = false, dispatched = !readOnly) {
   // GitHub gates secret delivery with the job's environment. This additional
   // job marker alone cannot authorize a release or grant access to Cloudflare.
+  const verifiedPush = !readOnly && env.GITHUB_JOB === "publish-web" &&
+    /^[a-f0-9]{64}$/.test(env.VERIFIED_HANDOFF) && /^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID) &&
+    /^[1-9][0-9]{0,2}$/.test(env.GITHUB_RUN_ATTEMPT) &&
+    env.BUILD === env.GITHUB_RUN_ID + env.GITHUB_RUN_ATTEMPT.padStart(3, "0");
   required(env.GITHUB_ACTIONS === "true" && (env.GITHUB_EVENT_NAME === "workflow_dispatch" ||
-    (!dispatched && env.GITHUB_EVENT_NAME === "push")) && /^[a-f0-9]{40}$/.test(env.GITHUB_SHA) &&
+    ((!dispatched || verifiedPush) && env.GITHUB_EVENT_NAME === "push")) && /^[a-f0-9]{40}$/.test(env.GITHUB_SHA) &&
     env.GITHUB_REPOSITORY === repository && env.GITHUB_REF === "refs/heads/main" &&
     env.GITHUB_REF_PROTECTED === "true" && env.GITHUB_SHA === env.GITHUB_WORKFLOW_SHA &&
     env.GITHUB_WORKFLOW_REF === repository + "/.github/workflows/deploy.yml@refs/heads/main" &&

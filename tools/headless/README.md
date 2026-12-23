@@ -129,6 +129,17 @@ the same verified installation under the runner account. If Package Manager
 reports `ERR_UPM_UNAUTHORIZED`, refresh that account's standalone Unity
 sign-in before starting a fresh run.
 
+Use **browser-ci** with **compare** to rehearse the same reservation on two
+workers. Native release receipts exclude wall time, retained in the private
+report. [Unity NoUniqueIdentifier](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/BuildOptions.NoUniqueIdentifier.html)
+zeros the random build GUID for releases. The reserved ID, revision, content
+and exact package hashes still identify the pair. Validation builds keep
+their GUIDs. With `LABYRINTH_BROWSER_CI=true`, protected pushes upload the
+pair to a private intake draft and continue through hosted verification
+and deployment in that run. For [manual recovery](../../docs/deployment.md#manual-recovery)
+use `reserve-web` and `python3 -IB tools/headless/browser_release.py build --run RUN_ID`
+on the trusted host.
+
 Each build exports the current commit locally under
 `.local/pairs/<revision-prefix>-<unique>/Source` with no Git remote. If a pair
 of this commit is still there, the command checks its source and both packages

@@ -53,8 +53,9 @@ local play and review.
 on protected main. A push or `reserve-web` reads the release floor and
 deployment access, verifies gameplay and repeats the content bake.
 The reservation records the build number and digest in the successful run.
-Keep Personal on the trusted Linux host. Never expose the login to Actions
-or publish private build products as workflow artifacts.
+Keep Personal on trusted Linux x64 machines. The worker account owns the
+standalone session. Never put the login in workflow inputs, logs or secrets.
+Never publish private build products as public Actions artifacts.
 
 ### Homelab build preparation
 
@@ -88,14 +89,50 @@ The group needs a Linux x64 worker with the `unity-6000.7` capability label,
 the verified Headless Editor and modules, and an active standalone Unity
 sign-in under the worker account. Prove fork isolation before admission.
 
-The workflow prepares the content on GitHub-hosted Ubuntu. The homelab job
-builds Linux Server and WebGL from that same commit and content digest, then
-reopens the two packages against the build step's digest. The packages and
-Unity logs stay in the ephemeral runner's private scratch directory. The
-existing publisher and its isolated browser voyage checks still handle
-delivery. Use **reserve-web** for the manual recovery path.
+Keep the repository public. The runner writes the products to private scratch.
+For a push release it sends only the four frozen files to the existing private
+GitHub draft with its job token. This preserves isolation between ephemeral
+machines without a shared filesystem. The browser test requires a privileged
+network namespace on a fresh hosted runner. Production credentials stay on a
+separate hosted job. Neither job trusts a digest supplied by the draft.
+Never publish an intake draft.
+
+1. Check the runner group allows only this repository and the exact workflow
+   ref above. From a test fork submit a PR requesting the group and confirm
+   no pool job is assigned. Keep the group disabled if the organization
+   cannot restrict workflows. Install GitHub CLI on both workers.
+2. Run **browser-ci** with **compare** on main. Two parallel builds share a
+   single build number and bake digest. The comparison requires distinct
+   hostnames and equal SHA-256 digests over both archives and both receipts.
+   Configure one Unity slot per machine with a stable, unique hostname.
+   Separate dispatches have different build IDs and cannot prove this.
+   Manual rehearsals upload nothing and never deploy.
+3. Set the existing repository variable `LABYRINTH_PREVIOUS_RELEASE_ID` to
+   the last live ID. Give the production environment a repository-scoped
+   `LABYRINTH_FLOOR_TOKEN` with Actions variables read/write permission.
+   The default job token cannot advance repository variables.
+4. Stop the publisher timer, wait for its service to finish and set
+   `LABYRINTH_BROWSER_CI=true`. Keep the timer off while CI owns publication.
+   On each protected push, check **Build and publish browser release**.
+   The reservation and access checks precede compilation. The builder
+   passes the draft ID and independent digest through job outputs.
+   Both hosted jobs reopen the pair against that reservation and current
+   protected main. Only a successful two-browser voyage allows deployment.
+5. Verify two consecutive merges. Each must advance the floor after deployment
+   and report a green `release/browser` after the live package and rooms API
+   respond. Record both run IDs, package digests and previous Worker versions.
+   If deployment succeeded but the variable write failed, reconcile the floor
+   against the deployed ID before retrying. Rerun **all jobs** for a new
+   attempt. A partial retry cannot reuse another attempt's reservation.
+
+To revert, drain the workflow, clear `LABYRINTH_BROWSER_CI` and use a fresh
+**reserve-web** for [manual recovery](#manual-recovery), or restart the
+trusted publisher for the next push. Keep the last working Worker version
+available for traffic rollback independently of the build route.
 
 ### Automatic publication
+
+With `LABYRINTH_BROWSER_CI` unset, pushes use the original timer path.
 
 On **one** trusted, signed-in Linux x64 host with the verified native
 installation, .NET, Git, authenticated GitHub CLI, Python 3 and a persistent

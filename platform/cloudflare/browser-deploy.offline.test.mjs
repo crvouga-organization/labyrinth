@@ -169,7 +169,17 @@ function rehearsal(t) {
   return state;
 }
 
-test("protected pushes can only inspect domain, routes, database identity and definitions", async t => {
+test("only the protected publication job can deploy its verified push reservation", () => {
+  const push = { ...env, GITHUB_EVENT_NAME: "push", GITHUB_JOB: "publish-web",
+    GITHUB_RUN_ID: env.BUILD.slice(0, -3), GITHUB_RUN_ATTEMPT: env.BUILD.slice(-3),
+    VERIFIED_HANDOFF: "a".repeat(64) };
+  assert.equal(plan("deploy", push, server, web()).version, version);
+  for (const change of [{ GITHUB_JOB: "access" }, { VERIFIED_HANDOFF: "" }, { GITHUB_RUN_ATTEMPT: "1" },
+    { GITHUB_RUN_ID: "2" }, { GITHUB_REF_PROTECTED: "false" }, { GITHUB_EVENT_NAME: "pull_request" }])
+    assert.throws(() => plan("deploy", { ...push, ...change }, server, web()), /protected/);
+});
+
+test("push preflight can only inspect domain, routes, database identity and definitions", async t => {
   const s = rehearsal(t);
   const { BUILD, EXPECTED_CONTENT, LABYRINTH_ROOM: roomName, ...push } = { ...env, GITHUB_EVENT_NAME: "push" };
   assert.equal(roomName, "harbor");

@@ -16,8 +16,10 @@ line. Keep the named room out of the browser job.
   server pair and both staged trees. It checks the upload against the release,
   runs the locked Wrangler with a dummy D1 identifier and skips image rollout.
   It cannot publish.
-* `node browser-deploy.mjs deploy` requires a protected main dispatch from
-  `deploy.yml` in the `labyrinth-production` environment. The job must supply
+* `node browser-deploy.mjs deploy` requires protected main in the
+  `labyrinth-production` environment of `deploy.yml`. A manual dispatch
+  uses the approved reservation. A push must come from `publish-web` with
+  the verified handoff digest and its own run and attempt ID. The job must supply
   the approved pair's `BUILD` and `EXPECTED_CONTENT`, the environment marker
   `LABYRINTH_ENVIRONMENT=labyrinth-production` and the three existing secrets
   `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `LABYRINTH_D1_ID`.
