@@ -31,7 +31,7 @@ Shader "Labyrinth/FarTree"
             float4 clip : SV_POSITION;
             float3 world : TEXCOORD0;
             float4 uv : TEXCOORD1;       // the two nearest views
-            float4 extra : TEXCOORD2;    // blend, share of the level, height above the root, draw
+            float4 extra : TEXCOORD2;    // blend, how far it is open, height above the root, draw
             float3 ray : TEXCOORD3;      // the plate's right
             half2 stand : TEXCOORD4;     // share of the tree's height, how closed the wood is about it
             half4 air : TEXCOORD5;       // light the air adds, share of the tree it leaves
@@ -59,7 +59,7 @@ Shader "Labyrinth/FarTree"
             float a = raw.z * 8 + frac(first / 8) * 8, b = raw.z * 8 + frac((first + 1) / 8) * 8;
             float2 at = float2(raw.x, raw.y) * (127.0 / 128) + .5 / 128;
             o.uv = float4((float2(fmod(a + .01, 16), floor((a + .01) / 16)) + float2(-.01, 0) + at) / 16, (float2(fmod(b + .01, 16), floor((b + .01) / 16)) + float2(-.01, 0) + at) / 16);
-            o.extra = float4(blend, share, tall * position.w, draw);
+            o.extra = float4(blend, share > 1 ? share - 1 : share, tall * position.w, draw);
             o.ray = right;
             o.stand = half2(tall / max(1, plan.z), SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, position.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r);
             o.air = 0; o.mirror = 0;
@@ -118,16 +118,19 @@ Shader "Labyrinth/FarTree"
             {
                 half4 leaf, lie;
                 Taken(i, true, leaf, lie);
-                clip(leaf.a - .02);
-                leaf.rgb /= leaf.a;
-                lie /= leaf.a;
-                half cover = Opened(leaf.a, i.extra.y);
+                lie /= max(leaf.a, .02);
+                half cover = PlateCover(leaf.a, lie, i.extra.y);
                 clip(cover - .02);
+                leaf.rgb /= leaf.a;
                 float3 p = i.world, eye = normalize(_WorldSpaceCameraPos - p), out_ = float3(eye.x, 0, eye.z);
                 float2 tilt = lie.xy * 2 - 1;
                 Matter m;
                 half leafy = saturate(lie.b * 3);
-                m.albedo = leaf.rgb * lerp(1, LeafTone(i.extra.w * .7 + .15, lie.a), leafy);
+                // A plate is flat. How deep a dot lies between the boughs has to give
+                // back the dark gaps of the tree it stands for. Painting averages
+                // leaves, and takes some of their blue.
+                half3 gaps = half3(.95, 1.01, 1.12) * lerp(.64, 1.30, saturate((lie.a - .33) * 2.8 + .5));
+                m.albedo = leaf.rgb * lerp(1, gaps * LeafTone(i.extra.w * .7 + .15, lie.a), leafy);
                 m.normal = normalize(i.ray * tilt.x + float3(0, tilt.y, 0) + normalize(out_) * sqrt(saturate(1 - dot(tilt, tilt))) + float3(0, 1e-3, 0));
                 m.rough = .7;
                 // Neighbours take the sky from the lower boughs, as they do near by.
@@ -143,11 +146,18 @@ Shader "Labyrinth/FarTree"
                 half past = MainLightShadowsAvailable() ? GetMainLightShadowFade(p) : 1, deep = .22 + .45 * saturate(_LabSun.y);
                 half sunny = lerp(1, smoothstep(.95 - deep - .30, .95 - deep + .10, i.stand.x), past * smoothstep(.35, .85, i.stand.y));
                 half shade = KeyShade(p, m.normal) * sunny * lerp(.35, 1, smoothstep(.12, .62, lie.a));
+                // It throws no shadow on itself. The side away from the sun has the
+                // whole crown before it, and would glow like a single leaf.
+                shade *= lerp(1, lerp(.24, 1, smoothstep(-.6, .4, dot(m.normal, _LabSun.xyz))), leafy);
                 // Screen slopes are only defined outside a branch.
                 float level = LeafLevel(ddx(i.uv.xy), ddy(i.uv.xy)) + 2.6;
                 [branch] if (_LabLand.x + _LabLand.y > 0)
                     _Swept = Shaken(.82, smoothstep(.40, .95, i.stand.x), i.uv.xy * 12 + i.extra.w * 7.1, level);
-                half3 color = LeafLight(m, eye, shade, 1e3, i.mirror);
+                // Bark takes its light as it does near by. In the shade that is less
+                // blue than what leaves get, and a pale trunk shows it.
+                half3 color;
+                [branch] if (leafy < .5) color = Shine(m, eye, shade);
+                else color = LeafLight(m, eye, shade, 1e3, i.mirror);
                 return half4(Develop(LeafAir(color, i.air, p)), cover);
             }
             ENDHLSL
@@ -167,9 +177,8 @@ Shader "Labyrinth/FarTree"
             half4 PlateSolid(PlateVaryings i) : SV_Target
             {
                 half4 leaf, lie;
-                Taken(i, false, leaf, lie);
-                clip(leaf.a - .02);
-                half cover = Opened(leaf.a, i.extra.y);
+                Taken(i, i.extra.y <= .999, leaf, lie);
+                half cover = PlateCover(leaf.a, lie / max(leaf.a, .02), i.extra.y);
                 // A pass without colour gets no coverage, so it can lay down only
                 // what the colour fills whole. Its soft edge then draws itself.
                 clip(cover - .98);

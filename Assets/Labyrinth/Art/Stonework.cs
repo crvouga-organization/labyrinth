@@ -78,12 +78,16 @@ namespace Labyrinth.Art
             return (int)(r * scale) << 16 | (int)(g * scale) << 8 | (int)(b * scale) | 1;
         }
 
-        internal void Masonry()
+        internal void Masonry() { foreach (var _ in MasonrySteps()) { } }
+
+        // All the old works in one go would hold a browser for most of a
+        // second. Null marks each place to rest, as it does in the landscape.
+        internal IEnumerable<Chunk> MasonrySteps()
         {
             if (island is ILayeredIsland { Atlas: { } atlas })
             {
-                SurvivingWorks(atlas);
-                return;
+                foreach (var rest in SurvivingWorks(atlas)) yield return rest;
+                yield break;
             }
 
             // Keep the original course, gate and loose-stone recipes together
@@ -113,6 +117,7 @@ namespace Labyrinth.Art
                 }
                 float erosion = Rules.Clamp(.44f+.43f*ground.Moisture+.23f*ground.Flood,0,1);
                 Coping(At(block.Center,block.Top-lip),At(along,0),At(across,0),length,width,lip,erosion,chalk,key);
+                yield return null;
             }
             var works = island.Works;
             Gatehouse(works.Entrance, true, false);

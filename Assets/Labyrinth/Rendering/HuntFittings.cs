@@ -122,17 +122,17 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < tongues; i++)
             {
                 float a = 2 * PI * i / tongues, tall = height * (.62f + .38f * Rules.Unit(7, (ulong)i)), curl = i % 2 == 0 ? 1 : -1;
-                Vector3 out_ = new Vector3(Sin(a), 0, Cos(a)), side = new Vector3(Cos(a), 0, -Sin(a)) * (.15f * height);
-                var root = at + out_ * spread * (i % 2 == 0 ? .35f : 1);
-                var tip = root + Y * tall - out_ * (spread * .5f) + side * (.45f * curl);
+                Vector3 aside = new Vector3(Sin(a), 0, Cos(a)), side = new Vector3(Cos(a), 0, -Sin(a)) * (.15f * height);
+                var root = at + aside * spread * (i % 2 == 0 ? .35f : 1);
+                var tip = root + Y * tall - aside * (spread * .5f) + side * (.45f * curl);
                 // A tongue bellies out low down, narrows and curls at the tip.
                 // Both its edges are cool, its spine is hot from root to tip.
                 int first = Vertices.Count;
-                void Corner(Vector3 p, int corner) => Vertices.Add(new Vertex(p, out_, Flame, Glass, (byte)(DistrictPanels.Flame | corner)));
+                void Corner(Vector3 p, int corner) => Vertices.Add(new Vertex(p, aside, Flame, Glass, (byte)(DistrictPanels.Flame | corner)));
                 Corner(root, 0); Corner(tip, 2);
                 foreach (int s in Sides)
                     foreach (var e in Tongue)
-                        Corner(root + Y * (tall * e.X) + side * (s * e.Y + curl * e.Z) + out_ * (spread * (.35f * Sin(PI * e.X) - .5f * e.X * e.X)), s > 0 ? 1 : 3);
+                        Corner(root + Y * (tall * e.X) + side * (s * e.Y + curl * e.Z) + aside * (spread * (.35f * Sin(PI * e.X) - .5f * e.X * e.X)), s > 0 ? 1 : 3);
                 for (int side_ = 0; side_ < 2; side_++)
                     for (int k = 0; k < 4; k++)
                     {
@@ -365,7 +365,7 @@ namespace Labyrinth.Rendering
             Laid(first);
         }
 
-        void Lamp(Vector3 at, float size)
+        void Lamp(Vector3 at, float size, bool bail = false)
         {
             // A foot, four stays, a chimney with a cap on it and a ring to carry.
             Turned(at, 12, Iron, Metal, (0, 0), (.072f * size, 0), (.076f * size, .008f * size), (.070f * size, .020f * size), (.050f * size, .032f * size), (0, .032f * size));
@@ -377,7 +377,11 @@ namespace Labyrinth.Rendering
                 Rod(at + side + Y * .015f * size, at + side * .96f + Y * .19f * size, .0062f * size, .0062f * size, Iron, Metal, 5, false, false);
             }
             Turned(at, 12, Iron, Metal, (0, .168f * size), (.074f * size, .172f * size), (.082f * size, .184f * size), (.078f * size, .194f * size), (.050f * size, .222f * size), (.030f * size, .236f * size), (.030f * size, .262f * size), (.038f * size, .268f * size), (.016f * size, .284f * size), (0, .286f * size));
-            Bent(Brass, Metal, 5, .0055f * size, .0055f * size, at + new Vector3(-.004f, .280f, 0) * size, at + new Vector3(-.026f, .300f, 0) * size, at + new Vector3(-.020f, .326f, 0) * size, at + new Vector3(0, .334f, 0) * size,
+            // One that is carried has a bail as wide as four fingers.
+            if (bail)
+                Bent(Brass, Metal, 5, .0045f * size, .0045f * size, at + new Vector3(-.034f, .256f, 0) * size, at + new Vector3(-.048f, .284f, 0) * size, at + new Vector3(-.047f, .318f, 0) * size, at + new Vector3(-.036f, .331f, 0) * size,
+                    at + new Vector3(.036f, .331f, 0) * size, at + new Vector3(.047f, .318f, 0) * size, at + new Vector3(.048f, .284f, 0) * size, at + new Vector3(.034f, .256f, 0) * size);
+            else Bent(Brass, Metal, 5, .0055f * size, .0055f * size, at + new Vector3(-.004f, .280f, 0) * size, at + new Vector3(-.026f, .300f, 0) * size, at + new Vector3(-.020f, .326f, 0) * size, at + new Vector3(0, .334f, 0) * size,
                 at + new Vector3(.020f, .326f, 0) * size, at + new Vector3(.026f, .300f, 0) * size, at + new Vector3(.004f, .280f, 0) * size);
         }
 
@@ -624,7 +628,12 @@ namespace Labyrinth.Rendering
                         float a = 2 * PI * i / 9;
                         f.Lump(new Vector3(Sin(a) * .56f, .09f, Cos(a) * .56f), new Vector3(.17f, .14f, .16f), i % 2 == 0 ? Shade : Pale, Matte, 7, 5, .25f, (ulong)i);
                     }
-                    f.Rod(Y * .01f, Y * .03f, .5f, .48f, Char, Matte, 12);
+                    // Burnt ground. Drawn as iron, or moss would grow under the fire.
+                    // Patches run into each other and thin out to crumbs between the stones.
+                    for (int i = 0; i < 9; i++)
+                        f.Lump(f.Out(2.4f * i, .17f * Sqrt(i), -.012f), new Vector3(.25f - .012f * i, .05f, .22f - .010f * i), i % 3 == 1 ? Soot : Char, Metal, 11, 4, .34f, 40 + (ulong)i);
+                    for (int i = 0; i < 12; i++)
+                        f.Lump(f.Out(2.4f * i + 1, .50f + .025f * i, .004f), new Vector3(.034f - .0015f * i, .014f, .026f - .001f * i), Char, Metal, 6, 4, .4f, 60 + (ulong)i);
                     for (int i = 0; i < 5; i++)
                     {
                         float a = 2 * PI * i / 5 + .3f;
@@ -699,7 +708,6 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public static Fittings Flames() { var f = new Fittings(); f.Fire(default, .74f, 9, .2f); return f; }
 
         void Hut()
         {
@@ -905,20 +913,18 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public static Fittings HandLamp() { var f = new Fittings(); f.Lamp(-Y * .33f, 1); return f; }
+        public static Fittings HandLamp() { var f = new Fittings(); f.Lamp(-Y * .33f, 1, true); return f; }
 
-        // Burst petals, scaled up and out as they fade.
-        public static Fittings Puff(int kind)
+        // Where the light of one stands. At the glass it would only graze whoever
+        // is at `at` and leave the chest and sleeves black, and burn the ground
+        // white. So it stands a forearm higher and a little ahead, where it falls
+        // on their front, and no farther out than the lamp, or a wall would hide it.
+        public static Vector3 Flames(in Matrix4x4 lamp, Point at, float y)
         {
-            var f = new Fittings();
-            uint hot = kind == 3 ? 0xf0ead8u : kind == 4 ? 0x9ba3a2u : Flame, cool = kind == 3 ? 0xd2cbb6u : kind == 4 ? 0x7b8584u : Ember;
-            byte make = kind >= 3 ? Matte : Glass;
-            for (int i = 0; i < 14; i++)
-            {
-                float a = i * 2.4f, h = Rules.Unit(11, (ulong)i);
-                f.Lump(new Vector3(Sin(a) * (1 - .5f * h), h * .9f, Cos(a) * (1 - .5f * h)), Vector3.One * (.1f + .12f * h), i % 2 == 0 ? hot : cool, make, 6, 4, .3f, (ulong)i);
-            }
-            return f;
+            var flame = Vector3.Transform(-Y * .23f, lamp);
+            var aside = new Point(flame.X - at.X, flame.Z - at.Z);
+            var way = (aside + new Point(lamp.M31, lamp.M33) * .08f).Unit * Max(.5f, aside.Length + .1f);
+            return new Vector3(at.X + way.X, Max(flame.Y + .35f, y + .65f), at.Z + way.Z);
         }
     }
 }

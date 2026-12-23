@@ -37,23 +37,28 @@ namespace Labyrinth.Rendering
         }
 
         // What a body that is down lies on: the plane through the land under its four corners, so that no end of
-        // it hangs over a bank that falls away. A crest between them presses into the coat, but only so far.
-        internal static float Bed(Func<Point, float> ground, Point at, float yaw, float size, out float slope, out float side)
+        // it hangs over a bank that falls away, and how far the middle of it bulges above that, as a curve that its
+        // back can follow. What is more than a back can do presses into the coat, but only so far.
+        internal static float Bed(Func<Point, float> ground, Point at, float yaw, float size, out float slope, out float side, out float arch)
         {
             const float along = .27f, across = .10f;
             Point front = Point.Forward(yaw) * (along * size), right = Point.Forward(yaw + PI / 2) * (across * size);
             float a = ground(at + front - right), b = ground(at + front + right), c = ground(at - front - right), d = ground(at - front + right);
             slope = (a + b - c - d) / (4 * along * size); side = (b + d - a - c) / (4 * across * size);
-            return Max((a + b + c + d) * .25f, ground(at) - .06f * size);
+            float mean = (a + b + c + d) * .25f, bulge = ground(at) - mean, half = .5f * along * along * size;
+            arch = Rules.Clamp(bulge / half, -1.5f, 3);
+            return mean + Max(0, bulge - arch * half - .04f * size);
         }
 
         // The same for one on its way down or up: how far it is down goes from 0 to 1. Returns where it is.
         internal static float Settle(Func<Point, float> ground, Point at, float yaw, float size, float down, float y, ref Mood mood)
         {
             if (down < .01f) return y;
-            float bed = Bed(ground, at, yaw, size, out float rise, out mood.Side);
+            float bed = Bed(ground, at, yaw, size, out float rise, out mood.Side, out float arch);
+            // On a bank too steep to keep its place on it stays on its feet.
+            if (rise * rise + mood.Side * mood.Side > .6f * .6f) { mood.Rest = mood.Sit = 0; return y; }
             down = Rules.Ease(Min(1, down));
-            mood.Fall = (ground(at + Point.Forward(yaw) * (.36f * size)) - bed) / size - .36f * rise;
+            mood.Arch = arch * down;
             mood.Slope += (rise - mood.Slope) * down;
             return y + (bed - y) * down;
         }

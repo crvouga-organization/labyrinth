@@ -13,7 +13,7 @@ namespace Studio { internal static partial class Shot {
       void Book(int court) { for (int k = 0; k < 3; k++) { long now = Count(beds, k); made[court, k] += now - was[k]; was[k] = now; } }
       if (plan.Edition >= 2) foreach (int court in Fittings.Courts(plan, S, beds, new List<MazeGlow>(), openings)) Book(court);
       var clock = Stopwatch.StartNew();
-      foreach (int court in MantleGrowth.Grow(plan, S, beds, openings)) { took[court] = clock.Elapsed.TotalMilliseconds; Book(court); clock.Restart(); }
+      int at = 0; foreach (var _ in MantleGrowth.Grow(plan, S, beds, openings)) { int court = at++; took[court] = clock.Elapsed.TotalMilliseconds; Book(court); clock.Restart(); }
     }
     var all = Enumerable.Range(0, courts).ToArray(); long Sum(int c) => made[c, 0] + made[c, 1] + made[c, 2];
     string Spread(IEnumerable<double> v) { var o = v.OrderBy(x => x).ToArray(); return $"half {o[o.Length / 2]:0.0}, 95 % {o[(int)(.95 * (o.Length - 1))]:0.0}, worst {o[^1]:0.0}"; }
@@ -36,7 +36,7 @@ namespace Studio { internal static partial class Shot {
       ulong seed = ulong.Parse(System.IO.Path.GetFileNameWithoutExtension(files[k])); var chart = Labyrinth.World.Surveyor.Read(System.IO.File.ReadAllBytes(files[k]), seed);
       foreach (var island in new IIsland[] { chart.First, chart.Second }) for (uint v = 0, found = 0; v < 60 && found < voyages; v++) {
         var plan = RunPlan.For(island, 2 * v); if (plan == null || fate != null && plan.Theme.ToString() != fate) continue; found++;
-        var beds = new List<Fittings.Bed>(); var openings = new List<FaceOpening>(); foreach (int _ in Fittings.Courts(plan, island, beds, new List<MazeGlow>(), openings)) { } foreach (int _ in MantleGrowth.Grow(plan, island, beds, openings)) { }
+        var beds = new List<Fittings.Bed>(); var openings = new List<FaceOpening>(); foreach (int _ in Fittings.Courts(plan, island, beds, new List<MazeGlow>(), openings)) { } foreach (var _ in MantleGrowth.Grow(plan, island, beds, openings)) { }
         long solid = beds.Sum(b => b.Solid.Faces.Count / 3L), leaves = beds.Sum(b => b.Cards.Faces.Count / 3L), close = beds.Sum(b => b.Close.Faces.Count / 3L), hedge = beds.Sum(b => { long n = 0; for (int i = 0; i < b.Solid.Faces.Count; i += 3) if (b.Solid.Corners[b.Solid.Faces[i]].Wears < Mantle.Scan) n++; return n; });
         Console.WriteLine($"{solid + leaves} {plan.Theme} seed {island.Seed} voyage {2 * v} courts {plan.Maze.Bays.Count} hedge {hedge} wood {solid - hedge} leaves {leaves} close {close}");
       }

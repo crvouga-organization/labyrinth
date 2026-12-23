@@ -36,9 +36,10 @@ namespace Labyrinth.Player
             // Every Task.Yield resumes on another Web player loop.
             await Task.Yield();
             double resume = Time.realtimeSinceStartupAsDouble, spend = share();
-            bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend;
+            bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend || PageMemory.Due();
             async Task Rest()
             {
+                PageMemory.Mark("land");
                 await Task.Yield();
                 token.ThrowIfCancellationRequested();
                 resume = Time.realtimeSinceStartupAsDouble;
@@ -48,15 +49,21 @@ namespace Labyrinth.Player
             Routes = WildlifeRoutes.For(Island, token);
             // The ground asks where the brooks run.
             foreach (var _ in Brook.Steps(Island)) if (Spent()) await Rest();
-            Models = new DistrictModels(Island, library);
+            Models = EarlyMeshes.Cut(Island, library);
             foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {
                 if (batch != null)
+                {
+                    Models.Next(batch);
                     foreach (var chunk in District.VisibleSections(batch))
                     {
                         Chunks.Add(chunk);
                         foreach (var _ in Models.Steps(chunk)) if (Spent()) await Rest();
+#if !LABYRINTH_VALIDATION
+                        Models.LetGo(chunk);
+#endif
                     }
+                }
                 if (Spent()) await Rest();
             }
         }
@@ -65,6 +72,7 @@ namespace Labyrinth.Player
         {
             stop.Cancel();
             stop.Dispose();
+            Models?.Dispose();
             _ = Done.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }

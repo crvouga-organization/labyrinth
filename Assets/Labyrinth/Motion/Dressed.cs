@@ -20,16 +20,18 @@ namespace Labyrinth.Motion
     // A person's own copy of the figure: built and dressed once, on loading.
     public sealed class Dressed
     {
-        public readonly FigureCorner[] Corners;
+        public FigureCorner[] Corners { get; private set; }
         public readonly ushort[][] Faces = new ushort[Figure.Levels][];
         // Bare hands, sleeves and forearms alone, for the owner's own eyes.
-        internal readonly ushort[] Arms;
+        internal ushort[] Arms { get; private set; }
         internal readonly Vector3[] Marks;
         // Hair, a wide brim, a cloak, a hood and a skirt give way under somebody.
         // Corners of these pieces are left out of what a sleeper lies on.
         readonly List<(int First, int End)> soft = new List<(int First, int End)>();
         // Bottom of the left and the right boot, standing.
         internal readonly float LeftSole = 1, RightSole = 1;
+        // From the middle to the side, with the clothes on, where a belt goes round.
+        internal readonly float Girth;
         public readonly float Height;
 
         public Dressed(Figure figure, BodyShape shape, Look look)
@@ -85,12 +87,22 @@ namespace Labyrinth.Motion
             }
             Arms = arms.ToArray();
             for (int l = 0; l < faces.Length; l++) Array.Resize(ref Faces[l], next[l]);
+            float hips = Marks[(int)Joint.ThighL].Y;
             foreach (ref readonly var v in Corners.AsSpan())
             {
                 var bone = (Joint)(v.Bones & 255);
+                if (bone is Joint.Pelvis or Joint.Waist && v.At.Y > hips && v.At.Y < hips + .06f * Height) Girth = Math.Max(Girth, Math.Abs(v.At.X));
                 if (bone == Joint.FootL || bone == Joint.ToeL) LeftSole = Math.Min(LeftSole, v.At.Y);
                 if (bone == Joint.FootR || bone == Joint.ToeR) RightSole = Math.Min(RightSole, v.At.Y);
             }
+        }
+
+        // What the levels were cut from. The bones ask only for the marks.
+        internal void LetGo()
+        {
+            Corners = Array.Empty<FigureCorner>();
+            Arms = Array.Empty<ushort>();
+            for (int l = 0; l < Faces.Length; l++) Faces[l] = Arms;
         }
 
         internal static bool Limb(uint bone) =>

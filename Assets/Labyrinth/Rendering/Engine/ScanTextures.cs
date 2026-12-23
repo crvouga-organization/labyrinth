@@ -21,7 +21,7 @@ namespace Labyrinth.Rendering
         ScanTextures(IngredientLibrary library)
         {
             this.library = library;
-            skins = new SurfaceArrays(library.Load("surfaces").Surfaces);
+            skins = new SurfaceArrays(library.Load("surfaces").Surfaces, resizes: true);
             leaves = new SurfaceArrays(library.Load("foliage").Surfaces);
         }
 
@@ -43,7 +43,9 @@ namespace Labyrinth.Rendering
         {
             if (Complete) return;
             var next = !skins.Complete && (leaves.Complete || skins.Width <= leaves.Width) ? skins : leaves;
-            if (next.Step(milliseconds)) Bind();
+            if (!next.Step(milliseconds)) return;
+            Bind();
+            if (leaves.Complete) library.Forget("foliage");
         }
 
         // A scene may not open on empty textures. Usually there is nothing

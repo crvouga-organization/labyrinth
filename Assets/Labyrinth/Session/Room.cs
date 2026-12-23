@@ -61,7 +61,8 @@ namespace Labyrinth.Session
 
     public sealed class RoomChart
     {
-        internal readonly byte[] Data, Hash;
+        internal readonly byte[] Hash;
+        internal byte[] Data { get; private set; }
         public ulong Seed { get; }
         public ReadOnlyMemory<byte> Bytes => Data;
         public ReadOnlyMemory<byte> Digest => Hash;
@@ -88,9 +89,17 @@ namespace Labyrinth.Session
 
         internal void Verify(Action<ulong, byte[]> verify)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            verify(Seed, Data); // a browser publishes nothing, and has no room for a second copy
+#else
             // Do not let a decoder retain a writable alias to the published bytes.
             verify(Seed, Bytes.ToArray());
+#endif
         }
+
+        // For a guest that passes it on to nobody and keeps no copy. Once the
+        // islands are unpacked, only the seed and the digest are asked for.
+        internal void LetGo() => Data = null;
     }
 
     public readonly struct RoomFrame

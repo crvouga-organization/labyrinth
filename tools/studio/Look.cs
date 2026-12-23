@@ -234,14 +234,14 @@ internal static partial class Shot {
   // Who stands where in every picture, so that the ground beside them is shaded as in the game.
   static readonly Dictionary<(int Cam, int Picture), List<Action<ContactShade>>> Standing = new();
   static void Stands(int cam, int picture, Action<ContactShade> who) { if (!Standing.TryGetValue((cam, picture), out var all)) Standing[(cam, picture)] = all = new(); all.Add(who); }
-  static readonly LampPick Pick = new LampPick();
+  static readonly LampPick Pick = new LampPick(); static readonly LampSheet Lit = new LampSheet();
   static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float low = Environment.GetEnvironmentVariable("FRONT") is string front ? float.Parse(front) : Fronts.Low(S.Seed, (ulong)clock, out _, out _); facts.Pass(rain, low);   // the front the game has at this hour of the first day
+    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float low = Environment.GetEnvironmentVariable("FRONT") is string front ? float.Parse(front) : FrameFacts.Front(S.Seed, clock / Rules.Hz, rain); facts.Pass(rain, low);   // the front the game has at this hour of the first day
     float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain, low);
     if (Seen[^1].Count == 0) Console.WriteLine($"  sky of view {Seen.Count} {Names[Seen.Count - 1]}: cover {cover:F2}, front {low:F2}, rain {rain:F1}");
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
-    facts.Light(s.Sun, rain, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
+    facts.Light(s, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
     facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
     var contacts = new ContactShade(); contacts.Begin(eye); if (Standing.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var bodies)) foreach (var who in bodies) who(contacts);
     facts.Standing(contacts);
@@ -259,17 +259,18 @@ internal static partial class Shot {
     }
     Seen[^1].Add((eye, view, ahead, key)); var data = new List<float>(); data.AddRange(Floats(view * new M(1,0,0,0, 0,1,0,0, 0,0,2,0, 0,0,-1,1))); data.AddRange(Floats(casts));
     data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / map });
-    // The lamps the game would light for this picture, and with a share of 0 the others that reach it.
+    // The lamps of this picture, as LampLights has them in the game.
     Span<Vector4> sides = stackalloc Vector4[4]; ForestPicker.Planes(view, sides); Pick.Choose(lamps.Select(x => (x.Center, x.Range)).ToList(), eye, sides);
-    var share = Pick.Share; var touching = new List<int>(); for (int i = 0; i < lamps.Count; i++) { bool on = true; foreach (var p in sides) on &= p.X * lamps[i].Center.X + p.Y * lamps[i].Center.Y + p.Z * lamps[i].Center.Z + p.W > -lamps[i].Range; if (on) touching.Add(i); }
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
-    if (amount <= .005f) touching.Clear();
-    if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {touching.Count} of {lamps.Count} lamps reach the picture, {touching.Count(i => share[i] > 0)} are lit");
-    // The viewer chooses from them for each draw.
-    var own = Burning(Seen.Count - 1); int now = Math.Min(Seen[^1].Count, own.Length) - 1; data.AddRange(new[] { (float)touching.Count + Warm.Count + (now < 0 ? 0 : 1), 0, 0, 0 });
-    foreach (var (at, power, range) in Warm) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / (range * range), power, power * .448f, power * .119f, 1 });
-    if (now >= 0) data.AddRange(new[] { own[now].Flame.X, own[now].Flame.Y, own[now].Flame.Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
-    foreach (int i in touching) { var x = lamps[i]; float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, share[i] }); }
+    var own = Burning(Seen.Count - 1, Seen[^1].Count - 1);
+    Land.Look(new V(1e9f)); Land.Look(eye); Lit.Begin(eye);
+    foreach (var (at, power, range) in Warm) Lit.Add(at, range, power * new V(1, .448f, .119f), sides, Land);
+    foreach (var at in own) Lit.Add(at, 15, 4.6f * new V(1, .477f, .119f), sides, Land); // HuntScene.Lantern
+    if (amount > .005f) for (int i = 0; i < lamps.Count; i++) Lit.Add(lamps[i].Center, lamps[i].Range, lamps[i].Strength * amount * Pick.Share[i] * new V(1, .434f, .084f), sides, Land);
+    Lit.End();
+    if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {Lit.Count} of {lamps.Count + Warm.Count + own.Count} lamps light the picture");
+    data.AddRange(new[] { (float)Lit.Count, 0, 0, 0 });
+    for (int i = 0; i < Lit.Count; i++) { Vector4 at = Lit.Lamps[2 * i], light = Lit.Lamps[2 * i + 1]; data.AddRange(new[] { at.X, at.Y, at.Z, at.W, light.X, light.Y, light.Z, 1 }); }
     return (data.ToArray(), Floats(facts.Values));
   }
 }}

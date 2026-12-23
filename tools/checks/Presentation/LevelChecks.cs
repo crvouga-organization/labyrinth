@@ -18,7 +18,7 @@ namespace Labyrinth.Checks
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             CheckBoards();
             CheckLevelRule();
-            CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline();
+            CheckLamps(); CheckLampSheet(); CheckSpare(); CheckTreePasses(); CheckSkyline();
         }
 
         // Hills hide what lies behind them and nothing else, also from somebody
@@ -69,22 +69,41 @@ namespace Labyrinth.Checks
                 }
             }
             Require(hidden > asked / 4, $"the hills hide {hidden} of {asked}");
-            // Land throws a shadow where it falls away faster than the light, and is asked for nothing else.
+            // Under a high sun land throws a shadow where it falls away faster than the light, and is asked for nothing else.
             var noon = V.Normalize(new V(.3f, 1, .5f)); var late = V.Normalize(new V(.2f, .3f, 1));
-            Require(ridge.Drops(At(40, 0, 40), At(72, 10, 72), noon, .1f) && !ridge.Drops(At(40, 0, 100), At(72, 0, 132), late, .1f), "a wall of land throws a shadow and flat land none");
+            Require(ridge.Drops(At(40, 0, 40), At(72, 10, 72), noon, .1f) && !ridge.Drops(At(40, 0, 100), At(72, 0, 132), noon, .1f), "a wall of land throws a shadow and flat land none");
+            Require(ridge.Drops(At(40, 0, 100), At(72, 0, 132), late, .1f), "under a low sun all land throws a shadow");
             Require(ridge.Drops(At(-400, 0, -400), At(400, 10, 400), noon, .1f), "a sheet as wide as the sea is not asked");
-            float Rolling(float x, float z) => 9 * MathF.Sin(x * .043f + 1) * MathF.Cos(z * .037f) + 4 * MathF.Sin(x * .11f) * MathF.Sin(z * .13f + 2) + 14;
-            int dark = 0, lit = 0;
-            foreach (var sun in new[] { noon, late, V.Normalize(new V(-.9f, .55f, .2f)) })
-            for (int tile = 0; tile < 100; tile++)
+            // What is dark with all the land drawn stays dark behind the pieces that are left. Only the sides turned to
+            // the sun are drawn, so on the way there each dark place needs one to come out of the hill through.
+            Func<float, float, float> cliffs = (x, z) => 14 * MathF.Tanh(6 * MathF.Sin(x * .021f + 1) * MathF.Cos(z * .017f)) + 30; var downs = Over(cliffs, out _);
+            int dark = 0, lit = 0, shaded = 0; var casts = new bool[400];
+            foreach (var sun in new[] { noon, V.Normalize(new V(-.9f, .55f, .2f)), V.Normalize(new V(.2f, .62f, -.75f)) })
             {
-                float x0 = -320 + tile % 10 * 64, z0 = -320 + tile / 10 * 64, flat = MathF.Sqrt(sun.X * sun.X + sun.Z * sun.Z);
-                if (hills.Drops(At(x0, 0, z0), At(x0 + 32, 30, z0 + 32), sun, .1f)) { dark++; continue; }
-                lit++;
-                for (float z = z0; z < z0 + 32; z += 1.7f) for (float x = x0; x < x0 + 32; x += 1.7f) for (float r = .5f; r < 60; r += .5f)
-                    Require(Rolling(x, z) - r * sun.Y / flat - Rolling(x - r * sun.X / flat, z - r * sun.Z / flat) < .4f, $"land that shades is taken for bright, {x}, {z}, {r} metres on");
+                for (int tile = 0; tile < 400; tile++)
+                {
+                    float x0 = -320 + tile % 20 * 32, z0 = -320 + tile / 20 * 32;
+                    casts[tile] = downs.Drops(At(x0, 0, z0), At(x0 + 32, 60, z0 + 32), sun, .1f);
+                    if (casts[tile]) dark++; else lit++;
+                }
+                float flat = MathF.Sqrt(sun.X * sun.X + sun.Z * sun.Z), ux = sun.X / flat, uz = sun.Z / flat, climb = sun.Y / flat;
+                foreach (float high in new[] { 0, .5f, 1.5f, 4 })
+                for (float pz = -318; pz < 320; pz += 10) for (float px = -318; px < 320; px += 10)
+                {
+                    float y = cliffs(px, pz) + high, most = 0, before = -high; bool held = false;
+                    for (float r = 1; r <= 240; r++)
+                    {
+                        float x = px + ux * r, z = pz + uz * r; if (MathF.Abs(x) >= 320 || MathF.Abs(z) >= 320) break;
+                        float over = cliffs(x, z) - y - climb * r; most = MathF.Max(most, over);
+                        held |= over <= 0 && before > 0 && casts[(int)((z + 320) / 32) * 20 + (int)((x + 320) / 32)];
+                        before = over;
+                    }
+                    if (before > 0 || most < .3f) continue;
+                    shaded++;
+                    Require(held, $"the sun shines through a hill onto {px}, {pz}, {high} m up, though {most} m of land lie before it");
+                }
             }
-            Require(dark > 20 && lit > 100, $"{dark} pieces of rolling land throw a shadow and {lit} none");
+            Require(dark > 100 && lit > 400 && shaded > 1000, $"{dark} pieces of land with cliffs throw a shadow and {lit} none, {shaded} dark places");
         }
 
         // Levels are made in frames that have time for them, and nearly never in a fight.

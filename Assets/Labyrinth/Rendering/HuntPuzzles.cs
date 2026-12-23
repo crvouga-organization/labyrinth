@@ -834,6 +834,16 @@ namespace Labyrinth.Rendering
             return f;
         }
 
+        // What lies between its logs once it burns, from where the flame stands.
+        public static Fittings BrazierCoals()
+        {
+            var f = new Fittings();
+            f.Lump(-Y * .06f, new Vector3(.25f, .10f, .24f), Ember, Metal, 12, 5, .20f, 3);
+            f.Kindle(0);
+            f.Coals(-Y * .06f, .31f, 22, true, 2, .5f);
+            return f;
+        }
+
         public static Fittings Milestone()
         {
             var f = new Fittings();
@@ -927,9 +937,11 @@ namespace Labyrinth.Rendering
             f.Masonry(Y * .06f, .56f, .24f, .56f, Footing, .05f);
             f.Rod(Y * .15f, Y * .74f, .14f, .1f, Dressed, Matte, 10);
             f.Rod(Y * .74f, Y * .8f, .15f, .15f, Bronze, Metal, 12);
-            f.Rod(Y * .8f, Y * 1, r * .45f, r, Bronze, Metal, 16);
-            f.Rod(Y * 1, Y * 1.03f, r, r * 1.03f, Bright, Metal, 16, true, false);
-            f.Rod(Y * .97f, Y * .985f, r * .86f, r * .86f, 0x2b2118, Metal, 16);
+            // A hollow bowl with coals in it, dead until somebody lights it.
+            f.Turned(default, 16, Bronze, Metal, (0, .79f), (r * .45f, .8f), (r * .78f, .90f), (r, 1), (r * 1.03f, 1.03f), (r * .96f, 1.03f));
+            f.Turned(default, 16, Soot, Metal, (r * .96f, 1.03f), (r * .88f, .97f), (r * .60f, .925f), (0, .91f));
+            float wide = .9f - .16f * size;
+            f.Coals(Y * .945f, .29f * wide, 13, false, 5);
             // Rings on the stem say how much it holds, for whoever looks closely.
             // They are round: a flat one would take all the light of the fire
             // above on its top, and none on its edge.

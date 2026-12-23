@@ -212,22 +212,37 @@ namespace Labyrinth.Rendering
             }, Matte);
         }
 
+        // What glows between the logs of a camp fire, as long as it burns: pieces
+        // no larger than a fist on a bed that shows red wherever they leave a gap.
+        public static Fittings CampCoals()
+        {
+            var f = new Fittings();
+            f.Lump(Y * .02f, new Vector3(.22f, .14f, .21f), Ember, Metal, 12, 5, .20f, 7);
+            f.Kindle(0);
+            f.Coals(Y * .03f, .30f, 30, true, 7, .5f);
+            return f;
+        }
+
+        // Turns what was laid since then into burning charcoal.
+        void Kindle(int first)
+        {
+            for (int k = first; k < Vertices.Count; k++) Vertices[k] = new Vertex(Vertices[k].Position, Vertices[k].Normal, Ember, Glass, DistrictPanels.Coal);
+        }
+
         // Charcoal heaped on whatever holds it. Burning coals are glass to the
         // district, so the lamp that lights the yard sits right among them.
-        void Coals(Vector3 at, float reach, int count, bool lit, ulong seed = 1)
+        void Coals(Vector3 at, float reach, int count, bool lit, ulong seed = 1, float small = 1)
         {
-            void One(int i, bool hot)
+            // One run of glass is one lamp, so the burning ones follow each other.
+            for (int i = 0; i < count; i++)
             {
-                float a = i * 2.4f + seed, far = Sqrt((i + .4f) / count), size = reach * (.26f + .13f * Rules.Unit(seed, (ulong)i));
+                float a = i * 2.4f + seed, far = Sqrt((i + .4f) / count), size = small * reach * (.26f + .13f * Rules.Unit(seed, (ulong)i));
                 var place = at + new Vector3(Sin(a) * far, .52f * (1 - far * far) + .10f, Cos(a) * far) * (reach * .82f);
                 int first = Vertices.Count;
                 // Dead ones are drawn as iron: nothing grows on them.
-                Lump(place, new Vector3(size, size * .74f, size * .86f), hot ? Ember : i % 3 == 0 ? 0x4b4643u : Soot, Metal, 6, 4, .42f, seed * 31 + (ulong)i);
-                for (int k = first; hot && k < Vertices.Count; k++) Vertices[k] = new Vertex(Vertices[k].Position, Vertices[k].Normal, Ember, Glass, DistrictPanels.Coal);
+                Lump(place, new Vector3(size, size * .74f, size * .86f), lit ? Ember : i % 3 == 0 ? Dye(Soot, Wrought, .2f) : Soot, Metal, small < 1 ? 7 : 8, small < 1 ? 4 : 5, .42f, seed * 31 + (ulong)i);
+                if (lit) Kindle(first);
             }
-            // The dead ones first: one run of glass is one lamp.
-            for (int i = 0; i < count; i++) if (!lit || i % 4 == 3) One(i, false);
-            for (int i = 0; lit && i < count; i++) if (i % 4 != 3) One(i, true);
         }
 
         // A fire basket: a dished floor, bars that bow outward and two straps, all
@@ -393,18 +408,19 @@ namespace Labyrinth.Rendering
                 float s = 2 * (u - Floor(u)) - 1, a = PI * s * (.35f + .65f * Abs(s)), b = PI * Rules.Clamp(v, 0, 1);
                 return new Vector3(Sin(b) * Sin(a), -Cos(b), Sin(b) * Cos(a));
             }
-            Skin(12, 17, (u, v) =>
+            // With fewer of them round it the nose ends in a shelf from cheek to cheek.
+            Skin(18, 22, (u, v) =>
             {
                 var d = Way(u, v); float x = Abs(d.X), y = d.Y;
-                float down = Rules.Clamp((.24f - y) / .46f, 0, 1), end = 1 - Rules.Clamp((-.22f - y) / .07f, 0, 1);
-                float rise = .030f * Pow(down, .8f) * end * Near(x, .13f + .10f * down) + .011f * Near(y - .27f, .10f) * Near(x, .62f) - .020f * Near(x - .36f, .19f) * Near(y - .10f, .14f)
-                    + .007f * Near(x - .52f, .24f) * Near(y + .16f, .20f) + (.008f * Near(y + .46f, .13f) - .009f * Near(y + .45f, .040f) + .010f * Near(y + .80f, .15f)) * Near(x, .30f);
+                float down = Rules.Clamp((.24f - y) / .46f, 0, 1), end = 1 - Rules.Clamp((-.22f - y) / .10f, 0, 1);
+                float rise = .036f * Pow(down, .8f) * end * Near(x, .10f + .07f * down) + .011f * Near(y - .27f, .10f) * Near(x, .62f) - .020f * Near(x - .36f, .19f) * Near(y - .10f, .14f)
+                    + .007f * Near(x - .52f, .24f) * Near(y + .16f, .20f) + (.010f * Near(y + .46f, .13f) - .014f * Near(y + .45f, .055f) + .010f * Near(y + .80f, .15f)) * Near(x, .30f);
                 float chin = Max(0, -y);
                 return new Vector3(d.X * .084f * (1 - .24f * chin * chin), 1.700f + y * .116f, .085f + d.Z * .066f + rise * Rules.Clamp(3 * d.Z, 0, 1));
             }, (u, v) =>
             {
                 var d = Way(u, v); float x = Abs(d.X);
-                return Dye(stone, deep, Min(.85f, .10f + .55f * Near(x - .36f, .17f) * Near(d.Y - .10f, .11f) + .55f * Near(d.Y + .45f, .045f) * Near(x, .34f) + .35f * Near(d.Y + .27f, .05f) * Near(x, .2f)
+                return Dye(stone, deep, Min(.85f, .10f + .55f * Near(x - .36f, .17f) * Near(d.Y - .10f, .11f) + .40f * Near(d.Y + .45f, .055f) * Near(x, .34f) + .12f * Near(d.Y + .27f, .07f) * Near(x, .2f)
                     + .35f * Max(0, 1 - 1.6f * Max(0, d.Z))));
             }, Matte);
         }
@@ -428,7 +444,8 @@ namespace Labyrinth.Rendering
                 float k = Rules.Clamp(v, 0, 1) * (rows.Length - 1); int j = Math.Min((int)k, rows.Length - 2);
                 var row = Vector4.Lerp(rows[j], rows[j + 1], k - j); float z = row.X, a = 2 * PI * u - PI, c = Cos(a), up = Max(0, c), down = Max(0, -c), cloth = Rules.Clamp((v - .4f) / .2f, 0, 1);
                 float x = row.Y * Sin(a) * (1 - .10f * up * up * up) * (1 + (.10f + 1.05f * cloth) * down * (1.4f - down)) * (1 + .035f * cloth * Sin(9 * a) * Max(0, .6f - c));
-                float y = middle + (c > 0 ? row.Z - middle : middle - row.W) * c;
+                // Both ends close in one point, however far that lies from the middle.
+                float heart = Rules.Clamp(middle, row.W, row.Z), y = heart + (c > 0 ? row.Z - heart : heart - row.W) * c;
                 if (z > .03f) z -= .045f * down * down;
                 return new Vector3(x, y, z);
             }, (u, v) => Dye(stone, deep, Max(0, .66f - .20f * v * (rows.Length - 1)) + (v > .35f ? .10f * Max(0, Cos(2 * PI * u)) : 0)), Matte);

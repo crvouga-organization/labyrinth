@@ -53,6 +53,9 @@ namespace Labyrinth.Rendering
         readonly RunPlan plan;
         readonly int[] doors = new int[4];
 
+        // How far a ladder leans over on its way to the edge.
+        static float Lean(in Spot s) => s.Arg == 2 ? .22f : .09f;
+
         public MazePieces(RunPlan plan, IIsland island)
         {
             this.plan = plan;
@@ -95,12 +98,15 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var s = plan.Spots[i];
-                if (s.Kind == SpotKind.Ladder && s.Arg != 1 || s.Kind == SpotKind.Ladder && plan.Spots[s.Link].Arg == 0)
+                if (s.Kind == SpotKind.Ladder && (s.Arg != 1 || plan.Spots[s.Link].Arg == 0))
                 {
-                    // From the ground to a little over the edge it leans on.
-                    plan.Carry(s.Link, .5f, out _, out float crest);
-                    float tall = Max(1.6f, crest - s.Y) + (s.Arg == 2 ? .85f : .25f);
-                    Pieces.Add(new Piece(PieceKind.Ladder, Own(Fittings.Rungs(tall)), i, V(s.At + s.Facing * (s.Arg == 2 ? .34f : .95f), s.Y), s.Facing.Yaw, 60));
+                    // From the ground to a little over the edge it leans on:
+                    // the face of a wall, or a floor that stands a step away.
+                    bool floor = s.Arg == 2;
+                    float away = floor ? .53f : s.At.Distance(plan.Spots[s.Link].At) * .5f - Stonework.Thickness * .5f - .17f;
+                    Point foot = s.At + s.Facing * away, rail = s.Facing.Right * .24f;
+                    float low = Min(island.Sample(foot - rail).Y, island.Sample(foot + rail).Y) - .04f, rise = plan.Brow(s.Link) - low, tall = rise + (floor ? .75f : .25f);
+                    Pieces.Add(new Piece(PieceKind.Ladder, Own(Fittings.Rungs(tall, Lean(s) * tall / rise)), i, V(foot, low), s.Facing.Yaw, 60));
                 }
                 if (s.Kind == SpotKind.Swing && s.Link > i)
                 {
@@ -121,7 +127,7 @@ namespace Labyrinth.Rendering
                         break;
                     case HazardKind.Bells:
                         Pieces.Add(new Piece(PieceKind.Bells, Shared(PieceKind.Bells, Fittings.TrumpetFlowers), i, at, h.Phase, 50));
-                        Pieces.Add(new Piece(PieceKind.Spores, Shared(PieceKind.Spores, Fittings.Spores), i, at, 0, 40));
+                        Pieces.Add(new Piece(PieceKind.Spores, 0, i, at, h.Phase, 40)); // drawn as air, see Cloud
                         break;
                     case HazardKind.Chimney: Pieces.Add(new Piece(PieceKind.Bricks, Shared(PieceKind.Bricks, Fittings.FallingBricks), i, at, h.Along.Yaw, 40)); break;
                     case HazardKind.Hand: Pieces.Add(new Piece(PieceKind.Sweep, Shared(PieceKind.Sweep, Fittings.ClockHand), i, at + Vector3.UnitY * Hazard.HandHeight, 0, 60)); break;
@@ -154,6 +160,15 @@ namespace Labyrinth.Rendering
 
         static float Pried(int grave, RunState before, RunState run, float alpha) =>
             Rules.Clamp((before.Lids[grave] + (run.Lids[grave] - before.Lids[grave]) * alpha) / RunRules.PryTicks, 0, 1);
+
+        // For how many seconds the flowers have been breathing, and how thick
+        // it hangs. It is gone when it does no more harm.
+        public (float Age, float Strength) Cloud(in Piece p, RunState run, float alpha)
+        {
+            var h = plan.Hazards[p.Index];
+            float breath = h.Beat(run.Ticks, run.Awake) - 1 + alpha - (Hazard.Period(h.Kind, run.Awake) - Hazard.Breath);
+            return (Max(0, breath) * Rules.Seconds, 1 - Rules.Clamp((breath - Hazard.Breath + 16) / 16, 0, 1));
+        }
 
         // False when there is nothing of it to see.
         public bool Pose(in Piece p, RunState before, RunState run, float alpha, float time, out int shape, out Matrix4x4 pose)
@@ -212,8 +227,27 @@ namespace Labyrinth.Rendering
                     if (run.Turned) at.Y -= 2.45f * Rules.Ease((run.Door - 1 + alpha) / RunState.DoorOpen);
                     break;
                 case PieceKind.Ladder:
-                    if (!run.Has(p.Index, RunState.Opened)) at.Y += 2.5f;
+                {
+                    // Drawn up out of reach of whoever stands before it.
+                    if (run.Has(p.Index, RunState.Opened)) break;
+                    var s = plan.Spots[p.Index];
+                    float rise = plan.Brow(s.Link) - at.Y;
+                    if (s.Arg == 2)
+                    {
+                        // On its side along the edge of the floor, on two pegs.
+                        Point end = Fittings.Stowed(plan, s, out Point along);
+                        at = new Vector3(end.X, plan.Spots[s.Link].Y - .27f, end.Z);
+                        var level = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Atan(Lean(s) / rise));
+                        var side = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, along.Dot(s.Facing.Right) > 0 ? -PI / 2 : PI / 2);
+                        turn = Quaternion.Concatenate(Quaternion.Concatenate(level, side), turn);
+                        break;
+                    }
+                    // It hangs on the wall it leant on, also where the ground
+                    // falls away towards that.
+                    float drawn = Min(2.5f + Max(0, s.Y - at.Y), rise - .3f);
+                    at += new Vector3(s.Facing.X, 0, s.Facing.Z) * (Lean(s) * drawn / rise) + Vector3.UnitY * drawn;
                     break;
+                }
                 case PieceKind.Rope:
                 {
                     // It goes with whoever holds it, and swings on without them.
@@ -265,10 +299,8 @@ namespace Labyrinth.Rendering
                         break;
                     }
                     if (breath < 0) return false;
-                    float open = Rules.Ease(Rules.Clamp(breath / 12, 0, 1)), gone = Rules.Clamp((breath - Hazard.Breath + 16) / 16, 0, 1);
-                    scale = new Vector3(h.Reach * open, 1.5f * open * (1 - .7f * gone), h.Reach * open);
-                    turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, time * .5f);
-                    at.Y += .1f - .3f * gone;
+                    float open = Rules.Ease(Rules.Clamp(breath / 12, 0, 1));
+                    scale = new Vector3(h.Reach * (.3f + .7f * open), 1, h.Reach * (.3f + .7f * open));
                     break;
                 }
                 case PieceKind.Bricks:
@@ -441,15 +473,26 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Leans a little into the wall behind it. Foot at the origin.
-        internal static Fittings Rungs(float tall)
+        // Where the foot of a ladder to a floor is while that is drawn up. From
+        // there it hangs in front of the floor's edge, away from the wall beside
+        // it. The edge is .83 from the spot at its foot.
+        internal static Point Stowed(RunPlan plan, in Spot foot, out Point along)
+        {
+            along = foot.Facing.Right;
+            float x = (foot.At - plan.Maze.Bays[plan.Maze.Find(foot.At)].At).Dot(along);
+            if (x > 0) { along = along * -1f; x = -x; }
+            return foot.At + foot.Facing * .75f + along * (-5.1f - x);
+        }
+
+        // Leans towards what is behind it. Foot at the origin.
+        internal static Fittings Rungs(float tall, float lean)
         {
             var f = new Fittings();
-            foreach (int s in Sides) f.Rod(new Vector3(s * .24f, 0, 0), new Vector3(s * .21f, tall, .08f), .035f, .03f, 0x76603f, Wood, 6);
+            foreach (int s in Sides) f.Rod(new Vector3(s * .24f, 0, 0), new Vector3(s * .21f, tall, lean), .035f, .03f, 0x76603f, Wood, 6);
             int n = (int)(tall / .32f);
             for (int i = 0; i < n; i++)
             {
-                float y = .25f + i * .32f, z = .08f * y / tall;
+                float y = .25f + i * .32f, z = lean * y / tall;
                 if (y > tall - .1f) break;
                 f.Rod(new Vector3(-.23f, y, z), new Vector3(.23f, y, z), .02f, .02f, i % 5 == 3 ? 0x8b7450u : 0x6b5636u, Wood, 5, false, false);
             }
@@ -536,8 +579,9 @@ namespace Labyrinth.Rendering
         internal static Fittings TrumpetFlowers()
         {
             // Along the flower and out from the middle of it, for one a hand long.
-            (float Along, float Wide)[] shape = { (0, .035f), (.1f, .045f), (.21f, .07f), (.3f, .125f), (.355f, .2f), (.365f, .27f), (.34f, .31f) };
-            const int sides = 15;
+            // The lining goes in as far as anybody can look, and there the throat closes.
+            (float Along, float Wide)[] shape = { (0, .035f), (.14f, .050f), (.25f, .088f), (.325f, .160f), (.352f, .240f), (.330f, .305f) };
+            const int sides = 20, blind = 2;
             var f = new Fittings();
             for (int i = 0; i < 6; i++)
             {
@@ -553,36 +597,25 @@ namespace Labyrinth.Rendering
                     for (int k = 0; k < 7; k++) stem[j, k] = on + (aside * Cos(2 * PI * k / 7) + up * Sin(2 * PI * k / 7)) * (.026f - .008f * t);
                 }
                 f.Skinned(stem, new uint[] { 0x4c6636, 0x4f6a38, 0x55703a, 0x5b763e, 0x627c42, 0x6c8448 }, Weave, false);
-                // It nods, and its rim is drawn out into five points and curls back.
+                // It nods. Its rim is drawn out into five soft points, curls back and is as thin as a leaf.
                 Vector3 line = Vector3.Normalize(outward - Y * (.18f + .3f * Rules.Unit(8, (ulong)i))), rise = Vector3.Cross(aside, line);
                 var skin = new Vector3[shape.Length, sides];
-                var lining = new Vector3[shape.Length, sides];
+                var lining = new Vector3[shape.Length - blind + 1, sides];
                 for (int j = 0; j < shape.Length; j++)
                 for (int k = 0; k < sides; k++)
                 {
-                    float turn = 2 * PI * k / sides, edge = Max(0, (j - 2) / 4f), point = Cos(5 * turn);
-                    float wide = shape[j].Wide * (1 + .13f * edge * edge * point), along = shape[j].Along - .03f * edge * edge * point;
+                    float turn = 2 * PI * k / sides, edge = Max(0, (j - 2) / 3f), point = Cos(5 * turn), thick = .005f * (1 - edge * edge);
+                    float wide = shape[j].Wide * (1 + (.085f * point + .035f * Sin(2 * turn + i)) * edge * edge), along = shape[j].Along - (.022f * point + .016f * Sin(3 * turn + 2 * i)) * edge * edge;
                     var spoke = aside * Cos(turn) + rise * Sin(turn);
                     skin[j, k] = neck + (line * along + spoke * wide) * size;
-                    lining[j, k] = neck + (line * (along + .004f) + spoke * (wide - .006f)) * size;
+                    if (j == 0) lining[0, k] = neck + (line * .11f + spoke * .004f) * size;
+                    if (j >= blind) lining[j - blind + 1, k] = neck + (line * (along + .6f * thick) + spoke * (wide - thick)) * size;
                 }
                 uint petal = i % 2 == 0 ? 0xe2dac2u : 0xd8c4c0u, deep = i % 2 == 0 ? 0x8a6a3au : 0x7a4452u;
                 uint On(float t, uint from) => Dye(from, petal, t);
-                f.Skinned(skin, new[] { 0x7f9150u, On(.35f, 0x7f9150), On(.7f, 0x7f9150), On(.9f, 0x7f9150), petal, petal, On(.8f, deep) }, Weave, false);
-                f.Skinned(lining, new[] { deep, deep, On(.15f, deep), On(.4f, deep), On(.75f, deep), petal, On(.8f, deep) }, Weave, true);
+                f.Skinned(skin, new[] { 0x7f9150u, On(.4f, 0x7f9150), On(.75f, 0x7f9150), On(.95f, 0x7f9150), petal, petal }, Weave, false);
+                f.Skinned(lining, new[] { i % 2 == 0 ? 0x2e2414u : 0x2a1a1cu, On(.12f, deep), On(.5f, deep), On(.85f, deep), petal }, Weave, true);
                 f.Rod(neck + line * .1f * size, neck + line * .33f * size + rise * .02f, .008f, .014f, 0xd8b858, Weave, 5);
-            }
-            return f;
-        }
-
-        // One metre across and one high, scaled as it spreads.
-        internal static Fittings Spores()
-        {
-            var f = new Fittings();
-            for (int i = 0; i < 60; i++)
-            {
-                float a = i * 2.4f, r = Sqrt(Rules.Unit(8, (ulong)i)), y = Rules.Unit(9, (ulong)i);
-                f.Lump(new Vector3(Sin(a) * r, y, Cos(a) * r), new Vector3(.02f, .03f, .02f) * (1 + Rules.Unit(10, (ulong)i)), i % 3 == 0 ? 0xf0dc8au : 0xd9c37au, i % 3 == 0 ? Glass : Matte, 5, 3);
             }
             return f;
         }
@@ -669,8 +702,8 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             switch (kind)
             {
-                case GlowKind.Candle: f.Fire(default, .075f, 3, .008f); break;
-                case GlowKind.Fire: f.Coals(-Y * .10f, .24f, 12, true, 4); f.Fire(default, .55f, 7, .14f); break;
+                case GlowKind.Candle: f.Fire(default, .075f, 3, .008f); break; // near by the flame is air instead, see PuzzleAir
+                case GlowKind.Fire: f.Coals(-Y * .10f, .24f, 12, true, 4); break; // what burns over them is air
                 default: f.Rod(-Y * .08f, Y * .1f, .06f, .055f, kind == GlowKind.Cold ? 0xa9d4ffu : kind == GlowKind.Green ? 0x9ff0b0u : 0xffbe62u, Glass, 8); break;
             }
             return f;

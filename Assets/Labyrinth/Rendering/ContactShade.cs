@@ -68,11 +68,12 @@ namespace Labyrinth.Rendering
             Animal(new Vector3(body.At.X, body.Bottom, body.At.Z), body.Yaw, slope, .15f, .52f);
         }
 
-        public void Animal(Vector3 floor, float yaw, float slope, float halfWidth, float halfLength)
+        // One that lies down keeps nearly all the light from the ground at its side.
+        public void Animal(Vector3 floor, float yaw, float slope, float halfWidth, float halfLength, float down = 0)
         {
             var face = Point.Forward(yaw);
             Weigh(floor, .60f);
-            Stamp(floor, face, face * slope, halfWidth, halfLength, .35f, .38f);
+            Stamp(floor, face, face * slope, halfWidth, halfLength, .35f - .13f * down, .38f + .44f * down);
         }
 
         // Something with feet of its own shape: only where it stands.
