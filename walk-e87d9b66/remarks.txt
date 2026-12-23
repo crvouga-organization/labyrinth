@@ -1,0 +1,20 @@
+Shared branch e87d9b66, seeds 3, 7, 21 and 40, the same sixteen cameras as in walk-0f28e635, old beside new (64 pictures). No camera stands inside anything.
+
+FIXED SINCE THE LAST ROUND
+ -  Seeds 40 and 3, beach: the net hangs from the hands, runs over the knees and lies in folds on the ground. The hovering disc is gone. (fixed-net-seed40.jpg and fixed-net-seed3.jpg, before left, now right) One corner still stands up in the air beside the knee when the hand is lifted.
+
+CHANGED, NEITHER BETTER NOR WORSE
+ -  The noise from a table (f902db9f) moves stains, moss and the shade of single stones on all walls and paving. I looked for repeats, straight cuts and grids on all four seeds and found none.
+
+NOTHING BECAME WORSE.
+
+THE UGLIEST, worst first. Seven points are left. Pictures of all of them are in walk-7d77794e, the numbers in brackets are the ones used there.
+ 1  Seed 21, quay: big tufts of beach grass like stiff fans, each ending in a blunt wedge on the pebbles, without root or shadow. (1)
+ 2  Seed 21, beach and quay: bright green turf in small pieces with a clean edge on the sand, like cut felt. (3)
+ 3  Seed 40 court2, seed 3 fight: the paving ends in long points and saw teeth. (4)
+ 4  Seeds 40 and 21: earth in the beds is flat and streaked in one direction, like a planed board. Small. (5)
+ 5  Seed 21, gate: a slanted line through the stones on both sides of the leaf. Only within about 10 m. (6)
+ 6  Seed 40 court2, seed 21 gate: in the evening the walls are brighter than by day. (7)
+ 7  Seed 3 court4: summer green leaves at the foot of the lily in deep snow. (8)
+
+The cave floor on seed 4 (021d844d) is not in this version and no camera of this walk looks at it.
