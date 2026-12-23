@@ -151,19 +151,19 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 case AirKind.Knock:
-                    // A blow lands: earth flies off the place, thick in the middle and
-                    // in rags around it, and some grit.
-                    for (int i = 0; i < 12; i++)
+                    // A blow lands: earth flies off the place in rags of every size, no
+                    // two as far or as high as each other, and crumbs hop out of it.
+                    for (int i = 0; i < 16; i++)
                     {
-                        float a = i * 2.4f, far = i < 4 ? .12f : .40f + .5f * Die();
-                        Card(Dust, new Vector3(Sin(a) * .1f, .2f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, .7f * Die() - .12f, Cos(a) * far),
-                            .16f, i < 4 ? .48f : .26f + .2f * Die(), .03f * Die(), .5f + .3f * Die(), .75f + .25f * Die());
+                        float a = i * 2.4f + Die(), far = (i < 5 ? .10f : .35f) + .55f * Die();
+                        Card(Dust, new Vector3(Sin(a) * .1f, .2f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, .85f * Die() * Die() - .08f, Cos(a) * far),
+                            .15f, .26f + .38f * Die(), .04f * Die(), .5f + .3f * Die(), .75f + .25f * Die());
                     }
-                    for (int i = 0; i < 26; i++)
+                    for (int i = 0; i < 18; i++)
                     {
-                        float a = i * 2.4f, far = .7f + .9f * Die();
-                        Card(Dust, new Vector3(Sin(a) * .1f, .2f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, 1.3f * Die() - .5f, Cos(a) * far),
-                            .032f, .020f, .02f * Die(), .30f + .3f * Die(), 1);
+                        float a = i * 2.4f, far = .4f + .9f * Die(), grain = .022f + .030f * Die() * Die();
+                        Card(Falling, new Vector3(Sin(a) * .1f, .1f * Die() - .1f, Cos(a) * .1f), new Vector3(Sin(a) * far, .25f + .75f * Die(), Cos(a) * far),
+                            grain, grain, .02f * Die(), .40f + .3f * Die(), 1);
                     }
                     break;
                 case AirKind.Salt:

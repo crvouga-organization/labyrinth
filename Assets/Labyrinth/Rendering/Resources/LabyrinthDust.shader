@@ -59,6 +59,8 @@ Shader "Labyrinth/Dust"
                 // Dust slows down in the air, what falls speeds up, a spark wanders.
                 float gone = kind == 1 ? live * live : kind == 2 ? live : eased;
                 float3 at = v.position.xyz + v.flow.xyz * gone;
+                // Crumbs of earth hop off a blow and fall back.
+                if (kind == 1 && _Burst.w < 0) at = v.position.xyz + v.flow.xyz * float3(live, 4 * live * (1 - live), live);
                 // A tongue stretches as it leaves the coals.
                 if (kind == 5) at = v.position.xyz + v.flow.xyz * lerp(.5 * live * live, .62 + .75 * live, up);
                 else if (kind == 6) at = v.position.xyz + v.flow.xyz * up;
@@ -181,14 +183,17 @@ Shader "Labyrinth/Dust"
                 float cloud = SAMPLE_TEXTURE2D(_LabRipple, sampler_LabRipple, u).b;
                 // Torn to its middle, and thinner the longer it hangs: a round edge looks like cotton wool.
                 cloud = cloud * .62 + .38 * SAMPLE_TEXTURE2D(_LabRipple, sampler_LabRipple, u * 2.85 + float2(die * 2.9, die * 8.3 - age * .12)).b;
-                float body = saturate(1.02 - r - 1.25 * (1 - cloud) * saturate(.25 + 1.3 * r)), left = 1 - age;
+                half earth = saturate(-_Burst.w), crumb = earth * step(abs(kind - 1), .5);
+                float body = saturate(1.02 - r - lerp(1.25, 1.75, earth) * (1 - cloud) * saturate(.25 + 1.3 * r)), left = 1 - age;
                 float cover = min(.65, 1.35 * body * (2 - body) * strength * smoothstep(0, .07, age) * left * sqrt(left));
+                cover = lerp(cover, saturate(2.5 - 3 * r) * strength * smoothstep(1, .8, age), crumb);
                 clip(cover - .004);
-                half3 light = DayLight(i.world);
+                // The sun shines into thrown-up earth from the side as well, however low it stands.
+                half3 light = lerp(DayLight(i.world), _LabKey.rgb * (.85 * KeyShade(i.world, float3(0, 1, 0))) + AmbientLight(float3(0, 1, 0), .8), earth);
                 half3 pale = lerp(half3(.80, .84, .85), lerp(half3(.30, .30, .30), half3(.50, .51, .51), cloud), saturate(_Burst.w));
                 half3 dun = lerp(lerp(half3(.56, .48, .36), half3(.72, .64, .52), cloud), lerp(half3(.50, .50, .13), half3(.78, .72, .26), cloud), saturate(_Burst.w));
-                // What a blow throws up is the ground, and no paler than that. Stone dust would be mist in the shade.
-                dun = lerp(dun, lerp(half3(.25, .165, .09), half3(.43, .305, .18), cloud), saturate(-_Burst.w));
+                // What a blow throws up is the ground, a little paler as it is dry and fine. Stone dust would be mist in the shade.
+                dun = lerp(dun, lerp(half3(.36, .25, .145), half3(.62, .455, .29), cloud) * lerp(1, .38, crumb), earth);
                 half3 tint = kind == 3 ? pale : dun;
                 return half4(Develop(Through(tint * light, i.world)) * cover, cover);
             }
