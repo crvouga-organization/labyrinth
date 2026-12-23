@@ -70,8 +70,10 @@ namespace Labyrinth.Simulation
             nudged.Add(j);
         }
 
+        // Somebody who slides past one animal can be held by the next, which
+        // is then as far off as their turning room and a little more.
         bool Against(in WildSpace space, BodyId id, in Body b, Point way) =>
-            space.Overlaps(b.Y, Height(id)) && space.Hit(b.Position, way * .25f, Radius(id) + .06f, out _, out _) && Open(space, b, id);
+            space.Overlaps(b.Y, Height(id)) && space.Hit(b.Position, way * .25f, Radius(id) + .15f, out _, out _) && Open(space, b, id);
 
         static bool OffLane(in WildEncounter e) => e.Aside || e.Push >= WildEncounter.Patience;
 
@@ -100,10 +102,13 @@ namespace Labyrinth.Simulation
 
         float Rise(in WildPose lane, Point shift) => Island.Sample(lane.At + shift).Y - Island.Sample(lane.At).Y;
 
+        // What keeps an animal from a step, where that is not another animal.
+        const int Nothing = -1, TooFar = -2, Steep = -3, Solid = -4, Somebody = -5;
+
         // The next step out of somebody's way, and who stands in it if there is none.
         bool Goes(in Visit v, in WildPose lane, in Nudge nudge, out Point shift, out int other)
         {
-            other = -1;
+            other = Nothing;
             float right = (v.Pose.At - nudge.From).Dot(nudge.Way.Right);
             float side = Abs(right) > .05f ? Sign(right) : (v.Old.Slot & 1) == 0 ? 1 : -1;
             foreach (float turn in Sidesteps)
@@ -137,13 +142,15 @@ namespace Labyrinth.Simulation
 
         // Whether it can take this one step: dry and level enough, nothing
         // solid in between and nobody there, or at least no nearer than now.
+        // Says what is in the way: another animal, or one of the above.
         bool Stands(in Visit v, in WildPose lane, Point shift, float room, bool peers, out int other)
         {
-            other = -1;
+            other = TooFar;
             if (shift.Squared > WildRecords.Aside * WildRecords.Aside ||
                 lane.Support != WildSupport.Ground || lane.Buoyancy > .1f) return false;
             Surface home = Island.Sample(lane.At), here = Island.Sample(v.Pose.At), there = Island.Sample(lane.At + shift);
             // On a bridge or a stone it has nowhere to go to the side.
+            other = Steep;
             if (Abs(home.Y - lane.Y) > .15f || there.Depth > Max(.1f, here.Depth)) return false;
             float rise = there.Y - home.Y;
             if (Abs(rise) > WildRecords.Climb ||
@@ -151,7 +158,11 @@ namespace Labyrinth.Simulation
             var next = new WildEncounter(v.Old.Range, v.Old.Slot, x: (int)Round(shift.X * WildEncounter.Metre),
                 z: (int)Round(shift.Z * WildEncounter.Metre), rise: (int)Round(rise * WildEncounter.Metre),
                 push: WildEncounter.Patience).Place(lane);
-            const float knee = .3f, chest = .15f;
+            float knee = .3f, chest = .15f;
+            other = Solid;
+            // A bed can lie so close to a rock that nothing as broad as that gets
+            // away from it. Then only its back has to come past.
+            if (!contacts.Clear(v.Pose.At, v.Pose.Y + knee, v.Pose.At + new Point(.01f, 0), v.Pose.Y + knee, chest)) { knee = .6f; chest = .03f; }
             float length = v.Route.Species.Length;
             if (!contacts.Clear(v.Pose.At, v.Pose.Y + knee, next.At, next.Y + knee, chest)) return false;
             for (int end = 0; end < 2; ++end)
@@ -160,6 +171,7 @@ namespace Labyrinth.Simulation
                 if (!contacts.Clear(next.At, next.Y + knee, next.At + next.Forward * reach, next.Y + knee) &&
                     contacts.Clear(v.Pose.At, v.Pose.Y + knee, v.Pose.At + v.Pose.Forward * reach, v.Pose.Y + knee)) return false;
             }
+            other = Somebody;
             var space = new WildSpace(v.Route.Species, next);
             for (var id = BodyId.Seat0; id <= BodyId.Tideglass; ++id)
             {
@@ -169,6 +181,7 @@ namespace Labyrinth.Simulation
                 if (gap < room && gap < v.Space.Offset(b.Position).Length - v.Space.Radius - Radius(id) &&
                     Open(space, b, id)) return false;
             }
+            other = Nothing;
             if (!peers) return true;
             for (int i = 0; i < visits.Count; ++i)
             {

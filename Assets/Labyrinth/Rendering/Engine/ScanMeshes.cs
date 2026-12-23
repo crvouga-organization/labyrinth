@@ -29,8 +29,10 @@ namespace Labyrinth.Rendering
         static IngredientLibrary source;
         readonly Mesh[][] meshes = new Mesh[Scans.Count][];
         readonly int[] pages = new int[Scans.Count];
-        readonly ScanPack pack;
+        // Until every part is made from it.
+        ScanPack pack;
         readonly SurfaceArrays arrays;
+        readonly int count;
         readonly Stopwatch clock = new Stopwatch();
         int made;
         bool turn;
@@ -38,6 +40,7 @@ namespace Labyrinth.Rendering
         public ScanMeshes(ScanPack pack)
         {
             this.pack = pack;
+            count = pack.Count;
             arrays = new SurfaceArrays(pack.Pages);
         }
 
@@ -54,8 +57,8 @@ namespace Labyrinth.Rendering
 
         // Ready once every part can be drawn, with small pages at first.
         // Complete once the full pages have taken their place.
-        public bool Ready => made == pack.Count && arrays.Colour;
-        public bool Complete => made == pack.Count && arrays.Complete;
+        public bool Ready => made == count && arrays.Colour;
+        public bool Complete => made == count && arrays.Complete;
 
         public Mesh At(int part, int level) => meshes[part][level];
 
@@ -65,9 +68,14 @@ namespace Labyrinth.Rendering
         {
             if (Complete) return;
             clock.Restart();
-            while (made < pack.Count)
+            while (made < count)
             {
                 Make(made++);
+                if (made == count)
+                {
+                    pack = null;
+                    if (shared == this) source.Forget("scans");
+                }
                 if (clock.Elapsed.TotalMilliseconds >= milliseconds) return;
             }
             if (!arrays.Step(milliseconds - clock.Elapsed.TotalMilliseconds)) return;

@@ -85,12 +85,14 @@ half Barked(float share)
     return (share > 1 ? share - 1 : share) >= .5;
 }
 
-// A plate opens from the thick of the crown outward and closes the same way,
-// so that no pattern of dots shows on the way.
-half Opened(half cover, float share)
+// A plate opens with its bark, which the near tree drops at half way, and then
+// from the deep of the crown out to its tips. Its rim is a pixel wide at any
+// distance: a cover in between, over a whole crown, is a grid of dots.
+half PlateCover(half cover, half4 lie, float shown)
 {
-    float shown = share > 1 ? share - 1 : share;
-    return saturate((cover - lerp(1.05, .38, shown)) * 3 + .5);
+    half deep = lie.a * saturate(lie.b * 3);
+    half rim = saturate((cover - .38) / max(fwidth(cover), .06) + .5), front = (lerp(.1, 1.05, shown * shown) - deep) / max(fwidth(deep), .04) + .5;
+    return shown > .999 ? rim : rim * saturate(front);
 }
 
 float Gust(float2 at)

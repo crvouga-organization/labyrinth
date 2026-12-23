@@ -66,12 +66,18 @@ Shader "Labyrinth/Cover"
         // Snow lies in lumps over the upper half of a tuft, and the more of it
         // the farther that leans. About half of the tips stay bare, or tall
         // grass would be a bundle of white spikes. The foot stands dark in the shelter of the
-        // rest. Ash is dust and clings to all of it. "lump" is 0 to 1.
+        // rest. Ash is dust and clings to all of it. "lump" is 0 to 1, and "bow"
+        // sinks to -1 where a roof keeps both off.
         half3 Laid(half3 albedo, float t, float bow, half lump)
         {
-            half snow = smoothstep(.52, .76, smoothstep(.22, .80, t) * saturate(.30 + .45 * bow) + 1.4 * (lump - .5)) * _LabLand.x;
-            half ash = saturate(.42 + .50 * t) * lerp(.55, 1, lump) * .85 * _LabLand.y;
+            half snow = smoothstep(.52, .76, smoothstep(.22, .80, t) * saturate(.30 + .45 * bow) + 1.4 * (lump - .5)) * saturate(1 + bow) * _LabLand.x;
+            half ash = saturate(.42 + .50 * t) * lerp(.55, 1, lump) * saturate(1 + bow) * .85 * _LabLand.y;
             return lerp(lerp(albedo, half3(.17, .163, .155), ash), half3(.70, .72, .75), snow);
+        }
+        float Under(float bow, float3 foot)
+        {
+            [branch] if (_LabLand.x + _LabLand.y > 0) bow = lerp(bow, -1, Dry(RoofOver(foot, float3(0, 1, 0)), foot.xz));
+            return bow;
         }
         // A blade is a few dots wide. Its corners are too near to each other for
         // anybody to miss light worked out in between.
@@ -113,6 +119,16 @@ Shader "Labyrinth/Cover"
             float3 tile = TransformObjectToWorld(float3(0, 0, 0));
             float rank = v.trait.x, t = v.position.z, sided = v.position.w * 2 - 1;
             float2 root = tile.xz + v.position.xy * COVER_TILE;
+            // Too far off for its rank, wherever its tuft draws it: gone before
+            // the maps are read. No tuft shows more than 1.26 of its share.
+            bool flower = v.trait.w > .1;
+            float flat_ = max(0, distance(root, _WorldSpaceCameraPos.xz) - .7);
+            [branch] if (flower ? flat_ > 42 : rank >= 1.26 * StandingAt(flat_))
+            {
+                o = (BladeVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
             // The tile repeats. The place it lies on does not.
             float4 own = float4(Hash12(root * 7.13 + v.trait.y * 31), Hash12(root.yx * 5.37 + v.trait.z * 17),
                                 Hash12(root * 3.71 + v.trait.z * 53), Hash12(root.yx * 9.17 + v.trait.y * 11));
@@ -170,7 +186,6 @@ Shader "Labyrinth/Cover"
             float pixel = _CoverView.x * away;
 
             // Blades that lose their place sink instead of blinking out.
-            bool flower = v.trait.w > .1;
             float kept = saturate((standing * share - rank) * lerp(14, 45, smoothstep(9, 24, away)));
             half3 bloom = 0;
             if (flower)
@@ -273,7 +288,7 @@ Shader "Labyrinth/Cover"
             o.clip = TransformWorldToHClip(p);
             Matter leaf;
             // Snow slides off a single blade. Only a few bent ones bear any.
-            leaf.albedo = Laid(base * lerp(1, .74, _LabWet.y), t, bow, .12 + .5 * own.w * own.w);
+            leaf.albedo = Laid(base * lerp(1, .74, _LabWet.y), t, Under(bow, foot), .12 + .5 * own.w * own.w);
             leaf.normal = normal;
             leaf.shelter = deep;
             leaf.rough = lerp(.52, .28, _LabWet.y);
@@ -309,6 +324,12 @@ Shader "Labyrinth/Cover"
             float3 tile = TransformObjectToWorld(float3(0, 0, 0));
             float t = v.position.z, sided = v.position.w * 2 - 1;
             float2 root = tile.xz + v.position.xy * COVER_TILE;
+            [branch] if (v.trait.x >= RanksAt(max(0, distance(root, _WorldSpaceCameraPos.xz) - .4)))
+            {
+                o = (TuftVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
             float4 own = float4(Hash12(root * 7.13 + v.trait.y * 31), Hash12(root.yx * 5.37 + v.trait.z * 17),
                                 Hash12(root * 3.71 + v.trait.z * 53), Hash12(root.yx * 9.17 + v.trait.y * 11));
             root += (own.xy - .5) * .5;
@@ -371,7 +392,8 @@ Shader "Labyrinth/Cover"
             float wide = isDune ? high * max(slice, .36) : max(high * slice * 1.25, lerp(.085, .15, apart) * kept);
             float spread = lerp(isDune ? .10 : lerp(.15, .45, smoothstep(.55, .95, turf)), 1.55, t), broad = wide * spread;
             // A blade is as wide as a blade, however tall the tuft.
-            o.sheaf = float4(sided * spread, t, round(clamp(wide / lerp(.0095, .024, apart), 4, 26)) + .05 + .9 * sheaf.z, 0);
+            // Only marram bears seed, and says so with 32 blades more than it has.
+            o.sheaf = float4(sided * spread, t, round(clamp(wide / lerp(.0095, .024, apart), 4, 26)) + (isDune ? 32 : 0) + .05 + .9 * sheaf.z, 0);
             float3 side = float3(ahead.y, 0, -ahead.x);
             foot.xz += ahead * (high * .10 * sheaf.y);
             float gust = GustAt(root), limp = saturate(high * 2.2);
@@ -393,7 +415,7 @@ Shader "Labyrinth/Cover"
             bow = min(1.05, bow);
             // It has two bends at most. Leaning from the root on, it does not fold at them.
             float3 along = float3(lean.x, 0, lean.y), p = foot + up * (high * (t - .30 * bow * t * t) - .012 - .02 * high) + along * (high * t * (.42 + .58 * t));
-            o.sheaf.w = isDune ? -max(.01, bow) : bow; // only marram bears seed
+            o.sheaf.w = Under(bow, foot);
             side = normalize(side - up * dot(side, up));
             p += side * (sided * .5 * broad);
             float3 normal = normalize(cross(side, normalize(up + (.42 + 1.16 * t) * along)));
@@ -468,8 +490,8 @@ Shader "Labyrinth/Cover"
             // corners. The picture gives them their grain.
             Strand Pointed(float4 sheaf, float spread, out float across)
             {
-                float count = floor(sheaf.z), at = .5 + .5 * sheaf.x / max(.05, spread), seed = sheaf.z * 7;
-                half seeds = step(sheaf.w, 0) * step(.42, frac(seed * 3.1));
+                float marram = step(32, sheaf.z), count = floor(sheaf.z) - 32 * marram, at = .5 + .5 * sheaf.x / max(.05, spread), seed = sheaf.z * 7;
+                half seeds = marram * step(.42, frac(seed * 3.1));
                 Strand front = Row(at, ceil(count * .62), seed, sheaf.y, .36, seeds);
                 Strand back = Row(at, ceil(count * .50), seed + 3.7, sheaf.y, .34, seeds);
                 back.tone *= .8;
@@ -488,7 +510,7 @@ Shader "Labyrinth/Cover"
                 [branch] if (_LabLand.x + _LabLand.y > 0)
                 {
                     float lump = Patch(float2(across * .42 + 7.3 * i.sheaf.z, i.sheaf.y * 3.1 + i.uv.x * 9));
-                    albedo = Laid(albedo, blade.up, abs(i.sheaf.w), lerp(lump, saturate(5 * leaf.g), .5 * _LabLand.y));
+                    albedo = Laid(albedo, blade.up, i.sheaf.w, lerp(lump, saturate(5 * leaf.g), .5 * _LabLand.y));
                 }
                 return half4(Develop(albedo * i.light * i.veil.w + i.veil.rgb), blade.cover);
             }

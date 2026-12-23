@@ -29,6 +29,17 @@ Shader "Labyrinth/Fall"
                 float4 color : TEXCOORD1;
             };
 
+            // From a roofed court to one beside it that lies open. The bits are those
+            // that RoofOver reads.
+            float2 WayOut(float3 p, float luck)
+            {
+                float4 w = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(p.xz / 12 + .5) + 32.5) / 64, 0);
+                uint roof = (uint)(w.a * 255 + .5) >> 3u & 15u;
+                bool back = (roof & 4u) != 0u, on = (roof & 8u) != 0u;
+                float go = back && (!on || luck < .5) ? -1 : on ? 1 : 0;
+                return (roof & 2u) != 0u ? float2(0, go) : float2(go, 0);
+            }
+
             FallVaryings FallVertex(float4 position : POSITION)
             {
                 FallVaryings o;
@@ -49,6 +60,16 @@ Shader "Labyrinth/Fall"
                 float3 cell = frac(seed + (float3(_LabFieldTo.z * share, -fall * seconds, _LabFieldTo.w * share) - eye) / box);
                 float3 p = eye + (cell - .5) * box;
                 if (!streak) p += .22 * float3(sin(seconds * 1.1 + odd * 40), .4 * sin(seconds * 1.7 + rank * 50), cos(seconds * .9 + rank * 30));
+                // Under a roof of the maze nothing falls. Those pieces are dealt out
+                // before its open ends, where whoever stands in there sees them. They
+                // are larger, or nobody would from so far off.
+                bool inside = Dry(RoofOver(p, float3(0, 1, 0)), p.xz) > .98 * frac(other * 29.1);
+                [branch] if (inside)
+                {
+                    float2 way = WayOut(p, frac(other * 41.3));
+                    p.xz += 12 * way;
+                    shown *= dot(way, way);
+                }
                 // Nothing falls through a roof, and little through a crown.
                 float roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, p.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
                 shown *= step(roof, .62) * step(frac(other * 17.3), 1.3 - 1.3 * roof) * step(_LabHaze.w, p.y);
@@ -60,6 +81,7 @@ Shader "Labyrinth/Fall"
                 // As thin as they are, they would slip between the pixels.
                 // Draw them wider there, and fainter by as much.
                 float size = streak ? .0016 : flake ? .0035 + .0045 * odd : .0035 + .006 * odd * odd;
+                if (inside) size *= 1.6;
                 float least = (streak ? .00055 : .0009) * away, wide = max(size, least), thin = size / wide;
                 float3 along, side;
                 if (streak)

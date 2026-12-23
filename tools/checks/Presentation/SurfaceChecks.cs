@@ -72,7 +72,8 @@ namespace Labyrinth.Checks
             var all = new Surfaces();
             SeeTables(all, plan);
             SeeFoes(all, plan, island);
-            SeeRun(all, plan, island);
+            var maze = SeeRun(all, plan, island);
+            if (library != null) SeeSent(maze, plan, island, library);
             SeeLand(all, plan, island, library);
             all.Finish($"seed {island.Seed} in {clock.Elapsed.TotalSeconds:F1} s");
         }
@@ -115,7 +116,7 @@ namespace Labyrinth.Checks
                 ("stake", Fittings.Stake), ("lamp", Fittings.HandLamp), ("brazier", Fittings.Brazier), ("toll pole", Fittings.TollPole),
                 ("snare", Fittings.Noose), ("songbird", Fittings.Songbird), ("apple", Fittings.Apple), ("cask", Fittings.Barrel),
                 ("draw irons", Fittings.DrawIrons), ("lever", Fittings.Lever), ("drawbar", Fittings.Drawbar), ("coffer", () => Fittings.Coffer(false)),
-                ("hood", () => Fittings.Coffer(true)), ("spear", Fittings.Spear), ("Tideglass", Fittings.Tideglass), ("transfer wheels", Fittings.TransferWheel)
+                ("hood", () => Fittings.Coffer(true)), ("spear", Fittings.Spear), ("camp coals", Fittings.CampCoals), ("Tideglass", Fittings.Tideglass), ("transfer wheels", Fittings.TransferWheel)
             }) all.See(name, make);
             for (int l = 0; l < CoverBlades.Levels; l++) { CoverBlades.Build(l, out var corners, out var faces); all.See("blades " + l, corners.Length, faces.Length, ushort.MaxValue); }
             for (int l = 0; l < CoverBlades.TuftLevels; l++) { CoverBlades.BuildTufts(l, out var corners, out var faces); all.See("tufts " + l, corners.Length, faces.Length, ushort.MaxValue); }
@@ -143,7 +144,7 @@ namespace Labyrinth.Checks
         }
 
         // What this run has laid out: HuntScene and its parts.
-        static void SeeRun(Surfaces all, RunPlan plan, IIsland island)
+        static MazeDrawing SeeRun(Surfaces all, RunPlan plan, IIsland island)
         {
             for (int i = 0; i < plan.Spots.Count; i++)
             {
@@ -181,6 +182,45 @@ namespace Labyrinth.Checks
                 foreach (var (name, grown) in new[] { ("solid", bed.Solid), ("leaves", bed.Cards), ("sprigs", bed.Close), ("distant", bed.Distant) })
                     if (!grown.Empty) all.See($"growth {i} {name}", grown.Corners.Count, grown.Faces.Count);
             }
+            return maze;
+        }
+
+        // Stands for the graphics card. What arrives is known by its indices.
+        sealed class Sent : ICarrier
+        {
+            public object Carry(Shape shape) => shape.Faces.Length;
+            public void Drop(object carried) { }
+        }
+
+        // A browser sends each court off once it is cut, before anything grows
+        // there. The same courts have to arrive with every triangle, the same
+        // has to grow, and all of it has to be seen from the same places.
+        static void SeeSent(MazeDrawing whole, RunPlan plan, IIsland island, IngredientLibrary library)
+        {
+            var cut = new DistrictModels(island, library, new Sent());
+            var maze = new MazeDrawing(plan, island);
+            foreach (var _ in maze.Steps(cut)) { }
+            string where = $"seed {island.Seed}, sent while loading: ";
+            Require(maze.Beds.Count == whole.Beds.Count, $"{where}{maze.Beds.Count} beds instead of {whole.Beds.Count}");
+            for (int i = 0; i < maze.Beds.Count; i++)
+            {
+                Fittings.Bed a = whole.Beds[i], b = maze.Beds[i];
+                foreach (var (name, all, left) in new[] { ("court", a.Core, b.Core), ("detail", a.Fine, b.Fine) })
+                {
+                    int came = cut.Take(left)?.Sum(piece => (int)piece.Carried[0]) ?? 0;
+                    Require(came == all.Indices.Count, $"{where}{came} of {all.Indices.Count} indices of {name} {i} arrived");
+                    Require(left.Vertices.Capacity + left.Indices.Capacity == 0, $"{where}{name} {i} is still in memory");
+                }
+                foreach (var (name, all, same) in new[] { ("solid", a.Solid, b.Solid), ("leaves", a.Cards, b.Cards), ("sprigs", a.Close, b.Close), ("distant", a.Distant, b.Distant) })
+                    Require(all.Corners.Count == same.Corners.Count && all.Faces.Count == same.Faces.Count, $"{where}other {name} grow in {i}");
+            }
+            foreach (var bay in plan.Maze.Bays)
+            {
+                var eye = new Vector3(bay.At.X, bay.Y + 1.6f, bay.At.Z);
+                for (int i = 0; i < maze.Sight.Count; i++)
+                    Require(maze.Sight.At(i, eye, MantleSight.Part.Nothing) == whole.Sight.At(i, eye, MantleSight.Part.Nothing) && maze.Sight.Stands(i, eye) == whole.Sight.Stands(i, eye) &&
+                            maze.Sight.Throws(i) == whole.Sight.Throws(i), $"{where}court {i} is seen differently from {bay.At}");
+            }
         }
 
         static void SeePieces(Surfaces all, string name, DistrictCorner[] corners, int[] faces, bool far = false)
@@ -210,6 +250,11 @@ namespace Labyrinth.Checks
                 all.See(name, chunk.Vertices.Length, chunk.Indices.Length);
                 if (chunk.Group == 0 && chunk.LeafCorners.Length == 0 && !chunk.Bark && !chunk.PlantDetail && chunk.Indices.Length > 0)
                     SeePieces(all, name + " in pieces", chunk.Vertices.Select(v => new DistrictCorner(default(DistrictCorner), new Vector3(v.X, v.Y, v.Z))).ToArray(), chunk.Indices, library != null);
+                // Once it is cut a browser keeps next to nothing of it, but the
+                // lamps are hung from what is left.
+                var lamps = Lantern.In(chunk.Vertices).Select(lamp => (lamp.Center, lamp.Radius)).ToArray();
+                chunk.LetGo();
+                Require(lamps.SequenceEqual(Lantern.In(chunk.Vertices).Select(lamp => (lamp.Center, lamp.Radius))), $"seed {island.Seed}: {name} lost one of its {lamps.Length} lamps when it was let go of");
             }
             var works = island.Works;
             foreach (var (gate, size) in new[] { (works.Entrance, GateSize.Outer), (works.Lock, GateSize.Grille), (works.Shortcut, GateSize.Grille), (works.Sluice, GateSize.Sluice) })

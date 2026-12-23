@@ -81,6 +81,9 @@ namespace Labyrinth.Session
             }
             guest.Verify(chart);
             if (miss) guest.Cache(chart);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            chart.LetGo();
+#endif
             return chart;
         }
 

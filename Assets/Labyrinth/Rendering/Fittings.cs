@@ -50,6 +50,13 @@ namespace Labyrinth.Rendering
         public readonly List<Vertex> Vertices = new List<Vertex>();
         public readonly List<int> Indices = new List<int>();
 
+        // Once something else holds its shape. The memory goes with it.
+        internal void LetGo()
+        {
+            Vertices.Clear(); Vertices.Capacity = 0;
+            Indices.Clear(); Indices.Capacity = 0;
+        }
+
         void Face(Vector3 a, Vector3 b, Vector3 c, uint color, byte kind, Vector3? d = null,
                   byte panel = 0, byte saw = 0)
         {

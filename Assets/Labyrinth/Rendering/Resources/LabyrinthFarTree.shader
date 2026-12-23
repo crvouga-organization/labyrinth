@@ -31,7 +31,7 @@ Shader "Labyrinth/FarTree"
             float4 clip : SV_POSITION;
             float3 world : TEXCOORD0;
             float4 uv : TEXCOORD1;       // the two nearest views
-            float4 extra : TEXCOORD2;    // blend, share of the level, height above the root, draw
+            float4 extra : TEXCOORD2;    // blend, how far it is open, height above the root, draw
             float3 ray : TEXCOORD3;      // the plate's right
             half2 stand : TEXCOORD4;     // share of the tree's height, how closed the wood is about it
             half4 air : TEXCOORD5;       // light the air adds, share of the tree it leaves
@@ -59,7 +59,7 @@ Shader "Labyrinth/FarTree"
             float a = raw.z * 8 + frac(first / 8) * 8, b = raw.z * 8 + frac((first + 1) / 8) * 8;
             float2 at = float2(raw.x, raw.y) * (127.0 / 128) + .5 / 128;
             o.uv = float4((float2(fmod(a + .01, 16), floor((a + .01) / 16)) + float2(-.01, 0) + at) / 16, (float2(fmod(b + .01, 16), floor((b + .01) / 16)) + float2(-.01, 0) + at) / 16);
-            o.extra = float4(blend, share, tall * position.w, draw);
+            o.extra = float4(blend, share > 1 ? share - 1 : share, tall * position.w, draw);
             o.ray = right;
             o.stand = half2(tall / max(1, plan.z), SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, position.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r);
             o.air = 0; o.mirror = 0;
@@ -118,11 +118,10 @@ Shader "Labyrinth/FarTree"
             {
                 half4 leaf, lie;
                 Taken(i, true, leaf, lie);
-                clip(leaf.a - .02);
-                leaf.rgb /= leaf.a;
-                lie /= leaf.a;
-                half cover = Opened(leaf.a, i.extra.y);
+                lie /= max(leaf.a, .02);
+                half cover = PlateCover(leaf.a, lie, i.extra.y);
                 clip(cover - .02);
+                leaf.rgb /= leaf.a;
                 float3 p = i.world, eye = normalize(_WorldSpaceCameraPos - p), out_ = float3(eye.x, 0, eye.z);
                 float2 tilt = lie.xy * 2 - 1;
                 Matter m;
@@ -147,7 +146,11 @@ Shader "Labyrinth/FarTree"
                 float level = LeafLevel(ddx(i.uv.xy), ddy(i.uv.xy)) + 2.6;
                 [branch] if (_LabLand.x + _LabLand.y > 0)
                     _Swept = Shaken(.82, smoothstep(.40, .95, i.stand.x), i.uv.xy * 12 + i.extra.w * 7.1, level);
-                half3 color = LeafLight(m, eye, shade, 1e3, i.mirror);
+                // Bark takes its light as it does near by. In the shade that is less
+                // blue than what leaves get, and a pale trunk shows it.
+                half3 color;
+                [branch] if (leafy < .5) color = Shine(m, eye, shade);
+                else color = LeafLight(m, eye, shade, 1e3, i.mirror);
                 return half4(Develop(LeafAir(color, i.air, p)), cover);
             }
             ENDHLSL
@@ -167,9 +170,8 @@ Shader "Labyrinth/FarTree"
             half4 PlateSolid(PlateVaryings i) : SV_Target
             {
                 half4 leaf, lie;
-                Taken(i, false, leaf, lie);
-                clip(leaf.a - .02);
-                half cover = Opened(leaf.a, i.extra.y);
+                Taken(i, i.extra.y <= .999, leaf, lie);
+                half cover = PlateCover(leaf.a, lie / max(leaf.a, .02), i.extra.y);
                 // A pass without colour gets no coverage, so it can lay down only
                 // what the colour fills whole. Its soft edge then draws itself.
                 clip(cover - .98);

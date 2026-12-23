@@ -55,8 +55,8 @@ namespace Labyrinth.Art
         // 0 fixed world, 1 translate by Harbor.Boat(phase) in XZ only, 2 water,
         // 3 rotate in world space about District.Wheel(island).
         public readonly byte Group;
-        public readonly Vertex[] Vertices;
-        public readonly int[] Indices;
+        public Vertex[] Vertices { get; private set; }
+        public int[] Indices { get; private set; }
         // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
         // array means the entire mesh is stationary under wind.
         public readonly byte[] LeafFlex;
@@ -94,6 +94,17 @@ namespace Labyrinth.Art
                 throw new System.ArgumentException("One wind weight per vertex.", nameof(leafFlex));
             if (LeafCorners.Length != 0 && (LeafCorners.Length != vertices.Length || bark))
                 throw new System.ArgumentException("One corner per leaf vertex.", nameof(leafCorners));
+        }
+
+        // Its faces are drawn from somewhere else. What stays says what it was
+        // made of and where its lamps hang: glass, and a corner between two lamps.
+        public void LetGo()
+        {
+            var kept = new System.Collections.Generic.List<Vertex>();
+            for (int i = 0; i < Vertices.Length; i++)
+                if (i == 0 || Vertices[i].Material == 5 || Vertices[i - 1].Material == 5) kept.Add(Vertices[i]);
+            Vertices = kept.ToArray();
+            Indices = System.Array.Empty<int>();
         }
     }
 

@@ -25,7 +25,8 @@ namespace Labyrinth.Rendering
         readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5];
         Mesh lamp;
         readonly List<(Light Source, float Power)> fires = new List<(Light, float)>();
-        readonly List<Vector3> hearths = new List<Vector3>();
+        readonly List<(int Spot, Vector3 At, Light Source)> hearths = new List<(int, Vector3, Light)>();
+        Mesh coals;
         readonly Light[] lamps = new Light[Rules.Crew];
         Light glow;
         readonly List<Flash> flashes = new List<Flash>();
@@ -93,8 +94,8 @@ namespace Labyrinth.Rendering
                     case SpotKind.Chime: Put(Shape(kind, Fittings.Chime)); break;
                     case SpotKind.Hearth:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
-                        hearths.Add(root.position + Vector3.up * .06f);
-                        Fire(root.position + Vector3.up * .8f, 11, 3.4f);
+                        coals = Shape(kind + 1, Fittings.CampCoals);
+                        hearths.Add((i, root.position, Fire(root.position + Vector3.up * .8f, 11, 3.4f)));
                         break;
                     case SpotKind.Hold:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hold, 0, plan)));
@@ -109,7 +110,7 @@ namespace Labyrinth.Rendering
                 }
             }
 
-            void Fire(Vector3 at, float range, float power)
+            Light Fire(Vector3 at, float range, float power)
             {
                 var light = new GameObject("Fire").AddComponent<Light>();
                 light.transform.SetParent(parent, false);
@@ -119,6 +120,7 @@ namespace Labyrinth.Rendering
                 light.color = new Color(1, .62f, .28f);
                 light.range = range;
                 fires.Add((light, power));
+                return light;
             }
 
             yield return "furniture";
@@ -285,9 +287,15 @@ namespace Labyrinth.Rendering
             }
             float flicker = 1 + .1f * Mathf.Sin(time * 11.3f) + .07f * Mathf.Sin(time * 17.9f + 1);
             for (int i = 0; i < fires.Count; i++) fires[i].Source.intensity = fires[i].Power * flicker;
-            foreach (var at in hearths)
-                if ((at - eye).sqrMagnitude < PropRange * PropRange)
-                    Burn(AirKind.Fire, at, .9f, .95f, time + at.x);
+            foreach (var (spot, at, source) in hearths)
+            {
+                // One that is out heals nobody, and has to look it.
+                bool burns = run.Burning(spot);
+                if (source.enabled != burns) source.enabled = burns;
+                if (!burns || (at - eye).sqrMagnitude >= PropRange * PropRange) continue;
+                Draw(coals, Matrix4x4.Translate(at));
+                Burn(AirKind.Fire, at + Vector3.up * .10f, .75f, .95f, time + at.x);
+            }
 
             for (int i = 0; i < run.Piles.Count; i++)
             {

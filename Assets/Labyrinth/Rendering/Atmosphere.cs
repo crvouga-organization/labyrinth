@@ -127,17 +127,32 @@ namespace Labyrinth.Rendering
             hangs = Fair ? .25f + .75f * MathF.Max(Rules.Ease(.55f + 1.1f * low), Rules.Ease(4 * rain)) : 1;
         }
 
-        // Smoke in the air, and the mist that hangs with it. A little of the
-        // smoke always stays about. Mist gathers before rain and thins after.
-        float Smoke => Values[Land].Y * Values[Land].Z;
-        float Mist => Hung(0);
-        float Hung(float low) => MathF.Max(murk * MathF.Max(hangs, low), Dew * low) * (1 - .75f * (Values[Land].Y - Smoke));
+        // Smoke in the air, and the mist that hangs with it. No ash may fall
+        // for hours, but half the plume always stands over the island, and
+        // its sky is never clean. Mist gathers before rain and thins after.
+        const float Plume = .55f;
+        float Smoke => Values[Land].Y * MathF.Max(Plume, Values[Land].Z);
+        float Mist => Hung(0, false);
+        float Hung(float low, bool rising) => (rising ? murk * hangs * (1 - low) : MathF.Max(murk * hangs, Dew * low)) *
+            (1 - .75f * (Values[Land].Y - Smoke));
 
         // How far the sun has come down to the hour of long shadows: 0 all
         // through the day, 1 as it touches the sea, and gone again by night.
-        // Mist then gathers in the hollows, on a clear day too.
-        const float Dew = .20f;
+        // A little mist then gathers, on a clear day too. A morning is
+        // fresh. The night has washed the air, and from the ship the island
+        // can be read up to its hills. Little of the gold is in it.
+        const float Dew = .10f, Fresh = .25f;
         static float Low(float rise) => (1 - Rules.Ease((rise - .12f) / .36f)) * Rules.Ease((rise + .16f) / .16f);
+
+        // The front as it is seen. The first day of a voyage opens fair, and
+        // until its evening no front closes the sky, unless it rains.
+        public static float Front(ulong seed, double seconds, float rain)
+        {
+            float low = Fronts.Low(seed, (ulong)(seconds * Rules.Hz), out _, out _), t = (float)Math.Min(seconds, 9999);
+            const float dusk = Rules.Dusk / Rules.Hz;
+            float most = -.6f + .7f * Rules.Ease((t - 150) / 150) + .9f * Rules.Ease((t - dusk) / 120);
+            return low <= most ? low : most + (low - most) * Rules.Ease(4 * rain);
+        }
 
         // The sky goes with the fronts: cloud gathers before rain, parts after
         // it, and lies thicker over a damp island. Set to false, a dry sky
@@ -165,16 +180,17 @@ namespace Labyrinth.Rendering
             return new Point(d.X - MathF.Round(d.X), d.Z - MathF.Round(d.Z)) * 10;
         }
 
-        public void Light(Vector3 sun, float rain, float humidity, float cover)
+        public void Light(in Daylight light, float humidity, float cover)
         {
-            float hung = Hung(Low(sun.Y)), mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Smoke;
+            Vector3 sun = light.Sun;
+            float rain = light.Rain, hung = Hung(Low(sun.Y), light.Rising), mist = 1 + 1.4f * humidity + 5 * rain + 3.5f * hung + 5 * Smoke;
             if (litMist < 0 || Vector3.DistanceSquared(sun, litFrom) > 4e-6f || MathF.Abs(rain - litRain) > .004f ||
-                MathF.Abs(mist - litMist) > MathF.Max(.01f, .005f * mist)) Survey(sun, rain, mist, cover);
+                MathF.Abs(mist - litMist) > MathF.Max(.01f, .005f * mist)) Survey(sun, rain, mist, cover, light.Rising ? Fresh : 1);
             // Mist lies low and thick. Smoke and rain stand higher.
             Values[Haze] = new Vector4(.00016f + .00022f * humidity + .0021f * rain + .0052f * hung, .012f + .020f * hung * (1 - Smoke), .35f, Harbor.Sea);
         }
 
-        void Survey(Vector3 sun, float rain, float mist, float cover)
+        void Survey(Vector3 sun, float rain, float mist, float cover, float golden)
         {
             litFrom = sun; litMist = mist; litRain = rain;
             Vector3 up = default, side = default, lean = default;
@@ -214,13 +230,15 @@ namespace Labyrinth.Rendering
             side = side * hidden + bright * .8f;
             float smoke = Smoke, snow = Values[Land].X;
             float veil = Rules.Clamp(.04f * cover + .97f * rain + .55f * smoke + .16f * Mist, 0, .985f);
+            // Under a closed sky nothing lies in full sun.
+            veil = MathF.Max(veil, .65f * Rules.Ease((cover - .36f) / .16f));
             Vector3 even = Vector3.Lerp(new Vector3(.94f, .98f, 1.04f), new Vector3(1.10f, .97f, .80f), smoke) * ((grey + Vector3.Dot(up, Weigh)) * .34f);
             up = Vector3.Lerp(up, even, veil);
             side = Vector3.Lerp(side, even * .62f, veil);
             bool day = sun.Y >= -.012f;
             Vector3 key = (day ? direct : moon) * (1 - veil);
             // The hour of the low sun is golden, and the eye opens for it.
-            float gold = Low(sun.Y) * (1 - veil);
+            float gold = golden * Low(sun.Y) * (1 - veil);
             if (day) key *= Vector3.Lerp(Vector3.One, new Vector3(1.35f, .95f, .46f), gold);
             // One side of an evening sky is far brighter than the other. What
             // looks that way is lit by it, also where no sun comes any more.
