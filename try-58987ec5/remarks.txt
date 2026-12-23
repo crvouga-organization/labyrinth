@@ -70,7 +70,7 @@ GROUP 6: meadow, tufts, roads
 
 6-beach-tufts-seed21            WORSE THAN BEFORE: the beach grass was full and leafy, now it is a comb of thin parallel stripes, all bent at one height, with a dotted middle. The newer 41eb4825 doesn't mend it: there the tufts get straw-coloured boards instead (see the foes' branch, plants-2).
 6-meadow-seed40-road            Nothing wrong. The meadow is the same, the wood behind is greener and clear.
-6-verge-seed7, 6-crop           From 2 m on the grass is natural, no comb. Some tufts have a dark dotted hollow at the foot.
+6-verge-seed7, 6-crop           From 2 m on nearly all grass is natural. Correction: enlarged, two dark tufts in the shade still show the stripes of a comb, with a dotted foot.
 6-road-seed7, 6-road-seed3-snow Clear air, no change on the road itself.
 
 GROUP 8, item 5: bursts
