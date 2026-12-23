@@ -319,6 +319,7 @@ namespace Labyrinth.Checks
                 var chunk = chunks[i];
                 Require(chunk != null && chunk.Group <= 3, $"seed {island.Seed}: land {i} belongs to nobody");
                 if (chunk.Group == 2) continue; // SeaAndSky draws all water.
+                if (chunk.Quarry != 0) CheckLedges(island, chunk);
                 string name = $"land {i} of {chunks.Length}, group {chunk.Group}";
                 all.See(name, chunk.Vertices.Length, chunk.Indices.Length);
                 if (chunk.Group == 0 && chunk.LeafCorners.Length == 0 && !chunk.Bark && !chunk.PlantDetail && chunk.Indices.Length > 0)
