@@ -168,9 +168,10 @@ Shader "Labyrinth/Animal"
             {
                 // Staples as thick as a finger, crimped, and darker between.
                 float near = 1 - smoothstep(.006, .024, width);
-                // Only the sun draws every staple. In the shade the sky fills the gaps,
-                // or the wool would be spotted.
-                half deep = lerp(.35, 1, sun);
+                // In the shade the gaps are darker and not of another colour, and the sky
+                // is as blue in them as on the staples. Else the wool would be spotted.
+                half3 between = lerp(half3(.80, .785, .75), half3(.86, .78, .66), sun);
+                _Hidden = .5 * (1 - sun);
                 // Never two of a size, nor one with an even edge.
                 float3 curl = sin(i.rest.zxy * 97 + 1.7 * sin(i.rest.yzx * 53));
                 float4 lock = Lock(i.rest * 44 + .55 * sin(i.rest.yzx * 31) + .22 * curl);
@@ -190,10 +191,9 @@ Shader "Labyrinth/Animal"
                     slope = (float2(Speck(q + float2(.7, 0)), Speck(q + float2(0, .7))) - Speck(q)) * (.55 * curly);
                 }
                 // Under the belly it is matted and lies flatter, or half of every staple would show the sky.
-                n = normalize(n - climb * (deep * lerp(.56, .30, curly) * near * smoothstep(.0, .3, gone) * lerp(.35, 1, saturate(.75 + 1.5 * n.y))));
+                n = normalize(n - climb * (lerp(.8, 1, sun) * lerp(.56, .30, curly) * near * smoothstep(.0, .3, gone) * lerp(.35, 1, saturate(.75 + 1.5 * n.y))));
                 gap = lerp(.90, lerp(.52, .70, curly) + lerp(.62, .40, curly) * smoothstep(.0, .62, rise) + .5 * tangle * curly, near);
-                gap = lerp(.86, gap, deep);
-                base *= (1 + .16 * (lock.w - .5) + .07 * crimp * near + .30 * tangle * curly) * lerp(1, lerp(half3(.86, .78, .66), 1, smoothstep(.05, lerp(.6, .45, curly), rise)), deep);
+                base *= (1 + .16 * (lock.w - .5) + .07 * crimp * near + .30 * tangle * curly) * lerp(between, 1, smoothstep(.05, lerp(.6, .45, curly), rise));
                 m.rough = .95; m.shine = .015; m.through = .10; fringe = 1;
             }
             else if (sort == FUR)
