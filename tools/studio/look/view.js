@@ -292,6 +292,8 @@ const named = (m, k) => k[0] === '*' ? m.name.includes(k.slice(1)) : m.name.star
 const blank = m => tune.solid && [...skip].some(k => k.startsWith('colour:') && (named(m, k.slice(7)) || m.program.toLowerCase().startsWith(k.slice(7) + '.')) && programs[m.program.replace(/\..*/, '.Solid')])
 const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (named(m, k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
+// "drawn:tree" leaves such things out of the picture. Their shadows stay.
+const undrawn = m => [...skip].some(k => k.startsWith('drawn:') && (named(m, k.slice(6)) || m.program.toLowerCase().startsWith(k.slice(6) + '.')))
 // "cascade:0" draws nothing into that shadow map.
 // "level:0" leaves out the near trees that stand in that build.
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || m.layout === 'tree' && k === 'level:' + m.name.slice(-1) || named(m, k) || m.program.toLowerCase().startsWith(k + '.'))
@@ -364,7 +366,7 @@ function render(cam, index, seconds) {
     // Solid things, then leaves with a depth of their own.
     for (const pass of ['opaque', 'cutout']) for (const m of meshes) {
       const solid = m.program.replace(/\..*/, '.Solid')
-      if (m.pass !== pass || skip.has(pass) || !programs[solid] || bare(m) || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || skip.has(pass) || !programs[solid] || bare(m) || undrawn(m) || pass === 'cutout' && m.program.startsWith('District') || !shown(m, cam) || left(m) || !visible(m.box, V, .5)) continue
       if (pass === 'cutout' && !(tune.cards && m.layout === 'tree')) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); else gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
       const same = tune.equal && m.layout === 'tree' || laid(m); if (same) gl.polygonOffset(0, 0)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE); draw(m, solid)
@@ -378,7 +380,7 @@ function render(cam, index, seconds) {
     if (skip.has(pass)) continue
     if (pass === 'cutout') gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     for (const m of meshes) {
-      if (m.pass !== pass || !shown(m, cam) || left(m) || blank(m) || m.box && !visible(m.box, V, .5)) continue
+      if (m.pass !== pass || !shown(m, cam) || left(m) || blank(m) || undrawn(m) || m.box && !visible(m.box, V, .5)) continue
       if (tune.cards && pass === 'cutout') m.layout === 'tree' ? gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE) : gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
       m.twosided ? gl.disable(gl.CULL_FACE) : gl.enable(gl.CULL_FACE)
       const same = tune.equal && m.layout === 'tree' || laid(m)
@@ -400,7 +402,7 @@ function render(cam, index, seconds) {
   if (!skip.has('water') && !counting) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     for (const m of meshes) {
-      if (m.pass !== 'water' || !shown(m, cam) || left(m) || (m.box && !visible(m.box, V, 1))) continue
+      if (m.pass !== 'water' || !shown(m, cam) || left(m) || undrawn(m) || (m.box && !visible(m.box, V, 1))) continue
       gl.depthMask(m.writes !== false)
       draw(m, m.program)
     }
