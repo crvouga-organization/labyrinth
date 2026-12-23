@@ -75,6 +75,12 @@ the same words between the `<hulls>` marks. `./lab check water decks` follows
 an hour of fair and of stormy sea on four islands and fails when water stands
 on a deck.
 
+A pool is one level sheet that runs a cell past its water, for the banks to cut.
+Where a brook leaves or the land falls away the sheet in `WaterBrook.cs` follows
+the survey's own water down the channel, goes into the ground beside it and has
+faded out at its rim. `./lab check water pools` fails when the rim can be seen
+to hang in the air.
+
 The swell slows, bends and breaks by the surveyed depth. Headlands and the
 landing shelter what lies behind them. A brook keeps to its surveyed channel
 and only falls downstream. Its foam, stones and ice follow its speed and its

@@ -55,7 +55,15 @@ namespace Labyrinth.Rendering
         static byte Signed(float v) => (byte)(Rules.Clamp(v, -1, 1) * 127 + 128.5f);
         static byte Part(float v) => (byte)(Rules.Clamp(v, 0, 1) * 255 + .5f);
 
-        static float Ground(IIsland island, Point p) => island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
+        static float Ground(IIsland island, Point p) => Ground(island, p, out _);
+
+        static float Ground(IIsland island, Point p, out float water)
+        {
+            if (island is IIslandLevels levels) return levels.Elevation(p, out water);
+            var s = island.Sample(p);
+            water = s.Water;
+            return s.Y;
+        }
 
         // The survey floods the whole width of a channel. Where a brook runs
         // through it, the ground is as wet as that brook makes it. 128 is dry.
@@ -305,6 +313,38 @@ namespace Labyrinth.Rendering
             var land = layered.Atlas.Land;
             const int side = SurveyGrid.Side, block = 12;
             bool Still(int cell) => (land[cell].Form & (Landform.Lake | Landform.Pond)) != 0 && land[cell].Depth > 0 && land[cell].WaterCm > Harbor.Sea * 100 + 6;
+            // Half cells from here to still water, 2 on the rim of the margin.
+            int Off(int x, int z)
+            {
+                int off = 2;
+                for (int j = (z - 2) / 2; j <= (z + 1) / 2; j++) for (int i = (x - 2) / 2; i <= (x + 1) / 2; i++)
+                    if (Still(j * side + i)) off = Math.Min(off, Math.Max(Math.Abs(x - 2 * i - 1), Math.Abs(z - 2 * j - 1)) - 1);
+                return off;
+            }
+            // Where no bank cuts the margin, a brook leaves or the land falls
+            // away. The sheet follows the survey's own water down the channel and
+            // goes into the ground beside it. Its rim has faded out by then.
+            float Lowered(int x, int z, Point p, float y, float ground, out float share)
+            {
+                share = 1;
+                if (y < ground) return y;
+                int off = Off(x, z);
+                Ground(island, p, out float water);
+                bool spills = off > 1;
+                if (spills) share = 0;
+                if (water > ground)
+                {
+                    if (off == 1) share = .5f;
+                    return off > 0 ? Min(y, water) : y;
+                }
+                for (int k = 0; k < 25 && !spills; k++)
+                {
+                    int i = x + k % 5 - 2, j = z + k / 5 - 2;
+                    spills = Off(i, j) > 1 && Ground(island, Place(i, j)) < y;
+                }
+                return spills ? ground - .12f : y;
+            }
+            Point Place(int x, int z) => layered.Frame.ToWorld(SurveyGrid.At(0) + new Point(x - 1, z - 1) * (SurveyGrid.Step * .5f));
             for (int bj = 1; bj < side - 1; bj += block)
             for (int bi = 1; bi < side - 1; bi += block)
             {
@@ -325,13 +365,12 @@ namespace Labyrinth.Rendering
                     int Corner(int x, int z)
                     {
                         if (at.TryGetValue((x, z), out int known)) return known;
-                        Point geo = SurveyGrid.At(cell) + new Point(x - 2 * i - 1, z - 2 * j - 1) * (SurveyGrid.Step * .5f);
-                        Point p = layered.Frame.ToWorld(geo);
-                        float y = level * .01f;
+                        Point p = Place(x, z);
+                        float ground = Ground(island, p), y = Lowered(x, z, p, level * .01f, ground, out float share);
                         corners.Add(new BrookCorner
                         {
-                            Position = new V(p.X, y, p.Z), Travel = p.X, Across = p.Z, Deep = y - Ground(island, p), Speed = 0,
-                            WayX = 255, WayZ = 128, Share = 255, Bank = 255, Middle = 64
+                            Position = new V(p.X, y, p.Z), Travel = p.X, Across = p.Z, Deep = y - ground, Speed = 0,
+                            WayX = 255, WayZ = 128, Share = Part(share), Bank = 255, Middle = 64
                         });
                         return at[(x, z)] = corners.Count - 1;
                     }
