@@ -1,0 +1,21 @@
+{
+ "plain": [
+  ["#if !defined(_PLAIN)", "#if 0"],
+  ["#if defined(_PLAIN)", "#if 1"]],
+ "plain-stone-only": [
+  ["#if !defined(_PLAIN)", "#if 0"],
+  ["#if defined(_PLAIN)", "#if 1"],
+  ["[branch] if (kind == 3u && family == 0u)", "[branch] if (false)"],
+  ["iron = c.skin == SKIN_IRON, cloth = c.skin == SKIN_CLOTH;", "iron = false, cloth = false;"],
+  ["bool painted = c.skin == SKIN_PAINT, planks = c.skin == SKIN_PLANKS,", "bool painted = false, planks = false,"],
+  ["tile = c.kind == 5u;", "tile = false;"],
+  ["[branch] if (family == 3u && kind == 1u && body == 0u)", "[branch] if (false)"],
+  ["if (kind == 15u && family == 2u)", "if (false)"],
+  ["else if (family == 4u && kind >= 12u)", "else if (false)"],
+  ["else if (family == 4u)", "else if (false)"]],
+ "no-painting": [
+  ["coat = Fresco(c, by, uv, wide, mid, fine, paint);", "coat = -1;"]],
+ "no-noise": [
+  ["float a = Hash12(c), b = Hash12(c + float2(1, 0)), d = Hash12(c + float2(0, 1)), e = Hash12(c + 1);", "float a = f.x, b = f.y, d = 1 - f.x, e = 1 - f.y;"]],
+ "no-shadow-reads": [
+  ["[branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;", "return facing <= -past ? 0 : 1;"]]}
