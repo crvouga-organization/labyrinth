@@ -240,10 +240,11 @@ function draw(m, name) {
 let levels, parts = null
 // How far the levels go: {"level":9} asks for the last.
 let most = 0
-const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] & 31 : Math.min(tune.level, most))
+const level = m => m.of === undefined || (n => n >= m.at[0] && n <= m.at[1])(tune.level < 0 ? levels[m.of] & 7 : Math.min(tune.level, most))
 // What the hills hide, 64 if its shadow still shows. {"hills":0} draws it all.
 // Land that lies in the light itself has 32 and throws no shadow.
-const behind = m => m.of !== undefined && tune.hills && (now.pass ? levels[m.of] & 160 : levels[m.of] > 63)
+// Behind the walls of the maze 16 is hidden, and 8 throws no shadow that shows. {"walls":0} draws it all.
+const behind = m => m.of === undefined ? tune.walls > 0 && m.name.startsWith('behind walls') : (tune.hills && (now.pass ? levels[m.of] & 160 : levels[m.of] > 63) || tune.walls && (now.pass ? levels[m.of] & 8 : levels[m.of] & 16) > 0)
 // The game hides a block of sprigs this many metres off: DistrictMeshes.SprigReach.
 const SPRIGS = 39
 const gone = m => m.name.startsWith('mantle sprigs') && [0, 1, 2].reduce((d, k) => d + Math.max(m.box[k] - view[64 + k], 0, view[64 + k] - m.box[k + 3]) ** 2, 0) >= SPRIGS * SPRIGS
@@ -471,8 +472,9 @@ window.look = {
   },
   // How far apart two ways of drawing a view are, in steps of 255, and both of
   // them side by side where they differ most.
-  async apart(cam, one, two) {
-    const full = SAMPLES, take = to => { look.tune({ ...to, strip: 0 }); size(W, H, to.samples ?? full); render(cam, 0); const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d }
+  async apart(cam, one, two, frame = 0) {
+    const drawn = []
+    const full = SAMPLES, take = to => { look.tune({ ...to, strip: 0 }); size(W, H, to.samples ?? full); render(cam, frame); drawn.push({ calls: stats.calls, triangles: stats.triangles }); const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d }
     const a = take(one), b = take(two), count = new Uint32Array(256)
     const cw = Math.min(W, 640), ch = Math.min(H, 480), cell = 80, across = Math.ceil(W / cell), sums = new Float64Array(across * Math.ceil(H / cell))
     let sum = 0, signed = 0
@@ -485,13 +487,13 @@ window.look = {
     c.getContext('2d').putImageData(new ImageData(crop, cw * 2 + 8, ch), 0, 0)
     const u = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let png = ''; for (let i = 0; i < u.length; i += 32768) png += String.fromCharCode.apply(null, u.subarray(i, i + 32768))
     const at = q => { let n = 0; for (let i = 0; i < 256; i++) { n += count[i]; if (n >= q * W * H) return i } }
-    return { png: btoa(png), mean: sum / (W * H * 3), shift: signed / (W * H * 3), p95: at(.95), p99: at(.99), most: at(1), over8: count.slice(9).reduce((x, y) => x + y, 0) / (W * H) }
+    return { png: btoa(png), stats: drawn, differ: W * H - count[0], mean: sum / (W * H * 3), shift: signed / (W * H * 3), p95: at(.95), p99: at(.99), most: at(1), over8: count.slice(9).reduce((x, y) => x + y, 0) / (W * H) }
   },
   tune(to = {}) {
     const wide = to.dome ?? 2048
     if (wide !== DW) { DW = wide; DH = wide * 3 / 8; sky() }
     chosen = to.set ?? ''; programs = sets[chosen] ?? fail('No shaders ' + chosen); current = null
-    tune.hills = to.hills ?? 1; tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 32; tune.tick = 0
+    tune.hills = to.hills ?? 1; tune.walls = to.walls ?? 1; tune.atlas = to.atlas ?? 0; tune.level = to.level ?? -1; tune.far = to.far ?? 1; tune.sky = to.sky ?? 0; tune.casts = to.casts ?? 1; tune.solid = to.solid ?? 1; tune.strip = to.strip ?? 1; tune.lamps = to.lamps ?? 32; tune.tick = 0
     if (ext.aniso) for (const t of Object.values(textures)) if (t.aniso) {
       const want = Math.min(t.aniso, to.aniso ?? 16)
       if (t.now !== want) { t.now = want; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(t.target, t.id); gl.texParameterf(t.target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, want) }

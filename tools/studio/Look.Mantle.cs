@@ -23,6 +23,6 @@ internal static partial class Shot {
     Console.WriteLine($"  mantle: {n} beds, triangles {All(b => b.Solid)} solid, {All(b => b.Cards)} leaves, {All(b => b.Close)} close by, {All(b => b.Distant)} far, {corners * MantleCorner.Bytes / 1e6:F1} MB of corners, most in one mesh {Beds.Max(b => Math.Max(b.Solid.Corners.Count, Math.Max(b.Cards.Corners.Count, b.Close.Corners.Count)))}");
     for (int c = 0; c < Views.Length; c++) if (Wanted(c)) Console.WriteLine($"  mantle for {Names[c]}: {seen[c].Count(p => p == MantleSight.Part.Near)} near, {seen[c].Count(p => p == MantleSight.Part.Far)} far, {seen[c].Count(p => p == MantleSight.Part.Nothing)} hidden, {drawn[c]} triangles before the frustum");
   }
-  static MantleSight InMaze;
+  static MantleSight InMaze; static WallSight BehindWalls;
   static bool Near39(Fittings.Bed bed, V eye) { V low = new V(1e9f), high = new V(-1e9f); foreach (var c in bed.Close.Corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); } return V.Distance(eye - bed.Origin, V.Clamp(eye - bed.Origin, low, high)) < 39; }
 }}
