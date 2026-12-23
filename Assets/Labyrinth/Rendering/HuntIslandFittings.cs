@@ -760,16 +760,6 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Cold smoke: billows drawn one at a time.
-        public static Fittings Billow(uint tone)
-        {
-            var f = new Fittings();
-            f.Lump(default, new Vector3(1, .72f, 1), tone, Matte, 12, 8, .28f, 3, soft: true);
-            f.Lump(new Vector3(.45f, .3f, .2f), new Vector3(.62f, .5f, .6f), Dye(tone, 0xffffffu, .1f), Matte, 10, 6, .3f, 4, soft: true);
-            f.Lump(new Vector3(-.5f, .15f, -.25f), new Vector3(.6f, .5f, .58f), Dye(tone, 0x222222u, .1f), Matte, 10, 6, .3f, 5, soft: true);
-            return f;
-        }
-
         public static Fittings Songbird()
         {
             var f = new Fittings();

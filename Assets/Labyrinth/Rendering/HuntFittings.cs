@@ -914,19 +914,5 @@ namespace Labyrinth.Rendering
             var away = new Point(flame.X - at.X, flame.Z - at.Z).Unit * .1f;
             return new Vector3(flame.X + away.X, Max(flame.Y, y + .35f), flame.Z + away.Z);
         }
-
-        // Burst petals, scaled up and out as they fade.
-        public static Fittings Puff(int kind)
-        {
-            var f = new Fittings();
-            uint hot = kind == 3 ? 0xf0ead8u : kind == 4 ? 0x9ba3a2u : Flame, cool = kind == 3 ? 0xd2cbb6u : kind == 4 ? 0x7b8584u : Ember;
-            byte make = kind >= 3 ? Matte : Glass;
-            for (int i = 0; i < 14; i++)
-            {
-                float a = i * 2.4f, h = Rules.Unit(11, (ulong)i);
-                f.Lump(new Vector3(Sin(a) * (1 - .5f * h), h * .9f, Cos(a) * (1 - .5f * h)), Vector3.One * (.1f + .12f * h), i % 2 == 0 ? hot : cool, make, 6, 4, .3f, (ulong)i);
-            }
-            return f;
-        }
     }
 }

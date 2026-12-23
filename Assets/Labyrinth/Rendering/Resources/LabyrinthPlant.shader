@@ -136,7 +136,8 @@ Shader "Labyrinth/Plant"
                 m.normal = normalize(n + u * tilt.x + v * tilt.y);
                 // They don't bleach as leaves do, and are paler than their paint
                 // and a shade darker along the rim, where they turn away.
-                half3 hue = lerp(leaf.rgb, max(leaf.r, max(leaf.g, leaf.b)) * .86, .22) * lerp(.74, .94, smoothstep(.5, .95, leaf.a));
+                half3 chalk = max(leaf.r, max(leaf.g, leaf.b)) * .86;
+                half3 hue = lerp(leaf.rgb, chalk, .22) * lerp(.74, .94, smoothstep(.5, .95, leaf.a));
                 m.albedo = lerp(leaf.rgb * i.tint.rgb, hue, petal);
                 m.shelter = i.normal.w * lerp(1, vein.a, .7);
                 m.rough = .58;

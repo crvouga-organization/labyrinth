@@ -22,7 +22,7 @@ namespace Labyrinth.Rendering
         readonly Transform[] lids, turning, glowing, ropes;
         readonly float[] lidTurn, dial;
         readonly Transform[] teeth, falls;
-        readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5], puffs = new Mesh[5];
+        readonly Mesh[] weapons = new Mesh[(int)Ware.Count + 1], piles = new Mesh[(int)Ware.Count], thrown = new Mesh[5];
         Mesh lamp;
         readonly List<(Light Source, float Power)> fires = new List<(Light, float)>();
         readonly List<Vector3> hearths = new List<Vector3>();
@@ -159,7 +159,7 @@ namespace Labyrinth.Rendering
             for (int i = 1; i < (int)Ware.Count; i++) { var ware = (Ware)i; if (Wares.IsWeapon(ware)) weapons[i] = Shape(100 + i, () => Fittings.Weapon(ware)); }
             weapons[(int)Ware.Count] = Shape(100 + (int)Ware.Count, () => Fittings.Weapon(Ware.Count));
             for (int i = 1; i < piles.Length; i++) { var ware = (Ware)i; piles[i] = Shape(200 + i, () => Fittings.Pile(ware)); }
-            for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); puffs[i] = Shape(310 + i, () => Fittings.Puff(kind)); }
+            for (int i = 1; i < thrown.Length; i++) { int kind = i; thrown[i] = Shape(300 + i, () => Fittings.Thrown(kind)); }
             lamp = Shape(321, Fittings.HandLamp);
             yield return "wares";
 
@@ -176,6 +176,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < lamps.Length; i++) lamps[i] = Point("Crew lantern", new Color(1, .72f, .38f));
             glow = Point("Burning Tideglass", new Color(1, .8f, .42f));
             foreach (object _ in BuildFoes(island, meshes, parent)) yield return "foes";
+            BuildAir(meshes, parent); // hearths and blows are older than the puzzles
             if (plan.Edition < 2) yield break;
             foreach (object _ in BuildMaze(meshes, parent)) yield return "maze";
             foreach (object _ in BuildPuzzles(island, meshes, parent)) yield return "puzzles";
@@ -307,10 +308,10 @@ namespace Labyrinth.Rendering
             for (int i = flashes.Count - 1; i >= 0; i--)
             {
                 var flash = flashes[i];
-                float age = (float)(seconds - flash.Born) / .45f;
-                if (age < 0 || age >= 1) { flashes.RemoveAt(i); continue; }
-                float wide = flash.Size * Rules.Ease(age * 2.4f), thin = 1 - age * age;
-                Draw(puffs[flash.Kind], Matrix4x4.TRS(flash.At, Turn(i), new Vector3(wide, wide * thin, wide)));
+                float since = (float)(seconds - flash.Born);
+                var (air, size, tall, strength) = PuzzleAir.Burst(flash.Kind, flash.Size, since);
+                if (since < 0 || strength <= 0) { flashes.RemoveAt(i); continue; }
+                Stir(air, Matrix4x4.TRS(flash.At, Turn(flash.At.x * 7), new Vector3(size, size * tall, size)), size, since, strength);
             }
             if (plan.Edition < 2) return;
             ShowMaze(before, run, alpha, time, eye, dt);
