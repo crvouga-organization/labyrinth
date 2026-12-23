@@ -162,16 +162,20 @@ Shader "Labyrinth/Animal"
             m.rough = .8; m.shine = .03; m.through = 0;
             half open = i.colour.a, gap = 1, fringe = 0, gloss = 0;
             _Swept = 1;
-            half sun = KeyShade(p, n, sort == MEMBRANE ? 1.1 : .12);
+            half sun = KeyShade(sort == FLEECE ? p + n * .05 : p, n, sort == MEMBRANE ? 1.1 : .12);
             float2 slope = 0;           // rise along the coat's own two ways
             if (sort == FLEECE)
             {
                 // Staples as thick as a finger, crimped, and darker between.
                 float near = 1 - smoothstep(.006, .024, width);
-                // In the shade the gaps are darker and not of another colour, and the sky
-                // is as blue in them as on the staples. Else the wool would be spotted.
-                half3 between = lerp(half3(.80, .785, .75), half3(.86, .78, .66), sun);
-                _Hidden = .5 * (1 - sun);
+                // Wool is thick, and the sun leaves it softly.
+                sun *= smoothstep(-.12, .22, dot(n, _LabSun.xyz));
+                // In the shade the gaps are darker and not of another colour: they take
+                // no more of the ground's warm light than the staples, nor less of the
+                // blue sky. Else the wool would be spotted.
+                half dark = 1 - sun;
+                half3 between = lerp(half3(.86, .78, .66), 1, dark);
+                _Hidden = .5 * dark;
                 // Never two of a size, nor one with an even edge.
                 float3 curl = sin(i.rest.zxy * 97 + 1.7 * sin(i.rest.yzx * 53));
                 float4 lock = Lock(i.rest * 44 + .55 * sin(i.rest.yzx * 31) + .22 * curl);
@@ -191,8 +195,10 @@ Shader "Labyrinth/Animal"
                     slope = (float2(Speck(q + float2(.7, 0)), Speck(q + float2(0, .7))) - Speck(q)) * (.55 * curly);
                 }
                 // Under the belly it is matted and lies flatter, or half of every staple would show the sky.
-                n = normalize(n - climb * (lerp(.8, 1, sun) * lerp(.56, .30, curly) * near * smoothstep(.0, .3, gone) * lerp(.35, 1, saturate(.75 + 1.5 * n.y))));
+                n = normalize(n - climb * (lerp(1, .35, dark) * lerp(.56, .30, curly) * near * smoothstep(.0, .3, gone) * lerp(.35, 1, saturate(.75 + 1.5 * n.y))));
                 gap = lerp(.90, lerp(.52, .70, curly) + lerp(.62, .40, curly) * smoothstep(.0, .62, rise) + .5 * tangle * curly, near);
+                base *= lerp(1, 1.05 * gap, dark);
+                gap = lerp(gap, .9, dark);
                 base *= (1 + .16 * (lock.w - .5) + .07 * crimp * near + .30 * tangle * curly) * lerp(between, 1, smoothstep(.05, lerp(.6, .45, curly), rise));
                 m.rough = .95; m.shine = .015; m.through = .10; fringe = 1;
             }
@@ -202,12 +208,16 @@ Shader "Labyrinth/Animal"
                 float wave = Speck(uv * float2(26, 9)) * 2 - 1;
                 float2 s = float2(uv.x + wave * grain * .16, uv.y);
                 float strand = Speck(s * float2(900, 26 / (grain * 20 + .4))) * .55 + Speck(s * float2(310, 15) + 7) * .45 - .5;
-                // Tufts are as wide as a hand. They follow the body and not the strands,
-                // whose way changes from one triangle to the next where two parts meet.
+                // Tufts are as wide as a hand, on a face or a leg as a thumb. They follow the
+                // body and not the strands, whose way changes from one triangle to the next
+                // where two parts meet.
+                float small = 1 - smoothstep(.050, .080, grain);
                 float3 r = i.rest * float3(62, 62, 38), lie = sin(r.zxy + 1.8 * sin(r.yzx * .6));
+                float3 q = i.rest * float3(230, 230, 170);
+                lie = lerp(lie, 1.4 * sin(q.zxy + 1.8 * sin(q.yzx * .6)), small);
                 float tuft = .25 * (lie.x + lie.y);
                 n = normalize(n + lie * (.09 * far));
-                slope.x = strand * .45 * close;
+                slope.x = strand * lerp(.45, .8, small) * close;
                 base *= 1 + strand * (.24 + .4 * close) + tuft * .34 * far;
                 gap = saturate(.95 + strand * .3 * close + tuft * .25 * far);
                 m.rough = .62; m.shine = .028; fringe = .5; gloss = .5;
