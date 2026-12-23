@@ -7,7 +7,7 @@ namespace Labyrinth.Art
     internal sealed partial class Workshop
     {
         // The soil visible between broken flags is part of the occupied
-        // ground mesh. Colour it before the workshop releases that mesh.
+        // ground mesh. Mark it before the workshop releases that mesh.
         // An intersection takes the stronger trace exactly once.
         partial void SetStoneGrid(GroundGrid grid)
         {
@@ -176,11 +176,11 @@ namespace Labyrinth.Art
                     Point p = new Point(v.X, v.Z);
                     int cell = SurveyGrid.Index(frame.ToGeographic(p));
                     RuinCell ruin = atlas.Ruins[cell];
-                    int soil = Byte(v.R * 255) << 16 | Byte(v.G * 255) << 8 | Byte(v.B * 255);
-                    int track = Mix(0x99734d, 0x525044, ruin.Damp / 255f);
-                    int grit = Mix(track, QuarryStone(atlas.Land[cell].Rock), .34f * ruin.Road / 255f);
-                    int tint = Mix(soil, grit, weight[i] / 255f);
-                    v = new Vertex(At(p, v.Y), new V(v.NX, v.NY, v.NZ), tint, (int)v.Material);
+                    // Trodden still, less where damp let the turf come back,
+                    // with the grit of the broken flags in it.
+                    float damp = ruin.Damp / 255f, grit = ruin.Road / 255f;
+                    int facts = Untilled(v, .60f - .28f * damp, .45f - .14f * damp + .10f * grit, weight[i] / 255f);
+                    v = new Vertex(At(p, v.Y), new V(v.NX, v.NY, v.NZ), facts, (int)v.Material);
                 }
             }
         }
