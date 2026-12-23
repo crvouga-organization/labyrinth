@@ -42,9 +42,8 @@ namespace Labyrinth.Rendering
         }
     }
 
-    // Unity keeps 32 lamps for a picture, in an order of its own. A town behind
-    // a hill has two hundred and would take the places of the lamp at hand. So
-    // choose here: of the lamps whose light touches the picture, those that look
+    // A picture has room for 32 lamps. A town behind a hill has two hundred and
+    // would take the places of the lamp at hand. So choose here: of the lamps whose light touches the picture, those that look
     // largest. The last ones fade. When a near lamp leaves the picture the others
     // move up, and those in sight take their time over it. One that comes into
     // the picture burns as it should from the start, since nobody saw it before.
@@ -81,6 +80,55 @@ namespace Labyrinth.Rendering
                 float full = float.IsPositiveInfinity(last) ? 1 : Math.Clamp((last - far[i]) / (.2f * last), 0, 1);
                 Share[i] = Share[i] < 0 ? full : Math.Clamp(full, Share[i] - step, Share[i] + step);
             }
+        }
+    }
+
+    // Every lamp whose light reaches the picture, in one list that all that is
+    // drawn reads. The pipeline would give each piece eight lamps of its own
+    // choice, and where two pieces of a road chose differently the light of a
+    // lantern ended in a straight line. The game and the offline viewer ask here.
+    internal sealed class LampSheet
+    {
+        // As many as LabyrinthFrame.hlsl reads.
+        public const int Most = 32;
+        // Two entries a lamp, the nearest first: where it burns and 1 over its
+        // reach squared, then its light. The first one's also says how many burn.
+        public Vector4[] Lamps { get; } = new Vector4[2 * Most];
+        public int Count { get; private set; }
+
+        // One more than there is room for, to know where the last ones fade.
+        readonly float[] far = new float[Most + 1];
+        readonly Vector4[] places = new Vector4[Most + 1], lights = new Vector4[Most + 1];
+        Vector3 eye;
+        int found;
+
+        public void Begin(Vector3 eye) { this.eye = eye; found = 0; }
+
+        // land: the hills, behind which a lamp may light what it likes.
+        public void Add(Vector3 at, float range, Vector3 light, ReadOnlySpan<Vector4> planes, Skyline land = null)
+        {
+            if (!(light.X + light.Y + light.Z > 0) || !(range > 0)) return;
+            foreach (var p in planes) if (p.X * at.X + p.Y * at.Y + p.Z * at.Z + p.W <= -range) return;
+            float away = Vector3.Distance(at, eye) / range;
+            if (found > Most && away >= far[Most]) return;
+            if (away > 1 && land != null && land.Hides(at - new Vector3(range), at + new Vector3(range))) return;
+            int i = Math.Min(found, Most);
+            for (; i > 0 && far[i - 1] > away; i--) { far[i] = far[i - 1]; places[i] = places[i - 1]; lights[i] = lights[i - 1]; }
+            far[i] = away; places[i] = new Vector4(at, 1 / (range * range)); lights[i] = new Vector4(light, 0);
+            if (found <= Most) found++;
+        }
+
+        public void End()
+        {
+            Count = Math.Min(found, Most);
+            float last = found > Most ? far[Most] : float.PositiveInfinity;
+            for (int i = 0; i < Count; i++)
+            {
+                // The one that finds no room has faded out before it goes.
+                Lamps[2 * i] = places[i];
+                Lamps[2 * i + 1] = float.IsPositiveInfinity(last) ? lights[i] : lights[i] * Math.Clamp((last - far[i]) / (.2f * last), 0, 1);
+            }
+            Lamps[1].W = Count;
         }
     }
 }

@@ -23,9 +23,9 @@ internal static partial class Shot {
     float size = f.Length > 5 ? float.Parse(f[5]) : 1, haste = doing == "run" ? 1 : 0, pace = doing is "walk" or "run" ? AnimalMotion.Stride(kind, haste) * (kind is AnimalKind.Dog or AnimalKind.Goat ? 1.6f + haste : 1.3f + haste) : 0;
     return (Func<float, AnimalSight>)(t => {
       var p = Point.Forward(yaw) * (pace * t); float y = f.Length > 4 ? at.Y : S.Sample(new Point(at.X, at.Z) + p).Y;
-      var m = new Mood { Seconds = t + i * 3, Own = own, Go = pace > 0 ? 1 : 0, Haste = haste, Stride = pace * t / AnimalMotion.Stride(kind, haste) + own, Look = .5f * AnimalMotion.Glance(t, own, 2) };
+      var m = new Mood { Seconds = t + i * 3, Own = own, Go = pace > 0 ? 1 : 0, Haste = haste, Stride = pace * t / AnimalMotion.Stride(kind, haste) + own, Look = .5f * AnimalMotion.Glance(t, own, 2), Rest = doing == "rest" ? 1 : 0, Sit = doing == "sit" ? 1 : 0 };
       if (f.Length <= 4) { var ahead = Point.Forward(yaw) * .25f; var on = new Point(at.X, at.Z) + p; m.Slope = (S.Sample(on + ahead).Y - S.Sample(on - ahead).Y) * 2; if (doing is "rest" or "sit") y = AnimalHerd.Settle(q => S.Sample(q).Y, on, yaw, size, 1, y, ref m); }
-      switch (doing) { case "graze": m.Feed = 1; break; case "rest": m.Rest = 1; break; case "sit": m.Sit = 1; break; case "heed": m.Heed = 1; m.Look = 0; break; case "call": m.Call = .5f + .5f * MathF.Sin(t * 9 + 1.3f); break;
+      switch (doing) { case "graze": m.Feed = 1; break; case "heed": m.Heed = 1; m.Look = 0; break; case "call": m.Call = .5f + .5f * MathF.Sin(t * 9 + 1.3f); break;
         case "fly": m.Fly = 1; m.Power = 1; m.Beat = own + t * (kind == AnimalKind.Gull ? 2.8f : kind == AnimalKind.Martin ? 9 : kind == AnimalKind.Heron ? 2.1f : 4.5f); break; case "glide": m.Fly = 1; m.Bank = .35f; break; }
       return new AnimalSight { Kind = kind, At = new V(at.X + p.X, y, at.Z + p.Z), Yaw = yaw, Size = size, Tint = 0x808080, Own = own, Mood = m };
     });
@@ -82,7 +82,7 @@ internal static partial class Shot {
       // Each picture has its own sheet, but one list of meshes serves the whole
       // clip, so whoever is seen at any time in it keeps a row throughout.
       var sheets = new List<AnimalSheet>(); fauna.Among(cam, 0); fauna.Settle(eye, day, rain, start, 12);
-      for (int k = 0; k < pictures; k++) { float along = pictures > 1 ? k / (pictures - 1f) : 0; along *= along * (3 - 2 * along); eye = Along(stops, along, x => x.Eye); var sheet = new AnimalSheet(); sheet.Open(eye, System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, Along(stops, along, x => x.Look), V.UnitY) * lens); foreach (var a in herd) sheet.Put(a(k / rate)); fauna.Among(cam, k); fauna.Show(eye, day, rain, start, k / rate, 1 / rate, sheet); sheet.Close(); sheets.Add(sheet); }
+      for (int k = 0; k < pictures; k++) { float along = pictures > 1 ? k / (pictures - 1f) : 0; along *= along * (3 - 2 * along); eye = Along(stops, along, x => x.Eye); var sheet = new AnimalSheet(); sheet.Open(eye, System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, Along(stops, along, x => x.Look), V.UnitY) * lens); foreach (var a in herd) sheet.Put(a(k / rate)); fauna.Among(cam, k); fauna.Show(eye, day, rain, start, k / rate, 1 / rate, sheet); sheet.Close(); sheets.Add(sheet); if (Environment.GetEnvironmentVariable("PRESS") != "0") Stands(cam, k, sheet.Press); }
       int[] most = Enumerable.Range(0, sheets[0].Copies.Length).Select(l => sheets.Max(s => s.Count[l])).ToArray(); int rows = most.Sum(); if (rows == 0) continue;
       int wide = AnimalSheet.Wide * 4; var texels = new float[rows * pictures * wide]; int first = 0;
       for (int l = 0; l < most.Length; l++) if (most[l] > 0) {

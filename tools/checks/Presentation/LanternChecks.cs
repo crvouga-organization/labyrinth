@@ -16,7 +16,7 @@ namespace Labyrinth.Checks
             var made = Fittings.HandLamp().Vertices;
             Require(MathF.Abs(made.Min(v => v.Position.Y) + LanternPose.Foot) < .002f && made.Max(v => v.Position.Y) < .012f &&
                     MathF.Abs(made.Max(v => v.Position.X) - .082f) < .003f, "the hand lamp is not the size the hand thinks it is");
-            float tilt = 0, strain = 0, close = 9;
+            float tilt = 0, strain = 0, close = 9, front = 1;
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
                 var outfit = Outfit.Crew(People, seat);
@@ -70,8 +70,18 @@ namespace Labyrinth.Checks
                 static float Off(Vector3 p, Vector3 a, Vector3 b) =>
                     Vector3.Distance(p, Vector3.Lerp(a, b, Math.Clamp(Vector3.Dot(p - a, b - a) / (b - a).LengthSquared(), 0, 1)));
 
-                Live(0, 2, null, (t, pose) => Held("standing", pose, 3));
-                Live(1.4f, 4, null, (t, pose) => { if (t > .5f) Held("walking", pose, 16); });
+                // Its light falls on the front of the bearer and not only along it.
+                void Lights(string what, in BodyPose pose, Point at)
+                {
+                    var ahead = Point.Forward(.6f);
+                    var light = Fittings.Flames(pose.Lantern.Place, at, 2);
+                    var chest = new Vector3(at.X, 2 + .72f * h, at.Z) + new Vector3(ahead.X, 0, ahead.Z) * .15f;
+                    float falls = Vector3.Dot(Vector3.Normalize(light - chest), new Vector3(ahead.X, 0, ahead.Z)), far = (new Point(light.X, light.Z) - at).Length;
+                    Require(falls > .2f && far < .62f && light.Y > 2.6f, $"{what}: the lamp's light falls on the chest with {falls:F2} from {far:F2} m, {light.Y - 2:F2} m up");
+                    front = MathF.Min(front, falls);
+                }
+                Live(0, 2, null, (t, pose) => { Held("standing", pose, 3); if (t > 1.5f) Lights("standing", pose, new Point(3, 7)); });
+                Live(1.4f, 4, null, (t, pose) => { if (t > .5f) { Held("walking", pose, 16); Lights("walking", pose, new Point(3, 7) + Point.Forward(.6f) * (1.4f * ((int)MathF.Round(t / dt) + 1) * dt)); } });
                 Live(4, 4, null, (t, pose) => { if (t > .5f) Held("running", pose, 30); });
                 Live(2, 1.5f, (t, x) => { x.Hurt = .9f; x.Speaking = .6f; return x; }, (t, pose) => { if (t > .5f) Held("hurt and calling", pose, 20); });
 
@@ -123,7 +133,7 @@ namespace Labyrinth.Checks
             }
             Require(strain < 1, $"the lamp is {strain:F2} of an arm away");
             Require(close > .1f, $"the lamp comes within {close:F3} m of the middle of a leg");
-            Console.WriteLine($"A lamp hangs from the fist of all four, leans {tilt:F0} degrees at most and stays {close:F2} m from the bones of the legs");
+            Console.WriteLine($"A lamp hangs from the fist of all four, leans {tilt:F0} degrees at most and stays {close:F2} m from the bones of the legs. Its light falls on the chest with {front:F2}");
         }
     }
 }

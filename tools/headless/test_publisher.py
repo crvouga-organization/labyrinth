@@ -20,6 +20,7 @@ class PublisherTest(unittest.TestCase):
         self.api = self.enterContext(patch.object(p, "api"))
         self.real_report = p.report
         self.report = self.enterContext(patch.object(p, "report"))
+        self.real_build = p.build
         self.build = self.enterContext(patch.object(p, "build"))
         self.live = self.enterContext(patch.object(p, "live", return_value="d"*64))
         self.moved = "c" * 40
@@ -170,6 +171,37 @@ class PublisherTest(unittest.TestCase):
         self.assertEqual(self.state()["phase"], "failed")
         self.assertEqual(self.posts(), [f"repos/{p.REPO}/actions/runs/9/rerun-failed-jobs"])
         self.assertFalse(any("variable" in c.args for c in self.run_cmd.call_args_list))
+
+    def test_build_runs_the_checkout_and_leaves_the_queue_to_it(self):
+        root = p.STATE / "checkout"
+        folder = root / ".local/browser-release/7001/handoff/web"
+
+        def run(*args, **_):
+            if args[0] != p.sys.executable:
+                return self.sha
+            folder.mkdir(parents=True)
+            (folder / "receipt.json").write_text(json.dumps(dict(packageSha256="d"*64)))
+            return "log\n" + json.dumps(dict(id=7001))
+
+        self.run_cmd.side_effect = run
+        self.api.return_value = self.branch
+        self.assertEqual(self.real_build(self.sha, 7, root), dict(id=7001, package="d"*64))
+        self.assertEqual(self.run_cmd.call_args.args, (p.sys.executable, "-IB",
+                         "tools/headless/browser_release.py", "build", "--run", "7"))
+
+    def test_waiting_release_gives_way_to_a_newer_commit(self):
+        """Every put-off build keeps its attempts, however long the computer stays busy."""
+        self.api.side_effect = [dict(workflow_runs=[self.row]), self.variables] * 5 + [dict(workflow_runs=[])]
+        self.build.side_effect = p.subprocess.CalledProcessError(75, "queue")
+        for _ in range(5):
+            with self.assertRaises(p.subprocess.CalledProcessError):
+                p.tick()
+        self.assertEqual((self.state()["phase"], self.state()["tries"]), ("building", 0))
+        self.assertNotIn("failure", self.outcomes())
+        self.run_cmd.return_value = self.moved
+        p.tick()
+        self.assertEqual(self.state()["phase"], "superseded")
+        self.assertEqual(self.build.call_count, 5)
 
     def test_busy_worker_retries_without_a_draft(self):
         self.api.side_effect = [dict(workflow_runs=[self.row]), self.variables]

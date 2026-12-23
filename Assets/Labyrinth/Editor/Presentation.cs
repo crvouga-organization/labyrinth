@@ -44,9 +44,6 @@ namespace Labyrinth.Editor
             // Every surface develops its own colour for the screen.
             pipeline.supportsHDR = false;
             pipeline.mainLightShadowmapResolution = 4096;
-            pipeline.additionalLightsShadowmapResolution = 1024;
-            // A wall in the market stands in the light of more than four lanterns.
-            pipeline.maxAdditionalLightsCount = 8;
             // No material samples scene depth. Keep depth testing but
             // don't force a full-screen copy or an extra geometry prepass.
             pipeline.supportsCameraDepthTexture = false;
@@ -56,6 +53,10 @@ namespace Labyrinth.Editor
             var settings = new SerializedObject(pipeline);
             var soft = settings.FindProperty("m_SoftShadowsSupported") ?? throw new BuildFailedException("Missing URP's soft shadow setting.");
             soft.boolValue = true;
+            // LampLights hands every lamp to the shaders itself. The pipeline would
+            // choose eight for each piece, and two pieces of a road chose differently.
+            var others = settings.FindProperty("m_AdditionalLightsRenderingMode") ?? throw new BuildFailedException("Missing URP's setting for further lights.");
+            others.intValue = (int)LightRenderingMode.Disabled;
             settings.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.CreateAsset(pipeline, Generated + "/Harbor.asset");
             GraphicsSettings.defaultRenderPipeline = pipeline;
@@ -88,7 +89,8 @@ namespace Labyrinth.Editor
                 QualitySettings.renderPipeline != pipeline ||
                 EditorGraphicsSettings.GetRenderPipelineGlobalSettingsAsset<UniversalRenderPipeline>() != globals ||
                 pipeline.rendererDataList.Length != 1 || pipeline.rendererDataList[0] != renderer ||
-                !pipeline.supportsMainLightShadows || !pipeline.supportsSoftShadows)
+                !pipeline.supportsMainLightShadows || !pipeline.supportsSoftShadows ||
+                pipeline.additionalLightsRenderingMode != LightRenderingMode.Disabled)
                 throw new BuildFailedException("Incomplete URP settings or missing main light shadows.");
         }
 
@@ -106,7 +108,7 @@ namespace Labyrinth.Editor
                         let pass = sub.GetPass(i)
                         where pass.Name != "Depth" // The pipeline is told above to draw no such pass.
                         let known = ShaderUtil.GetPassKeywords(shader, new PassIdentifier(0, (uint)i)).Select(keyword => keyword.name).ToArray()
-                        let usual = known.Where(name => name is "_MAIN_LIGHT_SHADOWS_CASCADE" or "_ADDITIONAL_LIGHTS" or "INSTANCING_ON").ToArray()
+                        let usual = known.Where(name => name is "_MAIN_LIGHT_SHADOWS_CASCADE" or "INSTANCING_ON").ToArray()
                         from own in known.Where(name => name is "_CUT" or "_FOLIAGE" or "_PLAIN" or "_LAID" or "_LEAVES" or "_SOLID" or "_TUFTS").Prepend("")
                         orderby i
                         select (path, pass, own, usual)).ToArray();

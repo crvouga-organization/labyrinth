@@ -17,19 +17,20 @@ namespace Studio { internal static partial class Shot {
   // Run it with DOTNET_TieredCompilation=0: code in its first tier holds on to
   // what it no longer needs.
   sealed class HeapMeter {
-    readonly bool quiet; long live, floor; public HeapMeter(bool quiet) { this.quiet = quiet; floor = live = Settle(); }
+    readonly bool quiet; long live, floor; public string At; // what is being worked on, for whoever wants to know where the peak was
+    public HeapMeter(bool quiet) { this.quiet = quiet; floor = live = Settle(); }
     static long Settle() { GC.Collect(2, GCCollectionMode.Forced, true); return GC.GetTotalMemory(false); }
     public void Run(string name, Action work) { IEnumerable<int> Once() { work(); yield return 0; } Steps(name, Once()); }
     public void Steps<T>(string name, IEnumerable<T> work) {
-      long made = 0, since = 0, step = 0, peak = live, slow = 0; int slower = 0; using var at = work.GetEnumerator();
+      long made = 0, since = 0, step = 0, peak = live, slow = 0; int slower = 0; string top = At = null, late = null; using var at = work.GetEnumerator();
       for (bool more = true; more;) {
-        long start = Stopwatch.GetTimestamp(), from = GC.GetAllocatedBytesForCurrentThread(); more = at.MoveNext(); long took = Stopwatch.GetTimestamp() - start, now = GC.GetAllocatedBytesForCurrentThread() - from;
-        made += now; since += now; step = Math.Max(step, now); slow = Math.Max(slow, took); if (took * 100 > Stopwatch.Frequency) slower++;
+        string was = At; long start = Stopwatch.GetTimestamp(), from = GC.GetAllocatedBytesForCurrentThread(); more = at.MoveNext(); long took = Stopwatch.GetTimestamp() - start, now = GC.GetAllocatedBytesForCurrentThread() - from;
+        made += now; since += now; step = Math.Max(step, now); if (took > slow) { slow = took; late = was == At ? At : was + " and then " + At; } if (took * 100 > Stopwatch.Frequency) slower++;
         // Looking costs a collection, so not after every crumb.
-        if (since > 4 << 20) { peak = Math.Max(peak, Settle()); since = 0; }
+        if (since > 4 << 20) { long here = Settle(); if (here > peak) { peak = here; top = At; } since = 0; }
       }
       long after = Settle(); peak = Math.Max(peak, after);
-      if (!quiet) Console.WriteLine($"  {name,-26}{(after - floor) / 1e6,8:F1}{(after - live) / 1e6,9:F1}{(peak - floor) / 1e6,9:F1}{made / 1e6,9:F0}{step / 1e6,9:F1}{slow * 1e3 / Stopwatch.Frequency,9:F1}{slower,8}");
+      if (!quiet) Console.WriteLine($"  {name,-26}{(after - floor) / 1e6,8:F1}{(after - live) / 1e6,9:F1}{(peak - floor) / 1e6,9:F1}{made / 1e6,9:F0}{step / 1e6,9:F1}{slow * 1e3 / Stopwatch.Frequency,9:F1}{slower,8}{(top == null ? "" : "  peak at " + top)}{(late == null ? "" : ", longest at " + late)}");
       live = after;
     }
   }
@@ -90,7 +91,7 @@ namespace Studio { internal static partial class Shot {
   }
 
   // Stands for the graphics card of a browser.
-  sealed class Away : ICarrier { public long Bytes; public object Carry(Shape shape) { Bytes += 32L * shape.Corners.Length + 2L * shape.Faces.Length; return new object(); } public void Drop(object carried) { } }
+  sealed class Away : ICarrier { public long Bytes; public object Carry(Shape shape) { Bytes += 32L * shape.Corners.Length + 2L * shape.Faces.Length; return new object(); } public object Carry(Mantle part) { Bytes += (long)MantleCorner.Bytes * part.Corners.Count + 2L * part.Faces.Count; return new object(); } public void Drop(object carried) { } }
 
   // By itself, or what it reads from would hold on to everything beside it.
   static IngredientLibrary Opened(Dictionary<string, byte[]> files) => IngredientLibrary.Open(p => files[p], Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(files[IngredientLibrary.IndexPath])));
@@ -116,14 +117,13 @@ namespace Studio { internal static partial class Shot {
     // The game lets go of these once their pages are on the card.
     library.Forget("foliage"); library.Forget("scans"); scans = null; if (!quiet) m.Run("leaves, scans let go", () => { });
 
-    IIsland island = null, other = null; m.Run("chart", () => { var pair = Surveyor.Read(chart, seed); island = second ? pair.Second : pair.First; other = second ? pair.First : pair.Second; });
+    IIsland island = null, other = null; m.Run("chart", () => { var pair = Surveyor.Islands(chart, seed); island = second ? pair.Second : pair.First; other = second ? pair.First : pair.Second; });
     RunPlan plan = null; m.Run("run plan", () => plan = RunPlan.For(island));
     WildlifeRoutes routes = null; m.Run("wildlife routes", () => routes = WildlifeRoutes.For(island, default)); m.Steps("brooks", Brook.Steps(island));
     var away = new Away(); var models = new DistrictModels(island, library, away); var chunks = new List<Chunk>(); var supports = new WildSupports();
-    IEnumerable<object> Land() { foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: supports, undergrowth: false)) { if (batch != null) foreach (var chunk in District.VisibleSections(batch)) { chunks.Add(chunk); foreach (var s in models.Steps(chunk)) yield return s; } yield return null; } }
+    IEnumerable<object> Land() { foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: supports, undergrowth: false)) { if (batch != null) models.Next(batch); if (batch != null) foreach (var chunk in District.VisibleSections(batch)) { chunks.Add(chunk); m.At = $"cutting piece {chunks.Count}, {Kind(chunk)} of {chunk.Vertices.Length} corners"; foreach (var s in models.Steps(chunk)) yield return s; models.LetGo(chunk); } m.At = $"making what follows piece {chunks.Count}"; yield return null; } }
     m.Steps("land, cut in pieces", Land());
     if (!quiet) foreach (var kind in chunks.GroupBy(c => (Kind(c), c.CastsShadow))) Console.WriteLine($"    {kind.Key.Item1}{(kind.Key.CastsShadow ? "" : ", no shadow")} {kind.Sum(c => 40L * c.Vertices.Length + 4L * c.Indices.Length) / 1e6:F1}");
-    m.Run("cut land let go", () => models.LetGo(chunks));
     var dressed = new List<Outfit>(); HuntCast cast = null;
     IEnumerable<int> Dress() { cast = new HuntCast(plan, game.Figure); while (cast.Step()) yield return 0; foreach (var r in new Village(island).Residents.ToArray()) { dressed.Add(Outfit.Resident(game.Figure, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation)).Packed()); yield return 0; } }
     m.Steps("people dressed", Dress());
@@ -136,7 +136,7 @@ namespace Studio { internal static partial class Shot {
 
     m.Run("sea", () => { Swell.For(island); Waters.For(island); });
     IEnumerable<bool> Sky() { var mips = new SurfaceMips(false); var from = library.Load("weather"); foreach (var s in from.Surfaces) for (int map = 0; map < 2; map++) foreach (bool b in mips.Run(s, map == 1)) yield return b; }
-    m.Steps("ripples and clouds", Sky()); m.Steps("ground heights", GroundHeights.Steps(chunks)); m.Steps("ground shelter", DistrictShade.Steps(island, chunks, plan.Woods));
+    m.Steps("ripples and clouds", Sky()); m.Steps("ground heights", models.Heights != null ? new[] { models.Heights } : GroundHeights.Steps(chunks)); m.Steps("ground shelter", DistrictShade.Steps(island, chunks, plan.Woods)); m.Run("water sent", () => { water.Waves = water.Heaves = null; water.Pieces.Clear(); });
     m.Run("stones", () => Stones.For(island, plan)); CoverMap cover = null; CoverScatter scatter = null; m.Run("cover", () => { var survey = new CoverSurvey(island, plan); cover = new CoverMap(survey); scatter = new CoverScatter(island, survey, Stones.For(island, plan)); });
     m.Run("cover filled", () => cover.Fill(island.Port.Landing));
     m.Run("blades", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });

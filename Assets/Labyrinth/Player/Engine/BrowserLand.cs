@@ -53,11 +53,17 @@ namespace Labyrinth.Player
             foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {
                 if (batch != null)
+                {
+                    Models.Next(batch);
                     foreach (var chunk in District.VisibleSections(batch))
                     {
                         Chunks.Add(chunk);
                         foreach (var _ in Models.Steps(chunk)) if (Spent()) await Rest();
+#if !LABYRINTH_VALIDATION
+                        Models.LetGo(chunk);
+#endif
                     }
+                }
                 if (Spent()) await Rest();
             }
         }

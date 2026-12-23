@@ -405,6 +405,15 @@ Clothed Dress(Clad c, half3 turn)
     }
     float2 slope = (b.xy * 2 - 1) * rate.y * flip;
     half height = a.a;
+    // Underfoot stone is met at a flat angle, and its veins and hollows are
+    // squeezed into streaks. There it keeps to its own mean colour.
+    [branch] if (stone && c.normal.y > .7)
+    {
+        half flatly = smoothstep(.40, .12, abs(dot(c.normal, normalize(_WorldSpaceCameraPos - c.world))));
+        half3 usual = CLAD_MEAN[c.skin].rgb;
+        half bright = dot(a.rgb, half3(.2126, .7152, .0722)) / dot(usual, half3(.2126, .7152, .0722));
+        a.rgb = lerp(a.rgb * lerp(1, min(1, 1.1 / max(.01, bright)), flatly), usual, .60 * flatly);
+    }
     // A dressed face keeps little of the quarry. Pottery, wax, bone and rubbed marble keep next to nothing.
     half fired = lime && c.kind == 0u && by.area == 0u ? rubbed ? .45 : .85 : 0;
     a.rgb = lerp(a.rgb, CLAD_MEAN[c.skin].rgb * (.86 + .28 * height), lime ? fired : by.dressed);
@@ -724,8 +733,8 @@ half3 Embers(half3 light, float3 p, half up, float glow)
 {
     // Ash on top, fire in the cracks and from below. It breathes with the wind.
     half crack = Patch(p.xz * 24 + p.y * float2(21, 16)) - .5, grain = Patch(p.zx * 71 + p.y * float2(47, 59)) - .5, breath = Patch(p.xz * 2.7 + _LabWind.w * .3) - .5;
-    half heat = saturate(.60 - .50 * up + 1.15 * crack + .35 * grain + .45 * breath), hot = heat * heat;
-    return light * (lerp(.02, .20, saturate(up + .5 * grain)) * (1 - heat)) + lerp(half3(.62, .055, .008), half3(1, .36, .06), hot) * (hot * (.35 + 1.5 * hot) * glow);
+    half heat = saturate(.60 - .50 * up + 1.15 * crack + .60 * grain + .45 * breath), hot = heat * heat;
+    return light * half3(1.1, .96, .82) * (lerp(.02, .20, saturate(up + .5 * grain)) * (1 - heat)) + lerp(half3(.62, .055, .008), half3(1, .36, .06), hot) * (hot * (.35 + 1.5 * hot) * glow);
 }
 
 // Clean water a hand deep, never still. It shows its bed from above, and from

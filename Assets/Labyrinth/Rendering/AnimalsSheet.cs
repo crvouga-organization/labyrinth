@@ -133,7 +133,9 @@ namespace Labyrinth.Rendering
                 ref readonly var a = ref sights[order[i]];
                 if (near[i] * AnimalBody.For(a.Kind).Reach > 30) return;
                 var (wide, length) = a.Kind switch { AnimalKind.Sheep => (.20f, .39f), AnimalKind.Goat => (.16f, .36f), AnimalKind.Dog => (.11f, .29f), _ => (0f, 0f) };
-                if (wide > 0) shade.Animal(a.At, a.Yaw, a.Mood.Slope, wide * a.Size, length * a.Size);
+                // The belly of one that lies spreads, and nearly touches.
+                float down = MathF.Max(a.Mood.Rest, .5f * a.Mood.Sit);
+                if (wide > 0) shade.Animal(a.At, a.Yaw, a.Mood.Slope, (wide + .05f * down) * a.Size, length * a.Size, down);
             }
         }
 

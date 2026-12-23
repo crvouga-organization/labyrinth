@@ -17,6 +17,8 @@ namespace Labyrinth.Rendering
 
             public Point At;
             public float Y;
+            // Set once all is built that will ever stand there.
+            public bool Done, Bare;
             // Fine work lies on something bigger that already throws the shadow.
             public readonly Fittings Core = new Fittings(), Fine = new Fittings();
             // What grows there: closed hedges and bark, then the leaves, then

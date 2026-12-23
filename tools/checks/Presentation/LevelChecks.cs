@@ -18,7 +18,7 @@ namespace Labyrinth.Checks
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             CheckBoards();
             CheckLevelRule();
-            CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline();
+            CheckLamps(); CheckLampSheet(); CheckSpare(); CheckTreePasses(); CheckSkyline();
         }
 
         // Hills hide what lies behind them and nothing else, also from somebody
