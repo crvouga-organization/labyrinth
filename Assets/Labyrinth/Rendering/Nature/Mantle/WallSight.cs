@@ -15,15 +15,14 @@ namespace Labyrinth.Rendering
         const int Round = 6;
         // Directions told apart in each quarter of the view beyond the squares.
         const int Rays = 64;
-        // Metres that may be missing from the rim of a wall and from its end at
-        // an opening, and by which a thing may stand out of its box.
-        const float Crumbled = 1, Chipped = .5f, Loose = .3f;
+        // Metres that may be missing from the rim of a wall, and by which a
+        // thing may stand out of its box.
+        const float Crumbled = 1, Loose = .3f;
         const float None = float.MinValue;
 
-        // The wall on the far side of a square, how high it stands, and what of
-        // the twelve metres is open. It is whole if nothing is.
-        struct Wall { public float Top, From, To; }
-        readonly Wall[] east, north;
+        // How high the wall stands on the far side of each square, along X and
+        // along Z. A side of a court is walled from end to end or open.
+        readonly float[] east, north;
         readonly int wide, deep;
         readonly float left, near;
         // The lowest that a shadow can fall on in each square.
@@ -48,12 +47,12 @@ namespace Labyrinth.Rendering
             foreach (var bay in bays) { low = new Point(MathF.Min(low.X, bay.At.X), MathF.Min(low.Z, bay.At.Z)); high = new Point(MathF.Max(high.X, bay.At.X), MathF.Max(high.Z, bay.At.Z)); }
             left = low.X - Maze.Pitch * (Round + .5f); near = low.Z - Maze.Pitch * (Round + .5f);
             wide = (int)MathF.Round((high.X - low.X) / Maze.Pitch) + 1 + 2 * Round; deep = (int)MathF.Round((high.Z - low.Z) / Maze.Pitch) + 1 + 2 * Round;
-            east = new Wall[wide * deep]; north = new Wall[wide * deep];
+            east = new float[wide * deep]; north = new float[wide * deep];
             floor = new float[wide * deep]; rise = new float[wide * deep]; lit = new float[wide * deep];
             lows = new float[wide]; highs = new float[wide]; rises = new float[wide];
             for (int i = 0; i < east.Length; i++)
             {
-                east[i].Top = north[i].Top = None;
+                east[i] = north[i] = None;
                 Point at = new Point(left + (i % wide + .5f) * Maze.Pitch, near + (i / wide + .5f) * Maze.Pitch);
                 float bed = island.Sample(at).Y;
                 for (int k = 0; k < 4; k++) bed = MathF.Min(bed, island.Sample(at + new Point((k & 1) * 10 - 5, (k & 2) * 5 - 5)).Y);
@@ -68,35 +67,26 @@ namespace Labyrinth.Rendering
                 floor[x + wide * z] = MathF.Min(floor[x + wide * z], bay.Y - 1);
                 for (int way = 0; way < 4; way++)
                 {
-                    ref Wall kept = ref Side(x, z, way);
-                    if (kept.Top == None) Built(by, bay.At + Maze.Ways[way] * (Maze.Pitch / 2), (way & 1) == 0 ? new Point(0, 1) : new Point(1, 0), ref kept);
+                    // What may be opened or falls counts as open from the start.
+                    Point edge = bay.At + Maze.Ways[way] * (Maze.Pitch / 2);
+                    if (((bay.Links | bay.Gates | bay.Gaps) & 1 << way) != 0 || Falls(plan, edge)) continue;
+                    ((way & 1) == 0 ? east : north)[x - (way == 2 ? 1 : 0) + wide * (z - (way == 3 ? 1 : 0))] = Rim(by, edge, Maze.Ways[way].Right);
                 }
             }
-            // What may be opened or falls counts as open from the start.
-            foreach (var bay in bays)
-                for (int way = 0; way < 4; way++)
-                    if (((bay.Gates | bay.Gaps) & 1 << way) != 0 || Falls(plan, bay.At + Maze.Ways[way] * (Maze.Pitch / 2)))
-                        Side((int)((bay.At.X - left) / Maze.Pitch), (int)((bay.At.Z - near) / Maze.Pitch), way) = new Wall { Top = None };
         }
 
-        ref Wall Side(int x, int z, int way) => ref ((way & 1) == 0 ? east : north)[x - (way == 2 ? 1 : 0) + wide * (z - (way == 3 ? 1 : 0))];
-
-        // Asks every quarter of a metre from end to end what stands there.
-        static void Built(List<Block> by, Point edge, Point along, ref Wall wall)
+        // The lowest that a wall stands anywhere from end to end, if it does.
+        static float Rim(List<Block> by, Point edge, Point along)
         {
-            const float step = .25f, half = Maze.Pitch / 2;
-            float top = float.MaxValue, from = float.MaxValue, to = None;
-            for (float s = -half + step / 2; s < half; s += step)
+            const float half = Maze.Pitch / 2;
+            float top = float.MaxValue;
+            for (float s = -half; s <= half && top != None; s += .5f)
             {
                 float here = None;
                 foreach (var one in by) if (one.Contains(edge + along * s, .1f)) here = MathF.Max(here, one.Top);
-                if (here != None) { top = MathF.Min(top, here); continue; }
-                from = MathF.Min(from, s - step / 2); to = MathF.Max(to, s + step / 2);
+                top = MathF.Min(top, here);
             }
-            if (top == float.MaxValue || to - from > Maze.Pitch - 2 * Chipped) return;
-            wall.Top = top;
-            if (to == None) return;
-            wall.From = MathF.Max(0, from + half - Chipped); wall.To = MathF.Min(Maze.Pitch, to + half + Chipped);
+            return top;
         }
 
         static bool Falls(RunPlan plan, Point edge)
@@ -169,53 +159,27 @@ namespace Labyrinth.Rendering
                     float corner = Turn(x1, z1), begin = Turn(x1, z0), end = Turn(x0, z1);
                     float d0 = MathF.Sqrt(x1 * x1 + z0 * z0), d1 = MathF.Sqrt(x1 * x1 + z1 * z1), d2 = MathF.Sqrt(x0 * x0 + z1 * z1);
                     bool lastX = i == columns - 1, lastZ = j == rows - 1;
-                    var wall = lastX ? default : east[at - (sx > 0 ? 0 : 1)];
-                    if (lastX) wall.Top = None;
                     sideLow = low; sideHigh = high; sideRise = over;
-                    float open0 = 1, open1 = 0;
-                    if (wall.To > wall.From) Open(wall, sz, z0, z1, x1, false, ref open0, ref open1);
-                    Pass(wall, begin, corner, open0, open1, d0, d1, ref sideLow, ref sideHigh, ref sideRise);
+                    Pass(lastX ? None : east[at - (sx > 0 ? 0 : 1)], begin, corner, d0, d1, ref sideLow, ref sideHigh, ref sideRise);
                     if (lastX) Leave(quarter, begin, corner, sideLow, sideHigh, sideRise);
-
-                    wall = lastZ ? default : north[at - (sz > 0 ? 0 : wide)];
-                    if (lastZ) wall.Top = None;
                     lows[i] = low; highs[i] = high; rises[i] = over;
-                    open0 = 1; open1 = 0;
-                    if (wall.To > wall.From) Open(wall, sx, x0, x1, z1, true, ref open0, ref open1);
-                    Pass(wall, corner, end, open0, open1, d2, d1, ref lows[i], ref highs[i], ref rises[i]);
+                    Pass(lastZ ? None : north[at - (sz > 0 ? 0 : wide)], corner, end, d2, d1, ref lows[i], ref highs[i], ref rises[i]);
                     if (lastZ) Leave(quarter, corner, end, lows[i], highs[i], rises[i]);
                 }
             }
         }
 
-        // The directions that go through an opening, if there is one. from, to: the edge as it is
-        // seen in this quarter, whose far end lies at a whole square.
-        static void Open(in Wall wall, int way, float from, float to, float away, bool alongX, ref float open0, ref float open1)
-        {
-            float a = way > 0 ? to - Maze.Pitch + wall.From : to - wall.To, b = way > 0 ? to - Maze.Pitch + wall.To : to - wall.From;
-            a = MathF.Max(from, a); b = MathF.Min(to, b);
-            if (a >= b) { open0 = 1; open1 = 0; return; }
-            if (alongX) { open0 = Turn(b, away); open1 = Turn(a, away); }
-            else { open0 = Turn(away, a); open1 = Turn(away, b); }
-        }
-
-        // What of a square's lines gets past one of its edges, from the direction
-        // begin to end, whose ends lie so many metres off.
-        void Pass(in Wall wall, float begin, float end, float open0, float open1, float oneEnd, float other, ref float low, ref float high, ref float over)
+        // What of a square's lines gets past one of its edges, which goes from the
+        // direction begin, so many metres off, to the direction end.
+        void Pass(float wall, float begin, float end, float oneEnd, float other, ref float low, ref float high, ref float over)
         {
             low = MathF.Max(low, begin); high = MathF.Min(high, end);
             bool some = low < high, rest = !(low <= begin && high >= end);
             if (!rest) over = float.MaxValue;
-            if (wall.Top == None) return;
-            float up = wall.Top - Crumbled - eye.Y, steep = up / (up > 0 ? MathF.Max(oneEnd, other) : MathF.Min(oneEnd, other));
-            if (open0 >= open1)
-            {
-                over = MathF.Min(some ? steep : float.MaxValue, rest ? MathF.Max(over, steep) : float.MaxValue);
-                low = 1; high = 0;
-                return;
-            }
-            if (some && (low < open0 || high > open1)) over = MathF.Min(over, steep);
-            low = MathF.Max(low, open0); high = MathF.Min(high, open1);
+            if (wall == None) return;
+            float up = wall - Crumbled - eye.Y, steep = up / (up > 0 ? MathF.Max(oneEnd, other) : MathF.Min(oneEnd, other));
+            over = MathF.Min(some ? steep : float.MaxValue, rest ? MathF.Max(over, steep) : float.MaxValue);
+            low = 1; high = 0;
         }
 
         void Leave(int quarter, float begin, float end, float low, float high, float over)
@@ -257,15 +221,15 @@ namespace Labyrinth.Rendering
                     float least = float.MaxValue;
                     if (closest < reach) least = MathF.Max(floor[at], Height(rise[at], closest, MathF.Sqrt(fx * fx + fz * fz))) + first;
                     float outX = Along(sx > 0 ? x0 + Maze.Pitch : x0, sz > 0 ? z0 : z0 + Maze.Pitch), outZ = Along(sx > 0 ? x0 : x0 + Maze.Pitch, sz > 0 ? z0 + Maze.Pitch : z0);
-                    least = MathF.Min(least, Behind(i > 0, i > 0 ? lit[at + sx] : 0, i > 0 ? east[at - (sx > 0 ? 0 : 1)] : default, outX, floor[at], closest < reach));
-                    least = MathF.Min(least, Behind(j > 0, j > 0 ? lit[at + sz * wide] : 0, j > 0 ? north[at - (sz > 0 ? 0 : wide)] : default, outZ, floor[at], closest < reach));
+                    least = MathF.Min(least, Behind(i > 0, i > 0 ? lit[at + sx] : 0, i > 0 ? east[at - (sx > 0 ? 0 : 1)] : None, outX, floor[at], closest < reach));
+                    least = MathF.Min(least, Behind(j > 0, j > 0 ? lit[at + sz * wide] : 0, j > 0 ? north[at - (sz > 0 ? 0 : wide)] : None, outZ, floor[at], closest < reach));
                     lit[at] = least;
                 }
             }
         }
         float Along(float x, float z) => fall * (fallX * x + fallZ * z);
-        static float Behind(bool within, float next, in Wall wall, float edge, float floor, bool near) =>
-            !within ? near ? floor + edge : float.MaxValue : wall.Top == None || wall.To > wall.From ? next : MathF.Max(next, wall.Top - Crumbled + edge);
+        static float Behind(bool within, float next, float wall, float edge, float floor, bool near) =>
+            !within ? near ? floor + edge : float.MaxValue : wall == None ? next : MathF.Max(next, wall - Crumbled + edge);
 
         // Whether nothing in this box can be seen.
         public bool Hides(Vector3 low, Vector3 high)

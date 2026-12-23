@@ -470,8 +470,9 @@ window.look = {
   },
   // How far apart two ways of drawing a view are, in steps of 255, and both of
   // them side by side where they differ most.
-  async apart(cam, one, two) {
-    const full = SAMPLES, take = to => { look.tune({ ...to, strip: 0 }); size(W, H, to.samples ?? full); render(cam, 0); const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d }
+  async apart(cam, one, two, frame = 0) {
+    const drawn = []
+    const full = SAMPLES, take = to => { look.tune({ ...to, strip: 0 }); size(W, H, to.samples ?? full); render(cam, frame); drawn.push({ calls: stats.calls, triangles: stats.triangles }); const d = new Uint8Array(W * H * 4); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.out); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d }
     const a = take(one), b = take(two), count = new Uint32Array(256)
     const cw = Math.min(W, 640), ch = Math.min(H, 480), cell = 80, across = Math.ceil(W / cell), sums = new Float64Array(across * Math.ceil(H / cell))
     let sum = 0, signed = 0
@@ -484,7 +485,7 @@ window.look = {
     c.getContext('2d').putImageData(new ImageData(crop, cw * 2 + 8, ch), 0, 0)
     const u = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let png = ''; for (let i = 0; i < u.length; i += 32768) png += String.fromCharCode.apply(null, u.subarray(i, i + 32768))
     const at = q => { let n = 0; for (let i = 0; i < 256; i++) { n += count[i]; if (n >= q * W * H) return i } }
-    return { png: btoa(png), mean: sum / (W * H * 3), shift: signed / (W * H * 3), p95: at(.95), p99: at(.99), most: at(1), over8: count.slice(9).reduce((x, y) => x + y, 0) / (W * H) }
+    return { png: btoa(png), stats: drawn, differ: W * H - count[0], mean: sum / (W * H * 3), shift: signed / (W * H * 3), p95: at(.95), p99: at(.99), most: at(1), over8: count.slice(9).reduce((x, y) => x + y, 0) / (W * H) }
   },
   tune(to = {}) {
     const wide = to.dome ?? 2048

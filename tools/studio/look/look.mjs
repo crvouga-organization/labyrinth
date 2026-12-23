@@ -151,6 +151,17 @@ try {
       }
       continue
     }
+    // {"equal":{"walls":0}} draws every picture both as it is and that way, and counts the dots that differ.
+    if (o.equal) {
+      let worst = 0, some = 0, all = 0
+      for (let i = from; i < frames; i += every) {
+        const { png, ...r } = await page.evaluate(([c, t, i]) => look.apart(c, {}, t, i), [cam, o.equal, i]); all++
+        if (r.differ) { some++; if (r.differ > worst) { worst = r.differ; await writeFile(join(out, `equal-${name}.png`), Buffer.from(png, 'base64')); console.log(name, `picture ${i}: ${r.differ} dots differ, most by ${r.most}`) } }
+        if (i === from) console.log(name.padEnd(10), 'draws and triangles', r.stats.map(x => `${x.calls} ${((x.triangles) / 1e3).toFixed(0)}k`).join(' against '))
+      }
+      console.log(name.padEnd(10), `${all - some} of ${all} pictures are equal to the last dot`)
+      continue
+    }
     let drawn = 0
     for (let i = from; i < frames; i += every) {
       if (o.share && !await mine(name, i)) continue
