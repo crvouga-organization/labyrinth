@@ -186,7 +186,7 @@ namespace Labyrinth.World
                     Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
                     var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use, ports));
                     if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes,
-                        r => ReadAtlas(r, land, jointed, channels, bedded));
+                        r => ReadAtlas(r, land, jointed, channels, bedded, ports));
                     // The receiver graph selects the bank triangles. Wait for it
                     // before checking any clearance above the mounted surface.
                     foreach (var wall in plan.Walls)
