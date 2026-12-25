@@ -361,7 +361,7 @@ namespace Labyrinth.Life
             if (r.Errand == Errand.Bed)
             {
                 if (!Walk(ref r, m, r.Home.Bed, 0.05f, true)) return;
-                if (!m.Up && Clock >= m.Wake && Clock < Rules.Dusk / 2)
+                if (!m.Up && Clock >= m.Wake + (m.Site?.FieldDelay ?? 0) && Clock < Rules.Dusk / 2)
                 {
                     m.Up = true;
                     Assign(ref r, m, Errand.Leave, r.Home.Approach);

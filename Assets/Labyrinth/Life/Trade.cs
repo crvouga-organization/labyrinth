@@ -225,7 +225,22 @@ namespace Labyrinth.Life
                 Errand.Inn => Inventory(here, Goods.Water),
                 _ => 0
             };
-            if (r.LoadKg == 0) Next(ref r, m);
+            if (r.LoadKg != 0) return;
+            if (here == Errand.Inn && m.Hunger > 85 * Hz && r.CapacityKg > 0 && m.Site != null)
+            {
+                // A hungry diner just saw the kitchen fail. Water first,
+                // then a market parcel. Do not divert a garden bucket or
+                // immediately revisit a shelf we just found bare.
+                Errand source = m.Seen[site] == 0 ? Errand.Well : Errand.Market;
+                bool available = source == Errand.Well ? WaterFor(r, m) == Errand.Inn :
+                    m.Seen[(int)source] != 0 || m.Since[(int)source] > 23 * Hz;
+                if (available && Fits(r, m, source, 0))
+                {
+                    Assign(ref r, m, source);
+                    return;
+                }
+            }
+            Next(ref r, m);
         }
 
         void GatherGarden()
@@ -238,11 +253,18 @@ namespace Labyrinth.Life
             GardenHarvests++;
         }
 
+        // A visit with water left but hunger unrelieved means the
+        // kitchen lacked food. Both clocks and the observation survive
+        // interruption. Eating resets hunger and ends the extra work.
+        static bool MissedMeal(Mind m) => m.Site != null && m.Seen[(int)Errand.Inn] > 0 &&
+            m.Hunger - m.Since[(int)Errand.Inn] > 85 * Hz;
+
         bool Collecting(in Resident r) => r.LoadKg == 0 && r.CapacityKg > 0 && Clock < Rules.Dusk &&
             !FieldStop(r, minds[r.Id]) &&
             (r.Errand == Errand.Well || r.Errand == Errand.Garden || r.Errand == Errand.Mill ||
              r.Errand == Errand.Quay && r.Occupation == Trade.Fish && r.Role != MarketRole.Sailor ||
-             r.Errand == Errand.Market && (r.Occupation == Trade.Inn || r.Occupation == Trade.Market));
+             r.Errand == Errand.Market && (r.Occupation == Trade.Inn || r.Occupation == Trade.Market ||
+                                          MissedMeal(minds[r.Id])));
 
         void Collect(ref Resident r, Mind m)
         {
@@ -275,6 +297,9 @@ namespace Labyrinth.Life
                 case Errand.Market:
                     goods = Inventory(here, Goods.Fish) > Inventory(here, Goods.Meal) ? Goods.Fish : Goods.Meal;
                     destination = Errand.Inn;
+                    // A diner carries a serving. Regular kitchen carriers
+                    // continue taking bulk loads for the whole house.
+                    if (r.Occupation != Trade.Inn && r.Occupation != Trade.Market) count = 1;
                     break;
                 default: return;
             }

@@ -1,4 +1,7 @@
 using System;
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using Labyrinth.Player;
 using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Contracts;
@@ -183,12 +186,22 @@ namespace Labyrinth.Checks
             Point site = town.Homes[id].Workplace;
             var quiet = Reload(town, atWork);
             var called = Reload(town, atWork);
-            Point witness = initial.Position + Point.Forward(initial.Yaw).Right * 1.75f;
-            var crew = new[] { LifeWitness(town, witness) };
-            var call = new[] { new Command(1, default, 0, action: Verb.Call) };
+            // The shoulder of a camp may now be a rock or steep bank.
+            // Require legal footing on both sides of the same call.
             var ground = new Ground(town, true);
-            Require(ground.Dry(witness, 0.34f) && ground.Visible(witness, crew[0].Y + 1.4f,
-                    initial.Position, initial.Y + 1.4f), "inaudible call fixture");
+            var crew = new Sailor[1];
+            bool clear = false;
+            for (int i = 0; i < 16 && !clear; i++)
+            {
+                Point side = Point.Forward(initial.Yaw + i * MathF.PI / 8).Right;
+                Point witness = initial.Position + side * 1.75f;
+                crew[0] = LifeWitness(town, witness);
+                clear = ground.Dry(witness, 0.34f) &&
+                    ground.Clear(initial.Position, initial.Position - side * .56f, .265f) &&
+                    ground.Visible(witness, crew[0].Y + 1.4f, initial.Position, initial.Y + 1.4f);
+            }
+            Require(clear, "inaudible call fixture");
+            var call = new[] { new Command(1, default, 0, action: Verb.Call) };
             LifeTick(town, quiet, crew);
             LifeTick(town, called, crew, call);
             Require(Tending(quiet.Residents[id], site) && called.Residents[id].Job == Job.Startled,
@@ -265,6 +278,69 @@ namespace Labyrinth.Checks
                               $"home +{late.Tick - morning.Tick}, one miss, {end.DelayedTicks} delayed ticks with replay");
         }
 
+        // Restore the same hungry visitor twice. Supply exactly one
+        // extra portion in one kitchen before the resident finishes work.
+        static void KitchenVisit(ISettlement town, Village village, int id)
+        {
+            var crew = Array.Empty<Sailor>();
+            var start = village.Residents[id];
+            Village Kitchen(int portions)
+            {
+                var save = village.Save();
+                void Shelf(Errand site, Goods goods, int kg)
+                {
+                    int offset = 85 + 4 * ((int)site * 5 + (int)goods);
+                    BinaryPrimitives.WriteInt32LittleEndian(save.AsSpan(offset), kg);
+                }
+                Shelf(Errand.Inn, Goods.Water, 5);
+                Shelf(Errand.Inn, Goods.Fish, 0);
+                Shelf(Errand.Inn, Goods.Meal, portions);
+                Shelf(Errand.Market, Goods.Meal, 12);
+                SHA256.HashData(save.AsSpan(0, save.Length - 32)).CopyTo(save, save.Length - 32);
+                return Village.Restore(town, save);
+            }
+            var empty = Kitchen(0);
+            var fed = Kitchen(1);
+            for (int n = 0; n < 10 * Rules.Hz && empty.Residents[id].Errand == Errand.Inn; n++)
+            {
+                LifeTick(town, empty, crew);
+                LifeTick(town, fed, crew);
+            }
+            var diner = empty.Residents[id];
+            Require(diner.Errand == Errand.Market && diner.Meals == start.Meals &&
+                    fed.Residents[id].Meals == start.Meals + 1 && diner.Position.Equals(fed.Residents[id].Position) &&
+                    empty.WheelPhase == fed.WheelPhase && empty.Crop == fed.Crop,
+                    $"missing portion failed to change the trip of {id} ({diner.Errand})");
+            var replay = Reload(town, empty);
+            bool handled = false, picked = false;
+            for (int n = 0; n < 120 * Rules.Hz && empty.Residents[id].Deliveries == start.Deliveries; n++)
+            {
+                LifeTick(town, empty, crew);
+                LifeTick(town, replay, crew);
+                SameLifeEvents(empty, replay);
+                var r = empty.Residents[id];
+                if (r.Errand == Errand.Market && r.Job == Job.Tend && r.LoadKg == 0)
+                {
+                    var actor = new ActorPose(id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw),
+                        r.Velocity, r.Gaze, 0, r.Phase, pose: (byte)r.Job);
+                    handled |= WorkObservation.Observe(town, actor, actor, 1).Role == MarketRole.Innkeeper;
+                }
+                if (!picked && r.LoadKg != 0)
+                {
+                    Require(r.LoadKg == 1 && r.Load is Goods.Fish or Goods.Meal && r.Errand == Errand.Inn &&
+                            r.Position.Distance(town.Port.Market) <= .82f, "diner took the wrong parcel");
+                    replay = Reload(town, empty);
+                    picked = true;
+                }
+            }
+            var end = empty.Residents[id];
+            Require(handled && picked && end.Deliveries == start.Deliveries + 1 && end.Meals == start.Meals + 1 &&
+                    end.LoadKg == 0 && empty.Save().AsSpan().SequenceEqual(replay.Save()),
+                    $"kitchen trip {id} gesture {handled}, parcel {picked}, ended {end.Errand}, meals {end.Meals - start.Meals}");
+            Console.WriteLine($"  {start.Role} {id} fetched 1kg and ate after {end.Metres - start.Metres:F1}m, " +
+                              $"two reloads, supplied control ate on site");
+        }
+
         static void OccupationChecks()
         {
             // Retain the first stranded return as a named regression. Mount
@@ -280,11 +356,12 @@ namespace Labyrinth.Checks
             var approach = new byte[town.Homes.Count][];
             var visits = new int[approach.Length];
             int fisher = -1;
-            bool called = false;
+            bool called = false, kitchen = false;
             for (int day = 1; day <= 2; day++)
             {
                 Array.Clear(visits, 0, visits.Length);
                 ulong start = village.Tick;
+                int portions = 0, lastWake = 0;
                 do
                 {
                     LifeTick(town, village, crew);
@@ -303,6 +380,21 @@ namespace Labyrinth.Checks
                     }
                     foreach (var e in village.Events)
                     {
+                        if (!kitchen && e.Cue == LifeCue.Work && e.Source == Source.Resident)
+                        {
+                            var diner = village.Residents[e.Id];
+                            if (diner.Errand == Errand.Inn && diner.Hunger >= 1 && diner.LoadKg == 0 &&
+                                diner.CapacityKg > 0 && diner.Occupation is not (Trade.Inn or Trade.Market))
+                            {
+                                KitchenVisit(town, village, e.Id);
+                                kitchen = true;
+                            }
+                        }
+                        if (e.Cue == LifeCue.Collect && village.Residents[e.Id].Errand == Errand.Inn &&
+                            e.Goods is Goods.Meal or Goods.Fish &&
+                            village.Residents[e.Id].Occupation is not (Trade.Inn or Trade.Market)) portions++;
+                        if (e.Cue == LifeCue.Wake && village.Residents[e.Id].Role == MarketRole.Farmer)
+                            lastWake = Math.Max(lastWake, village.Clock);
                         if (e.Cue != LifeCue.Collect || e.Goods != Goods.Fish) continue;
                         var carrier = village.Residents[e.Id];
                         if (carrier.Errand == Errand.Inn)
@@ -327,10 +419,12 @@ namespace Labyrinth.Checks
                     Require(visits[r.Id] >= Rules.Hz && r.InBed, $"day {day} lost {r.Id} {r.Role}, " +
                             $"{visits[r.Id]} ticks of work, {r.Job}/{r.Errand} at {r.Position}");
                 }
+                Console.WriteLine($"  last farm wake {lastWake / (float)Rules.Hz:F1}s, diner parcels {portions}, " +
+                                  $"worst cumulative wait {village.Residents.ToArray().Max(r => r.DelayedTicks)} ticks");
                 Console.WriteLine($"  day {day} seed {town.Seed} {visits.Length} workers, shortest duty {visits.Min()} ticks, " +
                                   $"harvests {village.Harvests}, meals {village.Meals}, bed through dawn {village.Tick}");
             }
-            Require(called && fisher >= 0, "no observer or physical catch");
+            Require(kitchen && called && fisher >= 0, "no observer or physical catch");
             WorkCause(town, new WorkSurvey(town, sailor, dry: true), sailor, approach[sailor], "dry approach");
             WorkCause(town, new WorkSurvey(town, fisher, dry: true), fisher, approach[fisher], "dry fishery");
             WorkCause(town, new WorkSurvey(town, fisher, c => { c.Fish = 0; return c; }),

@@ -14,6 +14,7 @@ namespace Labyrinth.Life
         sealed class Workshop
         {
             public readonly Residence Lease;
+            public int FieldDelay; // ticks of overlap at a shared drill
             public readonly Point Resource;
             public readonly Errand Stop;
             public readonly TownCell Supply;
@@ -112,7 +113,38 @@ namespace Labyrinth.Life
                 points[0] = home.Approach;
                 points[points.Count - 1] = home.Workplace;
             }
+            ShareDrills();
         }
+
+        // Estimate when each helper could first reach the drill. Let
+        // shorter trips use it first. Leave only the overlap at home,
+        // so distance already separating two arrivals costs no extra wait.
+        // This is a household plan, never a reservation or movement cue.
+        void ShareDrills()
+        {
+            var arrivals = new List<(int tick, int id)>();
+            for (int i = 0; i < households; i++)
+            {
+                var m = minds[i];
+                if (m.Site == null || i == Farmer || people[i].Role != MarketRole.Farmer) continue;
+                int walk = (int)(Hz * m.Site.Lease.WorkMetres / (m.Pace * m.Tempo));
+                arrivals.Add((walk, i));
+            }
+            arrivals.Sort();
+            var free = new Dictionary<Point, int>();
+            foreach (var (walk, id) in arrivals)
+            {
+                var site = minds[id].Site;
+                Point at = site.Lease.Workplace;
+                free.TryGetValue(at, out int next);
+                // Preserve daylight for the shift and a loaded return.
+                int slack = Math.Max(0, Rules.Dusk - 3 * walk - 60 * Hz);
+                site.FieldDelay = Math.Min(slack, Math.Max(0, next - walk));
+                free[at] = walk + site.FieldDelay + DrillSeconds * Hz;
+            }
+        }
+
+        const int DrillSeconds = 4;
 
         bool AtWorkshop(in Resident r, Mind m) => m.Site != null && r.Id != Farmer && r.Id != Attendant &&
             r.LoadKg == 0 && r.Errand == m.Site.Stop && r.Destination.Equals(m.Site.Lease.Workplace);
@@ -209,7 +241,7 @@ namespace Labyrinth.Life
                 MarketRole.Fisher => 8 + supply.Fish / 32,
                 MarketRole.Hunter => 8 + (int)(supply.Game / 7f * (1 - site.Risk)),
                 MarketRole.Forester => 7 + supply.Timber / 16,
-                MarketRole.Farmer => Crop > Rules.Day / 2 ? 7 : 4,
+                MarketRole.Farmer => DrillSeconds + (Crop > Rules.Day / 2 ? 3 : 0),
                 MarketRole.Gardener => 8 + (255 - supply.Cultivation) / 14,
                 MarketRole.Miller => 5 + Math.Min(8, Inventory(Errand.Mill, Goods.Meal)),
                 _ => 5
