@@ -68,6 +68,26 @@ namespace Labyrinth.World
                    MathF.Abs(i.Sample(p.Landing).Y - Harbor.Deck) < 0.09f &&
                    Coast.Sound(i.Land, i.Frame.ToGeographic(p.Landing),
                                new Point(-i.Frame.North.X, i.Frame.North.Z), 0.5f, p.Harbor), "Unsafe harbor");
+            for (int n = 0; n < p.Harbor.Wharf.Count; n++)
+            {
+                var house = p.Harbor.Wharf.House(p.Harbor, n);
+                var pad = house.Floor;
+                Unless(Settlement.Footprint(i.Frame, pad.Center, pad.Half, at =>
+                {
+                    var bed = i.Sample(at);
+                    return MathF.Max(bed.Water, bed.Y) < Harbor.Deck - .17f;
+                }), "Wet or buried wharf");
+                // Straight through the doorway with room for both hands.
+                // Reserve a complete turning circle inside, before the bench.
+                Point street = house.At(-Harbor.PierHalfWidth), turn = house.At((PierHouse.Front + PierHouse.Back) * .5f);
+                foreach (var part in Wharf.Parts(p.Harbor))
+                {
+                    var solid = new MillPart(part.Box, part.Bottom);
+                    Unless(!solid.Crosses(street, Harbor.Deck, turn, Harbor.Deck, 2 * Harbor.CargoRadius, 2.05f) &&
+                           !solid.Crosses(turn, Harbor.Deck, turn, Harbor.Deck, Rules.FreightRadius, 2.05f),
+                           "Blocked unloading bay");
+                }
+            }
             Unless(p.Seller.Distance(p.Counter) < Harbor.Reach && p.Seller.Distance(p.Counter) > 1 &&
                    i.Sample(p.Seller).Depth == 0 && i.Sample(p.Counter).Depth == 0, "Unusable supplier");
             for (int j = 0; j < i.Plots.Count; j++)

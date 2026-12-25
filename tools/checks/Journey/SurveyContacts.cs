@@ -109,6 +109,11 @@ namespace Labyrinth.Checks.Journey
             {
                 Add(new Block(tree.At, new Point(tree.Radius, tree.Radius), site.Sample(tree.At).Y + tree.Height));
             }
+            foreach (var (wall, low) in Wharf.Parts(harbor))
+            {
+                Add(wall);
+                headers.Add(wall, low);
+            }
             quay.Clear();
             QuayContacts.Bind(site, start, deferred, quay.Add, flatEnds: true);
             Add(new Block(works.Chest, chestHalf, site.Sample(works.Chest).Y + Chest.Rim));

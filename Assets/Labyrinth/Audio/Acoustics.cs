@@ -83,6 +83,11 @@ namespace Labyrinth.Audio
                         break;
                     }
             }
+            for (int i = 0; i < ship.Wharf.Count; i++)
+            {
+                var room = ship.Wharf.House(ship, i);
+                if (room.Roof(at) && y < Contracts.Harbor.Deck + room.Eaves) shelter = 1;
+            }
             float shore = MathF.Min(at.Distance(port.Landing), at.Distance(ship.Ship));
             float town = port.Abandoned ? 0 : 1 - Ease((at.Distance(port.Center) - 24) / 62);
             float home = MathF.Max(town, 1 - Ease((shore - 30) / 48));
@@ -181,6 +186,23 @@ namespace Labyrinth.Audio
                     blocked += (1 - blocked) * .16f;
                     break;
                 }
+            var harbor = island.Port.Harbor;
+            for (int i = 0; i < harbor.Wharf.Count; i++)
+            {
+                var house = harbor.Wharf.House(harbor, i);
+                var slab = house.Floor;
+                if (MathF.Max(ear.X, At.X) < slab.Center.X - slab.Half.X ||
+                    MathF.Min(ear.X, At.X) > slab.Center.X + slab.Half.X ||
+                    MathF.Max(ear.Z, At.Z) < slab.Center.Z - slab.Half.Z ||
+                    MathF.Min(ear.Z, At.Z) > slab.Center.Z + slab.Half.Z) continue;
+                for (int j = 0; j < PierHouse.Parts; j++)
+                {
+                    var (box, bottom) = house.Part(j);
+                    if (!new MillPart(box, bottom).Crosses(ear, scene.Y, At, sourceY, 0, 0)) continue;
+                    blocked += (1 - blocked) * .48f;
+                    break;
+                }
+            }
             if (IslandRelief.For(island).TimberBlocks(ear, scene.Y, At, sourceY, 0, 0))
                 blocked += (1 - blocked) * .16f;
             blocked += (1 - blocked) * ShaftScreen(island, scene);

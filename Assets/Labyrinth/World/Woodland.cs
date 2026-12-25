@@ -15,6 +15,7 @@ namespace Labyrinth.World
         {
             if (p.Z > harbor.Landing.Z + radius || p.Z < harbor.Ship.Z - Harbor.ShipHalfLength - radius)
                 return true;
+            if (harbor.OnPier(p, radius)) return false;
             float half = p.Z >= harbor.Berth.Z + Harbor.BoatHalfLength + radius ? Harbor.PierHalfWidth :
                          p.Z > harbor.Ship.Z + Harbor.ShipHalfLength + radius ? Harbor.BoatHalfWidth :
                          Harbor.Beam(0);

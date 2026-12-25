@@ -208,7 +208,7 @@ namespace Labyrinth.Budget
         {
             var s = island.Site;
             var stored = new Offer(s.Frame, s.Landing, s.Wheel, island.Port.Bridge, s.Id, s.Score,
-                                   s.Fisheries, s.Shelter, s.Power, s.Gap);
+                                   s.Fisheries, s.Shelter, s.Power, s.Gap, s.Harbor.Bays);
             var expected = new Dictionary<string, Bank>(generated) { ["district"] = District(island, stored) };
             Compare(expected, Capture(mounted), "mount");
         }

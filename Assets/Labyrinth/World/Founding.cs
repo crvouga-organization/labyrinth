@@ -259,7 +259,7 @@ namespace Labyrinth.World
             Point counter = vacant ? site.Landing + North * 3 : market - North * 1.25f;
             return new Port(market + (town.Well - market).Unit * 2.5f, site.Landing, town.Light.Value,
                 site.Wheel, town.Well, market, exit, town.Bridge, counter, counter + East * 1.35f,
-                supplier, price, stock, vacant, site.Harbor.Bays);
+                supplier, price, stock, vacant, site.Harbor.Bays, town.Wharf);
         }
 
         static void Grounds(TownSurvey town)

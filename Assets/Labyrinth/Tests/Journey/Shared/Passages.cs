@@ -139,6 +139,9 @@ namespace Labyrinth.Tests.Journey
                 Cover(part.Center, half, Stone, (p, y) =>
                     part.Blocks(p, y, p, y, padding, Mechanics.SailorHeight));
             }
+            foreach (var (wall, underside) in Wharf.Parts(site.Port.Harbor))
+                Cover(wall.Center, wall.Half, Stone, (p, y) =>
+                    wall.Contains(p, padding) && y < wall.Top && y + Mechanics.SailorHeight > underside);
             Quay(QuayFitting.Light(site));
             Quay(QuayFitting.Cask(site.Port.Landing));
             for (int i = 0; i < site.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(site, i));

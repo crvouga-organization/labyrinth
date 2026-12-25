@@ -164,6 +164,9 @@ namespace Labyrinth.Life
             Quay(QuayFitting.Cask(port.Landing));
             for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
             var north = new Point(0, 1);
+            foreach (var (wall, low) in Wharf.Parts(harbor))
+                Add(low > Harbor.Deck ? new Solid(wall, low) : new Solid(wall.Center, wall.Half, wall.Top, north),
+                    wall.Center, wall.Half);
             foreach (var slab in relief.Masonry)
                 if (slab.Pier) Add(new Solid(slab.Center, slab.Half, slab.Top, north), slab.Center, slab.Bounds);
             foreach (var rock in relief.Rocks)

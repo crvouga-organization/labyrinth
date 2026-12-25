@@ -70,6 +70,11 @@ namespace Labyrinth.World
                 return false;
             }
             var p = plan.Port;
+            for (int i = 0; i < p.Harbor.Wharf.Count; i++)
+            {
+                var floor = p.Harbor.Wharf.House(p.Harbor, i).Floor;
+                if (Bed(floor.Center, floor.Half)) return Cause.Foundation;
+            }
             if (Bed(p.Landing - North * (p.Harbor.PierLength * .5f),
                     new Point(Harbor.PierHalfWidth, p.Harbor.PierLength * .5f)) ||
                 Bed(p.Beacon, QuayFitting.LightHalf) || Bed(p.Well, new Point(Wellhead.Apron, Wellhead.Apron)) ||

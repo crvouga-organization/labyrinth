@@ -105,6 +105,10 @@ namespace Labyrinth.Contracts
                 foreach (var p in island.Plots) Index(p.Walls);
                 foreach (var part in MillShaft.Contacts(island)) Index(part.Box, underside: part.Bottom);
                 Landing(island.Port.Landing);
+                var harbor = island.Port.Harbor;
+                for (int i = 0; i < harbor.Wharf.Count; i++)
+                    Index(harbor.Wharf.House(harbor, i).Floor, underside: Harbor.Deck - .17f);
+                foreach (var part in Wharf.Parts(harbor)) Index(part.Box, underside: part.Bottom);
                 well = new Wellhead(island);
                 tower = QuayFitting.Light(island);
                 cask = QuayFitting.Cask(island.Port.Landing);

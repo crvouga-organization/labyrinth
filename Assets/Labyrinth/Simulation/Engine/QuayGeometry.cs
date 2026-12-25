@@ -6,6 +6,14 @@ namespace Labyrinth.Simulation
     {
         void InstallQuay(MotionFrame start)
         {
+            var harbor = island.Port.Harbor;
+            for (int i = 0; i < harbor.Wharf.Count; i++)
+            {
+                var stage = harbor.Wharf.House(harbor, i).Floor;
+                Slab(stage.Center, stage.Half, stage.Top, .17f, Support.Pier, Deck);
+            }
+            foreach (var (box, bottom) in Wharf.Parts(harbor))
+                Slab(box.Center, box.Half, box.Top, box.Top - bottom, Support.Other);
             QuayContacts.Bind(island, start, deferred, part =>
             {
                 for (int i = 0; i < part.Count; ++i)

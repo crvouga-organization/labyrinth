@@ -31,11 +31,14 @@ namespace Labyrinth.Contracts
         public const int ReachDuration = 11;
         public const int Journey = 9 * Rules.Hz, Open = Rules.Hz + Rules.Hz / 4;
         public readonly Point Landing;
-        public Harbor(Point landing, int bays = IssuedBays)
+        public readonly Wharf Wharf;
+        public Harbor(Point landing, int bays = IssuedBays, Wharf wharf = default)
         {
             if (!landing.Finite) throw new ArgumentException("Invalid landing");
             if (bays != IssuedBays && (bays < WorkingBays || bays > MaxBays))
                 throw new ArgumentOutOfRangeException(nameof(bays));
+            if (bays == IssuedBays && wharf.Count != 0) throw new ArgumentException("No working frontage");
+            Wharf = wharf;
             addedBays = (byte)(bays - IssuedBays);
             Landing = landing;
         }
@@ -54,8 +57,16 @@ namespace Labyrinth.Contracts
             Point d = p - Boat(phase);
             return MathF.Abs(d.X) <= BoatHalfWidth - padX && MathF.Abs(d.Z) <= BoatHalfLength - padZ;
         }
-        public bool OnPier(Point p) => MathF.Abs(p.X - Landing.X) <= PierHalfWidth &&
-            p.Z <= Landing.Z && p.Z >= Landing.Z - PierLength;
+        public bool OnPier(Point p, float pad = 0)
+        {
+            if (p.Z > Landing.Z + pad || p.Z < Landing.Z - PierLength - pad) return false;
+            float across = MathF.Abs(p.X - Landing.X);
+            if (across <= PierHalfWidth + pad) return true;
+            if (across > PierHalfWidth + PierHouse.Depth + pad) return false;
+            for (int i = 0; i < Wharf.Count; i++)
+                if (Wharf.House(this, i).Floor.Contains(p, pad + .0001f)) return true;
+            return false;
+        }
         public bool OnShip(Point p)
         {
             Point d = p - Ship;

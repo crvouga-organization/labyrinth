@@ -14,6 +14,7 @@ namespace Labyrinth.World
         internal readonly List<Block> Refuges = new List<Block>(2);
         readonly List<Block> logs = new List<Block>();
         internal readonly List<Block> Trunks = new List<Block>();
+        internal readonly Wharf Wharf;
         internal readonly LayerMap<LandCell> Land;
         internal readonly LayerMap<PlantCell> Plants;
         internal readonly AnimalMap Wildlife;
@@ -24,6 +25,7 @@ namespace Labyrinth.World
                             AnimalMap wildlife, LayerMap<AncientCell> ancients, LayerMap<RuinCell> ruins)
         {
             Plan = plan;
+            Wharf = WorkingShore.Fit(plan.Land, plan.Site);
             Land = land;
             Plants = regrowth;
             Wildlife = wildlife;

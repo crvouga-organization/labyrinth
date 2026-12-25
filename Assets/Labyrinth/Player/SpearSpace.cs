@@ -190,6 +190,7 @@ namespace Labyrinth.Player
                     Install(Post(part.Center, s.Bottom, s.Top, s.Radius));
                 }
             }
+            foreach (var (wall, low) in Wharf.Parts(island.Port.Harbor)) Wall(wall, low);
             Quay(QuayFitting.Light(island));
             Quay(QuayFitting.Cask(island.Port.Landing));
             for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(island, i));

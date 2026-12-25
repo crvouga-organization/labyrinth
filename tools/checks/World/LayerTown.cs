@@ -432,7 +432,7 @@ namespace Labyrinth.Checks
             var original = BeforeTime.Raise(early, a.Land, a.Plants, a.Animals, default);
             AfterTime.Age(early, a.Land, a.Plants, a.Animals, original, default);
             var s = island.Site;
-            var changed = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, 0, s.Power, s.Gap);
+            var changed = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, 0, s.Power, s.Gap, s.Harbor.Bays);
             var plan = early.Settle(changed);
             var town = new TownSurvey(plan, a.Land, a.Regrowth, a.Wildlife, a.Ancients, a.Ruins);
             Settlement.Found(town, default);

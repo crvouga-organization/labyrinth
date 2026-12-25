@@ -15,8 +15,8 @@ namespace Labyrinth.Contracts
         public static bool OnTimber(in Harbor harbor, Point at, float margin)
         {
             Point local = at-harbor.Landing;
-            return Abs(local.X) <= Harbor.PierHalfWidth+margin &&
-                local.Z >= -harbor.PierLength-margin && local.Z <= ApronDepth+margin;
+            return harbor.OnPier(at, margin) || Abs(local.X) <= Harbor.PierHalfWidth + margin &&
+                   local.Z >= 0 && local.Z <= ApronDepth + margin;
         }
 
         public static float GateDistance(IIsland island, Point p)

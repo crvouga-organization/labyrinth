@@ -51,7 +51,11 @@ namespace Labyrinth.World
             Write(w, p.Well); Write(w, p.Market); Write(w, p.Exit); Write(w, p.Bridge);
             Write(w, p.Counter); Write(w, p.Seller);
             w.Write((byte)p.Supplier); w.Write(p.Price); w.Write(p.Stock); w.Write(p.Abandoned);
-            if (i.Atlas?.RegionalFlora == true) w.Write((byte)p.Harbor.Bays);
+            if (i.Atlas?.RegionalFlora == true)
+            {
+                w.Write((byte)p.Harbor.Bays);
+                w.Write((sbyte)(p.Harbor.Wharf.FishSide * p.Harbor.Wharf.Count));
+            }
             var f = i.Farm;
             w.Write(f.Farmer); Write(w, f.Gate); Write(w, f.Near); Write(w, f.Crop); Write(w, f.Far);
             Write(w, f.Pasture); Write(w, f.Shelter); Write(w, f.Drink); Write(w, f.Water); Write(w, f.Outward);
@@ -113,7 +117,14 @@ namespace Labyrinth.World
             return new Reservation(land, origin, bays);
         }
 
-        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground, bool ports)
+        static Wharf ReadWharf(BinaryReader reader)
+        {
+            int side = reader.ReadSByte();
+            Check(Math.Abs(side) <= 2, "Invalid wharf");
+            return side == 0 ? default : new Wharf(Math.Sign(side), Math.Abs(side) == 2);
+        }
+
+        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground, bool ports, bool wharves)
         {
             var frame = new Geography(PointAt(r, Terrain.Extent), PointAt(r, 1));
             int offers = Count(r, 1, Terrain.Length * 128);
@@ -126,10 +137,16 @@ namespace Labyrinth.World
                                 r.ReadByte(), r.ReadByte(), r.ReadByte() switch
                                 {
                                     0 => false, 1 => true, _ => throw new InvalidDataException("Bad occupancy flag")
-                                }, ports ? r.ReadByte() : Harbor.IssuedBays);
+                                }, ports ? r.ReadByte() : Harbor.IssuedBays, wharves ? ReadWharf(r) : default);
             Check(!ports || port.Harbor.Bays >= Harbor.WorkingBays, "Incomplete wharf");
             var site = new Offer(frame, port.Landing, port.Wheel, port.Bridge, id, score,
                                  fish, shelter, power, gap, port.Harbor.Bays);
+            if (wharves)
+            {
+                var layout = WorkingShore.Fit(land, site);
+                Check(port.Harbor.Wharf.FishSide == layout.FishSide && port.Harbor.Wharf.Store == layout.Store,
+                      "Wharf differs from its bank");
+            }
             var rejected = new List<string>();
             var plan = new Plan(land, reserve, site, offers, rejected, ground) { Port = port };
             plan.Farm = new Farm(Count(r, 0, Settlement.MaxPlots - 1), PointAt(r), PointAt(r),
