@@ -14,10 +14,13 @@ namespace Labyrinth.Contracts
         // in them. Nobody burns charcoal under a crown or hangs a sign behind
         // a trunk. Surveyed stems are part of the chart and stay, except where
         // they would stand in a door.
-        internal static Woods Cleared(IIsland island, RunPlan plan)
+        internal static Woods Cleared(IIsland island, RunPlan plan, bool cold)
         {
             var left = Thin(island, For(island), plan);
-            return new Woods(plan.Card.Cold ? AtHome(island, left, true) : left);
+            // A cold spell changes the snow on a crown. It cannot turn the
+            // alder on the riverbank into a pine between two expeditions.
+            bool legacy = (island as ILayeredIsland)?.Atlas?.RegionalFlora != true;
+            return new Woods(legacy && cold ? AtHome(island, left, true) : left);
         }
 
         // How far somebody steps out of a door, and half the room that takes.
