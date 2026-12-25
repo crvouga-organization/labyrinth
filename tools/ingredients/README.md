@@ -79,7 +79,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | --- | --- |
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
 | bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. |
-| flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
+| flagship | `schooner` and `quarters` use the surveyed berth. `launch` and its `traction` wheel travel in boat space. Each retains the authority's absolute deck height. |
 | foliage | Fourteen coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
 | pigments | `wetness` has 32 dry-to-wet samples per sRGB row. Rows follow tar, iron, pine, jade, gold, brass, copper, red, linen, hemp, teak, oak, pitch, umber and glow. |
@@ -102,6 +102,45 @@ also checks both deck spans, mesh and colour-space budgets, posed garment
 seams, crown tiers and every coded slice. These tests cover the reusable parts.
 Placement, occupation, collision, animation and artistic review belong to the
 assembled game.
+
+### Fitting the ship and launch
+
+The bow points along +Z toward the landing. [ShipLayout](../../Assets/Labyrinth/Contracts/ShipLayout.cs)
+owns the openings, supports and fitted furniture in metres from the weather
+deck. The 21 m ship has a 2.22 m drop to its lower sole through 14 treads over
+4.20 m. The stair bearing follows the line of the nosings. Walkers use that
+pitch and the same beam, headers and room intervals used for sight and reach.
+Small details such as the cordage and chart dividers have no separate
+colliders. Occupied fixtures wait for a returning player to step clear.
+A five-bay issued berth gets a 1.58 m keel. A newly sounded berth permits
+1.80 m. This changes the bottom strakes while the floor and crew seats stay put.
+
+[LaunchLayout](../../Assets/Labyrinth/Contracts/LaunchLayout.cs) leaves 0.88 m
+boarding stages between the ends of the immersed hull and the transfer edges.
+The fixed warp goes from the ship to the first port pile. The axle of a
+grooved wheel moves with the launch. Travel divided by its 0.365 m pitch
+radius gives the signed angle in radians. The drawing assumes a taut cable
+and a sliding carriage. The authority still owns the bell orders and crossing
+time. It does not simulate the prime mover, cable elasticity or slip.
+`FrameFacts` locates the hull's displaced water and sheltered spaces in both
+the game and Studio. Actual launch travel moves the awning and the wheel.
+The harbour route, clock and trophy positions do not depend on the camera.
+
+The workshop samples the decoded boards, clear opening, stair heights, wheel
+groove and line attachment. The ingredient checks move the berth and test
+both directions of the crossing. Use `./lab check journey --seed 7 --ship`
+and `ShipVisitTests` for the actual player route. Use `./lab check water marks`
+to move the hull away from a fallen sailor's eye without moving the waves.
+
+The arrangement draws on the [Ernestina survey](https://npgallery.nps.gov/NRHP/GetAsset/NHLS/85000022_text#page=5)
+and [Adventure survey](https://npgallery.nps.gov/GetAsset/2e98a3bb-6125-4b43-b749-0163e881a8d0#page=4)
+for the relation between aft cabin, work hold and forecastle. The
+[Britannia Sailing Trust](https://britanniasailingtrust.org/nibs-and-joggles-laying-a-deck-the-good-old-fashioned-way/)
+explains why the planks have blunt ends where they meet the covering board.
+The [Medina ferry study](https://maritimearchaeologytrust.org/wp-content/uploads/2021/02/Forton-Lake-Popular-Publication.pdf#page=14)
+and [Torpoint refit](https://www.tamarcrossings.org.uk/wp-content/uploads/2020/11/Tamar-Crossings-Newsletter-November-2020.pdf#page=2)
+informed the two-ended boarding route, fairleads and tensioned drive.
+All geometry is original. No external drawings or photographs are distributed.
 
 ### Fitting the wood and verge
 

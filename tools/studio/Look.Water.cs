@@ -54,11 +54,11 @@ internal static partial class Shot {
     Console.WriteLine($"{all} places in the maze, {none} without any sea, {parts / (float)all:F1} of {SeaGrid.Parts} parts drawn on average; of {asked} looks left out {wrong} meet no stone"); foreach (string w in worst) Console.WriteLine("  " + w);
   }
   // How the launch lies on the swell in the second a still shows.
-  static Ride Afloat(Point at) => Waters.For(S).Aboard(at, Harbor.BoatHalfLength, Harbor.BoatHalfWidth, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), 0);
+  static Ride Afloat(Point at) => Waters.For(S).Aboard(at, LaunchLayout.HalfHull, Harbor.BoatHalfWidth, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"), 0);
   // The last seconds of the launch, a wader and a fall into the water, as the game would write them.
   static void AddWake(Action<string, MarkCorner[], int[]> put) {
     var waters = Waters.For(S); double now = float.Parse(Environment.GetEnvironmentVariable("WAKE") ?? "0"); if (now <= 0) return;
-    var marks = new WaterMarks(waters); const float step = 1f / 60; Point walker = Anchor(Environment.GetEnvironmentVariable("WADE") ?? "@mouth-14/-3"), way = waters.Swell.Way(walker).Right;
+    var marks = new WaterMarks(S); const float step = 1f / 60; Point walker = Anchor(Environment.GetEnvironmentVariable("WADE") ?? "@mouth-14/-3"), way = waters.Swell.Way(walker).Right;
     for (double t = now - 9; t < now + float.Parse(Environment.GetEnvironmentVariable("WAKE_FOR") ?? "0.1"); t += step) { int phase = Math.Clamp(Phase + (int)((t - now) * Rules.Hz), 0, Harbor.Journey), then = Math.Clamp(phase - 1, 0, Harbor.Journey);
       marks.Hull(H.Boat(phase), (H.Boat(phase) - H.Boat(then)) * Rules.Hz, t, 0);
       Point p = walker + way * (float)((t - now) * 1.4); marks.Body(1, p, S.Sample(p).Y, 1.7f, .2f, t, 0); if ((int)(t * 2) != (int)((t - step) * 2)) marks.Strike(p, S.Sample(p).Y, .45f, t, 0); }

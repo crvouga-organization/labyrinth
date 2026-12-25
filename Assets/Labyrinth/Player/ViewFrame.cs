@@ -33,7 +33,7 @@ namespace Labyrinth.Player
             Point start = harbor.Boat(previous.Phase);
             Boat = start + (harbor.Boat(current.Phase) - start) * alpha;
             Ride = settings.DeckMotion <= 0 ? default : Ride.Between(default, Waters.For(current.Island)
-                .Aboard(Boat, Harbor.BoatHalfLength, Harbor.BoatHalfWidth, (float)Seconds, Rain, Berth(harbor, Boat)), settings.DeckMotion * .01f);
+                .Aboard(Boat, LaunchLayout.HalfHull, Harbor.BoatHalfWidth, (float)Seconds, Rain, Berth(harbor, Boat)), settings.DeckMotion * .01f);
 
             EyeSeat = Watching(current);
             var to = current.Crew[EyeSeat];

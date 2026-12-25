@@ -32,6 +32,7 @@ namespace Labyrinth.Rendering
         public const byte Ring = 1, Crown = 2, Foam = 3, Hem = 4, Mist = 5, Rain = 6;
 
         readonly Waters waters;
+        readonly Point ship;
         readonly MarkCorner[] corners = new MarkCorner[Most * 4];
         readonly double[] until = new double[Most];
         readonly struct Seen { public readonly Point At; public readonly float Under; public readonly double Next, When; public Seen(Point at, float under, double next, double when) { At = at; Under = under; Next = next; When = when; } }
@@ -43,7 +44,12 @@ namespace Labyrinth.Rendering
 
         // Nothing marks ice.
         readonly bool cold;
-        public WaterMarks(Waters waters, bool cold = false) { this.waters = waters; this.cold = cold; }
+        public WaterMarks(IIsland island, bool cold = false)
+        {
+            waters = Waters.For(island);
+            ship = island.Port.Harbor.Ship;
+            this.cold = cold;
+        }
 
         public MarkCorner[] Corners => corners;
         // Something was written since the last look.
@@ -93,6 +99,7 @@ namespace Labyrinth.Rendering
 
         Met Meet(Point at, float y, double now, float rain)
         {
+            if (ShipLayout.Inside(at - ship, y)) return default;
             var water = waters.At(at, (float)now, rain, cold);
             if (water.Frozen) return default;
             if (!cold)
@@ -159,11 +166,12 @@ namespace Labyrinth.Rendering
             float quick = Min(1, pace / 3.6f), level = Harbor.Sea;
             for (int k = -1; k <= 1; k += 2)
             {
-                Point bow = middle + way * (Harbor.BoatHalfLength * .80f) + side * (k * Harbor.BoatHalfWidth * .62f);
+                Point bow = middle + way * (LaunchLayout.HalfHull * .94f) +
+                    side * (k * LaunchLayout.Beam(way.Z * LaunchLayout.HalfHull) * .83f);
                 Add(Foam, bow, level, side * (k * (.28f + .16f * pace)) + way * (.12f * pace), now, 3.2f + 2 * quick, .22f, .55f + .75f * quick, .30f + .55f * quick, true);
                 if (quick > .3f && (dice & 1) == 0)
                     Add(Crown, bow + way * .3f, level, side * (k * .5f * pace) + way * (.6f * pace), now, .42f, .10f, .20f + .34f * quick, .7f * quick, true);
-                Add(Foam, middle - way * Harbor.BoatHalfLength + side * (k * .7f), level, side * (k * .10f), now, 5.5f + 3 * quick, .55f, 1.2f + .6f * quick, .20f + .30f * quick, true);
+                Add(Foam, middle - way * LaunchLayout.HalfHull + side * (k * .7f), level, side * (k * .10f), now, 5.5f + 3 * quick, .55f, 1.2f + .6f * quick, .20f + .30f * quick, true);
             }
         }
 

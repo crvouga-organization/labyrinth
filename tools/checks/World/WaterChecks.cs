@@ -169,7 +169,7 @@ namespace Labyrinth.Checks
             {
                 float seconds = k * Rules.Seconds;
                 int phase = k % (2 * Harbor.Journey);
-                var ride = waters.Aboard(harbor.Boat(phase), Harbor.BoatHalfLength, Harbor.BoatHalfWidth, seconds, k / 6000f);
+                var ride = waters.Aboard(harbor.Boat(phase), LaunchLayout.HalfHull, Harbor.BoatHalfWidth, seconds, k / 6000f);
                 heave = MathF.Max(heave, MathF.Abs(ride.Heave));
                 tilt = MathF.Max(tilt, MathF.Max(MathF.Abs(ride.Pitch), MathF.Abs(ride.Roll)));
                 if (k > 0) jump = MathF.Max(jump, MathF.Abs(ride.Heave - before.Heave));
@@ -202,7 +202,7 @@ namespace Labyrinth.Checks
             float floor = island.Sample(court).Y, level = floor + .12f;
             int Wade(bool cold, float y, Point from)
             {
-                var marks = new WaterMarks(Waters.For(island), cold);
+                var marks = new WaterMarks(island, cold);
                 marks.Lay(court, 6, level);
                 for (int i = 0; i < 120; i++) marks.Body(1, from + new Point(i * .02f, 0), y, 1.8f, .2f, 1 + i / 60.0, 0);
                 marks.Strike(from, y, .5f, 3, 0);
@@ -210,6 +210,29 @@ namespace Labyrinth.Checks
                 foreach (var c in marks.Corners) if (c.Kind == WaterMarks.Ring) { rings++; Require(MathF.Abs(c.Position.Y - level) < .001f, "a ring off the water it lies on"); }
                 return rings / 4;
             }
+            // A lower-deck walker is below the waterline. The same
+            // contact in the channel must still scatter water.
+            var harbor = island.Port.Harbor;
+            Point inside = harbor.Ship + new Point(-.75f, 0);
+            var wake = new WaterMarks(island);
+            for (int j = 0; j < 60; ++j)
+                wake.Body(1, inside + new Point(0, -.02f*j), ShipLayout.Floor, 1.76f, .3f, 1 + j/60.0, 0);
+            wake.Strike(inside, ShipLayout.Floor, .65f, 2, 0);
+            Require(!wake.Fresh, "water spray in dry cargo space");
+            wake.Strike(harbor.Boat(Harbor.Journey/2), ShipLayout.Floor, .65f, 2, 0);
+            Require(wake.Fresh, "hull suppressed a splash in the fairway");
+
+            // Move just the hull. A fallen sailor's low eye should meet
+            // the very same wave it was protected from a moment earlier.
+            var eye = new Vector3(inside.X, ShipLayout.Floor + .56f, inside.Z);
+            var facts = new FrameFacts();
+            var sea = Waters.For(island);
+            float before = sea.Sea(inside, 2, .45f);
+            facts.Moor(harbor);
+            Require(facts.Under(sea, eye, 2, .45f) == 0, "submerged camera in the hold");
+            facts.Moor(new Harbor(harbor.Landing + new Point(0, 20), harbor.Bays));
+            Require(facts.Under(sea, eye, 2, .45f) > 0 && before == sea.Sea(inside, 2, .45f),
+                "moving the ship changed the sea");
             int wet = Wade(false, floor, court), high = Wade(false, level + .4f, court), past = Wade(false, floor, court + new Point(-9, 0)), ice = Wade(true, floor, court);
             Require(wet > 3 && high == 0 && past == 0 && ice == 0, $"{wet} rings in the court, {high} over it, {past} beside it, {ice} on ice");
             Console.WriteLine($"two seconds of wading in 12 cm of laid water leave {wet} rings, and none over it, beside it or on ice");
