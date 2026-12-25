@@ -26,6 +26,27 @@ namespace Labyrinth.Audio
         public readonly float Surge;        // how near the flood under it is
         public readonly float Song, Dark;   // crickets and birds about, and which of them
 
+        internal readonly float Race, RacePan;
+
+        // The entry strike is already a timed wheel contact. The continuous
+        // wash comes from the opposite crossing, where each paddle drains.
+        AcousticScene(in AcousticScene scene, in MillDrive drive)
+        {
+            this = scene;
+            if (drive.Exit <= 0 || drive.Entry <= 0) return;
+            float run = Math.Sign(drive.Flow.Z) * drive.Radius * MathF.Sin(drive.Exit);
+            Point path = drive.Center + new Point(0, run) - Listener;
+            float rise = drive.Axle - drive.Radius * MathF.Cos(drive.Exit) - Y;
+            float squared = path.Squared + rise * rise;
+            if (squared >= 24 * 24) return;
+            // Rim speed (m/s) times wetted width (m) approximates swept
+            // area per second. Cross-current does no work on the paddles.
+            float swept = MathF.Abs(drive.RadiansPerSecond) * drive.Radius * 2 * drive.HalfSpan;
+            Race = MathF.Sqrt(Clamp(swept, 0, 1)) * (1 - Ease(squared / (24 * 24))) /
+                   (1 + squared / 36);
+            RacePan = path.Dot(Point.Forward(Yaw).Right) / MathF.Sqrt(1 + squared);
+        }
+
         public AcousticScene(Point listener, float y, float yaw, Point wind = default, float rain = 0,
                              float cover = 0, float surf = 0, float harbor = 0, float works = 0,
                              bool returning = false, float shelter = 0, AreaKind area = AreaKind.None, float surge = 0,
@@ -34,6 +55,7 @@ namespace Labyrinth.Audio
             if (!listener.Finite || !wind.Finite || !Finite(y) || !Finite(yaw) ||
                 !Finite(rain) || !Finite(cover) || !Finite(surf) || !Finite(harbor) ||
                 !Finite(works) || !Finite(shelter) || !Finite(song) || !Finite(dark)) throw new ArgumentException("Invalid listener");
+            Race = RacePan = 0;
             Listener = listener; Y = y; Yaw = yaw; Wind = wind;
             Rain = Clamp(rain, 0, 1); Cover = Clamp(cover, 0, 1); Surf = Clamp(surf, 0, 1);
             Harbor = Clamp(harbor, 0, 1); Works = Clamp(works, 0, 1);
@@ -48,7 +70,19 @@ namespace Labyrinth.Audio
         {
             var site = island.Sample(at);
             var port = island.Port;
-            var ship = new Contracts.Harbor(port.Landing);
+            var ship = port.Harbor;
+            Point local = at - ship.Ship;
+            if (ShipLayout.Inside(local, y) && !ShipLayout.InHatch(local)) shelter = 1;
+            if (ShipLayout.InCabin(local) && y >= Contracts.Harbor.Deck)
+            {
+                var parts = ShipLayout.Pieces;
+                for (int i = 0; i < parts.Count; ++i)
+                    if (parts[i].Kind == ShipLayout.Part.Roof && y < Contracts.Harbor.Deck + parts[i].Bottom)
+                    {
+                        shelter = 1;
+                        break;
+                    }
+            }
             float shore = MathF.Min(at.Distance(port.Landing), at.Distance(ship.Ship));
             float town = port.Abandoned ? 0 : 1 - Ease((at.Distance(port.Center) - 24) / 62);
             float home = MathF.Max(town, 1 - Ease((shore - 30) / 48));
@@ -57,9 +91,10 @@ namespace Labyrinth.Audio
             // never track an item or mark the coffer.
             float surf = MathF.Max(1 - Ease(shore / 43), Ease(site.Depth * 3) *
                 (1 - Ease(MathF.Abs(y - site.Water) / 12)));
-            return new AcousticScene(at, y, yaw, wind, rain, site.Cover, surf,
+            var scene = new AcousticScene(at, y, yaw, wind, rain, site.Cover, surf,
                                      home * (1 - works), works, returning, shelter, area, surge,
                                      song * Ease(site.Cover * 2.5f), dark);
+            return island is ISettlement settlement ? new AcousticScene(scene, settlement.Drive) : scene;
         }
     }
 
@@ -120,9 +155,14 @@ namespace Labyrinth.Audio
         public SoundContact Screened(IIsland island, in AcousticScene scene)
         {
             Point path = At - scene.Listener;
-            if (path.Squared < 1) return this;
-            float blocked = Obstruction;
             Point ear = scene.Listener, tower = island.Port.Beacon;
+            // Test the deck even for a caller directly below the listener.
+            // Lift the point of radiation just clear of its supporting board.
+            float sourceY = Kind == Cue.Foot && Surface == Footing.Timber ? Y + .01f : Y;
+            bool partition = ShipScreen(island.Port.Harbor.Ship, ear, scene.Y, path, sourceY);
+            if (path.Squared < 1 && !partition) return this;
+            float blocked = Obstruction;
+            if (partition) blocked += (1 - blocked) * .63f;
             const float radius = QuayFitting.FoundationRadius;
             if (tower.X >= MathF.Min(At.X, ear.X) - radius && tower.X <= MathF.Max(At.X, ear.X) + radius &&
                 tower.Z >= MathF.Min(At.Z, ear.Z) - radius && tower.Z <= MathF.Max(At.Z, ear.Z) + radius &&
@@ -141,9 +181,6 @@ namespace Labyrinth.Audio
                     blocked += (1 - blocked) * .16f;
                     break;
                 }
-            // A step radiates from the upper face. Keep the source just
-            // outside the wood so it cannot screen its own direct sound.
-            float sourceY = Kind == Cue.Foot && Surface == Footing.Timber ? Y + .01f : Y;
             if (IslandRelief.For(island).TimberBlocks(ear, scene.Y, At, sourceY, 0, 0))
                 blocked += (1 - blocked) * .16f;
             blocked += (1 - blocked) * ShaftScreen(island, scene);
@@ -229,6 +266,31 @@ namespace Labyrinth.Audio
             if (shaft.Bearing && shaft.Pedestal.Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.HalfWidth;
             if (shaft.Sleeve.Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.SleeveRadius;
             return shaft.Timber.Crosses(ear, scene.Y, At, Y, 0, 0) ? MillShaft.Radius : 0;
+        }
+
+        // One timber partition at most. Clip all three axes against the
+        // actual panels so the companionway, door and bulkhead stay open.
+        static bool ShipScreen(Point ship, Point ear, float y, Point path, float sourceY)
+        {
+            Point local = ear - ship;
+            float start = 0, end = 1;
+            if (!Clip(-local.X, ShipLayout.HalfDeck, path.X, ref start, ref end) ||
+                !Clip(-local.Z, Harbor.ShipHalfLength, path.Z, ref start, ref end)) return false;
+            var pieces = ShipLayout.Pieces;
+            for (int i = 0; i < pieces.Count; ++i)
+            {
+                var piece = pieces[i];
+                if (piece.Kind != ShipLayout.Part.Deck && piece.Kind != ShipLayout.Part.Cabin &&
+                    piece.Kind != ShipLayout.Part.Roof && piece.Kind != ShipLayout.Part.Bulkhead &&
+                    piece.Kind != ShipLayout.Part.Lining) continue;
+                float a = start, b = end;
+                Point delta = piece.Center - local;
+                if (Clip(delta.X, piece.Half.X, path.X, ref a, ref b) &&
+                    Clip(delta.Z, piece.Half.Z, path.Z, ref a, ref b) &&
+                    Clip(Harbor.Deck + (piece.Top + piece.Bottom) * .5f - y,
+                         (piece.Top - piece.Bottom) * .5f, sourceY - y, ref a, ref b)) return true;
+            }
+            return false;
         }
 
         static bool Crosses(Block wall, Point from, float y, Point path, float endY)

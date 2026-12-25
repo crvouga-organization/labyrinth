@@ -8,7 +8,7 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
-        sealed class AcousticRoute : IIsland
+        class AcousticRoute : IIsland
         {
             public ulong Seed => 33;
             public Geography Frame => new Geography(default, new Point(0, 1));
@@ -19,8 +19,9 @@ namespace Labyrinth.Checks
             public Farm Farm => default;
             public Climate Climate => new Climate(45, 0.63f, 12, 0.7f, 21);
             public Point Well = new Point(-22, -6);
+            public int Bays = Harbor.IssuedBays;
             public Port Port => new Port(new Point(0, 24), new Point(0, -12), new Point(22, -6), default, Well,
-                default, default, default, default, default, Supplier.Shop, 1, 1, false);
+                default, default, default, default, default, Supplier.Shop, 1, 1, false, Bays);
             public Works Works => new Works(new Portal(new Point(0, 168), new Point(0, 1), 12),
                 default, default, default, default, default, default, default, default, default,
                 default, default, default);
@@ -32,8 +33,116 @@ namespace Labyrinth.Checks
             }
         }
 
+        sealed class RaceRoute : AcousticRoute, ISettlement
+        {
+            public MillDrive Drive { get; set; }
+            public IReadOnlyList<Residence> Homes => Array.Empty<Residence>();
+            public int Attendant => -1;
+            public IReadOnlyList<Point> ToCounter => Array.Empty<Point>();
+            public Point FarmTrailhead => default;
+            public IReadOnlyList<Point> Grazing => Array.Empty<Point>();
+        }
+
+        static void CheckAmbientSources()
+        {
+            var island = new RaceRoute();
+            AcousticScene Hear(Point at, float y, float yaw = 0, float shelter = 0) =>
+                AcousticScene.Observe(island, at, y, yaw, default, 0, false, shelter);
+            foreach (int bays in new[] { Harbor.IssuedBays, Harbor.MaxBays })
+            {
+                island.Bays = bays;
+                Point ship = island.Port.Harbor.Ship;
+                Point cabin = ship + new Point(0, (ShipLayout.CabinFore + ShipLayout.CabinAft) / 2);
+                float eye = ShipLayout.Floor + 1.6f;
+                Require(Hear(ship, eye).Shelter == 1 && Hear(ship, Harbor.Deck + 1.6f).Shelter == 0 &&
+                        Hear(ship + new Point(ShipLayout.Mid, ShipLayout.Toe), eye).Shelter == 0 &&
+                        Hear(cabin, Harbor.Deck + 1.6f).Shelter == 1 && Hear(cabin, Harbor.Deck + 4).Shelter == 0 &&
+                        Hear(ship, eye).Surf == 1, "ship shelter missed the berth, hatch or roof");
+            }
+
+            Point berth = island.Port.Harbor.Ship;
+            float high = Harbor.Deck + 1.6f;
+            float low = ShipLayout.Floor + 1.6f;
+            float Across(Point from, float y, Point to, float top) =>
+                new SoundContact(Cue.Call, berth + from, y).Screened(island, Hear(berth + to, top)).Obstruction;
+            Point hatch = new Point(ShipLayout.Mid, ShipLayout.Toe);
+            Point door = new Point((ShipLayout.JambL + ShipLayout.JambR) / 2, ShipLayout.CabinFore);
+            Point panel = new Point(1, door.Z);
+            Point step = new Point(0, 1);
+            Require(Across(default, low, default, high) >= .63f && Across(hatch, low, hatch, high) == 0 &&
+                    Across(door - step, high, door + step, high) == 0 &&
+                    Across(panel - step, high, panel + step, high) >= .63f, "ship partitions lost their openings");
+
+            // Render the environmental bus alone so the score cannot mask a reversed source.
+            float[] Bed(AcousticScene scene)
+            {
+                var field = new Atmosphere(MixRate, island.Seed);
+                field.Listen(scene);
+                var samples = new float[2 * MixRate];
+                for (int i = 0; i < samples.Length; i += 2) field.Add(ref samples[i], ref samples[i + 1]);
+                return samples;
+            }
+            var center = new Point(0, 70);
+            var ear = center + new Point(-4, 1);
+            MillDrive Wheel(float rate) => new MillDrive(center, 2, 2, .5f, new Point(0, rate * 3),
+                rate, .45f, MathF.PI / 6, 0, 16);
+            island.Drive = Wheel(.4f);
+            var near = Hear(ear, 1.6f);
+            var right = Bed(near);
+            var left = Bed(Hear(ear, 1.6f, MathF.PI));
+            var quiet = Bed(Hear(ear, 1.6f, shelter: 1));
+            Require(Power(right, 1) > .000001 && Power(right, 1) > 5 * Power(right) &&
+                    Power(left) > 5 * Power(left, 1) && Power(quiet, 1) < .15 * Power(right, 1) &&
+                    Hear(center + new Point(0, 26), 1.6f).Race == 0,
+                    "mill wash lost direction, shelter or distance");
+            island.Drive = Wheel(.1f);
+            var slow = Hear(ear, 1.6f);
+            Require(MathF.Abs(near.Race - 2 * slow.Race) < .00001f && near.RacePan == slow.RacePan &&
+                    near.Surf == slow.Surf && near.Harbor == slow.Harbor, "current moved the wheel or shore");
+            island.Drive = default;
+            Require(Power(Bed(Hear(ear, 1.6f))) == 0, "wash without a drive");
+
+            var ebb = new MazeVoice(MixRate, island.Seed);
+            var flood = new MazeVoice(MixRate, island.Seed);
+            ebb.Listen(new AcousticScene(default, 0, 0, area: AreaKind.Flood));
+            flood.Listen(new AcousticScene(default, 0, 0, area: AreaKind.Flood, surge: 1));
+            int sided = 0;
+            double calm = 0, roar = 0;
+            for (int i = 0; i < 2 * MixRate; ++i)
+            {
+                float el = 0, er = 0, fl = 0, fr = 0;
+                ebb.Add(ref el, ref er);
+                flood.Add(ref fl, ref fr);
+                if (MathF.Abs(el - er) > .0001f) ++sided;
+                Require(MathF.Abs((el - er) - (fl - fr)) < .000001f, "surge moved a droplet");
+                calm += el * el;
+                roar += fl * fl;
+            }
+            Require(sided > 100 && roar > 4 * calm, "flood lost droplet decay or rising water");
+
+            foreach (int night in new[] { 0, 1 })
+            {
+                // Compare direct sound before unequal left and right reflections.
+                var a = new MeadowVoice(MixRate, island.Seed);
+                var b = new MeadowVoice(MixRate, island.Seed);
+                a.Listen(new AcousticScene(default, 0, 0, song: 1, dark: night));
+                b.Listen(new AcousticScene(default, 0, MathF.PI, song: 1, dark: night));
+                double swap = 0, fixedEar = 0;
+                for (int i = 0; i < 10 * MixRate; ++i)
+                {
+                    float al = 0, ar = 0, bl = 0, br = 0;
+                    a.Add(ref al, ref ar);
+                    b.Add(ref bl, ref br);
+                    swap += Math.Abs(al - br);
+                    fixedEar += Math.Abs(al - bl);
+                }
+                Require(fixedEar > 1 && swap < .001 * fixedEar, "wildlife followed head rotation");
+            }
+        }
+
         static void CheckAcousticRoute()
         {
+            CheckAmbientSources();
             var island = new AcousticRoute();
             var listener = new Point(-6, 0);
             var from = new Point(6, 0);
