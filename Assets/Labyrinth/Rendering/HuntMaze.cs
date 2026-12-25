@@ -990,9 +990,25 @@ namespace Labyrinth.Rendering
                     if (c.Kind != BuiltKind.Ruin || c.Half.X > c.Half.Z != b.Half.X > b.Half.Z || aside > .05f || open < .5f || open > 1.8f || c.Top - m.Ground(c.At) < stands) continue;
                     float reach = open + .5f, high = Min(b.Top, c.Top) - .02f;
                     Point door = b.At + gap * ((length / 2 + open / 2) / over);
+                    // Test the opening itself. The two bearing walls can
+                    // stand downhill from a hump in the passage.
+                    if (!LintelClear(m.Island, door, side, open, high - .10f)) continue;
                     m.F.Block(m.Put(door, high), along == 1 ? reach : .26f, .20f, along == 1 ? .26f : reach, 0x4b3f34, Wood, .015f);
                 }
             }
+        }
+
+        internal static bool LintelClear(IIsland island, Point door, Point side, float open, float soffit)
+        {
+            // Include both arrises of the beam and the centre of its shadow.
+            int steps = (int)Ceiling(open / .2f);
+            for (int i = 0; i <= steps; i++)
+            for (int j = -1; j <= 1; j++)
+            {
+                Point p = door + side * (open * (i / (float)steps - .5f)) + side.Right * (.13f * j);
+                if (soffit - island.Sample(p).Y < 2.15f) return false;
+            }
+            return true;
         }
 
         static void Ruin(Mason m, in Built b, Sides4 of)
@@ -1000,7 +1016,7 @@ namespace Labyrinth.Rendering
             const float batter = .09f, lean = .018f, sill = 1, lintel = 1.75f, half = .3f, core = .17f;
             bool alongX = b.Half.X > b.Half.Z;
             float length = Max(b.Half.X, b.Half.Z) * 2, thick = Min(b.Half.X, b.Half.Z) * 2, tall = b.Top - .02f;
-            uint stone = b.Area == AreaKind.Ruins ? 0x8a7d6cu : 0x85827au;
+            uint stone = Dye(MazeStone.Fresh(m.Rock), b.Area == AreaKind.Ruins ? 0x8a7d6cu : 0x85827au, .35f);
             stone = Dye(stone, b.Face % 2 == 0 ? 0x6a5a48u : 0x9a9a86u, .4f * m.Roll());
             bool window = b.Area == AreaKind.Ruins && length >= 1.4f && b.Top - m.Ground(b.At) >= 1.9f;
             uint rubble = Dye(stone, 0x4a443a, .5f);
@@ -1072,9 +1088,19 @@ namespace Labyrinth.Rendering
                 Wall(s, at, w / 2, 0, h);
                 if (!window || w <= 1.2f) continue;
                 // The lintel is still up, and the sill. Somebody nailed a few of them shut.
-                m.F.Board(s, 0, lintel + .07f, .02f, .92f, .14f, .1f, Heart);
+                // Short and long quoins tie back into the surviving courses.
+                // Keep the clear light intact, including the view back out.
+                uint dressed = Dye(stone, 0xd7c69f, .32f);
+                foreach (int edge in Sides)
+                for (int row = 0; row < 3; row++)
+                {
+                    float width = row == 1 ? .137f : .095f;
+                    m.Fine.Board(s, edge * (half + width / 2), sill + .125f + row * .25f,
+                        .055f, width, .242f, .082f, row == 0 ? stone : dressed, Matte, .014f);
+                }
+                m.F.Board(s, 0, lintel + .07f, .04f, .92f, .14f, .12f, Heart);
                 m.F.Board(s, 0, sill - .05f, .05f, .84f, .1f, .14f, 0x9c927e, Matte);
-                if (d < 2 && m.Roll() < .3f) Boarded(m, s, 0, (sill + lintel) / 2, half * 2, lintel - sill, .10f);
+                if (d < 2 && m.Roll() < .3f) Boarded(m, s, 0, (sill + lintel) / 2, half * 2, lintel - sill, .10f, true);
             }
             var h0 = b.Half;
             // Facing on both sides of a core of field stone and old lime.
@@ -1116,35 +1142,44 @@ namespace Labyrinth.Rendering
             return weight > 0 ? sum / weight : 0;
         }
 
-        // Fallen stones, the big ones nearest the wall. Low enough to step over.
+        // A broken course sheds chips into the toe of the wall. Keep even the
+        // diagonal of the yawed fragment behind the jamb and within 20 cm of
+        // the wall, inside the radius of a sailor. No loose block in the door.
+        internal static (float Along, float Away, float Size) Spall(float width, float gap, ulong id)
+        {
+            float away = .055f + .075f * Rules.Unit(id, 1);
+            float size = Min(.20f - away, .14f) * (.68f + .32f * Rules.Unit(id, 2));
+            float limit = width / 2 - size;
+            float along = Rules.Clamp(gap + 1.1f * (Rules.Unit(id, 3) - .5f), -limit, limit);
+            return (along, away, size);
+        }
+
         static void Heap(Mason m, in Side s, float x, int count, uint stone, ulong key)
         {
             for (int i = 0; i < count; i++)
             {
                 ulong id = Rules.Stream(key, (ulong)i);
-                float away = .16f + .42f * Rules.Unit(id, 1), size = (.34f - .3f * (away - .16f)) * (.65f + .5f * Rules.Unit(id, 2));
-                var at = s.At(x + 1.5f * (Rules.Unit(id, 3) - .5f), 0, away);
+                var (along, away, size) = Spall(s.Width, x, id);
+                var at = s.At(along, 0, away);
                 at.Y = m.Ground(new Point(at.X + m.Origin.X, at.Z + m.Origin.Z)) - m.Origin.Y - size * .18f;
-                var block = new Fittings();
-                block.OldBlock(default, size * 1.25f, size * .75f, size, stone, id);
-                m.F.Add(block, at, 2 * PI * Rules.Unit(id, 4), .4f * (Rules.Unit(id, 5) - .5f), .5f * (Rules.Unit(id, 6) - .5f));
+                m.Fine.OldBlock(at, size * 1.25f, size * .75f, size, stone, id, 2 * PI * Rules.Unit(id, 4));
             }
         }
 
         // Boards across an opening, nailed up in a hurry.
-        static void Boarded(Mason m, in Side s, float x, float y, float w, float h, float z)
+        static void Boarded(Mason m, in Side s, float x, float y, float w, float h, float z, bool through = false)
         {
             int n = Max1((int)Round(h / .26f));
             for (int i = 0; i < n; i++)
             {
                 if (n > 2 && m.Roll() < .22f) continue;
                 float at = y + h * ((i + .5f) / n - .5f), lean = .16f * (m.Roll() - .5f), over = w / 2 + .08f + .10f * m.Roll();
-                Plank(m, s, x - over, at - lean, x + over, at + lean, z + .012f * (i & 1), .17f + .05f * m.Roll(), .028f, Dye(0x7a6a54, 0x4a3f33, m.Roll()));
+                Plank(m, s, x - over, at - lean, x + over, at + lean, z + .012f * (i & 1), .17f + .05f * m.Roll(), .028f, Dye(0x7a6a54, 0x4a3f33, m.Roll()), through);
             }
         }
 
-        // One board flat against a side, at any angle. Nobody sees its back.
-        static void Plank(Mason m, in Side s, float x0, float y0, float x1, float y1, float z, float wide, float thick, uint color)
+        // Only a board across a true light needs a back.
+        static void Plank(Mason m, in Side s, float x0, float y0, float x1, float y1, float z, float wide, float thick, uint color, bool through = false)
         {
             Vector3 a = s.At(x0, y0, z), b = s.At(x1, y1, z), way = Vector3.Normalize(b - a), up = Vector3.Cross(s.Out, way) * (wide / 2), o = s.Out * thick;
             uint log = Log(a);
@@ -1154,6 +1189,7 @@ namespace Labyrinth.Rendering
                 if (Vector3.Dot(Vector3.Cross(q - p, r - p), toward) >= 0) m.F.Face(p, q, r, color, Wood, t, panel, saw); else m.F.Face(q, p, t, color, Wood, r, panel, saw);
             }
             Quad(a - up + o, b - up + o, b + up + o, a + up + o, s.Out);
+            if (through) Quad(a - up, b - up, b + up, a + up, -s.Out);
             Quad(a + up, b + up, b + up + o, a + up + o, up);
             Quad(a - up, b - up, b - up + o, a - up + o, -up);
             Quad(a - up, a + up, a + up + o, a - up + o, -way);
@@ -1213,7 +1249,7 @@ namespace Labyrinth.Rendering
                 float[] at = { a, a + step * .5f, a + step };
                 for (int k = 0; k < 2; k++)
                 {
-                    float o = k == 0 ? r : r * .86f;
+                    float o = k == 0 ? r : r * (1 - 1.6f / teeth);
                     Vector3 p = P(at[k], o, .07f), q = P(at[k + 1], o, .07f), u = P(at[k + 1], r * .62f, .07f), v = P(at[k], r * .62f, .07f);
                     if (Vector3.Dot(Vector3.Cross(q - p, u - p), s.Out) >= 0) Face(p, q, u, color, Metal, v); else Face(q, p, v, color, Metal, u);
                     Vector3 pb = P(at[k], o, 0), qb = P(at[k + 1], o, 0);
@@ -1225,7 +1261,29 @@ namespace Labyrinth.Rendering
                 float a = turn + PI * i / 4;
                 small.Rod(P(a, r * .7f, .03f), P(a + PI, r * .7f, .03f), r * .055f, r * .055f, color, Metal, 4, false, false);
             }
-            small.Rod(P(0, 0, 0), P(0, 0, .13f), r * .16f, r * .13f, Bronze, Metal, 8);
+            small.Rod(P(0, 0, -z), P(0, 0, .10f), r * .16f, r * .13f, Bronze, Metal, 8);
+        }
+
+        // Two opposite pinions on an even-toothed driver. Seat the centre
+        // of a tooth in the centre of a gap on the common line of centres.
+        // Each wheel has the same tooth depth (1.6 radii per tooth). Leave
+        // .3 of that radial unit clear at the bottom of the socket.
+        internal static (float Offset, float Radius, float Turn) Pinion(float r, int teeth, int count, float bearing)
+        {
+            float radius = r * count / teeth;
+            return (r + radius - 1.3f * r / teeth, radius, bearing + PI - 1.5f * PI / count);
+        }
+
+        static void Train(Mason m, Side s, float x, float y, float z, float r, int teeth, float bearing)
+        {
+            m.F.Gear(s, x, y, z, r, teeth, 0x9a7038, bearing - .5f * PI / teeth, m.Fine);
+            foreach (int sign in Sides)
+            {
+                float a = sign > 0 ? bearing : bearing + PI;
+                var (distance, radius, turn) = Pinion(r, teeth, 9, a);
+                m.F.Gear(s, x + Sin(a) * distance, y + Cos(a) * distance, z, radius, 9,
+                    sign > 0 ? 0x767c7eu : 0xa87e42u, turn, m.Fine);
+            }
         }
 
         static void Engine(Mason m, in Built b, Sides4 of)
@@ -1238,10 +1296,11 @@ namespace Labyrinth.Rendering
                 float w = s.Width, h = s.Height;
                 foreach (float y in new[] { .12f, h - .1f }) m.F.Board(s, 0, y, .04f, w, .2f, .1f, 0x5f5346, Metal, .02f);
                 for (int i = 0; i <= 3; i++) m.F.Board(s, (i / 3f - .5f) * (w - .14f), h / 2, .03f, .12f, h - .3f, .08f, 0x57504a, Metal, .02f);
-                float r = Min(h * .42f, w * .24f);
-                m.F.Gear(s, -w * .22f, h * .52f, .06f, r, 14, 0x9a7038, m.Roll(), m.Fine);
-                m.F.Gear(s, -w * .22f + r * 1.45f, h * .52f + r * .55f, .07f, r * .55f, 9, 0x767c7e, m.Roll(), m.Fine);
-                m.F.Gear(s, w * .3f, h * .34f, .05f, r * .5f, 9, 0xa87e42, m.Roll(), m.Fine);
+                float r = Min((h - .44f) * .44f, w * .18f);
+                float tilt = .18f + .12f * m.Roll();
+                float rise = m.Roll() < .5f ? tilt : -tilt;
+                float shift = (m.Roll() - .5f) * .035f * w;
+                if (r > .04f) Train(m, s, shift, h * .5f, .073f, r, 14, PI / 2 - rise);
                 m.F.Rod(s.At(w * .42f, 0, .1f), s.At(w * .42f, h, .1f), .05f, .05f, 0x8a6a3a, Metal, 7, false, false);
             }
         }

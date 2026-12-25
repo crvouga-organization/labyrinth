@@ -100,7 +100,7 @@ namespace Labyrinth.Rendering
         // made up behind its lowest stones. An old one has lost its middle: it
         // stands as far as each side can carry itself, and ends in whole stones.
         // Where there is no wall to spring from there is no arch.
-        static void Arch(Mason m, Point at, Point along, float ground, float spring, float crown, float power, float thick, float deep, uint color, bool broken = false)
+        static float? Arch(Mason m, Point at, Point along, float ground, float spring, float crown, float power, float thick, float deep, uint color, bool broken = false)
         {
             const float half = 4.96f, face = 5.34f, key = .32f;
             float left = m.Plan.Crest(at - along * 5.8f, along), right = m.Plan.Crest(at + along * 5.8f, along), low = Min(left, right);
@@ -109,7 +109,7 @@ namespace Labyrinth.Rendering
                 // Lower walls carry a lower arch, while a tall sailor can still pass.
                 float drop = spring + .3f - low;
                 spring -= drop; crown -= drop;
-                if (low < -900 || spring < ground + 2.9f) return;
+                if (low < -900 || spring < ground + 2.9f) return null;
             }
             var luck = new Luck(Rules.Stream(m.Seed, 0x41726368UL + (ulong)(long)Round(at.X * 4 + at.Z * 1024)));
             var side = new Vector3(-along.Z, 0, along.X) * (deep * .5f);
@@ -207,6 +207,7 @@ namespace Labyrinth.Rendering
                     under -= step;
                 }
             }
+            return broken ? null : crown;
         }
 
         // A dressed stone that lies along a wall line, whichever way that runs.
@@ -298,11 +299,16 @@ namespace Labyrinth.Rendering
             {
                 case AreaKind.Halls: Arch(m, at, along, ground, ground + 4.6f, ground + 8.2f, 1.25f, .55f, .9f, 0x8d897du); break;
                 case AreaKind.Crypt:
-                    Arch(m, at, along, ground, ground + 3.4f, ground + 5.4f, 2.1f, .7f, 1.1f, 0x6a686eu);
+                    float? soffit = Arch(m, at, along, ground, ground + 3.4f, ground + 5.4f, 2.1f, .7f, 1.1f, 0x6a686eu);
                     for (int i = 0; i < 3; i++)
                     {
                         float x = (i - 1) * 2.6f + m.Roll();
-                        Line(m, On(x, 5.2f), On(x + .05f, 3.6f), 0, .018f, Iron, Metal, 1);
+                        // Hang the lamp and the two cut cords only from
+                        // surviving masonry, including a lowered arch.
+                        if (!soffit.HasValue) continue;
+                        float rise = 2 * Pow(1 - Pow(Abs(x) / 4.96f, 2.1f), 1 / 1.6f);
+                        float anchor = soffit.Value - ground - 2 + rise + .12f;
+                        Line(m, On(x, anchor), On(x + .05f, 3.6f), 0, .018f, Iron, Metal, 1);
                         if (i != 1) continue;
                         m.F.Lamp(On(x + .05f, 3.24f), 1.1f);
                         m.Glow(On(x + .05f, 3.34f), GlowKind.Cold);
@@ -329,7 +335,9 @@ namespace Labyrinth.Rendering
                     // Somebody hung this out a long time ago.
                     float h = 4.9f + .8f * m.Roll();
                     Vector3 a = On(-5.4f, h), b = On(5.4f, h + .3f);
-                    Line(m, a, b, .5f, .012f, Rope, Weave);
+                    bool tied = m.Plan.Crest(at - along * 5.8f, along) >= ground + h &&
+                                m.Plan.Crest(at + along * 5.8f, along) >= ground + h + .3f;
+                    if (tied) Line(m, a, b, .5f, .012f, Rope, Weave);
                     for (int i = 0; i < 7; i++)
                     {
                         if (m.Roll() < .3f) continue;
@@ -338,7 +346,7 @@ namespace Labyrinth.Rendering
                         var x = new Vector3(along.X, 0, along.Z) * w;
                         var o = new Vector3(-along.Z, 0, along.X) * blow;
                         uint cloth = new[] { 0xb8ae98u, 0x7d5a4eu, 0x66717au, 0x9c8f6cu }[(int)(m.Roll() * 3.99f)];
-                        m.F.Sheet(p, x, drop, o, cloth, i * 1.7f + drop * 9);
+                        if (tied) m.F.Sheet(p, x, drop, o, cloth, i * 1.7f + drop * 9);
                     }
                     break;
                 }
@@ -352,6 +360,10 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 case AreaKind.Garden:
+                    if (!Carried(m, at, along, ground + 4.2f, .28f, 0x7d6a4c, Wood)) break;
+                    foreach (int end in Sides)
+                        m.F.Block(On(end * 5.4f, 4.06f), Abs(along.X) > .5f ? .36f : 1.4f, .16f,
+                            Abs(along.X) > .5f ? 1.4f : .36f, 0x67543f, Wood, .02f);
                     for (int e = -1; e <= 1; e += 2) m.F.Block(On(0, 4.2f) + new Vector3(-along.Z, 0, along.X) * (e * .5f), Abs(along.X) > .5f ? 10.8f : .12f, .16f, Abs(along.X) > .5f ? .12f : 10.8f, 0x7d6a4c, Wood);
                     for (int i = -7; i <= 7; i++)
                     {
@@ -498,10 +510,13 @@ namespace Labyrinth.Rendering
                     }
                     else
                     {
-                        float r = 1.1f + .6f * m.Roll(), x = 3 * (m.Roll() - .5f), y = Min(h - r - .3f, 5.2f);
-                        f.Gear(s, x, y, .08f, r, 18, 0x8f6a36, m.Roll(), m.Fine);
-                        f.Gear(s, x + r * 1.34f, y + r * .7f, .12f, r * .55f, 10, 0x767c7e, m.Roll(), m.Fine);
-                        f.Gear(s, x - r * 1.2f, y - r * .72f, .12f, r * .45f, 9, 0xa87e42, m.Roll(), m.Fine);
+                        float r = Min(1.1f + .6f * m.Roll(), (h - .4f) * .39f);
+                        float x = 3 * (m.Roll() - .5f), y = Min(h - 1.25f * r - .18f, 5.2f);
+                        float tilt = .28f + .25f * m.Roll();
+                        float rise = m.Roll() < .5f ? tilt : -tilt;
+                        float bearing = PI / 2 - rise + .05f * (m.Roll() - .5f);
+                        m.Keep(s, d, x, y, 4 * r, 2.5f * r);
+                        Train(m, s, x, y, .08f, r, 18, bearing);
                     }
                     for (int i = 0; i < 3; i++) f.Rod(s.At(-5.2f, 2.9f + i * .22f, .12f), s.At(5.2f, 2.9f + i * .22f, .12f), .06f, .06f, i == 1 ? 0x8a5a34u : 0x6f6a62u, Metal, 6, false, false);
                     break;
@@ -559,25 +574,69 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 5; i++) f.Board(s, 0, .6f + i * .85f, .07f, 9.7f, .05f, .04f, 0x7d6a4c);
                     break;
                 case AreaKind.Flood:
-                    f.Panel(s, -5.2f, 0, 5.2f, 1.5f, .012f, 0x2f3f38, Matte, Courses(d));
-                    f.Board(s, 0, 3.0f, .08f, 10.4f, .24f, .18f, 0x6e5348, Matte, .04f);
-                    foreach (int e in Sides)
-                    {
-                        // The mouths it comes out of.
-                        float x = e * 3.1f, y = 2.1f, r = .62f;
-                        for (int i = 0; i < 12; i++)
-                        {
-                            float a = 2 * PI * i / 12, b = 2 * PI * (i + 1) / 12;
-                            f.Rod(s.At(x + Sin(a) * r, y + Cos(a) * r, .08f), s.At(x + Sin(b) * r, y + Cos(b) * r, .08f), .09f, .09f, 0x7a6052, Matte, 5, false, false);
-                            Vector3 p = s.At(x, y, .03f), q = s.At(x + Sin(a) * r, y + Cos(a) * r, .03f), u = s.At(x + Sin(b) * r, y + Cos(b) * r, .03f);
-                            if (Vector3.Dot(Vector3.Cross(q - p, u - p), s.Out) >= 0) f.Face(p, q, u, 0x0d1212, Matte); else f.Face(q, p, u, 0x0d1212, Matte);
-                        }
-                        for (int i = -2; i <= 2; i++) f.Rod(s.At(x + i * .22f, y - Sqrt(Max(0, r * r - i * i * .0484f)), .07f), s.At(x + i * .22f, y + Sqrt(Max(0, r * r - i * i * .0484f)), .07f), .022f, .022f, Iron, Metal, 5, false, false);
-                        f.Panel(s, x - .3f, .1f, x + .34f, y - r, .016f, 0x263a30, Metal);
-                        for (int i = 0; i < 6; i++) f.Lump(s.At(x + (m.Roll() - .5f) * .9f, .4f + 1.2f * m.Roll(), .03f), new Vector3(.12f, .07f, .05f), 0x3f5a38, Weave, 6, 4, .3f, (ulong)i);
-                    }
+                    FloodWall(m, s, d);
                     if (pick < .5f) { f.Lamp(s.At(0, 2.5f, .22f), 1.1f); f.Board(s, 0, 2.9f, .12f, .05f, .05f, .24f, Iron, Metal); m.Glow(s.At(0, 2.6f, .22f), GlowKind.Green); }
                     break;
+            }
+        }
+
+        // The roar precedes the water. Long before that, the salt edge
+        // below the outlets shows how far up a refuge must stand.
+        static void FloodWall(Mason m, Side s, int d)
+        {
+            var f = m.F;
+            uint stone = MazeStone.Fresh(m.Rock);
+            uint wet = Dye(stone, 0x193732, .74f), salt = Dye(stone, 0xc6c09a, .6f);
+            float Crest(float x)
+            {
+                Vector3 p = s.At(x, 0) + m.Origin;
+                return m.Ground(new Point(p.X, p.Z)) + RunRules.SurgeDeep - p.Y;
+            }
+            float left = -5.2f, low = Crest(left);
+            for (int i = 1; i <= 12; i++)
+            {
+                float right = i == 12 ? 5.2f : i - 6, high = Crest(right);
+                Vector3 a = s.At(left, low, .012f), b = s.At(right, high, .012f);
+                f.Laid(s.At(left, -.12f, .012f), s.At(right, -.12f, .012f), b - Y * .04f, a - Y * .04f, s.Out, wet);
+                f.Laid(a - Y * .04f, b - Y * .04f, b, a, s.Out, salt);
+                left = right;
+                low = high;
+            }
+            f.Board(s, 0, 3.0f, .08f, 10.4f, .24f, .18f, 0x6e5348, Matte, .04f);
+            Point current = SurgeWay(m.Island, m.Bay.At, m.Index);
+            float feed = current.Dot(Maze.Ways[(d + 2) & 3]);
+            foreach (int e in Sides)
+            {
+                float x = e * 3.1f, y = 2.1f, r = .56f + .06f * feed;
+                m.Keep(s, d, x, y, 1.6f, 1.6f);
+                // Radial stones bedded into the wall, with an oversize key.
+                // The inlet faces downstream, the smaller drain faces back.
+                const int count = 15;
+                Vector3 At(float a, float radius) => s.At(x + Sin(a) * radius, y + Cos(a) * radius, .026f);
+                for (int i = 0; i < count; i++)
+                {
+                    float a = (2 * i - 1) * PI / count, b = (2 * i + 1) * PI / count;
+                    float outer = r + (i == 0 ? .19f : .13f);
+                    uint tint = i == 0 ? salt : Dye(stone, wet, .28f * (1 - Cos(a)));
+                    Wedge(m, At(a, r), At(b, r), At(b, outer), At(a, outer),
+                          s.Out * (i == 0 ? .13f : .087f), s.Out * .035f, tint, Matte, i == 0, i == 0);
+                    Vector3 p = s.At(x, y, .025f), q = At(a, r), u = At(b, r);
+                    if (Vector3.Dot(Vector3.Cross(q - p, u - p), s.Out) >= 0) f.Face(p, q, u, 0x0d1212, Matte);
+                    else f.Face(q, p, u, 0x0d1212, Matte);
+                }
+                for (int i = -2; i <= 2; i++)
+                {
+                    float dx = i * r / 3, span = Sqrt(r * r - dx * dx);
+                    f.Rod(s.At(x + dx, y - span, .07f), s.At(x + dx, y + span, .07f), .022f, .022f, Iron, Metal, 5, false, false);
+                }
+                float line = Crest(x);
+                for (int i = 0; i < 6; i++)
+                {
+                    float dx = (m.Roll() - .5f) * r * 1.3f, damp = m.Roll();
+                    float lip = y - Sqrt(r * r - dx * dx);
+                    float foot = Min(lip - .1f, line + damp * .32f);
+                    f.Panel(s, x + dx - .043f, foot, x + dx + .043f, lip, .016f + .001f * i, Dye(wet, stone, damp * .46f), Matte);
+                }
             }
         }
 

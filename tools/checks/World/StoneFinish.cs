@@ -195,6 +195,14 @@ namespace Labyrinth.Checks
                 {
                     Point into = across * side, edge = gate.Center + into * gate.HalfWidth;
                     float head = island.FinishedWalls.Single(b => b.Contains(edge + into * .2f)).Top;
+                    // The first half-metre cut must read from the true sill
+                    // on both banks, even when their feet are at different levels.
+                    foreach (int face in Both)
+                    {
+                        Point mark = edge + into * .218f + normal * (.61f * face);
+                        Require(mesh.Vertices.Any(v => v.Material == 2 && At(v).Distance(mark) < .001f &&
+                            Abs(v.Y - gate.Base - .512f) < .001f), $"Missing half-metre graduation at {mark}");
+                    }
                     foreach (float y in new[] { gate.Base + .27f, Min(head, gate.Base + travel + size.Height) - .13f })
                     foreach (int face in Both)
                     {

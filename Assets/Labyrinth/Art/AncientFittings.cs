@@ -83,6 +83,10 @@ namespace Labyrinth.Art
             int scale = Mix(Iron, 0x72422e, (.17f + wet + salt) * arm.Loss);
             int rub = Mix(0xefbb73, pale, arm.Loss * .42f);
             int binding = leaf.Grated ? 0x855032 : water ? 0x3e6860 : 0x404c50;
+            // The same sill datum as the lifting gear. The old measuring
+            // staff is cut into the shoe, outside the path of the leaf.
+            var pool = island.Sample(gate.Center);
+            float waterline = pool.Depth > 0 ? Max(0, pool.Water - gate.Base) : 0;
             const float back = .084f, fold = .502f;
             foreach (int sign in Sides)
             {
@@ -181,7 +185,36 @@ namespace Labyrinth.Art
                     }
                     int shoe = guided ? Metal : Matte;
                     Cut(.154f, .61f, bronze, shoe);
-                    Cut(.241f, .61f, rub, shoe);
+                    if (!guided || low >= seat) Cut(.241f, .61f, rub, shoe);
+                    else
+                    {
+                        // File quarter metres into the brass, long at each
+                        // metre. Clip to each bed so even a broken pier keeps
+                        // the same readings as the opposite bank.
+                        void Strip(float y0, float y1, float left, float right, int dye)
+                        {
+                            if (y1 - y0 < .00001f) return;
+                            Panel(AtLip(left, .61f, y0), AtLip(right, .61f, y0),
+                                  AtLip(right, .61f, y1), AtLip(left, .61f, y1), n,
+                                  Mix(dye, bronze, Rules.Ease((waterline - y0) * 4) * .7f), Metal,
+                                  Mix(dye, bronze, Rules.Ease((waterline - y1) * 4) * .7f));
+                        }
+                        float from = low;
+                        for (int j = (int)Max(1, Floor(low * 4)); j <= Ceiling(high * 4); j++)
+                        {
+                            float y = j * .25f, half = j % 4 == 0 ? .024f : .012f;
+                            float lo = Max(low, y - half), hi = Min(high, y + half);
+                            if (hi <= lo) continue;
+                            float end = j % 4 == 0 ? .241f : j % 2 == 0 ? .218f : .193f;
+                            Strip(from, lo, .154f, .241f, rub);
+                            Strip(lo, hi, .154f, end, scale);
+                            if (end < .241f) Strip(lo, hi, end, .241f, rub);
+                            from = hi;
+                        }
+                        Strip(from, high, .154f, .241f, rub);
+                        a = AtLip(.241f, .61f, low);
+                        b = AtLip(.241f, .61f, high);
+                    }
                     int band = tie ? Metal : Matte;
                     if (seatWheel)
                     {

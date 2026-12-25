@@ -649,15 +649,32 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // The surge through the undercroft, over the floor of one court. It
-        // is one current through all of them, so that it meets at the edges,
-        // and it breaks white where something stands in it.
+        // StepFlood measures a two metre fall at the sailor. The still fittings
+        // take that bearing at court centre, before ice or moving loads.
+        internal static Point SurgeWay(IIsland island, Point p, int index)
+        {
+            float Fall(Point axis) => island.Sample(p - axis).Y - island.Sample(p + axis).Y;
+            Point down = new Point(Fall(Maze.Ways[0]), Fall(Maze.Ways[1]));
+            return down.Squared < .002f ? Maze.Ways[index & 3] : down.Unit;
+        }
+
+        // A continuous phase at the boundaries, measured along the fall at
+        // the undercroft landmark. Bend the ripples round to the local push
+        // inside each court. Never rotate large world coordinates per vertex.
         internal static WaterBrook.Piece Torrent(RunPlan plan, int index, IIsland island)
         {
             const int n = (int)Maze.Pitch;
             const float pace = 1.8f;
             var bay = plan.Maze.Bays[index];
-            Point way = Maze.Ways[(int)(plan.Seed & 3)];
+            Point way = SurgeWay(island, bay.At, index);
+            Point reach = way;
+            foreach (var area in plan.Areas)
+                if (area.Kind == AreaKind.Flood && area.Landmark >= 0)
+                {
+                    reach = SurgeWay(island, plan.Maze.Bays[area.Landmark].At, area.Landmark);
+                    break;
+                }
+            float bend = Atan2(way.Dot(reach.Right), way.Dot(reach));
             var corners = new List<BrookCorner>();
             var faces = new List<ushort>();
             for (int z = 0; z <= n; z++)
@@ -667,10 +684,14 @@ namespace Labyrinth.Rendering
                 float near = 1.2f, y = island.Sample(p).Y, wild = Rules.Unit(plan.Seed ^ 0x746f7272656e74, (ulong)((int)Round(p.X) * 4096 + (int)Round(p.Z) + (1 << 24)));
                 foreach (var b in plan.Built.All) if (b.Bay == index && b.Top > y + RunRules.SurgeDeep) near = Min(near, b.Gap(p));
                 float rim = Max(Abs(off.X), Abs(off.Z));
+                float angle = bend * Rules.Ease((n / 2 - rim) / 4);
+                Point flow = reach * Cos(angle) + reach.Right * Sin(angle);
+                float travel = bay.At.Dot(reach) + off.Dot(flow);
+                float across = bay.At.Dot(reach.Right) + off.Dot(flow.Right);
                 corners.Add(new BrookCorner
                 {
-                    Position = new Vector3(off.X, y - bay.Y, off.Z), Travel = p.Dot(way) / pace, Across = p.Dot(way.Right), Deep = RunRules.SurgeDeep, Speed = pace * (.7f + .6f * wild),
-                    WayX = Tone(way.X), WayZ = Tone(way.Z), White = (byte)(255 * Rules.Clamp(.12f + .38f * wild * wild + .5f * (1.2f - Max(0, near)) / 1.2f + (rim > 5.4f ? .2f : 0), 0, 1)),
+                    Position = new Vector3(off.X, y - bay.Y, off.Z), Travel = travel / pace, Across = across, Deep = RunRules.SurgeDeep, Speed = pace * (.7f + .6f * wild),
+                    WayX = Tone(flow.X), WayZ = Tone(flow.Z), White = (byte)(255 * Rules.Clamp(.12f + .38f * wild * wild + .5f * (1.2f - Max(0, near)) / 1.2f + (rim > 5.4f ? .2f : 0), 0, 1)),
                     Share = 255, Pitch = 4, Bank = (byte)(40 * rim), Middle = (byte)(255 * pace / 4), Valley = 12
                 });
                 if (x == 0 || z == 0) continue;

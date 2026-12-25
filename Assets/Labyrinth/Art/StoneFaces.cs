@@ -149,8 +149,10 @@ namespace Labyrinth.Art
             bool chip = whole && stress > .23f && (forward ? 1 : -1) * Area(lip, toe, key) > .001f;
             int dark = Tint(heel, .86f);
             Panel(a, b, q, chip ? toe : p, n, Tint(heel, .95f));
-            Panel(b, c, r, q, n, dark, Matte, Tint(skin, .91f));
-            Panel(e, a, chip ? lip : p, s, n, dark, Matte, Tint(heel, .90f));
+            // Cut the long returns separately along the diagonal. A shallow
+            // rake on a tall key otherwise reads as a plastered wall.
+            Facet(b, c, r, q, n, dark, Tint(skin, .91f));
+            Facet(e, a, chip ? lip : p, s, n, dark, Tint(heel, .90f));
             if (!whole)
             {
                 Panel(c, e, s, r, n, skin);

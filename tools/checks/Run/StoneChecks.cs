@@ -3,16 +3,119 @@ using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
+using Matrix = System.Numerics.Matrix4x4;
+using Court = Labyrinth.Rendering.Fittings;
 
 namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // Work each inlet from empty. Watch the other wheels, then mount
+        // the settled state as a guest would. No replayed hand on the valve.
+        static void CheckFloat(IIsland island, RunPlan plan, int index)
+        {
+            var p = plan.Puzzles[index];
+            var stage = new PuzzleStage(plan, index, island);
+            var parts = new List<(PuzzleMesh Mesh, int Kind, Matrix At)>();
+            var cue = new List<PuzzleCue>();
+            Matrix[] Show(PuzzleLive live)
+            {
+                parts.Clear();
+                stage.Pose(plan, live, 0, 0, parts);
+                return parts.Where(x => x.Mesh == PuzzleMesh.Valve).Select(x => x.At).ToArray();
+            }
+            for (int i = 0; i < Puzzles.Valves; i++)
+            {
+                if (Puzzles.Pour(p, i) <= 0) continue;
+                var live = new PuzzleLive(p);
+                stage.Settle(live);
+                var still = Show(live);
+                float dry = parts.Single(x => x.Mesh == PuzzleMesh.Float).At.M42;
+                Puzzles.Use(p, live, i, cue);
+                stage.Follow(live, .01f);
+                stage.Follow(live, .18f);
+                var moving = Show(live);
+                Require(moving.Length == Puzzles.Valves && Enumerable.Range(0, moving.Length)
+                    .All(k => (moving[k] != still[k]) == (k == i)), $"seed {island.Seed} moved the wrong valve for {i}");
+                stage.Settle(live);
+                Require(Show(live).SequenceEqual(still), "A resumed basin replayed the last stroke");
+                var surface = parts.Single(x => x.Mesh == PuzzleMesh.Water).At;
+                Require(surface == parts.Single(x => x.Mesh == PuzzleMesh.Float).At &&
+                    MathF.Abs(surface.M42 - dry - Court.Hand * Puzzles.Pour(p, i)) < .0001f,
+                    $"seed {island.Seed} has a float detached from the water");
+            }
+        }
+
+        static void CheckCourtDetails(IIsland island, RunPlan plan)
+        {
+            for (int i = 0; i < plan.Puzzles.Count; i++)
+                if (plan.Puzzles[i].Kind == PuzzleKind.Basin) CheckFloat(island, plan, i);
+            Point entry = plan.Maze.Bays[plan.Maze.Entry].At;
+            float floor = island.Sample(entry).Y;
+            Require(!Court.LintelClear(island, entry, Maze.Ways[0], 1.5f, floor + 2) &&
+                    Court.LintelClear(island, entry, Maze.Ways[0], 1.5f, floor + 4) &&
+                    island.Sample(entry).Y == floor, $"seed {plan.Seed} misread lintel clearance");
+            foreach (var b in plan.Built.All)
+            {
+                if (b.Kind != BuiltKind.Ruin) continue;
+                float width = 2 * MathF.Max(b.Half.X, b.Half.Z);
+                if (width < 1.3f) continue;
+                ulong seed = Court.Seeded(plan, b.Bay);
+                for (ulong i = 0; i < 8; i++)
+                {
+                    ulong key = Rules.Stream(seed, i);
+                    var left = Court.Spall(width, -width / 2, key);
+                    var right = Court.Spall(width, width / 2, key);
+                    Require(left.Along < right.Along && left.Size == right.Size && left.Away == right.Away &&
+                            left.Along - left.Size >= -width / 2 - .0001f && right.Along + right.Size <= width / 2 + .0001f &&
+                            left.Away + left.Size <= .2001f && left.Size * .57f < .081f,
+                        $"seed {plan.Seed} spills a collapsed jamb into the opening in court {b.Bay}");
+                }
+            }
+            foreach (int teeth in new[] { 14, 18 })
+            {
+                float angle = Rules.Unit(plan.Seed, (ulong)teeth) * MathF.PI;
+                var a = Court.Pinion(1, teeth, 9, angle);
+                var b = Court.Pinion(1, teeth, 9, angle + .4f);
+                Require(a.Offset == b.Offset && a.Radius == b.Radius && MathF.Abs(b.Turn - a.Turn - .4f) < .0001f &&
+                        MathF.Abs(a.Radius * teeth - 9) < .0001f && a.Offset < 1 + a.Radius &&
+                        a.Offset > 1 + a.Radius * (1 - 1.6f / 9) &&
+                        MathF.Abs(a.Turn + 1.5f * MathF.PI / 9 - angle - MathF.PI) < .0001f,
+                    $"seed {plan.Seed} misses the socket on a {teeth}-tooth wheel");
+            }
+
+            var rims = new Dictionary<Point, BrookCorner>();
+            for (int i = 0; i < plan.Maze.Bays.Count; i++)
+            {
+                var bay = plan.Maze.Bays[i];
+                if (bay.Depth < 0 || plan.AreaOf(i) != AreaKind.Flood) continue;
+                var water = Court.Torrent(plan, i, island);
+                float Y(float x, float z) => island.Sample(bay.At + new Point(x, z)).Y;
+                Point down = new Point(Y(-1, 0) - Y(1, 0), Y(0, -1) - Y(0, 1));
+                Point push = down.Squared < .002f ? Maze.Ways[i & 3] : down.Unit;
+                foreach (var c in water.Corners)
+                {
+                    Point off = new Point(c.Position.X, c.Position.Z);
+                    if (off.Squared == 0)
+                        Require(new Point(c.WayX - 128, c.WayZ - 128).Unit.Dot(push) > .999f &&
+                                MathF.Abs(c.Position.Y + bay.Y + c.Deep - Y(0, 0) - RunRules.SurgeDeep) < .0001f,
+                            $"seed {plan.Seed} draws a different flood from the push in court {i}");
+                    if (MathF.Max(MathF.Abs(off.X), MathF.Abs(off.Z)) < Maze.Pitch / 2) continue;
+                    Point p = bay.At + off;
+                    if (rims.TryGetValue(p, out var other))
+                        Require(MathF.Abs(other.Travel - c.Travel) < .0001f && MathF.Abs(other.Across - c.Across) < .0001f &&
+                                c.WayX == other.WayX && c.WayZ == other.WayZ, $"seed {plan.Seed} breaks the current at {p}");
+                    rims[p] = c;
+                }
+            }
+        }
+
         // Each area of the maze has stone of its own. The shader finds it in a
         // map, and whoever fights under the king has to find the wall where
         // the rules put it.
         static void CheckStone(IIsland island, RunPlan plan, IReadOnlyList<Labyrinth.Rendering.Fittings.Bed> beds)
         {
+            CheckCourtDetails(island, plan);
             byte[] map = MazeStone.Map(plan, island);
             var rocks = MazeStone.Beds(plan, island);
             int known = 0;

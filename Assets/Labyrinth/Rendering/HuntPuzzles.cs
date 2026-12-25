@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     {
         Flame, Beam, Pan, King, Stone, Water, Valve, Tile, Embers, Lever, Lantern, Figure, Shadow, Standing,
         Drumskin, Pad, Mirror, Ray, Eye, Straight, Bend, WetStraight, WetBend, Collar, Glow, Bellows, Star, Hand, Moon, Chain,
-        Watcher, Thread, Crystal, Knock, Stele, Leaf, Bell, Lid, Head, Cap, Riser
+        Watcher, Thread, Crystal, Knock, Stele, Leaf, Bell, Lid, Head, Cap, Riser, Float
     }
 
     // One court. It is built once from the plan, then posed each frame from
@@ -27,6 +27,8 @@ namespace Labyrinth.Rendering
         readonly float[] shown;       // turns and levels, eased towards the live ones
         readonly Point slab;          // where the stone stands that rises once it is solved
         readonly float slabYaw;
+        int observedLevel, valve = -1;
+        float stroke;
         float since = -1;             // seconds since it was solved, for the moment itself and nothing else
         public readonly Vector3 Origin;
         public readonly Fittings Still;
@@ -112,7 +114,19 @@ namespace Labyrinth.Rendering
                     {
                         Point q = Part(plan, i);
                         Put(Fittings.ValvePost(Puzzles.Pour(p, i)), Stand(q.X, q.Z));
-                        Put(Fittings.Pipe(new Vector3(q.X * .85f, Level(q.X, q.Z) + .12f, q.Z - .25f), new Vector3(q.X * .36f, Level(0, -1.8f) + .16f, -.72f)), Matrix4x4.Identity);
+                        // Bury the run between the actual sockets. The brass
+                        // joints follow the walking surface even on a camber.
+                        Point centre = new Point(0, -1.8f), way = (centre - q).Unit;
+                        Point start = q + way * .16f, end = centre - way * 1.14f;
+                        Vector3 Bed(Point at) => new Vector3(at.X, island.Sample(p.Place(at.X, at.Z)).Y - floor - .024f, at.Z);
+                        int joints = (int)Ceiling(start.Distance(end) / .4f);
+                        Vector3 last = Bed(start);
+                        for (int j = 1; j <= joints; j++)
+                        {
+                            Vector3 next = Bed(start + (end - start) * (j / (float)joints));
+                            Put(Fittings.Pipe(last, next), Matrix4x4.Identity);
+                            last = next;
+                        }
                     }
                     break;
                 case PuzzleKind.Path:
@@ -212,12 +226,37 @@ namespace Labyrinth.Rendering
         public void Settle(PuzzleLive live)
         {
             for (int i = 0; i < shown.Length; i++) shown[i] = Wanted(live, i);
+            if (p.Kind == PuzzleKind.Basin)
+            {
+                observedLevel = live.Cells[0];
+                valve = -1;
+                stroke = 0;
+            }
             since = !live.Solved ? -1 : live.Settled >= 1 ? 99 : live.Settled * PuzzleLive.Settling * Rules.Seconds;
         }
 
         public void Follow(PuzzleLive live, float dt)
         {
             since = !live.Solved ? -1 : since < 0 ? 0 : Min(99, since + dt);
+            if (p.Kind == PuzzleKind.Basin)
+            {
+                stroke = Max(0, stroke - dt * 2.5f);
+                if (observedLevel != live.Cells[0])
+                {
+                    // The checkpoint records the water, not the last hand.
+                    // Only show a stroke when exactly one valve explains it.
+                    valve = -1;
+                    for (int i = 0; i < Puzzles.Valves; i++)
+                    {
+                        int level = observedLevel + Puzzles.Pour(p, i);
+                        if ((level > Puzzles.BasinDepth ? 0 : Math.Max(0, level)) != live.Cells[0]) continue;
+                        if (valve >= 0) { valve = -1; break; }
+                        valve = i;
+                    }
+                    observedLevel = live.Cells[0];
+                    stroke = 1;
+                }
+            }
             float speed = p.Kind == PuzzleKind.Scales ? .5f : p.Kind == PuzzleKind.Basin ? 8 : 3.2f;
             for (int i = 0; i < shown.Length; i++)
             {
@@ -243,7 +282,7 @@ namespace Labyrinth.Rendering
                     list.AddRange(Of(PuzzleMesh.Beam, PuzzleMesh.Pan, PuzzleMesh.King));
                     for (int i = 0; i < Puzzles.ScaleStones; i++) list.Add((PuzzleMesh.Stone, p.Fact(i)));
                     break;
-                case PuzzleKind.Basin: list.AddRange(Of(PuzzleMesh.Water, PuzzleMesh.Valve)); break;
+                case PuzzleKind.Basin: list.AddRange(Of(PuzzleMesh.Water, PuzzleMesh.Valve, PuzzleMesh.Float)); break;
                 case PuzzleKind.Path: list.AddRange(Of(PuzzleMesh.Tile, PuzzleMesh.Embers, PuzzleMesh.Lever)); break;
                 case PuzzleKind.Shadow: list.AddRange(Of(PuzzleMesh.Lantern, PuzzleMesh.Figure, PuzzleMesh.Glow)); list.AddRange(Each(PuzzleMesh.Shadow, 0, Puzzles.Turns)); break;
                 case PuzzleKind.Kings: list.AddRange(Of(PuzzleMesh.Standing, PuzzleMesh.Glow, PuzzleMesh.Riser)); break;
@@ -383,9 +422,19 @@ namespace Labyrinth.Rendering
                     break;
                 }
                 case PuzzleKind.Basin:
-                    if (shown[0] > .02f) Put(PuzzleMesh.Water, Stand(0, -1.8f, 0, Fittings.CisternFloor + shown[0] * Fittings.Hand + .008f * Sin(time * 3)));
-                    for (int i = 0; i < Puzzles.Valves; i++) { Point q = Part(plan, i); Put(PuzzleMesh.Valve, Matrix4x4.CreateRotationZ(live.Timer * .2f + i) * Stand(q.X, q.Z, 0, .98f)); }
+                {
+                    float wave = shown[0] > .02f ? .008f * Sin(time * 3) : 0;
+                    var surface = Stand(0, -1.8f, 0, Fittings.CisternFloor + shown[0] * Fittings.Hand + wave);
+                    if (shown[0] > .02f) Put(PuzzleMesh.Water, surface);
+                    Put(PuzzleMesh.Float, surface);
+                    for (int i = 0; i < Puzzles.Valves; i++)
+                    {
+                        Point q = Part(plan, i);
+                        float turn = i == valve ? Sign(Puzzles.Pour(p, i)) * .86f * Sin(stroke * PI) : 0;
+                        Put(PuzzleMesh.Valve, Matrix4x4.CreateRotationZ(turn + i) * Stand(q.X, q.Z, 0, .98f));
+                    }
                     break;
+                }
                 case PuzzleKind.Path:
                     for (int i = 0; i < 16; i++)
                     {
@@ -641,6 +690,14 @@ namespace Labyrinth.Rendering
                     break;
                 }
                 case PuzzleMesh.Water: f.Rod(-Y * .02f, default, 1.02f, 1.02f, Stream, Glass, 24); f.Finish(DistrictPanels.Rill); break;
+                case PuzzleMesh.Float:
+                    // A hollow float lifts a copper index above the parapet.
+                    // Leave the centre free for the fixed, graduated spindle.
+                    f.Band(.012f, .17f, .065f, Oxide, 14);
+                    f.Band(FloatRise, .13f, .018f, 0x47a193, 14);
+                    foreach (int side in Sides)
+                        f.Rod(X * (.13f * side) + Y * .04f, X * (.13f * side) + Y * FloatRise, .011f, .009f, Brass, Metal, 6);
+                    break;
                 case PuzzleMesh.Valve:
                     f.Hoop(default, .21f, .024f, Ochre);
                     for (int i = 0; i < 3; i++) { float a = i * PI / 3; var d = new Vector3(Cos(a), Sin(a), 0) * .2f; f.Rod(-d, d, .014f, .014f, Ochre, Metal, 5); }
@@ -966,7 +1023,7 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        public const float CisternFloor = .16f, Hand = .058f;
+        public const float CisternFloor = .16f, Hand = .058f, FloatRise = .96f;
         public static Fittings Cistern(int notch)
         {
             var f = new Fittings();
@@ -982,10 +1039,15 @@ namespace Labyrinth.Rendering
             }
             f.Rod(Y * .05f, Y * .1f, 1.04f, 1.04f, 0x443d34, Matte, sides);
             // The staff in the middle. A ring for each hand, and the mark.
-            f.Rod(Y * .1f, Y * 1.75f, .05f, .045f, Dressed, Matte, 8);
-            for (int i = 1; i <= Puzzles.BasinDepth; i++) f.Rod(Y * (CisternFloor + Hand * i - .006f), Y * (CisternFloor + Hand * i + .006f), .062f, .062f, 0x3a4144, Matte, 8);
+            float zero = CisternFloor + FloatRise, head = zero + Hand * Puzzles.BasinDepth + .08f;
+            f.Rod(Y * .1f, Y * head, .05f, .045f, Dressed, Matte, 8);
+            for (int i = 0; i <= Puzzles.BasinDepth; i++)
+            {
+                float h = zero + Hand * i, r = i == notch ? .092f : i % 3 == 0 ? .075f : .06f;
+                float cut = i == notch ? .016f : .006f;
+                f.Rod(Y * (h - cut), Y * (h + cut), r, r, i == notch ? Bright : 0x3a4144u, Metal, 12);
+            }
             float mark = CisternFloor + Hand * notch;
-            f.Rod(Y * (mark - .02f), Y * (mark + .02f), .15f, .15f, Bright, Metal, 14);
             for (int i = 0; i < sides; i += 3) f.Block(On(i, 1.02f, mark), .12f, .035f, .12f, Bright, Metal, .01f);
             return f;
         }
@@ -997,6 +1059,8 @@ namespace Labyrinth.Rendering
             f.Masonry(Y * .5f, .34f, .72f, .3f, Dressed, .04f, .06f);
             f.Masonry(new Vector3(0, .98f, -.13f), .4f, .5f, .1f, Dressed, .03f);
             uint color = pour > 0 ? 0x2f7f9cu : Ochre;
+            // Back the enamel with the same upright that holds the wheel.
+            f.Masonry(new Vector3(0, 1.33f, -.175f), .235f, .26f, .09f, Footing, .017f);
             // An arrow in or out over as many notches as it moves.
             f.Rod(new Vector3(0, pour > 0 ? 1.44f : 1.3f, -.13f), new Vector3(0, pour > 0 ? 1.3f : 1.44f, -.13f), .09f, .005f, color, Metal, 4);
             int count = Math.Abs(pour);
@@ -1007,8 +1071,9 @@ namespace Labyrinth.Rendering
         public static Fittings Pipe(Vector3 a, Vector3 b)
         {
             var f = new Fittings();
-            f.Rod(a, b, .07f, .07f, Bronze, Metal, 9);
-            foreach (float t in new[] { .02f, .5f, .98f }) { var at = Vector3.Lerp(a, b, t); var d = Vector3.Normalize(b - a) * .04f; f.Rod(at - d, at + d, .1f, .1f, Brass, Metal, 9); }
+            f.Rod(a, b, .07f, .07f, Bronze, Metal, 9, false, false);
+            Vector3 d = Vector3.Normalize(b - a) * .024f;
+            f.Rod(b - d, b + d, .082f, .082f, Brass, Metal, 9);
             return f;
         }
 
