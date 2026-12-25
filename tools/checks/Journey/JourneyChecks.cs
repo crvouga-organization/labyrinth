@@ -49,7 +49,7 @@ namespace Labyrinth.Checks
             ulong? selected = null;
             string shard = null;
             int? crew = null;
-            bool sweep = false, actions = false, replay = false, overnight = false, room = false;
+            bool ship = false, sweep = false, actions = false, replay = false, overnight = false, room = false;
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i] == "--seed" && !selected.HasValue && i + 1 < args.Length)
@@ -60,14 +60,17 @@ namespace Labyrinth.Checks
                         "2" => 2, "4" => 4,
                         _ => throw new ArgumentException("Use --crew 2 or --crew 4")
                     };
+                else if (args[i] == "--ship") ship = true;
                 else if (args[i] == "--sweep") sweep = true;
                 else if (args[i] == "--shard" && shard == null && i + 1 < args.Length) shard = args[++i];
                 else if (args[i] == "--actions") actions = true;
                 else if (args[i] == "--replay") replay = true;
                 else if (args[i] == "--room" && !room) room = true;
                 else if (args[i] == "--overnight") overnight = true;
-                else throw new ArgumentException("Use journey [--seed ID] [--crew 2|4] [--actions] [--replay] [--room] [--overnight] or journey --sweep [--shard PART/COUNT]");
+                else throw new ArgumentException("Use journey [--seed ID] [--crew 2|4] [--actions] [--replay] [--room] [--overnight] or journey [--seed ID] --ship or journey --sweep [--shard PART/COUNT]");
             }
+            Require(!ship || !sweep && !crew.HasValue && !actions && !replay && !overnight && !room,
+                "Use --ship with an optional --seed");
             Require(shard == null || sweep, "Shards require --sweep");
             Require(!sweep || !selected.HasValue && !crew.HasValue && !actions && !replay && !overnight && !room,
                 "Choose a recorded journey or the sweep");
@@ -83,6 +86,9 @@ namespace Labyrinth.Checks
                 try
                 {
                     var chart = Surveyor.Create(seed, null, CancellationToken.None);
+                    if (ship || !sweep && !crew.HasValue)
+                        Console.WriteLine(JourneyDriver.VisitShip(chart, life => new SurveyContacts()));
+                    if (ship) return;
                     if (crew == 4)
                     {
                         FourSeatJourney.Run(chart, overnight, replay, room);

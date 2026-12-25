@@ -48,11 +48,17 @@ behavior, hosted connectivity, device performance or audiovisual quality.
 ## Reproduce a walk and inspect the same island
 
 ```sh
+dotnet "$checks" journey --seed 7 --ship
 dotnet "$checks" journey --seed 7 --actions --replay
 dotnet "$checks" world --seed 7 --study --sight --recorded
 dotnet "$checks" world --seed 7 --mount --sight
 dotnet "$checks" journey --seed 7 --crew 4 --actions --replay
 ```
+
+The ship walk starts in the issued berth, visits the cabin, hold and
+forecastle with a second sailor still aboard, then takes the launch ashore.
+It reloads inside, on the stair pitch and underway. Use `--ship` to run
+only that walk. Repeat with `ShipVisitTests` for Unity Physics.
 
 The journey writes the eye trace and optional action CSV under
 `.local/review`. Replay checks the full trace and, when requested, the sparse
