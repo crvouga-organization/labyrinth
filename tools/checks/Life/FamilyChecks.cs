@@ -55,6 +55,17 @@ namespace Labyrinth.Checks
                 var home = town.Homes.First(h => h.Plot == r.Home.Plot);
                 Require(r.Id == i && r.InBed && r.Role == MarketRole.None && r.Occupation == home.Work && r.Home.Door.Equals(home.Door) &&
                         r.Identity.Age is >= 6 and <= 81 && r.Identity.Height is >= .98f and < 2, "somebody without a bed");
+                Point head = Point.Forward(r.Yaw);
+                float x = MathF.Abs(head.X) > .5f ? Interior.MatLength : Interior.MatWidth;
+                float z = MathF.Abs(head.Z) > .5f ? Interior.MatLength : Interior.MatWidth;
+                var room = new Interior(home, r.Home.Walls);
+                foreach (var piece in room.PublicFittings())
+                {
+                    var box = piece.On(room.Floor);
+                    Require(MathF.Abs(r.Position.X - box.Center.X) >= x * .5f + box.Half.X ||
+                            MathF.Abs(r.Position.Z - box.Center.Z) >= z * .5f + box.Half.Z,
+                            $"Family mat {i} under a public fitting at {box.Center}");
+                }
                 for (int j = 0; j < i; j++)
                 {
                     var other = village.Residents[j];

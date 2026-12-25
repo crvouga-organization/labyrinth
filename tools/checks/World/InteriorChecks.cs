@@ -79,7 +79,7 @@ namespace Labyrinth.Checks
                 foreach (var part in parts)
                     Require(!Overlap(room.Bedding, part), $"Sleeping through solid at {part.Center} on {tag}");
                 var furniture = new[] { room.Bench, room.Seat, room.Cupboard };
-                foreach (var item in furniture)
+                foreach (var item in furniture.Concat(room.PublicFittings()))
                 {
                     var block = item.On(h.Floor);
                     Require(parts.Count(part => Overlap(block, part)) == 1 &&
@@ -158,6 +158,32 @@ namespace Labyrinth.Checks
                     throw new InvalidOperationException($"Sailor still falling at {b} on {tag}");
                 }
                 To(room.Turn);
+                if (h.Work is Trade.Inn or Trade.Market)
+                {
+                    Require(room.Counter.Length > 2 &&
+                            (room.Hearth.Length > 0) == (h.Work == Trade.Inn) &&
+                            room.Host.Distance(room.Caller) <= Harbor.Reach &&
+                            room.Counter.On(h.Floor).Contains((room.Host + room.Caller) * .5f) &&
+                            ground.Visible(room.Host, eye, room.Caller, eye) &&
+                            contacts.Clear(room.Host, eye, room.Caller, eye) &&
+                            !ground.Clear(room.Host, room.Caller, .26f, h.Plot, home),
+                            $"Missing serving aisle or obstructed conversation at {tag}");
+                    // A different lease removes trade fittings alone.
+                    var privateLease = new Residence(h.Plot, h.Approach, h.Door, h.Outward, h.Bed,
+                        h.Sill, h.Floor, Trade.Garden, h.Workplace, h.Founded, h.Residents, h.WorkMetres,
+                        h.Income, h.Shortfall, h.Stores, h.Trips);
+                    var privateRoom = new Interior(privateLease, plot.Walls);
+                    Require(privateRoom.Counter.Length == 0 && !privateRoom.PublicFittings().Any() &&
+                            privateRoom.Bedding.Equals(room.Bedding) &&
+                            privateRoom.Threshold.Equals(room.Threshold) && privateRoom.Window.Equals(room.Window),
+                            $"Lease moved the working light or the floor at {tag}");
+                    To(room.Caller);
+                    To(room.Turn);
+                    To(room.ServiceTurn);
+                    To(room.Host);
+                    To(room.ServiceTurn);
+                    To(room.Turn);
+                }
                 To(h.Bed);
                 Require(sailor.Y == room.MatY, $"Sailor missed pallet on {tag}");
                 To(room.Turn);

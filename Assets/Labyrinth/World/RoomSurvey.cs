@@ -95,7 +95,18 @@ namespace Labyrinth.World
                 !Overlap(part, mat) && (!Overlap(part, bench) || part.Equals(bench)) &&
                 (!Overlap(part, seat) || part.Equals(seat)) && (!Overlap(part, store) || part.Equals(store));
             foreach (var part in room.Solids(plot.Walls))
+            {
                 if (!Fits(part)) return false;
+                if (room.Counter.Length == 0) continue;
+                if (Cuts(room.Turn, room.Caller, part) ||
+                    Cuts(room.Turn, room.ServiceTurn, part) ||
+                    Cuts(room.ServiceTurn, room.Host, part)) return false;
+                foreach (var fit in room.PublicFittings())
+                {
+                    Block footprint = fit.On(h.Floor);
+                    if (Overlap(part, footprint) && !part.Equals(footprint)) return false;
+                }
+            }
             // Reserve the miller's seat before installation. The machinery
             // owns its own supports, including the pedestal inside the mill.
             if (h.Work == Trade.Mill)

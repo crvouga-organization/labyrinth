@@ -1,0 +1,218 @@
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        // Serve callers where the traffic is. The grocer weighs and
+        // counts from the same edge the innkeeper draws a drink from.
+        void PublicHall(Interior room, MarketRole role, float eave, int dye, float wear)
+        {
+            var bar = room.Counter;
+            V n = At(bar.Face,0);
+            V u = At(room.Table.Face,0); // from aisle towards the end of the bar
+            V foot = At(bar.Center,room.Floor), top = foot+Y*bar.Height;
+            V span = u*(bar.Length*.5f);
+            V edge = n*(bar.Depth*.5f);
+            int wood = Mix(0x9c5d34,0xe6a864,.51f*wear);
+            int frame = Mix(0x3e211a,dye,.49f);
+            Slab(top-Y*.052f,span*2,Y*.104f,edge*2,wood);
+            Slab((top+foot)*.5f-Y*.049f,span*2-u*.081f,Y*(bar.Height-.098f),edge*2-n*.122f,frame);
+            // Let the serving surface overhang the recessed panels.
+            V toe = foot+edge-n*.058f;
+            Batten(toe+Y*.11f,span*2,Y*.18f,n*.111f,Umber);
+            Batten(top+edge-Y*.083f,span*2,Y*.037f,n*.021f,Brass);
+            int panels = (int)Ceiling(bar.Length/.85f);
+            V step = span*(2f/panels);
+            for (int i = 0; i < panels; ++i)
+            {
+                V basePoint = toe-span+step*i+u*.067f+Y*.25f;
+                V width = step-u*.134f, height = Y*(bar.Height-.409f);
+                Panel(basePoint,basePoint+width,basePoint+width+height,basePoint+height,n,
+                      Tint(dye,.74f),Wood,dye);
+                V peak = basePoint+width*.5f+n*.003f;
+                Tri(peak-width*.4f+height,peak,peak+width*.4f+height,n,Brass,Wood,dye);
+            }
+            // The light at the inner end is beside the serving hands.
+            WorkLight(top-span+u*.176f-n*.253f,u,n);
+            if (room.Hearth.Length > 0)
+            {
+                Tap(At(room.Tap,top.Y),u,n);
+                Tankard(top-u*.348f+n*.204f,u,n);
+                Tankard(top-u*.071f+n*.173f,-u,n);
+                Kitchen(room,eave);
+                foreach (int s in Sides) Trestle(room.DiningBench(s),room.Floor,frame,wood);
+            }
+            else Weigh(top-u*.16f,u,n,role == MarketRole.Merchant,dye);
+
+            var table = room.Table;
+            Trestle(table,room.Floor,frame,wood);
+            V centre = At(table.Center,room.Floor+table.Height);
+            V end = n*(table.Length*.5f);
+            V broad = u*(table.Depth*.5f);
+            V strip = u*.163f;
+            WovenMat(At(table.Center,room.Floor),n,u,table.Length,room.Hearth.Length > 0,dye,wear);
+            V a = centre+Y*.004f;
+            Panel(a-end-strip,a-end+strip,a+end+strip,a+end-strip,Y,Tint(dye,.76f),Cloth,dye);
+            foreach (int s in Sides)
+            {
+                V lip = a+end*s+n*(s*.007f), hem = lip-Y*.184f;
+                Panel(lip-strip,lip+strip,hem+strip,hem-strip,n*s,dye,Cloth,Tint(dye,.69f));
+                Panel(hem-strip,hem+strip,hem+strip-Y*.041f,hem-strip-Y*.041f,n*s,Linen,Cloth,Hemp);
+                V place = centre+end*(s*.64f);
+                if (room.Hearth.Length > 0)
+                {
+                    Tankard(place+broad*(s*.67f),-n*s,u);
+                    V dish = place-broad*(s*.637f);
+                    Turn(dish,Wood,6,(0,.089f,Teak),(.044f,.145f,Oak),(.015f,.089f,Umber));
+                }
+                else
+                {
+                    // A merchant can lift the goods straight back aboard.
+                    // A shop lays out the same provisions in open bins.
+                    Slab(place+Y*.134f,n*.601f,Y*.268f,u*.707f,role == MarketRole.Merchant ? dye : Oak);
+                    foreach (int t in Sides)
+                    {
+                        V band = place+n*(.224f*t)+Y*.135f;
+                        Slab(band,n*.048f,Y*.271f,u*.716f,role == MarketRole.Merchant ? Hemp : Umber);
+                    }
+                    PortMeal(place+Y*.272f,n,u,Market.For(island).Pack);
+                }
+            }
+            PortMeal(a+Y*.005f,n,u,Market.For(island).Pack);
+            Booth(room,dye,frame);
+            int wool = Mix(dye,0x54171b,.16f);
+            WallHanging(room,eave,wool,Market.For(island).Pack);
+            if (room.Hearth.Length > 0 && eave > 3.72f)
+                HighLights(room,eave,frame);
+        }
+
+        // Housed trestle ends keep the floor clear of splayed legs.
+        void Trestle(Interior.Fitting fit, float floor, int frame, int wood)
+        {
+            V n = At(fit.Face,0), u = V.Cross(Y,n);
+            V top = At(fit.Center,floor+fit.Height);
+            V end = u*(fit.Length*.5f), side = n*(fit.Depth*.5f);
+            Slab(top-Y*.047f,end*2,Y*.094f,side*2,wood);
+            foreach (int s in Sides)
+            {
+                V p = top+end*(.76f*s)-Y*fit.Height;
+                V a = p-side*.92f, b = p+side*.92f;
+                V upper = p+Y*(fit.Height-.089f);
+                V c = upper+side*.68f, d = upper-side*.68f;
+                V gauge = u*.034f;
+                foreach (int k in Sides)
+                    Panel(a+gauge*k,b+gauge*k,c+gauge*k,d+gauge*k,u*k,frame,Wood,Teak);
+                Panel(a-gauge,a+gauge,d+gauge,d-gauge,-n,Umber,Wood,Teak);
+                Panel(b-gauge,b+gauge,c+gauge,c-gauge,n,Umber,Wood,Teak);
+            }
+            Beam(top-end*.84f-Y*(fit.Height*.69f),top+end*.84f-Y*(fit.Height*.69f),.099f,Umber);
+        }
+
+        // Small coopered keg on its own cradle. Both hoops follow the
+        // swelling of the staves. Put the tap towards the room.
+        void Tap(V foot, V u, V n)
+        {
+            V c = foot+Y*.381f;
+            foreach (int s in Sides)
+            {
+                V cradle = foot+n*(.195f*s);
+                Slab(cradle+Y*.068f,n*.103f,Y*.136f,u*.541f,Umber);
+                Spar(c,c+n*(.288f*s),.303f,.248f,Teak,Wood,9,false);
+                Spar(c+n*(.186f*s),c+n*(.231f*s),.281f,.272f,Iron,Metal,9,false);
+                V head = c+n*(.29f*s);
+                for (int i = 0; i < 9; i++)
+                {
+                    V Rim(int j) => head+(u*Sin(j*Tau/9)+Y*Cos(j*Tau/9))*.248f;
+                    Tri(head,Rim(i),Rim(i+1),n*s,Oak,Wood,Teak);
+                }
+            }
+            V bung = c-Y*.116f+n*.282f;
+            Spar(bung,bung+n*.13f,.046f,.032f,Brass,Metal,6);
+            Beam(bung+n*.105f-Y*.057f,bung+n*.105f+Y*.103f,.036f,Brass,Metal);
+            Slab(bung+n*.105f+Y*.11f,u*.127f,Y*.038f,n*.041f,Pitch);
+        }
+
+        void Tankard(V p, V u, V n)
+        {
+            Turn(p,Wood,6,(0,.074f,Umber),(.154f,.083f,Teak),(.141f,.073f,Pitch));
+            V rim = p+u*.069f+Y*.133f;
+            V end = rim+u*.071f;
+            foreach (int s in Sides)
+            {
+                Panel(rim,end,end-Y*.018f,rim-Y*.018f,n*s,Brass,Metal);
+                Panel(end-Y*.018f,end-u*.018f-Y*.018f,end-u*.018f-Y*.079f,end-Y*.079f,n*s,Brass,Metal);
+                Panel(rim-Y*.079f,end-Y*.079f,end-Y*.097f,rim-Y*.097f,n*s,Brass,Metal);
+            }
+        }
+
+        // The same dried catch, flour or hard ship ration that feeds
+        // the market goes on the household's board.
+        void PortMeal(V p, V u, V n, MarketPack supply)
+        {
+            if (supply == MarketPack.DriedFish)
+            {
+                for (int i = -1; i <= 1; i++)
+                {
+                    V centre = p+n*(i*.128f)+Y*.012f;
+                    V head = centre-u*.207f, tail = centre+u*.147f;
+                    V r = centre+n*.057f, l = centre-n*.057f;
+                    V spine = centre+Y*.066f;
+                    foreach (int s in Sides)
+                    {
+                        V side = s < 0 ? l : r;
+                        Tri(head,side,spine,Y,0x96aca6,Metal,0x3e6571);
+                        Tri(tail,side,spine,Y,0xe8c684,Metal,0x45606b);
+                    }
+                    Tri(tail,tail+u*.081f-n*.062f,tail+u*.081f+n*.062f,Y,Red,Cloth,0xd88d4a);
+                }
+            }
+            else if (supply == MarketPack.Flatbread)
+                Turn(p,Matte,8,(0,.147f,Teak),(.048f,.203f,0xa95b2e),(.094f,.158f,0xe5a347),(.118f,.06f,0xf5bc68));
+            else
+                for (int i = -1; i <= 1; i++)
+                    Slab(p+u*(i*.153f)+Y*.033f,n*.318f,Y*.066f,u*.135f,0xe1ae62,Matte);
+        }
+
+        void Kitchen(Interior room, float eave)
+        {
+            var fire = room.Hearth;
+            V o = At(fire.Center,room.Floor);
+            V n = At(fire.Face,0), u = V.Cross(Y,n);
+            V span = u*(fire.Length*.5f), edge = n*(fire.Depth*.5f);
+            Slab(o+Y*.113f,span*2,Y*.226f,edge*2,0x68584c,Rubble);
+            Slab(o-edge*.77f+Y*.731f,span*2,Y*1.14f,edge*.46f,0x35231d,Rubble);
+            foreach (int s in Sides)
+            {
+                V pier = o+span*(s*.842f)+n*.022f;
+                Slab(pier+Y*.708f,u*.268f,Y*1.026f,n*.849f,0x938274,Rubble);
+                Slab(pier+Y*1.207f,u*.32f,Y*.153f,n*.913f,0xb8a28a,Matte);
+            }
+            V mantle = o+Y*1.358f;
+            Slab(mantle,span*2,Y*.175f,edge*1.943f,0x92705c,Rubble);
+            V upper = At(fire.Center,room.Floor+fire.Height);
+            V stack = At(fire.Center,room.Sill+eave);
+            foreach (int s in Sides)
+            {
+                V a = mantle+edge*(.933f*s), b = upper+n*(.2485f*s);
+                Panel(a-span,a+span,b+u*.4215f,b-u*.4215f,n*s,0x685c51,Rubble,0xbd9d81);
+                V c = mantle+span*s, d = upper+u*(.4215f*s);
+                Panel(c-edge*.933f,c+edge*.933f,d+n*.2485f,d-n*.2485f,u*s,0x6b4b3d,Rubble,0x96715e);
+            }
+            Slab((upper+stack)*.5f,u*.843f,stack-upper,n*.497f,0x997b68,Rubble);
+            V spit = o+n*.21f+Y*1.046f;
+            Beam(spit-u*.61f,spit+u*.61f,.057f,Iron,Metal);
+            V pot = spit-Y*.563f;
+            Strand(pot+Y*.21f,spit,.012f,Iron);
+            Turn(pot,Metal,9,(0,.149f,Pitch),(.225f,.271f,Copper),(.298f,.216f,Brass),(.257f,.182f,Pitch));
+            foreach (int s in Sides)
+            {
+                V a = o+Y*(s > 0 ? .378f : .284f)+n*.15f;
+                V tilt = u*.452f+n*(.171f*s);
+                Spar(a-tilt,a+tilt,.061f,.061f,0x3b2821,Wood,5);
+            }
+        }
+    }
+}

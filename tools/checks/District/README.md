@@ -33,6 +33,25 @@ Terrain, water, quay, wheel and launch retain identical vertex and index
 bytes. The yard budget is 400,000 triangles and 24 MiB for packed vertices,
 indices, coverage masks and wind weights.
 
+### Serving rooms
+
+Run `./lab check world --epochs --seed 7` for the survey, load, swept
+approaches, blocked doors, fitted furniture and sound at the jamb.
+An inn needs 10 by 8 m for a public room. A shop needs 9 by 7 m.
+Earlier narrow lots retain the original single workbench. The lease
+specifies the work, floor height, door and bed. The [room plan](../../../Assets/Labyrinth/Contracts/Workroom.cs)
+puts the counter across the aisle from the bed. A guest and a server
+stand 1.68 m apart. The resident, kin and loaded visitor use the same
+footprints as the fitted furniture. Changing just the lease to a domestic
+use removes the public fittings while the window, bed and door stay fixed.
+The village owns the people and stock. Table settings and the patterned
+wool hanging show the local staple, without counting inventory.
+
+The [Ulster County taproom](https://clerk.ulstercountyny.gov/archives/matthewis-persen-house-museum-phase-4-upstairs)
+and [Vermont tavern exhibits](https://historicsites.vermont.gov/constitution-house/exhibits)
+informed the public table, serving vessels and shared domestic work.
+The dimensions, construction and artwork are original approximations.
+
 ### Lane and low growth
 
 Observed wear above 0.68 allows setts where the port is still in use.

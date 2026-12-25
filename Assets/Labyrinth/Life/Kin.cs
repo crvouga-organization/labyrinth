@@ -98,7 +98,14 @@ namespace Labyrinth.Life
                 taken.Add((at.Dot(u), -at.Dot(n), MathF.Abs(b.Half.Dot(u)), MathF.Abs(b.Half.Dot(n))));
             }
             Take(home.Bedding); Take(room.Bench.On(home.Floor)); Take(room.Seat.On(home.Floor)); Take(room.Cupboard.On(home.Floor));
+            foreach (var piece in room.PublicFittings()) Take(piece.On(home.Floor));
             var ways = new List<(Point From, Point To)> { (door, home.Turn), (home.Turn, home.Bed) };
+            if (room.Counter.Length > 0)
+            {
+                ways.Add((home.Turn, room.Caller));
+                ways.Add((home.Turn, room.ServiceTurn));
+                ways.Add((room.ServiceTurn, room.Host));
+            }
             for (int mouth = 1; mouth < lease.Residents; mouth++)
             {
                 float best = float.NegativeInfinity;

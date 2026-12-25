@@ -72,9 +72,9 @@ namespace Labyrinth.Checks
                 Block shell = town.Plots[home.Plot].Walls;
                 string tag = $"seed {town.Seed} home {i} {role}";
                 const float height = 2.395f;
-                Chunk Fit(Residence h)
+                Chunk Fit(Residence h, float eave = height)
                 {
-                    workshop.Furnish(h, room, role, height, 0xe2b782, 0x348387);
+                    workshop.Furnish(h, room, role, eave, 0xe2b782, 0x348387);
                     return workshop.Take();
                 }
                 Chunk batch = Fit(home);
@@ -106,6 +106,22 @@ namespace Labyrinth.Checks
                 }
                 Require(glass && pillow && Same(batch, Fit(home)), $"Missing light, pillow, or unstable room at {tag}");
 
+                // Top edges on both sides of the serving run and every
+                // trestle must be the edges that stop a walking sailor.
+                foreach (var fit in room.PublicFittings())
+                {
+                    if (fit.Equals(room.Hearth) || fit.Equals(room.BedCurtain)) continue;
+                    foreach (int dx in new[] { -1, 1 })
+                    foreach (int dz in new[] { -1, 1 })
+                    {
+                        var block = fit.On(room.Floor);
+                        var corner = block.Center + new Point(dx * block.Half.X, dz * block.Half.Z);
+                        Require(Array.Exists(batch.Vertices, v =>
+                            new Point(v.X, v.Z).Distance(corner) < .001f && MathF.Abs(v.Y - block.Top) < .001f),
+                            $"Serving furniture separated from its contact at {corner} on {tag}");
+                    }
+                }
+
                 // A sailor can share a fisher's old charter. Change only
                 // the workshop record and check for a different set of
                 // tools without disturbing the aperture or the mattress.
@@ -133,6 +149,22 @@ namespace Labyrinth.Checks
                         $"Store balance or supports changed at {tag}");
                 Require(full.Indices.Length <= 3600 * 3 && full.Vertices.Length <= 7400,
                         $"Full shelves exceed room budget at {tag} with {full.Indices.Length / 3} triangles");
+                if (room.Hearth.Length > 0)
+                {
+                    var lot = town.Plots[home.Plot];
+                    var face = new Workshop.Frontage(town, lot, role, false, 0xe2b782, 0x348387, 0, home);
+                    float eave = face.Plate(shell.Top - home.Sill, MathF.Min(shell.Half.X, shell.Half.Z), true);
+                    var hall = Fit(Stock((ushort)(2 * home.Residents)), eave);
+                    CheckMesh(hall);
+                    int lights = Array.FindAll(DistrictPanels.Fit(hall),
+                        corner => (corner & 60) == DistrictPanels.Pane).Length;
+                    int triangles = hall.Indices.Length / 3;
+                    most = Math.Max(most, triangles);
+                    Require(lights == panes + 6 * 8 && triangles <= 3600 && hall.Vertices.Length <= 7400 &&
+                            Lamps(new[] { hall }).Length == 1,
+                            $"High hall exceeds its lighting or mesh budget at {tag}, {lights} pane corners, " +
+                            $"{triangles} triangles, {hall.Vertices.Length} vertices");
+                }
             }
             return most;
         }

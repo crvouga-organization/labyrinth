@@ -22,6 +22,11 @@ namespace Labyrinth.Art
             int frame = Mix(trim,0xab7855,Scouring(h,false)+.04f);
             int dye = Homespun(role,h,trim);
 
+            if (room.Counter.Length > 0)
+            {
+                wash = Mix(wash,room.Hearth.Length > 0 ? 0xe29452 : 0x6da495,.25f);
+                frame = Mix(frame,dye,.51f);
+            }
             TreadBoards(h,room,wear);
             V back = door-n*room.Depth;
             if (drive != -n) Laths(back,n,w-.16f,eave,wash,frame,age,room);
@@ -67,6 +72,7 @@ namespace Labyrinth.Art
             Bedding(h,room,dye,wear);
             Cupboard(h,room,role,frame,dye,wear);
             Workbench(h,room,role,dye,wear);
+            if (room.Counter.Length > 0) PublicHall(room,role,eave,dye,wear);
         }
 
         // Scuff what gets used. Carry the two turns of the walk and the
@@ -84,6 +90,9 @@ namespace Labyrinth.Art
             int count = (int)Ceiling(length/(timber ? .279f : .231f));
             int dark = timber ? 0x784531 : 0x83604f;
             int pale = timber ? 0xca8248 : 0xb5936d;
+            bool publicRoom = room.Counter.Length > 0;
+            Block bar = publicRoom ? room.Counter.On(home.Floor) : default;
+            Block counter = publicRoom ? room.Table.On(home.Floor) : default;
             Block mat = room.Bedding, table = room.Bench.On(home.Floor);
             Block seat = room.Seat.On(home.Floor), cupboard = room.Cupboard.On(home.Floor);
             static float Edge(Point p, Block block)
@@ -104,6 +113,13 @@ namespace Labyrinth.Art
                 // Dirt survives sweeping beneath the furniture. Let the
                 // dark footprint turn with each piece and spare the aisle.
                 float shade = Min(Edge(p,mat),Min(Edge(p,table),Min(Edge(p,cupboard),Edge(p,seat)+.09f)));
+                if (publicRoom)
+                {
+                    float caller = Gap(p,b,room.Caller);
+                    float staff = Min(Gap(p,b,room.ServiceTurn),Gap(p,room.ServiceTurn,room.Host));
+                    use = Min(use,Min(caller,staff));
+                    shade = Min(shade,Min(Edge(p,bar),Edge(p,counter)));
+                }
                 float outside = Min(width-Abs((p-a).Dot(u)),room.Depth-.16f+(p-a).Dot(n));
                 int light = Mix(wood,0xeab375,Rules.Ease(1-use/.76f)*(.19f+.56f*wear));
                 float dirt = .59f*Rules.Ease(1-shade/.40f)+.38f*Rules.Ease(1-outside/.64f);
@@ -125,7 +141,7 @@ namespace Labyrinth.Art
                     // The joints are real cuts. Between them the only
                     // variation is vertex tint. Bound its samples on long
                     // planks so a broad room does not pay per square metre.
-                    int boards = (int)Min(4,Ceiling(Abs(width*s-from)/.53f));
+                    int boards = (int)Min(publicRoom ? 2 : 4,Ceiling(Abs(width*s-from)/.53f));
                     int wood = Mix(dark,pale,.28f+.078f*((i*5+s+9)%7));
                     int previous = 0;
                     for (int j = 0; j <= boards; j++)
@@ -175,7 +191,9 @@ namespace Labyrinth.Art
                 // lime panels retain their shallow inward slope.
                 Panel(lintel-edge,lintel+edge,head+right,head+left,n,Mix(Teak,paint,.58f),Wood,Umber);
             }
-            int count = (int)Ceiling(2*half/.405f);
+            // Quarter wide boards for a public hall. Set the narrow
+            // strips aside for the private bays with shorter returns.
+            int count = (int)Ceiling(2*half/(room.Counter.Length > 0 ? .51f : .405f));
             V first = foot-end+n*.003f;
             V pitch = end*(2f/count);
             int slat = Mix(0x925c3c,paint,.31f);
@@ -212,8 +230,8 @@ namespace Labyrinth.Art
                 Batten(a,u*.085f,Y*1.12f,n*.045f,frame);
                 V rail = c+Y*(s*.53f)+reveal;
                 Batten(rail,edge*2+u*.207f,Y*.092f,n*(s < 0 ? .149f : .072f),s < 0 ? Oak : Umber);
-                V bar = c+Y*(s*.154f)+n*.023f;
-                Batten(bar,edge*2,Y*.028f,n*.034f,Umber);
+                V bar = c+Y*(s*.154f)+n*.04f;
+                Panel(bar-edge,bar+edge,bar+edge+Y*.028f,bar-edge+Y*.028f,n,Umber,Wood,Oak);
             }
             Batten(c+n*.041f,u*.047f,Y*.995f,n*.036f,Teak);
         }

@@ -9,7 +9,7 @@ namespace Labyrinth.Art
         const float RoofVerge = .376f;
 
         void Roof(V heel, float rise, V across, V run, float w, float d, Trade trade,
-                  Frontage face, int roof, ulong key)
+                  Frontage face, int roof, ulong key, Interior room)
         {
             // Keep an open end over the loading bay. A broad shop or
             // net shed can put its long eave over the shade instead.
@@ -77,12 +77,16 @@ namespace Labyrinth.Art
             {
                 // Penetrate the long slope clear of both hip cuts. Flash
                 // the base to that slope and darken only the hot courses.
-                float hand = V.Dot(across,face.Wind) > 0 ? 1 : -1;
+                // A public kitchen takes its pots straight up from the
+                // centre of the hearth hood, clear of the walk behind the bar.
+                bool kitchen = room.Hearth.Length > 0;
+                V outlet = kitchen ? At(room.Hearth.Center,summit.Y) : default;
+                float hand = V.Dot(across,kitchen ? outlet-summit : face.Wind) > 0 ? 1 : -1;
                 V side = across*hand;
                 V edge = RoofEdge(summit,heel+side*w);
                 float pitch = (summit.Y-edge.Y)/V.Dot(side,edge-summit);
-                float offset = Min(w*.51f,1.38f);
-                V flue = summit+side*offset+run*((front-back)*.5f-.17f*d);
+                float offset = kitchen ? V.Dot(side,outlet-summit) : Min(w*.51f,1.38f);
+                V flue = kitchen ? outlet : summit+side*offset+run*((front-back)*.5f-.17f*d);
                 if (face.Cover == RoofCover.Thatch) flue += Y*StrawDepth;
                 Chimney(flue,side,run,offset*pitch,pitch,trade == Trade.Inn,heel.Y,face);
             }

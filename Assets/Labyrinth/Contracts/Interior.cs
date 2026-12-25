@@ -15,6 +15,7 @@ namespace Labyrinth.Contracts
         public readonly Point Bed, Headward, Door, Outward;
         public readonly float Sill, HalfWidth, Depth;
         public readonly Fitting Bench, Seat, Cupboard;
+        public readonly Fitting Counter, Table, Hearth;
         public readonly float Floor;
         public Point Pillow => Bed + Headward * .78f;
         public float MatY => Floor + .07f;
@@ -59,6 +60,7 @@ namespace Labyrinth.Contracts
             Depth = 2 * Abs(walls.Half.Dot(Outward));
             float offset = (Bed - walls.Center).Dot(Outward.Right);
             Point side = Outward.Right * Math.Sign(offset);
+            (Counter, Table, Hearth) = PublicBays(home.Work, Door, Outward, side, HalfWidth, Depth);
             float flank = HalfWidth - Abs(offset);
             float along = (Bed - walls.Center).Dot(Outward);
             Headward = flank > Depth * .5f - Abs(along) ? side : along > 0 ? Outward : -Outward;

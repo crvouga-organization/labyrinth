@@ -294,7 +294,7 @@ namespace Labyrinth.Art
                              side+outwards*(r*(d-.683f))+Y*eave,.104f,Teak);
             }
             int thatched = vertices.Count;
-            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,CoverDye(face,roof,wet),key);
+            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,CoverDye(face,roof,wet),key,room);
             Settle(thatched,basePoint+Y*eave,across,outwards,w,d,
                 Min(.06f*(height-eave),(.035f+.10f*face.Wear)*(face.Cover == RoofCover.Thatch ? 1.5f : 1)));
             if (backLight && drive != -outwards) OpenLight(rear+Y*1.454f,-outwards,face.Paint);

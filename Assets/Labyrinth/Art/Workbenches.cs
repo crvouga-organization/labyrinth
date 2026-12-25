@@ -77,8 +77,18 @@ namespace Labyrinth.Art
             // Hang a small oil light opposite the seat so that the
             // worker's own shoulder does not shadow the cutting edge.
             if ((seat.Center-bench.Center).Dot(bench.Face.Right) > 0) u = -u;
-            WorkLight(top+u*(bench.Length*.5f-.092f)-n*.223f,u,n);
-            HandTools(role,top,u,n,dye,wear,h);
+            if (room.Counter.Length == 0)
+            {
+                WorkLight(top+u*(bench.Length*.5f-.092f)-n*.223f,u,n);
+                HandTools(role,top,u,n,dye,wear,h);
+            }
+            else
+            {
+                // The sale moved to the front. The best daylight stays
+                // over the back table for sorting and preparing produce.
+                Slab(top+Y*.026f,u*1.23f,Y*.052f,n*.51f,Oak);
+                PortMeal(top+Y*.054f,u,n,Market.For(island).Pack);
+            }
         }
 
         void WorkLight(V foot, V u, V n)

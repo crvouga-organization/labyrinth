@@ -51,6 +51,11 @@ namespace Labyrinth.Contracts
         public IEnumerable<(Block Span, float Base)> Headers(float top)
         {
             yield return (Span(Door, Outward, 2 * HalfOpening, .349f, top), Lintel);
+            if (Hearth.Length > 0)
+            {
+                yield return (Span(Hearth.Center, Hearth.Face, .843f, .497f, top), Floor + Hearth.Height);
+                yield return (Span(Tap, Counter.Face, .606f, .58f, Floor + Counter.Height + .684f), Floor + Counter.Height);
+            }
             yield return (Span(Window + Bench.Face * .08f, Bench.Face, WindowWidth, WallThickness, top), WindowHead);
         }
 
@@ -99,6 +104,7 @@ namespace Labyrinth.Contracts
             yield return Bench.On(Floor);
             yield return Seat.On(Floor);
             yield return Cupboard.On(Floor);
+            foreach (var fit in PublicFittings()) yield return fit.On(Floor);
         }
     }
 }

@@ -58,17 +58,21 @@ namespace Labyrinth.Art
             // shoulder of the mat before turning it down.
             float loft = .009f+.009f*Rules.Ease((26-island.Climate.HeatC)/26);
             float fold = h.Shortfall > 0 ? .145f : .283f;
+            // Keep the tuck and both edges on the shorter divisions
+            // where the quilt is seen through a room screen.
+            int folds = room.Counter.Length > 0 ? 4 : 6;
             V Edge(int i, float z, float lift)
             {
-                float x = (i-3)*(i == 0 || i == 6 ? .156f : .216f);
-                float tuck = i == 0 || i == 6 ? -.040f : loft+.005f*Sin(3*i+z*5);
+                bool edge = i == 0 || i == folds;
+                float x = (i - folds*.5f)*(edge ? .936f/folds : .864f/(folds-2));
+                float tuck = edge ? -.040f : loft+.005f*Sin(3*i+z*5);
                 return top+across*x+along*z+Y*(lift+tuck);
             }
             void Band(float a, float b, int from, int to, float low = 0, float high = 0)
             {
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; i < folds; i++)
                 {
-                    float fade = i == 0 || i == 5 ? .78f : 1;
+                    float fade = i == 0 || i == folds-1 ? .78f : 1;
                     Panel(Edge(i,a,low),Edge(i+1,a,low),Edge(i+1,b,high),Edge(i,b,high),Y,
                           Tint(from,fade),Cloth,Tint(to,fade));
                 }
