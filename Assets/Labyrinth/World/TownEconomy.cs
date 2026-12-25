@@ -137,7 +137,9 @@ namespace Labyrinth.World
                                     work = new Calling(Livelihood.Fisher, port.Landing, town.Catch, year);
                                 else work = new Calling(Livelihood.Farmer, plan.Farm.Gate, town.Cell(plan.Farm.Crop), year);
                             }
-                            Plot house = Settlement.Build(town, work, token);
+                            // Unused provisions do not entitle an arrival to
+                            // build across a channel or evict an earlier industry.
+                            if (!Settlement.TryBuild(town, work, token, out Plot house)) break;
                             var path = Travel.FoundingWalk(town, house.Door, work.Station, token);
                             town.Walk(path, year, 1.45f, 0.58f);
                             lumber -= 3;
@@ -186,9 +188,11 @@ namespace Labyrinth.World
         internal static float Catch(float fishery, float stock, int boats, float shelter) =>
             MathF.Min(stock, boats * (4 + fishery * 5) * (0.4f + 0.6f * shelter));
 
-        // Meat, cut timber and crew labour can be exchanged for cargo.
+        // A coastal run brings six loads. The fraction of the season
+        // sheltered from the swell opens up a further twenty load slots.
+        // Crew work, meat and sawn timber pay for additional freight.
         internal static float Cargo(float exchange, float shelter, int sailors, float game, float timber) =>
-            exchange * (5 + 7 * shelter + sailors * 2 + game * 4 + timber * 3);
+            exchange * (6 + 20 * shelter + sailors * 3 + game * 4 + timber * 3);
 
         internal static float Connection(Offer site, byte wind) =>
             Saturate(site.Shelter * 0.72f + site.Fisheries * 0.32f - wind / 1020f);

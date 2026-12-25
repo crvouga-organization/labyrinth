@@ -70,6 +70,10 @@ namespace Labyrinth.Checks
                 throw new InvalidOperationException("Missing raised support at " + target);
             }
 
+            // These voyages have no hunt. An active wildlife encounter
+            // prefixes the original layout with a four-byte VYP5 record.
+            static bool Raised(byte[] save) => save[save[3] == '5' ? 7 : 3] == '4';
+
             void Drop(float surface, bool alternate, HistoricalSlab? span = null)
             {
                 var input = new CargoResult();
@@ -97,11 +101,13 @@ namespace Labyrinth.Checks
                             crossing.Fruit.HasValue && crossing[0].Items == 0, "took fruit through a bridge");
                 }
                 using var back = Expedition.Restore(saved, island, other, input, new BenchVillage());
-                Require((saved[3] == '4') == alternate && back.FruitBottom == surface &&
+                Require(Raised(saved) == alternate && back.FruitBottom == surface &&
                         saved.AsSpan().SequenceEqual(back.Checkpoint()) && back.Hint(0).Action == UseAction.TakeFruit,
-                        "fruit restored to the wrong surface");
+                        $"fruit recovery at {target}, magic {(char)saved[3]} (alternate {alternate}), " +
+                        $"bottom {back.FruitBottom:R}/{surface:R}, same bytes {saved.AsSpan().SequenceEqual(back.Checkpoint())}, " +
+                        $"action {back.Hint(0).Action}");
                 Require(back.Step(new[] { new Command(3, default, yaw, 0, Verb.Use) }) &&
-                        back.Fruit == null && back[0].Items == 1 && back.Checkpoint()[3] != '4',
+                        back.Fruit == null && back[0].Items == 1 && !Raised(back.Checkpoint()),
                         "lost a provision on the return");
             }
         }

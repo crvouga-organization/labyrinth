@@ -35,8 +35,8 @@ namespace Labyrinth.World
             foreach (var plot in plan.Plots)
             {
                 var d = plot.Walls.Center - p;
-                if (MathF.Abs(d.X) < half.X + plot.Walls.Half.X + 4 &&
-                    MathF.Abs(d.Z) < half.Z + plot.Walls.Half.Z + 4) return false;
+                if (MathF.Abs(d.X) < half.X + plot.Walls.Half.X + 3.6f &&
+                    MathF.Abs(d.Z) < half.Z + plot.Walls.Half.Z + 3.6f) return false;
             }
             foreach (var job in town.Jobs)
                 if (p.Distance(job.Station) < size + 3 ||
@@ -434,6 +434,8 @@ namespace Labyrinth.World
                 float merit = traffic * 16 - 4 * relief - town.Cost(p) -
                     0.19f * (p.Distance(mill.Door) + p.Distance(site.Landing) + p.Distance(town.Well)) -
                     0.12f * p.Distance(plan.Farm.Gate);
+                if (merit + 36 <= best) continue;
+                merit += ShopFronts(town, p);
                 if (merit > best) { best = merit; chosen = p; }
             }
             Unless(Rules.Finite(best), "No dry trading place on the supply paths");
@@ -468,80 +470,6 @@ namespace Labyrinth.World
             town.Plan.Plots.Add(plot);
             town.Jobs.Add(work);
             town.Address(plot, work);
-        }
-
-        internal static Plot Build(TownSurvey town, Calling work, CancellationToken token)
-        {
-            var plan = town.Plan;
-            var pier = plan.Site.Landing;
-            bool frontage = work.Guild == Trade.Inn || work.Guild == Trade.Market;
-            var half = work.Guild switch
-            {
-                Trade.Inn => new Point(3.35f, 3.25f),
-                Trade.Market => new Point(3.1f, 2.8f),
-                Trade.Fish => new Point(2.65f, 2.95f),
-                Trade.Grain => new Point(3, 2.75f),
-                _ => new Point(2.45f, 2.55f)
-            };
-            int best = int.MaxValue;
-            Plot result = default;
-            for (int x = -46; x <= 46; x += 2)
-            {
-                token.ThrowIfCancellationRequested();
-                for (int z = 10; z <= 74; z += 2)
-                {
-                    Point p = Snap(pier + new Point(x, z));
-                    if (town.GradesWell(p, half, 4.3f) ||
-                        town.Crossing && GradesSeat(town.Bridge, p, half, 4.3f)) continue;
-                    // Include the 4.3 m foundation verge and the metre
-                    // lattice which supports the grove's reserved stem.
-                    if (town.SeedTree is Point root && new Block(p, half, 0).Contains(root, 5.3f)) continue;
-                    if ((work.Job == Livelihood.Forester || work.Job == Livelihood.Hunter) &&
-                        (p.Distance(work.Station) < 7 || p.Distance(town.World(work.Resource)) < 10)) continue;
-                    if (p.Distance(plan.Site.Wheel) < 10) continue;
-                    float cost = town.Cost(p);
-                    if (!Rules.Finite(cost)) continue;
-                    float well = 0.17f * p.Distance(town.Well), traffic = 10 * town.Traffic(p);
-                    float market = plan.Port.Stock > 0 ? p.Distance(plan.Port.Market) * 0.17f : 0;
-                    float relief = 0;
-                    bool surveyed = false, dry = false;
-                    foreach (Point axis in Axes)
-                    {
-                        Point door = p + axis * (MathF.Abs(axis.Dot(half)) + 1);
-                        float lane = MathF.Max(town.Traffic(door), town.Traffic(door + axis * 2));
-                        if (frontage) lane = MathF.Max(lane, town.Traffic(door + axis * 4) * 0.75f);
-                        if (frontage && lane <= 0) continue;
-                        float trip = door.Distance(work.Station) * (frontage ? 0.92f : 0.6f);
-                        float access = lane * (frontage ? 18 : 4);
-                        float garden = work.Guild == Trade.Garden ? town.Crop(door) * 10 : 0;
-                        int Rank(float rise) =>
-                            Round((5 * rise + cost + well + traffic + market + trip - access - garden) * 100);
-
-                        // Relief can only raise this door's price. Survey the shared
-                        // footprint once, when even ground could improve the bid.
-                        if (!surveyed)
-                        {
-                            if (Rank(0) >= best) continue;
-                            if (!Available(town, p, half) || !Lot(plan, p, half, out relief)) break;
-                            surveyed = true;
-                        }
-                        int rank = Rank(relief);
-                        if (rank >= best) continue;
-                        var s = plan.Sample(door);
-                        if (s.Depth > 0 || s.Y < Harbor.Deck ||
-                            town.Bank != null && !Rules.Finite(town.Bank.Reach(door))) continue;
-                        if (!dry && !DryFloor(plan, p, half)) break;
-                        dry = true;
-                        float roof = frontage ? 5.65f : 4.25f + 0.65f * (1 - town.Land[town.Cell(p)].Wind / 255f);
-                        result = new Plot(new Block(p, half, plan.Natural(p).Y + roof), door, work.Guild);
-                        best = rank;
-                    }
-                }
-            }
-            Unless(best < int.MaxValue, "No eligible frontage for " + work.Job);
-            Foundation(plan, result);
-            Add(town, result, work);
-            return result;
         }
     }
 }

@@ -7,7 +7,7 @@ namespace Labyrinth.World
 {
     internal static partial class Settlement
     {
-        const float MillHeight = 6.4f;
+        const float MillHeight = 7.65f;
 
         static float Level(Plan plan, Plot plot) => plot.Use == Trade.Mill
             ? plot.Walls.Top - MillHeight : plan.Natural(plot.Walls.Center).Y;
@@ -42,7 +42,7 @@ namespace Labyrinth.World
                 if (s.Depth > 0) return false;
                 level = MathF.Max(level, s.Water + .09f);
             }
-            return level <= drive.Axle - .64f && level >= bed - .8f && level <= bed + .45f;
+            return level <= drive.Axle - .64f && level >= bed - 1.18f && level <= bed + .45f;
         }
 
         static float Sill(Plan plan, Plot plot)

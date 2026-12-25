@@ -122,7 +122,10 @@ namespace Labyrinth.Art
                 foreach (int s in Sides)
                 {
                     float from = seam+.003f*s;
-                    int boards = (int)Ceiling(Abs(width*s-from)/.53f);
+                    // The joints are real cuts. Between them the only
+                    // variation is vertex tint. Bound its samples on long
+                    // planks so a broad room does not pay per square metre.
+                    int boards = (int)Min(4,Ceiling(Abs(width*s-from)/.53f));
                     int wood = Mix(dark,pale,.28f+.078f*((i*5+s+9)%7));
                     int previous = 0;
                     for (int j = 0; j <= boards; j++)

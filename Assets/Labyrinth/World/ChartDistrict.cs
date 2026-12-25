@@ -112,7 +112,7 @@ namespace Labyrinth.World
             return new Reservation(land, origin, bays);
         }
 
-        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground)
+        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground, bool ports)
         {
             var frame = new Geography(PointAt(r, Terrain.Extent), PointAt(r, 1));
             int offers = Count(r, 1, Terrain.Length * 128);
@@ -137,7 +137,7 @@ namespace Labyrinth.World
                 PointAt(r, 100), PointAt(r, 100), PointAt(r, 100));
             int plots = Count(r, 6, Settlement.MaxPlots);
             for (int j = 0; j < plots; j++)
-                plan.Plots.Add(new Plot(BlockAt(r, 4), PointAt(r), (Trade)r.ReadByte()));
+                plan.Plots.Add(new Plot(BlockAt(r, ports ? 6 : 4), PointAt(r), (Trade)r.ReadByte()));
             int walls = Count(r, 1, 640);
             for (int j = 0; j < walls; j++)
             {

@@ -79,3 +79,35 @@ Compare outlines at equal metres per pixel, then compare the closest pair,
 denied sites, occupied footprints, usable joins, actual walking distances
 and missed sightlines. Repeat on consecutive and unfamiliar seeds. See the
 [causal checks](systemic-audit.md) and [review procedure](review.md).
+
+### Streets, working rooms and the river
+
+The `river-ports-1` recipe starts with the same unoccupied survey. A mill
+bids on both banks, using the radius and immersion of the wheel to set the
+axle height. A short dry bank can carry a smaller store. The wall must still
+take the shaft. The first fishing family needs a plot within hauling distance
+of the berth.
+
+[The lot search](../Assets/Labyrinth/World/TownLots.cs) prices the walk from
+work in equivalent level metres using the same field as the supply routes.
+A bridge, slope, stand or earlier home changes the next bid. Each business
+compares four door directions and two floor areas. The market values room
+beside an existing route for both an inn and a shop. A later arrival needs
+food, timber and a reachable lot. In a cramped port some cargo stays unused.
+Shelter limits the number of loads a vessel can land in a season. The
+capacity coefficients are game estimates.
+
+Each accepted footprint cuts or fills dry soil on the metre grid. The
+pre-settlement surface and water stay available for comparison. After the
+last cut, recheck the bridge seats, mill bearing, beds, doorsteps and
+loaded paths. Wall axes are still aligned with the port frame. Street
+bends come from walking costs and repeated trips. The historical register
+and plot bank retain the outcome. The live village owns residents and stock.
+
+Run `./lab check world --epochs --seed 7 --market --archive` for founding
+order, building area, cut and fill, measured door distances, travel, a
+market purchase and a second charter with shelter removed. The first six
+addresses, field and well must stay fixed in that comparison. Follow with
+`./lab check journey --seed 7 --actions --replay --overnight`.
+[Émilien and colleagues](https://perso.liris.cnrs.fr/egalin/Articles/2012-villages.pdf)
+informed the progressive siting of buildings and roads on sloping terrain.

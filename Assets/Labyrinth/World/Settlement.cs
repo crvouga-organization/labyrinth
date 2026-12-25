@@ -15,21 +15,25 @@ namespace Labyrinth.World
             float best = float.MaxValue;
             drive = default;
             Plot result = default;
+            // A tight reach can lose the last storage bay, never the
+            // working floor, the dry loading side or the wheel bearing.
+            for (int narrow = 0; narrow < 2; ++narrow)
             foreach (int sign in new[] { -1, 1 })
-            for (int d = 6; d <= 9; d++)
-            for (int offset = -2; offset <= 2; offset++)
+            for (int d = 6; d <= 10; d++)
+            for (int offset = -3; offset <= 3; offset++)
             {
                 // The shaft must intersect the long bank wall. Leave the
                 // whole one-metre bearing inside that wall near a bend.
                 Point p = Snap(wheel + East * (sign * d) + North * offset);
-                var half = new Point(3.3f, 3.2f);
+                var half = narrow == 0 ? new Point(4.05f, 4.60f) : new Point(3.52f, 3.90f);
                 if (!Lot(plan, p, half, out float relief)) continue;
-                if (!town.Free(p, 7.6f) || p.Distance(plan.Site.Landing) < 10 ||
-                    plan.Site.Bridge.Contains(p, 5.5f) || MathF.Abs(p.Z - wheel.Z) > half.Z - 1) continue;
-                float price = relief + 0.38f * d + town.Cost(p) + Math.Abs(offset) * 0.20f;
+                if (!town.Free(p, half.Z + 4.3f) || p.Distance(plan.Site.Landing) < 10 ||
+                    plan.Site.Bridge.Contains(p, half.Z + 2) || MathF.Abs(p.Z - wheel.Z) > half.Z - 1) continue;
+                float price = relief + 0.88f * d + 4 * narrow + town.Cost(p) + Math.Abs(offset) * 0.20f;
                 if (price >= best) continue;
                 if (drive.Radius == 0) drive = Millrace.Fit(wheel, plan.Site.Landing, plan.Sample);
-                if (!MillFloor(plan, p, half, drive, out float level)) continue;
+                float run = MathF.Abs(p.X - wheel.X) - half.X - drive.HalfSpan - MillShaft.Projection;
+                if (run <= .26f || !MillFloor(plan, p, half, drive, out float level)) continue;
                 for (int side = -1; side <= 1; side += 2)
                 {
                     var door = p + North * (side * (half.Z + 1));
@@ -59,7 +63,10 @@ namespace Labyrinth.World
                 high = MathF.Max(high, s.Y);
             }
             relief = high - low;
-            return relief <= 2.45f;
+            // Keep the cut in proportion to the floor. Small structures
+            // still need a gentle seat. Broad halls can terrace a bank,
+            // subject to the dry-board, sill and loaded approach tests.
+            return relief <= MathF.Max(2.45f, .78f * MathF.Min(half.X, half.Z));
         }
 
         static void Foundation(Plan plan, Plot plot) =>

@@ -39,6 +39,9 @@ namespace Labyrinth.World
         static readonly byte[] BeddedBanks = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-2");
 
+        static readonly byte[] RiverPorts = Encoding.ASCII.GetBytes(
+            "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-2;river-ports-1");
+
         // Issued charts keep their precise banks and applicable checks.
         static readonly byte[] StoneCourts = Convert.FromBase64String(
             "gPXQmy2hQkIo0uwjv8W9k+/752sQx6Y7AciAIBuhZog=");
@@ -75,7 +78,7 @@ namespace Labyrinth.World
             if (first.Atlas?.BeddedRock == true)
             {
                 Check(first.Land.ChannelBanks, "Rock bedding requires resolved channels");
-                recipe = BeddedBanks;
+                recipe = RiverPorts;
             }
             else if (layered)
                 recipe = first.Land.ChannelBanks
@@ -150,7 +153,8 @@ namespace Labyrinth.World
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
                 bool Match(byte[] recipe) => Equal(bytes, (int)stream.Position, sha.ComputeHash(recipe));
-                bool bedded = Match(BeddedBanks);
+                bool ports = Match(RiverPorts);
+                bool bedded = ports || Match(BeddedBanks);
                 bool both = bedded || Match(JointedBanks);
                 bool jointed = both || Match(JointedRecipe);
                 bool channels = both || Match(BankRecipe);
@@ -180,7 +184,7 @@ namespace Labyrinth.World
                 {
                     Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered));
                     Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
-                    var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use));
+                    var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use, ports));
                     if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes,
                         r => ReadAtlas(r, land, jointed, channels, bedded));
                     // The receiver graph selects the bank triangles. Wait for it
