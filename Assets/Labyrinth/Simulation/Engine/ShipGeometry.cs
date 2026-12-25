@@ -2,11 +2,29 @@ using Labyrinth.Contracts;
 using Unity.Mathematics;
 using Unity.Physics;
 using Ship = Labyrinth.Contracts.ShipLayout;
+using Ferry = Labyrinth.Contracts.LaunchLayout;
 
 namespace Labyrinth.Simulation
 {
     internal sealed partial class VoyagePhysicsSystem
     {
+        void InstallLaunch()
+        {
+            const float beam = Harbor.BoatHalfWidth;
+            // A continuous, thin walking platform reaches the actual
+            // transfer points. The immersed hull stops at its transoms.
+            FixtureBody(Box(new float3(2 * beam, Ferry.PlatformDepth, 2 * Harbor.BoatHalfLength), Deck),
+                new float3(0, -.5f * Ferry.PlatformDepth, 0), false, Support.Boat);
+            FixtureBody(Box(new float3(2 * beam, Ferry.HullDepth - Ferry.PlatformDepth, 2 * Ferry.HalfHull), Deck),
+                new float3(0, -.5f * (Ferry.HullDepth + Ferry.PlatformDepth), 0), false);
+            FixtureBody(Cylinder(Ferry.MastRadius, Ferry.MastHeight, Deck), At(Ferry.Mast, Ferry.MastHeight * .5f), false);
+            FixtureBody(Box(new float3(2 * Ferry.Eaves, .095f, Ferry.Fore - Ferry.Aft), Deck),
+                new float3(0, Ship.Ceiling + .0475f, (Ferry.Fore + Ferry.Aft) * .5f), false);
+            for (int side = -1; side <= 1; side += 2)
+                FixtureBody(Box(new float3(.11f, .36f, 2 * Harbor.BoatHalfLength - .5f), Deck),
+                    new float3(side * (beam - .055f), .18f, 0), false);
+        }
+
         void InstallShip(Harbor harbor, MotionFrame start)
         {
             ShipContacts.Bind(harbor, start, deferred, part =>

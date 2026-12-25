@@ -21,7 +21,9 @@ namespace Labyrinth.Art
             Launch();
             var tender = new IngredientModel("launch", 0, Take(1));
             Quarters();
-            return new IngredientFamily(new[] { home, tender, new IngredientModel("quarters", 0, Take()) });
+            var quarters = new IngredientModel("quarters", 0, Take());
+            TractionWheel();
+            return new IngredientFamily(new[] { home, tender, quarters, new IngredientModel("traction", 0, Take(1)) });
         }
 
         internal IngredientFamily Joinery()

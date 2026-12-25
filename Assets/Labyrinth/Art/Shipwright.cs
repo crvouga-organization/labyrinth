@@ -10,7 +10,7 @@ namespace Labyrinth.Art
         // Only cut locations live here. The common boarding and beam rules own every width.
         static readonly float[] Cuts = { -Harbor.ShipHalfLength, -9.6f,-8.4f,-6.95f,-5.1f,-2.35f,1.5f,
             4.5f,6,7,7.8f,8.4f,8.9f,9.3f,9.65f,10,Harbor.ShipHalfLength };
-        static readonly int[] Strakes = { 0x3d352c, 0x4a4136, 0x38332c, 0x3f382f, 0x332f2a, 0xa98d58, 0x4b4437 };
+        static readonly int[] Strakes = { 0x392d24, 0x4e3223, 0xa94f2a, 0xe1c18b, 0x97432a, 0xedd9a5, 0x874333 };
         static readonly float[] Levels = { -1.94f,-1.43f,-.83f,-.47f,-.396f,-.11f,-.052f,0 };
         static readonly float[] Spans = { .07f,.72f,.947f,.986f,.993f,1,1,1 };
 
@@ -30,6 +30,7 @@ namespace Labyrinth.Art
             Cradle(At(harbor.Cradle, Harbor.Deck));
             Gallery(hull + At(Ship.Trophies, 0));
             Cabin(hull);
+            HaulLine(hull);
             V stores = hull-X*2.31f-Z*1.85f;
             Cask(stores-Z*1.02f, .94f);
             Cask(stores, 1.04f);
@@ -74,12 +75,12 @@ namespace Labyrinth.Art
 
         static float Breadth(float z, bool boat)
         {
-            return boat ? Harbor.LaunchBeam(z) : Harbor.Beam(z);
+            return boat ? LaunchLayout.Beam(z) : Harbor.Beam(z);
         }
 
         void Vessel(V o, bool boat)
         {
-            float length = boat ? Harbor.BoatHalfLength : Harbor.ShipHalfLength;
+            float length = boat ? LaunchLayout.HalfHull : Harbor.ShipHalfLength;
             int n = boat ? 18 : Cuts.Length - 1;
             float Cut(int i) => boat ? (i/(float)n*2-1)*length : Cuts[i];
             float Sheer(float z)
@@ -91,7 +92,7 @@ namespace Labyrinth.Art
             var colors = boat ? Strakes : ShipPaint;
             float keel = island == null ? ShipLevels[0] : Ship.Keel(harbor)-Harbor.Deck;
             V Skin(float z, int side, int level) => o + new V(side*Breadth(z,boat)*spans[level],
-                level == 7 ? Sheer(z) : boat ? .77f*Levels[level] : Max(keel, ShipLevels[level]),
+                level == 7 ? Sheer(z) : boat ? (LaunchLayout.HullDepth/1.94f)*Levels[level] : Max(keel, ShipLevels[level]),
                 z*(.88f+.12f*spans[level]));
             foreach (int s in Sides)
             {
@@ -107,7 +108,7 @@ namespace Labyrinth.Art
                     V left = Skin(a,s,7)-X*(s*.08f), right = Skin(b,s,7)-X*(s*.08f);
                     V foot = left-Y*Sheer(a), end = right-Y*Sheer(b);
                     Panel(foot-X*(s*.07f),end-X*(s*.07f),right-X*(s*.07f),left-X*(s*.07f),-X*s,
-                          Tar,Wood,boat ? Jade : 0x426f67);
+                          Tar,Wood,boat ? 0x8d422b : 0x426f67);
                     Gunwale(left,right,s,boat ? 0x6d4c38 : 0x6e4c37,i == 0,i+1 == n);
                     float height = boat ? .69f : .894f;
                     if (!boat)
@@ -317,42 +318,5 @@ namespace Labyrinth.Art
             }
         }
 
-        internal void Launch()
-        {
-            V deck = Y*Harbor.Deck;
-            Vessel(deck,true);
-            V mast = deck+Pennants.Boat;
-            Spar(mast,mast+Y*6.1f,.158f,.065f,Oak,Wood,12);
-            for (int i = 0; i < 4; i++)
-            {
-                float h = .27f+i*.63f;
-                Spar(mast+Y*h,mast+Y*(h+.086f),.173f-i*.009f,.166f-i*.009f,Brass,Metal,10);
-            }
-            V yard = mast+Y*2.53f-Z*.145f;
-            Spar(yard-X*.55f,yard+X*2.79f,.088f,.058f,Pine);
-            Furl(yard-X*.47f,yard+X*2.62f,Y,.082f,.158f,6,Red);
-            V peak = mast+Y*5.93f;
-            Cord(peak,yard+X*2.66f,.06f,.021f);
-            Cord(peak,deck+new V(-1.79f,.59f,3),.12f,.019f,Tar);
-            Cord(peak,deck+new V(1.81f,.59f,-3),.09f,.019f,Tar);
-            Pennant(mast+Y*Pennants.BoatHeight,Pennants.BoatScale,Red);
-            Coil(deck+new V(1.39f,0,-1.98f),.298f);
-            foreach (int s in Sides)
-            {
-                V foot = deck+X*(s*1.58f);
-                Box(foot+Y*.32f,.386f,.088f,2.42f,Oak);
-                foreach (int e in Sides) Box(foot+Z*e+Y*.16f,.21f,.32f,.125f,Pine);
-                V rowlock = foot+X*(s*.27f)+Y*.42f;
-                Hoop(rowlock,X,Y,.108f,.026f,Brass,Metal,10);
-                Spar(rowlock-Z*2.32f,rowlock+Z*1.82f,.043f,.061f,Oak);
-                Beam(rowlock+Z*1.82f,rowlock+Z*2.66f,.195f,Red,Wood,.061f);
-                V stem = deck+X*(s*1.482f)+Z*4.243f;
-                Turn(stem,Wood,8,(0,.078f,Pine),(.648f,.081f,Pine),(.799f,.092f,Teak),(.854f,.069f,Oak));
-                Spar(stem+Y*.733f,stem+Y*.797f,.1f,.095f,Gold,Metal);
-                Cord(stem+Y*.713f,deck+new V(s*1.789f,.614f,3),.129f,.022f);
-                for (int j = 0; j < 3; j++)
-                    Spar(stem+Y*(.523f+j*.047f),stem+Y*(.566f+j*.047f),.099f,.098f,Hemp,Cloth,8,false);
-            }
-        }
     }
 }

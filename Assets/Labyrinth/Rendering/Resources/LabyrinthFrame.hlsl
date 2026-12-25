@@ -33,6 +33,7 @@ float4 _LabGather;       // the circle in which all of these stand: middle, reac
 float4 _LabStand[8];     // who stands near the eye: place and reach
 float4 _LabHold, _LabWing, _LabCabin, _LabHatch; // centre xz, half extents in metres
 float4 _LabShipLevels;    // weather deck, lower sole, cabin ceiling, underside
+float4 _LabAwning;        // weather cloth above the after end of the launch
 FRAME_END
 
 bool InShipBox(float2 p, float4 box)
@@ -50,7 +51,7 @@ bool InHull(float2 p)
 bool UnderDeck(float3 p)
 {
     if (p.y < _LabShipLevels.y || p.y > _LabShipLevels.z) return false;
-    if (p.y >= _LabShipLevels.x) return InShipBox(p.xz, _LabCabin);
+    if (p.y >= _LabShipLevels.x) return InShipBox(p.xz, _LabCabin) || InShipBox(p.xz, _LabAwning);
     return InHull(p.xz) && !InShipBox(p.xz, _LabHatch);
 }
 

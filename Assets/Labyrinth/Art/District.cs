@@ -55,6 +55,10 @@ namespace Labyrinth.Art
         // 0 fixed world, 1 translate by Harbor.Boat(phase) in XZ only, 2 water,
         // 3 rotate in world space about District.Wheel(island).
         public readonly byte Group;
+        // One part in the boat frame rides the straight cable. Its axle
+        // translates with the launch, without taking the wave roll.
+        public bool HaulWheel { get; private set; }
+        internal Chunk TurningOnLine() => new Chunk(1, Vertices, Indices) { HaulWheel = true };
         public Vertex[] Vertices { get; private set; }
         public int[] Indices { get; private set; }
         // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
@@ -167,10 +171,15 @@ namespace Labyrinth.Art
             {
                 art.Quarters();
                 yield return art.Take();
+                art.TractionWheel();
+                yield return art.Take(1).TurningOnLine();
             }
             else
 #endif
+            {
                 yield return ingredients.Quarters(island.Port.Harbor);
+                yield return ingredients.HaulWheel();
+            }
             foreach (var vine in art.Vines) yield return vine;
 
             art.Masonry();

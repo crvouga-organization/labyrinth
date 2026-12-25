@@ -134,6 +134,13 @@ namespace Labyrinth.Art
 
         internal Chunk Quarters(Harbor harbor) => Aboard(Load("flagship").Model("quarters").Geometry, harbor);
 
+        internal Chunk HaulWheel()
+        {
+            var source = Load("flagship").Model("traction").Geometry;
+            Check(source.Group == 1);
+            return source.TurningOnLine();
+        }
+
         static Chunk Aboard(Chunk source, Harbor harbor)
         {
             Check(source.Group == 0);

@@ -104,6 +104,7 @@ internal static partial class Shot {
     pack.Texture("_LabNoise", "3d", "rgba8", NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billows());
     Lap("tiles");
     facts.Moor(S.Port.Harbor);
+    facts.ShelterLaunch(H.Boat(Phase));
     var swell = Swell.For(S); const int side = Swell.Side; var coast = new float[side * side * 4];
     if (swell.Charted) for (int i = 0; i < side * side; i++) swell.Copy(i, out coast[4 * i], out coast[4 * i + 1], out coast[4 * i + 2], out coast[4 * i + 3]);
     pack.Texture("_LabCoast", "2d", "rgba16f", side, side, 1, Bytes(coast), "clamp", generate: false);
@@ -144,7 +145,18 @@ internal static partial class Shot {
     foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks.SelectMany(District.VisibleSections) : Array.Empty<Chunk>()) {
       var source = new ChunkCorners(chunk, rows, pennants, S as ILayeredIsland); var corners = new DistrictCorner[source.Length]; bool cards = chunk.LeafCorners.Length > 0;
       for (int i = 0; i < corners.Length; i++) corners[i] = source[i];
-      if (chunk.Group == 1) { var b = H.Boat(Phase); var ride = Afloat(b); var bytes = MemoryMarshal.AsBytes(corners.AsSpan()); for (int i = 0; i < corners.Length; i++) { ref var c = ref MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 12))[0]; c += new V(b.X, ride.Lift(new Point(c.X, c.Z)), b.Z); } }
+      if (chunk.Group == 1) {
+        var b = H.Boat(Phase); var ride = Afloat(b); var bytes = MemoryMarshal.AsBytes(corners.AsSpan());
+        var axle = new V(LaunchLayout.Wheel.X, LaunchLayout.Axle, LaunchLayout.Wheel.Z);
+        var turn = Quaternion.CreateFromAxisAngle(V.UnitX, LaunchLayout.Turn(H, b));
+        for (int i = 0; i < corners.Length; i++) {
+          var both = MemoryMarshal.Cast<byte, V>(bytes.Slice(32 * i, 24));
+          if (chunk.HaulWheel) {
+            both[0] = axle + V.Transform(both[0] - axle, turn) + new V(b.X, 0, b.Z);
+            both[1] = V.Transform(both[1], turn);
+          } else both[0] += new V(b.X, ride.Lift(new Point(both[0].X, both[0].Z)), b.Z);
+        }
+      }
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
       if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
       else if (chunk.Group == 2) continue; // WaterBrook and SeaGrid draw all water

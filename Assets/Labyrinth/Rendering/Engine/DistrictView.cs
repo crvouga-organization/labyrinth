@@ -43,7 +43,7 @@ namespace Labyrinth.Rendering
         readonly Works works;
         readonly Climate climate;
         readonly Point north;
-        Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate, slides, fruit, lever, drawbar;
+        Transform boat, traction, wheel, cargo, lid, ballast, barrel, pan, plate, slides, fruit, lever, drawbar;
         readonly Lift[] leaves = new Lift[4];
         Quaternion runnerYaw, cofferYaw;
         readonly Transform[] gallery = new Transform[Fittings.Mounts];
@@ -201,6 +201,8 @@ namespace Labyrinth.Rendering
             wheel = Group("Wheel");
             wheel.localPosition = axle;
             boat = Group("Landing boat");
+            traction = Group("Landing boat");
+            var drive = At(LaunchLayout.Wheel, LaunchLayout.Axle);
             nature.Follow(island, water, root.transform, boat);
             for (int i = 0; i < prepared.Count; ++i)
             {
@@ -208,10 +210,10 @@ namespace Labyrinth.Rendering
                 if (chunk.Group == 2) continue; // SeaAndSky draws all water.
                 yield return "land";
                 if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
-                Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
+                Transform parent = chunk.HaulWheel ? traction : chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
                 // The launch vertices have global Y. The wheel arrives in
                 // absolute coordinates, translated back under its own axle.
-                Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
+                Vector3 offset = chunk.HaulWheel ? -drive : chunk.Group == 3 ? -axle : Vector3.zero;
                 int lamps = meshes.Lamps;
                 var levels = models?.Take(chunk);
                 var pieces = levels == null ? null : meshes.Upload("Land " + i, levels);
@@ -427,6 +429,9 @@ namespace Labyrinth.Rendering
             var pivot = new Vector3(0, Harbor.Deck, 0);
             this.boat.localPosition = At(boat, ride.Heave) + pivot - tilt * pivot;
             this.boat.localRotation = tilt;
+            traction.localPosition = At(boat + LaunchLayout.Wheel, LaunchLayout.Axle);
+            traction.localRotation = Quaternion.AngleAxis(LaunchLayout.Turn(harbor, boat) * Mathf.Rad2Deg, Vector3.right);
+            nature.Canopy(boat);
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);
             // The shaders take the colour of the light from the same facts.

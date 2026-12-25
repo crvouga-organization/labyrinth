@@ -185,7 +185,7 @@ function visible(b, M, pad = 0) {
   return true
 }
 // 72 numbers, then eight for a lamp. The shaders read 32 lamps, a second set of them may read 256.
-const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256), frame = new Float32Array(252)
+const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256), frame = new Float32Array(256)
 // The lamps that reach the picture, and the lists that draws have asked for. As in
 // the game a draw gets up to eight lamps whose light touches it, the strongest there
 // first. {"lamps":256} gives every draw every lamp, to show what the lists leave out.

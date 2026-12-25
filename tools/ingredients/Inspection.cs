@@ -74,6 +74,29 @@ namespace Labyrinth.Baking
             }
         }
 
+        static void Traction(IngredientFamily family)
+        {
+            var wheel = family.Model("traction").Geometry;
+            Check(wheel.Group == 1 && wheel.Vertices.Length < 4096);
+            // Measure the contact patch in the groove between the two
+            // cheeks. A wheel spinning above the rope should fail.
+            float radius = 0;
+            foreach (var v in wheel.Vertices)
+            {
+                if (MathF.Abs(v.X - LaunchLayout.Wheel.X) > .014f) continue;
+                float y = v.Y - LaunchLayout.Axle, z = v.Z - LaunchLayout.Wheel.Z;
+                radius = MathF.Max(radius, MathF.Sqrt(y*y+z*z));
+            }
+            Check(MathF.Abs(radius + LaunchLayout.Radius - LaunchLayout.Pitch) < .002f);
+            var launch = family.Model("launch").Geometry;
+            foreach (var v in launch.Vertices)
+                if (v.Y < Harbor.Sea) Check(MathF.Abs(v.Z) <= LaunchLayout.HalfHull);
+            var rope = family.Model("schooner").Geometry.Vertices;
+            Check(rope.Any(v => v.Z >= LaunchLayout.Quay-.01f &&
+                      MathF.Abs(v.X-LaunchLayout.Pull) < .05f &&
+                      MathF.Abs(v.Y-Harbor.Deck-LaunchLayout.Line) < .05f));
+        }
+
         // Sample the decoded upper faces. A good-looking hatch covered
         // by a backing panel, or an interrupted flight, fails this check.
         static void Companionway(IngredientFamily family)
@@ -353,8 +376,9 @@ namespace Labyrinth.Baking
             switch (recipe.Family)
             {
                 case "flagship":
-                    Check(products == 3);
+                    Check(products == 4);
                     Companionway(family);
+                    Traction(family);
                     Deck(family.Model("schooner"), 0, Harbor.ShipHalfLength);
                     Deck(family.Model("launch"), 1, Harbor.BoatHalfLength);
                     break;

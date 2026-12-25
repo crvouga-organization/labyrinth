@@ -96,6 +96,24 @@ namespace Labyrinth.Checks
             var second = library.Fleet(moved).ToArray();
             Require(first.Length == 2 && first[0].Group == 0 && first[1].Group == 1, "ship and launch frames");
             Require(ReferenceEquals(first[1], second[1]), "launch retains its boat frame");
+            var gear = library.HaulWheel();
+            Require(gear.Group == 1 && gear.HaulWheel && !first[1].HaulWheel &&
+                gear.Vertices.Length > 0 && gear.Indices.Length > 0, "missing launch drive");
+            Require(MathF.Abs(LaunchLayout.Stage + LaunchLayout.HalfHull - Harbor.BoatHalfLength) < .001f &&
+                MathF.Abs(at.Ship.Z + LaunchLayout.Quay - QuayFitting.Station(at,-1,0).Z) < .001f,
+                "launch and terminal alignment");
+            // Run every contact through both directions. The wheel changes
+            // sign with travel while both the ship and the pier remain fixed.
+            Point bow = at.Ship, toe = at.Toe;
+            float prior = LaunchLayout.Turn(at, at.Boat(0));
+            for (int step = 1; step <= 2*Harbor.Journey; ++step)
+            {
+                Point p = at.Boat(step % (2*Harbor.Journey));
+                float spin = LaunchLayout.Turn(at, p);
+                Require(MathF.Abs((spin-prior)*LaunchLayout.Pitch - (p.Z-at.Boat(step-1).Z)) < .00001f &&
+                    bow.Equals(at.Ship) && toe.Equals(at.Toe), "wire slip or moving ferry terminal");
+                prior = spin;
+            }
             var fixedHull = library.Load("flagship").Model("schooner").Geometry;
             Require(first[0].Indices.SequenceEqual(fixedHull.Indices), "preserve hull triangles");
             for (int i = 0; i < first[0].Vertices.Length; i++)

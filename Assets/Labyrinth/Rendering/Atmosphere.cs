@@ -98,6 +98,12 @@ namespace Labyrinth.Rendering
                                           Harbor.Deck - ShipLayout.DeckThickness);
         }
 
+        public void ShelterLaunch(Point boat)
+        {
+            Values[Awning] = new Vector4(boat.X, boat.Z + (LaunchLayout.Aft + LaunchLayout.Fore) * .5f,
+                LaunchLayout.Eaves, (LaunchLayout.Fore - LaunchLayout.Aft) * .5f);
+        }
+
         public float Under(Waters waters, Vector3 eye, float seconds, float rain)
         {
             if (eye.Y > Harbor.Sea + 3) return 0;
@@ -110,13 +116,13 @@ namespace Labyrinth.Rendering
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
             "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabLand", "_LabSkinRate",
-            "_LabGlow", "_LabGather", "_LabStand", "_LabHold", "_LabWing", "_LabCabin", "_LabHatch", "_LabShipLevels"
+            "_LabGlow", "_LabGather", "_LabStand", "_LabHold", "_LabWing", "_LabCabin", "_LabHatch", "_LabShipLevels", "_LabAwning"
         };
         public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
             Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Land = 15, Rates = 16, Scans = 32,
             Glow = 48, Gather = 49, Stand = 50, Hold = Stand + ContactShade.Most, Wing = Hold + 1,
-            Cabin = Wing + 1, Hatch = Cabin + 1, Levels = Hatch + 1;
-        public readonly Vector4[] Values = new Vector4[Levels + 1];
+            Cabin = Wing + 1, Hatch = Cabin + 1, Levels = Hatch + 1, Awning = Levels + 1;
+        public readonly Vector4[] Values = new Vector4[Awning + 1];
 
         // The sun is drawn a little larger and dimmer than it is.
         const float SunPower = 20, MoonPower = .052f, Tipped = .38f;

@@ -214,8 +214,8 @@ namespace Labyrinth.Rendering
             var hull = new Point[2 * n];
             for (int i = 0; i < n; i++)
             {
-                float z = Harbor.BoatHalfLength * (i / (n - 1f) * 2 - 1);
-                hull[i] = new Point(Harbor.LaunchBeam(z) * .897f, z * .988f);
+                float z = LaunchLayout.HalfHull * (i / (n - 1f) * 2 - 1);
+                hull[i] = new Point(LaunchLayout.Beam(z) * .897f, z * .988f);
                 hull[2 * n - 1 - i] = new Point(-hull[i].X, hull[i].Z);
             }
             Collar(corners, faces, hull, .55f, .9f, 3);

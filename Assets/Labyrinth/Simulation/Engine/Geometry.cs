@@ -166,12 +166,7 @@ namespace Labyrinth.Simulation
         {
             Slab(h.Landing - new Point(0, h.PierLength / 2),
                 new Point(Harbor.PierHalfWidth, h.PierLength / 2), Harbor.Deck, 1.94f, Support.Pier, Deck);
-            FixtureBody(Box(new float3(2 * Harbor.BoatHalfWidth, 1.94f, 2 * Harbor.BoatHalfLength), Deck),
-                        new float3(0, -0.97f, 0), false, Support.Boat);
-            FixtureBody(Cylinder(0.172f, 4.2f, Deck), new float3(-1.12f, 2.1f, -3.15f), false);
-            for (int side = -1; side <= 1; side += 2)
-                FixtureBody(Box(new float3(0.11f, 0.36f, 2 * Harbor.BoatHalfLength - 0.5f), Deck),
-                            new float3(side * (Harbor.BoatHalfWidth - 0.055f), 0.18f, 0), false);
+            InstallLaunch();
         }
 
         void InstallCoffer()

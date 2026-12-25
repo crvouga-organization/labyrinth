@@ -10,9 +10,9 @@ namespace Labyrinth.Art
     {
         internal static readonly V Fore = new V(ShipLayout.Foremast.X, 0, ShipLayout.Foremast.Z);
         internal static readonly V Main = new V(ShipLayout.Mainmast.X, 0, ShipLayout.Mainmast.Z);
-        internal static readonly V Boat = new V(-1.12f,0,-3.15f);
+        internal static readonly V Boat = new V(LaunchLayout.Mast.X,0,LaunchLayout.Mast.Z);
         internal const float ForeHeight = 11.95f, MainHeight = 14.15f;
-        internal const float BoatHeight = 6.07f, BoatScale = .68f;
+        internal const float BoatHeight = LaunchLayout.MastHeight - .03f, BoatScale = .68f;
         internal static V Rake(float h) => new V(0,h,-Max(0,h-1.9f)*.052f);
 
         internal static V Hem(float t, float h) =>

@@ -48,6 +48,13 @@ namespace Labyrinth.Rendering
         double last;
 
         public readonly FrameFacts Facts = new FrameFacts();
+        static readonly int Awning = Shader.PropertyToID("_LabAwning");
+
+        public void Canopy(Point boat)
+        {
+            Facts.ShelterLaunch(boat);
+            Shader.SetGlobalVector(Awning, Read(Facts.Values[FrameFacts.Awning]));
+        }
         readonly EyeLight sight;
         readonly WaterSight outlook;
         public Material Sky { get; }
