@@ -102,11 +102,18 @@ namespace Labyrinth.Art
                     float bed = island.Sample(new Point(p.X,p.Z)).Y;
                     Pile(p,bed,h,s);
                     if (i >= harbor.Bays) continue;
+                    Beam(p-Y*.85f,q-Y*.225f,.128f,Umber);
+                    bool opening = false;
+                    for (int j = 0; j < harbor.Wharf.Count; j++)
+                    {
+                        var stage = harbor.Wharf.House(harbor,j);
+                        if (stage.Side == s && i == stage.First+1) opening = true;
+                    }
+                    if (opening) continue;
                     V from = p+Y*Lashing+Z*.15f, to = q+Y*Lashing-Z*.15f;
                     if (i == 1 && s == 1 || i == 3 && s == -1)
                         Net(from,to,1.065f);
                     else Headrope(from,to,.212f,.028f);
-                    Beam(p-Y*.85f,q-Y*.225f,.128f,Umber);
                 }
                 V post = start+Z*(QuayFitting.Mast(harbor, s)*span);
                 Spar(post,post+Y*QuayFitting.MastHeight,QuayFitting.MastRadius,.082f,Teak);

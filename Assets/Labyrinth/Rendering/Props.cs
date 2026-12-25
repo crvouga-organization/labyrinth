@@ -81,12 +81,14 @@ namespace Labyrinth.Rendering
             Put(laid, "barrel-a", new V(cask.Center.X, cask.Datum, cask.Center.Z), .4f, QuayFitting.CaskHeight / Tall("barrel-a"));
             Put(laid, "rope-a", new V(toe.X + 1.12f, Harbor.Deck, toe.Z + 4.6f), 1.1f, 1.15f);
             // The boat's spare pair, out of the way along the rail.
-            Put(laid, "oar-a", new V(toe.X + 1.24f, Harbor.Deck, toe.Z + 7.1f), PI / 2 + .02f, 1);
-            Put(laid, "oar-a", new V(toe.X + 1.05f, Harbor.Deck, toe.Z + 7.3f), PI / 2 - .05f, 1);
+            var shore = island.Port.Harbor.Wharf;
+            int catchSide = shore.Count == 0 ? -1 : shore.FishSide;
+            Put(laid, "oar-a", new V(toe.X - catchSide * 1.24f, Harbor.Deck, toe.Z + 7.1f), PI / 2 + .02f, 1);
+            Put(laid, "oar-a", new V(toe.X - catchSide * 1.05f, Harbor.Deck, toe.Z + 7.3f), PI / 2 - .05f, 1);
             // The catch goes ashore past the cask. The net dries beside the
             // foot of the pier, on the first dry ground that nobody needs.
-            Put(laid, "basket-b", new V(toe.X - 1.24f, Harbor.Deck, toe.Z + 10.98f), .3f, 1);
-            Put(laid, "basket-b", new V(toe.X - 1.20f, Harbor.Deck, toe.Z + 10.46f), 1.2f, .92f);
+            Put(laid, "basket-b", new V(toe.X + catchSide * 1.24f, Harbor.Deck, toe.Z + 10.98f), .3f, 1);
+            Put(laid, "basket-b", new V(toe.X + catchSide * 1.20f, Harbor.Deck, toe.Z + 10.46f), 1.2f, .92f);
             for (int k = 0; k < 24; k++)
             {
                 Point p = landing + new Point((k % 2 == 0 ? -1 : 1) * (2.7f + .8f * (k / 2 % 3)), .4f + .9f * (k / 6));

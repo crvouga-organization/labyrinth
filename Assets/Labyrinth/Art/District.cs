@@ -180,6 +180,12 @@ namespace Labyrinth.Art
                 yield return ingredients.Quarters(island.Port.Harbor);
                 yield return ingredients.HaulWheel();
             }
+            var harbor = island.Port.Harbor;
+            for (int i = 0; i < harbor.Wharf.Count; i++)
+            {
+                art.PierStage(harbor.Wharf.House(harbor,i));
+                yield return art.Take();
+            }
             foreach (var vine in art.Vines) yield return vine;
 
             art.Masonry();

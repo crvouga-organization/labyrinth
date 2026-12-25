@@ -20,7 +20,7 @@ namespace Labyrinth.World
                 if (!Seat(fish, out float bed)) continue;
                 var freight = new PierHouse(h, -side, false);
                 bool store = site.Shelter + .45f * site.Fisheries >= .46f && Seat(freight, out _);
-                float lee = site.Frame.North.Right.Dot(terrain.Wind) * side;
+                float lee = (site.Frame.North.Right * terrain.Wind.X + site.Frame.North * terrain.Wind.Z).X * side;
                 float depth = Harbor.Sea - terrain.Sample(site.Frame.ToGeographic(fish.At(PierHouse.Depth + 1)), true).Y;
                 float score = (store ? 1.4f : 0) + lee * .65f + MathF.Min(1.35f, depth) - .12f * bed;
                 if (score <= best) continue;

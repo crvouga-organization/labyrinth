@@ -60,6 +60,15 @@ namespace Labyrinth.Contracts
             {
                 Point p = frame.ToWorld(SurveyGrid.At(i)) - harbor.Landing;
                 float along = Rules.Clamp(p.Z, -length, 0), away = new Point(p.X, p.Z - along).Length;
+                if (away < far + PierHouse.Depth + Harbor.PierHalfWidth)
+                    for (int j = 0; j < harbor.Wharf.Count; j++)
+                    {
+                        var floor = harbor.Wharf.House(harbor, j).Floor;
+                        Point delta = p - (floor.Center - harbor.Landing);
+                        float x = MathF.Max(0, MathF.Abs(delta.X) - floor.Half.X);
+                        float z = MathF.Max(0, MathF.Abs(delta.Z) - floor.Half.Z);
+                        away = MathF.Min(away, MathF.Sqrt(x * x + z * z));
+                    }
                 if (away < far) open[i] *= left + (1 - left) * Rules.Ease(Rules.Clamp((away - near) / (far - near), 0, 1));
             }
         }
