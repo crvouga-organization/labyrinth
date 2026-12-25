@@ -85,7 +85,30 @@ namespace Labyrinth.Checks
             Require(before.Length == 2 && sheet.Length == 2 &&
                     sheet[0].Radius > before[0].Radius && sheet[0].Cell == before[0].Cell &&
                     before[1].Equals(sheet[1]), "A wider scar did not supply a larger block to its own toe");
+            // Two seats eight metres apart can share the same
+            // sandstone sheet. Break the bed between them without
+            // changing either descent or the distant release.
+            cells[source+2].Form = Landform.Cliff;
+            land.Cells[source+2].Rock += 98;
+            var joined = Fit();
+            cells[source+1].Rock = Lithology.Shale;
+            var split = Fit();
+            Require(joined.Length == 3 && split.Length == 3 &&
+                    joined[1].Radius < split[1].Radius && joined[1].Cell == split[1].Cell &&
+                    joined[0].Equals(split[0]) && joined[2].Equals(before[1]) && split[2].Equals(before[1]),
+                    "A break in the bed failed to isolate the neighbouring fall");
+            cells[source+1].Rock = Lithology.Sandstone;
+            land.Cells[source+2].Rock -= 98;
+            cells[source+2].Form = default;
             int mid = source+Side;
+            // Loose cover on the first reach lets the bearing slip.
+            // Keep the release, bed heights and final toe unchanged.
+            cells[mid].SoilCm = 30;
+            var slip = Fit();
+            cells[mid].SoilCm = 0;
+            Require(slip.Length == 2 && slip[0].Cell == before[0].Cell &&
+                    slip[0].At.Distance(before[0].At) > .05f && slip[1].Equals(before[1]),
+                    "Loose cover did not change the runout on its own descent");
             cells[mid].BedCm += 82;
             land.Cells[mid].Bed += 82;
             var after = Fit();
