@@ -16,9 +16,8 @@ namespace Labyrinth.Rendering
             public readonly WildRange Range;
             public readonly AnimalKind Kind;
             public readonly float Size, Far;
-            public readonly int Shown;
             public readonly uint Tint;
-            public Haunt(WildRange range, AnimalKind kind, float size, int shown, uint tint) { Range = range; Kind = kind; Size = size; Shown = shown; Tint = tint; Far = Min(150, AnimalSheet.Metres(kind) * size); }
+            public Haunt(WildRange range, AnimalKind kind, float size, uint tint) { Range = range; Kind = kind; Size = size; Tint = tint; Far = Min(150, AnimalSheet.Metres(kind) * size); }
         }
 
         readonly List<Haunt> haunts = new List<Haunt>();
@@ -49,16 +48,9 @@ namespace Labyrinth.Rendering
             "Jade parrotfish" => 0x5fae96, "Freckled trout" => 0x7a7050, "Brook minnow" => 0x7c7a5c, _ => 0x808080
         };
 
-        // How many of them are about, for what has become of the island.
-        static float Share(AnimalKind kind, in ThemeCard fate, float plenty) => kind switch
-        {
-            AnimalKind.Goat => .5f + .5f * plenty,
-            AnimalKind.Frog or AnimalKind.Butterfly or AnimalKind.Moth => fate.Snow > .5f ? 0 : plenty,
-            AnimalKind.Crab or AnimalKind.Heron => fate.Snow > .5f ? .3f : 1,
-            _ => plenty
-        };
-
-        public AnimalWild(IIsland island, WildlifeRoutes routes, WildSupports supports, in ThemeCard fate, float plenty, ulong seed)
+        // The mounted routes already budget visitors from harvest and
+        // travel time. A second theme filter could hide a solid walker.
+        public AnimalWild(IIsland island, WildlifeRoutes routes, WildSupports supports, ulong seed)
         {
             this.island = island; waters = Waters.For(island);
             ground = q => island.Sample(q).Y;
@@ -66,8 +58,7 @@ namespace Labyrinth.Rendering
             foreach (var range in routes.Ranges)
             {
                 if (range.HomeStatus != TrailEnd.Resource || !Knows(range.Species, out var kind)) continue;
-                int shown = (int)Ceiling(range.Slots * Share(kind, fate, plenty) - .01f);
-                if (shown > 0) haunts.Add(new Haunt(range, kind, Scale(kind, range.Species), shown, Coat(range.Species)));
+                haunts.Add(new Haunt(range, kind, Scale(kind, range.Species), Coat(range.Species)));
             }
         }
 
@@ -79,7 +70,7 @@ namespace Labyrinth.Rendering
                 var h = haunts[i];
                 var r = h.Range;
                 if (news.Eye.X + h.Far < r.Minimum.X || news.Eye.X - h.Far > r.Maximum.X || news.Eye.Z + h.Far < r.Minimum.Z || news.Eye.Z - h.Far > r.Maximum.Z) continue;
-                for (int k = 0; k < h.Shown; k++)
+                for (int k = 0; k < r.Slots; k++)
                 {
                     if (!passage.Observe(r, k, news.Clock, out int member, out var pose)) continue;
                     if (supports != null) pose = supports.Place(r, pose);
@@ -125,8 +116,8 @@ namespace Labyrinth.Rendering
             var mood = new Mood
             {
                 Seconds = s, Own = own, Go = go, Stride = p.Travel / step, Slope = p.Slope, Heed = p.Alert,
-                Look = Abs(p.Glance) > .01f ? p.Glance : (1 - go) * .7f * AnimalMotion.Glance(s, own, 2.2f),
-                Feed = p.Action is WildAction.Feed or WildAction.Drink ? still : 0, Rest = p.Action == WildAction.Rest ? still : 0
+                Look = p.Glance + (1 - p.Alert) * (1 - go) * .7f * AnimalMotion.Glance(s, own, 2.2f),
+                Feed = p.Action is WildAction.Feed or WildAction.Drink ? still * (1 - p.Alert) : 0, Rest = p.Action == WildAction.Rest ? still : 0
             };
             var at = new Vector3(p.At.X, p.Y, p.At.Z);
             float yaw = p.Forward.Yaw;

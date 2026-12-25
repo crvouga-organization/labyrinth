@@ -14,6 +14,34 @@ namespace Labyrinth.Checks
         // record is refused before any animal moves.
         static void CheckWildEncounters()
         {
+            Point offset = new Point(0, 3);
+            Require(Expedition.Approaching(offset, new Point(0, -3), 1) &&
+                    !Expedition.Approaching(offset, new Point(3, 0), 1) &&
+                    !Expedition.Approaching(offset, new Point(0, 3), 1) &&
+                    !Expedition.Approaching(offset, new Point(0, -1), 1) &&
+                    !Expedition.Approaching(offset, default, 1), "approach direction and time to contact");
+            (int start, int duration) FirstDrink(byte shade)
+            {
+                var site = new TrailIsland(GuideForm(Creature.Deer), population: 1, shade: shade);
+                var lane = WildlifeRoutes.For(site).Ranges[0];
+                int start = -1;
+                // Dawn at clock zero falls inside the deer's waking
+                // interval. Start in the previous night before it wakes.
+                for (int t = (Rules.Night + Rules.Day) / 2; t < Rules.Day; t++)
+                {
+                    if (lane.ObserveSlot(t, 0, out _, out var pose) && pose.Action == WildAction.Drink)
+                    {
+                        if (start < 0) start = t;
+                    }
+                    else if (start >= 0) return (start, t - start);
+                }
+                throw new InvalidDataException("No drink on the open bank");
+            }
+            var sunny = FirstDrink(0);
+            var shaded = FirstDrink(255);
+            Require(sunny.start == shaded.start && sunny.duration > shaded.duration,
+                    $"Drinking timing in sun {sunny} and shade {shaded}");
+            Console.WriteLine($"First drink at tick {sunny.start}, open {sunny.duration} ticks, shaded {shaded.duration}");
             var island = new TrailIsland(GuideForm(Creature.Deer), population: 23);
             var routes = WildlifeRoutes.For(island);
             Require(ReferenceEquals(routes, WildlifeRoutes.For(island)), "a second fit of one island object");

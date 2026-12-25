@@ -290,7 +290,38 @@ namespace Labyrinth.Contracts
         public readonly float Pace;
         public readonly bool Flying;
         readonly bool open, hanging;
-        const float Sip = 2.2f;
+        readonly float sip;
+        // One more normal drink at most for a full foraging circuit
+        // walked in unshaded heat. This is a travel cost proxy, not a
+        // prediction of water volume. Fit once before reserving traffic.
+        static float DrinkTime(IIsland island, in AnimalSpecies species, WildTrail food, WildTrail water)
+        {
+            const float ordinary = 2.2f;
+            if (!Walker(species) || water.End != TrailEnd.Resource ||
+                island is not ILayeredIsland { Atlas: { RegionalFlora: true } atlas }) return ordinary;
+            var band = species.Temperature;
+            if (band.Max <= band.Min || species.Radius <= 0) return ordinary;
+            var frame = island.Frame;
+            float Heat(WildTrail leg)
+            {
+                float cost = 0;
+                for (int i = 1; i < leg.Count; ++i)
+                {
+                    var a = leg[i - 1];
+                    var b = leg[i];
+                    int cell = SurveyGrid.Index(frame.ToGeographic((a.At + b.At) * .5f));
+                    if (cell < 0) continue;
+                    var l = atlas.Land[cell];
+                    float hot = Rules.Clamp((l.Temperature10 * .2f - band.Min - band.Max) /
+                                            (band.Max - band.Min), 0, 1);
+                    float sun = l.Sun / 255f * (1 - atlas.Regrowth[cell].Canopy / 255f);
+                    cost += (b.Along - a.Along) * sun * hot;
+                }
+                return cost;
+            }
+            float metres = Heat(food) + Heat(food.Inbound) + Heat(water);
+            return ordinary * (1 + Min(1, metres / (2 * species.Radius + species.WaterRange)));
+        }
         // Reserve passing space at shoulder scale. Mice and insects
         // stay on their own smaller tracks.
         internal static bool Walker(AnimalSpecies s) =>
@@ -349,6 +380,7 @@ namespace Labyrinth.Contracts
             span = Hour(species.Sleep) - wake;
             if (span <= 0) span += Day;
             meal = Species.Activity == Behaviour.Pollinate ? 2.3f : 5 + 2 * length;
+            sip = DrinkTime(island, species, food, water);
             float rest = 2.4f + .33f * meal;
             if (beds != null)
             {
@@ -371,7 +403,7 @@ namespace Labyrinth.Contracts
             fromFood = Duration(Food.Inbound);
             fromWater = Duration(Water.Inbound);
             first = forage > 0 || Food.End == TrailEnd.Resource ? forage + fromFood + meal + rest : 0;
-            cycle = first + (drink > 0 || Water.End == TrailEnd.Resource ? drink + fromWater + Sip + rest : 0);
+            cycle = first + (drink > 0 || Water.End == TrailEnd.Resource ? drink + fromWater + sip + rest : 0);
             // Leave enough time for the previous visitor to feed and
             // clear the site by a body length. Even a populous insect
             // colony never puts its entire population onto one blossom.
@@ -398,7 +430,7 @@ namespace Labyrinth.Contracts
                     float next = first % step;
                     float overlap = (first + drink - forage) % step;
                     if (Min(next, step - next) >= entrance &&
-                        (!shared || overlap >= meal + clearance && step - overlap >= Sip + clearance))
+                        (!shared || overlap >= meal + clearance && step - overlap >= sip + clearance))
                         break;
                     --slots;
                 }
@@ -519,7 +551,7 @@ namespace Labyrinth.Contracts
             var home = Food[0];
             WildTrail trail = drinking ? Water : Food;
             float duration = drinking ? drink : forage;
-            float visit = drinking ? Sip : meal;
+            float visit = drinking ? sip : meal;
             float inbound = drinking ? fromWater : fromFood;
             if (beds != null)
             {

@@ -158,11 +158,19 @@ namespace Labyrinth.Contracts
                 bool Available(Point p, float tolerance)
                 {
                     if (Crowded(p)) return false;
+                    // A resting body can occupy a stance all day even on
+                    // unworn ground. Reserve the customer radius from
+                    // TradeStand.AtCounter/AtSlot and the working apron.
+                    // Keep historic slot numbers for saved encounters.
+                    float bound = (cat ? 1.08f : .64f) * length;
+                    if (atlas.RegionalFlora &&
+                        (p.Distance(island.Port.Counter) < 1.12f + bound ||
+                         stand.Exchange && p.Distance(stand.Slot) < 1.12f + bound ||
+                         p.Distance(well.Center) < Wellhead.Apron + bound)) return false;
                     var soil = island.Sample(p);
                     if (soil.Depth > .002f || soil.Wear > .42f || relief.OnTimber(p, out _)) return false;
                     if (!Sheltered(p, soil.Y, tolerance)) return false;
                     var pad = new TrailPoint(p, soil.Y, WildSupport.Ground);
-                    float bound = (cat ? 1.08f : .64f) * length;
                     return !Blocked(pad, pad, bound) && !MeetsTree(pad, pad, bound, out _);
                 }
 

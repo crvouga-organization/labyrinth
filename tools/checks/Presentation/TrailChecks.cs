@@ -66,7 +66,7 @@ namespace Labyrinth.Checks
                                  bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null,
                                  bool offCentre = false, bool cellAddress = false, Point? well = null,
                                  Point? trunk = null, bool inlet = false, float crossSlope = 0, bool sill = false,
-                                 bool abrupt = false)
+                                 bool abrupt = false, byte? shade = null)
             {
                 Frame = new Geography(new Point(offCentre ? 89 : 88, -132), new Point(1, 0));
                 this.inlet = inlet;
@@ -88,7 +88,7 @@ namespace Labyrinth.Checks
                 var water = Frame.ToGeographic(new Point(0, 8));
                 var colony = new Colony
                 {
-                    Species = s.Id, Home = wing ? Refuge.Nest : Refuge.Burrow, Population = population,
+                    Species = s.Id, Home = shade.HasValue ? s.Home : wing ? Refuge.Nest : Refuge.Burrow, Population = population,
                     Cell = SurveyGrid.Index(origin), Food = SurveyGrid.Index(food), Water = SurveyGrid.Index(water),
                     Root = origin, RangeMetres = 20
                 };
@@ -122,6 +122,15 @@ namespace Labyrinth.Checks
                     plants[colony.Food] = new PlantCell
                         { Herb = 26, Nectar = 156, Cover = 180, Source = colony.Food + 1 };
                 }
+                if (shade.HasValue)
+                {
+                    for (int i = 0; i < land.Length; ++i)
+                    {
+                        land[i].Temperature10 = (short)(10 * s.Temperature.Max);
+                        land[i].Sun = 255;
+                        plants[i].Canopy = shade.Value;
+                    }
+                }
                 if (trunk.HasValue)
                 {
                     Point p = trunk.Value;
@@ -142,7 +151,7 @@ namespace Labyrinth.Checks
                 outcrop.Source = outcrop.Cell;
                 var ground = new LayerMap<LandCell>(land, ledge ? new[] { outcrop } : null);
                 Atlas = new IslandAtlas(ground, null, null, ancient, ruins,
-                    new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, town);
+                    new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, town, regionalFlora: shade.HasValue);
                 Relief = new IslandRelief(Atlas, Frame);
             }
         }

@@ -541,7 +541,7 @@ namespace Labyrinth.Checks
                 for (int k = 0; k < seconds * Rules.Hz; k++, now++)
                 {
                     Tell(field.News, now, day * Rules.Day, eye); field.Step();
-                    if (also != null) { Tell(also.News, now, day * Rules.Day, eye); also.Step(); }
+                    if (also != null) { Tell(also.News, now, day * Rules.Day, eye + new Vector3(80, 0, 0)); also.Step(); }
                     foreach (var flock in new[] { field.Gulls, field.Crows })
                     {
                         Require(flock.Raised == 0 && flock.Called == 0, $"a {flock.Kind} took fright at the dark");
@@ -561,19 +561,22 @@ namespace Labyrinth.Checks
             for (int i = 0; i < field.Yard.Hens; i++)
             {
                 var door = field.Places.Nests[i];
-                bool seen = door.Distance(new Point(eye.X, eye.Z)) < 14;
-                Require(field.Yard.HenAt(i).Distance(door) < .06f && field.Yard.HenIn(i) != seen, $"hen {i} is {(field.Yard.HenIn(i) ? "in" : "out")} at night at {field.Yard.HenAt(i)}, {field.Yard.HenAt(i).Distance(door):F2} m from her door, with somebody {(seen ? "" : "not ")}there to see it");
+                Require(field.Yard.HenAt(i).Distance(door) < .06f && field.Yard.HenRest(i) > .99f,
+                        $"hen {i} did not settle at her nest");
             }
             Pass(200, .9f, guest, () =>
             {
                 foreach (var (here, there) in new[] { (field.Gulls, guest.Gulls), (field.Crows, guest.Crows) })
                     for (int i = 0; i < here.Count; i++) Require(here.At(i, field.News, out float air) == there.At(i, guest.News, out _) && air == 0, $"a {here.Kind} is up at night with nobody about, or a late guest sees it elsewhere");
             });
+            for (int i = 0; i < field.Yard.Hens; i++)
+                Require(field.Yard.HenAt(i).Distance(guest.Yard.HenAt(i)) < .06f && guest.Yard.HenRest(i) > .99f,
+                        $"late guest found hen {i} away from her nest");
             Require(field.Places.Nests.Distinct().Count() == field.Places.Nests.Count, "two hens share a nest");
             Pass(420, .3f, early, null);
             foreach (var (here, there) in new[] { (field.Gulls, early.Gulls), (field.Crows, early.Crows) })
                 for (int i = 0; i < here.Count; i++) Require(here.At(i, field.News, out _) == there.At(i, early.News, out _), $"a {here.Kind} is not back at its day's work after seven minutes");
-            for (int i = 0; i < field.Yard.Hens; i++) Require(!field.Yard.HenIn(i), $"hen {i} stays in all day");
+            for (int i = 0; i < field.Yard.Hens; i++) Require(field.Yard.HenRest(i) < .01f, $"hen {i} stays in all day");
             Require(quickest < 24, $"a bird is moved at {quickest:F0} m/s: {who}");
             return quickest;
         }

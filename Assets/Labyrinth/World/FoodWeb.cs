@@ -44,6 +44,28 @@ namespace Labyrinth.World
                    ((crop & Diet.Nectar) != 0 ? p.Nectar : 0);
         }
 
+        // Fraction of shelter lost to the strongest local stress. Temperature
+        // already includes lapse with elevation. Use the midpoint of the
+        // tolerated interval as a neutral point, not a second climate map.
+        // Flood is exposure, not today's water depth. A nest in a tree has
+        // different risks from a burrow underneath it.
+        static float Exposure(in AnimalSpecies animal, in LandCell land, in PlantCell plants,
+            byte moisture, bool elevated)
+        {
+            if (animal.Home == Refuge.Pool) return 0;
+            static float Edge(Tolerance band, float value) => band.Max == band.Min ? 0 :
+                Rules.Clamp((2 * value - band.Min - band.Max) / (band.Max - band.Min), -1, 1);
+            float thermal = Edge(animal.Temperature, land.Temperature10 * .1f);
+            float dry = -Edge(animal.Moisture, moisture / 255f);
+            float sky = 1 - plants.Canopy / 255f;
+            float wind = land.Wind / 255f, sun = land.Sun / 255f;
+            float stress = MathF.Max(thermal < 0 ? -thermal * wind : thermal * sun,
+                                     dry * MathF.Max(wind, sun)) * sky;
+            if (!elevated && animal.Home != Refuge.ReedBed)
+                stress = MathF.Max(stress, land.Flood / 255f);
+            return stress;
+        }
+
         sealed partial class Communities
         {
             readonly LayerMap<LandCell> land;
@@ -199,7 +221,10 @@ namespace Labyrinth.World
                     if (toFood > 100 * animal.Radius || toWater > 100 * animal.WaterRange) continue;
                     float cover = trunk > 0 ? 255 : g.Cover;
                     float merit = cover - 80 * l.Slope - toFood / animal.Radius - toWater / animal.WaterRange;
-                    if (merit > score && Shelter(animal, g, l, plants[i]))
+                    if (merit <= score || !Shelter(animal, g, l, plants[i])) continue;
+                    // Full exposure costs as much as walking one full range.
+                    merit -= 100 * Exposure(animal, l, plants[i], g.Moisture, trunk > 0);
+                    if (merit > score)
                     {
                         score = merit;
                         best = i;
