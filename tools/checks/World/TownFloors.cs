@@ -15,6 +15,7 @@ namespace Labyrinth.Checks
         // keep their footings but no longer have an entry in Homes.
         static void CheckFoundations(SurveyedIsland island)
         {
+            CheckFloorCrease(island);
             var town = (ISettlement)island;
             for (int i = 0; i < island.Plots.Count; i++)
             {
@@ -43,6 +44,28 @@ namespace Labyrinth.Checks
                         $"clearance {sill + .028f - ceiling:F3}, embedment {bearing - sill + .188f:F3}, water {depth:F3}");
             }
             CheckBearing(island, town);
+        }
+
+        // Hold the graded footprint fixed and turn a narrow bank under it.
+        // The maximum is where a diagonal of the metre grid crosses a
+        // break in the north-up survey. These need not be sample points.
+        static void CheckFloorCrease(SurveyedIsland island)
+        {
+            var center = island.Plots[0].Walls.Center;
+            Point half = new Point(2.95f, 3.1f), knot = center + new Point(.317f, .317f);
+            foreach (var north in new[] { new Point(0, 1), new Point(.8f, .6f) })
+            {
+                var frame = new Geography(-new Point(knot.Dot(north.Right), knot.Dot(north)) + new Point(1, 0), north);
+                float best = float.NegativeInfinity;
+                Settlement.Footprint(frame, center, half, p =>
+                {
+                    float ridge = -MathF.Abs(frame.ToGeographic(p).Z);
+                    float edge = -MathF.Abs((p.X - center.X) - (p.Z - center.Z));
+                    best = MathF.Max(best, ridge + edge);
+                    return true;
+                });
+                Require(best > -.0005f, $"Missed footing crease for north {north} on {island.Seed}");
+            }
         }
 
         static void CheckBearing(SurveyedIsland island, ISettlement town)

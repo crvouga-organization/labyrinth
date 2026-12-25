@@ -94,16 +94,15 @@ namespace Labyrinth.World
             Block b = plot.Walls;
             float sill = Sill(plan, plot);
             Point half = b.Half - new Point(.06f, .06f);
-            int nx = (int)MathF.Ceiling(half.X * 6), nz = (int)MathF.Ceiling(half.Z * 6);
             bool firm = true;
-            for (int i = -nx; i <= nx; i++)
-            for (int j = -nz; j <= nz; j++)
+            return Footprint(plan.Site.Frame, b.Center, half, Seat) && firm;
+
+            bool Seat(Point q)
             {
-                Point q = b.Center + new Point(i * half.X / nx, j * half.Z / nz);
                 Surface s = plan.Sample(q);
                 float low = MathF.Max(sill - .176f, s.Water + .015f);
                 float high = sill + .017f;
-                if (s.Y >= low && s.Y <= high) continue;
+                if (s.Y >= low && s.Y <= high) return true;
                 if (trim == null) return false;
                 firm = false;
                 float correction = Rules.Clamp(s.Y < low ? low - s.Y + .014f : high - s.Y - .014f, -.08f, .08f);
@@ -117,6 +116,7 @@ namespace Labyrinth.World
                 Adjust(x, z, sw);
                 Adjust(x + (side == 1 ? 1 : 0), z + (side == 2 ? 1 : 0), middle);
                 Adjust(x + 1, z + 1, ne);
+                return true;
 
                 void Adjust(int u, int v, float weight)
                 {
@@ -124,7 +124,6 @@ namespace Labyrinth.World
                     if (Math.Abs(cm) > Math.Abs(trim[u, v])) trim[u, v] = cm;
                 }
             }
-            return firm;
         }
 
         // Same longitudinal section as Waterfront.Bearings. Check the
