@@ -73,8 +73,17 @@ namespace Labyrinth.Simulation
             alternate = false;
             y = Floor(at);
             var relief = IslandRelief.For(Island);
-            if (Harbor.OnPier(at) || Harbor.OnBoat(at, Phase) || Harbor.OnShip(at) ||
-                Island.Port.Bridge.Contains(at)) return true;
+            if (Harbor.OnShip(at))
+            {
+                Point local = at - Harbor.Ship;
+                // Keep the selected level across saves, as at a bridge.
+                // A round apple cannot be left on a sloping companionway.
+                if (feet.HasValue && ShipLayout.InHatch(local) && local.Z > ShipLayout.Toe) return false;
+                y = ShipLayout.Bearing(local, feet ?? (alternateFruitBed ? ShipLayout.Floor : Harbor.Deck));
+                alternate = y == ShipLayout.Floor;
+                return true;
+            }
+            if (Harbor.OnPier(at) || Harbor.OnBoat(at, Phase) || Island.Port.Bridge.Contains(at)) return true;
             // An occupied room has one walking surface over its foundation.
             // The sill overlaps the boards, and the pallet sits on top of them.
             if (Island is ISettlement town)
