@@ -94,13 +94,22 @@ namespace Labyrinth.World
                 !Cuts(h.Approach, room.Turn, part) && !Cuts(room.Turn, h.Bed, part) &&
                 !Overlap(part, mat) && (!Overlap(part, bench) || part.Equals(bench)) &&
                 (!Overlap(part, seat) || part.Equals(seat)) && (!Overlap(part, store) || part.Equals(store));
+            if (room.Loft.Built)
+            {
+                Block stair = room.Loft.Flight;
+                if (!Fits(stair)) return false;
+                foreach (var fit in room.PublicFittings())
+                    if (Overlap(stair, fit.On(h.Floor))) return false;
+            }
             foreach (var part in room.Solids(plot.Walls))
             {
                 if (!Fits(part)) return false;
                 if (room.Counter.Length == 0) continue;
                 if (Cuts(room.Turn, room.Caller, part) ||
                     Cuts(room.Turn, room.ServiceTurn, part) ||
-                    Cuts(room.ServiceTurn, room.Host, part)) return false;
+                    Cuts(room.ServiceTurn, room.Host, part) ||
+                    room.Loft.Built && (Cuts(room.Caller, room.Loft.Turn, part) ||
+                                        Cuts(room.Loft.Turn, room.Loft.Apron, part))) return false;
                 foreach (var fit in room.PublicFittings())
                 {
                     Block footprint = fit.On(h.Floor);

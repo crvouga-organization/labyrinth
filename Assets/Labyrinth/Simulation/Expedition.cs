@@ -94,6 +94,18 @@ namespace Labyrinth.Simulation
                     var plot = town.Plots[i];
                     if (!plot.Walls.Contains(at, .3f) || !Interior.Shell(Island, plot, out var room)) continue;
                     const float margin = Interior.SupportTolerance;
+                    if (room.Loft.Built)
+                    {
+                        // The sloping stair has no stable resting place.
+                        if (room.Loft.OnStair(at)) return false;
+                        float level = room.Loft.Bearing(at, feet ?? (alternateFruitBed ? room.Loft.Level : room.Floor));
+                        if (level > room.Floor)
+                        {
+                            y = level;
+                            alternate = true;
+                            return true;
+                        }
+                    }
                     if (room.Furnished && room.Bedding.Contains(at, margin))
                     {
                         y = room.MatY;

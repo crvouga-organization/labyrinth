@@ -99,6 +99,7 @@ namespace Labyrinth.Life
             }
             Take(home.Bedding); Take(room.Bench.On(home.Floor)); Take(room.Seat.On(home.Floor)); Take(room.Cupboard.On(home.Floor));
             foreach (var piece in room.PublicFittings()) Take(piece.On(home.Floor));
+            if (room.Loft.Built) Take(room.Loft.Flight);
             var ways = new List<(Point From, Point To)> { (door, home.Turn), (home.Turn, home.Bed) };
             if (room.Counter.Length > 0)
             {

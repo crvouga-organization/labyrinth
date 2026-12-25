@@ -31,12 +31,12 @@ namespace Labyrinth.Contracts
         // workbench. A serving area needs a complete second bay, a walk
         // behind the counter and access to the rear window.
         static (Fitting counter, Fitting table, Fitting hearth) PublicBays(
-            Trade use, Point door, Point outward, Point bedSide, float half, float depth)
+            Trade use, Point door, Point outward, Point bedSide, float half, float depth, bool loft)
         {
             bool inn = use == Trade.Inn;
             if ((!inn && use != Trade.Market) || half < (inn ? 5 : 4.5f) ||
                 depth < (inn ? 8 : 7) || bedSide.Squared < .99f) return default;
-            float bar = half - 2.08f;
+            float bar = half - (loft ? 2.99f : 2.08f);
             var counter = new Fitting(door - outward * (.42f * depth) - bedSide * (.91f + .5f * bar),
                                       outward, bar, .75f, inn ? 1.012f : .918f);
             var table = new Fitting(door - outward * (.32f * depth) + bedSide * (half - (inn ? 1.75f : 1.40f)),

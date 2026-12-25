@@ -102,9 +102,8 @@ namespace Labyrinth.Art
                     Trade.Fish => .595f,
                     _ => .51f
                 };
-                float target = upper ? Max(3.91f,height-.48f*span) :
-                    height-span*(pitch-.166f*Exposure);
-                return Rules.Clamp(target,2.61f,height-.43f);
+                if (upper) return InnLoft.Plate(height,span);
+                return Rules.Clamp(height-span*(pitch-.166f*Exposure),2.61f,height-.43f);
             }
         }
 

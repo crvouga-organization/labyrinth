@@ -86,7 +86,10 @@ namespace Labyrinth.Art
             int wool = Mix(dye,0x54171b,.16f);
             WallHanging(room,eave,wool,Market.For(island).Pack);
             if (room.Hearth.Length > 0 && eave > 3.72f)
+            {
                 HighLights(room,eave,frame);
+                if (room.Loft.Built) GuestLinen(room.Loft,dye);
+            }
         }
 
         // Housed trestle ends keep the floor clear of splayed legs.

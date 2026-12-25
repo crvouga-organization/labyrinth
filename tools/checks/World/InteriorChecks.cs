@@ -167,7 +167,11 @@ namespace Labyrinth.Checks
                     throw new InvalidOperationException($"Sailor still falling at {b} on {tag}");
                 }
                 To(room.Turn);
-                if (h.Work is Trade.Inn or Trade.Market)
+                bool hall = h.Work == Trade.Inn && room.HalfWidth >= 5 && room.Depth >= 8;
+                bool shop = h.Work == Trade.Market && room.HalfWidth >= 4.5f && room.Depth >= 7;
+                Require((room.Counter.Length > 0) == (hall || shop),
+                        $"Serving space disagrees with the measured bays on {tag}");
+                if (hall || shop)
                 {
                     Require(room.Counter.Length > 2 &&
                             (room.Hearth.Length > 0) == (h.Work == Trade.Inn) &&
@@ -187,6 +191,7 @@ namespace Labyrinth.Checks
                             privateRoom.Threshold.Equals(room.Threshold) && privateRoom.Window.Equals(room.Window),
                             $"Lease moved the working light or the floor at {tag}");
                     To(room.Caller);
+                    if (hall) CheckLoft(town, h, room, ground, contacts, frame, report);
                     To(room.Turn);
                     To(room.ServiceTurn);
                     To(room.Host);

@@ -22,6 +22,7 @@ namespace Labyrinth.Art
                 V tie = post+Y*(eave-.164f);
                 V spring = post+Y*2.345f;
                 Batten(spring,n*(room.Depth-.34f),Y*.173f,-u*(s*.137f),frame);
+                if (room.Loft.Built && V.Dot(u*s,At(room.Loft.Across,0)) > 0) continue;
                 Beam(spring,tie-u*(s*1.59f),.142f,frame);
                 Beam(spring+Y*.368f,tie-u*(s*.568f),.067f,Oak);
             }
@@ -80,6 +81,17 @@ namespace Labyrinth.Art
             float width = Min(.81f,room.Depth*.25f-.92f);
             float height = Min(3.12f,eave-.18f);
             V head = middle-n*(room.HalfWidth-.33f)+Y*height;
+            if (room.Loft.Built)
+            {
+                width = .615f;
+                var loft = room.Loft;
+                head = At(loft.At(loft.StairX-InnLoft.Stringer-.105f,InnLoft.Head-.769f),room.Sill+height);
+                foreach (int s in Sides)
+                {
+                    V peg = head+u*(width*s)-n*.083f;
+                    Beam(peg,peg-Y*1.40f,.061f,Teak);
+                }
+            }
             Beam(head-u*(width+.086f),head+u*(width+.086f),.058f,Oak);
             V side = u*width, foot = head-Y*(height-1.16f)+n*.049f;
             V pin = head-Y*.05f+n*.016f;

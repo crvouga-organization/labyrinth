@@ -60,6 +60,22 @@ for sight, sound and passage. `./lab check world --epochs --seed 4`
 walks a body into each empty house and back to the lane. Previously
 issued beds and offset doors keep their older passage.
 
+The high inn borrows the side stair and timber gallery arrangement in
+[Historic England’s account of the George Inn](https://historicengland.org.uk/listing/the-list/list-entry/1378357).
+Here the gallery wraps inside the hall, behind the masonry flue. It takes
+2.48 m of rise over a 3.86 m run and needs 2.21 m above the landing.
+The fourteen visible steps share one continuous pitch for walking.
+Shorten the counter for the stair and move the cupboard onto the rear
+wall. Household surplus pays for the third pallet. These are empty guest
+places, with no extra residents added to the charter.
+
+In `world --epochs` a 315 mm shoulder radius has to make both turns
+and reach each upper bed in both directions. Lowering only the eaves
+removes the stair and restores the lost counter length. Sound crosses
+one timber deck between floors. The fitted room retains its 3,600
+triangle limit. Check the additional structural frame separately at
+1,800 triangles and 3,800 vertices, inside the same district budget.
+
 ### Lane and low growth
 
 Observed wear above 0.68 allows setts where the port is still in use.

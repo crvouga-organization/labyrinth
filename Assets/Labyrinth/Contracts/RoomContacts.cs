@@ -48,7 +48,7 @@ namespace Labyrinth.Contracts
         public float WindowFoot => Sill + (Bench.Face.Equals(Outward) ? .953f : .947f);
         public float WindowHead => WindowFoot + 1.002f;
 
-        public IEnumerable<(Block Span, float Base)> Headers(float top)
+        public IEnumerable<(Block Span, float Base)> Headers(float top, bool treads = true)
         {
             yield return (Span(Door, Outward, 2 * HalfOpening, .349f, top), Lintel);
             if (!Furnished) yield break;
@@ -58,6 +58,12 @@ namespace Labyrinth.Contracts
                 yield return (Span(Tap, Counter.Face, .606f, .58f, Floor + Counter.Height + .684f), Floor + Counter.Height);
             }
             yield return (Span(Window + Bench.Face * .08f, Bench.Face, WindowWidth, WallThickness, top), WindowHead);
+            if (!Loft.Built) yield break;
+            foreach (var part in Loft.Boards())
+                yield return (part, part.Top > Loft.Level ? Loft.Level : Loft.Level - InnLoft.Deck);
+            foreach (var rail in Loft.Rails()) yield return (rail, Loft.Level);
+            if (treads)
+                for (int i = 0; i < InnLoft.Steps; i++) yield return (Loft.Step(i), Floor);
         }
 
         IEnumerable<Block> Side(Point p, Point face, float width, float top)
@@ -107,6 +113,11 @@ namespace Labyrinth.Contracts
             yield return Seat.On(Floor);
             yield return Cupboard.On(Floor);
             foreach (var fit in PublicFittings()) yield return fit.On(Floor);
+            if (Loft.Built)
+            {
+                yield return Loft.EndWall;
+                foreach (var part in Loft.Cheek()) yield return part;
+            }
         }
     }
 }

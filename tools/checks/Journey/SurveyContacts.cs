@@ -16,6 +16,8 @@ namespace Labyrinth.Checks.Journey
         readonly Dictionary<(int, int), List<Block>> solids = new Dictionary<(int, int), List<Block>>();
         readonly Dictionary<Block, float> headers = new Dictionary<Block, float>();
         readonly HashSet<Block> shipBoards = new HashSet<Block>();
+        readonly HashSet<Block> loftBoards = new HashSet<Block>();
+        readonly List<InnLoft> galleries = new List<InnLoft>();
         readonly Dictionary<(int, int), List<Block>> boards = new Dictionary<(int, int), List<Block>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
@@ -78,6 +80,8 @@ namespace Labyrinth.Checks.Journey
                 else Install();
             }
             boards.Clear();
+            loftBoards.Clear();
+            galleries.Clear();
             headers.Clear();
             shipBoards.Clear();
             ShipContacts.Bind(harbor, start, deferred, part =>
@@ -103,6 +107,12 @@ namespace Labyrinth.Checks.Journey
                 Add(room.Boards, boards);
                 Add(room.Threshold, boards);
                 if (room.Furnished) Add(room.Bedding, boards);
+                if (room.Loft.Built)
+                {
+                    galleries.Add(room.Loft);
+                    foreach (var plate in room.Loft.Boards()) loftBoards.Add(plate);
+                    for (int i = 0; i < InnLoft.Steps; i++) loftBoards.Add(room.Loft.Step(i));
+                }
             }
             foreach (var wall in site.FittedWalls()) if (!plots.Contains(wall)) Add(wall);
             foreach (var tree in Bole.Of(site, start.Woods))
@@ -188,7 +198,7 @@ namespace Labyrinth.Checks.Journey
                     if (s.Top <= low || (cargo && s.Center.Equals(works.Chest))) continue;
                     // The walking projection uses the continuous pitch
                     // through the opening. Sight still meets each deck.
-                    if (!sightFrom.HasValue && shipBoards.Contains(s)) continue;
+                    if (!sightFrom.HasValue && (shipBoards.Contains(s) || loftBoards.Contains(s))) continue;
                     Point start = a, end = b;
                     // For an inclined sight line, intersect only the part of
                     // the ray below the top. A rim is lower than the handle.
@@ -228,7 +238,8 @@ namespace Labyrinth.Checks.Journey
                 if (!solids.TryGetValue((x, z), out var list)) continue;
                 foreach (var s in list)
                 {
-                    if (s.Top <= low || headers.TryGetValue(s, out float underside) && high <= underside) continue;
+                    if (s.Top <= low || loftBoards.Contains(s) ||
+                        headers.TryGetValue(s, out float underside) && high <= underside) continue;
                     Point d = clear - s.Center;
                     float dx = s.Half.X + pad - MathF.Abs(d.X), dz = s.Half.Z + pad - MathF.Abs(d.Z);
                     if (dx <= 0 || dz <= 0 || MathF.Min(dx, dz) > pad + .05f) continue;
@@ -399,6 +410,8 @@ namespace Labyrinth.Checks.Journey
                 if (bearing > float.NegativeInfinity)
                 {
                     surface = Support.Other;
+                    foreach (var loft in galleries)
+                        bearing = MathF.Max(bearing, loft.Bearing(p, y));
                     return bearing;
                 }
             }
@@ -668,6 +681,8 @@ namespace Labyrinth.Checks.Journey
             machinery.Clear();
             solids.Clear();
             boards.Clear();
+            loftBoards.Clear();
+            galleries.Clear();
             headers.Clear();
             shipBoards.Clear();
         }

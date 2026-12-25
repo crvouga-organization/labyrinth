@@ -16,6 +16,7 @@ namespace Labyrinth.Contracts
         public readonly float Sill, HalfWidth, Depth;
         public readonly Fitting Bench, Seat, Cupboard;
         public readonly Fitting Counter, Table, Hearth;
+        public readonly InnLoft Loft;
         public readonly float Floor;
         public Point Pillow => Bed + Headward * .78f;
         public float MatY => Floor + .07f;
@@ -99,7 +100,8 @@ namespace Labyrinth.Contracts
             Depth = 2 * Abs(walls.Half.Dot(Outward));
             float offset = (Bed - walls.Center).Dot(Outward.Right);
             Point side = Outward.Right * Math.Sign(offset);
-            (Counter, Table, Hearth) = PublicBays(home.Work, Door, Outward, side, HalfWidth, Depth);
+            Loft = new InnLoft(home, walls, side, HalfWidth, Depth);
+            (Counter, Table, Hearth) = PublicBays(home.Work, Door, Outward, side, HalfWidth, Depth, Loft.Built);
             float flank = HalfWidth - Abs(offset);
             float along = (Bed - walls.Center).Dot(Outward);
             Headward = flank > Depth * .5f - Abs(along) ? side : along > 0 ? Outward : -Outward;
@@ -125,7 +127,11 @@ namespace Labyrinth.Contracts
             Point dry = mill ? -side : side;
             Point store = rear ? Door - Outward * (Depth * (mill ? .25f : .48f)) - dry * (HalfWidth - .53f) :
                                  back + Outward * .53f - side * (Headward.Equals(side) ? .60f : 0);
-            Cupboard = new Fitting(store, rear ? dry : Outward, home.Residents > 1 ? 1.66f : 1.32f, .52f, .734f);
+            // With a stair in this bay, move stores to the rear kitchen
+            // wall, leaving the loaded approach to the bench clear.
+            if (Loft.Built && rear) store = back + Outward * .53f - side * 3.04f;
+            Cupboard = new Fitting(store, rear && !Loft.Built ? dry : Outward,
+                                   home.Residents > 1 ? 1.66f : 1.32f, .52f, .734f);
         }
     }
 }

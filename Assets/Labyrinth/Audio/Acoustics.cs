@@ -165,7 +165,7 @@ namespace Labyrinth.Audio
             // Lift the point of radiation just clear of its supporting board.
             float sourceY = Kind == Cue.Foot && Surface == Footing.Timber ? Y + .01f : Y;
             bool partition = ShipScreen(island.Port.Harbor.Ship, ear, scene.Y, path, sourceY);
-            if (path.Squared < 1 && !partition) return this;
+            if (path.Squared + (scene.Y - sourceY) * (scene.Y - sourceY) < 1 && !partition) return this;
             float blocked = Obstruction;
             if (partition) blocked += (1 - blocked) * .63f;
             const float radius = QuayFitting.FoundationRadius;
@@ -218,6 +218,12 @@ namespace Labyrinth.Audio
             for (int i = 0; i < plots.Count && blocked < 0.98f; ++i)
             {
                 var wall = plots[i].Walls;
+                // A footfall in the sleeping gallery passes through
+                // timber to the room below, or clearly over the rail.
+                if (plots[i].Use == Trade.Inn && wall.Contains(scene.Listener) && wall.Contains(At) &&
+                    Interior.Shell(island, plots[i], out var hall) && hall.Loft.Built &&
+                    hall.Loft.Screens(scene.Listener, scene.Y, At, sourceY))
+                    blocked += (1 - blocked) * .43f;
                 if (!Crosses(wall, scene.Listener, scene.Y, path, Y)) continue;
                 // A ray through the entire lot must clear both faces.
                 if (Interior.Shell(island, plots[i], out var room) &&

@@ -305,6 +305,7 @@ namespace Labyrinth.Art
             else if (drive != -outwards)
                 HouseLight(back+Y*1.454f,-outwards,false,2*w-.15f,face,room,flowers:plot.Use == Trade.Garden ? key : null);
             Entry(door,across,outwards,face.Paint,key,Traffic(home,yard));
+            if (room.Loft.Built) GalleryFrame(room.Loft,sill+eave,face.Frame,dye);
             if (occupied)
                 Furnish(home.Value,room,job,eave,finish,trim);
             else if (home.HasValue || !(island is ILayeredIsland { Atlas: { } }))
