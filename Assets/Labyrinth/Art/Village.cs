@@ -106,7 +106,8 @@ namespace Labyrinth.Art
             if (island is ISettlement settlement)
                 for (int i = 0; i < settlement.Homes.Count; ++i)
                     if (settlement.Homes[i].Plot == index) { home = settlement.Homes[i]; resident = i; break; }
-            bool occupied = Interior.TryGet(island,resident,out var room);
+            bool surveyed = Interior.Shell(island,plot,out var room);
+            bool occupied = surveyed && room.Furnished;
             var shaft = HouseDrive(plot.Use);
             V drive = At(-shaft.Axis,0);
             Block wall = plot.Walls;
@@ -144,11 +145,11 @@ namespace Labyrinth.Art
             Point along = new Point(across.X,across.Z);
             float shift = Rules.Clamp((home?.Door ?? plot.Door).Dot(along)-wall.Center.Dot(along),
                                       -w+halfOpening,w-halfOpening);
-            Point at = home?.Door ?? wall.Center+new Point(outwards.X,outwards.Z)*d+along*shift;
+            Point at = surveyed ? room.Door : home?.Door ?? wall.Center+new Point(outwards.X,outwards.Z)*d+along*shift;
             Point jamb = along*.5f;
-            float sill = home?.Sill ?? .065f+Max(island.Sample(at).Y,
+            float sill = surveyed ? room.Sill : home?.Sill ?? .065f+Max(island.Sample(at).Y,
                 Max(island.Sample(at+jamb).Y,island.Sample(at-jamb).Y));
-            float floor = home?.Floor ?? sill+.028f;
+            float floor = surveyed ? room.Floor : home?.Floor ?? sill+.028f;
             V basePoint = At(wall.Center,sill);
             float height = Max(3.05f,wall.Top-sill);
             bool upperFloor = plot.Use == Trade.Inn && height > 4.8f;
@@ -160,7 +161,10 @@ namespace Labyrinth.Art
                 face.WorkingSide(across,shift);
             // The door and room share the resident's clear passage, sill and floor.
             Slab(basePoint-Y*.094f,across*(2*w-.146f),Y*.188f,outwards*(2*d-.146f),0x5c4d3e,Matte);
-            if (!occupied) Floorboards(At(wall.Center,floor)-outwards*.1f,across,outwards,w-.062f,d-.1f,key);
+            if (surveyed && !occupied)
+                Floorboards(At(room.Boards.Center,floor),across,outwards,w-.16f,d-.18f,key);
+            else if (!occupied)
+                Floorboards(At(wall.Center,floor)-outwards*.1f,across,outwards,w-.062f,d-.1f,key);
             if (!home.HasValue && island is ILayeredIsland { Atlas: { } })
                 BankCourse(At(wall.Center,floor),across,outwards,w-.154f,d-.154f,wet);
             V back = basePoint-outwards*d;

@@ -9,7 +9,7 @@ namespace Labyrinth.Simulation
     {
         // One static collider for a house, including the floor, bed and
         // lintel. Reuse the ground mesh cooker and its lifetime rules.
-        void OccupiedHouse(Plot plot, Interior room)
+        void FittedHouse(Plot plot, Interior room)
         {
             var walls = plot.Walls;
             var blocks = new List<(Block Span, float Base)>(21);
@@ -18,7 +18,7 @@ namespace Labyrinth.Simulation
             blocks.AddRange(room.Headers(walls.Top));
             blocks.Add((room.Boards, foot));
             blocks.Add((room.Threshold, foot));
-            blocks.Add((room.Bedding, room.Floor));
+            if (room.Furnished) blocks.Add((room.Bedding, room.Floor));
             var vertices = new NativeArray<float3>(blocks.Count * 8, Allocator.Temp);
             var faces = new NativeArray<int3>(blocks.Count * 12, Allocator.Temp);
             try

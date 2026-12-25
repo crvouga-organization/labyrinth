@@ -23,7 +23,7 @@ namespace Labyrinth.Checks
             using var contacts = new Journey.SurveyContacts();
             contacts.Bind(town, frame);
             var report = new ContactReport();
-            int cross = 0, front = 0, damp = 0, occupied = 0, changedWall = 0;
+            int cross = 0, front = 0, damp = 0, occupied = 0, vacant = 0, changedWall = 0;
             float walk = 0;
             // Change only the prevailing wind. Keep geology, the actual
             // lots, work, water, people and the dated charter in place.
@@ -32,7 +32,16 @@ namespace Labyrinth.Checks
             Array.Copy(land.Cells, reversed.Cells, land.Cells.Length);
             foreach (var plot in town.Plots)
             {
-                if (!Interior.AtPlot(town, plot.Walls, out var room)) continue;
+                Require(Interior.Shell(town, plot, out var room), $"Lost threshold at {plot.Door} on {town.Seed}");
+                if (!room.Furnished)
+                {
+                    Require(!Interior.AtPlot(town, plot.Walls, out _) && !room.PublicFittings().Any(),
+                            $"Unoccupied lease furnished at {plot.Door} on {town.Seed}");
+                    CheckRoomSound(town, room, -1);
+                    WalkVacancy(town, plot, room, ground, contacts, frame, report);
+                    vacant++;
+                    continue;
+                }
                 int id = Array.FindIndex(records, r => island.Frame.ToWorld(r.At).Distance(room.Bed) < .001f);
                 string tag = $"island {town.Seed} resident {id}";
                 Require(id >= 0 && Interior.TryGet(town, id, out var same) && same.Bed.Equals(room.Bed),
@@ -191,12 +200,46 @@ namespace Labyrinth.Checks
                 walk += 2 * (h.Approach.Distance(room.Turn) + room.Turn.Distance(h.Bed));
                 occupied++;
             }
-            Require(occupied == town.Homes.Count && !Interior.TryGet(town, occupied, out _),
+            Require(occupied == town.Homes.Count && occupied + vacant == town.Plots.Count &&
+                    !Interior.TryGet(town, occupied, out _),
                     $"Missing or vacant room on {island.Seed}");
             int peak = DistrictChecks.Fittings(town);
             if (occupied > 0) BlockDoor(town);
-            Console.WriteLine($"Interiors {island.Seed} {occupied} homes, {cross} crosswise, {front} behind door, " +
+            Console.WriteLine($"Interiors {island.Seed} {occupied} homes, {vacant} vacant, {cross} crosswise, {front} behind door, " +
                               $"{damp} moved with reversed wind, {changedWall} over .5 m, {walk:F1} m both ways, {peak} tris peak");
+        }
+
+        static void WalkVacancy(ISettlement town, Plot plot, Interior room, Ground ground,
+                                Journey.SurveyContacts contacts, MotionFrame frame, ContactReport report)
+        {
+            var doorside = plot.Door;
+            var inside = plot.Walls.Center;
+            float eye = room.Floor + 1.56f;
+            string tag = $"empty {plot.Use} at {doorside} on {town.Seed}";
+            Require(ground.Visible(doorside, eye, inside, eye) &&
+                    contacts.Clear(doorside, eye, inside, eye) &&
+                    contacts.Clear(doorside, room.Floor + .6f, inside, room.Floor + .6f, .31f) &&
+                    !contacts.Clear(doorside, room.Lintel + .05f, inside, room.Lintel + .05f),
+                    $"Lost the open way into {tag}");
+            var body = new Body(doorside, town.Sample(doorside).Y, support: Support.Ground);
+            foreach (Point goal in new[] { inside, doorside })
+            {
+                Point start = body.Position;
+                int steps = (int)Ceiling(start.Distance(goal) * Rules.Hz);
+                for (int i = 1; i <= steps + 8; i++)
+                {
+                    Point p = i >= steps ? goal : start + (goal - start) * (i / (float)steps);
+                    frame.Bodies[0] = new BodyDrive(body, Mechanics.SailorKg, Mechanics.SailorRadius,
+                        Mechanics.SailorHeight, (p - body.Position) * Rules.Hz, body.Vertical);
+                    report.Begin();
+                    contacts.Solve(frame, report);
+                    body = report.Read(BodyId.Seat0, frame.Bodies[0]);
+                    Require(body.Position.Distance(p) < .001f, $"Blocked at {p} through {tag}");
+                }
+                float y = goal.Equals(inside) ? room.Floor : town.Sample(goal).Y;
+                Require(body.Support != Support.None && Abs(body.Y - y) < .001f,
+                        $"Lost the floor at {goal} in {tag}, {body.Y:F3}/{y:F3}");
+            }
         }
     }
 }

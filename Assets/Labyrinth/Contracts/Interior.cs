@@ -37,13 +37,52 @@ namespace Labyrinth.Contracts
             return true;
         }
 
-        public static bool AtPlot(IIsland island, Block walls, out Interior room)
+        static int Owner(IIsland island, Block walls)
         {
             if (island is ISettlement town)
                 for (int i = 0; i < town.Homes.Count; i++)
-                    if (town.Plots[town.Homes[i].Plot].Walls.Equals(walls)) return TryGet(island, i, out room);
+                    if (town.Plots[town.Homes[i].Plot].Walls.Equals(walls)) return i;
+            return -1;
+        }
+
+        public static bool AtPlot(IIsland island, Block walls, out Interior room) =>
+            TryGet(island, Owner(island, walls), out room);
+
+        public bool Furnished => Bench.Length > 0;
+
+        // An abandoned house still has its sill, leaf and boards. A
+        // surveyed lane ends one metre outside the centre of the opening.
+        // Retain the earlier contact for issued beds and offset entries.
+        public static bool Shell(IIsland island, Plot plot, out Interior room)
+        {
+            Block wall = plot.Walls;
+            int owner = Owner(island, wall);
+            if (owner >= 0) return TryGet(island, owner, out room);
             room = default;
-            return false;
+            if (!(island is ISettlement && island is ILayeredIsland { Atlas: { } })) return false;
+            Point delta = plot.Door - wall.Center;
+            Point normal = Abs(delta.X) > Abs(delta.Z) ? new Point(Math.Sign(delta.X), 0) :
+                                                        new Point(0, Math.Sign(delta.Z));
+            float depth = 2 * Abs(wall.Half.Dot(normal)), half = Abs(wall.Half.Dot(normal.Right));
+            if (half < 1.5f || depth < 2.5f ||
+                delta.Distance(normal * (1 + depth * .5f)) > .001f) return false;
+            Point door = plot.Door - normal, jamb = normal.Right * .5f;
+            float sill = .065f + Max(island.Sample(door).Y,
+                Max(island.Sample(door + jamb).Y, island.Sample(door - jamb).Y));
+            if (wall.Top <= sill + 2.18f) return false;
+            room = new Interior(door, normal, half, depth, sill);
+            return true;
+        }
+
+        Interior(Point door, Point outward, float half, float depth, float sill)
+        {
+            this = default;
+            Door = door;
+            Outward = outward;
+            HalfWidth = half;
+            Depth = depth;
+            Sill = sill;
+            Floor = sill + .028f;
         }
 
         public static bool Issued(in Residence home) =>

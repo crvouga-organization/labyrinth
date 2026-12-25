@@ -175,7 +175,7 @@ namespace Labyrinth.Life
             for (int i = 0; i < map.Plots.Count; i++)
             {
                 Block plot = map.Plots[i].Walls;
-                bool fitted = Interior.AtPlot(map, plot, out var room);
+                bool fitted = Interior.Shell(map, map.Plots[i], out var room);
                 // Keep the lot reserved for public navigation (level -∞).
                 // For sight and private steps use the actual opening, door
                 // and furniture instead of an opaque box over the whole lot.

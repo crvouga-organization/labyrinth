@@ -132,10 +132,10 @@ namespace Labyrinth.Player
             {
                 token.ThrowIfCancellationRequested();
                 if (!plots.Add(plot.Walls)) continue;
-                if (!Interior.AtPlot(island, plot.Walls, out var room)) { Wall(plot.Walls); continue; }
+                if (!Interior.Shell(island, plot, out var room)) { Wall(plot.Walls); continue; }
                 foreach (var part in room.Solids(plot.Walls)) Wall(part);
                 foreach (var (header, low) in room.Headers(plot.Walls.Top)) Wall(header, low);
-                Wall(room.Bedding);
+                if (room.Furnished) Wall(room.Bedding);
             }
             foreach (var wall in island.FittedWalls()) if (!plots.Contains(wall)) Wall(wall);
             foreach (var tree in Bole.Of(island, Woods.For(island)))

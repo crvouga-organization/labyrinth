@@ -129,9 +129,9 @@ namespace Labyrinth.Simulation
         void House(Plot plot)
         {
             Block b = plot.Walls;
-            if (Interior.AtPlot(island, b, out var room))
+            if (Interior.Shell(island, plot, out var room))
             {
-                OccupiedHouse(plot, room);
+                FittedHouse(plot, room);
                 return;
             }
             Point door = plot.Door - b.Center;

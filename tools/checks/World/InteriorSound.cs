@@ -33,6 +33,11 @@ namespace Labyrinth.Checks
             Through(outside, inside, room.Lintel + .06f, room.Lintel + .06f, false);
             // The centre clears, but the outside of the jamb intercepts it.
             Through(outside + normal.Right * .95f, inside - normal.Right * .04f, eye, eye, false);
+            if (!room.Furnished)
+            {
+                Through(outside, door - normal * (room.Depth + .46f), eye, eye, false);
+                return;
+            }
             Point window = room.Window, n = room.Bench.Face;
             Point wall = n.Right * .58f;
             Point hear = window + n * .65f, call = window - n * .57f;

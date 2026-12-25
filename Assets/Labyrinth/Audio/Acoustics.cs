@@ -197,9 +197,8 @@ namespace Labyrinth.Audio
             {
                 var wall = plots[i].Walls;
                 if (!Crosses(wall, scene.Listener, scene.Y, path, Y)) continue;
-                // The charter gives occupied plots the resident's index.
                 // A ray through the entire lot must clear both faces.
-                if (Interior.TryGet(island, i, out var room) &&
+                if (Interior.Shell(island, plots[i], out var room) &&
                     Open(room, wall, scene.Listener, scene.Y, At, Y) &&
                     Open(room, wall, At, Y, scene.Listener, scene.Y)) continue;
                 blocked += (1 - blocked) * 0.63f;
@@ -244,7 +243,7 @@ namespace Labyrinth.Audio
             }
             return Through(room.Door, room.Outward, Interior.HalfOpening, Interior.HalfJambDepth,
                            Interior.HalfJambDepth, room.Sill, room.Lintel) ||
-                   Through(room.Window, -room.Bench.Face, Interior.WindowWidth * .5f, 0,
+                   room.Furnished && Through(room.Window, -room.Bench.Face, Interior.WindowWidth * .5f, 0,
                            Interior.WallThickness, room.WindowFoot, room.WindowHead);
         }
 

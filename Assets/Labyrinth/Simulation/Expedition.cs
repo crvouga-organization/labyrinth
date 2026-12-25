@@ -84,17 +84,17 @@ namespace Labyrinth.Simulation
                 return true;
             }
             if (Harbor.OnPier(at) || Harbor.OnBoat(at, Phase) || Island.Port.Bridge.Contains(at)) return true;
-            // An occupied room has one walking surface over its foundation.
+            // A fitted room has one walking surface over its foundation.
             // The sill overlaps the boards, and the pallet sits on top of them.
             if (Island is ISettlement town)
             {
-                for (int i = 0; i < town.Homes.Count; i++)
+                for (int i = 0; i < town.Plots.Count; i++)
                 {
                     // The outside edge of a fitted threshold projects 288 mm.
-                    var walls = town.Plots[town.Homes[i].Plot].Walls;
-                    if (!walls.Contains(at, .3f) || !Interior.TryGet(Island, i, out var room)) continue;
+                    var plot = town.Plots[i];
+                    if (!plot.Walls.Contains(at, .3f) || !Interior.Shell(Island, plot, out var room)) continue;
                     const float margin = Interior.SupportTolerance;
-                    if (room.Bedding.Contains(at, margin))
+                    if (room.Furnished && room.Bedding.Contains(at, margin))
                     {
                         y = room.MatY;
                         // The rounded pillow has no flat resting place.

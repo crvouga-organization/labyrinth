@@ -92,7 +92,7 @@ namespace Labyrinth.Checks.Journey
             foreach (var plot in site.Plots)
             {
                 if (!plots.Add(plot.Walls)) continue;
-                if (!Interior.AtPlot(site, plot.Walls, out var room)) { Add(plot.Walls); continue; }
+                if (!Interior.Shell(site, plot, out var room)) { Add(plot.Walls); continue; }
                 foreach (var part in room.Solids(plot.Walls))
                     Add(part);
                 foreach (var (header, low) in room.Headers(plot.Walls.Top))
@@ -102,7 +102,7 @@ namespace Labyrinth.Checks.Journey
                 }
                 Add(room.Boards, boards);
                 Add(room.Threshold, boards);
-                Add(room.Bedding, boards);
+                if (room.Furnished) Add(room.Bedding, boards);
             }
             foreach (var wall in site.FittedWalls()) if (!plots.Contains(wall)) Add(wall);
             foreach (var tree in Bole.Of(site, start.Woods))

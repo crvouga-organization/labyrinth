@@ -51,6 +51,7 @@ namespace Labyrinth.Contracts
         public IEnumerable<(Block Span, float Base)> Headers(float top)
         {
             yield return (Span(Door, Outward, 2 * HalfOpening, .349f, top), Lintel);
+            if (!Furnished) yield break;
             if (Hearth.Length > 0)
             {
                 yield return (Span(Hearth.Center, Hearth.Face, .843f, .497f, top), Floor + Hearth.Height);
@@ -101,6 +102,7 @@ namespace Labyrinth.Contracts
                 Point at = Door - u * (.626f + .28f * t) - Outward * (.204f + .96f * t);
                 yield return Span(at, Outward, i == 0 ? .22f : .34f, .41f, Sill + 2.139f);
             }
+            if (!Furnished) yield break;
             yield return Bench.On(Floor);
             yield return Seat.On(Floor);
             yield return Cupboard.On(Floor);
