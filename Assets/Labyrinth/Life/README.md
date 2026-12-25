@@ -56,6 +56,8 @@ Append `--profile` to the survey or index command to time the offscreen village 
 
 [Weighted grid search](https://www.redblobgames.com/pathfinding/a-star/introduction.html) plans connections at half-metre spacing in narrow lanes and up to 1.5 m on longer walks. Every segment uses the same quarter-metre clearance samples. Only the abutments connect to the bridge. A porter will wait briefly for a queue to clear before trying a much longer detour.
 
+A fallen trunk can support the far end of a planning edge while its side still blocks a shoulder at ground level. Near the surveyed stem, test the first step from rest (2.6 mm at 30 Hz) and a 35 mm walking step even on dry ground. The longer stride used to judge shallow water cannot override a timber collision on the actual step. `life --families` checks those sweeps for workers and kin, including the extra basket clearance.
+
 For a late shipment on a layered chart, budget a loaded route to the customer and an empty one home. Keep the same allowance for turns, wet slopes and queues when the measured route takes a detour. Once loaded, the carrier delivers even if the appointment slips into night. The missed appointment and delay survive a restart.
 
 On a crowded street a walker first looks for a way to rejoin the route five metres ahead. After half a second stopped, a finer search at 25 cm spacing tries the same short pass or the final six metres to the shelf. Both keep the loaded clearance. Near a counter, a free stance within reach lets them work from another side. The edge of a pier is checked at the plank lip, where a step higher than 28 cm needs a different crossing.

@@ -176,6 +176,16 @@ namespace Labyrinth.Life
             Neighbour.Clear(crowd, from, to, Extra) && ground.Clear(from, to, radius) &&
             FirstStep(from, to, radius);
 
+        // A long edge can rise onto a fallen trunk while the first few
+        // millimetres still meet its side, even on a completely dry bank.
+        bool NearTimber(Point from, float radius)
+        {
+            var logs = IslandRelief.For(island).Timber;
+            for (int i = 0; i < logs.Count; i++)
+                if (logs[i].Covers(from, radius + .035f)) return true;
+            return false;
+        }
+
         bool FirstStep(Point from, Point to, float radius, float? depth = null)
         {
             // From rest the first step is only 2.6 mm. A bank can be too
@@ -183,7 +193,8 @@ namespace Labyrinth.Life
             // Recheck both before compressing a route across that sliver.
             Point d = to - from;
             const float start = Footpath.Acceleration * Rules.Seconds * Rules.Seconds;
-            if (d.Squared <= start * start || (depth ?? island.Sample(from).Depth) < 0.02f) return true;
+            if (d.Squared <= start * start ||
+                (depth ?? island.Sample(from).Depth) < 0.02f && !NearTimber(from, radius)) return true;
             Point direction = d.Unit;
             return ground.Clear(from, from + direction * start, radius) &&
                    (d.Squared <= 0.035f * 0.035f || ground.Clear(from, from + direction * 0.035f, radius));

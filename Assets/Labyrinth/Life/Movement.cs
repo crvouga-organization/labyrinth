@@ -104,8 +104,12 @@ namespace Labyrinth.Life
 
         // Good ground within a stride. Looking for it at every length keeps it
         // in reach from the middle of the sliver as well, so nobody stops there.
-        bool Stride(Point at, Point heading, float most, float radius, int owner, Home home)
+        bool Stride(Point at, Point next, Point heading, float most, float radius, int owner, Home home)
         {
+            // A longer stride may land on top of a log. The actual step
+            // must still leave the body clear of the wood on the way up.
+            if (IslandRelief.For(island).TimberBlocks(at, ground.Height(at) + .22f,
+                    next, ground.Height(next) + .22f, radius, 1.54f)) return false;
             for (int i = 1; i <= 6 && i * Sliver / 6 <= most; i++)
                 if (ground.Clear(at, at + heading * (i * Sliver / 6), radius, owner, home)) return true;
             return false;
@@ -216,7 +220,7 @@ namespace Labyrinth.Life
                 // from the middle of the sliver.
                 if (direction.Dot(heading) < 0 || !ground.Clear(m.Position, next, radius, owner, home) &&
                     (path.Stalled <= 2 * Hz && ground.Clear(m.Position, m.Position, radius, owner, home) ||
-                     !Stride(m.Position, heading, distance, radius, owner, home)))
+                     !Stride(m.Position, next, heading, distance, radius, owner, home)))
                     next = m.Position;
             }
             if (next.Distance(m.Position) < 0.0002f && turn < 0.65f && remaining > reach)

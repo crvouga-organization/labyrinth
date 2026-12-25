@@ -43,6 +43,7 @@ namespace Labyrinth.Checks
             double founding = clock.Elapsed.TotalMilliseconds;
             WalkRoundTrees(map);
             var woods = Woods.For(map);
+            var relief = IslandRelief.For(map);
             Planted(map, village);
             int heads = alone.Residents.Length, count = village.Residents.Length, mouths = map.Port.Abandoned ? 0 : town.Homes.Sum(h => h.Residents);
             Require(count <= Math.Min(64, mouths) && village.Households == heads, "more people than the chart feeds");
@@ -98,6 +99,17 @@ namespace Labyrinth.Checks
                 double took = clock.Elapsed.TotalMilliseconds; whole += took;
                 if (replay != null) Tick(replay, (ulong)t, at);
                 var now = village.Residents;
+                // A longer planning edge can finish on top of a log while
+                // the first step of the actual walk still meets its side.
+                for (int i = 0; i < count; i++)
+                {
+                    ref readonly var prior = ref before[i];
+                    ref readonly var next = ref now[i];
+                    if (!next.Position.Equals(prior.Position) &&
+                        relief.TimberBlocks(prior.Position, prior.Y + .22f, next.Position, next.Y + .22f,
+                                            prior.LoadKg > 0 ? .315f : .265f, 1.54f))
+                        throw new InvalidDataException($"{i} crosses a fallen trunk at {next.Position}, tick {t}");
+                }
                 int out1 = 0;
                 for (int i = heads; i < count; i++)
                 {
@@ -167,7 +179,7 @@ namespace Labyrinth.Checks
                 if (!out_[i] || abed[i] == 0)
                 {
                     var r = village.Residents[i];
-                    Console.WriteLine($"  {i} of {town.Homes[0].Work} house {r.Home.Plot} age {r.Identity.Age} bed {(r.Home.Bed - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Home.Bed):F2} turn " +
+                    Console.WriteLine($"  {i} of {town.Homes.First(h => h.Plot == r.Home.Plot).Work} house {r.Home.Plot} age {r.Identity.Age} bed {(r.Home.Bed - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Home.Bed):F2} turn " +
                         $"{(r.Home.Turn - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Home.Turn):F2} now {(r.Position - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Position):F2} {r.Errand} {r.Job} waits {r.DelayedTicks / Rules.Hz} s to {(r.Destination - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(r.Destination):F2}, near " +
                         string.Join(" ", village.Residents.ToArray().Where(o => o.Id != i && o.Position.Distance(r.Position) < 1.5f).Select(o => $"{o.Id} {o.Errand} {(o.Position - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(o.Position):F2}")) + " " +
                         $"householder abed {(alone.Residents.ToArray().First(o => o.Home.Plot == r.Home.Plot).Home.Bed - r.Home.Door).Dot(r.Home.Outward.Right):F2}");
