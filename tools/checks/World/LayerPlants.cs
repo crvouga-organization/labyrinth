@@ -18,6 +18,7 @@ namespace Labyrinth.Checks
             var renewed = new PlantReview(island, a.Regrowth, a.Ruins);
             renewed.Occupied();
             CheckPlantBeds();
+            CheckRecruitment(island);
 
             // A different caller cannot reroll a fixed survey. Retry from
             // the original bank after blocking one actual root with stone.
@@ -331,7 +332,7 @@ namespace Labyrinth.Checks
         static void CheckPlantBeds()
         {
             const int adult = Count / 2, edge = adult + 3, isolated = adult + 24, wall = adult + 48;
-            const int nurse = adult + 72;
+            const int nurse = adult + 72, cove = adult + 36;
             const int pond = adult - 24, stone = adult - 48, flat = adult - 72, ridge = adult - 96;
             static LandCell Bed(int elevation = 1300, int depth = 0) => new LandCell
             {
@@ -343,12 +344,17 @@ namespace Labyrinth.Checks
             var samples = new LandCell[Count];
             Array.Fill(samples, Bed(-1200, 1200));
             samples[adult] = samples[adult + 1] = Bed();
+            // A fog fir can send seed onto shallower ground. An oak at
+            // this site would need 45 cm of soil at the receiving end.
+            samples[adult].Temperature10 = samples[adult + 1].Temperature10 = 145;
             samples[edge] = Bed();
             samples[edge].SoilCm = 30;
             samples[edge].Moisture = 173;
             samples[edge].Sun = 185;
-            samples[edge].Temperature10 = 180;
+            samples[edge].Temperature10 = 150;
             samples[isolated] = samples[edge];
+            samples[cove] = Bed();
+            samples[cove].Temperature10 = 205;
             samples[nurse] = Bed();
             samples[nurse].Sun = 249;
             samples[nurse].Fertility = 165;
@@ -392,6 +398,15 @@ namespace Labyrinth.Checks
                     Form(p[flat].Tree) == GrowthForm.Mangrove && Form(p[ridge].Tree) == GrowthForm.Conifer &&
                     !FieldGuide.Plant(p[flat].Tree).Elevation.Allows(samples[flat].Height),
                     "Fresh pond, damp stone, intertidal mud or high ridge lost its specialist");
+            // The sheltered cove is warm enough to fruit. Expose it to
+            // the prevailing wind without changing its temperature, soil
+            // or water. The distant ridge must retain its own population.
+            var exposed = original.Cells.ToArray();
+            exposed[cove].Wind = 175;
+            var windy = Succession.Grow(0, new LayerMap<LandCell>(exposed), null, null, default);
+            Require(Form(p[cove].Tree) == GrowthForm.Palm && Form(windy[cove].Tree) != GrowthForm.Palm &&
+                    windy[ridge].Equals(p[ridge]) && windy[adult].Equals(p[adult]),
+                    "A palm produced seed in a cold wind or a distant stand changed");
             var changed = original.Cells.ToArray();
             changed[pond].Vx = 1;
             changed[stone].Sun = 240;

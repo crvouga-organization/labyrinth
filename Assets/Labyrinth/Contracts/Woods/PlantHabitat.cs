@@ -1,22 +1,22 @@
 using System;
-using Labyrinth.Contracts;
 
-namespace Labyrinth.World
+namespace Labyrinth.Contracts
 {
     // Root conditions on a single survey node. Only the later cohort sees
     // impounded water, retained moisture and shadow from damaged works.
-    internal readonly struct PlantHabitat
+    public readonly struct PlantHabitat
     {
-        internal readonly float Soil, Fertility, Moisture, Salt, Elevation, Temperature, Slope, Depth, Wind;
-        internal readonly Rooting Ground;
-        internal readonly byte Sun;
-        internal readonly bool TidalMud;
+        public readonly float Soil, Fertility, Moisture, Salt, Elevation, Temperature, Slope, Depth, Wind;
+        public readonly Rooting Ground;
+        public readonly byte Sun;
+        public readonly bool TidalMud;
+        readonly bool warmSeason;
 
         // A dry sounding can meet flooded neighbours. Reuse the exact bank
         // test after rotation into the harbour frame, including high tide
         // where interpolation can put a dry foot micrometres under water.
-        internal static PlantHabitat Measure(LayerMap<LandCell> land, LayerMap<RuinCell> ruins,
-                                              int i, bool stone = false)
+        public static PlantHabitat Measure(LayerMap<LandCell> land, LayerMap<RuinCell> ruins,
+                                           int i, bool stone = false)
         {
             bool Wet(int j) => land[j].Depth > 0 || ruins != null && ruins[j].FloodCm > 0;
             const int side = SurveyGrid.Side;
@@ -33,6 +33,9 @@ namespace Labyrinth.World
             Salt = land.Salt / 255f;
             Elevation = land.Height - Harbor.Sea;
             Temperature = land.Temperature10 * .1f;
+            // Compare in tenths of a degree before rounding. Fruiting
+            // needs 19.5°C in the lee, up to 2.5°C more on a windy bank.
+            warmSeason = (land.Temperature10 - 195) * 255 >= 25 * land.Wind;
             Depth = MathF.Max(land.Depth, ruin.FloodCm * .01f);
             Slope = land.Slope;
             Wind = land.Wind / 255f;
@@ -42,7 +45,7 @@ namespace Labyrinth.World
             bool marsh = (land.Form & Landform.Marsh) != 0;
             bool fine = land.Rock == Lithology.Sediment || land.Rock == Lithology.Alluvium;
             bool running = land.Vx != 0 || land.Vz != 0 || (land.Form & Landform.Channel) != 0;
-            bool tide = land.WaterCm == Terrain.Tide && land.Depth > 0;
+            bool tide = land.WaterCm == (int)MathF.Round(Harbor.Sea * 100) && land.Depth > 0;
             TidalMud = !running && Soil > 0 && Salt > 0 && (fine || marsh) &&
                        (tide && sea || Depth == 0 && Elevation >= 0 && Elevation <= 1.2f &&
                         (marsh || bank) && land.Flood > 0);
@@ -63,7 +66,13 @@ namespace Labyrinth.World
             }
         }
 
-        internal bool Fits(in PlantSpecies plant, byte light, Rooting extra = Rooting.None)
+        // A seedling may tolerate a colder season than a fruiting stand.
+        // On a windy shore a palm needs a warmer year to set viable seed.
+        // A sheltered alluvial pocket can support it on a cooler island.
+        public bool Reproduces(in PlantSpecies plant) =>
+            plant.Form != GrowthForm.Palm || warmSeason;
+
+        public bool Fits(in PlantSpecies plant, byte light, Rooting extra = Rooting.None)
         {
             if ((plant.Support & (Ground | extra)) == 0 || !plant.Depth.Allows(Depth) ||
                 !plant.Moisture.Allows(Moisture) || !plant.Light.Allows(light / 255f) ||

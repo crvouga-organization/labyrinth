@@ -92,6 +92,34 @@ against grading, clearing, traffic, buildings and the swept boat lane.
 Only the remaining stems enter the physical inventory. The old chart
 recipe remains callable separately.
 
+## From the inventory to the woods on foot
+
+On a regional chart the [same root test](../../Assets/Labyrinth/Contracts/Woods/PlantHabitat.cs)
+serves establishment in the survey and recruitment between the surviving
+trees. Fruiting palms require a warm growing season. The model approximates
+this with an annual temperature of at least 19.5 °C in the lee, rising to
+22 °C in full exposure. [FAO's coconut profile](https://ecocrop.apps.fao.org/ecocrop/srv/en/dataSheet?id=744)
+distinguishes optimal and absolute growing temperatures. The flowering
+threshold and the effect of wind are assumptions for our fictional palms.
+Mangroves only occupy measured tidal mud.
+
+At mount time each retained inland tree contributes seed to nearby 4 m
+squares. [Seed supply](../../Assets/Labyrinth/Contracts/Woods/Nursery.cs)
+falls as the square of the remaining fraction of squared reach. Reserve
+2.83 m of the guide's dispersal distance for a root at the far corner.
+The byte sum saturates in a closed grove. Heat, moisture, soil thickness
+and wind reduce competitive success. A narrow gap in shade can admit a
+litter-tolerant tree. A denser stand can reach a poor bank, but its seed
+cannot cross a physiological limit. Check the actual root against graded
+ground, paths, the water surface and the species' elevation band before
+the stem can claim space. The survey and the charts retain no seed arrays.
+
+The resulting `Woods` supplies both trunks on screen and contacts in play.
+Run clearings can remove trees for a doorway or a work site. These cohorts
+represent the history at arrival. There is no annual fruiting simulation.
+Previously issued charts replay their original placement and species rules
+so saved routes and contacts stay intact.
+
 ## Falsifiable checks
 
 Run `./lab check world --epochs --seed 0 --count 40 --archive` in a private export.
@@ -102,6 +130,10 @@ and check its lilies. Verify donors, crown separation, height, light,
 resources and the final exclusions against the actual maps. Keep the first
 survey byte-for-byte intact across regrowth and retries. Report both
 growth costs separately from the full two-island creation ceiling of 20 s.
+Change only exposure around a warm cove. Check that a palm stand loses
+its source of seed and the distant ridge still carries the same trees.
+For every mounted recruit, measure distance to an actual retained adult,
+check suitability and ensure the root is dry and clear of wear.
 
 In the offline survey at `b3d0d6b`, seeds 0–39 supported all 74 species
 in each cohort. Brook beard first appeared on seed 21. Its nine original
