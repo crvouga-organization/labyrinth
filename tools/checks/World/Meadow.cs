@@ -72,6 +72,12 @@ namespace Labyrinth.Checks
             Require(patch.Site.Equals(gap) && PlantSupport.VisibleFlower(low,low.Atlas,nursery.Hollow,out var far) &&
                     PlantSupport.VisibleFlower(high,high.Atlas,nursery.Hollow,out var control) && far.Equals(control),
                     "The two owners disagree or a flower moved outside the span");
+            // Retain a measured living neighbour even when a new channel
+            // or a timber cut removes the tree from a surveyed pocket.
+            var bedside = new Workshop(nursery);
+            _ = bedside.Landscape().ToArray();
+            bedside.SurveyTreeBed();
+            bedside.CheckStandingFlower(cell,old,true,true);
         }
 
         internal static void Meadow(SurveyedIsland island)
@@ -387,7 +393,8 @@ namespace Labyrinth.Art
                 return;
             }
             if (HasMesh) Inspect(Take());
-            Require(smallLeaves.Count+leaders.Count+fieldBlades.Count > 0,"Lost the foliage");
+            Require(smallLeaves.Count+leaders.Count+fieldBlades.Count > 0,
+                    $"Lost {FieldGuide.Plant(id).Name} foliage on {island.Seed} at {cell}");
             foreach (var leaf in smallLeaves) leaf.Open(this);
             foreach (var shoot in leaders) shoot.Open(this);
             foreach (var shoot in fieldBlades) shoot.Open(this);
@@ -468,10 +475,10 @@ namespace Labyrinth.Art
             bool routed = habitat.Wildlife.Homes.Any(h => h.Food == cell &&
                           FieldGuide.Animal(h.Species).Activity == Behaviour.Pollinate);
             Require(!routed,"A flower without visitors gained a feeding route");
-            CheckStandingFlower(cell,offer,island.Seed != 5,island.Seed == 3);
+            CheckStandingFlower(cell,offer,island.Seed != 5,stand.TryTree(cell,out _));
         }
 
-        void CheckStandingFlower(int cell, SiteRecord offer, bool exposed, bool besideBark)
+        internal void CheckStandingFlower(int cell, SiteRecord offer, bool exposed, bool besideBark)
         {
             patch.Clear();
             stand.Read(SurveyGrid.Owner(offer.At),patch,FitShoot);
@@ -504,7 +511,8 @@ namespace Labyrinth.Art
                     $"Missing stem or buried blossom on {island.Seed} at {cell}");
             if (besideBark)
             {
-                Require(stand.TryTree(cell,out _) && fieldBlades.Count > 0,"Lost the bark neighbour");
+                Require(stand.TryTree(cell,out _),$"Lost the bark neighbour on {island.Seed} at {cell}");
+                Require(fieldBlades.Count > 0,$"The flower beside bark on {island.Seed} lost its runners at {cell}");
                 foreach (var blade in fieldBlades) blade.Open(this);
                 var leaves = TakeCards(false);
                 foreach (var v in leaves.Vertices)

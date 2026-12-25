@@ -240,6 +240,18 @@ namespace Labyrinth.Art
                     joint = false;
                 }
                 WildHead(root,bloom,Turn(forward,turn+.6f),site.Subtype,site.Radius,petals,leaf,joint,opening,raised);
+                // A joint can carry a single stalk but not the width of a
+                // rosette. Let the runners open on the nearest soil in this
+                // quadrat, leaving the pollinator's measured head in place.
+                if (joint && OnStone(Horizontal(root),Horizontal(root),.052f))
+                {
+                    var basal = SoilRoot(plant,type);
+                    if (basal.HasValue && roots.Bearing(World(basal.Value.Site.At),out var soilFoot,out var normal))
+                    {
+                        root = soilFoot;
+                        up = normal;
+                    }
+                }
             }
 
             var neighbours = new Neighbours(habitat,plant.Sample,site.Subtype);
