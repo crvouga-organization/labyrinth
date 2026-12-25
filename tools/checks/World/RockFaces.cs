@@ -75,6 +75,16 @@ namespace Labyrinth.Checks
             SiteRecord[] Fit() => RockSites.Fit(land,(LandCell[])cells.Clone(),default)
                                      .Where(s => s.Why == Cause.Rockfall).ToArray();
             var before = Fit();
+            // Widen one scar without disturbing the slope, central loss,
+            // receiving shelf or the scar on the other side of the ridge.
+            land.Cells[source-1].Rock += 98;
+            land.Cells[source+1].Rock += 98;
+            var sheet = Fit();
+            land.Cells[source-1].Rock -= 98;
+            land.Cells[source+1].Rock -= 98;
+            Require(before.Length == 2 && sheet.Length == 2 &&
+                    sheet[0].Radius > before[0].Radius && sheet[0].Cell == before[0].Cell &&
+                    before[1].Equals(sheet[1]), "A wider scar did not supply a larger block to its own toe");
             int mid = source+Side;
             cells[mid].BedCm += 82;
             land.Cells[mid].Bed += 82;

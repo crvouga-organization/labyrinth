@@ -135,7 +135,7 @@ namespace Labyrinth.Checks
                 if (span.Length < 11.5f || span.Length > 48) continue;
                 Point d = span*(1f/3);
                 Require(!Near(at+d) || !Near(at+d*2),
-                        $"Repeated fall down a continuous scarp on {seed} at {at}");
+                        $"Repeated fall down a continuous scarp on {seed} at {at} to {end}, step {d}");
             }
         }
 

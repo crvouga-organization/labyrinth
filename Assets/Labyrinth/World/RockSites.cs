@@ -240,7 +240,15 @@ namespace Labyrinth.World
                 if (face.Height - toe.Height < distance * 0.49f) return;
                 // At most a quarter of the volume stripped off the 16 m²
                 // source footprint survives in one coherent clast.
-                float volume = wear * 0.16f * face.Resistance / (4 * 255);
+                // Average the stripped section under the scar. A hard
+                // remnant beside a narrow groove cannot supply the same
+                // mass as a whole sheet stripped to the centre depth.
+                Point lip = At(source);
+                Point flank = Descent(source).Unit.Right * (Step * .5f);
+                float skin = .01f * wear;
+                float left = Min(skin, Max(0, land.RockAt(lip - flank).Loss));
+                float right = Min(skin, Max(0, land.RockAt(lip + flank).Loss));
+                float volume = .25f * (left + 2*skin + right) * Step * Step * face.Resistance / (4 * 255);
                 float radius = MathF.Min(1.22f, MathF.Pow(volume * 0.235f, 1f / 3));
                 Point at = Rest(source, stop, slope, ref radius, out float height, out Point axis);
                 if (!Seat(stop, ref at, radius)) return;
