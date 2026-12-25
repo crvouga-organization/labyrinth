@@ -130,7 +130,7 @@ namespace Labyrinth.Rendering
             {
                 bool cast = d.List >= 3;
                 look.matProps = blocks[d.List];
-                look.material = cast && d.Level == 2 ? solid : trees;
+                look.material = cast && ForestPicker.SolidShadow(forest.Stock[d.Build].Habit.Kind, d.Level) ? solid : trees;
                 look.shadowCastingMode = cast ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off;
                 var mesh = shelf.At(d.Build, d.Level);
                 for (int k = 0; k < d.Count; k += 500)

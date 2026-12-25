@@ -26,6 +26,9 @@ namespace Labyrinth.Rendering
         const float Crisp = 30;              // metres from the eye that a shadow needs the middle level
         static readonly int[] LevelOf = { 0, 1, 2, 1, 2, 2 };
         public static int Map(int list) => list < 3 ? -1 : list < 5 ? 0 : 1;
+        // Distant overlapping boughs can cast as a solid mass. In a palm
+        // every frond is outlined against the sky, even on the second map.
+        public static bool SolidShadow(Timber kind, int level) => level == 2 && kind != Timber.Palm;
         readonly float[] away;
         readonly Nearest nearest;
         sealed class Nearest : IComparer<int>
