@@ -166,27 +166,6 @@ namespace Labyrinth.Simulation
         {
             Slab(h.Landing - new Point(0, h.PierLength / 2),
                 new Point(Harbor.PierHalfWidth, h.PierLength / 2), Harbor.Deck, 1.94f, Support.Pier, Deck);
-            Slab(h.Ship, new Point(3.25f, Harbor.ShipHalfLength), Harbor.Deck, 1.94f, Support.Ship, Deck);
-            Static(Cylinder(Mechanics.CradleRadius, Harbor.Lip, Deck),
-                   At(h.Cradle, Harbor.Deck + Harbor.Lip / 2), Support.Cradle);
-            void Fitting(float x, float z, float a, float c, float y) =>
-                Slab(h.Ship + new Point(x, z), new Point(a, c), Harbor.Deck + y, y, Support.Other);
-            Fitting(0, -8.42f, 1.91f, 1.56f, 2.46f);
-            Fitting(-2.46f, 3.35f, 0.37f, 1.94f, 1.56f);
-            Fitting(0, 0.85f, 0.25f, 0.25f, 11.95f);
-            Fitting(0, -4.65f, 0.29f, 0.29f, 14.15f);
-            Fitting(-2.31f, -1.85f, 0.54f, 1.72f, 1.23f);
-            Fitting(2.31f, -1.15f, 0.54f, 1.54f, 1.03f);
-            Fitting(0, -Harbor.ShipHalfLength + 0.08f, Harbor.Beam(-Harbor.ShipHalfLength), 0.08f, 0.94f);
-            // Fill outboard corners of the rectangular deck up to the measured rail.
-            for (float z = -Harbor.ShipHalfLength; z < Harbor.ShipHalfLength; z += 0.5f)
-            {
-                float inside = MathF.Min(Harbor.Beam(z), Harbor.Beam(z + 0.5f)) - 0.16f;
-                float x = (3.25f + inside) / 2;
-                Fitting(x, z + 0.25f, 3.25f - x, 0.25f, 0.94f);
-                Fitting(-x, z + 0.25f, 3.25f - x, 0.25f, 0.94f);
-            }
-
             FixtureBody(Box(new float3(2 * Harbor.BoatHalfWidth, 1.94f, 2 * Harbor.BoatHalfLength), Deck),
                         new float3(0, -0.97f, 0), false, Support.Boat);
             FixtureBody(Cylinder(0.172f, 4.2f, Deck), new float3(-1.12f, 2.1f, -3.15f), false);

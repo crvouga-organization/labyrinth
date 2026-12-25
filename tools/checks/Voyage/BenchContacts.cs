@@ -106,7 +106,7 @@ namespace Labyrinth.Checks.Voyage
                 if (i < Rules.Crew) Push(ref q, b.Position, ref stone);
                 if (id == BodyId.Ballast) q = stone;
                 if (Blocked(q, b.Y + d.Height, d.Radius)) q = b.Position;
-                float floor = Floor(q, motion.BoatTo, out Support surface);
+                float floor = Floor(q, motion.BoatTo, b.Y, out Support surface);
                 if (id == BodyId.Tideglass)
                 {
                     Point chest = site.Works.Chest;
@@ -189,14 +189,14 @@ namespace Labyrinth.Checks.Voyage
         static bool Inside(Point at, Point center, float half) =>
             MathF.Abs(at.X - center.X) < half && MathF.Abs(at.Z - center.Z) < half;
 
-        float Floor(Point q, Point boat, out Support surface)
+        float Floor(Point q, Point boat, float y, out Support surface)
         {
             Point delta = q - boat;
             if (MathF.Abs(delta.X) <= Harbor.BoatHalfWidth && MathF.Abs(delta.Z) <= Harbor.BoatHalfLength)
             {
                 surface = Support.Boat; return Harbor.Deck;
             }
-            if (harbor.OnShip(q)) { surface = Support.Ship; return Harbor.Deck; }
+            if (harbor.OnShip(q)) { surface = Support.Ship; return ShipLayout.Bearing(q - harbor.Ship, y); }
             if (harbor.OnPier(q)) { surface = Support.Pier; return Harbor.Deck; }
             if (site.Port.Bridge.Contains(q)) { surface = Support.Bridge; return site.Port.Bridge.Top; }
             if (Inside(q, site.Works.Pan, Mechanics.PanHalf))

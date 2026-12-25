@@ -137,12 +137,13 @@ namespace Labyrinth.Contracts
 
             // Match the varying width of the upper rail. These outward
             // fillers close the corners of the straight deck bearings.
-            Fit(Part.Rail, -Harbor.Beam(stern), Harbor.Beam(stern), stern, stern + .16f, 0, .94f);
+            Fit(Part.Rail, -Harbor.Beam(stern), Harbor.Beam(stern), stern, stern + .16f, -Drop, .94f);
+            Fit(Part.Rail, -Harbor.Beam(bow), Harbor.Beam(bow), bow - .16f, bow, -Drop, 0);
             for (float z = stern; z < bow; z += .5f)
             {
                 float inside = MathF.Min(Harbor.Beam(z), Harbor.Beam(z + .5f)) - .16f;
-                Fit(Part.Rail, inside, HalfDeck, z, z + .5f, 0, .94f);
-                Fit(Part.Rail, -HalfDeck, -inside, z, z + .5f, 0, .94f);
+                Fit(Part.Rail, inside, HalfDeck, z, z + .5f, -Drop, .94f);
+                Fit(Part.Rail, -HalfDeck, -inside, z, z + .5f, -Drop, .94f);
             }
             return list.ToArray();
         }

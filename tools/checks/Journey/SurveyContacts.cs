@@ -15,6 +15,7 @@ namespace Labyrinth.Checks.Journey
     {
         readonly Dictionary<(int, int), List<Block>> solids = new Dictionary<(int, int), List<Block>>();
         readonly Dictionary<Block, float> headers = new Dictionary<Block, float>();
+        readonly HashSet<Block> shipBoards = new HashSet<Block>();
         readonly Dictionary<(int, int), List<Block>> boards = new Dictionary<(int, int), List<Block>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
@@ -78,6 +79,15 @@ namespace Labyrinth.Checks.Journey
             }
             boards.Clear();
             headers.Clear();
+            shipBoards.Clear();
+            ShipContacts.Bind(harbor, start, deferred, part =>
+            {
+                var block = new Block(harbor.Ship + part.Center, part.Half, Harbor.Deck + part.Top);
+                Add(block);
+                headers.Add(block, Harbor.Deck + part.Bottom);
+                if (part.Kind == ShipLayout.Part.Deck || part.Kind == ShipLayout.Part.Sole)
+                    shipBoards.Add(block);
+            }, portable: true);
             var plots = new HashSet<Block>();
             foreach (var plot in site.Plots)
             {
@@ -171,6 +181,9 @@ namespace Labyrinth.Checks.Journey
                 foreach (var s in list)
                 {
                     if (s.Top <= low || (cargo && s.Center.Equals(works.Chest))) continue;
+                    // The walking projection uses the continuous pitch
+                    // through the opening. Sight still meets each deck.
+                    if (!sightFrom.HasValue && shipBoards.Contains(s)) continue;
                     Point start = a, end = b;
                     // For an inclined sight line, intersect only the part of
                     // the ray below the top. A rim is lower than the handle.
@@ -286,6 +299,8 @@ namespace Labyrinth.Checks.Journey
 
         public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
         {
+            if (MathF.Min(yA, yB) - radius < Harbor.Deck &&
+                StairBlocks(a - harbor.Ship, yA, b - harbor.Ship, yB, radius)) return false;
             if (HitsRail(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
             foreach (var part in machinery)
                 if (part.Crosses(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
@@ -305,6 +320,29 @@ namespace Labyrinth.Checks.Journey
             return true;
         }
 
+        // Clip sight in the inclined frame of the actual stair bearing.
+        static bool StairBlocks(Point a, float ay, Point b, float by, float radius)
+        {
+            float t0 = 0, t1 = 1;
+            bool Cut(float from, float to, float low, float high)
+            {
+                low -= radius; high += radius;
+                if (from == to) return from >= low && from <= high;
+                float min = (low - from) / (to - from), max = (high - from) / (to - from);
+                t0 = MathF.Max(t0, MathF.Min(min, max));
+                t1 = MathF.Min(t1, MathF.Max(min, max));
+                return t0 <= t1;
+            }
+            if (!Cut(a.X, b.X, ShipLayout.Inner, ShipLayout.Outer)) return false;
+            const float run = ShipLayout.Run, drop = ShipLayout.Drop;
+            float length = MathF.Sqrt(run * run + drop * drop);
+            var dir = new Point(run, drop) * (1 / length);
+            Point p = new Point(a.Z - ShipLayout.Toe, ay - ShipLayout.Floor);
+            Point q = new Point(b.Z - ShipLayout.Toe, by - ShipLayout.Floor);
+            return Cut(p.Dot(dir), q.Dot(dir), 0, length) &&
+                   Cut(p.Dot(dir.Right), q.Dot(dir.Right), 0, ShipLayout.DeckThickness);
+        }
+
         static bool Inside(Point d, float halfX, float halfZ) =>
             MathF.Abs(d.X) <= halfX && MathF.Abs(d.Z) <= halfZ;
 
@@ -312,13 +350,13 @@ namespace Labyrinth.Checks.Journey
         {
             if (harbor.OnShip(p))
             {
-                if (p.Distance(harbor.Cradle) <= Mechanics.CradleRadius)
+                if (y > Harbor.Deck - .5f && p.Distance(harbor.Cradle) <= Mechanics.CradleRadius)
                 {
                     surface = Support.Cradle;
                     return Harbor.Deck + Harbor.Lip;
                 }
                 surface = Support.Ship;
-                return Harbor.Deck;
+                return ShipLayout.Bearing(p - harbor.Ship, y);
             }
             if (Inside(p - boat, Harbor.BoatHalfWidth, Harbor.BoatHalfLength))
             {
@@ -626,6 +664,7 @@ namespace Labyrinth.Checks.Journey
             solids.Clear();
             boards.Clear();
             headers.Clear();
+            shipBoards.Clear();
         }
     }
 

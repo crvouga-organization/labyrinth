@@ -37,6 +37,8 @@ namespace Labyrinth.Simulation
                 float rise = b.Vertical;
                 if (b.Active && advance)
                 {
+                    if (b.On(Support.Ship) && ShipLayout.InHatch(b.Position - Harbor.Ship) && v.Squared > 9)
+                        v = v.Unit * 3;
                     v += Drift(b) * Rules.Hz;
                     bool swimming = Float(b, ref v, ref rise, false);
                     v = AroundWalkers(id, b, v);
@@ -88,6 +90,17 @@ namespace Labyrinth.Simulation
 
         internal static float WalkingRise(IIsland island, Body b, Point v)
         {
+            if (b.On(Support.Ship))
+            {
+                Point local = b.Position - island.Port.Harbor.Ship;
+                Point target = local + v * Rules.Seconds;
+                if (!ShipLayout.InHatch(local) && !ShipLayout.InHatch(target)) return b.Vertical;
+                float rise = ShipLayout.Bearing(target, b.Y) - ShipLayout.Bearing(local, b.Y);
+                // A step along the stair can project up or down the pitch.
+                // A sideways drive into a coaming cannot project to another deck.
+                return MathF.Abs(rise) <= ShipLayout.Grade * v.Length * Rules.Seconds + .001f
+                    ? rise * Rules.Hz : b.Vertical;
+            }
             if (!b.On(Support.Ground | Support.Bridge) || v.Squared < 0.0001f) return b.Vertical;
             var relief = IslandRelief.For(island);
             bool timber = relief.OnTimber(b.Position, out float top) && b.Y >= top - .22f;
@@ -105,6 +118,9 @@ namespace Labyrinth.Simulation
 
         bool Float(Body body, ref Point velocity, ref float vertical, bool cargo)
         {
+            // At the stair break the boots can leave contact for a tick.
+            // The ship displaces the sea even when nobody is touching it.
+            if (ShipLayout.Inside(body.Position - Harbor.Ship, body.Y)) return false;
             if (Tidal) return Wade(body, ref velocity, ref vertical, cargo);
             if (body.On(Support.Boat | Support.Ship | Support.Pier | Support.Bridge)) return false;
             Surface here = Island.Sample(body.Position);
@@ -130,6 +146,7 @@ namespace Labyrinth.Simulation
                                report.Impact(id), result.Y);
                     Surface water = Island.Sample(result.Position);
                     if (water.Depth > 0 && result.Y < water.Water - 0.1f &&
+                        !ShipLayout.Inside(result.Position - Harbor.Ship, result.Y) &&
                         drive.Start.Y >= Island.Sample(drive.Start.Position).Water - 0.1f)
                         Notify(VoyageEventKind.Splash, result.Position, i < Rules.Crew ? i : -1, i,
                                drive.Start.Velocity.Length, water.Water);

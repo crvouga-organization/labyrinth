@@ -145,6 +145,7 @@ namespace Labyrinth.Simulation
             deferred.Clear();
             InstallShore(start);
             InstallHarbor(site.Port.Harbor);
+            InstallShip(site.Port.Harbor, start);
             InstallCoffer();
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -195,7 +196,7 @@ namespace Labyrinth.Simulation
                 {
                     // A walking capsule can slide past a jamb. When standing on a slope,
                     // give the solver traction against gravity without locking the body.
-                    bool stand = d.Start.On(Support.Ground) && d.Velocity.Squared == 0;
+                    bool stand = d.Start.On(Support.Ground | Support.Ship) && d.Velocity.Squared == 0;
                     if (planted[i] != stand)
                     {
                         EntityManager.SetComponentData(e, stand ? boots[i].Stand : boots[i].Walk);

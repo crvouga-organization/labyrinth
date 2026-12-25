@@ -368,8 +368,9 @@ namespace Labyrinth.Player
         void Step(Point at, float y, int phase, float pressure, ulong id, bool splash, int source)
         {
             var ground = Island.Sample(at);
-            bool deck = MathF.Abs(y - Harbor.Deck) < 0.32f &&
-                        (harbor.OnBoat(at, phase) || harbor.OnShip(at) || harbor.OnPier(at));
+            bool deck = harbor.OnShip(at)
+                ? MathF.Abs(y - ShipLayout.Bearing(at - harbor.Ship, y)) < .32f
+                : MathF.Abs(y - Harbor.Deck) < .32f && (harbor.OnBoat(at, phase) || harbor.OnPier(at));
             // Grass and stone need a clear sole. A worn edge used to flip the
             // timbre on every plant and stack two samples into a crunch.
             bool wood = IslandRelief.For(Island).OnTimber(at, out float top) && top > ground.Y &&

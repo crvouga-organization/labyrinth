@@ -49,6 +49,8 @@ namespace Labyrinth.Simulation
                 Point d = pile.At - p.Position;
                 if (d.Squared > 1.9f * 1.9f || d.Squared >= best || MathF.Abs(pile.Y - p.Y) > 1.5f ||
                     d.Squared > .3f && d.Dot(face) < .3f * d.Length) continue;
+                if (Harbor.OnShip(pile.At) &&
+                    !contacts.Clear(p.Position, p.Y + .9f, pile.At, pile.Y + .12f, .06f)) continue;
                 best = d.Squared; arg = i;
                 offer = v.Fits(pile.Ware, pile.Count) ? RunHint.Take : RunHint.Full;
             }
@@ -253,7 +255,8 @@ namespace Labyrinth.Simulation
             if (run.Piles.Count == RunState.MostPiles) run.Piles.RemoveAt(0);
             Point at = p.Position + Point.Forward(p.Yaw) * .8f;
             if (!contacts.Clear(p.Position, p.Y + .6f, at, p.Y + .6f, .1f)) at = p.Position;
-            run.Piles.Add(new Pile { Ware = ware, Count = (byte)count, At = at, Y = Floor(at) });
+            float y = Harbor.OnShip(at) ? ShipLayout.Bearing(at - Harbor.Ship, p.Y) : Floor(at);
+            run.Piles.Add(new Pile { Ware = ware, Count = (byte)count, At = at, Y = y });
         }
 
         public bool CanLay(int seat) => run != null && crew[seat].Active && Of(seat).Count[crew[seat].Selected] > 0 &&

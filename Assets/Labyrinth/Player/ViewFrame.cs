@@ -166,9 +166,12 @@ namespace Labyrinth.Player
 
         static float Support(Harbor harbor, Sailor sailor, int phase)
         {
-            if (MathF.Abs(sailor.Y - Harbor.Deck) > 0.32f) return 0;
-            if (harbor.OnBoat(sailor.Position, phase)) return 1;
-            return harbor.OnShip(sailor.Position) ? 0.58f : 0;
+            if (harbor.OnShip(sailor.Position))
+            {
+                float bearing = ShipLayout.Bearing(sailor.Position - harbor.Ship, sailor.Y);
+                return MathF.Abs(sailor.Y - bearing) <= .32f ? .58f : 0;
+            }
+            return MathF.Abs(sailor.Y - Harbor.Deck) <= .32f && harbor.OnBoat(sailor.Position, phase) ? 1 : 0;
         }
 
         public static int Watching(PlaySnapshot view)
