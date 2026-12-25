@@ -39,7 +39,7 @@ namespace Labyrinth.Checks
                     !ground.Clear(free, overlap, .31f) &&
                     ground.Clear(overlap, overlap - step, .31f) && ground.Clear(overlap, free, .31f),
                     "A quay retrofit stranded an old porter or admitted a new one");
-            var berth = new Harbor(port.Landing).Boat(Harbor.Journey);
+            var berth = port.Harbor.Boat(Harbor.Journey);
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             for (int i = 0; i < (int)DoorId.Count; i++)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, island.Works, default, true, false, false);
@@ -85,7 +85,10 @@ namespace Labyrinth.Checks
             // here as well, so test the spar and glass separately at height.
             for (int side = -1; side <= 1; side += 2)
             {
-                Point post = port.Landing + x * (side * 1.57f) - z * (side < 0 ? 8.66f : 3.06f);
+                // Measure independently from the two ends. The landward
+                // lamp stays a bay from shore as the sea lamp moves out.
+                Point post = port.Landing + x * (side * 1.57f) -
+                             z * (side < 0 ? port.Harbor.PierLength - 5.84f : 3.06f);
                 Point lane = post - x * (.14f * side);
                 Point lamp = post - x * (.55f * side);
                 float eye = Harbor.Deck + 1.6f, glass = Harbor.Deck + 2.61f;

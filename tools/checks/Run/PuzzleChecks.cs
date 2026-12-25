@@ -85,7 +85,7 @@ namespace Labyrinth.Checks
             Require(plan.Puzzles.Select(p => (p.Kind, p.Bay, p.Gift)).SequenceEqual(again.Puzzles.Select(p => (p.Kind, p.Bay, p.Gift))), "one visit set two lots of puzzles");
             Require(plan.Puzzles.Select(p => p.Kind).Distinct().Count() == plan.Puzzles.Count, $"seed {island.Seed} sets the same puzzle twice");
             Require(RunPlan.For(island, 0, RunPlan.First).Puzzles.Count == 0, "the first edition has grown puzzles");
-            Point landing = new Harbor(island.Port.Landing).Landing;
+            Point landing = island.Port.Harbor.Landing;
             foreach (var ring in new[] { Ring.Hedge, Ring.Stone })
             {
                 int gate = Enumerable.Range(0, plan.Puzzles.Count).Single(i => plan.Puzzles[i].Ring == ring && plan.Puzzles[i].Gift == PuzzleGift.Gate);

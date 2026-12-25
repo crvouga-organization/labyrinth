@@ -74,7 +74,7 @@ namespace Labyrinth.Contracts
             readonly TradeStand stand;
             readonly float standTop;
             readonly QuayFitting tower, cask;
-            readonly QuayFitting[] moorings = new QuayFitting[QuayFitting.PierParts];
+            readonly QuayFitting[] moorings;
             readonly Farmstead fold;
             readonly Dictionary<(int, int), List<Barrier>> blocks = new Dictionary<(int, int), List<Barrier>>();
 
@@ -108,6 +108,7 @@ namespace Labyrinth.Contracts
                 well = new Wellhead(island);
                 tower = QuayFitting.Light(island);
                 cask = QuayFitting.Cask(island.Port.Landing);
+                moorings = new QuayFitting[island.Port.Harbor.PierParts];
                 for (int i = 0; i < moorings.Length; ++i) moorings[i] = QuayFitting.Timber(island, i);
                 stand = TradeStand.Fit(island);
                 if (stand.Present)
@@ -148,7 +149,8 @@ namespace Labyrinth.Contracts
             // when its original elevation was higher than the deck.
             void Landing(Point at)
             {
-                const float half = Harbor.PierHalfWidth, run = Harbor.PierLength * .5f;
+                const float half = Harbor.PierHalfWidth;
+                float run = island.Port.Harbor.PierLength * .5f;
                 const float depth = PlantSupport.ApronDepth;
                 Index(new Block(at - new Point(0, run), new Point(half, run), Harbor.Deck),
                       underside: Harbor.Deck - .171f);
@@ -201,7 +203,7 @@ namespace Labyrinth.Contracts
                 if (well.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (tower.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2) ||
                     cask.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
-                if (QuayFitting.NearPier(island.Port.Landing, a, b, pad))
+                if (QuayFitting.NearPier(island.Port.Harbor, a, b, pad))
                     foreach (var part in moorings)
                         if (part.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;

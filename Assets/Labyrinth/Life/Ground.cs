@@ -144,7 +144,7 @@ namespace Labyrinth.Life
             levels = island as IIslandLevels;
             Port port = island.Port;
             Well = new Wellhead(island);
-            harbor = new Harbor(port.Landing);
+            harbor = port.Harbor;
             bridge = port.Bridge;
             rails = new BridgeRails(bridge);
             void Quay(QuayFitting part)
@@ -162,7 +162,7 @@ namespace Labyrinth.Life
             }
             Quay(QuayFitting.Light(island));
             Quay(QuayFitting.Cask(port.Landing));
-            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
+            for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
             var north = new Point(0, 1);
             foreach (var slab in relief.Masonry)
                 if (slab.Pier) Add(new Solid(slab.Center, slab.Half, slab.Top, north), slab.Center, slab.Bounds);

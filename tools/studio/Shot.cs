@@ -24,7 +24,7 @@ internal static partial class Shot {
     }
     var pair = Both = Surveyor.Read(File.ReadAllBytes(file), seed);
     S = a[2] == "1" ? pair.Second : pair.First;
-    H = new Harbor(S.Port.Landing);
+    H = S.Port.Harbor;
     if (a.Length > 3 && a[3] == "info") { Info(); return; }
     if (a[3] == "run") { RunInfo(); return; }
     if (a[3] == "climb") { ClimbInfo(); return; }

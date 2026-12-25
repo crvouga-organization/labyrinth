@@ -82,7 +82,7 @@ namespace Labyrinth.Checks
         static void PileSeat(Yard yard)
         {
             var p = new V(yard.Port.Landing.X+Harbor.PierHalfWidth+.02f,Harbor.Deck,
-                          yard.Port.Landing.Z-Harbor.PierLength+.24f);
+                          yard.Port.Landing.Z-yard.Port.Harbor.PierLength+.24f);
             Chunk Pile(float bed)
             {
                 var art = new Workshop(yard);

@@ -68,7 +68,7 @@ namespace Labyrinth.Contracts
             var frame = ((ILayeredIsland)island).Frame;
             var ground = new Pitches(island);
             var woods = Woods.For(island, plan);
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             foreach (var spot in plan.Spots) ground.Keep(spot.At, spot.Solid + 2.4f);
             foreach (var den in plan.Lairs) ground.Keep(den.At, 2.4f);
             foreach (var p in new[] { plan.Arena, island.Works.Entrance.Center }) ground.Keep(p, 9);

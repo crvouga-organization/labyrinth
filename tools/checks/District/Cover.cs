@@ -31,7 +31,7 @@ namespace Labyrinth.Checks
             foreach (var v in gentle[5].Vertices)
             {
                 var d = new Point(v.X,v.Z)-beach.Port.Landing;
-                Require(d.Z > .38f || d.Z < -Harbor.PierLength || MathF.Abs(d.X) > Harbor.PierHalfWidth,
+                Require(d.Z > .38f || d.Z < -beach.Port.Harbor.PierLength || MathF.Abs(d.X) > Harbor.PierHalfWidth,
                         "debris on the pier");
             }
             var scrub = steep.Single(c => c.CastsShadow && c.LeafCorners.Length > 0 &&
@@ -54,7 +54,7 @@ namespace Labyrinth.Checks
         // where the vertex shader displaces the fine and coarse patches.
         static void CheckWater(IIsland chart, Chunk water)
         {
-            var harbor = new Harbor(chart.Port.Landing);
+            var harbor = chart.Port.Harbor;
             var edges = new HashSet<(int,int)>();
             var incident = new int[water.Vertices.Length];
             var leading = new int[water.Vertices.Length];

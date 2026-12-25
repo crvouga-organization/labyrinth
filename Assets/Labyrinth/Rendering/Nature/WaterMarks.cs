@@ -224,7 +224,7 @@ namespace Labyrinth.Rendering
         // Everything fixed that the sea washes round.
         public static void Fixed(IIsland island, RunPlan plan, List<MarkCorner> corners, List<int> faces)
         {
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var hull = new Point[34];
             for (int i = 0; i < 17; i++)
             {
@@ -236,9 +236,9 @@ namespace Labyrinth.Rendering
             Array.Reverse(hull);
             Collar(corners, faces, hull, .6f, .7f, 11);
             for (int side = -1; side <= 1; side += 2)
-            for (int i = 0; i <= QuayFitting.Bays; i++)
+            for (int i = 0; i <= harbor.Bays; i++)
             {
-                Point post = harbor.Landing + new Point(side * QuayFitting.Rail, QuayFitting.Toe + QuayFitting.Span * i - Harbor.PierLength);
+                Point post = QuayFitting.Station(harbor, side, i);
                 if (island.Sample(post).Y < Harbor.Sea + .3f) Collar(corners, faces, Round(post, .12f), .34f, .9f, (byte)(i * 16 + side + 1));
             }
             foreach (var stone in Stones.For(island, plan).All)

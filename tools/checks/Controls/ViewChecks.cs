@@ -28,7 +28,7 @@ namespace Labyrinth.Checks
         static PlaySnapshot OnDeck(IIsland island, ulong tick, uint run = 0)
         {
             var sailors = new Sailor[Rules.Crew];
-            sailors[0] = new Sailor { Online = true, Occupied = true, Position = new Harbor(island.Port.Landing).Seat(0),
+            sailors[0] = new Sailor { Online = true, Occupied = true, Position = island.Port.Harbor.Seat(0),
                 Y = Harbor.Deck, Yaw = 0.125f, Pitch = 0.008f, Ack = 19, Purse = 5 };
             return new PlaySnapshot { Island = island, Crew = sailors, Tick = tick, Run = run };
         }
@@ -123,7 +123,7 @@ namespace Labyrinth.Checks
         static void CameraChecks()
         {
             var island = new ControlIsland { Seed = ulong.MaxValue };
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var settings = new Preferences { DeckMotion = 0 };
             var start = OnDeck(island, 10);
             var look = new Controls();

@@ -9,14 +9,16 @@ namespace Labyrinth.World
     internal readonly struct Offer
     {
         internal readonly Geography Frame;
-        internal readonly Point Landing, Wheel;
+        internal readonly Point Wheel;
+        internal readonly Harbor Harbor;
+        internal Point Landing => Harbor.Landing;
         internal readonly Block Bridge;
         internal readonly int Id, Score;
         internal readonly float Fisheries, Shelter, Power, Gap;
         internal Offer(Geography frame, Point landing, Point wheel, Block bridge,
-                       int id, int score, float fisheries, float shelter, float power, float gap)
+                       int id, int score, float fisheries, float shelter, float power, float gap, int bays = Harbor.IssuedBays)
         {
-            Frame = frame; Landing = landing; Wheel = wheel; Bridge = bridge;
+            Frame = frame; Harbor = new Harbor(landing, bays); Wheel = wheel; Bridge = bridge;
             Id = id; Score = score; Fisheries = fisheries; Shelter = shelter; Power = power; Gap = gap;
         }
     }
@@ -71,7 +73,8 @@ namespace Labyrinth.World
                         var landing = frame.ToWorld(p);
                         if (!Mill(land, nearby, frame, landing, out Point wheel, out Block bridge,
                                   out float power)) continue;
-                        if (!Sound(land, p, heading, 4)) continue;
+                        int bays = Berth(land, p, heading);
+                        if (bays == 0) continue;
                         float banks = 0, soil = 0, fish = 0;
                         for (int x = -40; x <= 40; x += 10)
                         {
@@ -101,7 +104,7 @@ namespace Labyrinth.World
                                       heading.Dot(toward) * 5 - heart.Length * 0.033f;
                         int id = (i * 4 + k) * 32 + h;
                         offers.Add(new Offer(frame, landing, wheel, bridge, id, Round(score * 100),
-                                             fisheries, protection, power, gap));
+                                             fisheries, protection, power, gap, bays));
                     }
                 }
             }
@@ -162,25 +165,45 @@ namespace Labyrinth.World
             return 1 - sum / possible;
         }
 
-        internal static bool Sound(Terrain land, Point p, Point forward, float step)
+        // Hang cargo inboard of the landing stage. Leave two open bays
+        // at the head for a passing launch to turn off the strand. Walk
+        // the trestles out by one span at a time until both hulls float.
+        internal static int Berth(Terrain land, Point p, Point forward)
+        {
+            for (int bays = Harbor.WorkingBays; bays <= Harbor.MaxBays; bays++)
+            {
+                var h = new Harbor(default, bays);
+                float inside = h.PierLength - 2 * Harbor.Bay;
+                if (land.Sample(p - forward * inside).Y > Harbor.Sea - .55f && bays < Harbor.MaxBays)
+                    continue;
+                if (Sound(land, p, forward, 4, h) && Sound(land, p, forward, .5f, h)) return bays;
+            }
+            return 0;
+        }
+
+        internal static bool Sound(Terrain land, Point p, Point forward, float step, Harbor harbor)
         {
             // The coarse sailing search stops at the toe of the quay. During
             // the detailed sounding, also keep the bearers out of a freshet
             // crossing the shore end from one side.
-            if (land.ChannelBanks && step <= .5f && !PierClear(land, p, forward)) return false;
-            var harbor = new Harbor(default);
-            float bow = -harbor.Ship.Z - Harbor.ShipHalfLength;
-            float stern = -harbor.Ship.Z + Harbor.ShipHalfLength;
-            for (float m = Harbor.PierLength; m <= stern + step; m += step)
+            if (land.ChannelBanks && step <= .5f && !PierClear(land, p, forward, harbor.PierLength)) return false;
+            float draught = harbor.Bays == Harbor.IssuedBays ? 1.6f : ShipLayout.Draught + .16f;
+            // Do the sweep in local coordinates both when first ranked
+            // and on reload. Translating a float through a distant origin
+            // must not change the last sounding or beam at a station.
+            float center = -new Harbor(default, harbor.Bays).Ship.Z;
+            float bow = center - Harbor.ShipHalfLength;
+            float stern = center + Harbor.ShipHalfLength;
+            for (float m = harbor.PierLength; m <= stern + step; m += step)
             {
                 float station = MathF.Min(m, stern);
                 bool ship = station >= bow;
-                float width = ship ? Harbor.Beam(-station - harbor.Ship.Z) : Harbor.BoatHalfWidth;
+                float width = ship ? Harbor.Beam(center - station) : Harbor.BoatHalfWidth;
                 for (int side = -1; side <= 1; side++)
                 {
                     var q = p - forward * station + forward.Right * (width * side);
                     var s = land.Sample(q);
-                    if (s.Y > Harbor.Sea - (ship ? 1.6f : 0.57f) ||
+                    if (s.Y > Harbor.Sea - (ship ? draught : 0.57f) ||
                         (Terrain.Inside(q, Terrain.Step) && land.Cells[Terrain.Index(q)].Catchment != 0))
                         return false;
                 }
@@ -191,10 +214,11 @@ namespace Labyrinth.World
         // Water height is linear over a survey facet. On its intersection
         // with a rotated pier the highest stage must be at a pier corner, an
         // enclosed survey vertex, or a crossing of a side and a facet edge.
-        internal static bool PierClear(Terrain land, Point landing, Point forward)
+        internal static bool PierClear(Terrain land, Point landing, Point forward,
+                                       float length = Harbor.IssuedLength)
         {
             const float limit = Harbor.Deck - .18f; // 17 cm timber depth and 1 cm allowance
-            const float length = Harbor.PierLength, half = Harbor.PierHalfWidth;
+            const float half = Harbor.PierHalfWidth;
             Point toe = landing - forward * length;
             Point side = forward.Right * half;
             if (!Edge(landing - side, landing + side) || !Edge(toe + side, toe - side) ||

@@ -164,8 +164,8 @@ namespace Labyrinth.Simulation
 
         void InstallHarbor(Harbor h)
         {
-            Slab(h.Landing - new Point(0, Harbor.PierLength / 2),
-                new Point(Harbor.PierHalfWidth, Harbor.PierLength / 2), Harbor.Deck, 1.94f, Support.Pier, Deck);
+            Slab(h.Landing - new Point(0, h.PierLength / 2),
+                new Point(Harbor.PierHalfWidth, h.PierLength / 2), Harbor.Deck, 1.94f, Support.Pier, Deck);
             Slab(h.Ship, new Point(3.25f, Harbor.ShipHalfLength), Harbor.Deck, 1.94f, Support.Ship, Deck);
             Static(Cylinder(Mechanics.CradleRadius, Harbor.Lip, Deck),
                    At(h.Cradle, Harbor.Deck + Harbor.Lip / 2), Support.Cradle);

@@ -18,7 +18,7 @@ namespace Labyrinth.Checks.Journey
         readonly Dictionary<(int, int), List<Block>> boards = new Dictionary<(int, int), List<Block>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
-        readonly List<QuayFitting> quay = new List<QuayFitting>(2 + QuayFitting.PierParts);
+        readonly List<QuayFitting> quay = new List<QuayFitting>();
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
         readonly DeferredSolids deferred = new DeferredSolids();
@@ -44,7 +44,7 @@ namespace Labyrinth.Checks.Journey
             relief = IslandRelief.For(island);
             works = island.Works;
             chestHalf = Chest.WorldHalf(works);
-            harbor = new Harbor(island.Port.Landing);
+            harbor = island.Port.Harbor;
             boat = start.Boat;
             solids.Clear();
             deferred.Clear();

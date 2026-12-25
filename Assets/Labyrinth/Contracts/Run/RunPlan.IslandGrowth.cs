@@ -283,7 +283,7 @@ namespace Labyrinth.Contracts
         {
             var givers = new List<Person> { Person.Smith, Person.Healer, Person.Builder, Person.Keeper, Person.Sedge };
             dice.Shuffle(givers);
-            var quay = new Harbor(island.Port.Landing).Landing;
+            var quay = island.Port.Landing;
             Quay = quay;
             foreach (var giver in givers)
             {

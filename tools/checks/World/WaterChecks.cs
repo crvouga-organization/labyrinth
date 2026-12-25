@@ -162,7 +162,7 @@ namespace Labyrinth.Checks
         static void CheckLaunch(IIsland island)
         {
             var waters = Waters.For(island);
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             float heave = 0, tilt = 0, jump = 0;
             Ride before = default;
             for (int k = 0; k < 6000; k++)
@@ -183,7 +183,7 @@ namespace Labyrinth.Checks
         static void CheckVoices(IIsland island)
         {
             var waters = Waters.For(island);
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var beach = waters.Heard(harbor.Landing, 40, 0);
             var maze = waters.Heard(island.Works.Entrance.Center, 40, 0);
             var brook = waters.Brook;
@@ -260,7 +260,7 @@ namespace Labyrinth.Checks
                     if (open == 0) dry++;
                     parts += System.Numerics.BitOperations.PopCount((uint)open);
                 }
-                Point deck = new Harbor(island.Port.Landing).Boat(0);
+                Point deck = island.Port.Harbor.Boat(0);
                 Require(sight.Open(new Vector3(deck.X, 3, deck.Z)) == all, "part of the sea is missing from the deck");
                 Require(dry > places / 10, $"seed {seed}: only {dry} of {places} courts hide the sea");
                 Console.WriteLine($"seed {seed}: {dry} of {places} courts draw no sea, {parts / places:F1} of {SeaGrid.Parts} parts on average");

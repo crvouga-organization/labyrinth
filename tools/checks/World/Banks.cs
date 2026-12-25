@@ -98,7 +98,7 @@ namespace Labyrinth.Checks
 
             // A local crest halfway between sounding stations just reaches the
             // timber. Neither the landing nor any half-metre sample detects it.
-            var landing = new Point(0, Harbor.PierLength * .5f);
+            var landing = new Point(0, Harbor.IssuedLength * .5f);
             Array.Fill(terrain.Cells, new Earth { Bed = -850, Stage = -618 });
             terrain.Cells[ne].Stage = -561;
             for (int k = 0; k <= 29; k++)
@@ -107,7 +107,7 @@ namespace Labyrinth.Checks
                         "Fixture no longer tests the space between samples");
             foreach (Point north in new[] { new Point(0, 1), new Point(.6f, .8f) })
             {
-                var at = north * (Harbor.PierLength * .5f);
+                var at = north * (Harbor.IssuedLength * .5f);
                 terrain.Cells[ne].Stage = -561;
                 Require(!Coast.PierClear(terrain, at, north), "Missed flood under a quay");
                 terrain.Cells[ne].Stage = -563;
@@ -117,12 +117,31 @@ namespace Labyrinth.Checks
 
         static void CheckQuay(SurveyedIsland island)
         {
+            // A sandbar at the head of the shortest wharf should
+            // require extra spans. Neither the course nor the walk to
+            // the rail from the cradle should change.
+            var water = new Terrain(0, 1, default, default);
+            Array.Fill(water.Cells, new Earth { Bed = -1060, Stage = -618 });
+            Point axis = new Point(0, 1);
+            var shortPier = new Harbor(default, Coast.Berth(water, default, axis));
+            water.Cells[Index(new Point(0, -24))].Bed = -570;
+            var longPier = new Harbor(default, Coast.Berth(water, default, axis));
+            Require(shortPier.Bays == Harbor.WorkingBays && longPier.Bays > shortPier.Bays &&
+                    (longPier.Cradle - longPier.Ship).Distance(shortPier.Cradle - shortPier.Ship) < .0001f &&
+                    longPier.Landing.Equals(shortPier.Landing) &&
+                    MathF.Abs(longPier.Berth.Distance(longPier.Boat(0)) - Harbor.LaunchRun) < .0001f,
+                    "Shoal did not move the berth independently of the landing and boat run");
+            var wharf = island.Port.Harbor;
+            int n = (int)MathF.Ceiling(wharf.PierLength * 10);
+            Require(wharf.Bays >= Harbor.WorkingBays && wharf.Bays <= Harbor.MaxBays &&
+                    MathF.Abs(wharf.Berth.Distance(wharf.Toe) - Harbor.BoatHalfLength) < .001f &&
+                    wharf.OnPier(wharf.Toe), "Broken link from the launch to the pier");
             // Independently sound the occupied rectangle, in the boat's frame.
             for (int i = 0; i <= 31; i++)
-            for (int j = 0; j <= 145; j++)
+            for (int j = 0; j <= n; j++)
             {
                 Point p = island.Port.Landing + new Point((2 * i / 31f - 1) * Harbor.PierHalfWidth,
-                                                         -j / 145f * Harbor.PierLength);
+                                                         -j / (float)n * wharf.PierLength);
                 Require(island.Sample(p).Water <= Harbor.Deck - .179f, "High water under occupied pier");
             }
         }
@@ -132,6 +151,9 @@ namespace Labyrinth.Checks
             Require(source.Land.ChannelBanks && mounted.Land.ChannelBanks, "Lost river bank recipe");
             Require(source.Atlas.JointedRock == mounted.Atlas.JointedRock &&
                     source.Atlas.BeddedRock == mounted.Atlas.BeddedRock, "Lost rock surface recipe");
+            Require(source.Atlas.RegionalFlora == mounted.Atlas.RegionalFlora &&
+                    source.Port.Harbor.Bays == mounted.Port.Harbor.Bays &&
+                    source.Port.Harbor.Ship.Equals(mounted.Port.Harbor.Ship), "Lost settlement survey");
             var first = source.Atlas.Land;
             var guest = mounted.Atlas.Land;
             for (int i = 0; i < Terrain.Length; i++)

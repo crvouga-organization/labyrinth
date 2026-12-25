@@ -138,7 +138,7 @@ namespace Labyrinth.Checks
                     Heard(d.Center, y, Cue.Wheel) == 0 && joint == Heard(shaft.Wall - shaft.Axis * .05f, y),
                     $"A mill joint doubled the screen, hid a splash or muffled a clear ray on {town.Seed}");
 
-            Point berth = new Harbor(town.Port.Landing).Berth;
+            Point berth = town.Port.Harbor.Berth;
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             for (int i = 0; i < (int)DoorId.Count; i++)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, town.Works, default, false, false, false);

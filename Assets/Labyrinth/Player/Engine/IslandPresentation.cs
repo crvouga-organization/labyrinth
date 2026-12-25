@@ -47,7 +47,7 @@ namespace Labyrinth.Player
             Island = start.Island;
             Inspector = start.Inspector;
             Run = start.Run;
-            harbor = new Harbor(Island.Port.Landing);
+            harbor = Island.Port.Harbor;
             cut = start.Models;
             building = Build(start, camera, silent, repeat).GetEnumerator();
         }

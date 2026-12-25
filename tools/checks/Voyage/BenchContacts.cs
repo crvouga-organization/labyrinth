@@ -28,7 +28,7 @@ namespace Labyrinth.Checks.Voyage
             Program.Require(!Disposed && site == null, "rebound an attached world");
             Bindings++;
             site = (MeasuredIsland)island;
-            harbor = new Harbor(site.Port.Landing);
+            harbor = site.Port.Harbor;
             for (int i = 0; i < lift.Length; i++)
             {
                 guides[i] = start[(DoorId)i];

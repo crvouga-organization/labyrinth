@@ -81,7 +81,7 @@ namespace Labyrinth.Contracts
             }
             if (best == null) return null;
             // Clear of the ridge and its trees, and then some five degrees more.
-            Point ship = new Harbor(island.Port.Landing).Ship;
+            Point ship = island.Port.Harbor.Ship;
             float seen = Horizon(island, ship, Harbor.Deck + 1.65f, best.At, Canopy) + .095f * ship.Distance(best.At);
             float height = MathF.Max(MathF.Max(seen, best.Bearing + 40) - best.Floor, Least);
             return new Spire(best.At, best.Floor, best.Bearing, MathF.Min(height, Most), new List<Point>(best.Feet).ToArray());

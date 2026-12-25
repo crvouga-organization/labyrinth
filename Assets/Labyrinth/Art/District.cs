@@ -131,7 +131,7 @@ namespace Labyrinth.Art
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
             var art = new Workshop(island, new DistrictParts(ingredients)) { Undergrowth = undergrowth };
             art.SurveyRefuges(wildlife, supports);
-            foreach (var chunk in ingredients.Fleet(new Harbor(island.Port.Landing))) yield return chunk;
+            foreach (var chunk in ingredients.Fleet(island.Port.Harbor)) yield return chunk;
             foreach (var chunk in Shore(island, art, groupByStreet)) yield return chunk;
         }
 
@@ -201,7 +201,7 @@ namespace Labyrinth.Art
         internal Workshop(IIsland island, DistrictParts parts = null)
         {
             this.island = island;
-            harbor = new Harbor(island.Port.Landing);
+            harbor = island.Port.Harbor;
             this.parts = parts;
         }
 

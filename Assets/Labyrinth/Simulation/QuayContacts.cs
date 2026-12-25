@@ -26,7 +26,7 @@ namespace Labyrinth.Simulation
 
             Register(QuayFitting.Light(island));
             Register(QuayFitting.Cask(island.Port.Landing));
-            for (int i = 0; i < QuayFitting.PierParts; ++i) Register(QuayFitting.Timber(island, i));
+            for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Register(QuayFitting.Timber(island, i));
         }
     }
 }

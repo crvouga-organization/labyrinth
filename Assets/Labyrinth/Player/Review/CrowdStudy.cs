@@ -48,7 +48,7 @@ namespace Labyrinth.Player
             if (MathF.Max(highX - lowX, highZ - lowZ) > Reach) yield break;
             var center = new Point((lowX + highX) * .5f, (lowZ + highZ) * .5f);
             // Copies of the ship would stand between the deck and the view.
-            if ((center - new Harbor(island.Port.Landing).Ship).Length < Harbor.ShipHalfLength) yield break;
+            if ((center - island.Port.Harbor.Ship).Length < Harbor.ShipHalfLength) yield break;
             float ground = island.Sample(center).Y;
             for (int i = 1; i < Total; ++i)
             {

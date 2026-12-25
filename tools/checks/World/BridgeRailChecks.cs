@@ -45,7 +45,7 @@ namespace Labyrinth.Checks
             float y = deck.Top, side = rails.Width - .084f;
             Point post = deck.Center + across * side, bay = post + along * (rails.Span / 6);
             var ground = new Ground(island, !island.Port.Abandoned);
-            var boat = new Harbor(island.Port.Landing).Boat(Harbor.Journey);
+            var boat = island.Port.Harbor.Boat(Harbor.Journey);
             var frame = new MotionFrame { Boat = boat, BoatTo = boat };
             for (int i = 0; i < (int)DoorId.Count; ++i)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, island.Works, default, true, false, false);

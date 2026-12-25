@@ -15,7 +15,7 @@ namespace Labyrinth.Checks
             CheckPasture(map, village);
             var ground = new Ground(map, village.Farmer >= 0);
             var p = map.Port;
-            var crew = new[] { LifeWitness(map, new Harbor(p.Landing).Seat(0)) };
+            var crew = new[] { LifeWitness(map, p.Harbor.Seat(0)) };
             var customer = LifeWitness(map, p.Counter, (p.Seller - p.Counter).Yaw);
             customer.Y = ground.Height(p.Counter);
             Require(village.Offer(customer) == SupplyOffer.Buy, "no offer at the public counter");

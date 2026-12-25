@@ -17,7 +17,7 @@ namespace Labyrinth.Checks
             var sites = island.Atlas.Town.Sites;
             var records = sites.Where(s => s.Kind == Feature.Resident).ToArray();
             var ground = new Ground(town, !town.Port.Abandoned);
-            var frame = new MotionFrame { Boat = new Harbor(town.Port.Landing).Berth };
+            var frame = new MotionFrame { Boat = town.Port.Harbor.Berth };
             for (int d = 0; d < (int)DoorId.Count; d++)
                 frame.Guides[d] = Mechanics.Drive((DoorId)d, island.Works, default, false, false, false);
             using var contacts = new Journey.SurveyContacts();

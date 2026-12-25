@@ -140,7 +140,7 @@ namespace Labyrinth.Checks
                 return bytes;
             }
             var charts = RoomCharts.Read(Rules.ParseSeed(args[1]), Record(Rules.ChartLimit), false);
-            var harbor = new Harbor(charts.First.Port.Landing);
+            var harbor = charts.First.Port.Harbor;
             var observer = market && args[2] is "sight" or "sight-plan" ? new WorldSuite.BrowserSight(charts.First) : null;
             object course = market ? LandingCourse(charts.First, args[2] != "market", observer) : null;
             object trip = voyage ? ReturnCourse(charts.First) : null;

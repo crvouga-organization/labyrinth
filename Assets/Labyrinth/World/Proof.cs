@@ -67,7 +67,7 @@ namespace Labyrinth.World
             Unless(MathF.Abs(i.Natural(p.Landing).Y - Harbor.Deck) < 0.02f &&
                    MathF.Abs(i.Sample(p.Landing).Y - Harbor.Deck) < 0.09f &&
                    Coast.Sound(i.Land, i.Frame.ToGeographic(p.Landing),
-                               new Point(-i.Frame.North.X, i.Frame.North.Z), 0.5f), "Unsafe harbor");
+                               new Point(-i.Frame.North.X, i.Frame.North.Z), 0.5f, p.Harbor), "Unsafe harbor");
             Unless(p.Seller.Distance(p.Counter) < Harbor.Reach && p.Seller.Distance(p.Counter) > 1 &&
                    i.Sample(p.Seller).Depth == 0 && i.Sample(p.Counter).Depth == 0, "Unusable supplier");
             for (int j = 0; j < i.Plots.Count; j++)

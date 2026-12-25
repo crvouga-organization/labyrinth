@@ -83,7 +83,7 @@ namespace Labyrinth.Player
             float reach = actor.Id == town.Attendant ? 0.17f : actor.Id == town.Farm.Farmer ? 0.39f : 0.82f;
             // Distant actor positions may be rounded by 1/1024 m per axis.
             if (at.Distance(station) > reach + 0.002f &&
-                !(role == MarketRole.Sailor && new Harbor(town.Port.Landing).OnPier(at)))
+                !(role == MarketRole.Sailor && town.Port.Harbor.OnPier(at)))
             {
                 // Off duty, anyone can portion goods at the market.
                 // Require both the gaze on the shelf and physical reach.

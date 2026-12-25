@@ -25,7 +25,7 @@ namespace Labyrinth.Checks
         static int CheckWays(IIsland island)
         {
             int courts = 0;
-            Point landing = new Harbor(island.Port.Landing).Landing;
+            Point landing = island.Port.Harbor.Landing;
             foreach (uint visit in new uint[] { 0, 2 })
             {
                 var plan = RunPlan.For(island, visit);

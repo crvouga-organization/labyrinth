@@ -430,7 +430,7 @@ namespace Labyrinth.Checks
                     $"A resident cannot cross the log on {island.Seed} at {centre}");
             // Sweep the portable sailor through the actual plots, standing
             // timber and rock, with no gaps between successive drives.
-            Point berth = new Harbor(island.Port.Landing).Berth;
+            Point berth = island.Port.Harbor.Berth;
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             var sled = new Body(island.Works.Ballast, island.Works.Lock.Base);
             frame.Bodies[(int)BodyId.Ballast] = new BodyDrive(sled, Mechanics.BallastKg,

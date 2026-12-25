@@ -76,7 +76,7 @@ namespace Labyrinth.Tests.Journey
             Block deck = site.Port.Bridge;
             rails = new BridgeRails(deck);
             railClearance = loaded ? Rules.FreightRadius : padding;
-            var harbor = new Harbor(site.Port.Landing);
+            var harbor = site.Port.Harbor;
             for (int i = 0; i < count; i++)
             {
                 if ((barriers[i] & Stone) != 0) continue;
@@ -141,7 +141,7 @@ namespace Labyrinth.Tests.Journey
             }
             Quay(QuayFitting.Light(site));
             Quay(QuayFitting.Cask(site.Port.Landing));
-            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(site, i));
+            for (int i = 0; i < site.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(site, i));
 
             // Leave room to walk around the planted body on the way
             // to a visitor. The independent bypass flood still uses stone.
@@ -280,7 +280,7 @@ namespace Labyrinth.Tests.Journey
         // From somewhere in the bay to the landing, round the hulls and the piles.
         internal static Passages Swim(IIsland site, Point from, int phase)
         {
-            var harbor = new Harbor(site.Port.Landing);
+            var harbor = site.Port.Harbor;
             Point margin = new Point(26, 12);
             var map = new Passages(site, Min(from, harbor.Landing) - margin, Max(from, harbor.Landing) + margin,
                                    .5f, .42f, true, wet: true);

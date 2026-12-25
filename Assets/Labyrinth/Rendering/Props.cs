@@ -76,7 +76,7 @@ namespace Labyrinth.Rendering
 
         static void Quay(List<Strewn> laid, IIsland island, RunPlan plan)
         {
-            Point landing = island.Port.Landing, toe = landing - new Point(0, Harbor.PierLength);
+            Point landing = island.Port.Landing, toe = landing - new Point(0, island.Port.Harbor.PierLength);
             var cask = QuayFitting.Cask(landing);
             Put(laid, "barrel-a", new V(cask.Center.X, cask.Datum, cask.Center.Z), .4f, QuayFitting.CaskHeight / Tall("barrel-a"));
             Put(laid, "rope-a", new V(toe.X + 1.12f, Harbor.Deck, toe.Z + 4.6f), 1.1f, 1.15f);

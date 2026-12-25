@@ -80,7 +80,7 @@ namespace Labyrinth.Checks
             var closed = Village.Restore(dry, fork);
             Point landing = dry.Port.Landing;
             var start = underway.Residents[id];
-            var harbor = new Harbor(landing);
+            var harbor = dry.Port.Harbor;
             var ground = new Ground(dry, underway.Farmer >= 0);
             Require(closed.Save().AsSpan().SequenceEqual(fork) && harbor.OnPier(start.Position),
                     "changed sailor before the watch closed");
@@ -155,7 +155,7 @@ namespace Labyrinth.Checks
                 }
                 if (original.Role == MarketRole.Sailor)
                 {
-                    Point head = site - new Point(0, Harbor.PierLength - 0.90f);
+                    Point head = site - new Point(0, town.Port.Harbor.PierLength - 0.90f);
                     if (!turned && x.Destination.Equals(head) && x.Position.Distance(site) > 5)
                     {
                         CloseWatch(change, a, id, head);

@@ -81,7 +81,7 @@ namespace Labyrinth.PlayTests
                     Assert.That(start.Tick, Is.EqualTo(0UL));
                     var sailor = start.Crew[start.Seat];
                     Assert.That(sailor.Online, Is.True);
-                    Assert.That(new Harbor(start.Island.Port.Landing).OnShip(sailor.Position), Is.True);
+                    Assert.That(start.Island.Port.Harbor.OnShip(sailor.Position), Is.True);
                     if (checkBounds) await DistrictFrustum.Check(start, token);
 
                     trial.Advance(new Command(1, default, 0.5f));
@@ -101,7 +101,7 @@ namespace Labyrinth.PlayTests
         {
             var view = trial.Snapshot;
             int seat = view.Seat;
-            var harbor = new Harbor(view.Island.Port.Landing);
+            var harbor = view.Island.Port.Harbor;
             bool Offered(OfferKind action) => view.Offers.Any(offer => offer.Kind == action);
             void Step(Point walk, Verb action = Verb.None)
             {

@@ -35,45 +35,45 @@ namespace Labyrinth.Contracts
         }
 
         public static QuayFitting Cask(Point landing) =>
-            new QuayFitting(landing - new Point(0, Harbor.PierLength) + new Point(-1.16f, 11.94f),
+            new QuayFitting(landing - new Point(0, Harbor.IssuedLength) + new Point(-1.16f, 11.94f),
                             Harbor.Deck, Kind.Cask);
 
-        public const int Bays = 5, Piles = 2 * (Bays + 1), PierParts = Piles + 2;
-        public const float Span = (Harbor.PierLength - .5f) / Bays;
+        public const float Span = Harbor.Bay;
         public const float Rail = Harbor.PierHalfWidth + .02f, Toe = .24f, PileRadius = .178f, HeelRadius = .189f;
         public const float MastHeight = 3.15f, MastRadius = .118f;
         public const float Yard = 3.04f, Inset = .55f, Drop = .682f, LampSize = 1.05f;
-        public static int Mast(int side) => side == 1 ? 4 : 2;
+        public static int Mast(Harbor harbor, int side) => side == 1 ? harbor.Bays - 1 : 2;
         public static float Heel(float bed) => MathF.Min(Harbor.Sea - .2f, bed - .34f);
         public static float Head(ulong seed, int side, int bay) => .56f + .15f * Rules.Unit(seed, (ulong)(bay + 51 + side));
-        public static Point Station(Point landing, int side, int bay) =>
-            landing - new Point(0, Harbor.PierLength) + new Point(Rail * side, Toe) + new Point(0, bay * Span);
+        public static Point Station(Harbor harbor, int side, int bay) =>
+            harbor.Toe + new Point(Rail * side, Toe) + new Point(0, bay * Span);
 
         // The last two pieces hang above the lane. Keep them separate
         // from the posts so the space below the glass stays open.
         public static QuayFitting Timber(IIsland island, int index)
         {
-            if ((uint)index >= PierParts) throw new ArgumentOutOfRangeException(nameof(index));
-            Point landing = island.Port.Landing;
-            if (index >= Piles)
+            var harbor = island.Port.Harbor;
+            if ((uint)index >= harbor.PierParts) throw new ArgumentOutOfRangeException(nameof(index));
+            if (index >= harbor.Piles)
             {
-                int hand = index == Piles ? -1 : 1;
-                Point post = Station(landing, hand, Mast(hand));
+                int hand = index == harbor.Piles ? -1 : 1;
+                Point post = Station(harbor, hand, Mast(harbor, hand));
                 return new QuayFitting(post - new Point(hand * Inset, 0), Harbor.Deck, Kind.Lamp);
             }
-            int side = index <= Bays ? -1 : 1;
-            int bay = index % (Bays + 1);
-            Point center = Station(landing, side, bay);
+            int side = index <= harbor.Bays ? -1 : 1;
+            int bay = index % (harbor.Bays + 1);
+            Point center = Station(harbor, side, bay);
             float bottom = Heel(island.Sample(center).Y);
-            return new QuayFitting(center, Harbor.Deck, bay == Mast(side) ? Kind.Spar : Kind.Pile,
+            return new QuayFitting(center, Harbor.Deck, bay == Mast(harbor, side) ? Kind.Spar : Kind.Pile,
                                    bottom, Harbor.Deck + Head(island.Seed, side, bay));
         }
 
-        public static bool NearPier(Point landing, Point a, Point b, float pad)
+        public static bool NearPier(Harbor harbor, Point a, Point b, float pad)
         {
+            Point landing = harbor.Landing;
             float reach = Rail + .19f + pad;
             return MathF.Min(a.X, b.X) <= landing.X + reach && MathF.Max(a.X, b.X) >= landing.X - reach &&
-                   MathF.Min(a.Z, b.Z) <= landing.Z + pad && MathF.Max(a.Z, b.Z) >= landing.Z - Harbor.PierLength - pad;
+                   MathF.Min(a.Z, b.Z) <= landing.Z + pad && MathF.Max(a.Z, b.Z) >= harbor.Toe.Z - pad;
         }
 
         public float Radius => kind switch

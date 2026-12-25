@@ -144,7 +144,7 @@ namespace Labyrinth.Simulation
             island = site;
             deferred.Clear();
             InstallShore(start);
-            InstallHarbor(new Harbor(site.Port.Landing));
+            InstallHarbor(site.Port.Harbor);
             InstallCoffer();
             for (int i = 0; i < bodies.Length; i++)
             {

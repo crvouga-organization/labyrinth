@@ -161,9 +161,9 @@ namespace Labyrinth.World
             Plan plan = town.Plan;
             var site = plan.Site;
             Point pier = site.Landing;
-            var harbor = new Harbor(pier);
+            var harbor = site.Harbor;
             Point forward = new Point(-site.Frame.North.X, site.Frame.North.Z);
-            Unless(Coast.Sound(plan.Land, site.Frame.ToGeographic(pier), forward, 0.5f),
+            Unless(Coast.Sound(plan.Land, site.Frame.ToGeographic(pier), forward, 0.5f, harbor),
                    "Swept hull crosses a shoal");
             Unless(town.Free(pier + North, 5) && town.Free(site.Wheel, 5) &&
                    town.Free(site.Bridge.Center, site.Bridge.Half.Length + 1) &&
@@ -259,7 +259,7 @@ namespace Labyrinth.World
             Point counter = vacant ? site.Landing + North * 3 : market - North * 1.25f;
             return new Port(market + (town.Well - market).Unit * 2.5f, site.Landing, town.Light.Value,
                 site.Wheel, town.Well, market, exit, town.Bridge, counter, counter + East * 1.35f,
-                supplier, price, stock, vacant);
+                supplier, price, stock, vacant, site.Harbor.Bays);
         }
 
         static void Grounds(TownSurvey town)

@@ -138,7 +138,7 @@ namespace Labyrinth.Player
             Point outward;
             (first, second, outward) = Subjects(chapter, island, atlas, wildlife);
             var surface = new Clearance((first.At + second.At) * .5f);
-            var harbor = new Harbor(landing);
+            var harbor = island.Port.Harbor;
             var wheel = District.Wheel(island);
             for (int i = 0; i < chunks.Count; i++) surface.Read(chunks[i], harbor, wheel);
             void Leaf(Portal portal, GateSize size)

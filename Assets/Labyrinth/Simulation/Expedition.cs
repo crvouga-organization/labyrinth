@@ -202,7 +202,7 @@ namespace Labyrinth.Simulation
         void Begin(Crew previous)
         {
             if (previous != null && contacts is IVoyageWorldLifetime world) world.Unbind();
-            crew = new Crew(new Harbor(Island.Port.Landing));
+            crew = new Crew(Island.Port.Harbor);
             eventSequence = 0;
             Array.Clear(stride, 0, stride.Length);
             Array.Clear(bleed, 0, bleed.Length);

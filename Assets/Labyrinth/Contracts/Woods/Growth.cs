@@ -166,7 +166,7 @@ namespace Labyrinth.Contracts
                 open.Keep(wall, 3.4f + Math.Min(1600, high) * .015f);
             }
             var port = island.Port;
-            var harbor = new Harbor(port.Landing);
+            var harbor = port.Harbor;
             open.Keep(port.Landing, port.Center, 13);
             open.Keep(port.Landing, 24); open.Keep(port.Beacon, 9); open.Keep(port.Wheel, 10); open.Keep(port.Well, 7);
             open.Keep(port.Market, 9); open.Keep(port.Exit, 7); open.Keep(port.Counter, 7); open.Keep(port.Seller, 5);

@@ -205,7 +205,7 @@ namespace Labyrinth.Checks
                 ISettlement vacant = aTown.Homes.Count == 0 ? aTown : bTown;
                 Require(vacant.Plots.Count >= 6 && vacant.Port.Abandoned &&
                         vacant.Port.Supplier == Supplier.TradingBoat && vacant.Port.Stock > 0 &&
-                        vacant.Attendant < 0 && new Harbor(vacant.Port.Landing).Ship.Finite,
+                        vacant.Attendant < 0 && vacant.Port.Harbor.Ship.Finite,
                         "A collapsed town lost shelter or remaining trade");
             }
             int moved = 0;

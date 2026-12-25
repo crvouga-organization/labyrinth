@@ -271,7 +271,7 @@ namespace Labyrinth.Checks
 
             public void Measure()
             {
-                frame.Boat = frame.BoatTo = new Harbor(map.Port.Landing).Berth;
+                frame.Boat = frame.BoatTo = map.Port.Harbor.Berth;
                 for (int i = 0; i < frame.Guides.Length; i++)
                     frame.Guides[i] = Mechanics.Drive((DoorId)i,map.Works,default,false,false,false);
                 var sled = new Body(map.Works.Ballast,map.Works.Lock.Base);

@@ -41,7 +41,7 @@ namespace Labyrinth.Rendering
             this.plan = plan;
             layered = island as ILayeredIsland;
             maze = Maze.For(island);
-            harbor = new Harbor(island.Port.Landing);
+            harbor = island.Port.Harbor;
             relief = IslandRelief.For(island);
             foreach (var plot in island.Plots)
             {

@@ -88,7 +88,7 @@ namespace Labyrinth.Checks
                         imports = c.Imports, shortage = c.Shortage
                     }),
                     beacon = Geo(plan.Port.Beacon), wheel = Geo(plan.Port.Wheel), market = Geo(plan.Port.Market),
-                    ship = Geo(new Harbor(plan.Port.Landing).Ship), bridge = Corners(plan.Port.Bridge),
+                    ship = Geo(plan.Port.Harbor.Ship), bridge = Corners(plan.Port.Bridge),
                     road = plan.Road.Select(Geo),
                     walls = plan.FittedWalls().Select((w, index) => new
                     {

@@ -192,7 +192,7 @@ namespace Labyrinth.Player
             }
             Quay(QuayFitting.Light(island));
             Quay(QuayFitting.Cask(island.Port.Landing));
-            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
+            for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
             token.ThrowIfCancellationRequested();
         }
 

@@ -79,7 +79,7 @@ namespace Labyrinth.PlayTests
         // without exposing renderer internals in the game API.
         static void ProjectWithoutShaders(Camera camera, IngredientLibrary library, Chunk[] chunks, Point boat, IIsland island)
         {
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             camera.fieldOfView = DistrictView.VerticalFov * Mathf.Rad2Deg;
             camera.nearClipPlane = 0.052f;
             camera.farClipPlane = 1650;

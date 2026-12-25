@@ -178,7 +178,7 @@ namespace Labyrinth.Simulation
             Valid(run == null || voyage == Run, "run");
             Run = voyage;
             Valid(r.ReadUInt64() == Island.Seed, "landfall");
-            crew = new Crew(new Harbor(Island.Port.Landing));
+            crew = new Crew(Island.Port.Harbor);
             crew.Restore(r.ReadUInt64(), r.ReadInt32(), r.ReadInt32());
             eventSequence = r.ReadUInt64();
             Valid(eventSequence < ulong.MaxValue - (ulong)events.Length, "event sequence");

@@ -9,7 +9,15 @@ namespace Labyrinth.Contracts
         public const float Deck = -5.44f, Sea = Deck - 0.74f;
         public const float BoatHalfLength = 4.5f, BoatHalfWidth = 2.04f, PierHalfWidth = 1.55f;
         public const float ShipHalfLength = 10.5f, GangwayHalfWidth = 1.15f;
-        public const float PierLength = 14.5f, LaunchRun = 27;
+        public const float LaunchRun = 27;
+        public const int IssuedBays = 5, WorkingBays = 8, MaxBays = 11;
+        public const float Bay = 2.8f, IssuedLength = IssuedBays * Bay + .5f;
+        readonly byte addedBays;
+        public int Bays => IssuedBays + addedBays;
+        public float PierLength => Bays * Bay + .5f;
+        public int Piles => 2 * (Bays + 1);
+        public int PierParts => Piles + 2;
+        public Point Toe => Landing - new Point(0, PierLength);
         public const float Reach = 1.9f, CargoRadius = 0.30f, CargoHalfHeight = 0.33f, CargoKg = 16;
         public const float CargoBevel = 0.055f;
         // Distance from the cargo axis to the hand rail, and the tube's cross-section radius in metres.
@@ -23,9 +31,12 @@ namespace Labyrinth.Contracts
         public const int ReachDuration = 11;
         public const int Journey = 9 * Rules.Hz, Open = Rules.Hz + Rules.Hz / 4;
         public readonly Point Landing;
-        public Harbor(Point landing)
+        public Harbor(Point landing, int bays = IssuedBays)
         {
             if (!landing.Finite) throw new ArgumentException("Invalid landing");
+            if (bays != IssuedBays && (bays < WorkingBays || bays > MaxBays))
+                throw new ArgumentOutOfRangeException(nameof(bays));
+            addedBays = (byte)(bays - IssuedBays);
             Landing = landing;
         }
         public Point Berth => Landing - new Point(0, PierLength + BoatHalfLength);

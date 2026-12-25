@@ -220,7 +220,7 @@ namespace Labyrinth.Checks
                 // Whoever sails in has to be able to see what they have come for.
                 var spire = plan.Maze.Spire;
                 Require(spire != null && spire.Feet.Count >= 6, $"seed {island.Seed} has no tower over the heart");
-                Point ship = new Harbor(island.Port.Landing).Ship;
+                Point ship = island.Port.Harbor.Ship;
                 float clear = (spire.Top - Spire.Horizon(island, ship, Harbor.Deck + 1.65f, spire.At, Spire.Canopy)) / ship.Distance(spire.At);
                 Require(clear > .04f && spire.At.Distance(island.Works.Chest) < 30, $"seed {island.Seed} hides its tower from the ship, {clear:F3}");
                 using (var game = new Expedition(island, island == chart.First ? chart.Second : chart.First, new Journey.SurveyContacts(yielding: true), new VillageLife(), hunt: true))

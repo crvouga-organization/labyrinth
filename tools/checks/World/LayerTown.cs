@@ -18,7 +18,7 @@ namespace Labyrinth.Checks
             var atlas = island.Atlas;
             var sites = atlas.Town.Sites;
             var p = island.Port;
-            var harbor = new Harbor(p.Landing);
+            var harbor = p.Harbor;
             foreach (var home in Guardians.For(island))
             {
                 var s = atlas.Ancients.Sites[home.Site - 1];

@@ -16,7 +16,7 @@ namespace Labyrinth.Contracts
         {
             Point local = at-harbor.Landing;
             return Abs(local.X) <= Harbor.PierHalfWidth+margin &&
-                local.Z >= -Harbor.PierLength-margin && local.Z <= ApronDepth+margin;
+                local.Z >= -harbor.PierLength-margin && local.Z <= ApronDepth+margin;
         }
 
         public static float GateDistance(IIsland island, Point p)

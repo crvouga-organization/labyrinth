@@ -73,7 +73,7 @@ namespace Labyrinth.Player
                       Mesh[] chattels, HuntScene hunt = null)
         {
             this.hunt = hunt;
-            harbor = new Harbor(assets.Island.Port.Landing);
+            harbor = assets.Island.Port.Harbor;
             space = assets.SpearSpace;
             game = assets.Game;
             this.crowd = crowd;

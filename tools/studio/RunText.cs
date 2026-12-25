@@ -19,7 +19,7 @@ namespace Studio { internal static partial class Shot {
       ulong seed = ulong.Parse(System.IO.Path.GetFileNameWithoutExtension(file));
       var chart = Labyrinth.World.Surveyor.Read(System.IO.File.ReadAllBytes(file), seed);
       foreach (var island in new IIsland[] { chart.First, chart.Second }) {
-        var h = new Harbor(island.Port.Landing); var maze = Maze.For(island); var heart = maze.Bays[maze.Heart];
+        var h = island.Port.Harbor; var maze = Maze.For(island); var heart = maze.Bays[maze.Heart];
         // Height a point must have to be seen over the ground between.
         float Need(Point eye, float y, Point at) { float d = eye.Distance(at), rise = -1; for (float s = 20; s < d - 8; s += 4) rise = MathF.Max(rise, (island.Sample(eye + (at - eye) * (s / d)).Y - y) / s); return y + rise * d; }
         var ship = h.Ship; float deck = Harbor.Deck + 1.65f; int seen = 0; float loom = 0;

@@ -112,7 +112,7 @@ namespace Labyrinth.World
                             if (sailors == 0 && prior.Imports > 0)
                             {
                                 work = new Calling(Livelihood.Sailor, port.Landing,
-                                                   town.Cell(new Harbor(port.Landing).Ship), year);
+                                                   town.Cell(port.Harbor.Ship), year);
                                 sailors++;
                             }
                             else if (foresters == 0 && grove.Yield > 0 && lumber < 3 * (places + 1))

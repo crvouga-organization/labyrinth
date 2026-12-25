@@ -55,7 +55,7 @@ namespace Labyrinth.Checks
             Require(Mechanics.EntranceTravel <= GateSize.Outer.Height &&
                 Mechanics.LockTravel <= GateSize.Grille.Height && Mechanics.SluiceTravel <= GateSize.Sluice.Height,
                 "Gate travel exceeds the reserved leaf height");
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var wheel = District.Wheel(island);
             var axle = new Vector3(wheel.Center.X, wheel.Axle, wheel.Center.Z);
             var axis = new Vector3(wheel.Axis.X, 0, wheel.Axis.Z);
@@ -162,7 +162,7 @@ namespace Labyrinth.Checks
                 Require(view.EyeSeat == -1 && seat.EyeSeat == 0 && view.Current == seat.Current &&
                     view.Previous == seat.Previous && view.Clock == seat.Clock && view.Seconds == seat.Seconds &&
                     view.Boat.Equals(seat.Boat) && view.Cargo.Equals(seat.Cargo) && view.Roll == 0 &&
-                    seat.Eye.Equals(new Harbor(island.Port.Landing).Seat(0)), "Flight changed the seated view");
+                    seat.Eye.Equals(island.Port.Harbor.Seat(0)), "Flight changed the seated view");
                 // Independent camera-space projection. The subject is centred,
                 // forward of the near plane and well within the ordinary far clip.
                 Point delta = p.Target - view.Eye, forward = Point.Forward(view.Yaw);

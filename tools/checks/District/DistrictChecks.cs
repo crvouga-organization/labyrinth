@@ -128,7 +128,7 @@ namespace Labyrinth.Checks
                 var v = ground.Vertices[i];
                 var p = new Point(v.X,v.Z);
                 var h = p-yard.Port.Landing;
-                Require(MathF.Abs(h.X) > Harbor.PierHalfWidth || h.Z < -Harbor.PierLength || h.Z > .38f,
+                Require(MathF.Abs(h.X) > Harbor.PierHalfWidth || h.Z < -yard.Port.Harbor.PierLength || h.Z > .38f,
                         "growth through the landing");
                 if (v.Material != 4) continue;
                 float travel = .111f*ground.LeafFlex[i]/255;
@@ -281,7 +281,7 @@ namespace Labyrinth.Checks
             CheckBeds(library);
             CheckUndergrowth(library);
             foreach (int i in new[] { 1,2,3,4,7 }) Require(Same(built[i],study[i]),"support, water or drive changed");
-            var fleet = library.Fleet(new Harbor(yard.Port.Landing)).ToArray();
+            var fleet = library.Fleet(yard.Port.Harbor).ToArray();
             Require(Same(built[0],fleet[0]) && ReferenceEquals(built[1],fleet[1]),"ship frame or launch ownership");
             bool Fitted(int i, string family, string prefix) => library.Load(family).Models.Any(
                 model => model.Name.StartsWith(prefix,StringComparison.Ordinal) && Find(built[i],model,out _,out _));

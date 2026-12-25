@@ -84,9 +84,9 @@ namespace Labyrinth.World
             }
             Block(origin, width, rows, obstacles, well.Center, Wellhead.Bounds);
             Block(origin, width, rows, obstacles, port.Beacon, QuayFitting.LightHalf);
-            for (int i = 0; i <= QuayFitting.Piles; i++)
+            for (int i = 0; i <= port.Harbor.Piles; i++)
             {
-                var foot = Travel.PierFoot(port.Landing, i);
+                var foot = Travel.PierFoot(port.Harbor, i);
                 Block(origin, width, rows, obstacles, foot.Center, foot.Half);
             }
             Door(origin, width, rows, obstacles, town.Works.Lock);

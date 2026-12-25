@@ -77,7 +77,7 @@ namespace Labyrinth.Checks
                 var at = new Point(t.At.X, t.At.Z);
                 string who = $"{scan.Name} at {at.X:F1},{at.Z:F1}";
                 float reach = scan.Radius * t.Size, ground = island.Sample(at).Y;
-                bool quay = MathF.Abs(t.At.Y - Harbor.Deck) < .02f && island.Port.Landing.Distance(at) < Harbor.PierLength + 1;
+                bool quay = MathF.Abs(t.At.Y - Harbor.Deck) < .02f && island.Port.Landing.Distance(at) < island.Port.Harbor.PierLength + 1;
                 var host = plan.Spots.Where(s => s.Solid > 0).OrderBy(s => s.At.Distance(at) - s.Solid).First();
                 bool guarded = host.At.Distance(at) + .7f * reach < host.Solid + .01f || cask.Center.Distance(at) < .05f;
                 float foot = quay ? Harbor.Deck : ground, top = t.At.Y + scan.Height * t.Size - foot;

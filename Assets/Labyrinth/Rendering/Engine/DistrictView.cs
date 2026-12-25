@@ -92,7 +92,7 @@ namespace Labyrinth.Rendering
             savedFov = camera.fieldOfView; savedNear = camera.nearClipPlane;
             savedFar = camera.farClipPlane; savedClear = camera.clearFlags;
             savedSky = RenderSettings.skybox; savedSun = RenderSettings.sun;
-            harbor = new Harbor(island.Port.Landing);
+            harbor = island.Port.Harbor;
             works = island.Works;
             climate = island.Climate;
             north = island.Frame.North;

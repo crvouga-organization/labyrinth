@@ -40,7 +40,9 @@ namespace Labyrinth.Contracts
 
     public readonly struct Port
     {
-        public readonly Point Center, Landing, Beacon, Wheel, Well, Market, Exit;
+        public readonly Point Center, Beacon, Wheel, Well, Market, Exit;
+        public readonly Harbor Harbor;
+        public Point Landing => Harbor.Landing;
         public readonly Block Bridge;
         public readonly Point Counter, Seller;
         public readonly Supplier Supplier;
@@ -48,13 +50,14 @@ namespace Labyrinth.Contracts
         public readonly bool Abandoned;
 
         public Port(Point center, Point landing, Point beacon, Point wheel, Point well, Point market,
-                    Point exit, Block bridge, Point counter, Point seller, Supplier supplier, byte price, byte stock, bool abandoned)
+                    Point exit, Block bridge, Point counter, Point seller, Supplier supplier, byte price, byte stock, bool abandoned,
+                    int bays = Harbor.IssuedBays)
         {
             if (!center.Finite || !landing.Finite || !beacon.Finite || !wheel.Finite || !well.Finite ||
                 !market.Finite || !exit.Finite || !counter.Finite || !seller.Finite || supplier > Supplier.TradingBoat ||
                 price < 1 || price > 5 || stock == 0)
                 throw new ArgumentException("Invalid port");
-            Center = center; Landing = landing; Beacon = beacon; Wheel = wheel; Well = well;
+            Center = center; Harbor = new Harbor(landing, bays); Beacon = beacon; Wheel = wheel; Well = well;
             Market = market; Exit = exit; Bridge = bridge; Counter = counter; Seller = seller; Supplier = supplier;
             Price = price; Stock = stock; Abandoned = abandoned;
         }

@@ -259,7 +259,7 @@ namespace Labyrinth.Checks
             Point apron = site.Port.Landing + new Point(Harbor.PierHalfWidth, 0);
             Point across = new Point(0.12f, 0);
             bool crossed = false, detoured = false, brushed = false;
-            for (float d = 0.25f; d < Harbor.PierLength; d += 0.25f)
+            for (float d = 0.25f; d < site.Port.Harbor.PierLength; d += 0.25f)
             {
                 Point edge = apron - new Point(0, d);
                 Point inside = edge - across, outside = edge + across;
@@ -268,9 +268,9 @@ namespace Labyrinth.Checks
                 // crossing both foot positions can clear the timber while
                 // the shoulder sweeps through it between the two samples.
                 bool timber = false;
-                for (int bay = 0; bay <= QuayFitting.Bays; bay++)
+                for (int bay = 0; bay <= site.Port.Harbor.Bays; bay++)
                 {
-                    var post = QuayFitting.Station(site.Port.Landing, 1, bay);
+                    var post = QuayFitting.Station(site.Port.Harbor, 1, bay);
                     timber |= MathF.Abs(post.Z - edge.Z) < QuayFitting.PileRadius + .315f;
                 }
                 if (timber)

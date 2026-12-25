@@ -11,26 +11,26 @@ namespace Labyrinth.World
         internal const float Load = Rules.FreightRadius;
         internal const int RoadLimit = 1024, StreetLimit = 256;
 
-        // Only the twelve pile heads and the cask occupy the walking
+        // Only the pile heads and the cask occupy the walking
         // surface. Reserve these before the port has issued its addresses.
-        internal static Block PierFoot(Point landing, int index)
+        internal static Block PierFoot(Harbor harbor, int index)
         {
-            if (index == QuayFitting.Piles)
+            if (index == harbor.Piles)
             {
-                var cask = QuayFitting.Cask(landing);
+                var cask = QuayFitting.Cask(harbor.Landing);
                 return new Block(cask.Center, new Point(cask.Radius, cask.Radius), Harbor.Deck + QuayFitting.CaskHeight);
             }
-            int side = index <= QuayFitting.Bays ? -1 : 1;
-            var at = QuayFitting.Station(landing, side, index % (QuayFitting.Bays + 1));
+            int side = index <= harbor.Bays ? -1 : 1;
+            var at = QuayFitting.Station(harbor, side, index % (harbor.Bays + 1));
             return new Block(at, new Point(QuayFitting.PileRadius, QuayFitting.PileRadius), Harbor.Deck);
         }
 
-        static bool AcrossPier(Point landing, Point a, Point b, float radius)
+        static bool AcrossPier(Harbor harbor, Point a, Point b, float radius)
         {
-            if (!QuayFitting.NearPier(landing, a, b, radius)) return false;
-            for (int i = 0; i <= QuayFitting.Piles; i++)
+            if (!QuayFitting.NearPier(harbor, a, b, radius)) return false;
+            for (int i = 0; i <= harbor.Piles; i++)
             {
-                var foot = PierFoot(landing, i);
+                var foot = PierFoot(harbor, i);
                 if (Segment(foot.Center, a, b) < radius + foot.Half.X) return true;
             }
             return false;
@@ -273,7 +273,7 @@ namespace Labyrinth.World
                 foreach (var refuge in town.Refuges) Obstacle(refuge);
                 foreach (var pier in town.Piers) Obstacle(pier);
                 foreach (var trunk in town.Trunks) Obstacle(trunk);
-                for (int i = 0; i <= QuayFitting.Piles; i++) Obstacle(PierFoot(plan.Site.Landing, i));
+                for (int i = 0; i <= plan.Site.Harbor.Piles; i++) Obstacle(PierFoot(plan.Site.Harbor, i));
                 if (town.Headwall is Wellhead well) Obstacle(new Block(well.Center, Wellhead.Bounds, 0));
                 if (plan.Port.Stock > 0)
                 {
@@ -433,7 +433,7 @@ namespace Labyrinth.World
                     // The unsnapped last metres can cross an axle even
                     // when the grid node itself has clear shoulders.
                     if (distance < best && Visit(i) && !shaft.Obstructs(p, PointAt(i), radius) &&
-                        !AcrossPier(plan.Site.Landing, p, PointAt(i), radius) &&
+                        !AcrossPier(plan.Site.Harbor, p, PointAt(i), radius) &&
                         (rotor.Box.Half.X == 0 || !rotor.Crosses(p, plan.Drive.Axle, PointAt(i), plan.Drive.Axle, radius, 0)) &&
                         !ThroughWell(p, PointAt(i)) && !town.ThroughRefuge(p, PointAt(i), radius) &&
                         !rails.Crosses(p, PointAt(i), RailRoom) &&
@@ -550,7 +550,7 @@ namespace Labyrinth.World
                 if (path.Count > keep) path.RemoveRange(keep, path.Count - keep);
                 for (int j = 1; j < path.Count; j++)
                 {
-                    SiteRejected.Unless(!AcrossPier(plan.Site.Landing, path[j - 1], path[j], radius),
+                    SiteRejected.Unless(!AcrossPier(plan.Site.Harbor, path[j - 1], path[j], radius),
                                         "Route strikes the pier fittings");
                     SiteRejected.Unless(!rails.Crosses(path[j - 1], path[j], RailRoom), "Route strikes the bridge rail");
                     SiteRejected.Unless(!ThroughWell(path[j - 1], path[j]), "Route cuts the well");

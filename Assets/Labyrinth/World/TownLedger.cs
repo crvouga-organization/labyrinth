@@ -226,7 +226,7 @@ namespace Labyrinth.World
             wheel.Height = 2 * wheel.Radius;
             Sites[commission] = wheel;
             Port p = Plan.Port;
-            var harbor = new Harbor(p.Landing);
+            var harbor = p.Harbor;
             int sea = Cell(harbor.Ship);
             Record(Feature.Ship, harbor.Ship, Present, Cause.Navigation, sea, Harbor.ShipHalfLength,
                    Harbor.Deck - Harbor.Sea, North, support: Harbor.Sea);

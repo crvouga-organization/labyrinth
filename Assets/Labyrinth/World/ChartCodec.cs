@@ -78,7 +78,8 @@ namespace Labyrinth.World
             if (first.Atlas?.BeddedRock == true)
             {
                 Check(first.Land.ChannelBanks, "Rock bedding requires resolved channels");
-                recipe = RiverPorts;
+                Check(first.Atlas.RegionalFlora == second.Atlas.RegionalFlora, "Mismatched recruitment rules");
+                recipe = first.Atlas.RegionalFlora ? RiverPorts : BeddedBanks;
             }
             else if (layered)
                 recipe = first.Land.ChannelBanks

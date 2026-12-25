@@ -280,7 +280,7 @@ namespace Labyrinth.Checks
 
             internal void Occupied()
             {
-                var harbor = new Harbor(island.Port.Landing);
+                var harbor = island.Port.Harbor;
                 var seen = new HashSet<int>();
                 Require(island.Trees.Count <= Woodland.MaxTrees &&
                         !island.Rejections.Any(r => r.Contains("Invalid tree inventory")), "Invalid stem inventory");

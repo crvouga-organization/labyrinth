@@ -29,7 +29,7 @@ namespace Labyrinth.Player
             int dayStep = (current.Clock - previous.Clock + Rules.Day) % Rules.Day;
             Clock = dayStep > 8 ? current.Clock : (previous.Clock + alpha * dayStep) % Rules.Day;
             Passage = new WildPassage(previous.Encounters, current.Encounters, dayStep > 8 ? 1 : alpha);
-            var harbor = new Harbor(current.Island.Port.Landing);
+            var harbor = current.Island.Port.Harbor;
             Point start = harbor.Boat(previous.Phase);
             Boat = start + (harbor.Boat(current.Phase) - start) * alpha;
             Ride = settings.DeckMotion <= 0 ? default : Ride.Between(default, Waters.For(current.Island)
@@ -134,7 +134,7 @@ namespace Labyrinth.Player
             if (!from.Online || from.Life != to.Life || delta.Length > 1 || MathF.Abs(to.Y - from.Y) > 1) return to;
             if (to.Moving && Current.Tick > Previous.Tick)
             {
-                var harbor = new Harbor(Current.Island.Port.Landing);
+                var harbor = Current.Island.Port.Harbor;
                 if (OnLaunch(harbor, from, Previous.Phase) && OnLaunch(harbor, to, Current.Phase))
                     delta -= harbor.Boat(Current.Phase) - harbor.Boat(Previous.Phase);
                 relativeVelocity = delta * (Rules.Hz / (float)(Current.Tick - Previous.Tick));

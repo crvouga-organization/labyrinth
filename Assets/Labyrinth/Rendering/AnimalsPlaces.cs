@@ -110,7 +110,7 @@ namespace Labyrinth.Rendering
         {
             if (!Bare(p, pad)) return false;
             float y = Level(p, out float water);
-            return water <= y && y >= Harbor.Sea + .03f && Grade(p) <= steepest && !new Harbor(Island.Port.Landing).OnPier(p) && !stones.Blocked(p, y, pad);
+            return water <= y && y >= Harbor.Sea + .03f && Grade(p) <= steepest && !Island.Port.Harbor.OnPier(p) && !stones.Blocked(p, y, pad);
         }
 
         public bool Clear(Point a, Point b, float pad, float steepest = .3f)
@@ -130,7 +130,7 @@ namespace Labyrinth.Rendering
         void Coast(CancellationToken token)
         {
             var landing = Island.Port.Landing;
-            var harbor = new Harbor(landing);
+            var harbor = Island.Port.Harbor;
             var found = new List<(float Order, Point At)>();
             for (int j = -34; j <= 34; j++)
             {
@@ -198,18 +198,18 @@ namespace Labyrinth.Rendering
                     break;
                 }
             }
-            return !sea.Equals(default(Point)) && !new Harbor(Island.Port.Landing).OnPier(sea);
+            return !sea.Equals(default(Point)) && !Island.Port.Harbor.OnPier(sea);
         }
 
         void Posts()
         {
             var port = Island.Port;
-            var harbor = new Harbor(port.Landing);
-            for (int i = 0; i < QuayFitting.Piles; i++)
+            var harbor = port.Harbor;
+            for (int i = 0; i < harbor.Piles; i++)
             {
-                int side = i <= QuayFitting.Bays ? -1 : 1, bay = i % (QuayFitting.Bays + 1);
-                var at = QuayFitting.Station(port.Landing, side, bay);
-                float top = Harbor.Deck + (bay == QuayFitting.Mast(side) ? QuayFitting.MastHeight : QuayFitting.Head(Island.Seed, side, bay));
+                int side = i <= harbor.Bays ? -1 : 1, bay = i % (harbor.Bays + 1);
+                var at = QuayFitting.Station(harbor, side, bay);
+                float top = Harbor.Deck + (bay == QuayFitting.Mast(harbor, side) ? QuayFitting.MastHeight : QuayFitting.Head(Island.Seed, side, bay));
                 Gulls.Add(new Perch(new Vector3(at.X, top, at.Z), side * PI / 2));
             }
             // The yards of the ship at her moorings.

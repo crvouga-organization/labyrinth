@@ -46,7 +46,7 @@ namespace Labyrinth.World
             var site = sites[lo];
             if (site.Cell != cell || site.Kind != Feature.Tree || site.Subtype != id ||
                 site.Height != tree.Height || !island.Frame.ToWorld(site.At).Equals(tree.At) ||
-                !ClearWater(new Harbor(island.Port.Landing), tree.At, site.Radius)) return false;
+                !ClearWater(island.Port.Harbor, tree.At, site.Radius)) return false;
             if (surface.Depth == 0) return true;
             var plant = FieldGuide.Plant(id);
             var bed = PlantHabitat.Measure(atlas.Land, atlas.Ruins, cell);
@@ -67,7 +67,7 @@ namespace Labyrinth.World
             {
                 lens = town.Plan.Port.Beacon;
                 shoal = town.World(town.Shoal);
-                harbor = new Harbor(town.Plan.Port.Landing);
+                harbor = town.Plan.Port.Harbor;
                 top = town.Plan.Sample(lens).Y + Settlement.FocalHeight;
             }
 
@@ -114,7 +114,7 @@ namespace Labyrinth.World
                 var bed = plan.Land.Sample(site.At, levelsOnly: true);
                 var ground = plan.Ground.Apply(new Surface(bed.Y, bed.Water, 0, 0, 0, 1, 0, default), p);
                 if (ground.Y != bed.Y || ground.Cover < 1 || ground.Wear > 0 ||
-                    !ClearWater(new Harbor(plan.Port.Landing), p, site.Radius) ||
+                    !ClearWater(plan.Port.Harbor, p, site.Radius) ||
                     !Clear(plan, p) || !light.Allows(p, site)) continue;
                 var surface = plan.Sample(p);
                 if (surface.Depth > 0)

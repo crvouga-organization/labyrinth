@@ -13,7 +13,7 @@ namespace Labyrinth.Checks
         static object ReturnCourse(IIsland island)
         {
             static object At(Point p) => new { x = p.X, z = p.Z };
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var w = island.Works;
             var foot = Passages.District(island, .5f, Mechanics.SailorRadius + .35f);
             var loaded = Passages.District(island, .5f, 1.35f);

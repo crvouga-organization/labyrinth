@@ -135,7 +135,7 @@ namespace Labyrinth.Rendering
         {
             this.carrier = carrier;
             pigments = new PigmentRows(new DistrictTiles(library));
-            pennants = new Pennants(new Harbor(island.Port.Landing));
+            pennants = new Pennants(island.Port.Harbor);
             water = island as ILayeredIsland;
         }
 

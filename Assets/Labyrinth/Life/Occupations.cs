@@ -217,7 +217,7 @@ namespace Labyrinth.Life
         bool OpenWater(Workshop site, Point at) => site.Depth > 0 &&
             Weather.WindAt(at).Length * site.Exposure < 5.5f && Weather.Rain < 0.85f;
 
-        Point WatchPost => island.Port.Landing - new Point(0, Harbor.PierLength - 0.90f);
+        Point WatchPost => island.Port.Landing - new Point(0, island.Port.Harbor.PierLength - 0.90f);
 
         bool CanKeepWatch(in Resident r, Mind m)
         {

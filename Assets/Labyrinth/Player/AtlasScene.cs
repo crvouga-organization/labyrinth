@@ -275,7 +275,7 @@ namespace Labyrinth.Player
             var relief = IslandRelief.For(island);
             if (hit.Surface != AtlasSurface.Earth)
             {
-                var harbor = new Harbor(island.Port.Landing);
+                var harbor = island.Port.Harbor;
                 if (harbor.OnShip(world)) return Observe("Home ship", AtlasPage.Town, harbor.Ship, Feature.Ship);
                 if (harbor.OnPier(world)) return Observe("Landing", AtlasPage.Town, harbor.Landing, Feature.Landing);
                 if (island.Port.Bridge.Contains(world, 0.35f) &&
