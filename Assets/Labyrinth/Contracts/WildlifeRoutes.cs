@@ -351,7 +351,7 @@ namespace Labyrinth.Contracts
                 if (status == TrailEnd.Resource && WildTrail.CanineBrush(s.Form) > 0)
                     facing = HomeFacing(s, home, facing);
                 return new WildRange(i, c, site, s, facing, food, drink, status,
-                                     c.Home == Refuge.Lair ? null : Departures, bank: bank);
+                                     c.Home == Refuge.Lair ? null : Departures, island: island, bank: bank);
 
                 WildTrail Fit(int cell, bool drinking, bool dry = false, Point? lip = null)
                 {
