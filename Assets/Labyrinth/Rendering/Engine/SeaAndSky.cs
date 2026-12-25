@@ -81,6 +81,11 @@ namespace Labyrinth.Rendering
 
         public IEnumerable<object> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
         {
+            Facts.Moor(island.Port.Harbor);
+            // The anchored hull stays in one place for this entire island.
+            int name = Array.IndexOf(FrameFacts.Names, "_LabHold");
+            for (int i = FrameFacts.Hold; i <= FrameFacts.Levels; i++)
+                Shader.SetGlobalVector(FrameFacts.Names[name++], Read(Facts.Values[i]));
             var stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
             var cobble = Own(DistrictView.MakeMaterial("LabyrinthCobble"));
 
@@ -275,7 +280,7 @@ namespace Labyrinth.Rendering
             Vector3 eye = camera.transform.position;
             sight.Adapt(new System.Numerics.Vector3(eye.x, eye.y, eye.z), Facts, seconds);
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
-                FrameFacts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
+                Facts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
             // Between two drawings of the sky its clouds are slid along.
             Point moved = FrameFacts.Travel(painted, drift);
             Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, Mathf.Log(2048f / skies[0].width, 2),

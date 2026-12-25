@@ -8,7 +8,8 @@ namespace Labyrinth.Art
     // frame. Locate the free cloth from the same hoists in those two frames.
     public readonly struct Pennants
     {
-        internal static readonly V Fore = new V(0,0,.85f), Main = new V(0,0,-4.65f);
+        internal static readonly V Fore = new V(ShipLayout.Foremast.X, 0, ShipLayout.Foremast.Z);
+        internal static readonly V Main = new V(ShipLayout.Mainmast.X, 0, ShipLayout.Mainmast.Z);
         internal static readonly V Boat = new V(-1.12f,0,-3.15f);
         internal const float ForeHeight = 11.95f, MainHeight = 14.15f;
         internal const float BoatHeight = 6.07f, BoatScale = .68f;
@@ -244,44 +245,6 @@ namespace Labyrinth.Art
                     Panel(end-Y*.084f,end+Z*.035f,end+Y*.084f,end-Z*.035f,X,Copper,Metal,Gold);
                 }
             }
-        }
-
-        void Cabin(V p)
-        {
-            Box(p+Y*1.04f,3.55f,2.08f,2.88f,Pine);
-            V front = p+Z*1.455f;
-            for (int i = 0; i < 8; i++)
-                Box(front+X*((i-3.5f)*.139f)+Y*.97f,.133f,1.91f,.078f,Tint(Teak,.88f+.03f*i));
-            foreach (int s in Sides)
-            {
-                Box(front+X*(s*.62f)+Y*.99f,.127f,1.98f,.157f,Umber);
-                Spar(front+X*(s*.115f)+Y,front+X*(s*.115f)+Y+Z*.1f,.064f,.058f,Gold,Metal);
-                V window = front+X*(s*1.18f)+Y*1.22f;
-                Spar(window,window+Z*.035f,.328f,.328f,Iron,Metal,16);
-                // Two lights fill the ring between them. Their corners end
-                // under the brass, and somebody may have left a lamp inside.
-                foreach (bool tall in new[] { false,true })
-                {
-                    V half = X*(tall ? .166f : .272f), rise = Y*(tall ? .272f : .166f), at = window+Z*(tall ? .037f : .039f);
-                    Panel(at-half-rise,at+half-rise,at+half+rise,at-half+rise,Z,0x182632,Matte,0x5a7b91);
-                }
-                Hoop(window+Z*.051f,X,Y,.314f,.046f,Brass,Metal);
-                foreach (V axis in new[] { X,Y })
-                    Beam(window-axis*.28f+Z*.044f,window+axis*.28f+Z*.044f,.027f,Gold,Metal);
-                for (int k = 0; k < 5; k++)
-                {
-                    V a = p+X*(s*k*.383f)+Y*(2.39f-.013f*k*k);
-                    V b = p+X*(s*(k+1)*.383f)+Y*(2.39f-.013f*(k+1)*(k+1));
-                    Slab((a+b)*.5f,b-a,Y*.131f,Z*3.125f,k == 4 ? Teak : Red);
-                    Beam(a+Z*1.57f,b+Z*1.57f,.062f,Brass,Metal);
-                }
-            }
-            // One lamp burns by the door for whoever comes home after dark.
-            V hook = front+new V(.78f,1.93f,.1f), drop = hook+Z*.21f;
-            Beam(hook-Z*.05f,drop+Z*.03f,.034f,Iron,Metal);
-            Beam(hook-Y*.17f,drop-Y*.012f,.024f,Iron,Metal);
-            Spar(drop-Y*.09f,drop,.009f,.009f,Iron,Metal,5,false);
-            Lantern(drop-Y*.44f,.58f);
         }
 
         void Coil(V floor, float r)

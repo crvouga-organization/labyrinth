@@ -103,6 +103,7 @@ internal static partial class Shot {
     pack.Texture("_LabRipple", "2d", "rgba8", NatureTiles.Ripple, NatureTiles.Ripple, 1, NatureTiles.Ripples(), aniso: 8);
     pack.Texture("_LabNoise", "3d", "rgba8", NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billows());
     Lap("tiles");
+    facts.Moor(S.Port.Harbor);
     var swell = Swell.For(S); const int side = Swell.Side; var coast = new float[side * side * 4];
     if (swell.Charted) for (int i = 0; i < side * side; i++) swell.Copy(i, out coast[4 * i], out coast[4 * i + 1], out coast[4 * i + 2], out coast[4 * i + 3]);
     pack.Texture("_LabCoast", "2d", "rgba16f", side, side, 1, Bytes(coast), "clamp", generate: false);
@@ -242,7 +243,7 @@ internal static partial class Shot {
     if (Seen[^1].Count == 0) Console.WriteLine($"  sky of view {Seen.Count} {Names[Seen.Count - 1]}: cover {cover:F2}, front {low:F2}, rain {rain:F1}");
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);
     facts.Light(s, S.Climate.Humidity, cover); new EyeLight(S).Adapt(eye, facts, seconds);
-    facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), FrameFacts.Under(Waters.For(S), eye, seconds, rain));
+    facts.Values[FrameFacts.Swell] = new Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(rain), facts.Under(Waters.For(S), eye, seconds, rain));
     var contacts = new ContactShade(); contacts.Begin(eye); if (Standing.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var bodies)) foreach (var who in bodies) who(contacts);
     facts.Standing(contacts);
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);

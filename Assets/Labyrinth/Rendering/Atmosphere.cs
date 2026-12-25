@@ -82,20 +82,41 @@ namespace Labyrinth.Rendering
     // for offline pictures. LabyrinthFrame.hlsl declares the same names.
     internal sealed class FrameFacts
     {
-        // Metres of sea over an eye, 0 above it.
-        public static float Under(Waters waters, System.Numerics.Vector3 eye, float seconds, float rain) =>
-            eye.Y > Harbor.Sea + 3 ? 0 : MathF.Max(0, waters.Sea(new Point(eye.X, eye.Z), seconds, rain) - eye.Y);
+        // Keep the sea outside the hull in both the drawn sheet and
+        // the air seen from below. A wave remains a wave beside the ship.
+        Point ship;
+        public void Moor(Harbor harbor)
+        {
+            ship = harbor.Ship;
+            Vector4 Bounds(float x1, float x2, float z1, float z2) =>
+                new Vector4(ship.X + (x1+x2)*.5f, ship.Z + (z1+z2)*.5f, (x2-x1)*.5f, (z2-z1)*.5f);
+            Values[Hold] = Bounds(-ShipLayout.HalfHold, ShipLayout.HalfHold, ShipLayout.Aft, ShipLayout.Fore);
+            Values[Wing] = Bounds(ShipLayout.HalfHold, ShipLayout.Wing, ShipLayout.WingAft, ShipLayout.WingFore);
+            Values[Cabin] = Bounds(-ShipLayout.CabinSide, ShipLayout.CabinSide, ShipLayout.CabinAft, ShipLayout.CabinFore);
+            Values[Hatch] = Bounds(ShipLayout.Inner, ShipLayout.Outer, ShipLayout.End, ShipLayout.Head);
+            Values[Levels] = new Vector4(Harbor.Deck, ShipLayout.Floor, Harbor.Deck + ShipLayout.Ceiling,
+                                          Harbor.Deck - ShipLayout.DeckThickness);
+        }
+
+        public float Under(Waters waters, Vector3 eye, float seconds, float rain)
+        {
+            if (eye.Y > Harbor.Sea + 3) return 0;
+            Point at = new Point(eye.X, eye.Z);
+            if (Values[Hold].Z > 0 && ShipLayout.Inside(at - ship, eye.Y)) return 0;
+            return MathF.Max(0, waters.Sea(at, seconds, rain) - eye.Y);
+        }
 
         public static readonly string[] Names =
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
             "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabLand", "_LabSkinRate",
-            "_LabGlow", "_LabGather", "_LabStand"
+            "_LabGlow", "_LabGather", "_LabStand", "_LabHold", "_LabWing", "_LabCabin", "_LabHatch", "_LabShipLevels"
         };
         public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
             Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Land = 15, Rates = 16, Scans = 32,
-            Glow = 48, Gather = 49, Stand = 50;
-        public readonly Vector4[] Values = new Vector4[Stand + ContactShade.Most];
+            Glow = 48, Gather = 49, Stand = 50, Hold = Stand + ContactShade.Most, Wing = Hold + 1,
+            Cabin = Wing + 1, Hatch = Cabin + 1, Levels = Hatch + 1;
+        public readonly Vector4[] Values = new Vector4[Levels + 1];
 
         // The sun is drawn a little larger and dimmer than it is.
         const float SunPower = 20, MoonPower = .052f, Tipped = .38f;

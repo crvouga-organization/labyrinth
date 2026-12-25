@@ -127,18 +127,26 @@ namespace Labyrinth.Art
             var ships = Load("flagship");
             var source = ships.Model("schooner").Geometry;
             var launch = ships.Model("launch").Geometry;
-            Check(source.Group == 0 && launch.Group == 1);
+            Check(launch.Group == 1);
+            yield return Aboard(source, harbor);
+            yield return launch;
+        }
+
+        internal Chunk Quarters(Harbor harbor) => Aboard(Load("flagship").Model("quarters").Geometry, harbor);
+
+        static Chunk Aboard(Chunk source, Harbor harbor)
+        {
+            Check(source.Group == 0);
             var vertices = new Vertex[source.Vertices.Length];
             var at = harbor.Ship;
             for (int i = 0; i < vertices.Length; i++)
             {
                 var v = source.Vertices[i];
                 int rgb = ((int)(v.R * 255 + .5f) << 16) | ((int)(v.G * 255 + .5f) << 8) | (int)(v.B * 255 + .5f);
-                vertices[i] = new Vertex(new Vector3(at.X + v.X, v.Y, at.Z + v.Z),
+                vertices[i] = new Vertex(new Vector3(at.X + v.X, MathF.Max(v.Y, ShipLayout.Keel(harbor)), at.Z + v.Z),
                     new Vector3(v.NX, v.NY, v.NZ), rgb, (int)v.Material);
             }
-            yield return new Chunk(0, vertices, source.Indices);
-            yield return launch;
+            return new Chunk(0, vertices, source.Indices);
         }
     }
 }

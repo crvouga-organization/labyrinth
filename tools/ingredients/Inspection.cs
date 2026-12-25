@@ -74,6 +74,46 @@ namespace Labyrinth.Baking
             }
         }
 
+        // Sample the decoded upper faces. A good-looking hatch covered
+        // by a backing panel, or an interrupted flight, fails this check.
+        static void Companionway(IngredientFamily family)
+        {
+            var deck = family.Model("schooner").Geometry;
+            var hold = family.Model("quarters").Geometry;
+            Check(hold.Group == 0 && hold.Vertices.Length < 65536 &&
+                  hold.Indices.Length / 3 < 30000);
+            static float Under(Chunk c, Point at, float from = Harbor.Deck + .1f)
+            {
+                float high = float.NegativeInfinity;
+                var faces = c.Indices;
+                for (int i = 0; i < faces.Length; i += 3)
+                {
+                    ref readonly var a = ref c.Vertices[faces[i]];
+                    if (a.NY < .98f || a.Y > from) continue;
+                    ref readonly var b = ref c.Vertices[faces[i+1]];
+                    ref readonly var d = ref c.Vertices[faces[i+2]];
+                    Point u = new Point(b.X-a.X,b.Z-a.Z), v = new Point(d.X-a.X,d.Z-a.Z);
+                    Point offset = at-new Point(a.X,a.Z);
+                    float cross = u.Dot(v.Right);
+                    if (MathF.Abs(cross) < .000001f) continue;
+                    float x = offset.Dot(v.Right)/cross, z = u.Dot(offset.Right)/cross;
+                    if (x >= -.0001f && z >= -.0001f && x+z <= 1.0001f)
+                        high = MathF.Max(high,a.Y+(b.Y-a.Y)*x+(d.Y-a.Y)*z);
+                }
+                return high;
+            }
+
+            for (int n = 0; n < ShipLayout.Steps; n++)
+            for (int side = -1; side <= 1; ++side)
+            {
+                var p = new Point(ShipLayout.Mid + .44f*side, ShipLayout.Head - (n+.5f)*ShipLayout.Tread);
+                float step = Harbor.Deck - (n+1)*ShipLayout.Rise;
+                Check(Under(deck,p) < ShipLayout.Floor && MathF.Abs(Under(hold,p)-step) < .01f);
+            }
+            for (float z = -6; z < 4.8f; z += .25f)
+                Check(MathF.Abs(Under(hold,new Point(-.78f,z), ShipLayout.Floor + 1.85f)-ShipLayout.Floor) < .01f);
+        }
+
         static readonly HashSet<string> Seen = new HashSet<string>();
 
         // Decode both pictures to the last byte and compare them with what the
@@ -313,7 +353,8 @@ namespace Labyrinth.Baking
             switch (recipe.Family)
             {
                 case "flagship":
-                    Check(products == 2);
+                    Check(products == 3);
+                    Companionway(family);
                     Deck(family.Model("schooner"), 0, Harbor.ShipHalfLength);
                     Deck(family.Model("launch"), 1, Harbor.BoatHalfLength);
                     break;

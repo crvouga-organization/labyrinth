@@ -8,6 +8,10 @@ namespace Labyrinth.Contracts
     public static class ShipLayout
     {
         public const float Draught = 1.8f;
+        // Issued charts guaranteed 1.60 m. Fit a shoal keel just below
+        // the same hold floor there, keeping the original berth and seats.
+        public static float Keel(Harbor harbor) =>
+            Harbor.Sea - (harbor.Bays == Harbor.IssuedBays ? 1.58f : Draught);
         public const float Drop = 2.22f, DeckThickness = .14f;
         public const float Floor = Harbor.Deck - Drop;
         public const float HalfDeck = 3.25f, HalfHold = 2.24f;
@@ -20,7 +24,7 @@ namespace Labyrinth.Contracts
         public const float Head = 1.08f, Run = 4.2f, Toe = Head - Run, End = Toe - .44f;
         public const int Steps = 14;
         public const float Rise = Drop / Steps, Tread = Run / Steps, Grade = Drop / Run;
-        public const float CabinAft = -10.01f, CabinFore = -6.29f, CabinSide = 1.98f;
+        public const float Ceiling = 2.32f, CabinAft = -10.01f, CabinFore = -6.29f, CabinSide = 1.98f;
         public const float JambL = -1.39f, JambR = .03f, Lintel = 2.13f;
         public const float Transom = -9.95f, Sill = 1.01f, Mullion = 1.99f, Window = 1.52f;
         public const float Bulkhead = 1.33f, PassageL = -1.65f, PassageR = -.10f;
@@ -112,16 +116,16 @@ namespace Labyrinth.Contracts
 
             // A clear opening to port of the mainmast. The glazed stern
             // lights are a real recess between the sill and the head.
-            Fit(Part.Cabin, -CabinSide, -CabinSide + wall, CabinAft, CabinFore, 0, 2.32f);
-            Fit(Part.Cabin, CabinSide - wall, CabinSide, CabinAft, CabinFore, 0, 2.32f);
-            Fit(Part.Cabin, -CabinSide + wall, JambL, CabinFore - wall, CabinFore, 0, 2.32f);
-            Fit(Part.Cabin, JambR, CabinSide - wall, CabinFore - wall, CabinFore, 0, 2.32f);
-            Fit(Part.Cabin, JambL, JambR, CabinFore - wall, CabinFore, Lintel, 2.32f);
+            Fit(Part.Cabin, -CabinSide, -CabinSide + wall, CabinAft, CabinFore, 0, Ceiling);
+            Fit(Part.Cabin, CabinSide - wall, CabinSide, CabinAft, CabinFore, 0, Ceiling);
+            Fit(Part.Cabin, -CabinSide + wall, JambL, CabinFore - wall, CabinFore, 0, Ceiling);
+            Fit(Part.Cabin, JambR, CabinSide - wall, CabinFore - wall, CabinFore, 0, Ceiling);
+            Fit(Part.Cabin, JambL, JambR, CabinFore - wall, CabinFore, Lintel, Ceiling);
             Fit(Part.Cabin, -CabinSide + wall, CabinSide - wall, CabinAft, CabinAft + wall, 0, Sill);
-            Fit(Part.Cabin, -CabinSide + wall, CabinSide - wall, CabinAft, CabinAft + wall, Mullion, 2.32f);
+            Fit(Part.Cabin, -CabinSide + wall, CabinSide - wall, CabinAft, CabinAft + wall, Mullion, Ceiling);
             Fit(Part.Cabin, -CabinSide + wall, -Window, CabinAft, CabinAft + wall, Sill, Mullion);
             Fit(Part.Cabin, Window, CabinSide - wall, CabinAft, CabinAft + wall, Sill, Mullion);
-            Fit(Part.Roof, -CabinSide, CabinSide, CabinAft, CabinFore, 2.32f, 2.68f);
+            Fit(Part.Roof, -CabinSide, CabinSide, CabinAft, CabinFore, Ceiling, 2.68f);
             Fit(Part.Cot, .89f, 1.82f, -8.70f, -6.56f, 0, .62f);
             Fit(Part.Desk, -.93f, 1.57f, -9.84f, -9.12f, 0, .87f);
             Fit(Part.Locker, -1.82f, -1.40f, -9.70f, -8.15f, 0, 1.68f);

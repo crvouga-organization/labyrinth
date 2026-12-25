@@ -24,7 +24,8 @@ namespace Labyrinth.Checks
             Cords(dyes, ship);
             Currents(dyes);
             Hoists(library, dyes);
-            Lamp(dyes, ship);
+            Lamp(dyes, ship, false);
+            Lamp(dyes, library.Load("flagship").Model("quarters").Geometry, true);
             Grain();
             Panels(dyes, library.Load("houses"));
             DistrictChecks.Daymark(dyes);
@@ -231,10 +232,11 @@ namespace Labyrinth.Checks
             Require(sides > 1000 && seen.Count < sides * .7f, $"{sides} corners of cords in {seen.Count} places");
         }
 
-        static void Lamp(PigmentRows dyes, Chunk ship)
+        static void Lamp(PigmentRows dyes, Chunk ship, bool rooms)
         {
-            // A brass lantern at the forward post and a smaller one by the
-            // cabin door. DistrictMeshes puts one light in each run of glass.
+            // A brass lantern at the forward post, a door light, a chart
+            // lamp and one by each working aisle below. DistrictMeshes
+            // puts one light in each contiguous run of glass.
             var lamps = new System.Collections.Generic.List<(Lantern Globe, float Dark, float Bright)>();
             bool glass = false;
             foreach (ref readonly var v in ship.Vertices.AsSpan())
@@ -250,17 +252,25 @@ namespace Labyrinth.Checks
                 lamps[^1] = (globe, MathF.Min(dark, v.G), MathF.Max(bright, v.G));
             }
             V post = new V(-1.62f, Harbor.Deck + 1.02f, 9.42f);
-            Require(lamps.Count == 2, $"the ship carries {lamps.Count} lit lamps instead of two");
+            V jamb = new V(-1.665f, Harbor.Deck + 1.645f, ShipLayout.CabinFore + .268f);
+            Require(lamps.Count == (rooms ? 4 : 2), $"expected {(rooms ? 4 : 2)} ship lights and found {lamps.Count}");
+            int below = 0;
             foreach (var (globe, dark, bright) in lamps)
             {
                 bool forward = V.Distance(globe.Center, post) < 1;
-                float size = forward ? .88f : .58f;
+                bool lower = globe.Center.Y < Harbor.Deck;
+                if (lower) ++below;
+                float size = rooms ? lower ? .58f : .77f : forward ? .88f : .72f;
                 V half = new V(.181f, .17f, .181f) * size;
                 Require(bright - dark > .42f && MathF.Abs(globe.Radius - half.Length()) < .0001f &&
-                        (!forward || V.Distance(globe.Center, post + V.UnitY * (.253f * size)) < .0001f),
+                        (rooms || V.Distance(globe.Center, (forward ? post : jamb) + V.UnitY * (.253f * size)) < .0001f),
                         "soot or rolled lips changed the lamp location or reach");
             }
-            Require(V.Distance(lamps[0].Globe.Center, lamps[1].Globe.Center) > 3, "two lamps burn in one place");
+            Require(below == (rooms ? 3 : 0), "lamp fitted to the wrong deck");
+            for (int i = 1; i < lamps.Count; ++i)
+            for (int j = 0; j < i; ++j)
+                Require(V.Distance(lamps[i].Globe.Center, lamps[j].Globe.Center) > 3, "two lamps burn in one place");
+            if (rooms) return;
             int facets = 0;
             foreach (var v in Fittings.Tideglass().Vertices)
                 if (v.Material == 5)

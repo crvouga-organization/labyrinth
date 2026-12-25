@@ -132,7 +132,7 @@ namespace Labyrinth.Art
             var art = new Workshop(island, new DistrictParts(ingredients)) { Undergrowth = undergrowth };
             art.SurveyRefuges(wildlife, supports);
             foreach (var chunk in ingredients.Fleet(island.Port.Harbor)) yield return chunk;
-            foreach (var chunk in Shore(island, art, groupByStreet)) yield return chunk;
+            foreach (var chunk in Shore(island, art, ingredients, groupByStreet)) yield return chunk;
         }
 
 #if !UNITY_5_3_OR_NEWER
@@ -146,11 +146,12 @@ namespace Labyrinth.Art
             yield return art.Take();
             art.Launch();
             yield return art.Take(1);
-            foreach (var chunk in Shore(island, art)) yield return chunk;
+            foreach (var chunk in Shore(island, art, null)) yield return chunk;
         }
 #endif
 
-        static IEnumerable<Chunk> Shore(IIsland island, Workshop art, bool groupByStreet = false)
+        static IEnumerable<Chunk> Shore(IIsland island, Workshop art, IngredientLibrary ingredients,
+                                        bool groupByStreet = false)
         {
             art.Quay();
             yield return art.Take();
@@ -159,6 +160,17 @@ namespace Labyrinth.Art
             foreach (var street in art.Village(mount, groupByStreet)) yield return street;
             art.Mill(mount);
             yield return art.Take(3);
+            // The accommodation is a separate, stationary batch. Keep
+            // the launch and wheel in their own moving frames.
+#if !UNITY_5_3_OR_NEWER
+            if (ingredients == null)
+            {
+                art.Quarters();
+                yield return art.Take();
+            }
+            else
+#endif
+                yield return ingredients.Quarters(island.Port.Harbor);
             foreach (var vine in art.Vines) yield return vine;
 
             art.Masonry();

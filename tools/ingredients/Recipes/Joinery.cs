@@ -19,7 +19,9 @@ namespace Labyrinth.Art
             Schooner();
             var home = new IngredientModel("schooner", 0, Take());
             Launch();
-            return new IngredientFamily(new[] { home, new IngredientModel("launch", 0, Take(1)) });
+            var tender = new IngredientModel("launch", 0, Take(1));
+            Quarters();
+            return new IngredientFamily(new[] { home, tender, new IngredientModel("quarters", 0, Take()) });
         }
 
         internal IngredientFamily Joinery()

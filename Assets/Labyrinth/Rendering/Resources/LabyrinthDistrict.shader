@@ -265,7 +265,8 @@ Shader "Labyrinth/Tide and Timber"
                 // Reuse the spare fourth components for distances to joints.
                 o.local.w = corner == 1u || corner == 2u ? 1 : 0;
                 o.albedo.a = corner >= 2u ? 1 : 0;
-                o.above = o.world.y - max(_LabHaze.w - .4, GroundAt(o.world.xz) + _LabHaze.w);
+                o.above = UnderDeck(o.world + .044 * o.normal) ? 2.0 :
+                    o.world.y - max(_LabHaze.w - .4, GroundAt(o.world.xz) + _LabHaze.w);
             #endif
             o.clip = TransformWorldToHClip(o.world);
             return o;

@@ -31,7 +31,28 @@ float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
 float4 _LabGlow;         // light a wall gains by facing a low sun's side of the sky, and loses by facing away, and how golden the hour is
 float4 _LabGather;       // the circle in which all of these stand: middle, reach
 float4 _LabStand[8];     // who stands near the eye: place and reach
+float4 _LabHold, _LabWing, _LabCabin, _LabHatch; // centre xz, half extents in metres
+float4 _LabShipLevels;    // weather deck, lower sole, cabin ceiling, underside
 FRAME_END
+
+bool InShipBox(float2 p, float4 box)
+{
+    return all(abs(p - box.xy) <= box.zw);
+}
+
+bool InHull(float2 p)
+{
+    return InShipBox(p, _LabHold) || InShipBox(p, _LabWing);
+}
+
+// Work a few centimetres into the space facing the board. This leaves
+// the outside planks exposed to rain. The companionway admits daylight.
+bool UnderDeck(float3 p)
+{
+    if (p.y < _LabShipLevels.y || p.y > _LabShipLevels.z) return false;
+    if (p.y >= _LabShipLevels.x) return InShipBox(p.xz, _LabCabin);
+    return InHull(p.xz) && !InShipBox(p.xz, _LabHatch);
+}
 
 TEXTURE2D(_LabDome);
 SAMPLER(sampler_LabDome);
@@ -363,7 +384,7 @@ half ShadowEdge(float3 at, half cascade)
 // 0 for solid things, 1 for leaves and cloth. Beyond that nothing is looked up.
 half KeyShade(float3 p, float3 n, half past)
 {
-    _Roofed = RoofOver(p, n);
+    _Roofed = UnderDeck(p + n * .044) ? 1 : RoofOver(p, n);
     [branch] if (_LabLand.x + _LabLand.y > 0) _Dry = Dry(_Roofed, p.xz);
     half facing = dot(n, _LabSun.xyz);
     [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;
