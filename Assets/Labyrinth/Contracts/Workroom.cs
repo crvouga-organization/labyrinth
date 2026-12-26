@@ -10,6 +10,13 @@ namespace Labyrinth.Contracts
         public Point Host => Counter.Center - Counter.Face * .84f;
         public Point ServiceTurn => Door + Outward * (Host - Door).Dot(Outward);
 
+        // A rush mat under the table and seats takes the wear from
+        // passing feet. The weave sits just above the boards.
+        public const float Weave = .008f;
+        public Block Rushes => Table.Length > 0
+            ? Span(Table.Center, Table.Face, Table.Length + .634f, Hearth.Length > 0 ? 2.464f : 1.628f, Floor + Weave)
+            : default;
+
         public Fitting DiningBench(int side) =>
             new Fitting(Table.Center + Table.Face * (side * (Loft.Built && side < 0 ? 1.28f : .83f)), Table.Face,
                         Table.Length - .08f, .364f, .461f);

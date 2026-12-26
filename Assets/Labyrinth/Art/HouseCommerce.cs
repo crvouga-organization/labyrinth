@@ -57,7 +57,7 @@ namespace Labyrinth.Art
             V end = n*(table.Length*.5f);
             V broad = u*(table.Depth*.5f);
             V strip = u*.163f;
-            WovenMat(At(table.Center,room.Floor),n,u,table.Length,room.Hearth.Length > 0,dye,wear);
+            WovenMat(room.Rushes,n,u,dye,wear);
             V a = centre+Y*.004f;
             Panel(a-end-strip,a-end+strip,a+end+strip,a+end-strip,Y,Tint(dye,.76f),Cloth,dye);
             foreach (int s in Sides)

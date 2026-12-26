@@ -73,6 +73,19 @@ namespace Labyrinth.Contracts
                         Level + .07f);
         }
 
+        // Roll the strip of rushes along the open ends of the beds,
+        // short of the adjoining passage. It grows with the rooming list.
+        public Block Runner
+        {
+            get
+            {
+                float x = -EdgeX + .213f + Interior.MatLength + .048f;
+                float z = Overlook + BedOffset;
+                return Span(x, x + .80f, z - .068f, z + BedPitch * (Berths - 1) + Interior.MatWidth + .068f,
+                            Level + Interior.Weave);
+            }
+        }
+
         // The partitions screen faces without closing the foot of a
         // bed or the central passage. They grow with the number of beds.
         public Block Divider(int i)

@@ -111,6 +111,19 @@ to the foot rail or up to the cap. The chamber and the taproom
 share the sound of conversation across this opening. Only the
 heavy deck muffles the sound between these two floors.
 
+A shielded lamp sits on the hall side of the middle hanger. The runner
+spans the open ends of the actual guest beds and stops short of the
+rear walk. A third bed adds 1.13 m of woven rushes. [RoomSound](../../../Assets/Labyrinth/Audio/RoomSound.cs)
+matches a confirmed footfall to the sill, boards, steps, bed or runner
+at that height. The same footprints fit the visible rushes upstairs
+and under the public table. The stone lip and dry boards replace the
+ground timbre. Approximate the fraction of an impact reaching the
+timber as 0.61 through rushes and 0.38 through bedding. These are
+mixing choices. Keep the measured pressure, source and timing intact.
+Compare two rendered steps at the same distance and pressure with
+`./lab check world --epochs --seed 7`. Check the boards directly
+below the runner for unchanged transfer.
+
 Run `./lab check journey --seed 7 --inn` in a populated port. Two sailors
 cross on the launch and climb from the taproom in both voyage and hunt.
 Request one pallet twice on the same tick, then change just the first

@@ -17,6 +17,7 @@ namespace Labyrinth.Checks
             var sites = island.Atlas.Town.Sites;
             var records = sites.Where(s => s.Kind == Feature.Resident).ToArray();
             var ground = new Ground(town, !town.Port.Abandoned);
+            var steps = new Audio.RoomSound(town);
             var frame = new MotionFrame { Boat = town.Port.Harbor.Berth };
             for (int d = 0; d < (int)DoorId.Count; d++)
                 frame.Guides[d] = Mechanics.Drive((DoorId)d, island.Works, default, false, false, false);
@@ -37,7 +38,7 @@ namespace Labyrinth.Checks
                 {
                     Require(!Interior.AtPlot(town, plot.Walls, out _) && !room.PublicFittings().Any(),
                             $"Unoccupied lease furnished at {plot.Door} on {town.Seed}");
-                    CheckRoomSound(town, room, -1);
+                    CheckRoomSound(town, steps, room, -1);
                     WalkVacancy(town, plot, room, ground, contacts, frame, report);
                     vacant++;
                     continue;
@@ -133,7 +134,7 @@ namespace Labyrinth.Checks
                 Light(eye, room.WindowFoot - .04f, true);
                 Require(!ground.Clear(inside, outside, .27f, h.Plot, home),
                         $"Walked through a window on {tag}");
-                CheckRoomSound(town, room, id);
+                CheckRoomSound(town, steps, room, id);
                 // Check the entire sweep, then move a sailor through the
                 // portable fixture in real drives in both directions.
                 Body sailor = new Body(h.Approach, town.Sample(h.Approach).Y, support: Support.Ground);

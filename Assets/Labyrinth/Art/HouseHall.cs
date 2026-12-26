@@ -59,11 +59,11 @@ namespace Labyrinth.Art
 
         // Set the trestle and both benches on a woven rush mat. The
         // denser binding is replaced on the trampled long edges first.
-        void WovenMat(V centre, V along, V across, float length, bool seats, int dye, float wear)
+        void WovenMat(Block mat, V along, V across, int dye, float wear)
         {
-            V a = centre+Y*.008f, u = along*(length*.5f+.317f);
-            float half = seats ? 1.232f : .814f;
-            V end = across*half;
+            V a = At(mat.Center,mat.Top), half = At(mat.Half,0);
+            V u = along*Abs(V.Dot(along,half));
+            V end = across*Abs(V.Dot(across,half));
             int field = Mix(dye,0x765636,.21f+wear*.25f);
             int faded = Mix(0xf5b561,0xb28d53,.60f*wear);
             Panel(a-end-u,a-end+u,a+end+u,a+end-u,Y,field,Cloth,Mix(field,Pitch,.29f));

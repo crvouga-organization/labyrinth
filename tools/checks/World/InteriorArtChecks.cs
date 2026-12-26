@@ -189,11 +189,20 @@ namespace Labyrinth.Checks
                     if (room.Loft.Built)
                     {
                         var loft = room.Loft;
-                        workshop.GalleryFrame(loft,  face.Frame, face.Paint);
+                        workshop.GalleryFrame(loft, face.Frame, face.Paint);
                         var frame = workshop.Take();
                         CheckMesh(frame);
                         Require(frame.Indices.Length <= 1800 * 3 && frame.Vertices.Length <= 3800,
                                 $"Gallery framing at {tag} costs {frame.Indices.Length / 3} triangles, {frame.Vertices.Length} vertices");
+                        var lamps = Lamps(new[] { frame });
+                        Require(lamps.Length == 1 && lamps[0].Y > loft.Level + InnLoft.Guard &&
+                                lamps[0].Y < loft.Tie &&
+                                !loft.OnDeck(new Point(lamps[0].X, lamps[0].Z)),
+                                $"Gallery lantern in the aisle at {tag}");
+                        var runner = loft.Runner;
+                        Require(Array.Exists(frame.Vertices, v =>
+                            new Point(v.X, v.Z).Distance(runner.Center + runner.Half) < .001f &&
+                            MathF.Abs(v.Y - runner.Top) < .001f), $"Missing hallway runner at {tag}");
                         for (int j = 0; j <= loft.Berths; ++j)
                         {
                             Block end = loft.Divider(j);
@@ -211,6 +220,10 @@ namespace Labyrinth.Checks
                         for (int j = 0; j < loft.Berths; ++j)
                         {
                             Block guest = loft.Berth(j);
+                            var mat = new GuestBed(loft, j);
+                            Require(Array.Exists(hall.Vertices, v =>
+                                new Point(v.X, v.Z).Distance(mat.Pillow) < .001f &&
+                                MathF.Abs(v.Y - mat.PillowY) < .001f), $"Missing guest pillow {j} at {tag}");
                             Require(Array.Exists(hall.Vertices, v =>
                                 new Point(v.X, v.Z).Distance(guest.Center + guest.Half) < .001f &&
                                 MathF.Abs(v.Y - guest.Top) < .001f), $"Missing guest pallet {j} at {tag}");

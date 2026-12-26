@@ -38,6 +38,18 @@ namespace Labyrinth.Art
             Floor(loft.Gallery);
             Floor(loft.Walkway);
             Floor(loft.LandingDeck);
+            var runner = loft.Runner;
+            WovenMat(runner,n,u,Mix(Pine,dye,.32f),.19f*loft.Berths);
+            for (int i = 0; i < loft.Berths; ++i)
+            {
+                Point at = runner.Center+loft.Inward*(loft.Berth(i).Center-runner.Center).Dot(loft.Inward);
+                V pick = At(at,runner.Top+.002f);
+                foreach (int s in Sides)
+                {
+                    V a = pick-u*.151f, b = pick+u*.139f+n*(s*.132f);
+                    Panel(a,b,b-u*.073f,a-u*.073f,Y,Hemp,Cloth,Linen);
+                }
+            }
             foreach (var rail in loft.Rails())
             {
                 V centre = At(rail.Center,loft.Level);
@@ -77,6 +89,22 @@ namespace Labyrinth.Art
                 V strap = bottom+Y*.28f;
                 Slab(strap,u*.138f,Y*.058f,n*.138f,Pitch);
             }
+            // Fix the night light to the outer side of the middle
+            // hanger so a reaching hand and a loaded shoulder clear it.
+            V bracket = At(loft.Hanger(false).Center,loft.Level+1.157f);
+            V lamp = bracket-n*.263f+Y*.023f;
+            Slab(bracket-n*.202f,u*.229f,Y*.046f,n*.417f,Iron,Metal);
+            Beam(bracket-Y*.16f,lamp-Y*.057f,.046f,Brass,Metal);
+            Spar(lamp,lamp+Y*.063f,.127f,.137f,Brass,Metal,5);
+            Spar(lamp+Y*.063f,lamp+Y*.262f,.104f,.115f,0xffc165,Glass,5,false);
+            Spar(lamp+Y*.262f,lamp+Y*.344f,.156f,.04f,0x426063,Metal,5);
+            foreach (int s in Sides)
+            {
+                V edge = lamp+u*(s*.118f)+Y*.063f;
+                Panel(edge-n*.026f,edge+n*.026f,edge+n*.026f+Y*.199f,edge-n*.026f+Y*.199f,
+                      u*s,Iron,Metal,Brass);
+            }
+
             // Little linen-lined bays shade the pillows from the opening.
             var back = loft.Headboard;
             Slab(At(back.Center,(back.Top+loft.Level)*.5f),u*(Abs(back.Half.Dot(loft.Across))*2),
@@ -129,8 +157,7 @@ namespace Labyrinth.Art
                     V left = shoulder+edge*s, right = foot+edge*s;
                     Panel(left,right,right-Y*.078f,left-Y*.084f,n*s,quilt,Cloth,Tint(quilt,.57f));
                 }
-                V head = At(mat.Pillow,mat.PillowY);
-                Slab(head-Y*.0425f,across*Interior.PillowLength,Y*.085f,n*Interior.PillowWidth,Linen,Cloth);
+                Pillow(At(mat.Pillow,mat.MatY),n,-across,mat.PillowY-mat.MatY,1);
             }
         }
 

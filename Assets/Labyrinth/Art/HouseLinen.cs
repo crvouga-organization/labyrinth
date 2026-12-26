@@ -116,18 +116,24 @@ namespace Labyrinth.Art
                     Panel(hem-run,hem+run,hem+run-along*(s*.014f),hem-run-along*(s*.014f),Y,Pitch,Cloth);
                 }
             }
-            V crown = At(room.Pillow,room.MatY);
+            Pillow(At(room.Pillow,room.MatY),across,along,room.PillowY-room.MatY,2);
+        }
+
+        // Both kinds of mattress use the same linen. Keep a vertex
+        // at the measured crown that takes the sleeper's head.
+        void Pillow(V crown, V across, V along, float rise, int rows)
+        {
             V Puff(float x, float z)
             {
-                float height = (1-x*x)*(1-z*z)*(room.PillowY-room.MatY);
+                float height = (1-x*x)*(1-z*z)*rise;
                 return crown+across*(x*Interior.PillowWidth*.5f)+along*(z*Interior.PillowLength*.5f)+Y*height;
             }
             for (int i = -2; i < 2; i++)
-            for (int j = -2; j < 2; j++)
+            for (int j = -rows; j < rows; j++)
             {
-                float x = i*.5f, z = j*.5f;
-                Panel(Puff(x,z),Puff(x+.5f,z),Puff(x+.5f,z+.5f),Puff(x,z+.5f),Y,
-                      j == -2 ? 0xc7945e : Linen,Cloth,j == 1 ? Hemp : Linen);
+                float x = i*.5f, z = j/(float)rows, next = (j+1)/(float)rows;
+                Panel(Puff(x,z),Puff(x+.5f,z),Puff(x+.5f,next),Puff(x,next),Y,
+                      j == -rows ? 0xc7945e : Linen,Cloth,j == rows-1 ? Hemp : Linen);
             }
         }
 

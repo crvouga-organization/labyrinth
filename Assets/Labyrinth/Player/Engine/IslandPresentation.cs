@@ -32,6 +32,7 @@ namespace Labyrinth.Player
         WheelSound paddles;
         LaunchSound launch;
         BearingSound bearings;
+        RoomSound rooms;
         TransferSound transfer;
         AcousticScene scene;
         readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
@@ -109,6 +110,7 @@ namespace Labyrinth.Player
                 float length = Foundations.RunnerLength(w.Pan.Distance(w.Ballast));
                 bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
                     Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
+                rooms = new RoomSound(Island);
                 sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
             }
             district.Open();
@@ -371,6 +373,16 @@ namespace Labyrinth.Player
 
         void Step(Point at, float y, int phase, float pressure, ulong id, bool splash, int source)
         {
+            if (!splash && rooms.Step(at, y, pressure, id, out var indoor))
+            {
+                if ((uint)source < (uint)Rules.Crew)
+                {
+                    sole[source] = indoor.Surface;
+                    soleKnown[source] = true;
+                }
+                Emit(indoor);
+                return;
+            }
             var ground = Island.Sample(at);
             bool deck = harbor.OnShip(at)
                 ? MathF.Abs(y - ShipLayout.Bearing(at - harbor.Ship, y)) < .32f
