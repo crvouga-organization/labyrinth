@@ -28,6 +28,31 @@ namespace Labyrinth.Checks
             var wet = Build(1);
             CheckMesh(dry);
             CheckMesh(wet);
+            // Probe the triangles themselves, independently of the survey
+            // cylinders. A leftover base cap or door leaf also fails here.
+            bool Stone(V a, V b)
+            {
+                for (int i = 0; i < dry.Indices.Length; i += 3)
+                {
+                    V Corner(int j) => At(dry.Vertices[dry.Indices[i+j]]) - p;
+                    V x = Corner(0), y = Corner(1), z = Corner(2);
+                    V axis = V.Cross(y-x,z-x);
+                    float from = V.Dot(a-x,axis), to = V.Dot(b-x,axis);
+                    if (from*to >= 0) continue;
+                    V hit = a+(b-a)*(from/(from-to));
+                    if (V.Dot(V.Cross(y-x,hit-x),axis) >= 0 && V.Dot(V.Cross(z-y,hit-y),axis) >= 0 &&
+                        V.Dot(V.Cross(x-z,hit-z),axis) >= 0) return true;
+                }
+                return false;
+            }
+            foreach (float h in new[] { .09f, .56f, 1.6f, 1.76f })
+            foreach (float side in new[] { -.31f, 0, .31f })
+            {
+                var at = new V(0,h,side);
+                Require(!Stone(at,at-V.UnitX*3) && Stone(at,at+V.UnitX*3),
+                        "The painted light store disagrees with its walking passage");
+            }
+            Require(Stone(new V(.17f,1.6f,.09f),new V(.17f,3.4f,.09f)), "Missing service hatch");
             var marks = DistrictPanels.Fit(dry);
             Require(dry.Indices.AsSpan().SequenceEqual(wet.Indices) &&
                     marks.AsSpan().SequenceEqual(DistrictPanels.Fit(wet)), "rising damp moved the tower");
@@ -72,7 +97,8 @@ namespace Labyrinth.Checks
                 lights[runs-1].Extend(v.Position);
             }
             int n = District.DaymarkFaces;
-            Require(n % 4 == 0 && panels == 5*n && red == 2*n && seams.Count == 6*n && damp == 2*n,
+            Require(n % 4 == 0 && panels == 4*n + LightStation.Walls && red == 2*n &&
+                    seams.Count == 5*n + LightStation.Walls + 1 && damp == 2*LightStation.Walls,
                     "open, discoloured or faceted daymark");
             Require(runs == 2 && V.Distance(lights[0].Center,p+V.UnitY*16.8f) < .001f &&
                     lights[0].Range > 13 && lights[1].Range < 5 && lights[1].Center.Y < p.Y + 2.3f,

@@ -7,7 +7,7 @@ namespace Labyrinth.Art
     public static partial class District
     {
         // Groups of four faces carry one turn of the limewash texture.
-        public const int DaymarkFaces = 16;
+        public const int DaymarkFaces = LightStation.Faces;
     }
 
     internal sealed partial class Workshop
@@ -24,13 +24,14 @@ namespace Labyrinth.Art
             Point fetch = harbor.Ship - island.Port.Beacon;
             V sea = fetch.Length > .01f ? At(fetch.Unit,0) : -Z;
             float damp = Rules.Clamp(bank.Moisture*.47f+bank.Flood*.69f,0,1);
-            float[] band = { .53f, 2.975f, 5.1f, 9.35f, 11.475f, 13.61f };
+            float[] band = { .53f, LightStation.Soffit, 5.1f, 9.35f, 11.475f, 13.61f };
             V left = Rad(-PI / sides);
             for (int i = 0; i < sides; i++)
             {
                 V axis = Rad(i*Tau/sides);
                 V right = i == sides-1 ? Rad(-PI / sides) : Rad((i+.5f)*Tau/sides);
-                for (int k = 0; k < band.Length-1; k++)
+                if (!LightStation.Opening(i)) StoreWall(p,left,right,axis,i);
+                for (int k = LightStation.Opening(i) ? 1 : 0; k < band.Length-1; k++)
                 {
                     int Edge(V radial, int j, bool high)
                     {
@@ -52,9 +53,6 @@ namespace Labyrinth.Art
                 }
                 left = right;
             }
-            Turn(p,Matte,24,(-QuayFitting.FoundationDepth,QuayFitting.FoundationRadius,Iron),(QuayFitting.Foot,QuayFitting.FootRadius,0x776956),
-                 (QuayFitting.Knee,QuayFitting.KneeRadius,0xae9878),
-                 (QuayFitting.Shoulder,QuayFitting.ShoulderRadius,0x99846e),(QuayFitting.Plinth,1.85f,0xc4b297));
             int gallery = vertices.Count;
             Turn(p,Metal,24,(13.55f,1.31f,Iron),(13.64f,1.458f,Iron),(13.77f,1.53f,Iron),(14.68f,2.12f,Jade),
                  (14.87f,QuayFitting.GalleryRadius,Iron),(15.014f,2.08f,Brass),(15.16f,1.39f,Pine),(15.57f,1.28f,Red));
@@ -100,7 +98,7 @@ namespace Labyrinth.Art
                 }
             }
             foreach (float h in new[] { 15.47f,16.056f }) Hoop(p+Y*h,X,Z,1.994f,.036f,Iron,Metal,24);
-            TowerEntry(p-X*1.85f);
+            TowerEntry(p);
         }
 
         void TowerLight(V q, V n, V u)
@@ -139,58 +137,101 @@ namespace Labyrinth.Art
             Slab(q-Y*.694f+n*.198f,u*.762f,Y*.063f,n*.096f,0x77472f,Matte);
         }
 
-        void TowerEntry(V door)
+        // Bed the ring on the headland, leaving the path and store on
+        // the same continuous grade. Each springer ends in a deep reveal.
+        void StoreWall(V p, V left, V right, V axis, int face)
         {
-            // Carry the jamb stones back into the splayed body of the tower.
-            // The hood projects far enough to drip beyond the step.
-            foreach (int s in Sides)
+            const float bore = LightStation.Bore, head = LightStation.Soffit;
+            float Heel(V n) => Min(-.28f, Min(StoneBed(Horizontal(p+n*QuayFitting.FoundationRadius)),
+                                               StoneBed(Horizontal(p+n*bore)))-p.Y-.42f);
+            float a = Heel(left), b = Heel(right);
+            V L(float y, float r) => p+left*r+Y*y;
+            V R(float y, float r) => p+right*r+Y*y;
+            V low = L(a,QuayFitting.FoundationRadius), high = R(b,QuayFitting.FoundationRadius);
+            void Course(float y, float radius, int dye)
             {
-                V axis = door+Z*(s*.748f);
-                Box(axis+X*.058f+Y*1.733f,.655f,2.37f,.196f,0xbba58a,Matte);
-                Box(axis-X*.262f+Y*1.732f,.064f,2.31f,.191f,0xb29b83,Matte);
-                Box(axis+Y*.785f,.628f,.358f,.229f,0x917962,Matte);
-                Box(axis+Y*2.803f,.641f,.123f,.235f,0x856854,Matte);
+                V l = L(y,radius), r = R(y,radius);
+                Panel(low,high,r,l,axis,dye);
+                // Return the exposed ends of each foundation course into
+                // the jamb. The buried end follows the same radial cut.
+                if (LightStation.Opening(face+1))
+                    Panel(high,r,R(y,bore),R(high.Y-p.Y,bore),V.Cross(Y,right),dye);
+                if (LightStation.Opening(face-1))
+                    Panel(low,l,L(y,bore),L(low.Y-p.Y,bore),V.Cross(left,Y),dye);
+                low = l; high = r;
             }
-            Box(door+Y*2.924f,.623f,.172f,1.746f,0xbaa68e,Matte);
-            Box(door+Y*3.041f,.711f,.079f,1.839f,0x846449,Matte);
-            Slab(door-X*.089f+Y*3.104f,X*.714f+Y*.099f,Y*.092f,Z*1.881f,0x9e633d,Matte);
-            Box(door+X*.22f+Y*1.706f,.685f,2.251f,1.43f,Umber);
-            Box(door-X*.14f+Y*1.739f,.125f,2.25f,1.26f,Pine);
-            for (int i = -3; i <= 3; ++i)
-                Box(door-X*.209f+Z*(i*.176f)+Y*1.739f,.031f,2.207f,.171f,
-                    Tint(Pine,.83f+Rules.Unit(island.Seed,(ulong)(13+i))*.21f));
+            Course(QuayFitting.Foot,QuayFitting.FootRadius,0x776956);
+            Course(QuayFitting.Knee,QuayFitting.KneeRadius,0xae9878);
+            Course(QuayFitting.Shoulder,QuayFitting.ShoulderRadius,0x99846e);
+            Course(QuayFitting.Plinth,1.85f,0xc4b297);
+            if (LightStation.Opening(face+1))
+                Panel(high,R(head,QuayFitting.ShaftRadius(head)),R(head,bore),R(QuayFitting.Plinth,bore),
+                      V.Cross(Y,right),0xbba58a);
+            if (LightStation.Opening(face-1))
+                Panel(low,L(head,QuayFitting.ShaftRadius(head)),L(head,bore),L(QuayFitting.Plinth,bore),
+                      V.Cross(left,Y),0xbba58a);
+            Panel(L(a,bore),R(b,bore),R(.54f,bore),L(.54f,bore),-axis,0x685545,Matte,0xa08b73);
+            Panel(L(.54f,bore),R(.54f,bore),R(head,bore),L(head,bore),-axis,0xb8a48a,Matte,0x84735d);
+        }
+
+        void TowerEntry(V p)
+        {
+            const float head = LightStation.Soffit;
+            V door = p-X*LightStation.DoorAxis;
             foreach (int s in Sides)
             {
-                V rail = door-X*.232f+Y*(1.739f+s*.76f);
-                Box(rail,.036f,.097f,1.26f,Iron,Metal);
-                V pivot = rail-Z*.612f-X*.019f;
-                Spar(pivot-Y*.082f,pivot+Y*.081f,.034f,.034f,Iron,Metal);
-                Spar(pivot+Y*.065f,pivot+Y*.091f,.042f,.031f,Brass,Metal);
-                Box(pivot-Z*.041f+Y*.051f,.046f,.063f,.119f,Iron,Metal);
-                for (int i = -1; i <= 1; i++)
+                V jamb = door+Z*(s*(LightStation.Jamb+.21f));
+                float baseY = Min(-.22f,StoneBed(Horizontal(jamb))-p.Y-.43f);
+                Box(jamb+Y*((head+baseY)*.5f),1.07f,head-baseY,.42f,0xbba58a,Matte);
+                Box(jamb+Y*((.51f+baseY)*.5f),1.12f,.51f-baseY,.45f,0x917962,Matte);
+                Box(jamb+Y*(head-.11f),1.12f,.21f,.46f,0x856854,Matte);
+                // A rebated oak lining and iron pintles remain in the
+                // stone throat. The passage has no swinging collision.
+                Box(jamb-Z*(s*.208f)+Y*((baseY+head)*.5f),.15f,head-baseY,.059f,Umber);
+                foreach (float h in new[] { .74f, 2.41f })
                 {
-                    V q = rail-X*.015f+Z*(i*.517f);
-                    Spar(q,q-X*.018f,.027f,.021f,Brass,Metal,6);
+                    V pin = jamb-X*.55f-Z*(s*.154f)+Y*h;
+                    Box(pin+X*.041f,.085f,.083f,.155f,Iron,Metal);
+                    Spar(pin-Y*.05f,pin+Y*.11f,.025f,.025f,Brass,Metal);
                 }
             }
-            V handle = door-X*.24f+Z*.425f+Y*1.69f;
-            Box(handle+X*.008f-Y*.047f,.029f,.27f,.114f,0x594937,Metal);
-            Spar(handle+X*.022f,handle-X*.015f,.096f,.083f,Iron,Metal,12);
-            Box(handle-X*.009f-Y*.124f,.019f,.044f,.016f,0x281f1c,Metal);
-            Spar(handle+X*.03f,handle-X*.046f,.069f,.046f,Brass,Metal);
-            Hoop(handle-X*.067f-Y*.103f,Y,Z,.111f,.019f,Iron,Metal,12);
-            for (int i = 0; i < 4; i++)
-            {
-                V a = door-X*(.33f+i*.33f);
-                float height = .61f-i*.157f;
-                Box(a+Y*(height*.5f-.677f),.37f,height+1.246f,1.73f,0xb39c7f,Matte);
-                Box(a+Y*(height-.04f),.39f,.081f,1.75f,0xcfb594,Matte);
-            }
-            V lamp = door-X*.18f+Z*1.066f+Y*1.942f;
+            Box(door+Y*(head+.113f),1.15f,.226f,2.19f,0xbaa68e,Matte);
+            Slab(door-X*.21f+Y*(head+.29f),X*.94f+Y*.087f,Y*.09f,Z*2.32f,0x9e633d,Matte);
+            V lamp = door-X*.78f+Z*1.07f+Y*1.942f;
             Beam(lamp+X*.023f,lamp+X*.821f,.061f,Iron,Metal);
             Beam(lamp+X*.074f,lamp+X*.802f-Y*.326f,.047f,Iron,Metal);
             Lantern(lamp,.94f);
-        }
 
+            // The keeper draws oil below a shuttered lifting hatch. Two
+            // strap hinges carry the leaf, with a recessed ring opposite.
+            V ceiling = p+Y*head;
+            Spar(ceiling,ceiling+Y*.072f,1.76f,1.76f,Umber,Wood,16);
+            for (int j = -3; j <= 3; j++)
+                Box(ceiling+Z*(j*.168f)-Y*.019f,1.37f,.041f,.162f,j%2 == 0 ? Oak : Teak);
+            foreach (int s in Sides)
+            {
+                V hinge = ceiling+Z*(s*.421f)-Y*.06f;
+                Box(hinge+X*.12f,1.06f,.042f,.089f,Iron,Metal);
+                Spar(hinge+X*.63f-Z*.115f,hinge+X*.63f+Z*.115f,.042f,.042f,Brass,Metal);
+            }
+            Box(ceiling-X*.52f-Y*.052f,.21f,.032f,.09f,Iron,Metal);
+            Hoop(ceiling-X*.52f-Y*.12f,X,Y,.091f,.015f,Iron,Metal,12);
+
+            V foot = p+X*LightStation.BenchAxis;
+            V shelf = foot+Y*(LightStation.BenchHeight-.43f);
+            float bed = Min(p.Y-.31f,StoneBed(Horizontal(foot))-.43f);
+            Spar(foot+Y*(bed-p.Y),shelf,.34f,.34f,Pine,Wood,12);
+            foreach (float h in new[] { -.51f,-.095f })
+                Spar(shelf+Y*h,shelf+Y*(h+.044f),.353f,.353f,Iron,Metal,12);
+            Spar(shelf-Y*.058f,shelf,LightStation.BenchRadius,LightStation.BenchRadius,Oak,Wood,16);
+            foreach (int s in Sides)
+            {
+                V can = shelf-X*.085f+Z*(s*.144f);
+                float neck = s < 0 ? .263f : .184f;
+                Turn(can,Metal,10,(0,.116f,Iron),(.031f,.122f,Brass),(neck,.116f,s < 0 ? Copper : Jade),
+                     (neck+.04f,.058f,Brass),(neck+.112f,.05f,Iron));
+                Hoop(can+Y*(neck-.028f)-X*.105f,X,Y,.069f,.009f,Brass,Metal,10);
+            }
+        }
     }
 }

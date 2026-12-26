@@ -17,7 +17,7 @@ namespace Labyrinth.Simulation
                     for (int i = 0; i < part.Count; ++i)
                     {
                         var s = part.Section(i);
-                        if (f.Occupied(part.Center, s.Radius, s.Bottom, s.Top, flatEnds)) return true;
+                        if (f.Occupied(part.SectionCenter(i), s.Radius, s.Bottom, s.Top, flatEnds)) return true;
                     }
                     return false;
                 }

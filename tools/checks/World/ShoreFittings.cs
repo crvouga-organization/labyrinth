@@ -48,6 +48,58 @@ namespace Labyrinth.Checks
             var report = new ContactReport();
             CheckPierHouses(island, ground, frame, contacts, report);
             const float pad = Mechanics.SailorRadius;
+            // Compare equal-length rays from the same listener through
+            // the west opening and through the north face of the store.
+            Point room = tower.Center, outside = room - x * 2.88f, north = room + z * 2.88f;
+            float eyeLevel = tower.Datum + 1.6f;
+            float StoreScreen(Point source) => new SoundContact(Cue.Call, source, eyeLevel).Screened(
+                island, new AcousticScene(room, eyeLevel, 0)).Obstruction;
+            Require(ground.Clear(outside, room, pad) && contacts.Clear(outside, eyeLevel, room, eyeLevel) &&
+                    !contacts.Clear(north, eyeLevel, room, eyeLevel) && StoreScreen(outside) < StoreScreen(north) &&
+                    !contacts.Clear(room, eyeLevel, room, tower.Datum + 3.2f),
+                    $"Light store lost its door, ceiling or sound screen on {island.Seed}");
+            var keeper = new Body(outside, ground.Height(outside));
+            foreach (int direction in new[] { 1, -1 })
+            {
+                for (int tick = 0; tick < 48; tick++)
+                {
+                    frame.Bodies[0] = new BodyDrive(keeper, Mechanics.SailorKg, pad, Mechanics.SailorHeight,
+                                                   x * (direction * 1.8f), keeper.Vertical);
+                    report.Begin();
+                    contacts.Solve(frame, report);
+                    var next = report.Read(BodyId.Seat0, frame.Bodies[0]);
+                    Require(MathF.Abs(next.Position.Distance(keeper.Position) - .06f) < .001f &&
+                            !tower.Blocks(next.Position, next.Y, next.Position, next.Y, pad, Mechanics.SailorHeight),
+                            $"Light store blocked on {island.Seed} at {keeper.Position} tick {tick}, direction {direction}");
+                    keeper = next;
+                }
+                // Remount with the sailor inside. A clear room must not
+                // defer installation of the wall behind the keeper.
+                frame.Bodies[0] = new BodyDrive(keeper, Mechanics.SailorKg, pad, Mechanics.SailorHeight, default, 0);
+                contacts.Bind(island, frame);
+                Require(!contacts.Clear(north, eyeLevel, room, eyeLevel), "Remount erased the light store");
+            }
+            Require(keeper.Position.Distance(outside) < .002f, "Lost the way out of the light");
+
+            // A pre-contact chart could put a sailor right in the masonry.
+            // Let them walk out, then check that the wall screens sight again.
+            Point oldWall = room + z * LightStation.SillRadius;
+            keeper = new Body(oldWall, ground.Height(oldWall));
+            frame.Bodies[0] = new BodyDrive(keeper, Mechanics.SailorKg, pad, Mechanics.SailorHeight, z * 1.8f, 0);
+            contacts.Bind(island, frame);
+            Require(contacts.Clear(north, eyeLevel, room, eyeLevel), "Sealed a prior sailor inside the light wall");
+            for (int tick = 0; tick < 18; tick++)
+            {
+                report.Begin();
+                contacts.Solve(frame, report);
+                keeper = report.Read(BodyId.Seat0, frame.Bodies[0]);
+                frame.Bodies[0] = new BodyDrive(keeper, Mechanics.SailorKg, pad, Mechanics.SailorHeight,
+                                               z * 1.8f, keeper.Vertical);
+            }
+            Require(keeper.Position.Distance(oldWall) > 1 && !contacts.Clear(north, eyeLevel, room, eyeLevel),
+                    $"Light wall failed to return after clearance on {island.Seed}");
+            frame.Bodies[0] = default;
+
 
             // Measured directly from the roadstead. At 1.8 m/s an
             // unimpeded drive passes the centre halfway through the run.

@@ -156,8 +156,9 @@ namespace Labyrinth.Life
                 {
                     var section = part.Section(i);
                     var half = new Point(section.Radius, section.Radius);
-                    Add(new Solid(part.Center, half, section.Top, bottom: section.Bottom,
-                                  quay: true, sightOnly: !part.WalkingSection(i)), part.Center, half);
+                    Point center = part.SectionCenter(i);
+                    Add(new Solid(center, half, section.Top, bottom: section.Bottom,
+                                  quay: true, sightOnly: !part.WalkingSection(i)), center, half);
                 }
             }
             Quay(QuayFitting.Light(island));

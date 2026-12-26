@@ -20,7 +20,7 @@ namespace Labyrinth.Simulation
                 {
                     var s = part.Section(i);
                     Static(Cylinder(s.Radius, s.Top - s.Bottom, Masonry),
-                           At(part.Center, .5f * (s.Top + s.Bottom)), Support.Other);
+                           At(part.SectionCenter(i), .5f * (s.Top + s.Bottom)), Support.Other);
                 }
             });
         }
