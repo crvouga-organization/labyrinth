@@ -50,16 +50,27 @@ namespace Labyrinth.Checks
                         BodyDrive Drive(Point v) => new BodyDrive(feet, Mechanics.SailorKg, radius, Mechanics.SailorHeight, v, 0);
                         var planted = TenderStep.Brace(pose, next, Drive(drift));
                         float push = planted.push.Dot(pose.Forward);
-                        float gravity = Mechanics.Gravity * Rules.Seconds;
-                        float down = gravity - planted.lift;
-                        Require(MathF.Abs(push * c + down * s) < .0001f &&
-                                MathF.Abs(down * c - push * s - gravity * c) < .0001f,
+                        const float dt = Rules.Seconds / Mechanics.SolverSubsteps;
+                        float free = 0, held = push * c - planted.lift * s, travel = 0;
+                        for (int substep = 0; substep < Mechanics.SolverSubsteps; ++substep)
+                        {
+                            free += Mechanics.Gravity * dt * s;
+                            held += Mechanics.Gravity * dt * s;
+                            slip -= free * c * dt;
+                            travel += held * dt;
+                        }
+                        Require(MathF.Abs(travel) < .00001f && MathF.Abs(push * s + planted.lift * c) < .0001f,
                                 $"A planted foot slipped or unloaded the moving plank at {tick}");
-                        var walking = TenderStep.Brace(pose, next, Drive(drift + pose.Forward));
-                        Require(walking.push.Squared == 0 && walking.lift == 0, "Brow resisted a deliberate step");
-                        // A frictionless sole under the same gravity load,
-                        // with the same commanded deck velocity every tick.
-                        slip -= gravity * s * c * Rules.Seconds;
+                        void Free(Point velocity)
+                        {
+                            var walking = TenderStep.Brace(pose, next, Drive(velocity));
+                            Require(walking.push.Squared == 0 && walking.lift == 0,
+                                $"Brow resisted a deliberate step at {tick}, velocity {velocity}");
+                        }
+                        Free(drift + pose.Forward);
+                        Free(drift - pose.Forward);
+                        Free(drift + pose.Forward.Right);
+                        Free(default);
                     }
                 }
                 for (float z = .53f; z <= limit; z += .01f)

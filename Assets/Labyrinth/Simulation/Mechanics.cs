@@ -8,6 +8,7 @@ namespace Labyrinth.Simulation
     public static class Mechanics
     {
         public const float Gravity = 9.81f;
+        internal const int SolverSubsteps = 2;
         public const float PanHalf = Foundations.PanHalf, PlateHalf = Foundations.PlateHalf, PanLip = Foundations.Lip;
         public const float BallastHalf = Foundations.BallastHalf, RailStop = 0.55f, BallastKg = 42;
         public const float SailorKg = 72, SailorHeight = 1.76f, SailorRadius = 0.31f;

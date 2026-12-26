@@ -48,7 +48,11 @@ namespace Labyrinth.Simulation
             float gap = Tender.Head - boat.Local(at).Z;
             if (gap <= 0 || Bearing(boat, at) <= boat.Sole) return default;
             float sine = Min(gap / Radius, boat.Slope / Sqrt(1 + boat.Slope * boat.Slope));
-            float impulse = Mechanics.Gravity * Rules.Seconds * sine;
+            // Gravity is applied before each of n equal substeps.
+            // Their mean velocity includes (1 + ... + n) / n² of the
+            // tick's acceleration. Balance that displacement once.
+            const float weight = (Mechanics.SolverSubsteps + 1) / (2f * Mechanics.SolverSubsteps);
+            float impulse = weight * Mechanics.Gravity * Rules.Seconds * sine;
             return (boat.Forward * (impulse * Sqrt(1 - sine * sine)), impulse * sine);
         }
 

@@ -20,13 +20,14 @@ namespace Labyrinth.Tests.Journey
             walk.Join(0);
             walk.Join(1);
             walk.Wait(5);
+            string drift = "";
             if (walk.Harbor.Davits)
             {
                 // This independent world has four players and no link to
                 // the recorder or contacts currently observed below.
                 using var party = new JourneyDriver(chart,sha.ComputeHash(chart.Encode()),create,null);
                 party.Join(0); party.Join(1); party.Wait(5);
-                party.CheckTenderCrew();
+                drift = party.CheckTenderCrew();
             }
             Point home = walk.Harbor.Ship;
             Point At(float x, float z) => home + new Point(x, z);
@@ -210,13 +211,13 @@ namespace Labyrinth.Tests.Journey
             }
             return $"Ship {chart.First.Seed}, {(walk.Harbor.Davits ? "four aboard, late gate, release, recovery and two empty recalls" : "issued crossing")}, " +
                    $"{aboard:F1} m walked aboard, {lowerSteps} lower footfalls, " +
-                   $"{walk.report.Reloads} reloads through landfall and five separate overnight berth checks";
+                   $"{walk.report.Reloads} reloads through landfall and five separate overnight berth checks{drift}";
         }
 
         // Additional authority input with an unfilled spot, four actual
         // players, and independent volunteers at either end of the route.
         // Keep the two-seat journey recording unchanged.
-        void CheckTenderCrew()
+        string CheckTenderCrew()
         {
             var commands = new Command[Rules.Crew];
             void Advance(int id = -1, Command input = default)
@@ -356,6 +357,29 @@ namespace Labyrinth.Tests.Journey
             }
             Check(game.Phase == Harbor.Crossing && game.Hint(1).Action != UseAction.Recall,
                 "recalled a boat over a passenger's objection");
+            // Reverse under the same planted passenger. Measure actual
+            // downhill and uphill motion relative to the hull until the
+            // plank lies flat. Do not feed the measured slip back as input.
+            float low = 0, high = 0, cross = 0;
+            Point heel = Harbor.Passage(game.Phase).Local(game[0].Position);
+            using (var trial = Fork())
+            {
+                trial.stage = "Planted at the heel";
+                trial.Use(UseAction.Home);
+                for (int t = 1; t < Harbor.Crossing; ++t)
+                {
+                    var pose = Harbor.Passage(trial.game.Phase);
+                    var footDown = trial.game.Seat(0).Body;
+                    Point slip = pose.Local(footDown.Position) - heel;
+                    low = MathF.Min(low, slip.Z);
+                    high = MathF.Max(high, slip.Z);
+                    cross = MathF.Max(cross, MathF.Abs(slip.X));
+                    trial.Check(footDown.On(Support.Boat) && slip.Length < .1f,
+                        $"foot moved at {pose.Tick} from {heel} by {slip} on {footDown.Support}");
+                    if (pose.HeadY == 0) break;
+                    trial.Step();
+                }
+            }
             MoveTo(0,Harbor.Berth+new Point(0,.621f));
             MoveTo(0,Harbor.Berth+new Point(0,1.28f));
             MoveTo(0,Harbor.Toe+new Point(0,.946f));
@@ -371,6 +395,7 @@ namespace Labyrinth.Tests.Journey
             for (int t = 1; t < Harbor.Crossing; ++t) Advance();
             Check(game.Phase == Harbor.Crossing && game.Seat(1).Body.On(Support.Ship) &&
                 game.Seat(0).Body.On(Support.Pier),"return recall lost the crew");
+            return $", heel {heel.Z:F3} m, return drift {low*1000:F2} to {high*1000:F2} mm along, {cross*1000:F2} mm across";
         }
     }
 }

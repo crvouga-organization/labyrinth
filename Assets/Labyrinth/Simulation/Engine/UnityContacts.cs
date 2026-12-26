@@ -134,7 +134,7 @@ namespace Labyrinth.Simulation
                 World = data.PhysicsWorld,
                 TimeStep = Rules.Seconds,
                 Gravity = gravity,
-                NumSubsteps = 2,
+                NumSubsteps = Mechanics.SolverSubsteps,
                 NumSolverIterations = 12,
                 MaxDynamicDepenetrationVelocity = defaults.MaxDynamicDepenetrationVelocity,
                 MaxStaticDepenetrationVelocity = defaults.MaxStaticDepenetrationVelocity,

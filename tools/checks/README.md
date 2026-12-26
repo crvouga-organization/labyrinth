@@ -86,6 +86,16 @@ the plank tangent and normal. A resting sailor balances the tangential
 component, preserving the full normal load for the solver. A deliberate
 step releases the brace.
 
+Unity Physics 6.7.0 applies gravity before integrating each substep
+(`Unity.Physics/Dynamics/Simulation/Simulation.cs`, the immediate step).
+For two equal intervals, the mean tangential velocity includes 3/4 of
+one tick's gravity. The brace balances this displacement once per tick.
+The portable fixture integrates each substep independently and reverses
+the command. It cannot measure friction. In the ship visit, reverse the
+launch with a stationary sailor near 1.08 m and log the signed fore and
+aft drift and largest sideways movement in millimetres until the board
+lies flat. Compare the same readings from `ShipVisitTests` in Unity.
+
 The journey writes the eye trace and optional action CSV under
 `.local/review`. Replay checks the full trace and, when requested, the sparse
 actions. Add `--overnight` to cross again after dawn. The recorded sight check
