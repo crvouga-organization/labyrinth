@@ -189,6 +189,16 @@ namespace Labyrinth.Audio
                     sparkle = .117f + .322f * litter;
                     attack = 1 / (.043f * rate);
                     break;
+                case Cue.Wing:
+                    // The tone byte carries body length in centimetres.
+                    // Longer primaries make a broader, lower air stroke.
+                    float span = MathF.Min(1, hit.Tone * .0125f);
+                    seconds = .066f + .11f * span;
+                    scrape = seconds * .265f;
+                    grit = 1.08f;
+                    friction = .39f - .293f * span;
+                    attack = 1 / (.21f * seconds * rate);
+                    break;
                 case Cue.Blade:
                     // A narrow band of displaced air and a weaker band
                     // off the edge. Tone carries the speed in tenths of
