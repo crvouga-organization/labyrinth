@@ -256,9 +256,7 @@ namespace Labyrinth.Tests.Journey
             Point margin = new Point(14, 14), size = high - low + margin * 2;
             float step = size.X * size.Z * 4 < 1900000 ? .5f : MathF.Sqrt(size.X * size.Z / 1900000);
             var map = new Passages(site, low - margin, high + margin, step, pad, true, pad > 1);
-            foreach (var spot in plan.Spots)
-                if (spot.Solid > 0)
-                    map.Cover(spot.At, new Point(spot.Solid, spot.Solid), Stone, (p, y) => p.Distance(spot.At) < spot.Solid + pad);
+            map.Stalls(plan);
             // What the run built between the walls. A floor overhead is no
             // obstacle, and a low step is.
             foreach (var box in plan.Built.All)
@@ -365,7 +363,15 @@ namespace Labyrinth.Tests.Journey
             finally { passable = 0; }
         }
 
-        internal static Passages Port(IIsland site)
+        void Stalls(RunPlan plan)
+        {
+            foreach (var spot in plan.Spots)
+                if (spot.Solid > 0)
+                    Cover(spot.At, new Point(spot.Solid, spot.Solid), Stone,
+                          (p, y) => p.Distance(spot.At) < spot.Solid + clearance);
+        }
+
+        internal static Passages Port(IIsland site, RunPlan plan = null)
         {
             Port p = site.Port;
             var margin = new Point(30, 30);
@@ -373,7 +379,9 @@ namespace Labyrinth.Tests.Journey
             Point high = Max(Max(p.Landing, p.Counter), Max(p.Exit, p.Bridge.Center));
             // A half-cell cannot consume the clearance between a shoulder
             // and the corner of a house when straightening a street route.
-            return new Passages(site, low - margin, high + margin, 0.25f, Mechanics.SailorRadius + 0.25f, true);
+            var map = new Passages(site, low - margin, high + margin, 0.25f, Mechanics.SailorRadius + 0.25f, true);
+            if (plan != null) map.Stalls(plan);
+            return map;
         }
 
         void Cover(Point center, Point half, byte mask, Func<Point, float, bool> occupies = null)

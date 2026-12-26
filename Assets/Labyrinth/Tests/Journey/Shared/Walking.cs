@@ -123,17 +123,20 @@ namespace Labyrinth.Tests.Journey
                 MathF.Abs(Arc((target - origin).Yaw - game[seat].Yaw)) > 2)
                 Face(target, pitch, seat);
             float best = distance;
-            int stalled = 0, waiting = 0, backing = 0, held = 0;
+            int stalled = 0, waiting = 0, backing = 0, held = 0, pressure = -Rules.Hz - 1;
             for (int i = 0; i < budget; i++)
             {
                 Point d = target - game[seat].Position;
                 if (d.Length < 0.045f) return;
                 bool crowded = HeldUp(seat);
+                if (crowded) pressure = i;
                 if (d.Length < best - .02f) { best = d.Length; stalled = 0; }
                 else if (++stalled >= Rules.Hz && waiting + backing == 0)
                 {
                     List<(Point, float)> seen;
-                    if (crowded)
+                    // A crossing shoulder can push us against the jamb
+                    // and be a stride away by the time we need to back up.
+                    if (i - pressure <= Rules.Hz)
                     {
                         waiting = 2 * Rules.Hz;
                         backing = Rules.Hz + Rules.Hz / 2;

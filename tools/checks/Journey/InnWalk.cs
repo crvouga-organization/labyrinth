@@ -37,13 +37,17 @@ namespace Labyrinth.Tests.Journey
 
         void CheckGuests(RoomCharts pair, Residence home, Interior room)
         {
-            var map = Passages.Port(Site);
+            var map = Passages.Port(Site, game.HuntPlan);
             var loft = room.Loft;
             var berth = new GuestBed(loft, 0);
             for (int seat = 0; seat < 2; seat++)
             {
                 stage = $"To the inn door with seat {seat}";
-                if (seat == 1) Go(Harbor.Landing, seat);
+                if (seat == 1)
+                {
+                    LeaveTender(seat);
+                    Go(Harbor.Landing, seat);
+                }
                 Route(home.Approach, seat, map);
                 Go(room.Turn, seat);
                 Go(room.Caller, seat);
