@@ -181,13 +181,15 @@ namespace Labyrinth.Rendering
         // Outside the _PLAIN shader variant: water, glass, a wet mill wheel
         // and the window finish. Tailored bodies have their own upload.
         // Pigment names the scan of a built surface, one above its slice.
+        // Rigid scans keep bit 7 for a fitted roof over this face.
+        public const byte Roofed = 128;
         // LeafFlex holds the cut and lean of its grain where nothing sways.
         // On a leaf card Wheel names the scanned leaf.
         public bool Plain => Material != 5 && Material != 6 && Material != 7 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
                               bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0,
-                              ILayeredIsland water = null, byte cut = 0, byte quarry = 0, byte leaf = 0)
+                              ILayeredIsland water = null, byte cut = 0, byte quarry = 0, byte leaf = 0, bool roofed = false)
         {
             Position = new Vector3(v.X, v.Y, v.Z);
             Normal = new Vector3(v.NX, v.NY, v.NZ);
@@ -215,6 +217,7 @@ namespace Labyrinth.Rendering
             }
             LeafFlex = Material == 4 ? flex : Material == 3 ? hem : cut;
             Pigment = Material == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B, meadow);
+            if (roofed && Material < 4 && Pigment != 0 && v.Material != Finishes.StillWater) Pigment |= Roofed;
             Wheel = wheel ? byte.MaxValue : Material == 4 ? leaf : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.

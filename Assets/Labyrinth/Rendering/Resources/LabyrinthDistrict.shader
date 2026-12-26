@@ -225,7 +225,8 @@ Shader "Labyrinth/Tide and Timber"
                 // On uncut leaves, ears of grain and market fruit, the same
                 // byte names a pigment row. A rigid scan would dress a stalk
                 // in timber or metal and bypass its translucent leaf response.
-                uint skin = body != 0u || family == 4u ? 0u : (uint)round(255.0 * saturate(v.surface.y)) & 31u;
+                uint scan = body != 0u || family == 4u ? 0u : (uint)round(255.0 * saturate(v.surface.y));
+                uint skin = scan & 31u;
                 uint cut = family < 3u && !Worn(v, family) ? (uint)round(255.0 * saturate(v.surface.x)) : 0u;
                 // A separate piece is measured in the plane of its own face.
                 // Everything else projects along the dominant axis, so that
@@ -264,6 +265,7 @@ Shader "Labyrinth/Tide and Timber"
                 if (kind >= 12u) saw = (saw & 7u) | ((kind & 3u) << 3u);
                 saw |= bond << 5u;
                 o.coating = family | (v.surface.z > 0 ? 8u : 0u) | (body << 4u) | (kind << 7u) | (skin << 11u) | (saw << 16u) | (carved != 0u ? 1u << 23u : 0u);
+                if (family < 4u) o.coating |= (scan & 128u) << 17u;
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
                 // Reuse the spare fourth components for distances to joints.
                 o.local.w = corner == 1u || corner == 2u ? 1 : 0;
@@ -520,6 +522,7 @@ Shader "Labyrinth/Tide and Timber"
                     c.above = i.above;
                     c.away = away;
                     c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond; c.carved = (i.coating & (1u << 23u)) != 0u;
+                    c.roofed = (i.coating & (1u << 24u)) != 0u;
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
                     [branch] if (kind == 3u && family == 0u)

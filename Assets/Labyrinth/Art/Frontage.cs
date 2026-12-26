@@ -4,6 +4,43 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
+    // Weather reaches a roof long before it reaches the hearth below.
+    // Measure only the protected volume between the lining and the plate.
+    // The exposed eaves and the gable above the plate stay in the open.
+    public readonly struct HouseShelter
+    {
+        public readonly Block Walls;
+        public readonly float Sill, PlateY;
+
+        public HouseShelter(IIsland island, Plot plot, in Interior room)
+        {
+            Walls = plot.Walls;
+            Sill = room.Sill;
+            float height = Max(3.05f,Walls.Top-Sill);
+            float exposure = (island as IRockSurvey)?.RockAt(Walls.Center).Exposure ?? .37f;
+            PlateY = room.Loft.Built ? room.Loft.Tie : Sill + Plate(plot.Use,exposure,height,
+                Min(Walls.Half.X,Walls.Half.Z),plot.Use == Trade.Inn && height > 4.8f);
+        }
+
+        public bool Covers(V centre) =>
+            centre.Y >= Sill && centre.Y < PlateY &&
+            Walls.Contains(new Point(centre.X,centre.Z),-Interior.WallThickness*.5f);
+
+        internal static float Plate(Trade shell, float exposure, float height, float span, bool upper)
+        {
+            float pitch = shell switch
+            {
+                Trade.Mill => .79f,
+                Trade.Grain => .705f,
+                Trade.Market => .56f,
+                Trade.Fish => .595f,
+                _ => .51f
+            };
+            if (upper) return InnLoft.Plate(height,span);
+            return Rules.Clamp(height-span*(pitch-.166f*exposure),2.61f,height-.43f);
+        }
+    }
+
     internal sealed partial class Workshop
     {
         // The walls belong to the plot. Its working gear belongs to the
@@ -96,19 +133,8 @@ namespace Labyrinth.Art
                 _ => false
             };
 
-            public float Plate(float height, float span, bool upper)
-            {
-                float pitch = Shell switch
-                {
-                    Trade.Mill => .79f,
-                    Trade.Grain => .705f,
-                    Trade.Market => .56f,
-                    Trade.Fish => .595f,
-                    _ => .51f
-                };
-                if (upper) return InnLoft.Plate(height,span);
-                return Rules.Clamp(height-span*(pitch-.166f*Exposure),2.61f,height-.43f);
-            }
+            public float Plate(float height, float span, bool upper) =>
+                HouseShelter.Plate(Shell,Exposure,height,span,upper);
         }
 
         // When the short wall faces the street, slide the fixed light

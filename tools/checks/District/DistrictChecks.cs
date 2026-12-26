@@ -92,6 +92,50 @@ namespace Labyrinth.Checks
                     "Light through the side of the bowl or spoon");
         }
 
+        // Move the same glazed bowl and timber spoon from the kitchen
+        // to the landing, the street and the open sky. The scan, wet
+        // materials, grain and contact positions must keep their meaning.
+        static void CheckHouseCover(IIsland island, IngredientLibrary library)
+        {
+            if (!(island is ILayeredIsland land)) return;
+            var rows = new Rendering.PigmentRows(new Rendering.DistrictTiles(library));
+            var cloth = new Pennants(island.Port.Harbor);
+            var shop = new Workshop(island);
+            int halls = 0;
+            foreach (var plot in island.Plots)
+            {
+                if (!Interior.Shell(island,plot,out var room) || !room.Furnished) continue;
+                var on = plot.Walls.Center;
+                Test(on,room.Floor+.85f,true);
+                Test(room.Door+room.Outward,room.Floor+.85f,false);
+                Test(on,plot.Walls.Top+.85f,false);
+                if (room.Loft.Built)
+                {
+                    Test(room.Loft.Landing,room.Loft.Level+.85f,true);
+                    ++halls;
+                }
+            }
+            Require(halls > 0,"No elevated room tested for shelter");
+
+            void Test(Point at, float y, bool under)
+            {
+                shop.PlaceAtTable(new V(at.X,y,at.Z),V.UnitX,V.UnitZ);
+                var piece = shop.Take();
+                var fit = new Rendering.ChunkCorners(piece,rows,cloth,land);
+                var bare = new Rendering.ChunkCorners(piece,rows,cloth,null);
+                for (int i = 0; i < piece.Vertices.Length; ++i)
+                {
+                    var a = fit[i];
+                    var b = bare[i];
+                    int mark = under ? Rendering.DistrictCorner.Roofed : 0;
+                    Require(a.Pigment == (b.Pigment | mark) && a.Detail == b.Detail &&
+                            a.LeafFlex == b.LeafFlex && a.Material == b.Material &&
+                            a.Normal == b.Normal && a.Position == b.Position,
+                            "Roof mark disagrees with the room or changed a surface");
+                }
+            }
+        }
+
         // Same wall, course spacing and high cross-section. Slide a single
         // return off the joint without moving the listener or opening.
         internal static void UpperCourses()
@@ -193,6 +237,7 @@ namespace Labyrinth.Checks
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
             CheckSetting(island);
+            CheckHouseCover(island,library);
             CheckGroundFolds(chunks);
             Planted(island,chunks[3],library,p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);

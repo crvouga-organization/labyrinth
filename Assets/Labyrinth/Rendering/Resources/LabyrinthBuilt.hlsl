@@ -139,6 +139,7 @@ struct Clad
     float away;
     uint skin, kind, cut;       // the scan, the piece and its saw or quarry cut
     uint bond;                  // 0 one stone, 1 a wall of them, 2 a row, 3 a pile
+    bool roofed;                // sheltered by a measured house roof
     bool carved;                // cut into a wall, in a colour of its own
     float3 world, normal;
     half3 dye;
@@ -566,7 +567,9 @@ Clothed Dress(Clad c, half3 turn)
     _Hidden = smoothstep(.10, .60, cover);
     _Room = inside;
 
-    half outside = 1 - inside;
+    // Weathering follows the actual roof, even on a high landing or
+    // the flat stone of a kitchen. Keep the sky and eye response above.
+    half outside = c.roofed ? 0 : 1 - inside;
     [branch] if (cloth && c.kind == 0u)
     {
         // Whatever hangs outside gives its dye to the sun. The rain leaves
