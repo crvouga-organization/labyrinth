@@ -61,6 +61,13 @@ namespace Labyrinth.Checks
             Require(Reach(-1, 4) > Reach(-1, 1) && Reach(-1, 4) > Reach(1, 4),
                     "Ride lost the crown spread or the direction of the sun");
 
+            var seed = new PlantSpecies { Dispersal = 40 };
+            float crown = TownSurvey.SeedShade(seed, high, 20 * 20);
+            seed.Dispersal = 20;
+            Require(crown == 9 && TownSurvey.SeedShade(seed, high, 20 * 20) == 0 &&
+                    TownSurvey.SeedShade(seed, high, 10 * 10) == crown &&
+                    TownSurvey.SeedShade(default, high, 0) == 0, "Seed shadow ignored the parent's range");
+
             Require(Woods.RubbleReach(10, 800) == 3 && Woods.RubbleReach(10, 1000) == 0 &&
                     Woods.RubbleReach(32, 0) == 24, "Fallen stone ignored its foundation");
 
@@ -167,6 +174,24 @@ namespace Labyrinth.Checks
             lip.Rise = 0;
             Require(before.SequenceEqual(Field().Haul(a, b, default)), "Repairing the shoulder did not restore the direct route");
             Console.WriteLine($"Shoulder {plan.Land.Seed} {center} detour out={detour.Count}, back={back.Count}, repaired");
+
+            // The inside shoulder of a loaded turn reaches soil neither
+            // straight traverse touched. Lift only that corner of the bank.
+            var square = new List<Point> { a - East * 4, a, a - North * 4 };
+            var rolling = Field().Turn(square, default);
+            Require(rolling.Count > 3 && rolling[0].Equals(square[0]) && rolling[^1].Equals(square[^1]) &&
+                    !rolling.Contains(a), "A supported right angle did not admit a rolling turn");
+            ref var bank = ref plan.Ground.Edit((int)a.X - 2, (int)a.Z - 2);
+            bank.Rise = 600;
+            Require(square.SequenceEqual(Field().Turn(square, default)) &&
+                    Field().Haul(square[0], a, default).Count == 2 && Field().Haul(a, square[2], default).Count == 2,
+                    "The turn took a shortcut over a lost shoulder on two open straights");
+            bank.Rise = 0;
+            Require(rolling.SequenceEqual(Field().Turn(square, default)), "Repairing the bank did not restore the bend");
+            var snapped = new List<Point> { a, a - East, a + East * 4 };
+            Require(Field().Turn(snapped, default).SequenceEqual(new[] { a, a + East * 4 }),
+                    "A load left the lane by walking back through its own start");
+            Console.WriteLine($"Turn {plan.Land.Seed} {a} fitted {rolling.Count - 3} extra bearings, diverted and restored");
 
             // A short sloping traverse gives eight possible bearings.
             // Keep the grid and every height. A post on the inside of

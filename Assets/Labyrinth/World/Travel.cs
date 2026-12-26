@@ -94,11 +94,11 @@ namespace Labyrinth.World
             var maximum = new Point(MathF.Max(end.X, port.Exit.X), MathF.Max(end.Z, port.Exit.Z));
             var room = new Point(180, 180);
             var country = new Field(plan, minimum - room, maximum + room, 2, Load, town, town.Routes.Country);
-            var inland = country.Haul(port.Exit, end, token);
+            var inland = country.Approach(country.Haul(port.Exit, end, token), portal.Center, token);
             for (int i = 1; i < inland.Count; i++) plan.Road.Add(inland[i]);
-            plan.Road.Add(portal.Center);
             SiteRejected.Unless(plan.Road.Count <= RoadLimit, "Road exceeds chart budget");
             town.Walk(plan.Road, TownSurvey.Present, RoadRadius, port.Abandoned ? 0.32f : 0.98f);
+            inland.RemoveAt(inland.Count - 1); // The portal itself needs no woodland clearing.
             town.WoodlandRide(inland);
             SiteRejected.Unless(town.FirstCrossing > 0, "No household or supply journey needed the span");
         }

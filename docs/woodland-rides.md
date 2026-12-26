@@ -37,6 +37,30 @@ old stone courses across the valley.
   reduced polyline through settled ground, connectors, masonry and the gate.
   A failed site stays in the rejection ledger.
 
+### Fitting a loaded turn
+
+The exit and gate are fixed. The worker tries a tangent circle at each
+change of course, leaving half of each straight for the bend at its other
+end and 25 cm between them. With a turn of angle θ and a setback of
+T metres, the radius is T / tan(θ/2). The inside cut at the midpoint is
+T tan(θ/4), bounded by the tread radius plus the load radius. The load
+must fit the circle. Each chord and both shoulders must stay supported.
+Successive headings move the end of the load by at most 25 cm. The
+worker also tests the intermediate bearing inside each turn.
+
+Where short links meet a long traverse, try leaving or joining it up to
+three grid strides earlier or later. Price both fitted routes in the
+same terrain. A cheaper alternative that worsens the largest unresolved
+change of direction loses. The original footway can survive at a tight
+corner where a continuous rolling turn would leave the bank.
+
+The chosen points become the road in the sealed chart. They feed the
+clearing, historical wear, wheel marks, footsteps, off-road walks and
+the [search for clearings](../Assets/Labyrinth/Contracts/Run/RunPlan.Island.cs).
+On 8 the first survey and the fitted survey kept the same market.
+The hut moved about 20.5 m and acquired two steps. Its walk from the
+new branch measures 43 m. Loading the earlier chart keeps its old road.
+
 ## Where the trees changed
 
 The 2.45 m tread radius, journey wear and the recorded turn are independent
@@ -46,6 +70,17 @@ low light and turns call for more space. Latitude and the true north-up
 frame put more of that opening on the side facing the midday sun. This
 approximates a maintained woodland ride with uneven edges. It does not
 trace every branch shadow or change the geology.
+
+A low thicket beside the road can succeed to taller forest. For each
+sample the survey also looks beyond the local stand for a parent whose
+seeds can reach that bank. The opened bank must support both growth
+and reproduction under the [habitat rules](../Assets/Labyrinth/Contracts/Woods/PlantHabitat.cs).
+For a parent of measured height H, range R and distance d between survey
+cell centres, the shade estimate is H × (1 − d²/R²) inside that range
+and zero beyond. The tallest estimate brings its species' crown spread.
+This uses the distance term of the [seed rain model](../Assets/Labyrinth/Contracts/Woods/Nursery.cs).
+It estimates shade before occupation. Cutting a parent can still change
+which seed wins a gap in the final nursery.
 
 The town records clearance separately from foot traffic. Water, severe
 flood exposure, steep banks and the reserved seed tree constrain the work.
@@ -114,7 +149,49 @@ windows of 417 and 1,082 ticks at 30 Hz. These observations cover replay
 eyes and survey contacts. Native frame time and Unity Physics need their
 own runs.
 
+## Loaded bends and seed sources
+
+These measurements use the later fitted banks and forest. The walking
+test still runs independently after the site and the road are sealed.
+Turn counts cover the exit through the last approach to the gate. They
+exclude street corners inside town.
+
+| Fresh pages | Country km | Turns over 40° | Roads with none | Worst turn | Missed views |
+| --- | --- | --- | --- | --- | --- |
+| 0–33 | 17.372 | 17 | 23 | 109.8° | 1 |
+| Full sweep, including 0–33 | 30.738 | 38 | 39 | 126.9° | 1 |
+| 8100–8115 | 7.992 | 8 | 13 | 98.1° | 0 |
+
+On 0–33 the preceding road had 344 turns over 40°, including a 180°
+backtrack from a snapped exit. The hardest remaining turn in the full
+sweep is on 6745047826038638358. The longest stretch outside town is
+1,114.5 m on 1537956816260202374. All 58 layouts were distinct. The
+closest coast pair was 4 and 33 with 68.60% overlap. The most rejected
+sites were on 15 (247). Five settlements used a visiting crew.
+
+On 31, a 3.74 m juniper stand beside the road left room for an 11.35 m
+pine to advance from beyond the stand. Accounting for its seed source
+extended the regular view from 12 to 40 m without moving the route.
+For diagnosis only, repeating the observer every 25 cm gave a longest
+continuous run of 13 m before and 32.75 m after. The four-metre check
+can count across a short interruption. On 14 the new road lost a
+station on a steep bend, from 16 to 12 m. The finer observation fell
+from 14.75 to 12.25 m. The missed view remains in the ledger. Neither
+the observer nor its measurements feed the generator.
+
+```sh
+./lab turn verify -- ./lab check world --sweep --sight
+./lab turn verify -- ./lab check world --seed 8100 --count 15 --sight
+./lab check journey --seed 7 --actions --replay --overnight
+```
+
 ## Method references
+
+- [A Landowner's Guide to Building Forest Access Roads, p. 8](https://efotg.sc.egov.usda.gov/references/Delete/2017-6-24/No_45_A_Landowners_Guide_to_Building_Forest_Access_Roads.pdf#page=8)
+  informed the use of surveyed tangents and the turning room of the load.
+  The [MassDOT alignment guide](https://www.mass.gov/info-details/pddg-chapter-4-horizontal-and-vertical-alignment)
+  describes the circular geometry. The limits here use the game's
+  carrying dimensions and cost model.
 
 - [Historic England on pre-industrial trackways](https://historicengland.org.uk/images-books/publications/iha-preindustrial-roads-trackways-canals/heag224-pre-industrial-roads-trackways-canals/#page=6)
   informed the distinction between repeated travel and cleared ground.

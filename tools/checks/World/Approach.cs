@@ -10,6 +10,26 @@ namespace Labyrinth.Checks
     {
         static bool ReviewApproach(IIsland land)
         {
+            // Count changes of course on the loaded road, including the
+            // approach to the gate. A single grid diagonal is 45 degrees.
+            // Emit the same measure for archived and newly surveyed pages.
+            var road = land.Road;
+            int start = 0, sharp = 0;
+            while (start < road.Count && !road[start].Equals(land.Port.Exit)) ++start;
+            Require(start + 1 < road.Count, $"Missing country road on {land.Seed}");
+            float peak = 0, length = 0;
+            for (int i = start + 1; i < road.Count; ++i)
+            {
+                Point incoming = road[i] - road[i - 1];
+                length += incoming.Length;
+                if (i + 1 == road.Count) continue;
+                Point outgoing = road[i + 1] - road[i];
+                float angle = MathF.Atan2(MathF.Abs(incoming.Right.Dot(outgoing)), incoming.Dot(outgoing)) * 180 / MathF.PI;
+                if (angle > 40) ++sharp;
+                peak = MathF.Max(peak, angle);
+            }
+            Console.WriteLine($"  {land.Seed} country {length:F1} m, turns over 40 degrees={sharp}, largest={peak:F1}");
+
             // The reservation measures a different gap. Check the occupied
             // footprints as well, including vacant houses and the outer walls.
             float gap = float.PositiveInfinity;

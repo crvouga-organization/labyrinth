@@ -96,12 +96,14 @@ namespace Labyrinth.World
                 if (k > 1 && Segment(road[k - 1], road[k - 2], p) < .001f) road[k - 1] = p;
                 else road.Add(p);
             }
-            float tallest = 0, widest = 0;
+            float tallest = 0, widest = 0, dispersal = 0;
             foreach (var tree in Plants.Sites)
                 if (tree.Kind == Feature.Tree)
                 {
+                    var source = FieldGuide.Plant(tree.Subtype);
+                    dispersal = MathF.Max(dispersal, source.Dispersal);
                     tallest = MathF.Max(tallest, tree.Height);
-                    widest = MathF.Max(widest, tree.Radius);
+                    widest = MathF.Max(widest, MathF.Max(tree.Radius, source.Spread));
                 }
             if (tallest == 0) return;
             // The ride has to dry year round. At the late-season survey the
@@ -114,11 +116,12 @@ namespace Labyrinth.World
             float reach = Travel.RoadRadius + tallest * (1 + north) + widest + 1.5f * Step;
             var heights = new Dictionary<int, (float Height, float Crown)>();
             var cut = new HashSet<int>();
+            int parentRange = Math.Max(12 / Step, (int)MathF.Ceiling(dispersal / Step));
             float Turn(int k) => k == 0 || k + 1 == road.Count ? 0 :
                 1 - (road[k] - road[k - 1]).Unit.Dot((road[k + 1] - road[k]).Unit);
             for (int k = 1; k < road.Count; ++k)
                 Verge(Plan.Site.Frame.ToGeographic(road[k - 1]), Plan.Site.Frame.ToGeographic(road[k]),
-                      Turn(k - 1), Turn(k), reach, annual, noon, heights, cut);
+                      Turn(k - 1), Turn(k), reach, annual, noon, parentRange, heights, cut);
             foreach (var tree in Plants.Sites)
             {
                 if (tree.Kind != Feature.Tree || !cut.Contains(tree.Cell)) continue;
@@ -127,24 +130,43 @@ namespace Labyrinth.World
             }
         }
 
-        (float Height, float Crown) Stand(int i, Dictionary<int, (float Height, float Crown)> heights)
+        // A short thicket can be overtopped by seed from a taller stand.
+        // Estimate shade on an opened bank. The nursery still decides
+        // the surviving species and size after the town has used its wood.
+        internal static float SeedShade(PlantSpecies species, float height, float distanceSquared)
+        {
+            float range = species.Dispersal * species.Dispersal;
+            return distanceSquared >= range ? 0 : height * (1 - distanceSquared / range);
+        }
+
+        (float Height, float Crown) Stand(int i, int reach, Dictionary<int, (float Height, float Crown)> heights)
         {
             if (heights.TryGetValue(i, out var shape)) return shape;
             int x = i % Side, z = i / Side;
             const int stand = 12 / Step;
-            for (int v = Math.Max(0, z - stand); v <= Math.Min(Side - 1, z + stand); v++)
-            for (int u = Math.Max(0, x - stand); u <= Math.Min(Side - 1, x + stand); u++)
+            var bed = PlantHabitat.Measure(Land, Ruins, i);
+            for (int v = Math.Max(0, z - reach); v <= Math.Min(Side - 1, z + reach); v++)
+            for (int u = Math.Max(0, x - reach); u <= Math.Min(Side - 1, x + reach); u++)
             {
                 int k = v * Side + u;
                 var tree = Plants[k];
-                if (tree.Tree > 0 && tree.HeightCm > Round(shape.Height * 100) && Woodland.TreeAt(Plants, k, out var stem))
-                    shape = (stem.Height, stem.Radius);
+                if (tree.Tree == 0 || tree.HeightCm < Round(shape.Height * 100)) continue;
+                if (Math.Abs(x - u) <= stand && Math.Abs(z - v) <= stand)
+                {
+                    if (Woodland.TreeAt(Plants, k, out var stem) && stem.Height > shape.Height)
+                        shape = (stem.Height, stem.Radius);
+                    continue;
+                }
+                var species = FieldGuide.Plant(tree.Tree);
+                float shade = SeedShade(species, tree.HeightCm * .01f, (At(k) - At(i)).Squared);
+                if (shade > shape.Height && bed.Fits(species, bed.Sun) && bed.Reproduces(species))
+                    shape = (shade, species.Spread);
             }
             heights.Add(i, shape);
             return shape;
         }
 
-        void Verge(Point a, Point b, float start, float end, float reach, float annual, float noon,
+        void Verge(Point a, Point b, float start, float end, float reach, float annual, float noon, int parentRange,
                    Dictionary<int, (float Height, float Crown)> heights, HashSet<int> cut)
         {
             if (a.X > b.X || a.X == b.X && a.Z > b.Z)
@@ -166,7 +188,7 @@ namespace Labyrinth.World
                 if (delta.Squared >= reach * reach) return 0;
                 int i = Index(center);
                 if (i < 0 || Land[i].Depth > 0 || Land[i].Slope > .6f) return 0;
-                if (height == 0) (height, crown) = Stand(i, heights);
+                if (height == 0) (height, crown) = Stand(i, parentRange, heights);
                 if (height <= 0) return 0;
                 float turn = MathF.Max(start * Saturate(1 - t * length / (2 * Step)),
                                        end * Saturate(1 - (1 - t) * length / (2 * Step)));
