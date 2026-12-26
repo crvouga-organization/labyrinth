@@ -30,6 +30,7 @@ namespace Labyrinth.Contracts
         public const float Bulkhead = 1.33f, PassageL = -1.65f, PassageR = -.10f;
         public static readonly Point Foremast = new Point(0, .85f), Mainmast = new Point(0, -4.65f);
         public static readonly Point Trophies = new Point(-2.46f, 3.35f);
+        public const float StoresX = -2.317f, StoresAft = -3.687f, StoresFore = -2.041f;
 
         public static bool InHatch(Point q) => q.X >= Inner && q.X <= Outer && q.Z >= End && q.Z <= Head;
 
@@ -113,7 +114,9 @@ namespace Labyrinth.Contracts
             Mast(Foremast, .25f, 11.95f);
             Mast(Mainmast, .29f, 14.15f);
             Fit(Part.Gallery, Trophies.X - .37f, Trophies.X + .37f, Trophies.Z - 1.94f, Trophies.Z + 1.94f, 0, 1.56f);
-            Fit(Part.Lashings, -2.85f, -1.77f, -3.57f, -.13f, 0, 1.23f);
+            if (davits)
+                Fit(Part.Lashings,StoresX-.46f,StoresX+.46f,StoresAft,StoresFore,0,.953f);
+            else Fit(Part.Lashings, -2.85f, -1.77f, -3.57f, -.13f, 0, 1.23f);
             Fit(Part.Wheel, .70f, 1.96f, -5.36f, -4.81f, 0, 1.53f);
 
             // A clear opening to port of the mainmast. The glazed stern

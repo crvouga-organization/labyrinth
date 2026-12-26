@@ -9,7 +9,7 @@ namespace Labyrinth.Art
         // Narrow hung transom, hollow entry and a high, raked forefoot.
         // A clinker lap projects past the seam of the strake below it.
         static readonly float[] Moulds = {
-            -Tender.HalfLength,-2.766f,-2.584f,-2.337f,-Tender.Span,Tender.LockZ,
+            -Tender.HalfLength,-2.766f,-2.584f,-2.337f,Tender.LockZ,-Tender.Span,
             -1.42f,Tender.Stern,-Tender.Gap,-.414f,0,.414f,Tender.Gap,Tender.Toe,
             1.42f,1.74f,Tender.Span,2.287f,2.482f,Tender.Head,2.778f,Tender.HalfLength
         };

@@ -38,7 +38,10 @@ namespace Labyrinth.Contracts
 
         // These fittings articulate independently of the boat. Bounds
         // are measured in each fitting's own axes. Angles are radians.
-        public enum Gear : byte { Fixed, Brow, GateBoard, UpperGate, BowYoke, SternYoke }
+        public enum Gear : byte
+        {
+            Fixed, Brow, GateBoard, UpperGate, PortLoom, PortBlade, StarboardLoom, StarboardBlade, BowYoke, SternYoke
+        }
         public readonly struct Contact
         {
             public readonly Point At, Half;
@@ -146,6 +149,25 @@ namespace Labyrinth.Contracts
                     float y = (upper ? JointY : Tender.HingeY)-Tender.Gate*.25f*MathF.Sin(turn);
                     return new Tender.Contact(World(new Point(x,0)),Sole+y,
                         new Point(Tender.Gate*.25f,Tender.Gap),Tender.GateThickness,Yaw,0,turn);
+                case Tender.Gear.PortLoom:
+                case Tender.Gear.PortBlade:
+                case Tender.Gear.StarboardLoom:
+                case Tender.Gear.StarboardBlade:
+                    bool port = gear == Tender.Gear.PortLoom || gear == Tender.Gear.PortBlade;
+                    bool blade = gear == Tender.Gear.PortBlade || gear == Tender.Gear.StarboardBlade;
+                    var oar = Tender.Oar(this,port ? -1 : 1);
+                    // A rigid spoon and a slim loom, both fixed at the pin.
+                    // Keep the milled lip and the leather button inside the
+                    // working clearance, even as the blade turns flat.
+                    float tip = blade ? Tender.Outboard : Tender.Outboard-Tender.BladeLength;
+                    float heel = blade ? tip-Tender.BladeLength : -Tender.Inboard-Tender.GripEnd;
+                    float ratio = (tip+heel)*.5f/Tender.Outboard;
+                    Point at = oar.Pin+(oar.Blade-oar.Pin)*ratio;
+                    float level = oar.PinY+(oar.BladeY-oar.PinY)*ratio;
+                    return new Tender.Contact(World(at),Sole+level,
+                        new Point(blade ? Tender.SpoonEdge*.5f : Tender.SleeveRadius,(tip-heel)*.5f),
+                        blade ? Tender.SpoonWidth : Tender.SleeveRadius*2,Yaw+oar.Yaw,oar.Pitch,
+                        blade ? oar.Roll : 0);
                 case Tender.Gear.BowYoke:
                 case Tender.Gear.SternYoke:
                     return new Tender.Contact(harbor.Ship+Tender.Block(gear == Tender.Gear.BowYoke ? 1 : -1),

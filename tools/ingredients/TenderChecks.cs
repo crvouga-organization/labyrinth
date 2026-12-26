@@ -100,6 +100,11 @@ namespace Labyrinth.Baking
                     var handle = rig.Position(-V.UnitZ*Tender.Inboard);
                     var blade = rig.Position(V.UnitZ*Tender.Outboard);
                     var tip = boat.World(oar.Blade);
+                    var stem = boat.Fit(port,side < 0 ? Tender.Gear.PortLoom : Tender.Gear.StarboardLoom);
+                    var spoon = boat.Fit(port,side < 0 ? Tender.Gear.PortBlade : Tender.Gear.StarboardBlade);
+                    Require(V.Distance(rig.Position(V.UnitZ*(Tender.Outboard-spoon.Half.Z)),At(spoon.At,spoon.Y)) < .001f &&
+                        V.Distance(rig.Position(V.UnitZ*(stem.Half.Z-Tender.Inboard-Tender.GripEnd)),At(stem.At,stem.Y)) < .001f,
+                        "blade missed its physical support",tick);
                     Require(V.Distance(blade,At(tip,boat.Sole+oar.BladeY)) < .001f &&
                         V.Distance(handle,At(boat.World(oar.Handle),boat.Sole+oar.HandleY)) < .001f,
                         "oak did not follow the stroke",tick);

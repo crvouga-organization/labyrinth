@@ -34,11 +34,25 @@ namespace Labyrinth.Art
             Cradle(At(harbor.Cradle, Harbor.Deck));
             Gallery(hull + At(Ship.Trophies, 0));
             Cabin(hull);
-            if (!harbor.Davits) HaulLine(hull);
-            V stores = hull-X*2.31f-Z*1.85f;
-            Cask(stores-Z*1.02f, .94f);
-            Cask(stores, 1.04f);
-            Crate(stores+Z*1.01f, .88f);
+            if (harbor.Davits)
+            {
+                // Stow abaft the after fall. Leave a person room to
+                // reach the brake, the bell and the working end of the line.
+                V foot = hull+X*Ship.StoresX;
+                Cask(foot+Z*(Ship.StoresAft+.407f),.917f);
+                Crate(foot+Z*(Ship.StoresFore-.412f),.742f);
+                foreach (int side in Sides)
+                    Box(foot+X*(side*.417f)+Z*((Ship.StoresFore+Ship.StoresAft)*.5f),
+                        .085f,.109f,Ship.StoresFore-Ship.StoresAft,Teak);
+            }
+            else
+            {
+                HaulLine(hull);
+                V stores = hull-X*2.31f-Z*1.85f;
+                Cask(stores-Z*1.02f, .94f);
+                Cask(stores, 1.04f);
+                Crate(stores+Z*1.01f, .88f);
+            }
             foreach (int side in Sides)
             {
                 Coil(hull+X*(side*2.15f)+Z*6.62f, .34f);

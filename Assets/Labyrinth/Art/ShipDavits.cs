@@ -184,15 +184,15 @@ namespace Labyrinth.Art
         // Its pivot is the throat of the rowlock, local +Z toward the blade.
         void AshOar()
         {
-            const float hand = -Tender.Inboard-.081f, neck = Tender.Outboard-Tender.BladeLength;
+            const float hand = -Tender.Inboard-Tender.GripEnd, neck = Tender.Outboard-Tender.BladeLength;
             Spar(Z*hand,Z*(hand+.178f),.023f,.022f,Ash,Wood,10);
             Spar(Z*(hand+.178f),-Z*.107f,.024f,.041f,0xc89e66,Wood,9);
-            Spar(-Z*.117f,Z*.099f,.045f,.045f,Pitch,Cloth,10);
+            Spar(-Z*.117f,Z*.099f,Tender.SleeveRadius,Tender.SleeveRadius,Pitch,Cloth,10);
             Spar(-Z*.077f,-Z*.049f,.061f,.061f,Copper,Metal,11);
             Spar(Z*.089f,Z*neck,.04f,.023f,0xb58c56,Wood,9);
             Spar(Z*(neck-.212f),Z*(neck-.158f),.029f,.028f,Blue,Wood,9);
             Spar(Z*(neck-.154f),Z*(neck-.128f),.028f,.028f,Ash,Wood,9);
-            float[] spans = { .028f,.061f,.086f,.093f,.094f,.074f };
+            float[] spans = { .028f,.061f,.086f,.093f,Tender.SpoonWidth*.5f,.074f };
             for (int i = 1; i < spans.Length; ++i)
             {
                 float a = (i-1)/5f, b = i/5f;

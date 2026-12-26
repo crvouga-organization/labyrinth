@@ -20,6 +20,14 @@ namespace Labyrinth.Tests.Journey
             walk.Join(0);
             walk.Join(1);
             walk.Wait(5);
+            if (walk.Harbor.Davits)
+            {
+                // This independent world has four players and no link to
+                // the recorder or contacts currently observed below.
+                using var party = new JourneyDriver(chart,sha.ComputeHash(chart.Encode()),create,null);
+                party.Join(0); party.Join(1); party.Wait(5);
+                party.CheckTenderCrew();
+            }
             Point home = walk.Harbor.Ship;
             Point At(float x, float z) => home + new Point(x, z);
             const float deck = Harbor.Deck, sole = deck - 2.22f;
@@ -184,9 +192,112 @@ namespace Labyrinth.Tests.Journey
                 Stand(deck);
                 LaunchSight();
             }
-            return $"Ship {chart.First.Seed}, {(walk.Harbor.Davits ? "tender, release and recovery" : "issued crossing")}, " +
+            return $"Ship {chart.First.Seed}, {(walk.Harbor.Davits ? "four aboard, late gate, release, recovery and two empty recalls" : "issued crossing")}, " +
                    $"{aboard:F1} m walked aboard, {lowerSteps} lower footfalls, " +
                    $"{walk.report.Reloads} reloads through landfall and five separate overnight berth checks";
+        }
+
+        // Additional authority input with an unfilled spot, four actual
+        // players, and independent volunteers at either end of the route.
+        // Keep the two-seat journey recording unchanged.
+        void CheckTenderCrew()
+        {
+            var commands = new Command[Rules.Crew];
+            void Advance(int id = -1, Command input = default)
+            {
+                if (id >= 0) commands[id] = input;
+                bool ran = game.Step(commands);
+                if (id >= 0) commands[id] = default;
+                Check(ran && !game.Wipe && !game.Won && game.Phase <= 2*Harbor.Crossing &&
+                    game.Hold.Count == 0 && game.Grip == Grip.Free && game.PaidMask == 0,
+                    "launch moved the account or cargo");
+            }
+            void MoveTo(int id, Point target)
+            {
+                for (int i = 0; i < Rules.Hz*8; ++i)
+                {
+                    Point delta = target-game[id].Position;
+                    if (delta.Length < .041f) return;
+                    Advance(id,Approach(id,delta.Unit*MathF.Min(1,delta.Length*7.45f),delta));
+                }
+                Check(false,$"passenger {id} blocked at {game[id].Position} going to {target}");
+            }
+            void Order(int id, UseAction action)
+            {
+                var offer = game.Hint(id);
+                Check(offer.Action == action,$"seat {id} expected {action}, offered {offer.Action}");
+                Advance(id,Input(id,verb:Verb.Use));
+            }
+            Point station = Harbor.Ship + new Point(-1.02f,Tender.Station);
+            Point boat = Harbor.Boat(0);
+            Point Place(int id) => new Point(id < 2 ? -.411f : .411f,id%2 == 0 ? .743f : -.81f);
+            void Board(int id, bool tryGate)
+            {
+                MoveTo(id,Harbor.Ship+new Point(-1.03f,2.18f));
+                MoveTo(id,station);
+                if (tryGate)
+                {
+                    MoveTo(id,boat+new Point(.756f,0));
+                    Check(game.Hint(0).Action != UseAction.Ashore,"folded the gate through a late arrival");
+                    Advance(0,Input(0,verb:Verb.Use));
+                    Check(game.Phase == 0,"departed through a blocked gate");
+                }
+                MoveTo(id,boat);
+                MoveTo(id,boat+Place(id));
+            }
+
+            stage = "Four aboard";
+            Join(2); Join(3);
+            for (int i = 0; i < Rules.Crew; ++i) Board(i,i == Rules.Crew-1);
+            Order(2,UseAction.Ashore);
+            for (int t = 1; t < 2*Harbor.Crossing; t++)
+            {
+                Check(game.Phase == t,"lost travel on the loaded crossing");
+                var craft = Harbor.Passage(t);
+                for (int id = 0; id < Rules.Crew; ++id)
+                {
+                    var p = game[id];
+                    Check(game.Seat(id).Body.On(Support.Boat) && MathF.Abs(p.Y-craft.Sole) < .096f &&
+                        craft.Local(p.Position).Distance(Place(id)) < .103f,
+                        $"lost passenger {id} at {t}, local {craft.Local(p.Position)}");
+                }
+                if (t == Harbor.Crossing) Order(3,UseAction.Home);
+                else Advance();
+            }
+            Check(game.Phase == 0,"four did not regain the ship");
+
+            // Clear three riders back onto the ship. The keeper answers
+            // the recall only after the last passenger has stepped off.
+            stage = "Call the boat";
+            for (int id = 3; id > 0; --id)
+            {
+                MoveTo(id,boat);
+                MoveTo(id,station);
+                if (id == 1) break;
+                MoveTo(id,Harbor.Ship+new Point(-1.16f,2.17f));
+                MoveTo(id,Harbor.Seat(id));
+                Leave(id);
+            }
+            MoveTo(1,Harbor.Ship+new Point(-1.58f,.187f));
+            Order(0,UseAction.Ashore);
+            for (int t = 1; t < Harbor.Crossing; ++t) Advance();
+            Check(game.Phase == Harbor.Crossing && game.Hint(1).Action != UseAction.Recall,
+                "recalled a boat over a passenger's objection");
+            MoveTo(0,Harbor.Berth+new Point(0,.621f));
+            MoveTo(0,Harbor.Berth+new Point(0,1.28f));
+            MoveTo(0,Harbor.Toe+new Point(0,.946f));
+            Order(1,UseAction.Recall);
+            for (int t = 1; t < Harbor.Crossing; ++t)
+            {
+                if (t == Harbor.Crossing/2) Reload();
+                Advance();
+            }
+            Check(game.Phase == 0 && game.Seat(1).Body.On(Support.Ship) &&
+                game.Seat(0).Body.On(Support.Pier),"recall moved a waiting volunteer");
+            Order(0,UseAction.Recall);
+            for (int t = 1; t < Harbor.Crossing; ++t) Advance();
+            Check(game.Phase == Harbor.Crossing && game.Seat(1).Body.On(Support.Ship) &&
+                game.Seat(0).Body.On(Support.Pier),"return recall lost the crew");
         }
     }
 }

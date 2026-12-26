@@ -13,6 +13,9 @@ namespace Labyrinth.Contracts
         public Point WaterContact => Blade+(Pin-Blade)*(.101f*Wet);
         public readonly int Side;
         public readonly Point Handle, Pin, Blade, Grip;
+        public float Yaw => (Blade-Pin).Yaw;
+        public float Pitch => Asin((PinY-BladeY)/Tender.Outboard);
+        public float Roll => Side*Feather*PI*.5f;
         public readonly float HandleY, PinY, BladeY, GripY, Drive, Wet, Feather, Reach, Working;
         internal Scull(int side, float yaw, float dip, float blade, float pull, float reach, float working)
         {
@@ -23,7 +26,7 @@ namespace Labyrinth.Contracts
             Point shaft = new Point(side*Cos(yaw),Sin(yaw))*outwards;
             Handle = Pin-shaft*Tender.Inboard;
             HandleY = PinY+Tender.Inboard*dip;
-            float hold = .153f+(Tender.Inboard-.153f)*Rules.Ease((working-.11f)/.795f);
+            float hold = .286f+(Tender.Inboard-.286f)*Rules.Ease((working-.11f)/.795f);
             Grip = Pin-shaft*hold;
             GripY = PinY+hold*dip;
             Blade = Pin+shaft*Tender.Outboard;
@@ -39,9 +42,11 @@ namespace Labyrinth.Contracts
 
     public static partial class Tender
     {
-        public const float LockX = .756f, LockZ = -1.887f, LockY = .652f;
+        public const float LockX = .756f, LockZ = -2.074f, LockY = .652f;
         public const float Inboard = .697f, Outboard = 1.68f, BladeLength = .54f;
         public const float Oarsman = -1.497f;
+        public const float GripEnd = .081f;
+        public const float SleeveRadius = .045f, SpoonWidth = .188f, SpoonEdge = .042f;
         public const int UnderWay = 224, Finish = Passage-71, Strokes = 11;
         public const float PushOff = 1.836f;
         public static float Beat => (Finish-UnderWay)/(float)Strokes;

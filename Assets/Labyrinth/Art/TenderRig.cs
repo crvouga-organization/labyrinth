@@ -42,9 +42,7 @@ namespace Labyrinth.Art
                 case TenderPart.StarboardOar:
                     var oar = Tender.Oar(pose, part == TenderPart.PortOar ? -1 : 1);
                     var at = new V(oar.Pin.X,oar.PinY,oar.Pin.Z);
-                    V v = new V(oar.Blade.X,oar.BladeY,oar.Blade.Z)-at;
-                    return InBoat(at,Q.CreateFromYawPitchRoll(Atan2(v.X,v.Z),Asin(-v.Y/Tender.Outboard),
-                        oar.Side*oar.Feather*PI*.5f));
+                    return InBoat(at,Q.CreateFromYawPitchRoll(oar.Yaw,oar.Pitch,oar.Roll));
                 case TenderPart.Falls:
                     float bottom = pose.RingY+Bottom;
                     return new TenderRig(cross+V.UnitY*Bottom,Q.Identity,new V(1,Harbor.Deck+Tender.Strand-bottom,1));
