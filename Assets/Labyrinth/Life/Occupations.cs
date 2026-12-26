@@ -288,16 +288,17 @@ namespace Labyrinth.Life
         {
             var site = m.Site;
             float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
-            float there = r.Position.Distance(site.Lease.Workplace);
+            float seconds = (Rules.Dusk - Clock) * Dt;
+            Point street = Street(r, pace, 1, ref seconds);
+            float there = street.Distance(site.Lease.Workplace);
             if (r.Errand == Errand.Leave) there = site.Lease.WorkMetres;
             float home = site.Lease.WorkMetres;
             // The measured return stays in the budget while working. In
             // exposed country leave an extra margin before losing light.
-            float seconds = (Rules.Dusk - Clock) * Dt;
             float reserve = 22 + 60 * site.Risk;
             if (seconds >= (home + 4 * there) * 1.35f / pace + reserve) return true;
             if (seconds < (home + there) * 1.20f / pace + reserve) return false;
-            float walk = search.Metres(r.Position, site.Lease.Workplace, 0.82f, Shoulder);
+            float walk = search.Metres(street, site.Lease.Workplace, 0.82f, Shoulder);
             return seconds >= (home + walk) * 1.25f / pace + reserve;
         }
 

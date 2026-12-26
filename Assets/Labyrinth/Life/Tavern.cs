@@ -44,9 +44,41 @@ namespace Labyrinth.Life
 
         static void Bend(Footpath path, Point at) => path.Points[path.Count++] = at;
 
+        // The street search cannot start inside a building. The same
+        // bends take a host round the counter or a visitor straight out.
+        // Forecast without a path, then append them to the actual walk.
+        float OutOfHall(Point from, bool host, Footpath path = null)
+        {
+            var door = hall.Home.Approach;
+            if (path != null) Start(path, door);
+            float metres = 0;
+            void Turn(Point next)
+            {
+                metres += from.Distance(next);
+                from = next;
+                if (path != null) Bend(path, next);
+            }
+            if (host) Turn(hall.Room.ServiceTurn);
+            Turn(hall.Room.Turn);
+            Turn(door);
+            return metres;
+        }
+
+        Point Street(in Resident r, float pace, float load, ref float seconds)
+        {
+            if (hall == null || r.Errand != Errand.Inn || r.Position.Distance(r.Destination) > .05f) return r.Position;
+            bool host = r.Destination.Equals(hall.Room.Host);
+            if (!host && !r.Destination.Equals(hall.Room.Caller)) return r.Position;
+            float inside = OutOfHall(r.Position, host);
+            seconds -= inside * load * 1.28f / MathF.Min(HallPace, pace);
+            return hall.Home.Approach;
+        }
+
+        const float HallPace = 1.02f;
+
         bool InHall(ref Resident r, Mind m, Point target)
         {
-            float pace = MathF.Min(1.02f, m.Pace * m.Tempo * (1 - .13f * r.Fatigue));
+            float pace = MathF.Min(HallPace, m.Pace * m.Tempo * (1 - .13f * r.Fatigue));
             if (Travel(Source.Resident, r.Id, ref r.Motion, m.Path, target, .032f,
                        pace, m.Stride, r.LoadKg, hall.Home)) return true;
             r.Job = m.Path.Stalled > 0 ? Job.Rest : Job.Walk;
@@ -309,10 +341,7 @@ namespace Labyrinth.Life
             }
             Service(ref r, m);
             if (r.Destination.Equals(room.Host) || r.Destination.Equals(room.Caller)) return true;
-            Start(path, door.Approach);
-            if (host) Bend(path, room.ServiceTurn);
-            Bend(path, room.Turn);
-            Bend(path, door.Approach);
+            OutOfHall(r.Position, host, path);
             return true;
         }
     }

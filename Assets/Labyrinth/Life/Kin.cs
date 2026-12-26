@@ -453,16 +453,29 @@ namespace Labyrinth.Life
         // of their own house there lets them through first.
         bool Doorway(in Resident r, Mind m, bool leaving)
         {
+            int owner = r.Id < households ? r.Id : m.Family;
             if (hall != null && r.Home.Plot == hall.Home.Plot && Crossing(r)) return true;
             for (int i = 0; i < people.Length; i++)
             {
-                if (i == r.Id || i != m.Family && minds[i].Family != m.Family) continue;
+                if (i == r.Id || i != owner && minds[i].Family != owner) continue;
                 ref readonly var mate = ref people[i];
                 if (mate.Errand == Errand.Leave) return true;
                 if (leaving && (mate.Errand == Errand.Bed && mate.Position.Distance(mate.Home.Bed) > .06f ||
                                 mate.Errand == Errand.Return && mate.Position.Distance(mate.Home.Approach) < 2.2f)) return true;
             }
             return false;
+        }
+
+        // Whoever has started down the single indoor turn gets out
+        // first. The returning householder has to yield here too.
+        bool HomeAgain(ref Resident r, Mind m)
+        {
+            if (r.Position.Distance(r.Home.Approach) < 2.2f && Doorway(r, m, leaving: false))
+            {
+                WaitInYard(ref r, m);
+                return false;
+            }
+            return Walk(ref r, m, r.Home.Approach, .045f);
         }
 
         void Pass(ref Resident r, Mind m)
@@ -508,12 +521,7 @@ namespace Labyrinth.Life
             else if (React(ref r, m)) return;
             if (r.Errand == Errand.Return)
             {
-                if (r.Position.Distance(r.Home.Approach) < 2.2f && Doorway(r, m, leaving: false))
-                {
-                    WaitInYard(ref r, m);
-                    return;
-                }
-                if (!Walk(ref r, m, r.Home.Approach, .045f)) return;
+                if (!HomeAgain(ref r, m)) return;
                 Assign(ref r, m, Errand.Bed, r.Home.Bed);
                 m.Work = 30 * Hz; // a rest and a bite before going out again
                 return;

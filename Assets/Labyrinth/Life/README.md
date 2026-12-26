@@ -68,6 +68,14 @@ out both clear. Keep those bends on the existing saved footpath.
 A casual greeting can wait until clear of the doorstep. Someone meeting
 actual shoulder pressure on a stool can get up and seek another place.
 
+In the narrower passage between the beds and the door, the person
+already on the way out goes first. A returning householder and their
+relatives share the same check within 2.2 m of the approach. On 38 the
+owner used to walk in while a relative was leaving. They met at the
+inside turn and a third person waited outside until morning. The tavern
+day check follows these meetings through a save and measures the nearest
+distance and the times each person clears the opening.
+
 At a shop the customer still needs the turn towards the counter.
 The home takes the side of that aisle from the fitted service bay.
 Retreat as far as the inside turn, clear of the leaf, then prefer the
@@ -94,6 +102,12 @@ return home. A hungry visitor who sees the keeper through the entrance
 can go in. A porter can also take a delivery straight to the counter.
 With an occupied aisle they can still use the kitchen shelf at the door.
 Both transactions use the same kitchen stock.
+
+Forecast a trip to the well or market from the actual service position.
+The counter turn, aisle and threshold consume time before the street
+search starts at the outside approach. The same bends go on the worker's
+footpath. On 8 the former street search from behind the bar returned
+infinite distance with over five minutes still available for a draw.
 
 A family member who picks a place outside can look in from the yard.
 They call at the door, look for a free place, walk around the table

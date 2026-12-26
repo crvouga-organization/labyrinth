@@ -118,6 +118,46 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Follow a real handoff of the single turn between the door and
+        // the beds. A returning owner used to meet an outgoing relative
+        // halfway down this narrow passage and stay there until morning.
+        static bool FamilyDoor(ISettlement town, Village day, int id)
+        {
+            var owner = day.Residents[id];
+            foreach (var mate in day.Residents)
+            {
+                if (mate.Errand != Errand.Leave || mate.Home.Plot != owner.Home.Plot) continue;
+                var nobody = Array.Empty<Sailor>();
+                var ordinary = Planted(town, Reload(town, day));
+                Village resumed = null;
+                float gap = 9;
+                int clear = 0;
+                for (int t = 1; t <= 45 * Rules.Hz; ++t)
+                {
+                    if (t == 2) resumed = Planted(town, Reload(town, ordinary));
+                    LifeTick(town, ordinary, nobody);
+                    if (resumed != null)
+                    {
+                        LifeTick(town, resumed, nobody);
+                        SameLifeEvents(ordinary, resumed);
+                    }
+                    var a = ordinary.Residents[id];
+                    var b = ordinary.Residents[mate.Id];
+                    gap = Math.Min(gap, a.Position.Distance(b.Position));
+                    if (clear == 0 && b.Errand != Errand.Leave && !b.Home.Inside(b.Position)) clear = t;
+                    if (!a.Home.Inside(a.Position)) continue;
+                    Require(clear != 0 && gap > .49f && resumed != null &&
+                            ordinary.Save().AsSpan().SequenceEqual(resumed.Save()),
+                            $"household on {town.Seed}, {id}/{mate.Id} crossed before clear at {ordinary.Tick}, gap {gap:F3}");
+                    Console.WriteLine($"House door {town.Seed} at {day.Tick}, {mate.Id} out in {clear} ticks, " +
+                                      $"{id} in after {t}, nearest {gap:F3} m, reloaded");
+                    return true;
+                }
+                throw new InvalidOperationException($"household on {town.Seed}, {id}/{mate.Id} jammed from {day.Tick}");
+            }
+            return false;
+        }
+
         static void TavernDays(string[] surveys)
         {
             int service = 0, places = 0, deliveries = 0;
@@ -140,6 +180,7 @@ namespace Labyrinth.Checks
                 int patrons = 0, high = 0, working = 0, portions = 0, kg = 0;
                 int draws = 0, served = 0, dry = 0, returned = 0, drinks = 0, replies = 0;
                 bool replay = false, called = false;
+                var family = new bool[v.Households];
                 ulong voice = 0;
                 float gap = 9;
                 do
@@ -151,6 +192,9 @@ namespace Labyrinth.Checks
                     for (int i = 0; i < residents.Length; ++i)
                     {
                         ref readonly var r = ref residents[i];
+                        if (i < v.Households && !family[i] && r.Errand == Errand.Return &&
+                            r.Position.Distance(r.Home.Approach) < 2.2f && !r.Home.Inside(r.Position))
+                            family[i] = FamilyDoor(town, v, i);
                         if (!home.Inside(r.Position) && !home.Inside(prior[i].Position)) continue;
                         Require(r.Position.Distance(prior[i].Position) < .08f && MathF.Abs(r.Y - prior[i].Y) < .29f,
                                 $"resident {i} jumped in the hall on {town.Seed} at {v.Tick}");

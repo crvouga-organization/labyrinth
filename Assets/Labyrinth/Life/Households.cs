@@ -237,10 +237,11 @@ namespace Labyrinth.Life
             Point site = sites[(int)next];
             float load = 1 + 0.026f * kilograms;
             float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
-            if (next == Errand.Well && r.CapacityKg > 0) return CanDraw(r, m, time, pace);
+            Point street = Street(r, pace, load, ref time);
+            if (next == Errand.Well && r.CapacityKg > 0) return CanDraw(r, m, street, time, pace);
             if (next == Errand.Serve && counter != null)
-                return (r.Position.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
-            float lower = (r.Position.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
+                return (street.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
+            float lower = (street.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
             const float allowance = 1.28f;
             if (lower * allowance + 19 >= time) return false;
             // Routes around a river bend can take nearly four times the
@@ -248,7 +249,7 @@ namespace Labyrinth.Life
             // slack or for a current errand. Keep the same service allowance.
             if (next == r.Errand || 4 * lower + 52 < time) return true;
             float reach = next == Errand.Well ? Wellhead.Tolerance : next == Errand.Serve ? 0.17f : 0.82f;
-            float there = search.Metres(r.Position, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
+            float there = search.Metres(street, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
             float back = search.Metres(site, r.Home.Approach, 0.045f, Shoulder);
             // Keep the allowance for turns, wet slopes and queues over
             // both measured legs before accepting a parcel. An empty
@@ -402,7 +403,7 @@ namespace Labyrinth.Life
             }
             if (r.Errand == Errand.Return)
             {
-                if (Walk(ref r, m, r.Home.Approach, 0.045f)) ComeInside(ref r, m);
+                if (HomeAgain(ref r, m)) ComeInside(ref r, m);
                 return;
             }
             if (r.LoadKg > 0 && Clock >= Rules.Dusk) Miss(ref r, m);
