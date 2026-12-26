@@ -16,7 +16,44 @@ namespace Labyrinth.Rendering
         static readonly int Grain = Shader.PropertyToID("_RockGrain");
         readonly List<Strewn> laid;
         readonly int[] yards;
-        readonly Dictionary<int, List<Matrix4x4>> calls = new Dictionary<int, List<Matrix4x4>>();
+        readonly Dictionary<int, Batch> calls = new Dictionary<int, Batch>();
+
+        // A call keeps its ordered instances across frames. Compare identities,
+        // not just counts: one basket can leave the picture as another enters.
+        sealed class Batch
+        {
+            public Matrix4x4[] Places = new Matrix4x4[1];
+            int[] members = new int[1];
+            public int Count;
+            int previous;
+            bool changed;
+            Bounds box;
+
+            public void Add(int index, Matrix4x4[] poses)
+            {
+                if (Count == Places.Length)
+                {
+                    Array.Resize(ref Places, 2 * Count);
+                    Array.Resize(ref members, 2 * Count);
+                }
+                if (Count >= previous || members[Count] != index)
+                {
+                    members[Count] = index;
+                    Places[Count] = poses[index];
+                    changed = true;
+                }
+                Count++;
+            }
+
+            public Bounds Finish(Mesh mesh)
+            {
+                if (changed || Count != previous) box = Copies.Box(mesh, Places, 0, Count);
+                previous = Count;
+                Count = 0;
+                changed = false;
+                return box;
+            }
+        }
         readonly Matrix4x4[] places;
         readonly MaterialPropertyBlock[] parts = new MaterialPropertyBlock[Scans.Count];
         readonly Plane[] frustum = new Plane[6];
@@ -27,6 +64,12 @@ namespace Labyrinth.Rendering
             laid = Props.For(island, plan);
             yards = Props.Yards(laid);
             places = new Matrix4x4[laid.Count];
+            for (int i = 0; i < laid.Count; i++)
+            {
+                var t = laid[i];
+                var middle = new Vector3(t.At.X, t.At.Y, t.At.Z);
+                places[i] = Matrix4x4.TRS(middle, Quaternion.AngleAxis(t.Yaw * Mathf.Rad2Deg, Vector3.up), Vector3.one * t.Size);
+            }
             solid = DistrictView.MakeMaterial("LabyrinthRock");
             solid.enableInstancing = true;
         }
@@ -46,15 +89,13 @@ namespace Labyrinth.Rendering
                 // The shadow reaches in from a little outside the picture.
                 if (!GeometryUtility.TestPlanesAABB(frustum, new Bounds(middle, Vector3.one * (2 * t.Girth + 1)))) continue;
                 int call = Props.Call(t, yards[i], away);
-                if (!calls.TryGetValue(call, out var same)) calls.Add(call, same = new List<Matrix4x4>());
-                same.Add(Matrix4x4.TRS(middle, Quaternion.AngleAxis(t.Yaw * Mathf.Rad2Deg, Vector3.up), Vector3.one * t.Size));
+                if (!calls.TryGetValue(call, out var same)) calls.Add(call, same = new Batch());
+                same.Add(i, places);
             }
             foreach (var call in calls)
             {
                 int n = call.Value.Count, look = call.Key % (3 * Scans.Count), part = look / 3;
                 if (n == 0) continue;
-                call.Value.CopyTo(places);
-                call.Value.Clear();
                 var mesh = scans.At(part, look % 3);
                 if (parts[part] == null)
                 {
@@ -63,10 +104,10 @@ namespace Labyrinth.Rendering
                 }
                 var draw = new RenderParams(solid)
                 {
-                    worldBounds = Copies.Box(mesh, places, 0, n), receiveShadows = true,
+                    worldBounds = call.Value.Finish(mesh), receiveShadows = true,
                     shadowCastingMode = ShadowCastingMode.On, matProps = parts[part]
                 };
-                Graphics.RenderMeshInstanced(draw, mesh, 0, places, n);
+                Graphics.RenderMeshInstanced(draw, mesh, 0, call.Value.Places, n);
             }
         }
 
