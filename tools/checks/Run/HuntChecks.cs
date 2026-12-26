@@ -40,6 +40,9 @@ namespace Labyrinth.Checks
                     if (!open && !plan.Built.Inside(near, y, y + 1.7f, Simulation.Mechanics.SailorRadius, run, 0) &&
                         plan.ByHearth(fire, near, y, run))
                     {
+                        Require(plan.ReachesEmbers(fire, near, y + 1, RunRules.FireReach + 1, run) &&
+                                !plan.ReachesEmbers(fire, near, y + 10, RunRules.FireReach + 1, run),
+                            $"The ember ray missed its sheltered seat at {near} on {island.Seed}");
                         Require(run.Mending(0, near, false, y) && !run.Mending(0, near, true, y) &&
                             !plan.ByHearth(fire, near, y + 6, run),
                             $"Failed the standing or floor check by the fire at {fire.At} on {island.Seed}");

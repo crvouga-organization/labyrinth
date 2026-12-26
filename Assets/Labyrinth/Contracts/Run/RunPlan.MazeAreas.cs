@@ -68,12 +68,26 @@ namespace Labyrinth.Contracts
             float bed = EmberY(fire);
             float rise = y - bed;
             if ((fire.At - at).Squared + rise * rise >= RunRules.FireReach * RunRules.FireReach) return false;
-            float from = bed + .8f, to = y + 1;
+            return ClearEmbers(fire, at, bed + .8f, y + 1, RunRules.FireReach, run);
+        }
+
+        // The same stones that screen the heat screen the glass.
+        // Measure from the actual coals, including a raised flood stand.
+        public bool ReachesEmbers(in Spot fire, Point at, float y, float range, RunState run)
+        {
+            float from = EmberY(fire) + .8f;
+            float rise = y - from;
+            return (fire.At - at).Squared + rise * rise < range * range &&
+                ClearEmbers(fire, at, from, y, range, run);
+        }
+
+        bool ClearEmbers(in Spot fire, Point at, float from, float to, float range, RunState run)
+        {
             var walls = island.FittedWalls();
             for (int i = 0; i < walls.Count; i++)
             {
                 Block b = walls[i];
-                if (b.Contains(fire.At, RunRules.FireReach) &&
+                if (b.Contains(fire.At, range) &&
                     new MillPart(b, float.NegativeInfinity).Crosses(fire.At, from, at, to, 0, 0)) return false;
             }
             return !Built.Crosses(fire.At, from, at, to, run, run.Ticks);
