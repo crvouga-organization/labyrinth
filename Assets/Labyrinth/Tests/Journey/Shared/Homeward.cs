@@ -194,8 +194,12 @@ namespace Labyrinth.Tests.Journey
             stage = "Cradle";
             if (Harbor.Davits)
             {
-                Go(Harbor.Ship + new Point(-1.02f,.64f));
-                Go(Harbor.Ship + new Point(-.96f,2.24f));
+                // The load travels aft of the carrier on the way home.
+                // Turn it clear of the quarter before walking through the gate.
+                Face(Harbor.Ship + new Point(-1.79f,.64f));
+                Wait(Rules.Hz / 2);
+                Go(Harbor.Ship + new Point(-1.79f,.64f));
+                Go(Harbor.Ship + new Point(-1.39f,2.42f));
             }
             Go(Harbor.Ship + new Point(0.58f, 4));
             Face(Harbor.Cradle, -0.62f);
