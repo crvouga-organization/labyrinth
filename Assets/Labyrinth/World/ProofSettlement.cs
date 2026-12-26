@@ -90,6 +90,15 @@ namespace Labyrinth.World
             {
                 SiteRecord s = sites[j];
                 Point p = island.Frame.ToWorld(s.At);
+                if (s.Kind == Feature.Colony)
+                {
+                    var homes = atlas.Wildlife.Map.Sites;
+                    Unless(s.Why == Cause.Shelter && s.From == Epoch.Animals && s.Year == TownSurvey.Present &&
+                           s.Parent > 0 && s.Parent <= homes.Count && homes[s.Parent - 1].Kind == Feature.Colony &&
+                           homes[s.Parent - 1].Subtype == s.Subtype && homes[s.Parent - 1].Cell == s.Source &&
+                           !WildlifeRoutes.LostShelter(atlas, s.Cell) && island.Sample(p).Y == s.Y,
+                           "Shelter has no occupied ground or historical colony");
+                }
                 if (s.Kind == Feature.Bridge)
                 {
                     Block deck = town.Port.Bridge;

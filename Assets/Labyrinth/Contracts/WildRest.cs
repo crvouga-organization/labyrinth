@@ -36,7 +36,7 @@ namespace Labyrinth.Contracts
             // Keep sleeping animals clear of the entrance, occupied walks
             // and each other. A stationary cat also needs room for its tail.
             // A later herd must leave its neighbours' resting room intact.
-            public WildTrail[] Beds(WildRange r, WildRange[] herd)
+            public WildTrail[] Beds(WildRange r, WildRange[] herd, bool resettling = false)
             {
                 var s = r.Species;
                 int cell = r.Colony.Cell;
@@ -44,7 +44,7 @@ namespace Labyrinth.Contracts
                 float length = s.Length;
                 int n = r.Colony.Population;
                 var result = new WildTrail[n];
-                float inner = Max(1.58f, .194f * n) * length;
+                float inner = r.BedRadius;
                 float reach = inner + 9 * length;
                 float outer = Max(reach, Min(r.Colony.RangeMetres, 28 * length));
                 busy.Clear();
@@ -56,13 +56,13 @@ namespace Labyrinth.Contracts
                     if (!WildRange.Walker(group.Species) || group.HomeStatus != TrailEnd.Resource) continue;
                     // A sleeping body keeps the same clearance whether
                     // this group or its neighbour fits first.
-                    float guard = (cat ? 1.06f : .65f) * length +
-                                  (group.Species.Form == Creature.Cat ? .77f : .64f) * group.Species.Length;
+                    float guard = Separation(r, group);
                     float far = 1.21f * outer + guard + group.Species.Length;
                     if (group.Minimum.X > origin.At.X + far || group.Maximum.X < origin.At.X - far ||
                         group.Minimum.Z > origin.At.Z + far || group.Maximum.Z < origin.At.Z - far) continue;
                     Take(group.Food, guard);
                     Take(group.Water, guard);
+                    if (group.Index == r.Index) continue;
                     for (int h = 0; h < group.BedCount; ++h)
                     {
                         var path = group.Bed(h);
@@ -73,6 +73,7 @@ namespace Labyrinth.Contracts
                         if (p.Distance(origin.At) < 1.21f * outer + room) neighbours.Add((p, room));
                     }
                 }
+                if (resettling) ReserveLanes(r, 1.21f * outer);
                 int free = busy.Count, neighboursAtStart = neighbours.Count;
                 int found = 0;
                 WildTrail[] best = Array.Empty<WildTrail>();
@@ -158,6 +159,7 @@ namespace Labyrinth.Contracts
                 bool Available(Point p, float tolerance)
                 {
                     if (Crowded(p)) return false;
+                    if (resettling && LostShelter(atlas, SurveyGrid.Index(frame.ToGeographic(p)))) return false;
                     // A resting body can occupy a stance all day even on
                     // unworn ground. Reserve the customer radius from
                     // TradeStand.AtCounter/AtSlot and the working apron.

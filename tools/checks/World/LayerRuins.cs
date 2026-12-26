@@ -357,8 +357,12 @@ namespace Labyrinth.Checks
                     sites.Add(new SiteRecord { Kind = Feature.Trail, Subtype = 1, Parent = parent, At = point, Source = food });
             }
             var changed = new AnimalMap(new LayerMap<AnimalCell>(a.Wildlife.Map.Cells.ToArray(), sites.ToArray()), homes.ToArray());
+            // These test walkers replace the historical colonies. Remove
+            // only the later decisions whose parents were just replaced.
+            var town = new LayerMap<TownCell>(a.Town.Cells.ToArray(), a.Town.Sites
+                .Where(s => s.Kind != Feature.Colony || s.Why != Cause.Shelter).ToArray());
             fitted.Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, a.Ruins, a.Regrowth, changed,
-                                           a.Town, a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
+                                           town, a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
             fitted.Works = island.Works;
             fitted.Port = island.Port;
             fitted.Farm = island.Farm;

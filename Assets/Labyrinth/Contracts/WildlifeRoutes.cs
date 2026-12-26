@@ -47,6 +47,12 @@ namespace Labyrinth.Contracts
                 result[i] = fit.Range(i, c, FieldGuide.Animal(c.Species), sites[id - 1], records, prey);
             }
 
+            List<SiteRecord> shelters = null;
+            if (atlas.StandHistory)
+                foreach (var s in atlas.Town.Sites)
+                    if (s.Kind == Feature.Colony && s.Why == Cause.Shelter)
+                        (shelters ??= new List<SiteRecord>()).Add(s);
+
             // Reserve the actual journeys before fitting resting room
             // beside them, including paths from neighbouring colonies.
             foreach (var r in result)
@@ -56,8 +62,10 @@ namespace Labyrinth.Contracts
                 var beds = fit.Beds(r, result);
                 result[r.Index] = new WildRange(r.Index, r.Colony, r.Site, r.Species, r.Facing, r.Food, r.Water,
                                                beds.Length == 0 ? TrailEnd.Obstacle : r.HomeStatus,
-                                               fit.Departures, beds.Length == 0 ? null : beds, island, r.Bank);
+                                               shelters == null ? fit.Departures : null,
+                                               beds.Length == 0 ? null : beds, island, r.Bank);
             }
+            if (shelters != null) RestoreShelters(fit, atlas, result, shelters, token);
             fit.Departures.Settle(token);
             Ranges = Array.AsReadOnly(result);
         }
@@ -300,11 +308,11 @@ namespace Labyrinth.Contracts
             }
 
             public WildRange Range(int i, Colony c, AnimalSpecies s, SiteRecord site,
-                                   List<SiteRecord> records, WildRange prey)
+                                   List<SiteRecord> records, WildRange prey, Point? refuge = null)
             {
                 Point dir = PlantSupport.Outward(site);
                 Point facing = frame.North.Right * dir.X + frame.North * dir.Z;
-                Point root = frame.ToWorld(c.Root);
+                Point root = frame.ToWorld(refuge ?? c.Root);
                 float bed = TrailLevel(s, root, out float water);
                 var home = Footing(s, root, bed, water);
                 var status = TrailEnd.Resource;
@@ -350,13 +358,14 @@ namespace Labyrinth.Contracts
                     status = TrailEnd.Obstacle;
 
                 BankContact? bank = null;
-                bool relocated = false;
+                bool relocated = refuge.HasValue;
+                if (relocated) displaced = true;
                 var food = Fit(c.Food, false);
                 var drink = Fit(c.Water, true);
                 // The surveyed colony predates occupation. Fit its present
                 // entrance once, retaining the historical identity and both
                 // resource addresses for saves and for the food web.
-                if (atlas.StandHistory && c.Home == Refuge.Lair && WildRange.Walker(s) &&
+                if (!relocated && atlas.StandHistory && c.Home == Refuge.Lair && WildRange.Walker(s) &&
                     (status == TrailEnd.Flooded || PlantSupport.Remaining(atlas.Regrowth[c.Cell].Cover,
                         atlas.Town[c.Cell]) * 2 < atlas.Regrowth[c.Cell].Cover))
                 {

@@ -19,6 +19,7 @@ namespace Labyrinth.Checks
             Require(DampHollow.Value, "The hollow did not recover when the ground dried");
             Require(BurrowFlood.Value, "Flood exposure did not move the burrow independently of its food and water");
             Require(ReedBanks.Value, "An exposed marine sounding supplied an inland reed bed");
+            CheckShelters(island);
             if (a.RegionalFlora)
             {
                 var stand = TradeStand.Fit(island);
