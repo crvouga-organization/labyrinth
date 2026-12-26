@@ -7,6 +7,9 @@ namespace Labyrinth.Rendering
     // or emergent rushes. Turf and stems use the same waterline and bed.
     internal static class RegionalCover
     {
+        // The last strip of verge ends four metres from the road centre.
+        internal const float Shoulder = 4;
+
         internal static void Grow(ref CoverSpot spot, Point p, in Surface surface, bool court, bool pasture)
         {
             ref readonly var bed = ref spot.Bed;
@@ -116,7 +119,7 @@ namespace Labyrinth.Rendering
             }
             // Grazing and traffic cut back the taller plants. On fertile
             // verges the last unmown strip carries docks and nettles.
-            if (s.Lane < 4 && s.Lane > 1.8f && draw < .24f * rest)
+            if (s.Lane < Shoulder && s.Lane > 1.8f && draw < .24f * rest)
             {
                 if (s.Lane > 2.1f && water.Fertility > .43f && rain > .38f)
                 {

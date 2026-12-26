@@ -29,6 +29,7 @@ namespace Labyrinth.Rendering
         readonly ILayeredIsland layered;
         readonly Woods woods;
         public bool Regional => woods != null;
+        readonly float shoulder;
         readonly Maze maze;
         readonly RunPlan plan;
         readonly Harbor harbor;
@@ -58,13 +59,15 @@ namespace Labyrinth.Rendering
             foreach (var rock in relief.Rocks) Mark(rock.Center, rock.Radius * .8f);
             var stand = Woods.For(island, plan);
             if (layered?.Atlas?.RegionalFlora == true) woods = stand;
+            shoulder = Regional ? RegionalCover.Shoulder : 3;
             foreach (var tree in stand.Trunks) Mark(tree.At, tree.Radius * 1.2f);
             Pave(island);
             if (plan != null) SetDown();
             for (int i = 1; i < island.Road.Count; i++)
             {
                 Point a = island.Road[i - 1], b = island.Road[i];
-                Cover(new Point(Min(a.X, b.X) - 3, Min(a.Z, b.Z) - 3), new Point(Max(a.X, b.X) + 3, Max(a.Z, b.Z) + 3),
+                Cover(new Point(Min(a.X, b.X) - shoulder, Min(a.Z, b.Z) - shoulder),
+                    new Point(Max(a.X, b.X) + shoulder, Max(a.Z, b.Z) + shoulder),
                     key => Listed(lanes, key).Add((a, b)));
             }
         }
@@ -157,7 +160,7 @@ namespace Labyrinth.Rendering
 
         public float Lane(Point p)
         {
-            float best = 9;
+            float best = shoulder * shoulder;
             if (lanes.TryGetValue(Key(p), out var near))
                 foreach (var (a, b) in near)
                 {

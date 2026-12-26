@@ -150,6 +150,7 @@ namespace Labyrinth.Checks
 
             // Everywhere a player may look: the port, the road and the shore.
             var survey = new CoverSurvey(island, plan);
+            if (survey.Regional) CheckRoadShoulders(island, survey);
             var scatter = new CoverScatter(island, survey, stones);
             var eyes = new List<Point> { island.Port.Landing, island.Port.Bridge.Center, island.Road[island.Road.Count / 2] };
             var sorted = Enumerable.Range(0, 3 * Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();

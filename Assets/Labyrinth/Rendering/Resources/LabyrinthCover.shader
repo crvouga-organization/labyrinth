@@ -312,7 +312,7 @@ Shader "Labyrinth/Cover"
             half3 light : TEXCOORD1;    // for a leaf of the mean colour
             float2 uv : TEXCOORD2;
             half4 veil : TEXCOORD3;     // Air in front
-            float4 sheaf : TEXCOORD4;   // -1 to 1 across times the spread, how far up, its blades and a draw of its own or 0 for marram, its lean
+            float4 sheaf : TEXCOORD4;   // across times spread, rise, blades and draw (negative on marram), lean
         };
 
         TuftVaryings TuftVertexMain(BladeVertex v)
@@ -383,18 +383,23 @@ Shader "Labyrinth/Cover"
 
             // Most are low, a few shoot up, and they do so in company.
             float company = Hash12(floor(root / 1.7) + 3.3), shoot = own.x * own.x * own.x;
-            float high = (isDune ? .62 + .40 * own.x : lerp(.10, .70, saturate(tall)) * (.55 + .45 * company + .95 * shoot * (.4 + company))) * lerp(.55, 1.22, sheaf.x) * kept;
+            // New runners on the edge of a dune stand below the older
+            // tussocks that have already trapped a bank of sand.
+            float runner = lerp(.32, .77, marram) * (.70 + .60 * own.x) + .10 * company;
+            float high = (isDune ? runner : lerp(.10, .70, saturate(tall)) * (.55 + .45 * company + .95 * shoot * (.4 + company))) * lerp(.55, 1.22, sheaf.x) * kept;
             // Narrow where it leaves the ground, spread at the tips. Short grass
             // grows in low combs, wide for their height, that close over the soil.
             // A tussock on its own comes out of one point.
             float wide = isDune ? high * slice : max(high * slice * 1.25, lerp(.085, .15, apart) * kept);
-            float spread = lerp(isDune ? .45 : lerp(.17, .45, smoothstep(.55, .95, turf)), 1.55, t), broad = wide * spread;
-            // A blade is as wide as a blade, however tall the tuft. The picture
-            // of marram has its own blades and needs no others cut out of it.
+            float spread = lerp(isDune ? .31 : lerp(.17, .45, smoothstep(.55, .95, turf)), 1.55, t), broad = wide * spread;
+            // A blade is as wide as a blade, however tall the tuft.
             float blades = round(clamp(wide / lerp(.0095, .024, apart), 4, 26));
-            o.sheaf = isDune ? float4(v.position.w * blades, t, 0, 0) : float4(sided * spread, t, blades + .05 + .9 * sheaf.z, 0);
+            o.sheaf = float4(sided * spread, t, (blades + .05 + .9 * sheaf.z) * (isDune ? -1 : 1), 0);
             float3 side = float3(ahead.y, 0, -ahead.x);
-            foot.xz += ahead * (high * .10 * sheaf.y);
+            // Seat the offset sheaves on the slope sampled at the root.
+            float2 offset = ahead * (high * .10 * sheaf.y);
+            foot.xz += offset;
+            foot.y += dot(offset, lay.zw);
             float gust = GustAt(root), limp = saturate(high * 2.2);
             float2 lean = ahead * (.10 + .80 * sheaf.x * sheaf.w + .25 * own.z) + Downwind() * (gust * (.10 + .62 * limp))
                         + ahead.yx * (sin(_LabWind.w * (5.1 + 2.7 * own.x) + 6.28 * own.w) * .06 * gust);
@@ -491,8 +496,13 @@ Shader "Labyrinth/Cover"
             {
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, GRASS_PAGE);
                 float across;
-                half tone, up, cover = Pointed(i.sheaf, i.tint.w, across, tone, up), plain = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
-                if (i.sheaf.z < .5) { cover = plain; tone = 1; up = i.sheaf.y; across = i.sheaf.x; }
+                // The scanned marram already has gaps between leaves.
+                // Cut its cropped outside edges back to individual tips.
+                float4 row = i.sheaf;
+                row.z = abs(row.z);
+                half tone, up, cover = Pointed(row, i.tint.w, across, tone, up);
+                half plain = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
+                if (i.sheaf.z < 0) { cover = min(plain, cover); tone = lerp(1, tone, .35); }
                 clip(cover - .02);
                 half3 albedo = leaf.rgb * i.tint.rgb * tone;
                 [branch] if (_LabLand.x + _LabLand.y > 0)

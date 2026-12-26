@@ -8,6 +8,31 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // The road lookup is binned. Compare it with every actual segment,
+        // including bends that put the next segment closer than this one.
+        static void CheckRoadShoulders(IIsland island, CoverSurvey survey)
+        {
+            var road = island.Road;
+            int inside = 0, outside = 0;
+            for (int i = 1; i < road.Count; i++)
+            {
+                var step = road[i] - road[i - 1];
+                if (step.Squared < .001f) continue;
+                foreach (float offset in new[] { -5f, -3.5f, 2.5f, 4.5f })
+                {
+                    Point p = road[i - 1] + step * .5f + step.Unit.Right * offset;
+                    float expected = 4;
+                    for (int j = 1; j < road.Count; j++)
+                        expected = MathF.Min(expected, Gap(p, road[j - 1], road[j]));
+                    Require(MathF.Abs(survey.Lane(p) - expected) < .0001f,
+                            $"A {expected:F2} m shoulder read as {survey.Lane(p):F2} m on {island.Seed}");
+                    if (expected == 4) outside++;
+                    else if (expected > 3) inside++;
+                }
+            }
+            Require(inside > 0 && outside > 0, "The road survey never reached the open meadow");
+        }
+
         // Follow every strip back to a rooted rod. At a fork the tips
         // must share both their centreline and their phase in the wind.
         static void CheckSprays(PlantKind kind, PlantCorner[] corners)
@@ -83,7 +108,7 @@ namespace Labyrinth.Checks
                 var bed = new GroundFacts(this,p,soil.Y,1);
                 var spot = new CoverSpot
                 {
-                    Height = soil.Y, Bed = bed, Room = 1, Lane = 9,
+                    Height = soil.Y, Bed = bed, Room = 1, Lane = 4,
                     Moisture = bed.Moisture/255f, Sand = bed.Sand/255f, Litter = bed.Litter/255f
                 };
                 RegionalCover.Grow(ref spot,p,soil,false,pasture);
@@ -127,6 +152,10 @@ namespace Labyrinth.Checks
                     "A dune lost its flowers or rooted in the swash");
             var shale = beds.Read(beds.Shingle,dry);
             var loam = beds.Read(beds.Dry,dry);
+            var verge = loam;
+            verge.Lane = 3.5f;
+            Require(Kind(verge) == PlantKind.Dandelion && Kind(loam) != PlantKind.Dandelion,
+                    "The verge spread all the way across the meadow");
             Require(RegionalCover.Gravel(shale,.43f) > 4*RegionalCover.Gravel(loam,.43f) &&
                     shale.Tall < loam.Tall && Kind(beds.Read(beds.Forest,dry)) == Kind(warm),
                     "Thin soil concealed its stone or changed an independent forest");
