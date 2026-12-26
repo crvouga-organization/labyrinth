@@ -54,14 +54,19 @@ namespace Labyrinth.Checks
                     scatter.Choose(eye,around,sorted);
                     Require(expected.SequenceEqual(Snapshot(sorted)),
                             $"The stream changed visible ground cover on {island.Seed} at {p} with {budget} cells");
-                    long before = GC.GetAllocatedBytesForCurrentThread();
-                    for (int frame = 0; frame < 32; frame++)
+                    int capacity = sorted.Sum(list => list.Capacity);
+                    void Rest()
                     {
-                        Require(scatter.Follow(p,budget),"Resting disturbed a settled bed");
-                        scatter.Choose(eye,around,sorted);
+                        for (int frame = 0; frame < 32; frame++)
+                        {
+                            Require(scatter.Follow(p,budget),"Resting disturbed a settled bed");
+                            scatter.Choose(eye,around,sorted);
+                        }
                     }
-                    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                    Require(bytes == 0 && expected.SequenceEqual(Snapshot(sorted)),
+                    Rest();
+                    long bytes = MeasuredBytes(Rest);
+                    Require(bytes == 0 && sorted.Sum(list => list.Capacity) == capacity &&
+                            expected.SequenceEqual(Snapshot(sorted)),
                             $"Resting changed the cover or allocated {bytes} bytes on {island.Seed} with {budget} cells");
                 }
 
