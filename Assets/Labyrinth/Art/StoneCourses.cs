@@ -23,7 +23,7 @@ namespace Labyrinth.Art
             readonly float end, head, foot, floor, left, right, wing, barrel;
             readonly float load, haul, scale, highBond, exposure, salt;
             readonly SiteRecord roof, cargo;
-            readonly bool store, water, sled, court, gallery, close, covered, plate;
+            readonly bool bank, store, water, sled, court, gallery, close, covered, plate;
             int row;
 
             public WallFace(Workshop shop, IslandAtlas atlas, StoneArm arm, Point normal, WallBay room, float highBond)
@@ -42,6 +42,7 @@ namespace Labyrinth.Art
                 floor = shop.StoneBed(face);
                 left = arm.Left?.Shoulder(normal, head) ?? 0;
                 right = arm.Right?.Shoulder(normal, head) ?? 0;
+                bank = room.Use == WallUse.Bank && !arm.Screen && room.Original.Kind != Feature.Roof;
                 store = room.Use == WallUse.Store;
                 water = room.Use == WallUse.Water;
                 cargo = room.Load;
@@ -53,9 +54,10 @@ namespace Labyrinth.Art
                 roof = covered ? room.Cover : room.Original;
                 plate = roof.Kind == Feature.Roof && roof.Y + roof.Height < head;
                 wing = Min(1, end * .39f);
-                // A finger's length behind the arris at most. The scans carry the
-                // relief of a face, so the bed no longer has to.
-                barrel = arm.Screen ? .575f : .550f + .027f * arm.Hard;
+                // Leave room for the drip within the measured arris.
+                // A bare bank can take a deeper rebate than a lining.
+                barrel = arm.Screen ? .575f :
+                    bank ? .498f + .034f * arm.Hard : .550f + .027f * arm.Hard;
                 load = Rules.Ease((head - floor - 3) / 13);
                 // Wider beds arrive along easier, well used links.
                 // A bank without a haul route retains the broad local cut.
@@ -223,6 +225,15 @@ namespace Labyrinth.Art
             int Wash(int stone, Point p, float y, RuinCell state)
             {
                 if (covered && y < roof.Y) return stone;
+                // The leading edge of the upper courses dries first.
+                // Below the drip the face is in shade and retains the
+                // dust and damp splashed up at the toe of the bank.
+                if (bank)
+                {
+                    float sky = Rules.Ease(1 - (head - y) / (Stonework.Thickness * 2));
+                    float weather = Rules.Ease(1 - (y - floor) / (2 + 2 * state.Damp / 255f));
+                    stone = Tint(stone, 1 + sky * (.22f + .18f * arm.Hard) - .22f * weather);
+                }
                 float cut = Vein(p, arm.Wall.Top, arm.Hard);
                 float run = Rules.Ease(1 - (head - y) / (3.5f + exposure * 8));
                 float damp = state.Damp / 255f;
@@ -253,7 +264,10 @@ namespace Labyrinth.Art
                     float Extent(float y) => .39f + .29f * Vein(source, y + end * sign, arm.Hard);
                     V l = p + u * ((x - end * sign) * Extent(low));
                     V h = q + u * ((y - end * sign) * Extent(high));
-                    shop.Panel(p, l, h, q, n, heel, Matte, tone);
+                    // The return is a split stone like the cut beside
+                    // it. A broad, wet heel can have the blue-to-grey
+                    // gradient of glazing on a single flat panel.
+                    shop.Facet(p, l, h, q, n, heel, tone);
                     V f = V.Lerp(l, corner, .29f) - n * (.49f * (WallRadius - depth));
                     V g = V.Lerp(h, crest, .29f) - n * (.49f * (WallRadius - reach));
                     shop.Facet(l, f, g, h, n, Tint(heel, .90f), heel);
@@ -313,6 +327,11 @@ namespace Labyrinth.Art
                     // A shallow through stone wicks across its whole bed.
                     // Average the two stains on this short face. A bright
                     // dry edge above a blue-black foot read as glazing.
+                    if (bank && reach == WallRadius && high == head)
+                    {
+                        heel = Tint(heel, .64f);
+                        skin = Mix(Tint(skin, 1.19f), 0xd9c7a6, .16f + .20f * arm.Hard);
+                    }
                     if (cut == BedCut.Through && depth == reach && high - low < Stonework.Thickness / 2)
                     {
                         int bedTone = Mix(heel, skin, .52f);

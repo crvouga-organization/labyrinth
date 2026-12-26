@@ -25,7 +25,9 @@ namespace Labyrinth.Checks
             var proof = new StoneFit(island, ground, first);
             proof.Verify();
             CheckStoneFinish(island, first);
-            var again = StoneMesh(island, out _);
+            // Before changing one fracture, prove that the unmodified
+            // trial preserves the source survey down to the fitted normals.
+            var again = StoneMesh(new StoneTrial(island, atlas.Ruins), out _);
             Require(first.Indices.AsSpan().SequenceEqual(again.Indices) &&
                     MemoryMarshal.AsBytes(first.Vertices.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(again.Vertices.AsSpan())),
                     "Identical survey fitted different masonry");
@@ -87,7 +89,8 @@ namespace Labyrinth.Checks
                 source = island;
                 var a = island.Atlas;
                 Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, ruins,
-                                        a.Regrowth, a.Wildlife, a.Town);
+                                        a.Regrowth, a.Wildlife, a.Town,
+                                        a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
                 Relief = new IslandRelief(Atlas, Frame);
             }
             public ulong Seed => source.Seed;

@@ -27,6 +27,7 @@ namespace Labyrinth.Checks
             test.Transfer(w.Shortcut, w.Lock.Center, 1);
             test.Corners();
             test.Obstructions();
+            test.Bearings();
             test.Headers();
             test.Piers();
             test.Fracture();
@@ -411,6 +412,40 @@ namespace Labyrinth.Checks
                 }
             }
 
+            // Each half of the full bed can carry a spring independently.
+            // Test the actual triangles along both load lines, without
+            // relying on any particular room or on the peak at midspan.
+            public void Bearings()
+            {
+                const float r = Stonework.Thickness / 2;
+                const int steps = (int)((Stonework.Bay / 2 - r) / r);
+                bool Supported(Point p, float top)
+                {
+                    if (!sides.TryGetValue((Bin(p.X), Bin(p.Z)), out var list)) return false;
+                    foreach (int k in list)
+                    {
+                        if (Get(k).Material != 0) continue;
+                        float y = CapAt(mesh, k, p);
+                        if (y <= top + .001f && y >= top - r) return true;
+                    }
+                    return false;
+                }
+
+                foreach (var wall in island.FinishedWalls)
+                {
+                    if (Max(wall.Half.X, wall.Half.Z) != Stonework.Bay / 2 + r ||
+                        Min(wall.Half.X, wall.Half.Z) != r) continue;
+                    Point u = wall.Half.X > wall.Half.Z ? new Point(1, 0) : new Point(0, 1);
+                    foreach (int sign in Both)
+                    for (int i = -steps; i <= steps; ++i)
+                    {
+                        Point p = wall.Center + u * (i * r) + u.Right * (r / 2 * sign);
+                        if (!Supported(p, wall.Top))
+                            throw new InvalidOperationException($"Unsupported spring on {island.Seed} at {p}, {wall.Top - r}");
+                    }
+                }
+            }
+
             public void Headers()
             {
                 foreach (var s in island.Atlas.Ruins.Sites)
@@ -433,8 +468,10 @@ namespace Labyrinth.Checks
                         (z < 0 ? first : second).Add((int)Round(x * 100));
                         Point n = z < 0 ? axis.Right : -axis.Right;
                         Point p = center + axis * x - n * (s.Radius - Stonework.Thickness / 2);
-                        Require(Setback(p, s.Y - .033f, n, out float material) < .02f && material == 0,
-                            "Header without a stone seat");
+                        float depth = Setback(p, s.Y - .033f, n, out float material);
+                        if (!(depth < .02f && material == 0))
+                            throw new InvalidOperationException(
+                                $"Header without a stone seat on {island.Seed} at {p}, {s.Y}, depth {depth}");
                     }
                     Require(first.Count >= 4 && second.SetEquals(first), "Short or unpaired header");
                     // A blind end meets the fascia. Probe between its
@@ -491,23 +528,26 @@ namespace Labyrinth.Checks
                 }
             }
 
+            static float CapAt(Chunk stone, int k, Point p)
+            {
+                Vertex Corner(int i) => stone.Vertices[stone.Indices[i]];
+                var a = Corner(k);
+                if (a.NY <= 0) return float.NegativeInfinity;
+                var b = Corner(k + 1);
+                var c = Corner(k + 2);
+                Point ab = At(b) - At(a), ac = At(c) - At(a), d = p - At(a);
+                float area = ab.Dot(ac.Right);
+                if (Abs(area) < .000001f) return float.NegativeInfinity;
+                float u = d.Dot(ac.Right) / area, v = ab.Dot(d.Right) / area;
+                if (Min(u, v) < 0 || u + v > 1) return float.NegativeInfinity;
+                return a.Y + u * (b.Y - a.Y) + v * (c.Y - a.Y);
+            }
+
             static float Cap(Chunk stone, Point p)
             {
                 float high = float.NegativeInfinity;
-                Vertex Corner(int i) => stone.Vertices[stone.Indices[i]];
                 for (int k = 0; k < stone.Indices.Length; k += 3)
-                {
-                    var a = Corner(k);
-                    if (a.NY <= 0) continue;
-                    var b = Corner(k + 1);
-                    var c = Corner(k + 2);
-                    Point ab = At(b) - At(a), ac = At(c) - At(a), d = p - At(a);
-                    float area = ab.Dot(ac.Right);
-                    if (Abs(area) < .000001f) continue;
-                    float u = d.Dot(ac.Right) / area, v = ab.Dot(d.Right) / area;
-                    if (Min(u, v) < 0 || u + v > 1) continue;
-                    high = Max(high, a.Y + u * (b.Y - a.Y) + v * (c.Y - a.Y));
-                }
+                    high = Max(high, CapAt(stone, k, p));
                 Require(Rules.Finite(high), "Missing stone below the parapet sample");
                 return high;
             }

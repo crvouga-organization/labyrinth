@@ -209,14 +209,14 @@ namespace Labyrinth.Art
         // through the two angled margins up to full bearing width.
         void HighBed(V a, V b, V c, V d, V n, int heel, int face, float loss, float grain)
         {
-            float rise = .72f + .11f * grain;
-            float cut = .034f + .11f * loss;
+            float rise = .76f + .16f * grain;
+            float cut = .05f + .13f * loss;
             V left = V.Lerp(a, d, rise), right = V.Lerp(b, c, rise);
             V forward = n * V.Dot(left - a, n);
             V p = V.Lerp(left, right, cut) - forward;
             V q = V.Lerp(right, left, cut * (.73f + grain * .62f)) - forward;
-            Panel(a, b, q, p, n, Tint(heel, .92f), Matte, face);
-            Panel(p, q, c, d, n, Tint(heel, .84f), Matte, Tint(face, .95f));
+            Panel(a, b, q, p, n, Tint(heel, .92f), Matte, Mix(heel, face, .46f));
+            Panel(p, q, c, d, n, Tint(heel, .54f), Matte, Tint(face, .84f));
             Tri(a, p, d, n, heel, Matte, face);
             Tri(b, q, c, n, heel, Matte, face);
         }
@@ -249,20 +249,23 @@ namespace Labyrinth.Art
                 float loss = arm.Loss * (.48f + .32f * vein + .39f * state.Fracture / 255f);
                 bool corner = i == 0 || i == count;
                 if (!corner && i != count / 2) x += (vein - .5f) * .69f;
-                // Keep the centre survey and the two returns at full
-                // height. Where an exposed bed breaks away the surviving
-                // ridge sags with it, leaving a thicker edge underneath.
-                float edge = corner ? 0 : Min(arm.Cap * 1.44f, .18f + .91f * loss);
+                // The ridge can sag between the centre and the returns.
+                // Keep the lower half of the cap intact across its width
+                // so that either side can still carry a gallery spring.
+                float aCut = .39f + .21f * vein, bCut = .52f - .19f * vein;
+                float ridgeCut = .20f + .27f * vein;
+                float limit = (arm.Cap * .5f) / Max(Max(aCut, bCut), ridgeCut);
+                float edge = corner ? 0 : Min(limit, (.23f + 1.85f * loss) * (.41f + 1.25f * vein));
                 V root = center + u * x, top = root + Y * arm.Cap;
-                V a = top - n * WallRadius + (n * .18f - Y * (.39f + .21f * vein)) * edge;
-                V b = top + n * WallRadius - (n * .17f + Y * (.52f - .19f * vein)) * edge;
-                V peak = i == count / 2 ? top : top - Y * (edge * (.20f + .27f * vein));
-                int cap = Mix(Tint(arm.Rock, 1.17f), 0x52603b, state.Damp / 255f * (.31f + .49f * loss));
+                V a = top - n * WallRadius + (n * .18f - Y * aCut) * edge;
+                V b = top + n * WallRadius - (n * .17f + Y * bCut) * edge;
+                V peak = i == count / 2 ? top : top - Y * (edge * ridgeCut);
+                int cap = Mix(Tint(arm.Rock, 1.52f), 0x52603b, state.Damp / 255f * (.27f + .49f * loss));
                 if (i > 0)
                 {
-                    int wash = Tint(cap, .85f);
-                    Panel(bed - n * WallRadius, root - n * WallRadius, a, rear, -n, wash);
-                    Panel(bed + n * WallRadius, root + n * WallRadius, b, front, n, wash);
+                    int wash = Tint(cap, .66f);
+                    Panel(bed - n * WallRadius, root - n * WallRadius, a, rear, -n, wash, Matte, cap);
+                    Panel(bed + n * WallRadius, root + n * WallRadius, b, front, n, wash, Matte, cap);
                     Panel(rear, a, peak, ridge, Y, cap);
                     Panel(front, b, peak, ridge, Y, cap);
                 }

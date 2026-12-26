@@ -67,7 +67,10 @@ owners. Neither the observer nor the route feeds the fit.
   square root of that ratio. On the upper banks also allow for area over
   33,900 m². Keep the finer cuts within reach of hands and cargo. Fitted
   extensions rise in courses one wall thickness high. Keep the crest at
-  the surveyed height over the centre and both returns.
+  the surveyed height over the centre and both returns. Keep the lower
+  half of the fitted coping continuous. Its depth is at most 99 cm, so
+  even the deepest cut leaves a bearing above a spring set one half
+  thickness (65 cm) below the head.
 * The wall record identifies the ground below the foundation. Use its
   colour and resistance as local evidence. The two loose sediment types
   share the existing earth tone. The survey cannot trace a particular
@@ -78,8 +81,16 @@ owners. Neither the observer nor the route feeds the fit.
   by another arm has no second face.
 * At rising ground and a turn, carry a broader return to the foot. Cut
   the 1.30 m square at each joint out of every arm. The tallest surviving
-  arm owns the exposed faces. Pull the field back 20–25 cm inside the
-  contact plane, then bring the heavier ties forward within that space.
+  arm owns the exposed faces. The [settled courses](ruins.md#replaying-the-footing)
+  leave the next bank exposed. Rebate a bare bank 11.8–15.2 cm inside
+  its contact plane, depending on the resistance of the parent rock.
+  Keep a lined wall within 10 cm of the arris. Bring the heavier ties
+  forward within that space. Let the last dressed stone slope out to
+  the coping, with a darker underside to the drip. The upper two
+  courses dry in the open. The foot retains its wet splash line.
+  Split a long header at the diagonal like its mitred return. A steep
+  blue wash on a single flat panel once put window glass on a wet
+  corner of 21, 3.23 m tall.
   The transverse screen by the offering is one short wall with two
   bevelled ends. The courses run through it. Both paths around it stay open.
 * Read precincts from built sites in the adjoining 12 m bay. For the
@@ -126,10 +137,29 @@ across the junctions, both sides of falls and screens and the blind
 lookout. Recover both cheeks of each surviving header and check the seat
 under them. Fit the actual material panels. Change fracture in one cell
 and require settling at the coping and the identical stream of distant
-triangle corners past 24 m. Keep the damp and roof removal tests.
+triangle corners past 24 m. Refit the same island through the trial
+before making that change. Keep the chart's geology and woodland flags.
+Omitting them shifted a road stone normal on 25, almost 191 m from
+the altered wall. Keep the damp and roof removal tests.
 Count packed vertices at 40 bytes and indices at four. Keep the fixed batch
 within 215,000 triangles and 21 MiB, with no new material, pass or per-frame
 work. Report page counts and time the fit separately from generation.
+
+Probe the actual upper triangles along the two bearing lines of every
+full bay at 65 cm spacing, even with no vault above it. The separate
+74-page water-gallery study sampled the middle and both ends of the
+1.14 m wide seat on each side of 320 trial ribs. The first 28 cm inset left
+gaps on 0, 12, 32 and the last unsigned 64-bit seed. The worst gap was
+71.4 mm on 0. With a 65 cm inset and the protected coping, the lowest
+of those 1,920 readings was 311.8 mm above the spring, also on 0.
+
+The subsequent fit allowed for the ladder lean, relief and open court.
+On the same charts, 70 districts carried 321 ribs on 294 distinct
+wall arms in 173 bays. Removing the first left support in each of those
+districts removed its arch. The other four districts had no fit on
+8100, 8109, 8071652 and 7679935856108734579. Among the 1,926 readings
+under surviving ribs, the least cover over a seat was 309.7 mm on 0
+and the deepest measured cut below a crest was 370.2 mm on 12.
 
 Keep paired 1.60 m Mesa studies on 0–19, 45, 50, 58, 71, 85, 141 and
 17006615830714479641. Reuse the mounted chart, viewpoints, clock and sun
