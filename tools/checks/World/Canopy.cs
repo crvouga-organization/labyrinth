@@ -26,6 +26,7 @@ namespace Labyrinth.Checks
                 r.Food[0].Support == WildSupport.Perch && r.Colony.Home == Refuge.Nest &&
                 r.Species.Form != Creature.Ant).ToLookup(r => r.Colony.Root);
             _ = forest.Landscape().ToArray();
+            WorldSuite.CheckRockSurfaces(island, forest.StoneFaces());
             forest.SurveyTreeBed();
             var cut = new PlantCut(island);
             int total = 0, trees = 0, packets = 0, peak = 0, peakTree = 0, pins = 0;

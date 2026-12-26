@@ -175,7 +175,7 @@ internal static partial class Shot {
         }
       }
       bool ground = chunk.Vertices.Length > 0 && chunk.Vertices[0].Material == 7;
-      if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", "Ground.Shadows");
+      if (ground) Corners("ground", corners, chunk.Indices, "Ground.Ground", "opaque", chunk.CastsShadow ? "Ground.Shadows" : null);
       else if (chunk.Group == 2) continue; // WaterBrook and SeaGrid draw all water
       else if (chunk.Group == 3) Turning(pack, corners, chunk.Indices, chunk.CastsShadow ? "District.Shadows" : null);
       // The walls of the maze have a name of their own, so that their price can be told from the town's.

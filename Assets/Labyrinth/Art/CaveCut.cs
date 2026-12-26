@@ -102,7 +102,7 @@ namespace Labyrinth.Art
                 var v = art.vertices[id];
                 V where = new V(v.X,v.Y,v.Z);
                 int baseTint = Byte(v.R*255)<<16 | Byte(v.G*255)<<8 | Byte(v.B*255);
-                int salt = Tint(Pigment(cave,where),1.03f-.25f*line-.18f*edge);
+                int salt = Bare(cave,where,1.03f-.25f*line-.18f*edge);
                 // A stain on an uncut bank follows its bearing.
                 // Turning the normal toward the opening can switch the
                 // rock projection partway across the same triangle.
@@ -136,7 +136,7 @@ namespace Labyrinth.Art
                     V up = V.Normalize(V.Cross(v-u,w-u));
                     int Floor(CavePoint p, V here)
                     {
-                        int stone = Pigment(cave,here);
+                        int stone = Bare(cave,here);
                         if (!cave.Jointed) return art.Add(here,Y,stone,Earth);
                         float x = cave.Across(p.At), z = cave.Along(p.At);
                         float inset = cave.Reach(z,x>0)-Abs(x);
@@ -173,7 +173,7 @@ namespace Labyrinth.Art
                         V bankUp = new V(bank.NX,bank.NY,bank.NZ);
                         V n = V.Normalize(cave.Bedded ? normal+bankUp*.29f : bankUp+normal*.62f);
                         if (V.Dot(n,normal) <= .01f) n = normal;
-                        lining.Add(new Vertex(at,n,Tint(soil,.87f),Earth));
+                        lining.Add(new Vertex(at,n,Mix(soil,Bare(cave,at),.13f),Earth));
                     }
                     Shoulder(a,u); Shoulder(b,v); Shoulder(c,w);
                 }
@@ -188,6 +188,16 @@ namespace Labyrinth.Art
             {
                 float h = cave.LayerHeight(p,y)/cave.LayerDepth;
                 return Rules.Ease(1 - 4.65f * Abs(h - Round(h)));
+            }
+
+            // The cut floor and upright rock continue the bank's factual
+            // surface. Leave a little deposit on the soluble contacts of
+            // the same dipping layers that colour the limestone ceiling.
+            static int Bare(Cavern cave, V p, float exposure = 1)
+            {
+                Point at = new Point(p.X,p.Z);
+                float seam = cave.Bedded ? Band(cave,at,p.Y) * (.07f+.12f*cave.Dissolution) : 0;
+                return ExposureFacts((.96f-seam)*exposure);
             }
 
             static int Limestone(Cavern cave, V p)
@@ -297,8 +307,9 @@ namespace Labyrinth.Art
                         float h = Course(cave,p);
                         float cut = Rules.Ease(1-20f*(high-h))-Rules.Ease(1-20f*(h-low));
                         var face = V.Normalize(n + (Y-n*n.Y)*(.13f*cut));
-                        int rock = Tint(Pigment(cave,p),1+.075f*cut);
-                        lining.Add(new Vertex(p,face,rock,Abs(n.Y)<.6f ? Earth : Matte));
+                        float trace = 1+.075f*cut;
+                        lining.Add(Abs(n.Y)<.6f ? new Vertex(p,face,Bare(cave,p,trace),Earth)
+                                               : new Vertex(p,face,Tint(Pigment(cave,p),trace),Matte));
                         return;
                     }
                     float phase = 4.83f*z-3.1f*x+.44f*y;
@@ -315,12 +326,13 @@ namespace Labyrinth.Art
                 Corner(a); Corner(b); Corner(c);
             }
 
-            internal void Finish()
+            internal void Finish(Workshop attached)
             {
                 foreach (Vertex v in lining)
                 {
-                    art.indices.Add(art.vertices.Count);
-                    art.vertices.Add(v);
+                    var part = v.Material == Earth ? attached : art;
+                    part.indices.Add(part.vertices.Count);
+                    part.vertices.Add(v);
                 }
             }
         }

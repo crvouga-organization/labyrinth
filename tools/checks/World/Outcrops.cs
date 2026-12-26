@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.World;
 using Labyrinth.Simulation;
@@ -30,6 +31,40 @@ namespace Labyrinth.Checks
                     return false;
             }
             return true;
+        }
+
+        // On the switchback of 14 a loose boulder made the whole summit
+        // draw its rock-exposure channel as green paint. Every submitted
+        // triangle in a batch shares its first corner's material family.
+        internal static void CheckRockSurfaces(SurveyedIsland island, IEnumerable<Chunk> pieces)
+        {
+            var fitted = new HashSet<(float X, float Y, float Z, bool Attached)>();
+            foreach (var part in pieces)
+            {
+                bool attached = part.Vertices[0].Material == 7;
+                foreach (ref readonly var vertex in part.Vertices.AsSpan())
+                {
+                    Require((vertex.Material == 7) == attached,
+                            "attached mineral and loose stone were given the same shader");
+                    fitted.Add((vertex.X, vertex.Y, vertex.Z, attached));
+                }
+            }
+            int i = 0;
+            var sites = island.Atlas.Land.Sites;
+            for (int k = 0; k < sites.Count; k++)
+            {
+                var site = sites[k];
+                if (site.Kind is not (Feature.Boulder or Feature.Outcrop) || !island.Atlas.Exposed(k)) continue;
+                var block = island.Relief.Rocks[i++];
+                if (block.Joints == null) continue;
+                bool attached = island.Atlas.BeddedRock && site.Kind == Feature.Outcrop;
+                for (int j = 0; j < 3 * block.Joints.RoofFaces; j++)
+                {
+                    var point = block.Joints[block.Joints.Index(j)];
+                    Require(fitted.Contains((point.At.X, point.Y, point.At.Z, attached)),
+                            "a visible rock facet left its measured support or changed material");
+                }
+            }
         }
 
         static partial void CheckOutcrops(SurveyedIsland island)

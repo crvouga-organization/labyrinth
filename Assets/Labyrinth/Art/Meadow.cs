@@ -246,11 +246,17 @@ namespace Labyrinth.Art
         static float HerbRadius(byte mask, float height) =>
             HerbWidth(mask,height)+height*HerbLean(mask)+WindReach(height*.84f);
 
+        internal IEnumerable<Chunk> StoneFaces()
+        {
+            if (atlasRock != null) yield return atlasRock;
+            if (bedRock != null) yield return bedRock;
+        }
+
         // Separate opaque stones and alpha-tested ground cover. Neither has
         // collision or enters the shadow map. Each field culls independently.
         internal IEnumerable<Chunk> WildGround()
         {
-            if (atlasRock != null) yield return atlasRock;
+            foreach (var part in StoneFaces()) yield return part;
             var bank = TakeBank();
             if (bank != null) yield return bank;
             if (stand != null)

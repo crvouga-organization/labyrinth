@@ -104,7 +104,7 @@ namespace Labyrinth.Art
         // charts without a succession layer retain the historical verge.
         partial void FitCommunities(GroundGrid grid, ref bool fitted);
         partial void SetStoneGrid(GroundGrid grid);
-        Chunk atlasRock;
+        Chunk atlasRock, bedRock;
         MeshPages<float> stages;
 
         internal IEnumerable<Chunk> Landscape() => District.Finished(LandscapeSteps());

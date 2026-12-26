@@ -14,6 +14,10 @@ namespace Labyrinth.Art
             IslandAtlas atlas = ((ILayeredIsland)island).Atlas;
             var sites = geology.Sites;
             var mounted = IslandRelief.For(island).Rocks;
+            // A model has a single shader. A loose block carries mineral
+            // colour. An attached bed carries traffic, bare rock and tillage
+            // in those same three bytes, like the bank under it.
+            var attached = new Workshop(island) { shadeMeshes = false };
             int index = 0;
             for (int i = 0; i < sites.Count; i++)
             {
@@ -24,15 +28,20 @@ namespace Labyrinth.Art
                 var rock = index < mounted.Count ? mounted[index++] :
                            new RockProfile(site,island.Frame,geology,atlas.JointedRock,island.Sample,atlas.BeddedRock);
                 if (rock.Joints == null) FitBlock(rock,source,site.Why,grid);
-                else FitJoints(rock,source,grid,atlas.BeddedRock && site.Kind == Feature.Outcrop);
+                else if (atlas.BeddedRock && site.Kind == Feature.Outcrop) attached.FitJoints(rock,source,grid,true);
+                else FitJoints(rock,source,grid,false);
                 Reserve(rock.Center,rock.Radius,rock.Width,true);
             }
-            hollows?.Finish();
+            hollows?.Finish(attached);
             hollows = null;
+            bedRock = attached.HasMesh ? attached.Take() : null;
             shadeMeshes = false;
             atlasRock = HasMesh ? Take() : null;
             shadeMeshes = true;
         }
+
+        // Bare mineral carries neither a journey nor a field of its own.
+        static int ExposureFacts(float bare) => Byte(255*bare)<<8;
 
         // Keep the abrupt normal change across fresh fracture planes.
         // Abrasion moves a corner normal toward the adjacent facets in
@@ -87,16 +96,15 @@ namespace Labyrinth.Art
                 int skin = Mix(mineral,warm,.41f*stain);
                 skin = Mix(skin,0x414236,.43f*contact+.12f*damp);
                 float light = .94f + .10f*seam + .06f*sun - .43f*contact - .13f*damp;
-                color[i] = Tint(skin,light);
+                color[i] = attached ? ExposureFacts(.94f+.08f*seam-.09f*damp) : Tint(skin,light);
                 if (smooth[i].LengthSquared() > .000001f) smooth[i] = V.Normalize(smooth[i]);
                 if (attached && grid.RockFoot(p.At,out var bank))
                 {
-                    // At daylight pick up the fitted bank's actual pigment
+                    // At daylight pick up the fitted bank's actual wear
                     // and normal. Bare mineral replaces soil as it rises.
                     edge[i] = 1-Rules.Ease((rise+.08f)*1.96f);
                     int soil = Byte(bank.R*255)<<16 | Byte(bank.G*255)<<8 | Byte(bank.B*255);
-                    int stone = Tint(skin,1.03f+.09f*seam+.11f*sun-.12f*damp);
-                    color[i] = Mix(stone,soil,.29f+.71f*edge[i]);
+                    color[i] = Mix(color[i],soil,edge[i]);
                     V up = new V(bank.NX,bank.NY,bank.NZ);
                     smooth[i] = V.Normalize(V.Lerp(smooth[i],up,edge[i]));
                 }
