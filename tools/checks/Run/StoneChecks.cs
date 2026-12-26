@@ -131,10 +131,90 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Read the relief on each face and on the pins of its opening.
+        // Compare the stems, turned lips and full oil measures in play.
+        static void CheckLampCasting(IIsland island, RunPlan plan, int index)
+        {
+            var p = plan.Puzzles[index];
+            var stone = Court.PuzzlePart(PuzzleMesh.Stele, (int)p.Kind);
+            var bowls = Enumerable.Range(0, 4).Select(i => Court.OilBowl(i, 0).Vertices).ToArray();
+            float Rim(int size) => bowls[size].Where(v => v.Position.Y > 1 && v.Position.Y < 1.05f).Max(v => v.Position.X);
+            int Bands(int size)
+            {
+                float last = 0;
+                int count = 0;
+                foreach (float y in bowls[size].Where(v => v.Material == 2 && v.Position.Y > .3f && v.Position.Y < .65f)
+                    .Select(v => v.Position.Y).OrderBy(y => y))
+                {
+                    if (y - last > .04f) count++;
+                    last = y;
+                }
+                return count;
+            }
+            var rings = Enumerable.Range(0, 4).Select(Bands).ToArray();
+
+            void Read(Court mesh, Vector3 at, Point face, float scale, bool back = false)
+            {
+                var n = new Vector3(face.X, 0, face.Z);
+                var across = Vector3.Cross(Vector3.UnitY, n);
+                Vector3 Offset(Court.Vertex v)
+                {
+                    Vector3 d = (v.Position - at) / scale;
+                    return new Vector3(Vector3.Dot(d, across), d.Y, Vector3.Dot(d, n));
+                }
+                var die = mesh.Vertices.Select(Offset).Where(q => MathF.Abs(q.X) < .28f && MathF.Abs(q.Y) < .245f
+                    && q.Z >= -.0001f && (scale == 1 || q.LengthSquared() < .335f * .335f)).ToArray();
+                Require(die.Length > 0 && die.Max(q => q.Z) < .014f, "lamp relief is missing or fouls the guide");
+                for (int i = 0; i < 4; ++i)
+                {
+                    float x = .066f * (3 - 2 * i);
+                    float spread = back ? .5f : 1;
+                    if (back) x = x * spread + (i < 2 ? .146f : -.146f);
+                    var lamp = die.Where(q => MathF.Abs(q.X - x) < .064f * spread).ToArray();
+                    // Count distinct edges on the folded crest of each ring.
+                    int edges = lamp.Where(q => q.Y > -.20f && q.Y < -.08f && q.Z > .008f)
+                        .Select(q => MathF.Round(q.Y * 1000)).Distinct().Count();
+                    Require(rings[i] == 4 - i && edges == 2 * rings[i], "a lamp stem does not show its bands");
+                    float rim = lamp.Where(q => q.Y > -.015f && q.Y < .009f).Max(q => MathF.Abs(q.X - x));
+                    float flame = lamp.Max(q => q.Y) - .030f;
+                    Require(MathF.Abs(rim * Rim(0) - .060f * spread * Rim(i)) < .0001f &&
+                        MathF.Abs(flame * Puzzles.Burn(0) - .204f * Puzzles.Burn(i)) < .01f,
+                        $"lamp {i} at {at} has a mismatched rim {rim:F4} or flame {flame:F4}");
+                }
+            }
+
+            foreach (int face in new[] { 1, -1 })
+                Read(stone, new Vector3(0, .675f, face * .140f), new Point(0, face), 1, face < 0);
+            Read(stone, new Vector3(0, -.30f, .121f), new Point(0, 1), .25f * .68f / .28f);
+            Require(stone.Vertices.Where(v => v.Position.Y < 0).Max(v => v.Position.Z) < .129f,
+                "the raised lamp bearing binds in its slot");
+            if (p.Gift != PuzzleGift.Gate) return;
+            var bars = plan.Bars.Where(b => b.Puzzle == index).ToArray();
+            var pull = Court.PuzzlePart(PuzzleMesh.DrawLine, 0);
+            float wide = pull.Vertices.Max(v => MathF.Abs(v.Position.X)) + (bars.Length - 1) * Court.PurchasePitch / 2;
+            float clear = stone.Vertices.Where(v => v.Position.Y > .7f && v.Position.Z < -.13f).Min(v => MathF.Abs(v.Position.X));
+            Require(clear - wide > .002f, "a through-bolt clips the clue");
+            Read(Court.Slab(p, 0), new Vector3(0, .36f, .305f), new Point(0, 1), .16f * .68f / .28f);
+            foreach (var bar in bars)
+            {
+                var wall = bar.Wall;
+                var frame = Court.BarFrame(wall, island, p);
+                foreach (int jamb in new[] { 1, -1 })
+                foreach (int side in new[] { 1, -1 })
+                {
+                    Point off = wall.Normal.Right * (jamb * (Fall.Half + .1f)), face = wall.Normal * side;
+                    Point pin = off + face * 1.07f;
+                    float y = island.Sample(wall.At + off).Y - wall.Y + 1.48f;
+                    Read(frame, new Vector3(pin.X, y, pin.Z), face, .36f * .68f / .28f);
+                }
+            }
+        }
+
         // Work against every phase of the four-tick clock. Feeding the bowl
         // must not postpone a beat, even if the visitor saves just before it.
         static void CheckWicks(IIsland island, RunPlan plan, int index)
         {
+            CheckLampCasting(island, plan, index);
             var p = plan.Puzzles[index];
             var stage = new PuzzleStage(plan, index, island);
             if (p.Lamps.Length > 0) stage.Milestones(island);

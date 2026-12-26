@@ -144,6 +144,12 @@ beat where it was. The oil level, floating wick, flame and prompt follow the
 remaining ticks. At the last drop the wick seats with a click. Once the gate
 catches the four lamps stay alight, even on return.
 
+The counterweight shows all four bowls on one yoke. Its bands and rolled
+lips match the stems and rims in the court. The length of each enamel flame
+shows how long a full measure burns. The two leaves on the back leave room
+for the drawlines. When the stone rises it reveals the same iron seal carried
+by both faces of the open gate.
+
 In a court of heads, the eye shutters and the metal tongue move while a
 visitor listens. The chime comes from that mouth. Each seal repeats beside
 the matching grip 1.06 m above the ground. A confirmed pull starts there.

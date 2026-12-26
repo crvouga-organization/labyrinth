@@ -509,7 +509,7 @@ namespace Labyrinth.Rendering
             // One tail behind the stone for each opening on the same cut.
             // The emergency release at the gate pays out independently.
             for (int line = 0; line < lines; line++)
-                Put(PuzzleMesh.DrawLine, Matrix4x4.CreateTranslation((line - (lines - 1) * .5f) * .16f, .81f, -.21f) * stone);
+                Put(PuzzleMesh.DrawLine, Matrix4x4.CreateTranslation((line - (lines - 1) * .5f) * Fittings.PurchasePitch, .81f, -.21f) * stone);
             switch (p.Kind)
             {
                 case PuzzleKind.Lamps:
@@ -911,7 +911,7 @@ namespace Labyrinth.Rendering
                 case PuzzleMesh.DrawLine:
                     // Through-bolt and crimp, then the exposed pull down
                     // into the shoe. Keep the buried end below full stroke.
-                    f.Rod(Z * .13f, -Z * .04f, .056f, .046f, Bronze, Metal, 8);
+                    f.Rod(Z * .13f, -Z * .04f, CrimpHead, .046f, Bronze, Metal, 8);
                     f.Rod(-Y * .14f, default, .035f, .046f, Oxide, Metal, 8);
                     f.Rod(-Y * (1.1f + BarDrop / 4), -Y * .14f, .019f, .019f, Rope, Wood, 6);
                     for (int i = 1; i <= 8; i++)
@@ -1113,16 +1113,128 @@ namespace Labyrinth.Rendering
             return f;
         }
 
+        internal const float PurchasePitch = .16f;
+        const float CrimpHead = .056f;
+        const float RearSeat = PurchasePitch * .5f + CrimpHead + .003f;
+        static float LampRim(int size) => Bore(size) + .066f;
+        static int LampBands(int size) => 4 - size;
+
+        // Four bowls on one yoke. Set the die by capacity, independent
+        // of the order in which the visitor will encounter the stems.
+        void LampFace(bool back)
+        {
+            void Tile(float x, float y, float w, float h)
+            {
+                Block(new Vector3(x, y, .129f), w, h, .016f, Bronze, Metal, .005f);
+                Block(new Vector3(x, y, .136f), w - .014f, h - .018f, .008f, 0x283531, Fired, .003f);
+            }
+            if (back)
+            {
+                // The rear is struck in two leaves, with the wide seat for
+                // a pair of lines and a common sill below the through-bolts.
+                const float edge = .283f;
+                foreach (int side in Sides) Tile(side * (edge + RearSeat) / 2, .675f, edge - RearSeat, .56f);
+                Tile(0, .458f, RearSeat * 2, .126f);
+            }
+            else Tile(0, .675f, .568f, .56f);
+            LampSeal(new Vector3(0, .675f, .140f), 1, back);
+        }
+
+        // A low folded section, bedded in the face, with a highlight on
+        // its arris. Carry the same die to the pin and both sides of the bar.
+        void LampSeal(Vector3 at, float scale, bool back = false)
+        {
+            void Cast(float x, float y, float half, float top, float end, uint tone,
+                      float high = .010f)
+            {
+                if (back && x != 0) { half *= .5f; end *= .5f; }
+                Vector3 p = at + new Vector3(x, y, 0) * scale;
+                Vector3 q = at + new Vector3(x, top, 0) * scale;
+                Vector3 a = p - X * (half * scale), b = p + X * (half * scale);
+                Vector3 c = q + X * (end * scale), d = q - X * (end * scale);
+                Vector3 r = p + Z * (high * scale), s = q + Z * (high * scale);
+                Face(a, r, s, tone, Metal, d);
+                Face(r, b, c, tone, Metal, s);
+                Face(a, b, r, tone, Metal);
+                Face(d, s, c, tone, Metal);
+            }
+
+            // An amber slip in two facets turns back on itself. Only the
+            // wick in the actual bowl throws light.
+            void Flame(float x, int size)
+            {
+                float h = .204f * Puzzles.Burn(size) / Puzzles.Burn(0);
+                float w = (back ? .021f : .042f) * Bore(size) / Bore(0);
+                Vector3 Enamel(float u, float v, float depth = 0)
+                    => at + new Vector3(x + w * u, .030f + h * v, depth) * scale;
+                Vector3 a = Enamel(-.2f, 0), b = Enamel(0, 0, .005f), c = Enamel(.2f, 0);
+                Face(a, c, b, Gold, Fired);
+                void Lap(float level, float left, float fold, float right, float rise, uint tint)
+                {
+                    Vector3 d = Enamel(left, level), e = Enamel(fold, level, rise), f = Enamel(right, level);
+                    Face(a, b, e, tint, Fired, d);
+                    Face(b, c, f, 0xd7702c, Fired, e);
+                    a = d; b = e; c = f;
+                }
+                Lap(.15f, -.78f, .09f, .81f, .009f, Wax);
+                Lap(.33f, -.94f, .04f, .98f, .012f, Wax);
+                Lap(.52f, -.82f, -.37f, .61f, .011f, Gold);
+                Lap(.72f, -.91f, -.42f, .11f, .008f, Gold);
+                Lap(.86f, -.65f, -.33f, -.12f, .005f, Gold);
+                var tip = Enamel(.19f, 1);
+                Face(a, b, tip, Gold, Fired);
+                Face(b, c, tip, 0xd7702c, Fired);
+            }
+
+            Cast(0, -.231f, .234f, -.207f, .258f, Rub);
+            for (int i = 0; i < 4; i++)
+            {
+                float x = .066f * (3 - 2 * i);
+                if (back) x = x * .5f + (i < 2 ? 1 : -1) * (RearSeat + .007f);
+                float rim = .060f * LampRim(i) / LampRim(0);
+                Cast(x, -.209f, .015f, -.072f, .010f, Bright, .006f);
+                for (int k = 0; k < LampBands(i); k++)
+                {
+                    float y = -.191f + .029f * k;
+                    Cast(x, y, .031f, y + .016f, .029f, Wax, .011f);
+                }
+                Cast(x, -.074f, .015f, -.034f, rim * .82f, Rub);
+                Cast(x, -.034f, rim * .82f, -.013f, rim * .92f, Bronze);
+                Cast(x, -.013f, rim, .006f, rim, Wax, .012f);
+                Cast(x, .006f, .007f, .031f, .006f, Rub, .005f);
+                Flame(x, i);
+            }
+        }
+
         // Its lower half waits in the ground with a sign in gold, and lines of
         // light that nobody sees before the puzzle is solved.
         void Stele(PuzzleKind kind)
         {
             Masonry(Y * .58f, .7f, .86f, .26f, 0xa8a18b, .05f, .04f);
             Masonry(Y * 1.04f, .52f, .1f, .24f, 0x9b927c, .04f, .25f);
-            for (int i = 0; i < 6; i++) Block(new Vector3(-.02f + .03f * (i % 3 - 1), .9f - i * .12f, .134f - i * .0006f), .48f - .07f * (i % 3), .026f, .01f, 0x5c5a4e, Matte, .002f);
+            if (kind == PuzzleKind.Lamps)
+            {
+                LampFace(false);
+                var back = new Fittings();
+                back.LampFace(true);
+                Add(back, default(Vector3), PI);
+            }
+            else
+                for (int i = 0; i < 6; i++)
+                    Block(new Vector3(-.02f + .03f * (i % 3 - 1), .9f - i * .12f, .134f - i * .0006f),
+                        .48f - .07f * (i % 3), .026f, .01f, 0x5c5a4e, Matte, .002f);
             Masonry(-Y * .52f, .66f, 1.34f, .24f, 0x9b8f78, .04f);
             Block(Y * .13f, .72f, .05f, .28f, Gold, Metal, .012f);
-            Emblem(kind, new Vector3(0, -.3f, .125f), .21f);
+            if (kind == PuzzleKind.Lamps)
+            {
+                // The iron seat on the jamb is repeated here in flush inlay.
+                // The whole mark must still pass the stone lip at 130 mm.
+                Vector3 die = new Vector3(0, -.30f, .121f);
+                Rod(die - Z * .002f, die, .25f, .207f, Bronze, Metal, 16, false, false);
+                Rod(die - Z * .002f, die, .207f, .207f, Iron, Metal, 16, false);
+                LampSeal(die, .25f * .68f / .28f);
+            }
+            else Emblem(kind, new Vector3(0, -.3f, .125f), .21f);
             foreach (int s in Sides) Block(new Vector3(s * .275f, -.36f, .121f), .028f, .82f, .012f, Lit, Glass, .003f);
             Block(new Vector3(0, -.74f, .121f), .52f, .028f, .012f, Lit, Glass, .003f);
         }
@@ -1136,7 +1248,7 @@ namespace Labyrinth.Rendering
         public static Fittings OilBowl(int size, float bottom)
         {
             var f = new Fittings();
-            float r = Bore(size), rim = r + .066f;
+            float r = Bore(size), rim = LampRim(size);
             f.Masonry(Y * ((bottom + .18f) / 2), .56f, .18f - bottom, .56f, Footing, .05f);
             f.Turned(default, 12, Dressed, Carved, (.19f,.16f), (.19f,.23f), (.135f,.26f), (.098f,.68f),
                 (.146f,.716f), (.16f,.75f), (.16f,.78f), (.10f,.78f));
@@ -1150,7 +1262,7 @@ namespace Labyrinth.Rendering
             f.Turned(default, 20, 0x392521, Fired, (r,1.012f), (r,Puzzles.OilBottom), (0,Puzzles.OilBottom));
             f.Hoop(Y * .916f, r + .028f, .009f, Bronze, Metal, 20);
             // The same count can be read from above, or across the court.
-            int rings = 4 - size;
+            int rings = LampBands(size);
             for (int i = 0; i < rings; i++)
             {
                 float h = .324f + .092f * i;
@@ -2028,7 +2140,7 @@ namespace Labyrinth.Rendering
             void Bar(float x0, float y0, float x1, float y1, float wide = .09f) => Rod(at + new Vector3(x0, y0, 0) * size, at + new Vector3(x1, y1, 0) * size, wide * size, wide * size, Gold, Metal, 5);
             switch (kind)
             {
-                case PuzzleKind.Lamps: for (int i = 0; i < 4; i++) { float x = i * .56f - .84f; Dot(x, -.4f, .2f - .03f * i); Bar(x, -.2f, x, .5f - .15f * i, .06f); } break;
+                case PuzzleKind.Lamps: LampSeal(at - Z * .003f, size / .28f); break;
                 case PuzzleKind.Scales: Bar(-.8f, .5f, .8f, .5f); Bar(0, .6f, 0, -.8f); Bar(-1, -.1f, -.6f, -.1f); Bar(1, -.1f, .6f, -.1f); Bar(-.8f, .5f, -.8f, -.1f, .04f); Bar(.8f, .5f, .8f, -.1f, .04f); break;
                 case PuzzleKind.Basin: Bar(-.8f, .4f, -.6f, -.6f); Bar(.8f, .4f, .6f, -.6f); Bar(-.6f, -.6f, .6f, -.6f); Bar(-.6f, 0, .6f, 0, .05f); break;
                 case PuzzleKind.Path: for (int i = 0; i < 16; i++) Dot(i % 4 * .5f - .75f, i / 4 * .5f - .75f, i == 1 || i == 5 || i == 6 || i == 10 || i == 14 ? .2f : .08f); break;
