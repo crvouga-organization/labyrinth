@@ -95,6 +95,7 @@ namespace Labyrinth.Checks
             CheckBridgeStone(island, span);
             CheckDeck(island, ground, deck);
             CheckFoundations(island);
+            CheckStreetGrade(island);
             CheckLots(island);
             foreach (var patch in town.Grazing)
                 Require(Segment(patch, town.Farm.Drink, town.Farm.Shelter) >= Holding.DroveHalfWidth &&

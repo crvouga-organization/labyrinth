@@ -69,7 +69,8 @@ namespace Labyrinth.World
             return relief <= MathF.Max(2.45f, .78f * MathF.Min(half.X, half.Z));
         }
 
-        static void Foundation(Plan plan, Plot plot) =>
-            plan.Level(plot.Walls.Center, plot.Walls.Half + new Point(0.8f, 0.8f), Level(plan, plot), 3.5f);
+        const float Apron = .8f;
+        internal static void Foundation(Plan plan, Plot plot) =>
+            plan.Level(plot.Walls.Center, plot.Walls.Half + new Point(Apron, Apron), Level(plan, plot), 3.5f);
     }
 }
