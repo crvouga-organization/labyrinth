@@ -199,6 +199,25 @@ against the sleeping head. The light test traces the one lantern from
 its glass to both ends of the bolster. The separation of decisions,
 travel and pose follows [Reynolds on steering](https://www.red3d.com/cwr/steer/gdc99/).
 
+## The answering gesture
+
+Run `./lab check presentation people counter day sleep`. Follow the sleeve
+past the hip through a greeting, an interruption, walking, sitting and
+standing. `Dressed` takes the low fold of each shoulder loop, the loaded
+case dimensions and the back of the fitted coat in metres. It turns the
+load behind the belt at dressing time. The strap and the bag keep a
+common attachment as the pelvis turns. The check projects the posed
+sleeve and sling into that moving box. A 2 mm margin distinguishes an
+attached loop from a free arm. The oar sweep, held tools and mattress
+still have to clear the dressed traveller.
+
+`HumanCall` supplies the mouth opening on the same breath as the vowel.
+The test compares the lower lip with a silent twin at fixed expression
+and head angle. It measures the final weighted skin, after several joints
+have shared the motion. The scale of the movement follows [the review of
+orofacial control in speech](https://journals.sagepub.com/doi/pdf/10.1177/10454411920030030401#page=6).
+Opening is stylized and varies with the shape of each face.
+
 ## Calling a merchant back from the fire
 
 Run `./lab check run carts 7 14 21` or supply chart paths. Each test

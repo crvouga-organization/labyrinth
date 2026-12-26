@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Labyrinth.Contracts;
 using System.Runtime.InteropServices;
 
 namespace Labyrinth.Motion
@@ -53,7 +54,7 @@ namespace Labyrinth.Motion
             for (int l = 0; l < faces.Length; l++) Faces[l] = new ushort[faces[l]];
             var arms = new List<ushort>();
             var next = new int[Figure.Levels];
-            int first = 0;
+            int first = 0, sling = -1;
             float age = look.Build[figure.Morph("old")];
             bool skirted = look.Wears.Exists(w => w.EndsWith("skirt", StringComparison.Ordinal) && w != "undershirt");
             static bool Legs(string name) => name is "trousers" or "tucked" or "breeches";
@@ -67,6 +68,8 @@ namespace Labyrinth.Motion
             foreach (var piece in worn)
             {
                 Fit(piece, look, age, first);
+                if (piece.Name == "strap") sling = first;
+                if (piece.Name == "satchel" && sling >= 0) Satchel(figure["strap"], sling, first, first + piece.Count);
                 if (piece.Name == "hat.felt" || piece.Name == "hat.straw" || piece.Name == "mantle" || piece.Name == "hooddown" ||
                     piece.Name == "apron" || piece.Name.EndsWith("skirt", StringComparison.Ordinal))
                     soft.Add((first, first + piece.Count));
@@ -166,6 +169,83 @@ namespace Labyrinth.Motion
                     colour = colour & 0xffffff | (uint)((colour >> 24) * left) << 24;
                 }
             }
+        }
+
+        // The free hand swings beside the hip, through a bag slung
+        // straight down from the shoulder. Hang the long edge across
+        // the small of the back. The low point of the loop sets the
+        // height, and the wearer's coat or skirt sets the stand-off.
+        void Satchel(Figure.Piece loop, int sling, int bag, int end)
+        {
+            Vector3 root = Corners[sling].At;
+            for (int i = sling + 1; i < sling + loop.Count; i++)
+                if (Corners[i].At.Y < root.Y) root = Corners[i].At;
+            Vector3 lo = Corners[bag].At, hi = lo;
+            for (int i = bag + 1; i < end; i++)
+            {
+                lo = Vector3.Min(lo, Corners[i].At);
+                hi = Vector3.Max(hi, Corners[i].At);
+            }
+            Vector3 original = (lo + hi) * .5f;
+            Vector3 half = (hi - lo) * .5f;
+            // Allow the bottom of the sling to drop under the load.
+            // Clear the first flare of the coat and leave 8 mm for gait.
+            float drop = half.Y * .61f;
+            float high = root.Y - drop - half.Y * .72f, back = 0;
+            for (int i = 0; i < sling; i++)
+            {
+                Vector3 p = Corners[i].At;
+                if (MathF.Abs(p.X) < half.Z && MathF.Abs(p.Y - high) < half.Y * 1.38f &&
+                    !Limb(Corners[i].Bones & 255)) back = MathF.Min(back, p.Z);
+            }
+            var centre = new Vector3(0, high, back - half.X - .008f);
+            static Vector3 Turn(Vector3 v) => new Vector3(-v.Z, v.Y, v.X);
+            for (int i = bag; i < end; i++)
+            {
+                ref var c = ref Corners[i];
+                c.At = centre + Turn(c.At - original);
+                c.Normal = Pack(Turn(Unpack(c.Normal)));
+            }
+
+            // Feed the existing loop around the waist ellipse. The
+            // shoulder doesn't move. Bind the low fold to the same
+            // pelvis as the bag so it cannot pull free when twisting.
+            float depth = (root.Z - centre.Z) / -root.X;
+            for (int i = sling; i < sling + loop.Count; i++)
+            {
+                ref var c = ref Corners[i];
+                Vector3 v = c.At;
+                float rise = (v.Y - root.Y) / Height;
+                if (rise >= .12f) continue;
+                float arc = 1.23f * Rules.Ease(1 - rise / .12f);
+                float s = MathF.Sin(arc), k = MathF.Cos(arc);
+                // Wrap close to the belt, opening out over the satchel.
+                float oval = .58f + (depth - .58f) * Rules.Ease((.03f - rise) / .025f);
+                float x = v.X, z = v.Z - root.Z;
+                c.At = new Vector3(k * x - s * z, v.Y - drop * Rules.Ease((.10f - rise) / .075f),
+                                   root.Z + s * x * oval + k * z);
+                if (rise < .056f)
+                {
+                    uint seat = (uint)MathF.Round(255 * Rules.Ease((.056f - rise) / .034f));
+                    uint waist = 255 - seat;
+                    c.Bones = seat > waist ? (uint)Joint.Pelvis | (uint)Joint.Waist << 8 :
+                                             (uint)Joint.Waist | (uint)Joint.Pelvis << 8;
+                    c.Weights = seat > waist ? seat | waist << 8 : waist | seat << 8;
+                }
+            }
+
+            // The turned edge catches the light along its new curvature.
+            var normals = new Vector3[loop.Count];
+            var faces = loop.Faces[0];
+            for (int i = 0; i < faces.Length; i += 3)
+            {
+                int a = faces[i], b = faces[i + 1], c = faces[i + 2];
+                var p = Corners[sling + a].At;
+                var across = Vector3.Cross(Corners[sling + b].At - p, Corners[sling + c].At - p);
+                normals[a] += across; normals[b] += across; normals[c] += across;
+            }
+            for (int i = 0; i < normals.Length; i++)
+                Corners[sling + i].Normal = Pack(Unit(normals[i]));
         }
 
         static Vector3 Unit(Vector3 v)
