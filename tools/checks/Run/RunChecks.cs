@@ -19,6 +19,17 @@ namespace Labyrinth.Checks
         // one complete run watched the way a guest sees it.
         static void RunChecks(string[] args)
         {
+            // The same ID can have a different port in a later survey.
+            // A save refers to the chart that its authority actually issued.
+            if (args.Length == 3 && args[1] == "archive")
+            {
+                byte[] bytes = File.ReadAllBytes(args[2]);
+                var mounted = Surveyor.Read(bytes);
+                Require(mounted.Encode().SequenceEqual(bytes), "Restoring a port changed its chart");
+                CheckFirstEdition(mounted.First);
+                CheckFirstEdition(mounted.Second);
+                return;
+            }
             // The growth of the maze alone: check run growth.
             if (args.Length == 2 && args[1] == "growth")
             {
@@ -41,7 +52,7 @@ namespace Labyrinth.Checks
                 foreach (string seed in args.Skip(2)) CheckDoors(Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None).First);
                 return;
             }
-            Require(args.Length == 1, "Use check run, check run growth, or check run doors SEED");
+            Require(args.Length == 1, "Use check run, check run growth, check run doors SEED or check run archive CHART");
             CheckStory();
             CheckJournal();
             CheckErrands();
@@ -235,16 +246,8 @@ namespace Labyrinth.Checks
             foreach (var island in new[] { chart.First, chart.Second })
             {
                 var plans = new[] { RunPlan.For(island, 0), RunPlan.For(island, 0), RunPlan.For(island, 2) };
-                static string Print(RunPlan p) => string.Join(";", p.Spots.Select(s => $"{s.Kind} {s.At} {s.Arg} {s.Coins} {s.A.Ware}{s.A.Count} {s.B.Ware}{s.B.Count} {s.C.Ware}{s.C.Count}"));
                 Require(Print(plans[0]) == Print(plans[1]), "one visit made two plans");
-                // A run saved before editions points into exactly this plan.
-                var first = RunPlan.For(island, 0, RunPlan.First);
-                string kept = Print(first) + string.Join(";", first.Lairs.Select(l => $"{l.Kind} {l.At} {l.Bay} {l.Threat} {l.Woken}")) +
-                    string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
-                    $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";
-                string mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(kept))).Substring(0, 16);
-                Require(!FirstEdition.TryGetValue(island.Seed, out string want) || mark == want, $"the first edition of seed {island.Seed} changed to {mark}");
-                Console.WriteLine($"seed {island.Seed}: first edition {mark}");
+                CheckFirstEdition(island);
                 Require(Print(plans[0]) != Print(plans[2]), "a second visit to an island was the same run");
                 foreach (var plan in plans.Skip(1))
                 {
@@ -271,6 +274,26 @@ namespace Labyrinth.Checks
                 }
             }
         }
+
+        static string Print(RunPlan p) => string.Join(";", p.Spots.Select(s => $"{s.Kind} {s.At} {s.Arg} {s.Coins} {s.A.Ware}{s.A.Count} {s.B.Ware}{s.B.Count} {s.C.Ware}{s.C.Count}"));
+
+        static void CheckFirstEdition(IIsland island)
+        {
+            // A run saved before editions points into exactly this plan.
+            var first = RunPlan.For(island, 0, RunPlan.First);
+            string kept = Print(first) + string.Join(";", first.Lairs.Select(l => $"{l.Kind} {l.At} {l.Bay} {l.Threat} {l.Woken}")) +
+                string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
+                $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";
+            string mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(kept))).Substring(0, 16);
+            var pins = island.Port.Harbor.Bays == Harbor.IssuedBays ? FirstEdition : WorkingPorts;
+            Require(!pins.TryGetValue(island.Seed, out string want) || mark == want, $"the first edition of seed {island.Seed} changed to {mark}");
+            Console.WriteLine($"seed {island.Seed}: first edition {mark}");
+        }
+
+        static readonly Dictionary<ulong, string> WorkingPorts = new Dictionary<ulong, string>
+        {
+            { 18446744073709551615UL, "8EB3C6DC4FD4B83C" }, { 0UL, "11FCA6E2231265A6" }
+        };
 
         static readonly Dictionary<ulong, string> FirstEdition = new Dictionary<ulong, string>
         {
