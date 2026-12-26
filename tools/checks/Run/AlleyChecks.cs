@@ -17,6 +17,7 @@ namespace Labyrinth.Checks
             var run = new RunState(plan);
             foreach (var h in plan.Alleys)
             {
+                if (h.Window >= 0) CheckWindow(plan, h, run);
                 if (h.Use == AlleyUse.Broken) continue;
                 string place = $"seed {island.Seed}, house {h.Lot.At} facing {h.Door}";
                 float Ground(Point p) => island.Sample(p).Y;
@@ -56,6 +57,43 @@ namespace Labyrinth.Checks
                 Walk(h.Balcony, h.Head, far);
                 float lane = Walk(h.Head, h.Foot, upper);
                 Require(MathF.Abs(lane - Ground(h.Foot)) < .01f, $"{place} cannot return to the street");
+            }
+            Require(plan.Hazards.Count(p => p.Kind == HazardKind.Window) == plan.Alleys.Count(h => h.Window >= 0),
+                    $"missing upper window in the alleys of {island.Seed}");
+        }
+
+        // The same place that hurts on the first impact tick must be
+        // reached from a real upper sill, also on the faster return.
+        static void CheckWindow(RunPlan plan, AlleyHouse room, RunState run)
+        {
+            Hazard h = plan.Hazards[room.Window];
+            var built = plan.Built;
+            string place = $"window on {plan.Seed} at {h.At}";
+            Point lip = h.WindowFoot + h.Along * Hazard.SillLip;
+            float y = h.Sill + .22f;
+            Require(h.Kind == HazardKind.Window && room.Lot.Bay == h.Bay &&
+                    room.Lot.Gap(h.WindowFoot) < .002f && MathF.Abs(h.Sill - room.Lintel.Top) < .002f,
+                    $"unseated {place}");
+            Require(!built.Crosses(h.At, y, lip, y, run, 0) &&
+                    built.Crosses(h.At, y, h.WindowFoot, y, run, 0) &&
+                    !built.Crosses(h.At, h.Y + .24f, h.At, y, run, 0, .21f),
+                    $"missing opening or backing in {place}");
+            for (int wake = 0; wake < 2; wake++)
+            {
+                bool awake = wake == 1;
+                int period = Hazard.Period(h.Kind, awake);
+                int impact = 4 * period - h.Phase - Hazard.Crash;
+                var start = new FallingPot(h, impact - Hazard.Lean, awake, 1);
+                var last = new FallingPot(h, impact - 1, awake, 1);
+                var hit = new FallingPot(h, impact, awake, 1);
+                Point held = h.At + h.Along * start.Out;
+                Require(MathF.Abs(built.Footing(held, h.Sill, run, 0, out _) - h.Sill) < .002f &&
+                        MathF.Abs(start.Height - h.Sill) < .002f && start.Falling && !hit.Falling &&
+                        last.Height > hit.Height && MathF.Abs(hit.Height - h.Y - .21f) < .002f &&
+                        MathF.Abs(hit.Out) < .002f && h.Warns(impact - Hazard.Lean, awake) &&
+                        !h.Strikes(h.At, h.Y, 0, impact - 1, awake) && h.Strikes(h.At, h.Y, 0, impact, awake) &&
+                        !h.Strikes(h.At + h.Along * (h.Reach + .05f), h.Y, 0, impact, awake),
+                        $"wrong charge or landing at {place}");
             }
         }
     }

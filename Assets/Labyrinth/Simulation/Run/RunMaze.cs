@@ -553,8 +553,16 @@ namespace Labyrinth.Simulation
                     HazardKind.Window => beat == period - Hazard.Crash - Hazard.Lean || beat == period - Hazard.Crash,
                     HazardKind.Bells => beat == period - Hazard.Breath,
                     _ => beat % 30 == 0
-                }) Tell(h.Kind == HazardKind.Window && beat == period - Hazard.Crash ? VoyageEventKind.Impact : h.Kind == HazardKind.Bells ? VoyageEventKind.Burst : VoyageEventKind.Clicked,
-                        h.At, h.Y + (h.Kind == HazardKind.Window ? 2.5f : 1), value: 40);
+                })
+                {
+                    bool fall = h.Kind == HazardKind.Window && beat == period - Hazard.Crash;
+                    var sound = fall ? VoyageEventKind.Impact :
+                        h.Kind == HazardKind.Bells ? VoyageEventKind.Burst : VoyageEventKind.Clicked;
+                    if (plan.Edition >= 3 && h.Kind == HazardKind.Window)
+                        Tell(sound, fall ? h.At : h.Hinge, fall ? h.Y + .12f : h.Sill + .4f, value: 40);
+                    else
+                        Tell(sound, h.At, h.Y + (h.Kind == HazardKind.Window ? 2.5f : 1), value: 40);
+                }
             }
         }
 

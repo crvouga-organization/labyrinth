@@ -19,6 +19,8 @@ namespace Labyrinth.Contracts
         public Built Rear { get; internal set; }
         public Built Left { get; internal set; }
         public Built Right { get; internal set; }
+        public int Window { get; internal set; } = -1;
+        public Built Lintel { get; internal set; }
         public Built Rack { get; internal set; }
         public int Spans => (int)MathF.Ceiling(Width / .7f);
         public bool OpenRoof => Use == AlleyUse.Windlass;
@@ -88,7 +90,65 @@ namespace Labyrinth.Contracts
             }
             Workshop(island.Works.Pan);
             Workshop(island.Works.Ballast);
-            for (int i = 0; i < lots.Count; i++) RaiseHouse(alleys[i], lots[i]);
+            for (int i = 0; i < lots.Count; i++)
+            {
+                AlleyHouse room = alleys[i];
+                RaiseHouse(room, lots[i]);
+                FitWindow(room);
+            }
+        }
+
+        // The old pot targets were set out from the original fronts. A
+        // house may now open on the other street. Keep the pressure point
+        // where the crockery already lies, even on that return wall.
+        void FitWindow(AlleyHouse h)
+        {
+            var lot = h.Lot;
+            for (int i = 0; i < hazards.Count; i++)
+            {
+                var pot = hazards[i];
+                if (pot.Kind != HazardKind.Window || pot.Bay != lot.Bay || lot.Gap(pot.WindowFoot) > .002f) continue;
+                Point outwards = pot.Along, along = outwards.Right;
+                float half = MathF.Abs(lot.Half.Dot(along));
+                float extent = MathF.Abs(lot.Half.Dot(outwards));
+                Point mid = lot.At + outwards * (extent - .09f);
+                if (MathF.Abs((mid - pot.WindowFoot).Dot(outwards) + .09f) > .002f) continue;
+                if (h.Window >= 0) throw new InvalidOperationException("two loads on one old sill");
+                h.Window = i;
+                // Measure both surviving shoulders and the lane under
+                // the sill, including a bank cut across the former house.
+                float foot = pot.Y;
+                for (int t = -2; t <= 2; t++)
+                {
+                    Point at = mid + along * ((half - .10f) * t / 2);
+                    foot = MathF.Max(foot, island.Sample(at).Y);
+                    foot = MathF.Max(foot, island.Sample(at + outwards * .62f).Y);
+                }
+                float sill = MathF.Max(foot + 2.42f, MathF.Min(lot.Top - .92f, MathF.Min(h.High, foot + .42f) + 3.47f));
+                if (h.Upstairs) sill = MathF.Max(sill, h.Gallery.Top + .94f);
+                hazards[i] = new Hazard(pot.Kind, pot.Area, pot.Bay, pot.At, outwards, pot.Y, pot.Reach,
+                    pot.Phase, sill - pot.Y, pot.Throw);
+                Built Box(Point p, float w, float d, float low, float high)
+                {
+                    Point xy = MathF.Abs(along.X) > 0 ? new Point(w, d) : new Point(d, w);
+                    var box = new Built(BuiltKind.Frame, lot.Area, lot.Bay, p, xy * .5f, low, high);
+                    Built.Add(box);
+                    return box;
+                }
+                // Two through tenons bear on the old corner posts. Even
+                // when the rest fell in, the posts form the load path.
+                h.Lintel = Box(mid, 2 * half, .18f, sill - .19f, sill);
+                for (int k = -1; k <= 1; k += 2)
+                    Box(mid + along * (k * (half - .09f)), .17f, .17f, lot.Bottom, sill);
+                // This is an actual opening. A sight line through the
+                // moving leaf still ends at the closed back of the case.
+                Point origin = pot.WindowFoot;
+                Box(origin + outwards * (Hazard.SillLip / 2), Hazard.Casing, Hazard.SillLip, sill - .12f, sill);
+                Box(origin + outwards * .02f, Hazard.Shutter, .07f, sill, sill + .78f);
+                for (int k = -1; k <= 1; k += 2)
+                    Box(origin + outwards * .27f + along * (k * (Hazard.Shutter / 2 + .067f)), .129f, .60f, sill, sill + .78f);
+                Box(origin + outwards * .265f, Hazard.Casing + .11f, .79f, sill + .78f, sill + .9f);
+            }
         }
 
         // The old blocks met a street at its centreline. A buttress from
@@ -114,6 +174,21 @@ namespace Labyrinth.Contracts
                 }
                 else if (c < e) mouth = z - ez;
                 else back = z + ez;
+            }
+            // At a return in a lane the original target could lie under
+            // the neighbour's eaves. The swing of the shutter keeps that
+            // edge open all the way down to the pavement.
+            foreach (var window in hazards)
+            {
+                if (window.Kind != HazardKind.Window || window.Bay != lot.Bay) continue;
+                Point aim = window.Along, delta = lot.At - window.WindowFoot;
+                float shoulder = MathF.Abs(lot.Half.Dot(aim.Right));
+                if (MathF.Abs(delta.Dot(aim.Right)) >= shoulder + Hazard.Casing / 2 || delta.Dot(aim) <= 0) continue;
+                Point edge = window.WindowFoot + aim * (Hazard.Pin + Hazard.Shutter + .09f) - lot.At;
+                if (aim.Dot(along) > .5f) left = MathF.Max(left, edge.Dot(along));
+                else if (aim.Dot(along) < -.5f) right = MathF.Min(right, edge.Dot(along));
+                else if (aim.Dot(outwards) > .5f) back = MathF.Max(back, edge.Dot(outwards));
+                else mouth = MathF.Min(mouth, edge.Dot(outwards));
             }
             var at = lot.At + along * ((right + left) * .5f) + outwards * ((mouth + back) * .5f);
             var span = (front & 1) == 0 ? new Point(mouth - back, right - left) : new Point(right - left, mouth - back);

@@ -16,7 +16,7 @@ namespace Labyrinth.Contracts
         public readonly float Y;           // the floor beneath it
         public readonly float Reach;       // metres
         public readonly short Phase;
-        public readonly float Hang, Throw; // how high an axe hangs over the floor, and how far it swings to either side
+        public readonly float Hang, Throw; // height of a pivot or sill over the floor, and the swing of an axe
 
         public Hazard(HazardKind kind, AreaKind area, int bay, Point at, Point along, float y, float reach, int phase, float hang = Gantry, float swing = AxeSwing)
         {
@@ -42,6 +42,10 @@ namespace Labyrinth.Contracts
         public const int Swell = 45, Breath = 66;
         // The shutter opens, a shadow grows on the ground, and it lands.
         public const int Lean = 50, Crash = 6;
+        public const float WindowReach = .95f, SillLip = .48f, Casing = 1.25f, Shutter = .90f, Pin = .62f;
+        public Point WindowFoot => At - Along * WindowReach;
+        public Point Hinge => WindowFoot + Along * Pin - Along.Right * (Shutter / 2);
+        public float Sill => Y + Hang;
         public const float AxeSwing = 3.1f, AxeHalf = .55f, HandLength = 3.9f, HandHeight = .95f;
 
         public bool Warns(int ticks, bool awake)
@@ -87,6 +91,49 @@ namespace Labyrinth.Contracts
                     float along = d.Dot(way);
                     return along > -1.2f && along < HandLength + girth && MathF.Abs(d.Dot(way.Right)) < .16f + girth;
                 default: return false;
+            }
+        }
+    }
+
+    // The mechanism charges over the existing warning interval. The
+    // first damage tick is the instant the pot reaches the paving.
+    public readonly struct FallingPot
+    {
+        public readonly float Open, Shadow, Out, Height, Tilt, Scatter;
+        public readonly bool Falling;
+
+        public FallingPot(in Hazard h, int ticks, bool awake, float alpha)
+        {
+            float left = Hazard.Period(h.Kind, awake) - h.Beat(ticks, awake) + 1 - alpha;
+            float until = left - Hazard.Crash;
+            float age = Hazard.Lean - until;
+            float latch = Rules.Clamp(MathF.Min(age / 10, until / 9), 0, 1);
+            Open = latch * latch * (3 - 2 * latch);
+            Shadow = Rules.Clamp(age / Hazard.Lean, 0, 1);
+            Scatter = -until / Hazard.Crash;
+            Falling = age >= 0 && until > 0;
+
+            // Rest on the edge of the foot while tipping. Leave it at the
+            // shelf lip, with enough horizontal speed to reach the scar.
+            const float angle = .38f, gravity = 9.81f, radius = .13f, rim = .21f;
+            float time = MathF.Sqrt(2 * (h.Hang + radius * MathF.Sin(angle) - rim) / gravity);
+            float flight = time - until * Rules.Seconds;
+            float from = Hazard.WindowReach - Hazard.SillLip;
+            float speed = from / time;
+            if (flight <= 0)
+            {
+                const float roll = .38f;
+                float u = Rules.Clamp(1 + flight / roll, 0, 1);
+                Tilt = angle * u * u;
+                Out = -from - speed * roll * .5f * (1 - u * u);
+                Height = h.Sill + radius * MathF.Sin(Tilt);
+            }
+            else
+            {
+                float t = MathF.Min(flight, time);
+                Tilt = angle + (MathF.PI * .5f - angle) * (t / time);
+                Out = -from + t * speed;
+                Height = h.Sill + radius * MathF.Sin(angle) - .5f * gravity * t * t;
             }
         }
     }

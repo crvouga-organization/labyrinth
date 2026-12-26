@@ -28,7 +28,7 @@ namespace Labyrinth.Rendering
             Kept || !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
     }
 
-    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep, Lid, Flies, Rag, Dust }
+    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep, Lid, Flies, Rag, Dust, Shutter, Shards }
 
     // Everything in the maze that moves. A piece has a shape and a rule for
     // where it is now, worked out from the state of the run alone.
@@ -111,6 +111,13 @@ namespace Labyrinth.Rendering
                 {
                     case HazardKind.Axe: Pieces.Add(new Piece(PieceKind.Blade, Axe(Hazard.Arm(h.Hang)), i, at + Vector3.UnitY * h.Hang, h.Along.Yaw, 60)); break;
                     case HazardKind.Window:
+                        if (plan.Edition >= 3)
+                        {
+                            Pieces.Add(new Piece(PieceKind.Shutter, Shared(PieceKind.Shutter, Fittings.StormShutter),
+                                i, V(h.Hinge, h.Sill), h.Along.Yaw, 48));
+                            Pieces.Add(new Piece(PieceKind.Shards, Shared(PieceKind.Shards, Fittings.Crockery),
+                                i, at, h.Along.Yaw, 30));
+                        }
                         Pieces.Add(new Piece(PieceKind.Pot, Shared(PieceKind.Pot, Fittings.FlowerPot), i, at, h.Along.Yaw, 40));
                         Pieces.Add(new Piece(PieceKind.Shade, Shared(PieceKind.Shade, Fittings.Shadow), i, at, 0, 30));
                         break;
@@ -263,9 +270,38 @@ namespace Labyrinth.Rendering
                     turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plan.Hazards[p.Index].Pointing(ticks, run.Awake).Yaw);
                     break;
                 case PieceKind.Pot:
+                case PieceKind.Shutter:
+                case PieceKind.Shards:
                 case PieceKind.Shade:
                 {
                     var h = plan.Hazards[p.Index];
+                    if (plan.Edition >= 3)
+                    {
+                        var drop = new FallingPot(h, run.Ticks, run.Awake, alpha);
+                        if (p.Kind == PieceKind.Shutter)
+                        {
+                            turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw - 1.85f * drop.Open);
+                            break;
+                        }
+                        if (p.Kind == PieceKind.Shards)
+                        {
+                            if (drop.Scatter < 0) return false;
+                            float spread = .24f + .76f * drop.Scatter;
+                            scale = new Vector3(spread, 1, spread);
+                            at.Y += .05f + .17f * (1 - drop.Scatter) * drop.Scatter * 4;
+                            break;
+                        }
+                        if (!drop.Falling) return false;
+                        if (p.Kind == PieceKind.Shade)
+                        {
+                            float r = .24f + .86f * drop.Shadow;
+                            scale = new Vector3(r, 1, r); at.Y += .09f;
+                            break;
+                        }
+                        at = new Vector3(h.At.X + h.Along.X * drop.Out, drop.Height, h.At.Z + h.Along.Z * drop.Out);
+                        turn = Quaternion.CreateFromYawPitchRoll(p.Yaw, drop.Tilt, 0);
+                        break;
+                    }
                     int period = Hazard.Period(h.Kind, run.Awake);
                     float left = period - (h.Beat(run.Ticks, run.Awake) - 1 + alpha);
                     if (left > Hazard.Lean + Hazard.Crash) return false;
@@ -522,6 +558,35 @@ namespace Labyrinth.Rendering
                     }
                 }
             f.Block(new Vector3(0, c - .05f, 0), .12f, .5f, .3f, 0x4a4038, Metal, .02f);
+            return f;
+        }
+
+        // Local origin is the lower pin. Positive Z looks out into the alley.
+        internal static Fittings StormShutter()
+        {
+            var f = new Fittings();
+            const float w = Hazard.Shutter, wide = w / 4;
+            for (int i = 0; i < 4; i++)
+                f.Block(new Vector3((i + .5f) * wide, .4f, 0), wide - .008f, .78f, .065f, i == 1 ? 0x813c2cu : 0x994e33u, Wood);
+            for (int j = 0; j < 2; j++)
+            {
+                float y = j == 0 ? .15f : .65f;
+                f.Block(new Vector3(w * .43f, y, .039f), .84f * w, .073f, .028f, Iron, Metal);
+                f.Rod(Y * (y - .10f), Y * (y + .10f), .046f, .046f, Copper, Metal, 6);
+            }
+            f.Block(new Vector3(w - .07f, .40f, .044f), .091f, .11f, .04f, Bright, Metal);
+            return f;
+        }
+
+        internal static Fittings Crockery()
+        {
+            var f = new Fittings();
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * 2.4f;
+                var q = new Vector3(Sin(angle), 0, Cos(angle)) * (.46f + .12f * (i % 4));
+                f.Lump(q, new Vector3(.084f, .058f, .056f), i % 2 == 0 ? 0xbb734du : 0x894a2cu, Matte, 4, 3, .32f, (ulong)i);
+            }
             return f;
         }
 

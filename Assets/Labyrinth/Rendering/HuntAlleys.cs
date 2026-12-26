@@ -97,11 +97,40 @@ namespace Labyrinth.Rendering
             internal void Build()
             {
                 Wall(h.Rear); Wall(h.Left); Wall(h.Right);
+                if (h.Window >= 0) Shutter(m.Plan.Hazards[h.Window]);
                 if (h.Use == AlleyUse.Broken) { Breach(); return; }
                 Frame();
                 Roof();
                 if (h.Upstairs) Landing();
                 Bench();
+            }
+
+            // A surviving pair of corner posts carries the lintel. The
+            // shutter and its load move from the pin in this same frame.
+            void Shutter(Hazard pot)
+            {
+                Point right = pot.Along.Right;
+                var outwards = new Vector3(pot.Along.X, 0, pot.Along.Z);
+                var along = new Vector3(right.X, 0, right.Z);
+                float span = Abs(h.Lintel.Half.Dot(right));
+                float offset = (h.Lintel.At - pot.WindowFoot).Dot(right);
+                float seat = pot.Sill;
+                Vector3 On(float x, float y, float z) => m.Put(pot.WindowFoot + right * x + pot.Along * z, seat + y);
+                void Piece(float x, float y, float z, float width, float high, float depth, uint color) =>
+                    Timber(body, On(x, y, z), along * (width * .5f), Y * (high * .5f), outwards * (depth * .5f), color);
+                Piece(offset, -.095f, -.09f, span * 2, .19f, .26f, beam);
+                foreach (int sign in Sides)
+                {
+                    float x = offset + sign * (span - .09f);
+                    float drop = seat - h.Lot.Bottom;
+                    Timber(body, On(x, -drop / 2, -.09f), along * .095f, Y * (drop / 2), outwards * .105f, beam, through: true);
+                    float post = sign * (Hazard.Shutter * .5f + .067f);
+                    Piece(post, .39f, .27f, .129f, .78f, .60f, beam);
+                    Brace(body, On(post, -.17f, -.04f), On(post, -.08f, .43f), .09f, .10f, Cedar);
+                }
+                Piece(0, -.058f, Hazard.SillLip / 2, Hazard.Casing, .116f, Hazard.SillLip, Cedar);
+                Piece(0, .39f, .018f, Hazard.Shutter, .78f, .07f, Dark);
+                Piece(0, .84f, .265f, Hazard.Casing + .11f, .12f, .79f, beam);
             }
 
             void Wall(in Built wall)
