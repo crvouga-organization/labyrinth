@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using Labyrinth.Life;
 using static System.MathF;
 
 namespace Labyrinth.Simulation
@@ -53,6 +54,32 @@ namespace Labyrinth.Simulation
                         Prod(j, b.Position, way, false);
                 }
             }
+            // A resting grazer cannot change its commuting pace. Give
+            // it time to rise on a visible approach, before contact.
+            // A passing shopper and a resident use the same sight test.
+            for (int j = 0; j < visits.Count; ++j)
+            {
+                var v = visits[j];
+                if (!v.Outside || nudges[j].On || v.Pose.Action != WildAction.Rest ||
+                    v.Route.Species.HuntedBy == 0 ||
+                    !(v.Route.Species.Form is Creature.Hare or Creature.Goat or Creature.Deer)) continue;
+                for (var id = BodyId.Seat0; id < BodyId.Tideglass; ++id)
+                {
+                    var b = this[id];
+                    if (Present(id,b) && Startles(v, b.Position, b.Y, b.Velocity, Radius(id)))
+                    {
+                        Prod(j, b.Position, (v.Pose.At-b.Position).Unit, false);
+                        break;
+                    }
+                }
+                if (nudges[j].On || !(life is IVoyagePedestrians town)) continue;
+                foreach (ref readonly var person in town.Residents)
+                {
+                    if (!Startles(v, person.Position, person.Y, person.Velocity, StreetPassage.Radius(person))) continue;
+                    Prod(j, person.Position, (v.Pose.At-person.Position).Unit, false);
+                    break;
+                }
+            }
             for (int n = 0; n < nudged.Count; ++n)
             {
                 int j = nudged[n];
@@ -62,6 +89,19 @@ namespace Labyrinth.Simulation
                     Goes(v, lane, nudges[j], out _, out int other) || other < 0 || nudges[other].On) continue;
                 Prod(other, v.Pose.At, (visits[other].Pose.At - v.Pose.At).Unit, true);
             }
+        }
+
+        bool Startles(in Visit v, Point at, float y, Point velocity, float radius)
+        {
+            Point d = at - v.Pose.At;
+            float length = v.Route.Species.Length;
+            float sight = 2.4f + 2.5f * length;
+            if (d.Squared > sight*sight || d.Squared < .0001f ||
+                d.Dot(v.Pose.Forward) < -.94f*d.Length || !v.Space.Overlaps(y, Mechanics.SailorHeight)) return false;
+            float margin = radius + v.Space.Radius + length;
+            if (d.Squared > margin*margin && !Approaching(d, velocity, margin)) return false;
+            float eye = v.Pose.Y + Max(.09f, (v.Space.Top-v.Pose.Y)*.73f);
+            return contacts.Clear(v.Pose.At, eye, at, y+.88f);
         }
 
         void Prod(int j, Point from, Point way, bool passed)
@@ -121,6 +161,13 @@ namespace Labyrinth.Simulation
             return false;
         }
 
+        bool BedTaken(in Visit v, in WildPose lane, Point at, float y, float radius)
+        {
+            float margin = radius + v.Space.Radius + v.Route.Species.Length + .15f;
+            return (at-lane.At).Squared < margin*margin && v.Space.Overlaps(y, Mechanics.SailorHeight) &&
+                   contacts.Clear(v.Pose.At, v.Pose.Y+.15f, at, y+.88f);
+        }
+
         bool Returns(in Visit v, in WildPose lane, out Point shift)
         {
             Point old = v.Old.Shift;
@@ -129,6 +176,21 @@ namespace Labyrinth.Simulation
             shift = last ? default : old * (1 - step / far);
             // With nobody by to see it, nothing may keep it from its lane.
             if (!NearCrew(v.Pose.At, 16)) return true;
+            // Wait beside the bed while a visible person still occupies
+            // it. Otherwise an animal repeatedly crosses its flight distance.
+            if (lane.Action == WildAction.Rest && v.Route.Species.HuntedBy != 0 &&
+                v.Route.Species.Form is Creature.Hare or Creature.Goat or Creature.Deer)
+            {
+                for (var id = BodyId.Seat0; id < BodyId.Tideglass; ++id)
+                {
+                    var b = this[id];
+                    if (Present(id,b) && BedTaken(v, lane, b.Position, b.Y, Radius(id))) { shift = old; return false; }
+                }
+                if (life is IVoyagePedestrians town)
+                    foreach (ref readonly var person in town.Residents)
+                        if (BedTaken(v, lane, person.Position, person.Y, StreetPassage.Radius(person)))
+                        { shift = old; return false; }
+            }
             bool peers = NearCrew(v.Pose.At, 6);
             foreach (float turn in WaysBack)
             {

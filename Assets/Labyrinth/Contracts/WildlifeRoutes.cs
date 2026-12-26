@@ -350,8 +350,58 @@ namespace Labyrinth.Contracts
                     status = TrailEnd.Obstacle;
 
                 BankContact? bank = null;
+                bool relocated = false;
                 var food = Fit(c.Food, false);
                 var drink = Fit(c.Water, true);
+                // The surveyed colony predates occupation. Fit its present
+                // entrance once, retaining the historical identity and both
+                // resource addresses for saves and for the food web.
+                if (atlas.StandHistory && c.Home == Refuge.Lair && WildRange.Walker(s) &&
+                    (status == TrailEnd.Flooded || PlantSupport.Remaining(atlas.Regrowth[c.Cell].Cover,
+                        atlas.Town[c.Cell]) * 2 < atlas.Regrowth[c.Cell].Cover))
+                {
+                    var candidates = new List<(float Cost, int Cell)>();
+                    Point crop = SurveyGrid.At(c.Food), pool = SurveyGrid.At(c.Water);
+                    float radius = Min(s.Radius, s.WaterRange);
+                    int rings = (int)Ceiling(radius / SurveyGrid.Step);
+                    for (int z = -rings; z <= rings; z++)
+                    for (int x = -rings; x <= rings; x++)
+                    {
+                        Point p = c.Root + new Point(x,z) * SurveyGrid.Step;
+                        int j = SurveyGrid.Index(p);
+                        if (j < 0 || j == c.Cell || p.Distance(c.Root) > radius) continue;
+                        int cover = PlantSupport.Remaining(atlas.Regrowth[j].Cover, atlas.Town[j]);
+                        if (cover <= atlas.Regrowth[c.Cell].Cover / 2) continue;
+                        float feed = p.Distance(crop) / s.Radius, thirst = p.Distance(pool) / s.WaterRange;
+                        if (feed > 1 || thirst > 1) continue;
+                        candidates.Add((feed + thirst + p.Distance(c.Root)/radius - cover/255f, j));
+                    }
+                    candidates.Sort();
+                    int trials = 0;
+                    var prior = (status, bank, home);
+                    displaced = relocated = true;
+                    status = TrailEnd.Resource;
+                    foreach (var candidate in candidates)
+                    {
+                        Point p = frame.ToWorld(SurveyGrid.At(candidate.Cell));
+                        var ground = island.Sample(p);
+                        if (ground.Depth > 0 || ground.Wear > .42f) continue;
+                        var pad = new TrailPoint(p, ground.Y, WildSupport.Ground);
+                        if (Blocked(pad,pad,room) || MeetsTree(pad,pad,room,out _)) continue;
+                        if (++trials > 16) break;
+                        home = pad;
+                        bank = null;
+                        var meal = Fit(c.Food, false);
+                        if (meal.End != TrailEnd.Resource || meal.Length > s.Radius) continue;
+                        var waterway = Fit(c.Water, true);
+                        if (waterway.End != TrailEnd.Resource || waterway.Length > s.WaterRange) continue;
+                        food = meal;
+                        drink = waterway;
+                        prior = (status, bank, home);
+                        break;
+                    }
+                    (status, bank, home) = prior;
+                }
                 if (status == TrailEnd.Resource && WildTrail.CanineBrush(s.Form) > 0)
                     facing = HomeFacing(s, home, facing);
                 return new WildRange(i, c, site, s, facing, food, drink, status,
@@ -366,7 +416,12 @@ namespace Labyrinth.Contracts
                     corners.Clear();
                     corners.Add(home.At);
                     bool found = false;
-                    if (records != null)
+                    if (relocated)
+                    {
+                        Add(frame.ToWorld(SurveyGrid.At(cell)));
+                        found = true;
+                    }
+                    else if (records != null)
                     {
                         foreach (var r in records)
                         {
