@@ -39,7 +39,7 @@ namespace Labyrinth.Checks
                     !ground.Clear(free, overlap, .31f) &&
                     ground.Clear(overlap, overlap - step, .31f) && ground.Clear(overlap, free, .31f),
                     "A quay retrofit stranded an old porter or admitted a new one");
-            var berth = port.Harbor.Boat(Harbor.Journey);
+            var berth = port.Harbor.Berth;
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             for (int i = 0; i < (int)DoorId.Count; i++)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, island.Works, default, true, false, false);

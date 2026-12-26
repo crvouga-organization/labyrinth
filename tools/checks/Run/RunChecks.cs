@@ -285,10 +285,16 @@ namespace Labyrinth.Checks
                 string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
                 $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";
             string mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(kept))).Substring(0, 16);
-            var pins = island.Port.Harbor.Bays == Harbor.IssuedBays ? FirstEdition : WorkingPorts;
+            var port = island.Port.Harbor;
+            var pins = port.Davits ? SurveyedPorts : port.Bays == Harbor.IssuedBays ? FirstEdition : WorkingPorts;
             Require(!pins.TryGetValue(island.Seed, out string want) || mark == want, $"the first edition of seed {island.Seed} changed to {mark}");
             Console.WriteLine($"seed {island.Seed}: first edition {mark}");
         }
+
+        static readonly Dictionary<ulong, string> SurveyedPorts = new Dictionary<ulong, string>
+        {
+            { 18446744073709551615UL, "DC0E88E00B5D03A6" }, { 0UL, "D590BF6F60D230A8" }
+        };
 
         static readonly Dictionary<ulong, string> WorkingPorts = new Dictionary<ulong, string>
         {

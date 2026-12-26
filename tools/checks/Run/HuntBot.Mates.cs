@@ -173,11 +173,11 @@ namespace Labyrinth.Checks.Run
         {
             Sailor front = game[Head];
             if (Self.Life == Condition.Asleep) { Tick(); return; }
-            if (stage == "Crossing" && game.Phase != Harbor.Journey) { Board(); return; }
+            if (stage == "Crossing" && game.Phase != Harbor.Crossing) { Board(); return; }
             bool aboard = Harbor.OnBoat(Here, game.Phase);
-            if (aboard && game.Phase % Harbor.Journey != 0) { Tick(); return; }
+            if (aboard && game.Phase % Harbor.Crossing != 0) { Tick(); return; }
             // Nobody swims after a launch that has gone.
-            if (stage == "Launch" && !aboard && game.Phase != Harbor.Journey) { if (!Defend()) Tick(); return; }
+            if (stage == "Launch" && !aboard && game.Phase != Harbor.Crossing) { if (!Defend()) Tick(); return; }
             if (front.Life == Condition.Asleep)
             {
                 if (game.CanSleep(seat)) { Tick(verb: Verb.Sleep); return; }
@@ -303,9 +303,29 @@ namespace Labyrinth.Checks.Run
         }
 
         // Everybody has a place in the launch, and it waits for them.
+        Point Thwart(int id) => Harbor.Boat(0) + new Point(id < 2 ? -.42f : .42f, id % 2 == 0 ? .82f : -.82f);
+
+        int boarding;
         void Board()
         {
-            Point place = Harbor.Boat(0) + new Point(seat % 2 == 0 ? -.7f : .7f, seat < 2 ? 1.6f : -.4f), d = place - Here;
+            Point place;
+            if (Harbor.Davits)
+            {
+                // Queue through the narrow port gate. The outside pair
+                // cross first so nobody has to walk through a seated mate.
+                if (game.Phase != 0 || boarding == 0 && game[seat - 1].Position.Distance(Thwart(seat - 1)) > .21f)
+                { Tick(); return; }
+                place = boarding switch
+                {
+                    0 => Harbor.Ship + new Point(-1, 2.16f),
+                    1 => Harbor.Ship + new Point(-1.02f, Tender.Station),
+                    2 => Harbor.Boat(0) + new Point(seat < 2 ? -.33f : .33f, 0),
+                    _ => Thwart(seat)
+                };
+                if (boarding < 3 && Here.Distance(place) < .14f) boarding++;
+            }
+            else place = Harbor.Boat(0) + new Point(seat % 2 == 0 ? -.7f : .7f, seat < 2 ? 1.6f : -.4f);
+            Point d = place - Here;
             Tick(game.Phase == 0 && d.Length > .1f ? d.Unit * MathF.Min(1, d.Length * 6) : default, d);
         }
 

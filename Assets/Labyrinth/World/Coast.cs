@@ -28,7 +28,6 @@ namespace Labyrinth.World
     // Proposals come from every deck-height contour segment on the survey.
     internal static class Coast
     {
-        internal const bool SideLaunch = true;
         internal const int Half = 52, Inland = 80;
         const int WheelHalf = 36, WheelFar = 62;
         static readonly float WheelRange = MathF.Sqrt(WheelHalf * WheelHalf + WheelFar * WheelFar) + Terrain.Step;
@@ -109,7 +108,7 @@ namespace Labyrinth.World
                                       heading.Dot(toward) * 5 - heart.Length * 0.033f;
                         int id = (i * 4 + k) * 32 + h;
                         offers.Add(new Offer(frame, landing, wheel, bridge, id, Round(score * 100),
-                                             fisheries, protection, power, gap, bays, SideLaunch));
+                                             fisheries, protection, power, gap, bays, davits: true));
                     }
                 }
             }
@@ -177,7 +176,7 @@ namespace Labyrinth.World
         {
             for (int bays = Harbor.WorkingBays; bays <= Harbor.MaxBays; bays++)
             {
-                var h = new Harbor(default, bays, davits: SideLaunch);
+                var h = new Harbor(default, bays, davits: true);
                 float inside = h.PierLength - 2 * Harbor.Bay;
                 if (land.Sample(p - forward * inside).Y > Harbor.Sea - .55f && bays < Harbor.MaxBays)
                     continue;

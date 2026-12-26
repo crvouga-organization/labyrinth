@@ -673,7 +673,7 @@ namespace Labyrinth.Checks.Run
             // A drowned glass puts the lamp out by itself, and a press beside it only lights it again for a moment.
             if (!game.Quenched(0) && Me.Lit != (night && Me.Oil > 0)) { Tick(verb: Verb.Lamp); if (++fighting % 900 == 0) Say($"lamp {Me.Lit} oil {Me.Oil} climb {Me.Climb}"); return true; }
             // Nothing can follow a boat, and nobody should step out of one.
-            if (game.Phase % Harbor.Journey != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
+            if (game.Phase % Harbor.Crossing != 0 && Harbor.OnBoat(Here, game.Phase)) return false;
             if (Clear() || Shelter() || Statue() || Duck()) return true;
             int best = -1;
             float range = float.MaxValue;
@@ -949,10 +949,11 @@ namespace Labyrinth.Checks.Run
         {
             Enter("Crossing");
             if (Duelling) { Equip(); Enthrone(); }
-            Straight(Harbor.Boat(0) + new Point(-.28f, 1));
+            Embark();
             Gather();
             Press(UseAction.Ashore);
-            Until(() => game.Phase == Harbor.Journey, 2 * Harbor.Journey, "launch");
+            Until(() => game.Phase == Harbor.Crossing, 2 * Harbor.Crossing, "launch");
+            if (Harbor.Davits && company.Length > 0) Straight(Harbor.Berth + new Point(0, 1.28f));
             Straight(Harbor.Landing);
             if (habit.Prepare) { Toll(); Prepare(); }
             if (habit.Explore && plan.Edition > 1) { Favours(); Company(); Thaw(200 * Rules.Hz); }
@@ -965,6 +966,28 @@ namespace Labyrinth.Checks.Run
             Stone();
             Heart();
             Escape();
+        }
+
+        void Embark()
+        {
+            if (!Harbor.Davits) { Straight(Harbor.Boat(0) + new Point(-.28f, 1)); return; }
+            Straight(Harbor.Ship + new Point(-1, 2.16f));
+            Straight(Harbor.Ship + new Point(-1.02f, Tender.Station));
+            Straight(Harbor.Boat(0));
+            if (company.Length > 0) Straight(Thwart(0));
+        }
+
+        void BackOnDeck()
+        {
+            if (Harbor.Davits)
+            {
+                Point opening = Harbor.Ship + new Point(-1.79f, Tender.Station);
+                Face(opening, -.08f);
+                Wait(15);
+                Straight(opening);
+                Straight(Harbor.Ship + new Point(-1.39f, 2.42f));
+            }
+            Straight(Harbor.Ship + new Point(.58f, 4));
         }
 
         void Straight(Point to)
@@ -996,30 +1019,30 @@ namespace Labyrinth.Checks.Run
                     break;
                 }
             Straight(Harbor.Landing);
-            if (game.Phase == Harbor.Journey) return;
-            Straight(Harbor.Berth + new Point(0, Harbor.BoatHalfLength + .64f));
+            if (game.Phase == Harbor.Crossing) return;
+            Straight(Harbor.Recall(0));
             Press(UseAction.Recall);
-            Until(() => game.Phase == Harbor.Journey, 2 * Harbor.Journey, "the launch to come back");
+            Until(() => game.Phase == Harbor.Crossing, 2 * Harbor.Crossing, "the launch to come back");
         }
 
         // Falls out of the launch half way home, and has to get back aboard by hand.
         internal float Castaway()
         {
-            Straight(Harbor.Boat(0) + new Point(-.28f, 1));
+            Embark();
             Press(UseAction.Ashore);
-            Until(() => game.Phase == Harbor.Journey, 2 * Harbor.Journey, "launch");
+            Until(() => game.Phase == Harbor.Crossing, 2 * Harbor.Crossing, "launch");
             Press(UseAction.Home);
-            Until(() => game.Phase >= Harbor.Journey * 3 / 2, Harbor.Journey, "half way");
+            Until(() => game.Phase >= Harbor.Crossing * 3 / 2, Harbor.Crossing, "half way");
             for (int i = 0; i < 300 && Harbor.OnBoat(Here, game.Phase); i++) Tick(new Point(1, 0), new Point(1, 0), i % 40 == 20 ? Verb.Dodge : Verb.None);
             if (Harbor.OnBoat(Here, game.Phase)) return 0;
-            Until(() => game.Phase == 0, 2 * Harbor.Journey, "the launch to leave");
+            Until(() => game.Phase == 0, 2 * Harbor.Crossing, "the launch to leave");
             int start = report.Ticks;
             Ashore();
             float took = (report.Ticks - start) * Rules.Seconds;
             Straight(Harbor.Berth);
             Press(UseAction.Home);
-            Until(() => game.Phase == 0, 2 * Harbor.Journey, "home berth");
-            Straight(Harbor.Ship + new Point(.58f, 4));
+            Until(() => game.Phase == 0, 2 * Harbor.Crossing, "home berth");
+            BackOnDeck();
             return took;
         }
 
@@ -1322,13 +1345,13 @@ namespace Labyrinth.Checks.Run
                 }
                 if (trip == 0) Say($"reached the launch {(Run.Ticks - start) / Rules.Hz} s after waking the maze");
                 Press(UseAction.Home);
-                Until(() => game.Phase == 0, 2 * Harbor.Journey, "home berth");
+                Until(() => game.Phase == 0, 2 * Harbor.Crossing, "home berth");
                 if (Harbor.OnBoat(Here, 0)) break;
                 if (trip == 3) throw new Blocked("overboard again");
                 Say("overboard");
                 Ashore();
             }
-            Straight(Harbor.Ship + new Point(.58f, 4));
+            BackOnDeck();
             Face(Harbor.Cradle, -.62f);
             Press(UseAction.Stow);
             Until(() => game.Won, 5 * Rules.Hz, "the cradle");

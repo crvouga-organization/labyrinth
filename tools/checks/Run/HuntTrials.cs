@@ -35,10 +35,18 @@ namespace Labyrinth.Checks.Run
             game = Mount(null);
             game.Join(0);
             var harbor = game.Harbor;
-            Walk(game, harbor.Boat(0) + new Point(-.28f, 1));
+            if (harbor.Davits)
+            {
+                Walk(game, harbor.Ship + new Point(-1, 2.16f));
+                Walk(game, harbor.Ship + new Point(-1.02f, Tender.Station));
+                Walk(game, harbor.Boat(0));
+            }
+            else Walk(game, harbor.Boat(0) + new Point(-.28f, 1));
             for (int i = 0; i < 60 && game.Hint(0).Action != UseAction.Ashore; i++) Tick(game);
             Tick(game, verb: Verb.Use);
-            for (int i = 0; i < 2 * Harbor.Journey && game.Phase != Harbor.Journey; i++) Tick(game);
+            for (int i = 0; i < 2 * harbor.Crossing && game.Phase != harbor.Crossing; i++) Tick(game);
+            if (game.Phase != harbor.Crossing || !harbor.OnBoat(game[0].Position, game.Phase))
+                throw new InvalidOperationException("The court trial never reached the pier");
             Walk(game, harbor.Landing);
             var map = Passages.Country(chart.First, game.HuntPlan, .6f, false);
             foreach (var p in map.Route(game, chart.First.Port.Exit, 0, 2, null)) Walk(game, p);
