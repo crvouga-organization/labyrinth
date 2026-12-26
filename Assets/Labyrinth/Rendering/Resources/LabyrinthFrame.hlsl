@@ -33,7 +33,8 @@ float4 _LabGather;       // the circle in which all of these stand: middle, reac
 float4 _LabStand[8];     // who stands near the eye: place and reach
 float4 _LabHold, _LabWing, _LabCabin, _LabHatch; // centre xz, half extents in metres
 float4 _LabShipLevels;    // weather deck, lower sole, cabin ceiling, underside
-float4 _LabAwning;        // weather cloth above the after end of the launch
+float4 _LabAwning;        // weather cloth, or (x,z,-1,y) of the open cutter
+float4 _LabKeel;          // world to cutter, inverse unit quaternion
 FRAME_END
 
 bool InShipBox(float2 p, float4 box)
@@ -46,25 +47,23 @@ bool InHull(float2 p)
     return InShipBox(p, _LabHold) || InShipBox(p, _LabWing);
 }
 
-// The open cutter has no weather cloth. Its negative half width
-// contains the heading instead. Match Tender.Beam at the waterline,
-// leaving the sea visible outside the lapstrake planks.
-bool DryBilge(float2 p)
+TEXTURE2D(_LabBilge);
+SAMPLER(sampler_LabBilge);
+
+// The spray and displaced wave sheet meet the same moving planks.
+// Test the anchored ship first. Only water alongside the cutter needs
+// the inverse rigid transform and the two widths from TenderWaterline.
+bool DryBilge(float3 p)
 {
-    if (InHull(p)) return true;
-    if (_LabAwning.z >= 0) return false;
-    float2 heading = _LabAwning.zw + float2(2,0);
-    float2 d = p - _LabAwning.xy;
-    float z = dot(d,heading);
-    // Inset inside the clinker lining, including the rake from the
-    // gunwale to the loaded waterline. The flat washboard is outboard
-    // of the flared garboard where it meets the sole.
-    float x = dot(d,float2(heading.y,-heading.x));
-    float aft = smoothstep(1.45,2.63,-z), fore = smoothstep(1.94,2.60,z);
-    float station = z - .214*aft + .266*fore;
-    float beam = 1.04 - .619*smoothstep(.892,2.88,-station) - .462*smoothstep(1.106,2.639,station);
-    float inner = beam*(.910 - .218*aft - .318*fore)*(1 - smoothstep(2.30,2.60,z));
-    return z > -2.593 && z < 2.60 && abs(x) < (x > 0 && abs(z) < .84 ? 1.008 : inner);
+    if (InHull(p.xz)) return true;
+    float3 d = p - _LabAwning.xwy;
+    [branch] if (_LabAwning.z >= 0 || any(abs(d.xz) > 3)) return false;
+    float3 q = _LabKeel.xyz;
+    float3 local = d + 2 * cross(q,cross(q,d) + _LabKeel.w*d);
+    if (local.y < -.22) return false;
+    float2 uv = float2(local.z / 6 + .5, (local.y + .22) / .64);
+    float2 beam = SAMPLE_TEXTURE2D_LOD(_LabBilge, sampler_LabBilge, uv, 0).rg * (255.0 / 240.0);
+    return abs(local.x) < (local.x < 0 ? beam.x : beam.y);
 }
 
 // Work a few centimetres into the space facing the board. This leaves

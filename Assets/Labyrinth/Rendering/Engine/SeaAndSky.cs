@@ -49,11 +49,13 @@ namespace Labyrinth.Rendering
 
         public readonly FrameFacts Facts = new FrameFacts();
         static readonly int Awning = Shader.PropertyToID("_LabAwning");
+        static readonly int Keel = Shader.PropertyToID("_LabKeel");
 
-        public void Canopy(in BoatPose boat)
+        public void Canopy(in BoatPose boat, in TenderRig hull)
         {
-            Facts.ShelterLaunch(boat);
+            Facts.ShelterLaunch(boat, hull);
             Shader.SetGlobalVector(Awning, Read(Facts.Values[FrameFacts.Awning]));
+            Shader.SetGlobalVector(Keel, Read(Facts.Values[FrameFacts.Keel]));
         }
         readonly EyeLight sight;
         readonly WaterSight outlook;
@@ -89,6 +91,9 @@ namespace Labyrinth.Rendering
         public IEnumerable<object> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
         {
             Facts.Moor(island.Port.Harbor);
+            if (island.Port.Harbor.Davits)
+                Shader.SetGlobalTexture("_LabBilge", Map("Cutter planks", TenderWaterline.Stations,
+                    GraphicsFormat.R8G8_UNorm, TenderWaterline.Fit(art), TenderWaterline.Rows));
             // The anchored hull stays in one place for this entire island.
             int name = Array.IndexOf(FrameFacts.Names, "_LabHold");
             for (int i = FrameFacts.Hold; i <= FrameFacts.Levels; i++)
@@ -190,9 +195,9 @@ namespace Labyrinth.Rendering
 
         T Own<T>(T made) where T : Object { owned.Add(made); return made; }
 
-        Texture2D Map<T>(string name, int side, GraphicsFormat format, T[] data) where T : struct
+        Texture2D Map<T>(string name, int side, GraphicsFormat format, T[] data, int height = 0) where T : struct
         {
-            var map = Own(new Texture2D(side, side, format, TextureCreationFlags.None));
+            var map = Own(new Texture2D(side, height == 0 ? side : height, format, TextureCreationFlags.None));
             map.name = name;
             map.wrapMode = TextureWrapMode.Clamp;
             map.filterMode = FilterMode.Bilinear;

@@ -22,11 +22,11 @@ internal static partial class Shot {
 
   static void DeckCamera(string[] plan, float seconds, FrameFacts facts, ref V eye, ref V look) {
     var (pose,ride) = TenderAt(plan,seconds);
-    facts?.ShelterLaunch(pose);
+    var boat = TenderRig.Frame(TenderPart.Cutter,H,pose,ride);
+    facts?.ShelterLaunch(pose,boat);
     string follow = plan.Skip(5).FirstOrDefault(x => x.StartsWith("follow="));
     if (follow == null) return;
     var start = H.Passage(Phase);
-    var boat = TenderRig.Frame(TenderPart.Cutter,H,pose,ride);
     V Aboard(V p) {
       var q = start.Local(new Point(p.X,p.Z));
       return boat.Position(new V(q.X,p.Y-start.Sole,q.Z));

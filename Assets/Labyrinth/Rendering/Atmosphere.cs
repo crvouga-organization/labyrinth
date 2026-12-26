@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
@@ -99,20 +100,21 @@ namespace Labyrinth.Rendering
         }
 
         BoatPose cutter;
-        public void ShelterLaunch(in BoatPose boat)
+        public void ShelterLaunch(in BoatPose boat, in TenderRig hull)
         {
             cutter = boat;
-            if (!boat.Davits) { ShelterLaunch(boat.Center); return; }
-            // A cutter has no awning. Reuse those coordinates for the
-            // bilge mask, with a negative half width to mark an open boat.
-            Values[Awning] = boat.Paid < .65f ? default :
-                new Vector4(boat.Center.X,boat.Center.Z,boat.Forward.X-2,boat.Forward.Z);
-        }
-
-        public void ShelterLaunch(Point boat)
-        {
-            Values[Awning] = new Vector4(boat.X, boat.Z + (LaunchLayout.Aft + LaunchLayout.Fore) * .5f,
-                LaunchLayout.Eaves, (LaunchLayout.Fore - LaunchLayout.Aft) * .5f);
+            if (!boat.Davits)
+            {
+                Values[Awning] = new Vector4(boat.Center.X, boat.Center.Z + (LaunchLayout.Aft + LaunchLayout.Fore) * .5f,
+                    LaunchLayout.Eaves, (LaunchLayout.Fore - LaunchLayout.Aft) * .5f);
+                Values[Keel] = default;
+                return;
+            }
+            // Negative width marks an open cutter. Store its origin and
+            // the inverse of the very rotation that places the planks.
+            Values[Awning] = new Vector4(hull.At.X, hull.At.Z, -1, hull.At.Y);
+            var q = Quaternion.Conjugate(hull.Turn);
+            Values[Keel] = new Vector4(q.X, q.Y, q.Z, q.W);
         }
 
         public float Under(Waters waters, Vector3 eye, float seconds, float rain)
@@ -127,13 +129,13 @@ namespace Labyrinth.Rendering
         {
             "_LabSun", "_LabKey", "_LabUp", "_LabSide", "_LabDown", "_LabHaze", "_LabWind", "_LabWet",
             "_LabSwell", "_LabField", "_LabFieldTo", "_LabBed", "_LabDeck", "_LabSlide", "_LabShelterMap", "_LabLand", "_LabSkinRate",
-            "_LabGlow", "_LabGather", "_LabStand", "_LabHold", "_LabWing", "_LabCabin", "_LabHatch", "_LabShipLevels", "_LabAwning"
+            "_LabGlow", "_LabGather", "_LabStand", "_LabHold", "_LabWing", "_LabCabin", "_LabHatch", "_LabShipLevels", "_LabAwning", "_LabKeel"
         };
         public const int Sun = 0, Key = 1, Up = 2, Side = 3, Down = 4, Haze = 5, Wind = 6, Wet = 7,
             Swell = 8, Field = 9, FieldTo = 10, Bed = 11, Deck = 12, Slide = 13, Shelter = 14, Land = 15, Rates = 16, Scans = 32,
             Glow = 48, Gather = 49, Stand = 50, Hold = Stand + ContactShade.Most, Wing = Hold + 1,
-            Cabin = Wing + 1, Hatch = Cabin + 1, Levels = Hatch + 1, Awning = Levels + 1;
-        public readonly Vector4[] Values = new Vector4[Awning + 1];
+            Cabin = Wing + 1, Hatch = Cabin + 1, Levels = Hatch + 1, Awning = Levels + 1, Keel = Awning + 1;
+        public readonly Vector4[] Values = new Vector4[Keel + 1];
 
         // The sun is drawn a little larger and dimmer than it is.
         const float SunPower = 20, MoonPower = .052f, Tipped = .38f;

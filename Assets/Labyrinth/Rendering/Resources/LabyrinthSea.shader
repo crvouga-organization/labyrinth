@@ -189,7 +189,7 @@ Shader "Labyrinth/Sea"
             {
                 // Test the displaced sheet in world metres. Cutting the
                 // undisplaced grid would let the crest through the boards.
-                if (DryBilge(i.world.xz)) discard;
+                if (DryBilge(i.world)) discard;
                 float2 p = i.still.xy;
                 float4 coast = float4(0, i.facts.yzw);
                 float3 eye = _WorldSpaceCameraPos - i.world;

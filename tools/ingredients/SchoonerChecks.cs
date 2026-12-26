@@ -11,6 +11,7 @@ namespace Labyrinth.Baking
     {
         internal static void Equipment(IngredientFamily family)
         {
+            Cutter(family.Model("cutter").Geometry);
             var gear = family.Model("davits").Geometry.Vertices;
             var quarters = family.Model("quarters").Geometry;
             var room = quarters.Vertices;
@@ -28,6 +29,37 @@ namespace Labyrinth.Baking
                 !Near(gear,new V(.67f,Harbor.Deck+.382f,10.48f),.23f) ||
                 !gear.Any(p => p.Z > 13 && p.Y < Harbor.Sea-.7f))
                 throw new InvalidDataException("Spare kedge, starboard hawse or rode missing");
+        }
+
+        // Check the actual decoded panels against every face used by
+        // the waterline. The swept plank also has to fit between the
+        // frames when flat, when raised and on the way up to the jetty.
+        static void Cutter(Chunk mesh)
+        {
+            var faces = new System.Collections.Generic.HashSet<(V,V,V)>();
+            var index = mesh.Indices;
+            V At(int i) => Position(mesh.Vertices[index[i]]);
+            for (int i = 0; i < index.Length; i += 3) faces.Add((At(i),At(i+1),At(i+2)));
+            int traced = 0;
+            District.CutterPlanks(mesh, (a,b,c) =>
+            {
+                if (!faces.Contains((a,b,c))) throw new InvalidDataException("Cutter waterline left its plank");
+                traced++;
+            });
+            if (traced == 0) throw new InvalidDataException("Empty cutter section");
+            var half = new V(Tender.Landing-.05f,.018f,Tender.BrowLength*.5f-.002f);
+            var centre = new V(0,-.019f,-Tender.BrowLength*.5f);
+            for (int j = 0; j <= 16; j++)
+            {
+                var pose = new BoatPose(default,0,davits:true,headY:Tender.Drop*j/16);
+                var body = TenderRig.Frame(TenderPart.Brow,default,pose,default);
+                var inv = System.Numerics.Quaternion.Conjugate(body.Turn);
+                V Into(V p) => V.Transform(p-body.At,inv);
+                foreach (var (a,b,c) in faces)
+                    if (MathF.Max(a.Z,MathF.Max(b.Z,c.Z)) > pose.Heel-.08f &&
+                        Intersects(Into(a),Into(b),Into(c),centre,half))
+                        throw new InvalidDataException($"Brow through the cutter at {j}/16: {a} {b} {c}");
+            }
         }
 
         // The inside of a hollow profile must face upwards and back

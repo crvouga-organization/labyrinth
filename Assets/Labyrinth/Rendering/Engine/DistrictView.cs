@@ -436,11 +436,13 @@ namespace Labyrinth.Rendering
             if (!forest.Settle(3)) parts.Share(scans, 3);
             nature.Show(light, wind, seconds, camera);
             var craft = launch ?? (harbor.Davits ? harbor.Passage(0) : new BoatPose(boat,Harbor.Deck));
+            TenderRig hull = default;
             if (harbor.Davits)
             {
                 for (TenderPart part = TenderPart.Cutter; part <= TenderPart.Drums; part++)
                 {
                     var frame = TenderRig.Frame(part, harbor, craft, ride);
+                    if (part == TenderPart.Cutter) hull = frame;
                     Transform t = gear[(int)part];
                     t.localPosition = new Vector3(frame.At.X,frame.At.Y,frame.At.Z);
                     t.localRotation = new Quaternion(frame.Turn.X,frame.Turn.Y,frame.Turn.Z,frame.Turn.W);
@@ -457,7 +459,7 @@ namespace Labyrinth.Rendering
                 traction.localPosition = At(boat + LaunchLayout.Wheel, LaunchLayout.Axle);
                 traction.localRotation = Quaternion.AngleAxis(LaunchLayout.Turn(harbor, boat) * Mathf.Rad2Deg, Vector3.right);
             }
-            nature.Canopy(craft);
+            nature.Canopy(craft, hull);
             nature.Trails.Marks.Cutter = craft;
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);

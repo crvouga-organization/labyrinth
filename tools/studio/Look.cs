@@ -43,7 +43,7 @@ internal static partial class Shot {
     }
     public void Camera(string name, IEnumerable<(float[] View, float[] Frame, byte[] Levels, ContactShade Feet)> frames) =>
       cams.Add($"{{\"name\":\"{name}\",\"frames\":[{string.Join(",", frames.Select(f => $"{{\"view\":{Put(f.View)},\"frame\":{Put(f.Frame)},\"levels\":{Put(f.Levels)}{ContactField(f.Feet)}}}"))}]}}");
-    public void Finish() { w.Dispose(); File.WriteAllText(Path.Combine(dir, "scene.json"), $"{{\"textures\":[{string.Join(",\n", textures)}],\n\"meshes\":[{string.Join(",\n", meshes)}],\n\"cams\":[{string.Join(",\n", cams)}],\"extra\":{Extra},\"layouts\":{{{string.Join(",", layouts)}}}}}"); }
+    public void Finish(int frameWords) { w.Dispose(); File.WriteAllText(Path.Combine(dir, "scene.json"), $"{{\"frameWords\":{frameWords},\"textures\":[{string.Join(",\n", textures)}],\n\"meshes\":[{string.Join(",\n", meshes)}],\n\"cams\":[{string.Join(",\n", cams)}],\"extra\":{Extra},\"layouts\":{{{string.Join(",", layouts)}}}}}"); }
   }
   // The game reads its scans with the same anisotropy. 8 costs 2 ms more on the Mac and moves the picture by a quarter of a step.
   const int Scan = 4;
@@ -115,7 +115,12 @@ internal static partial class Shot {
     pack.Texture("_LabNoise", "3d", "rgba8", NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billows());
     Lap("tiles");
     facts.Moor(S.Port.Harbor);
-    facts.ShelterLaunch(H.Passage(Phase));
+    if (H.Davits)
+      pack.Texture("_LabBilge", "2d", "rg8", TenderWaterline.Stations, TenderWaterline.Rows, 1, TenderWaterline.Fit(dist), "clamp", generate: false);
+    else {
+      facts.ShelterLaunch(H.Passage(Phase),default);
+      pack.Texture("_LabBilge", "2d", "rg8", 1, 1, 1, new byte[2], "clamp", generate: false);
+    }
     var swell = Swell.For(S); const int side = Swell.Side; var coast = new float[side * side * 4];
     if (swell.Charted) for (int i = 0; i < side * side; i++) swell.Copy(i, out coast[4 * i], out coast[4 * i + 1], out coast[4 * i + 2], out coast[4 * i + 3]);
     pack.Texture("_LabCoast", "2d", "rgba16f", side, side, 1, Bytes(coast), "clamp", generate: false);
@@ -237,7 +242,7 @@ internal static partial class Shot {
         return (seen, facts1, marked, feet);
       }));
     }
-    SeeForest(pack); pack.Finish(); Lap("written");
+    SeeForest(pack); pack.Finish(4*facts.Values.Length); Lap("written");
   }
 
   // Where the camera of a clip goes, and where it is on the way, the first stop at 0 and the last at 1.

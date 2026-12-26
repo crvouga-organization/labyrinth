@@ -307,6 +307,7 @@ namespace Labyrinth.Checks
 
             if (harbor.Davits)
             {
+                CheckBilge(island);
                 var launch = harbor.Passage(Tender.UnderWay+10);
                 var coat = new Labyrinth.Motion.Drench();
                 var dry = new WaterMarks(island) { Cutter = launch };
