@@ -1,0 +1,73 @@
+using Labyrinth.Contracts;
+using V = System.Numerics.Vector3;
+using M = System.Numerics.Matrix4x4;
+using static System.MathF;
+using static Labyrinth.Art.Workshop;
+
+namespace Labyrinth.Art
+{
+    public sealed partial class WildBody
+    {
+        // Weight over the forefeet. Carry the slope from a light rump
+        // up to the bristled withers, below the measured head hinges.
+        void BoarBack(ref V rear, Section[] shape)
+        {
+            float h = cut.High, w = cut.Wide, d = cut.Deep;
+            rear.Y = h - .20f * d;
+            void Rib(int i, float rise, float width, float depth)
+            {
+                var ring = shape[i];
+                shape[i] = Belt(Body, new V(0, h + rise * d, ring.Center.Z),
+                                w * width, d * depth, ring.Back, ring.Belly);
+            }
+            Rib(0, -.20f, .379f, .434f);
+            Rib(1, -.18f, .715f, .795f);
+            Rib(2, -.14f, .891f, .893f);
+            Rib(3, -.06f, .919f, .935f);
+            Rib(4,  .04f, 1.04f, 1.042f);
+            Rib(5,  .08f, 1.08f, 1.091f);
+        }
+
+        // A single low mane from the rump to the base of the neck.
+        // Bury its edges in the same dorsal rings and keep their weights
+        // through the shoulder turn. The longest bristles lie back.
+        void GuardHair(Section[] rings)
+        {
+            var ridge = new Section[11];
+            for (int i = 0; i < ridge.Length; ++i)
+            {
+                var rib = rings[i + 3];
+                float rise = Rules.Ease(i * .159f) * Rules.Ease((11 - i) * .292f);
+                float lift = .068f + rise * (.113f + .016f * Sin(i * 2.29f));
+                ridge[i] = new Section(rib.Joint, rib.Center + rib.Up * .886f,
+                    rib.Side * (.272f + .247f * rise), rib.Up * lift - Z * (.024f * rise),
+                    rib.Back, rib.Belly, rib.Other, rib.Pivot, rib.Weight);
+            }
+            mesh.Loft(8, Fur, rings[2].Center + rings[2].Up * .82f,
+                      rings[14].Center + rings[14].Up * .82f, ridge);
+        }
+
+        // Lower canines emerge from the cheek, curling up and back.
+        void Tusk(V gum, int side)
+        {
+            V outwards = X * side;
+            mesh.Loft(6, Hide, gum - .021f * Y, gum + outwards * .047f + .087f * Y - .039f * Z,
+                new Section(Head, gum, X * .012f, Z * .017f, 0x865b3d),
+                new Section(Head, gum + outwards * .028f + Y * .019f, X * .013f, Z * .017f, 0xc79b69),
+                new Section(Head, gum + outwards * .044f + Y * .057f - Z * .015f, X * .008f, Z * .010f, 0xf1d5a4));
+        }
+
+        // The snout works sideways through litter before lifting it.
+        // Swing about the supported shoulder in the plane of the bank.
+        // Neither the feet nor the waterline of a drink take that turn.
+        void Root(in WildPose pose, float time, float reach)
+        {
+            float yaw = (.174f * Cos(time * ForageRate) + .048f * Sin(time * (.5f * ForageRate))) * reach;
+            V center = V.Transform(collar, bones[Body]);
+            V axis = V.Normalize(new V(-pose.CrossSlope, 1, 0));
+            M turn = M.CreateTranslation(-center) * M.CreateFromAxisAngle(axis, yaw) * M.CreateTranslation(center);
+            bones[Neck] *= turn;
+            bones[Head] *= turn;
+        }
+    }
+}

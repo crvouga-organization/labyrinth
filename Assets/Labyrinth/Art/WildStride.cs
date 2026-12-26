@@ -210,6 +210,8 @@ namespace Labyrinth.Art
                     muzzle = Min(muzzle, (b.At.Y - jaw.Y) * c - (b.At.Z - jaw.Z) * s);
         }
 
+        const float ForageRate = 3.78f;
+
         void Browse(in WildPose pose, float time, float amount, float bodyPitch,
                     ref float neckPitch, ref float skullPitch)
         {
@@ -228,7 +230,7 @@ namespace Labyrinth.Art
                 grade = pose.Pitch;
                 height = shoulder.Y * Cos(grade) - shoulder.Z * Sin(grade);
             }
-            float cycle = pose.Action == WildAction.Drink ? 5.74f : 3.78f;
+            float cycle = pose.Action == WildAction.Drink ? 5.74f : ForageRate;
             float lift = Max(0, Sin(time * cycle));
             float contact = measured ? surface - WildMuzzle.Dip + lift * lift * .044f * cut.High :
                                        surface + .0015f + lift * lift * .068f * cut.High;
@@ -310,6 +312,9 @@ namespace Labyrinth.Art
             float jump = (hare || low || mouse) ? Max(0, Sin((gait - .177f) * Tau)) * move : 0;
             float down = h * (.027f * pulse + WildMuzzle.Lower * eat - .006f * Sin(time * 2.48f) - .40f * jump);
             down += Max(0, h - cut.Deep - .039f) * rest;
+            bool boar = form == Creature.Boar;
+            float doze = boar ? rest * (1 - pose.Alert) : 0;
+            down += .012f * doze;
             float bodyPitch = .044f * jump + WildMuzzle.Lean * eat - rest * .036f;
             bones[Body] = Hinge(hip, bodyPitch, sway * .017f, -.031f * sway) *
                           M.CreateTranslation(.014f * sway, -down, 0);
@@ -322,15 +327,25 @@ namespace Labyrinth.Art
             float alert = pose.Alert * (1 - eat);
             float look = ((scan * Sin(time * 1.27f) + .043f * sway) * (1 - pose.Alert) +
                           pose.Glance) * (1 - eat);
+            if (doze > 0)
+            {
+                float breathe = Sin(.92f * time);
+                pitch += doze * (.218f + .011f * breathe - pitch);
+                nod += doze * (.104f + .006f * breathe - nod);
+                look += doze * (Rules.Clamp(-1.84f * pose.CrossSlope, -.22f, .22f) - .96f * look);
+            }
             pitch -= .147f * alert;
             nod -= .062f * alert;
             bones[Neck] = Hinge(collar, pitch, look * .42f) * bones[Body];
             bones[Head] = Hinge(jaw, nod, look * .58f, -.037f * sway) * bones[Neck];
+            if (boar && pose.Action == WildAction.Feed && pose.Support == WildSupport.Ground && eat > 0)
+                Root(pose, time, eat);
             if (fine)
             {
                 float periodSeconds = 3.31f + .315f * (Species.Id % 7);
                 float away = Abs(Cycle(time / periodSeconds) - .5f) * periodSeconds;
                 float closing = Rules.Ease((.128f - away) / .114f) * (.968f * irisRadius);
+                closing = Max(closing, .943f * irisRadius * doze);
                 bones[UpperLid] = M.CreateTranslation(0, -closing, 0) * bones[Head];
                 bones[LowerLid] = M.CreateTranslation(0, closing, 0) * bones[Head];
             }
@@ -339,7 +354,8 @@ namespace Labyrinth.Art
             for (int i = 0; i < 2; ++i)
             {
                 float flick = Max(0, Sin(time * 2.71f + 8 * i) - .89f);
-                bones[Ear + i] = Hinge(ears[i], -jump * .49f - flick * 1.8f, look * .32f, Sides[i] * flick) * bones[Head];
+                float turn = boar ? .29f * alert - .52f * doze : 0;
+                bones[Ear + i] = Hinge(ears[i], -jump * .49f - flick * 1.8f, look * .32f, Sides[i] * (flick + turn)) * bones[Head];
             }
             if (swings > 0)
             {
