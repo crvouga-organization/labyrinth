@@ -64,7 +64,25 @@ namespace Labyrinth.Rendering
                                                  spot.At, spot.Y, 0, flat: true));
                         break;
                     case SpotKind.Place:
-                        if (plan.Lookout is TimberLookout tower && tower.Index == index)
+                        if (plan.Edition >= 3 && (PlaceKind)arg == PlaceKind.Trap)
+                        {
+                            var set = plan.Creel;
+                            Put("Place " + index, () => Fittings.NetBench(set != null).Footed(Fall(island, spot)));
+                            if (spot.A.Ware == Ware.Snare)
+                            {
+                                Point hook = Fishery.AtBenchHook(spot);
+                                list.Add(new IslandPiece("Bench snare", Fittings.LoopOnHook, hook, spot.Y + Fishery.BenchHook, yaw,
+                                    run => set?.Pair == true ? set.Available(run, false) : !run.Has(index, 1)));
+                            }
+                            if (set == null) break;
+                            float toe = island.Sample(set.Peg).Y - set.Foot;
+                            list.Add(new IslandPiece("Fishing line " + index, () => Fittings.SetBasket(set, toe),
+                                set.Bank, set.Foot, set.Out.Yaw));
+                            if (set.Pair)
+                                list.Add(new IslandPiece("Bank snare", Fittings.LoopOnHook,
+                                    set.Loop, set.Hook, set.Out.Yaw + MathF.PI, run => set.Available(run, true)));
+                        }
+                        else if (plan.Lookout is TimberLookout tower && tower.Index == index)
                         {
                             Put("Lookout " + index, () => Fittings.Lookout(Fall(island, spot), tower, island.Frame.North));
                             for (int k = 0; k < 3; k++)

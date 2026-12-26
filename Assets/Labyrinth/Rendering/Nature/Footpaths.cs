@@ -38,6 +38,7 @@ namespace Labyrinth.Rendering
 
         internal static float Service(RunPlan plan, Point end)
         {
+            if (plan.Creel != null && plan.Creel.Bank.Equals(end)) return .40f;
             // Resolve the installation before its loose contents. A worker
             // or lost parcel can stand closer to the path than the kiln.
             float visit = 0;

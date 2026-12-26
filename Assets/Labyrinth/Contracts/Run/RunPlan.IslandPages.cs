@@ -251,7 +251,7 @@ namespace Labyrinth.Contracts
             for (int k = 0; k < 2 && k < finds.Count; k++)
             {
                 var spot = spots[finds[k]];
-                string name = Places.Card(places[finds[k]]).Name;
+                string name = Called(finds[k]);
                 if (k == 0) said.Add($"A woman with mud to her knees says there is a {Wares.Card(spot.A.Ware).Name} at {name}, and that it smelled of wet dog.");
                 else
                 {

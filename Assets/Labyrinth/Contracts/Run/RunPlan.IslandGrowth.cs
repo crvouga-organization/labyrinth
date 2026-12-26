@@ -128,6 +128,7 @@ namespace Labyrinth.Contracts
             Hides(land, dice, From);
             Nights(dice);
             Overgrow(dice);
+            FitCreel(land);
             WriteBook(dice);
             book[(int)Talk.Quint] = RunStory.Stall;
         }
@@ -521,6 +522,8 @@ namespace Labyrinth.Contracts
         public string Called(int spot)
         {
             var s = spots[spot];
+            if (Edition >= 3 && Place(spot) == PlaceKind.Trap)
+                return Creel == null ? "the basket maker's bench" : "the eel baskets";
             return s.Kind switch
             {
                 SpotKind.Place => Places.Card((PlaceKind)s.Arg).Name, SpotKind.Cairn => "the cairn",

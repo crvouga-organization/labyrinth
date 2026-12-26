@@ -285,6 +285,45 @@ this maze, and one is always the liar's.
 What a run was like ends with it. The journal keeps words: stones read, foes
 met and their tells, deaths, and curses brought home.
 
+### The mending bench and its bank
+
+A low clearing can support a basket maker. It cannot tell us whether a
+pot will fish. In edition three the old errand still picks the clearing
+and its stores. Once the other claims on the ground are known, the run
+plan looks out along 96 bearings in half-metre steps to 64 m. It favours
+a shorter walk, then charges 1.65 metres of walking cost per metre of line
+and one per metre of bank height. The service trail starts on the
+working side of the bench and can turn around either end. It has to pass
+the normal shoulder and grade checks and stay out of water over 8 cm.
+
+The whole 76 cm basket needs room across a stable bed with 30 cm of
+covering water and a line no longer than 5.5 m. On a brook the stage of
+the flood survey can extend over dry gravel. The live wading check and
+the pot both ask the nearest running section about **its** banks.
+Still pools keep their own levels. The basket uses mean sea level on
+the coast. The cork and line are fixed to the surveyed stage, so wash
+can briefly cover or uncover them. A failed fit leaves the finished
+basket on the shelf under the bench. It adds no path to imaginary water.
+
+The stake, line, sound of lifting gear, prompts and pocket contents use
+the fitted bank. Where the existing stock is two snares, one hangs from
+each hook. The normal first-lot bit still means both have gone. Only
+the fishing spot uses bits 5 and 7 for individual hooks. An earlier pickup
+or a theft leaves neither to collect. Other stocks keep their original
+lots. This work does not grant a fish or run a new catch timer.
+
+The tapered mouth and returned rods were informed by the
+[National Museum in Szczecin's basket trap, MNS/E/1744](https://inmuseums.pl/all-objects/OEBF1RGiclyXnT5SUAsi_eel-trap-fish-trap-).
+The mesh and materials are original.
+
+Run `./lab check run fishing 7 8 14` for the beach, a brook and a dry
+workbench. The visitor walks both ways, tries both pickup orders, reloads,
+fails to pick up with a full pack and tries two sailors on one tick.
+The checks isolate the work by quieting foes and clearing brambles.
+`./lab check water brook 8` also tests running water against dry gravel,
+freezing and nearby pools. The initial fit on 8 reported 39 cm of water
+where the basket sat on sand outside the visible channel.
+
 ## The maze
 
 From the second edition each ring falls into areas, picked for the run from

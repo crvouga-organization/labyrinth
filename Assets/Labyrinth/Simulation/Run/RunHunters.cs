@@ -343,6 +343,9 @@ namespace Labyrinth.Simulation
                 if (offset.Squared > 16) continue;
                 velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
             }
+            if (plan.Creel is Fishery set && body.Y < set.Foot + Fishery.Head &&
+                body.Y + 1.6f > set.Foot && (body.Position - set.Peg).Squared < 4)
+                velocity = GuardianContacts.Slide(body.Position - set.Peg, velocity, Fishery.Girth + girth, id < BodyId.Tideglass);
             foreach (var cart in plan.Carts)
             {
                 byte value = run.Spots[cart.Index];

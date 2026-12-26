@@ -41,6 +41,11 @@ namespace Labyrinth.Player
             var v = run.Crew[view.Seat];
             int i = v.HintArg;
             Spot spot = i >= 0 && i < plan.Spots.Count ? plan.Spots[i] : default;
+            if (v.Hint == RunHint.Search && plan.Creel is Fishery gear && gear.Index == i && gear.Pair)
+            {
+                if (gear.ByPeg(view.Crew[view.Seat].Position)) return "E   Unhook the snare by the water";
+                if (gear.Available(run, false)) return "E   Take the snare from the workbench";
+            }
             if (plan.Lookout is TimberLookout tower && tower.Index == i)
             {
                 if (v.Hint == RunHint.Crowded) return "Someone is on the ladder or in the way";

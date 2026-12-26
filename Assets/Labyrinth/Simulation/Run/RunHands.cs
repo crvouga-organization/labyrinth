@@ -30,6 +30,18 @@ namespace Labyrinth.Simulation
             float best = float.MaxValue;
             RunHint offer = RunHint.None;
             bool loaded = HeldBy(seat);
+            var fishing = plan.Creel;
+            if (!loaded && fishing != null && fishing.Available(run, true) && fishing.ByPeg(p.Position))
+            {
+                Point line = fishing.Loop - p.Position;
+                if (MathF.Abs(p.Y - fishing.Hook) < 1.65f && (line.Squared < .16f || line.Dot(face) >= .45f * line.Length) &&
+                    contacts.Clear(p.Position, p.Y + 1.56f, fishing.Loop, fishing.Hook, .03f))
+                {
+                    arg = fishing.Index;
+                    best = line.Squared;
+                    offer = v.Fits(Ware.Snare) ? RunHint.Search : RunHint.Full;
+                }
+            }
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];
@@ -47,11 +59,15 @@ namespace Labyrinth.Simulation
                 }
                 if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Sedge && run.Host.Rest > 0) continue;
                 Point at = run.Address(s, out float y);
+                bool bench = fishing?.Index == i && fishing.Available(run, false) &&
+                    (!plan.Shut(i) || run.Has(i, RunState.Cut));
+                if (bench) at = Fishery.AtBenchHook(s);
                 Point d = at - p.Position;
                 float reach = Reach(s);
                 float range = d.Squared;
                 if (range > reach * reach || range >= best || MathF.Abs(y - p.Y) > 1.8f ||
                     range > .25f && d.Dot(face) < .45f * d.Length) continue;
+                if (bench && !contacts.Clear(p.Position, p.Y + 1.56f, at, y + Fishery.BenchHook, .03f)) continue;
                 if (!AcrossCounter(p, s, at, y)) continue;
                 if (s.Kind == SpotKind.Hearth && s.Ring != Ring.None && plan.Edition >= 3 &&
                     (!run.Burning(i) || !plan.ByHearth(s, p.Position, p.Y, run))) continue;
@@ -104,7 +120,9 @@ namespace Labyrinth.Simulation
         int Left(in Spot s, int i)
         {
             if (s.Coins > 0 && !run.Has(i, RunState.CoinsTaken)) return 3;
-            for (int k = 0; k < 3; k++)
+            var fishing = plan.Creel;
+            int first = fishing?.Index == i && fishing.Pair && !fishing.Available(run, false) ? 1 : 0;
+            for (int k = first; k < 3; k++)
                 if (!s.Lot(k).Empty && !run.Has(i, (byte)(1 << k))) return k;
             return -1;
         }
@@ -219,16 +237,26 @@ namespace Labyrinth.Simulation
                     break;
                 case RunHint.Search:
                     bool high = plan.Lookout?.Index == i;
+                    var fishing = plan.Creel;
+                    bool split = fishing?.Index == i && fishing.Pair;
+                    bool peg = split && fishing.ByPeg(p.Position);
+                    int left = peg ? 0 : Left(s, i);
+                    bool single = split && left == 0;
+                    if (left < 0 || single && !fishing.Take(run, peg)) break;
                     Point storage = high ? plan.Lookout.Desk : s.At;
                     float top = high ? plan.Lookout.Deck + TimberLookout.Work : s.Y + .5f;
-                    float raised = high ? top + .1f : s.Y + .6f;
+                    float raised = top + .1f;
+                    if (single)
+                    {
+                        storage = peg ? fishing.Loop : Fishery.AtBenchHook(s);
+                        raised = top = peg ? fishing.Hook : s.Y + Fishery.BenchHook;
+                    }
                     if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened)) v.Spend(v.Find(v.Find(Ware.Key) >= 0 ? Ware.Key : Ware.Picks));
                     if (!run.Has(i, RunState.Opened))
                     {
                         run.Spots[i] |= RunState.Opened;
                         Tell(VoyageEventKind.Opened, storage, top, seat);
                     }
-                    int left = Left(s, i);
                     if (left == 3)
                     {
                         run.Spots[i] |= RunState.CoinsTaken;
@@ -236,9 +264,9 @@ namespace Labyrinth.Simulation
                         Tell(VoyageEventKind.Gained, storage, raised, seat, 0);
                         break;
                     }
-                    run.Spots[i] |= (byte)(1 << left);
+                    if (!single) run.Spots[i] |= (byte)(1 << left);
                     run.Taken++;
-                    Receive(seat, s.Lot(left).Ware, s.Lot(left).Count);
+                    Receive(seat, s.Lot(left).Ware, single ? (byte)1 : s.Lot(left).Count);
                     Tell(VoyageEventKind.Gained, storage, raised, seat, (int)s.Lot(left).Ware);
                     break;
                 case RunHint.Turn:
