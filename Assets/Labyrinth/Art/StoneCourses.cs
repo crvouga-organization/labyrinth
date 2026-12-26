@@ -10,6 +10,12 @@ namespace Labyrinth.Art
 
         enum BedCut : byte { Foundation, Split, Facing, Through, Pairs, Breaking, Tie, Liner, Belt }
 
+        float WeatherFace(Point normal, byte wind)
+        {
+            float driven = island is IRockSurvey rock ? Max(0, -normal.Dot(rock.PrevailingWind)) : 0;
+            return (.25f + .75f * driven) * wind / 255f;
+        }
+
         // Each side serves the room it fronts. The arrises meet the square
         // returns at full thickness. Cut back the field between them, keeping
         // the boss, battered foot and drip inside the fitted collision face.
@@ -65,8 +71,7 @@ namespace Labyrinth.Art
                 scale = shop.bond * (room.Traffic == 0 ? 1.05f : .83f + .27f * haul);
                 source = shop.island.Frame.ToGeographic(face);
                 var land = atlas.Land[arm.Ruin.Cell];
-                float wind = shop.island is IRockSurvey rock ? Max(0, -normal.Dot(rock.PrevailingWind)) : 0;
-                exposure = (.25f + .75f * wind) * land.Wind / 255f;
+                exposure = shop.WeatherFace(normal, land.Wind);
                 salt = land.Salt / 255f;
             }
 
@@ -256,7 +261,15 @@ namespace Labyrinth.Art
                 {
                     float sky = Rules.Ease(1 - (head - y) / (Stonework.Thickness * 2));
                     float weather = Rules.Ease(1 - (y - floor) / (2 + 2 * state.Damp / 255f));
-                    stone = Tint(stone, 1 + sky * (.22f + .18f * arm.Hard) - .22f * weather);
+                    // Runoff from the coping follows the open seams. On
+                    // the bank that collects the rain it reaches the
+                    // sheltered heel. The exposed rim bleaches clean.
+                    float seam = Vein(p, head, arm.Hard);
+                    float drain = Rules.Ease(seam + state.Fracture / 510f - .32f) *
+                        (.42f + .58f * exposure) * (1 - sky * .74f);
+                    int runnel = Mix(0x674228, 0x283b36, .33f + .67f * state.Damp / 255f);
+                    stone = Mix(stone, runnel, drain * (.45f + .48f * weather));
+                    stone = Tint(stone, 1 + sky * (.19f + .16f * arm.Hard) - .32f * weather);
                 }
                 float bare = Rules.Ease((y - floor - 1.15f) / 4.5f);
                 if (bare > 0 && !arm.Screen)
@@ -491,7 +504,10 @@ namespace Labyrinth.Art
                 float topWet = Rules.Ease((soak - Max(p.Y, r.Y) + .71f) / 1.21f);
                 int heel = Mix(rock, stain, .13f * damp + .82f * footWet);
                 int skin = Mix(rock, stain, .07f * damp + .57f * topWet);
-                shop.Joggle(p, q, r, m, s, n, arm.Loss, grain, heel, skin, whole);
+                // A cut return shelters damp and grit where rain gets
+                // behind a loose stone. Shade just the actual margins.
+                float openSeam = bank ? Rules.Ease((state.Fracture / 255f + damp + exposure) * .64f) : 0;
+                shop.Joggle(p, q, r, m, s, n, arm.Loss, grain, heel, skin, whole, openSeam);
             }
         }
     }

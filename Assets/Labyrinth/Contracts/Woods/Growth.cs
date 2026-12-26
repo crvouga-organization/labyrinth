@@ -170,7 +170,10 @@ namespace Labyrinth.Contracts
                 // Whoever opens the door sees out.
                 open.Keep(plot.Door, plot.Door + (plot.Door - plot.Walls.Center).Unit * 9, 4);
             }
-            foreach (var wall in island.FittedWalls())
+            // The fallen apron predates the growth survey. The chart's
+            // continuous bank owns it. An individual surviving upper
+            // course cannot scatter fresh rubble at mount time.
+            foreach (var wall in island.Walls)
             {
                 bool house = false;
                 foreach (var plot in island.Plots) house |= plot.Walls.Center.Equals(wall.Center);

@@ -74,9 +74,9 @@ namespace Labyrinth.Art
             var wear = atlas.Ruins[arm.Ruin.Cell];
             float wet = wear.Damp / 255f;
             int stone = Mix(arm.Rock, water ? 0x718688 : 0xc29962, water ? .19f : .15f);
-            // One quarry served the whole pier. Its faces share a single tone,
-            // and the shader tells stone from stone. What turns into the wall
-            // is a little darker, and the tops are washed pale.
+            // What turns into the wall is a little darker. Above
+            // the travel of the shutter, the beds lose the protection
+            // of the guides. Fit their weathering across each course.
             int pale = Mix(stone, 0xffdfaa, .42f), turned = Tint(stone, .84f);
             float salt = atlas.Land[arm.Ruin.Cell].Salt / 255f;
             int bronze = Mix(0xbb7131, 0x3b7568, wet * (water ? 1 : .52f) + salt * .39f);
@@ -91,6 +91,7 @@ namespace Labyrinth.Art
             foreach (int sign in Sides)
             {
                 V n = At(gate.Outward * sign, 0);
+                float exposure = WeatherFace(gate.Outward * sign, atlas.Land[arm.Ruin.Cell].Wind);
                 // Leave a socket in each cheek of the same bank. The
                 // outboard keys and the drum share a through shaft.
                 bool transfer = leaf.Grated && District.TransferSeat(island.Works, gate, out int side, out _) &&
@@ -158,6 +159,8 @@ namespace Labyrinth.Art
                     if (high - low < .0001f) return;
                     float next = Batter(high);
                     bool guided = high <= travel && low >= 0;
+                    float seam = Vein(arm.Ruin.At, high + gate.Base, arm.Hard);
+                    float wash = leaf.Grated && low >= travel ? (.52f + .48f * exposure) * (.59f + .41f * wet) : 0;
                     V a = AtLip(back, fold, low), b = AtLip(back, fold, high);
                     void Cut(float x, float z, int color = -1, int material = Matte,
                              float flare = 0, float step = 0, float pin = 0)
@@ -176,6 +179,12 @@ namespace Labyrinth.Art
                             // its entire width. On a plumb bed shade the toe.
                             if (material == Matte) color = Abs(V.Dot(c - a, u)) > Abs(V.Dot(c - a, n)) ? stone : turned;
                             int heel = material != Matte && (step == 0 || reach == projection) ? Tint(color, .78f) : color;
+                            if (material == Matte && wash > 0)
+                            {
+                                float fracture = wear.Fracture / 255f;
+                                color = Tint(color, 1 - wash * (.55f - .51f * seam));
+                                heel = Tint(color, 1 - wash * (.45f + .39f * fracture));
+                            }
                             Panel(a, c, d, b, outward, heel, material, color);
                         }
                         if (high == top)

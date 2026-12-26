@@ -48,6 +48,21 @@ namespace Labyrinth.Checks
                         plan.Carry(s.Link, nextTime, out var next, out float height, by, saved, duration);
                         Want(next.Equals(expectedAt) && height > saved && height < expected - .2f * rise,
                              $"seed {island.Seed}, {s.Kind} at {wallAt} missed its next step from {saved:F2} to {height:F2}");
+
+                        // A save taken on the crossing can already be inside
+                        // a new course. It must clear the stone immediately,
+                        // keeping both the crossing clock and foot clearance.
+                        plan.Carry(s.Link, .5f, out var on, out float apex);
+                        float lower = apex - Stonework.Thickness;
+                        float after = .5f + 1f / duration;
+                        plan.Carry(s.Link, after, out var across, out float above);
+                        if (stones.Any(w => w.Contains(on) && w.Contains(across) &&
+                            w.Top > lower && MathF.Abs(above - w.Top - .1f) < .001f))
+                        {
+                            plan.Carry(s.Link, after, out var resumed, out float feet, on, lower, duration);
+                            Want(resumed.Equals(across) && MathF.Abs(feet - lower - Stonework.Thickness) < .001f,
+                                 $"seed {island.Seed}, {s.Kind} at {wallAt} left the saved crossing at {lower:F2} for {feet:F2}");
+                        }
                     }
                     foreach (var stone in stones)
                         for (int side = -1; side <= 1; side++)

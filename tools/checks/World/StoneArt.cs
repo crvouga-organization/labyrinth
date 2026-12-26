@@ -31,10 +31,12 @@ namespace Labyrinth.Checks
             CheckStoneFinish(island, first);
             // Before changing one fracture, prove that the unmodified
             // trial preserves the source survey down to the fitted normals.
-            var again = StoneMesh(new StoneTrial(island, atlas.Ruins), out _);
+            var unchanged = new StoneTrial(island, atlas.Ruins);
+            var again = StoneMesh(unchanged, out _);
             Require(first.Indices.AsSpan().SequenceEqual(again.Indices) &&
                     MemoryMarshal.AsBytes(first.Vertices.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(again.Vertices.AsSpan())),
                     "Identical survey fitted different masonry");
+            CheckAbutments(island, unchanged);
 
             // Change just a wet wall cell, without rerolling the island,
             // recomputing exposure or changing a single contact.
@@ -75,6 +77,55 @@ namespace Labyrinth.Checks
                 $"{proof.Spans} crossings, {dyed} damp corners, {first.Indices.Length / 3} triangles, {size} bytes");
         }
 
+        static void CheckAbutments(SurveyedIsland island, StoneTrial unchanged)
+        {
+            var raw = island.Walls;
+            var fitted = island.FinishedWalls;
+            for (int i = 0; i < fitted.Count; ++i)
+            {
+                var crown = fitted.Profile(i);
+                if (crown.Stepped && crown.Bed.Top == raw[i].Top)
+                    Require(MathF.Abs(crown.Upper.Top - raw[i].Top - Stonework.Thickness) < .001f,
+                            "A single return holds more than one new course above the existing bed");
+            }
+            var first = new StoneTrial(island, island.Atlas.Ruins, bare: true);
+            Require(Woods.For(first).Trunks.SequenceEqual(Woods.For(unchanged).Trunks),
+                    "Fitting a surviving upper course changed the earlier fall of rubble");
+            foreach (var tree in Woods.For(island).Trunks)
+                for (int i = 0; i < fitted.Count; ++i)
+                    Require(!fitted[i].Contains(tree.At, tree.Radius), "A tree rooted through standing stone");
+
+            // Drop only the transverse support to the original jamb level.
+            // A higher cheek must come down with it. Neither its foot, the
+            // opening nor the distant returns can have moved.
+            foreach (var gate in new[] { island.Works.Lock, island.Works.Shortcut })
+            foreach (int side in new[] { -1, 1 })
+            {
+                Point along = gate.Outward.Right * side;
+                Point joint = gate.Center + along * (Stonework.Bay / 2);
+                Point edge = gate.Center + along * (gate.HalfWidth + .1f);
+                int j = 0;
+                while (j < raw.Count && (!raw[j].Contains(edge) || !raw[j].Contains(joint))) ++j;
+                if (j == raw.Count || raw[j].Top == fitted[j].Top) continue;
+                var lowered = raw.ToArray();
+                for (int k = 0; k < lowered.Length; ++k)
+                {
+                    var arm = lowered[k];
+                    if (arm.Top > raw[j].Top && arm.Contains(joint) &&
+                        Abs(arm.Half.Dot(gate.Outward)) > Abs(arm.Half.Dot(along)))
+                        lowered[k] = new Block(arm.Center, arm.Half, raw[j].Top);
+                }
+                var weaker = new StoneTrial(island, island.Atlas.Ruins, lowered);
+                var refit = weaker.FinishedWalls;
+                Require(refit[j].Equals(raw[j]) && fitted[j].Center.Equals(raw[j].Center) &&
+                        fitted[j].Half.Equals(raw[j].Half) && fitted[j].Top > raw[j].Top,
+                        $"A grille pier lost its transverse bearing at {joint}");
+                for (int k = 0; k < raw.Count; ++k)
+                    if (raw[k].Center.Distance(joint) > Stonework.Bay * 2)
+                        Require(fitted.Profile(k).Equals(refit.Profile(k)), "A distant pier changed its head");
+            }
+        }
+
         static Chunk StoneMesh(IIsland island, out Chunk ground)
         {
             var shop = new Workshop(island);
@@ -88,7 +139,8 @@ namespace Labyrinth.Checks
             readonly SurveyedIsland source;
             public IslandAtlas Atlas { get; }
             public IslandRelief Relief { get; }
-            public StoneTrial(SurveyedIsland island, LayerMap<RuinCell> ruins)
+            public StoneTrial(SurveyedIsland island, LayerMap<RuinCell> ruins,
+                              IReadOnlyList<Block> walls = null, bool bare = false)
             {
                 source = island;
                 var a = island.Atlas;
@@ -96,6 +148,8 @@ namespace Labyrinth.Checks
                                         a.Regrowth, a.Wildlife, a.Town,
                                         a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
                 Relief = new IslandRelief(Atlas, Frame, Sample);
+                Walls = walls ?? island.Walls;
+                FinishedWalls = bare ? Walls : walls == null ? island.FinishedWalls : Stonework.Fit(this);
             }
             public ulong Seed => source.Seed;
             public Geography Frame => source.Frame;
@@ -104,8 +158,8 @@ namespace Labyrinth.Checks
             public Works Works => source.Works;
             public Farm Farm => source.Farm;
             public IReadOnlyList<Plot> Plots => source.Plots;
-            public IReadOnlyList<Block> Walls => source.Walls;
-            public IReadOnlyList<Block> FinishedWalls => source.FinishedWalls;
+            public IReadOnlyList<Block> Walls { get; }
+            public IReadOnlyList<Block> FinishedWalls { get; }
             public IReadOnlyList<Stem> Trees => source.Trees;
             public IReadOnlyList<Point> Road => source.Road;
             public Surface Sample(Point p) => source.Sample(p);

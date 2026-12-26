@@ -29,11 +29,11 @@ namespace Labyrinth.Contracts
             public bool Stepped => Retreat != 0;
             public float Head(Point p, float radius = .001f) => Stepped && Upper.Contains(p, radius) ? Upper.Top : Bed.Top;
 
-            internal Crown(Block wall, int retreat, Point axis)
+            internal Crown(Block wall, int retreat, Point axis, float? continuous = null)
             {
                 Retreat = retreat;
                 int lost = Math.Abs(retreat);
-                Bed = lost == 0 ? wall : new Block(wall.Center, wall.Half, wall.Top - lost * Thickness);
+                Bed = lost == 0 ? wall : new Block(wall.Center, wall.Half, continuous ?? wall.Top - lost * Thickness);
                 float cut = (lost + 1) * Thickness * .5f;
                 Upper = lost == 0 ? default : new Block(wall.Center - axis * (Math.Sign(retreat) * cut),
                                                           wall.Half - axis * cut, wall.Top);
@@ -104,15 +104,44 @@ namespace Labyrinth.Contracts
 
             var fitted = new Block[walls.Count];
             var coursesAt = new Crown[walls.Count];
-            bool weathered = island is ILayeredIsland { Atlas: { Ruins: { } } };
+            var atlas = (island as ILayeredIsland)?.Atlas;
+            bool weathered = atlas?.Ruins != null;
+            int first = 0;
+            if (weathered)
+                while (first < atlas.Ruins.Sites.Count && atlas.Ruins.Sites[first].Kind != Feature.Ruin)
+                    ++first;
             for (int i = 0; i < walls.Count; i++)
             {
                 Block wall = fitted[i] = walls[i];
                 Point along = Axis(wall);
                 float length = wall.Half.Dot(along);
-                // Leave jambs, openings and unrelated structures untouched.
-                if (length != (Bay + Thickness) / 2 || MathF.Min(wall.Half.X, wall.Half.Z) != Thickness / 2)
+                if (MathF.Min(wall.Half.X, wall.Half.Z) != Thickness / 2) continue;
+                if (length != (Bay + Thickness) / 2)
+                {
+                    if (!weathered) continue;
+                    // A full return can still carry some of the stepped bank
+                    // over a grille. Keep the upper fixing, the entire opening
+                    // and a course below the adjoining undressed shoulder.
+                    int Ties(Portal gate)
+                    {
+                        float run = Bay / 2 + Thickness / 2 - gate.HalfWidth;
+                        if (MathF.Abs(2 * length - run) > .001f ||
+                            wall.Top - gate.Base < 2 * GateSize.Grille.Height + Thickness) return 0;
+                        Point side = along * Math.Sign((wall.Center - gate.Center).Dot(along));
+                        if (MathF.Abs(side.Dot(gate.Outward.Right)) != 1 ||
+                            (wall.Center - gate.Center - side * (length + gate.HalfWidth)).Squared > .000001f)
+                            return 0;
+                        Point seat = gate.Center + side * (Bay / 2);
+                        float gap = 0;
+                        if (arms.TryGetValue((seat, side.Right), out float a)) gap = MathF.Max(gap, a - wall.Top);
+                        if (arms.TryGetValue((seat, -side.Right), out float b)) gap = MathF.Max(gap, b - wall.Top);
+                        float backing = run - Thickness;
+                        return (int)MathF.Floor(MathF.Min(MathF.Max(0, gap - Thickness), 2 * backing) / Thickness);
+                    }
+                    int ties = Math.Max(Ties(island.Works.Lock), Ties(island.Works.Shortcut));
+                    if (ties > 0) fitted[i] = new Block(wall.Center, wall.Half, wall.Top + ties * Thickness);
                     continue;
+                }
                 int Returns(Point joint, Point outward, out float head)
                 {
                     int n = 0;
@@ -125,7 +154,32 @@ namespace Labyrinth.Contracts
                 Point end = along * (Bay / 2);
                 int left = Returns(wall.Center - end, -along, out float start);
                 int right = Returns(wall.Center + end, along, out float finish);
-                if (left + right < 2) continue;
+                if (left + right < 2)
+                {
+                    // At a single return, two of the three half-bay
+                    // lifts must still stand. One return can carry one
+                    // course, never higher than the original head.
+                    // Lose the last stones at the unbraced end.
+                    if (!weathered || left + right == 0 || first + i >= atlas.Ruins.Sites.Count ||
+                        float.IsNegativeInfinity(start) == float.IsNegativeInfinity(finish))
+                        continue;
+                    var ruin = atlas.Ruins.Sites[first + i];
+                    if (ruin.Kind != Feature.Ruin || ruin.Height < Bay) continue;
+                    float built = atlas.Ancients.Sites[ruin.Parent - 1].Height;
+                    if (built < 3 * Bay / 2 || built - ruin.Height < Thickness) continue;
+                    int free = float.IsNegativeInfinity(finish) ? 1 : -1;
+                    Point tip = wall.Center + end * free;
+                    // A split pier can miss a shared key by a fraction
+                    // of a millimetre. It still bears at this corner.
+                    bool supported = false;
+                    for (int j = 0; j < walls.Count; ++j)
+                        if (j != i && walls[j].Contains(tip)) { supported = true; break; }
+                    if (supported) continue;
+                    if (MathF.Max(start, finish) < wall.Top) continue;
+                    fitted[i] = new Block(wall.Center, wall.Half, wall.Top + Thickness);
+                    coursesAt[i] = new Crown(fitted[i], free, along, wall.Top);
+                    continue;
+                }
 
                 // The sheltered works rise in three half-bay lifts. Only a
                 // continuous high bank can carry an upper parapet. Allow one

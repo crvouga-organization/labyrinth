@@ -145,7 +145,7 @@ namespace Labyrinth.Art
         // stone keys into the seat above on both sides of a vertical joint.
         // A dropped arris cuts the same corner off the face and both
         // returns. Keep the heel broad on a sound, unweathered bed.
-        void Joggle(V a, V b, V c, V d, V e, V n, float loss, float grain, int heel, int skin, bool whole)
+        void Joggle(V a, V b, V c, V d, V e, V n, float loss, float grain, int heel, int skin, bool whole, float openSeam)
         {
             if (a.Y > c.Y) (heel, skin) = (skin, heel);
             float cut = .059f + .168f * loss + .076f * grain;
@@ -162,20 +162,20 @@ namespace Labyrinth.Art
             V toe = V.Lerp(p, q, .036f + stress * .29f);
             V lip = V.Lerp(p, s, .15f + loss * .37f);
             bool chip = whole && stress > .23f && (forward ? 1 : -1) * Area(lip, toe, key) > .001f;
-            int dark = Tint(heel, .86f);
-            Panel(a, b, q, chip ? toe : p, n, Tint(heel, .95f));
+            int dark = Tint(heel, .86f - .53f * openSeam);
+            Panel(a, b, q, chip ? toe : p, n, Tint(heel, .95f - .56f * openSeam));
             // Cut the long returns separately along the diagonal. A shallow
             // rake on a tall key otherwise reads as a plastered wall.
-            Facet(b, c, r, q, n, dark, Tint(skin, .91f));
-            Facet(e, a, chip ? lip : p, s, n, dark, Tint(heel, .90f));
+            Facet(b, c, r, q, n, dark, Tint(skin, .91f - .49f * openSeam));
+            Facet(e, a, chip ? lip : p, s, n, dark, Tint(heel, .90f - .43f * openSeam));
             if (!whole)
             {
-                Panel(c, e, s, r, n, skin);
+                Panel(c, e, s, r, n, Tint(skin, 1 - .38f * openSeam));
                 Panel(p, q, r, s, n, heel, Matte, skin);
                 return;
             }
-            Panel(c, d, key, r, n, Tint(skin, .95f));
-            Panel(d, e, s, key, n, Tint(skin, .95f));
+            Panel(c, d, key, r, n, Tint(skin, .95f - .39f * openSeam));
+            Panel(d, e, s, key, n, Tint(skin, .95f - .39f * openSeam));
             int left = Add(chip ? toe : p, n, heel, Matte);
             int right = Add(q, n, heel, Matte);
             int corner = Add(r, n, skin, Matte);
