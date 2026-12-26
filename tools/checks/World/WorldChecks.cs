@@ -146,6 +146,8 @@ namespace Labyrinth.Checks
                     foreach (SurveyedIsland island in new[] { guest.First, guest.Second })
                     {
                         if (masks.Any(m => m.Seed == island.Seed)) continue;
+                        if (args.Contains("--mill-demand") || seedAt < 0 && seed == seeds[0])
+                            CheckMillOrders(island);
                         var town = (ISettlement)island;
                         DutyWalk(town);
                         Turning(town);

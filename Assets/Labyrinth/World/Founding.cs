@@ -156,7 +156,7 @@ namespace Labyrinth.World
 
         // First contacts are in actual event order. The six charter addresses
         // are filed in the order required by the issued census at year twenty.
-        internal static void Found(TownSurvey town, CancellationToken token)
+        internal static MillDrive FirstHarvest(TownSurvey town, CancellationToken token)
         {
             Plan plan = town.Plan;
             var site = plan.Site;
@@ -214,6 +214,16 @@ namespace Labyrinth.World
             Plot farmstead = Build(town, farmer, token);
             Journey(farmstead.Door, farm.Gate, 7, 0.58f);
 
+            return drive;
+        }
+
+        // A bank with room for a mill is still unbuilt land. Only the
+        // grain brought for grinding can commission the wheel and its floor.
+        internal static bool CommissionMill(TownSurvey town, MillDrive drive, float sacks)
+        {
+            Plan plan = town.Plan;
+            var site = plan.Site;
+            if (sacks < 1 || site.Power <= 0 || drive.Radius <= 0) return false;
             plan.Drive = drive;
             Plot mill = town.MillSeat;
             Foundation(plan, mill);
@@ -222,6 +232,24 @@ namespace Labyrinth.World
             Add(town, mill, miller);
             town.Record(Feature.Mill, site.Wheel, 9, Cause.Power, miller.Resource, plan.Drive.Radius,
                         2 * plan.Drive.Radius, plan.Drive.Flow, support: plan.Drive.Axle);
+            return true;
+        }
+
+        internal static void Found(TownSurvey town, CancellationToken token)
+        {
+            var drive = FirstHarvest(town, token);
+            // Founding uses the field's normal yield. A subsequent dry year
+            // cuts deliveries to an existing mill without moving the bank.
+            Unless(CommissionMill(town, drive, TownEconomy.Grain(town)), "No grain or stream power for the mill");
+            Plan plan = town.Plan;
+            var site = plan.Site;
+            var harbor = site.Harbor;
+            var pier = site.Landing;
+            var farm = plan.Farm;
+            Plot quay = plan.Plots[0], garden = plan.Plots[1], farmstead = plan.Plots[2], mill = plan.Plots[3];
+            Calling fisher = town.Jobs[0], grower = town.Jobs[1], farmer = town.Jobs[2], miller = town.Jobs[3];
+            void Journey(Point a, Point b, int year, float traffic) =>
+                town.Walk(Travel.FoundingWalk(town, a, b, token), year, 1.55f, traffic);
             Journey(farm.Gate, mill.Door, 9, 0.75f);
             Journey(mill.Door, pier, 10, 0.70f);
 

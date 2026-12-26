@@ -67,3 +67,22 @@ upstream, with 2.88 m of water surface drop to the wheel. On 8 a marsh
 feeds a spring 16 m upstream of the previous start. Both classifications
 come from rock and soil tests. Rendering, vegetation visibility and
 sound still require a walking review.
+
+## Withhold the first harvest
+
+Run `./lab check world --seed 7 --mill-demand` to compare both landfalls.
+Run it on 0 to include a different pair of watersheds. The check rebuilds
+each bare survey at the accepted scale, recovers the original shore and
+follows the first seven years of occupation. With zero sacks brought for
+grinding, the reserved bank carries no drive, address, miller or mill.
+Delivering the field's normal yield installs the axle and grades its floor.
+All 124,609 natural cells on each of 0, 1, 7 and 8 retained their bed,
+stage, catchment, drainage link, current, moisture and landform. The check
+also follows the strongest wet feeder and the downstream path to salt
+water. Available hydraulic power at the two wheel sites above was 21.15
+and 45.45 kW respectively, before conversion losses.
+
+This comparison stops at the commissioning decision. A complete port
+still requires a workable bank and a farm. The reach can influence which
+landing succeeds. A dry interval after settlement reduces the work of
+the existing mill. No diversion or artificial source is cut.

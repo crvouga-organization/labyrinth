@@ -9,6 +9,10 @@ namespace Labyrinth.World
     // surplus. This season's catch cannot pay for the boats that made it.
     internal static class TownEconomy
     {
+        // The representative strip supplies thirty-six harvest units
+        // before the year's rain, labour and shaft capacity limit the yield.
+        internal static float Grain(TownSurvey town) => town.Harvest * 36;
+
         readonly struct Camp
         {
             internal readonly int Source;
@@ -163,7 +167,7 @@ namespace Labyrinth.World
                     }
                 }
                 int fish = Round(Catch(town.Fishery, stock, boats, site.Shelter));
-                float yield = town.Harvest * 36 * MathF.Min(1.15f, plan.Land.Climate.RainMm / 150f);
+                float yield = Grain(town) * MathF.Min(1.15f, plan.Land.Climate.RainMm / 150f);
                 int grain = Round(MathF.Min(4 + site.Power * 1.5f, MathF.Min(hands * 5, yield)) +
                                   kitchens * MathF.Min(3, town.Crop(town.Garden) * 7));
                 int imports = occupied == 0 ? 0 : Round(Cargo(exchange, site.Shelter, sailors,
