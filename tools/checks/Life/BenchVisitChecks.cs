@@ -190,16 +190,52 @@ namespace Labyrinth.Checks
             body.Step(working, Rules.Seconds);
             LifeTick(town, quiet, crew);
             LifeTick(town, heard, crew, call);
-            int voices = 0;
-            foreach (var e in heard.Events)
-                if (e.Source == Source.Resident && e.Id == id && e.Cue == LifeCue.Greet && e.Position.Equals(b.Seat)) voices++;
+            int Voices(Village v)
+            {
+                int n = 0;
+                foreach (var e in v.Events)
+                    if (e.Source == Source.Resident && e.Id == id && e.Cue == LifeCue.Greet)
+                    {
+                        Require(e.Position.Equals(b.Seat), "voice away from stool");
+                        n++;
+                    }
+                return n;
+            }
             var replay = Planted(town, Reload(town, heard));
-            int greeting = 0;
+            int greeting = 0, replies = 0, delay = 0;
             bool paused = false, returned = false;
             Require(quiet.Residents[id].Job == Job.Tend && heard.Residents[id].Job == Job.Greet &&
-                    heard.Residents[id].Gaze.Equals(caller.Position) && voices == 1, $"call at {town.Seed}/{id}");
+                    heard.Residents[id].Gaze.Equals(caller.Position) && Voices(heard) == 0, $"call at {town.Seed}/{id}");
             for (int t = 0; t < 4 * Rules.Hz; t++)
             {
+                if (t == Rules.Hz / 2)
+                {
+                    replay = Planted(town, Reload(town, heard));
+                    var overlap = Planted(town, Reload(town, heard));
+                    for (int j = 0; j <= Rules.Hz; ++j)
+                    {
+                        LifeTick(town, overlap, crew, j == 0 ? call : null);
+                        Require(Voices(overlap) == (j == Rules.Hz ? 1 : 0), "talked over a repeated call");
+                    }
+                    foreach (var leaves in new[] { outside, distant, back, default(Sailor) })
+                    {
+                        var gone = Planted(town, Reload(town, heard));
+                        // A moment out of sight or reach ends the exchange,
+                        // even if the visitor steps back before the reply.
+                        for (int j = 0; j < Rules.Hz; ++j)
+                        {
+                            LifeTick(town, gone, j == 0 ? new[] { leaves } : crew);
+                            Require(Voices(gone) == 0, $"reply after departure at {town.Seed}/{id}");
+                        }
+                    }
+                }
+                int spoken = Voices(heard);
+                if (spoken != 0)
+                {
+                    replies += spoken;
+                    delay = t;
+                    replay = Planted(town, Reload(town, heard));
+                }
                 var r = heard.Residents[id];
                 var input = BenchInput(town, r);
                 var pose = body.Step(input, Rules.Seconds);
@@ -220,22 +256,21 @@ namespace Labyrinth.Checks
                     break;
                 }
                 LifeTick(town, quiet, crew);
-                // Calling again while they answer cannot start a second reply.
-                LifeTick(town, heard, crew, t == 0 ? call : null);
-                LifeTick(town, replay, crew, t == 0 ? call : null);
+                LifeTick(town, heard, crew);
+                LifeTick(town, replay, crew);
                 SameLifeEvents(heard, replay);
-                foreach (var e in heard.Events)
-                    if (e.Source == Source.Resident && e.Id == id) Require(e.Cue != LifeCue.Greet, "duplicate reply");
             }
+            float duration = Audio.CallShape.Seconds * Rules.Hz;
+            Require(replies == 1 && delay >= duration && delay <= duration + .2f * Rules.Hz &&
+                    greeting - delay >= duration, $"overlap, missed or duplicated reply on {town.Seed}/{id}");
             Require(paused && returned && heard.Save().AsSpan().SequenceEqual(replay.Save()),
                     $"greeting on {town.Seed}/{id}, paused={paused}, resumed={returned}");
             // In the trading conversation the expedition already sends the voice.
             quiet.Answer(id, 0, caller.Position);
             LifeTick(town, quiet, crew);
             Require(quiet.Residents[id].Job == Job.Greet, "lost the conversation at the bench");
-            foreach (var e in quiet.Events)
-                if (e.Source == Source.Resident && e.Id == id) Require(e.Cue != LifeCue.Greet, "duplicate trade voice");
-            Console.WriteLine($"House {town.Seed}/{id} replied at {source.Tick + 1}, {greeting} ticks, resumed after reload");
+            Require(Voices(quiet) == 0, "duplicate trade voice");
+            Console.WriteLine($"House {town.Seed}/{id} heard at {source.Tick + 1}, replied after {delay} ticks, resumed after reload");
         }
 
         static void BenchDays(string[] surveys)

@@ -104,9 +104,10 @@ no supplies. It uses the existing destination, path, phase and work count
 in the checkpoint. There is no inventory of unfinished pieces.
 
 Face a seated worker and press F to call out. Within 1.9 m, with a clear
-line to the seated eyes, they can pause and answer. The free hand stays
-on the thigh while the working hand lifts from the tool. Looking away or
-walking off shortens the greeting. Standing in the way makes them leave.
+line to the seated eyes, they pause to listen. The free hand stays on
+the thigh while the working hand lifts from the tool. They reply after
+a second if you are still there and facing them. Losing sight or reach
+ends the exchange. Standing in the way makes them leave.
 Sleep and the time needed to get to bed still take priority.
 
 The sight test uses the stool centre and the average eye height of a seated

@@ -105,25 +105,42 @@ namespace Labyrinth.Life
 
         bool AnswerAtBench(ref Resident r, Mind m, in HouseBench b)
         {
-            // A directed call has a reply. The normal conversation action
-            // already records a partner and sends its own voice.
-            if (m.Glance == 0 && (m.LastAlarm == 0 || Tick - m.LastAlarm >= 2 * Hz))
+            // A new call buys a second of attention, including the
+            // sound itself. As on the street the mind remembers a
+            // caller and the remaining glance across a save.
+            bool listen = m.Glance == 0 && (m.LastAlarm == 0 || Tick - m.LastAlarm >= 2 * Hz);
+            for (int i = 0; i < visitors.Length; i++)
             {
-                for (int i = 0; i < visitors.Length; i++)
-                {
-                    if (!calls[i] || !CanAnswerAtBench(r, m, visitors[i])) continue;
-                    m.Attention = visitors[i].Position;
-                    m.LastAlarm = Tick;
-                    bool familiar = Greet(m, people.Length + i);
-                    Sound(Source.Resident, r.Id, LifeCue.Greet, b.Seat,
-                          r.Y + HouseBench.Eyes(b.Height, r.Identity.Height, 0), familiar ? .42f : .57f);
-                    break;
-                }
+                if (!calls[i]) continue;
+                bool repeat = m.Alarm && m.Glance > 0 && m.Partner == people.Length + i;
+                if (!(listen || repeat) || !CanAnswerAtBench(r, m, visitors[i])) continue;
+                m.Partner = people.Length + i;
+                m.Alarm = true;
+                m.LastAlarm = Tick;
+                m.Glance = Hz + 1;
+                break;
             }
             int seat = m.Partner - people.Length;
-            if (m.Glance <= 0 || m.Alarm || (uint)seat >= visitors.Length) return false;
-            if (CanAnswerAtBench(r, m, visitors[seat])) m.Attention = visitors[seat].Position;
-            else m.Glance = Math.Min(m.Glance, 5);
+            if (m.Glance <= 0 || (uint)seat >= visitors.Length) return false;
+            if (!CanAnswerAtBench(r, m, visitors[seat]))
+            {
+                // Stepping back into view should not revive an old call.
+                m.Alarm = false;
+                m.Glance = Math.Min(m.Glance, 5);
+            }
+            else
+            {
+                m.Attention = visitors[seat].Position;
+                // Greet clears Alarm. A trading conversation already
+                // calls it and supplies its own voice in the expedition.
+                if (m.Alarm && Tick - m.LastAlarm == Hz)
+                {
+                    bool familiar = Greet(m, m.Partner);
+                    m.Glance = Math.Max(m.Glance, Hz);
+                    Sound(Source.Resident, r.Id, LifeCue.Greet, b.Seat,
+                          r.Y + HouseBench.Eyes(b.Height, r.Identity.Height, 0), familiar ? .42f : .57f);
+                }
+            }
             Pause(ref r, m, Job.Greet, b.At + b.Facing);
             r.Motion.Gaze = m.Attention;
             m.Glance--;
@@ -161,7 +178,7 @@ namespace Labyrinth.Life
             }
             // Retrace the actual bends already passed, even if a visitor
             // stopped us halfway. No squeeze past a blocked stool.
-            if (r.Job == Job.Greet) m.Glance = 0;
+            if (r.Job == Job.Greet) { m.Glance = 0; m.Alarm = false; }
             var path = m.Path;
             int k = path.Waiting ? visit.Route.Length - 2 : Math.Max(0, path.Index - 1);
             Assign(ref r, m, Errand.Bed, r.Home.Bed);
