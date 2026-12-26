@@ -23,7 +23,7 @@ namespace Labyrinth.Simulation
                 case SpotKind.Lore: return RunHint.Read;
                 case SpotKind.Pool:
                     return (run.Planked & 1 << s.Arg) != 0 ? RunHint.None : v.Find(Ware.Planks) >= 0 ? RunHint.Bridge : RunHint.NeedPlanks;
-                case SpotKind.Blind: return run.Awake || run.Has(i, RunState.Opened) ? RunHint.None : RunHint.Pull;
+                case SpotKind.Blind: return plan.Edition < 3 && run.Awake || run.Has(i, RunState.Opened) ? RunHint.None : RunHint.Pull;
                 case SpotKind.Errand:
                     var job = plan.Jobs[s.Arg];
                     if (run.Has(i, RunState.Opened) || run.Knows(Mark.Ready0 + s.Arg)) return RunHint.None;
@@ -64,6 +64,7 @@ namespace Labyrinth.Simulation
                 case RunHint.Pull:
                     run.Spots[i] |= RunState.Opened;
                     Tell(VoyageEventKind.Broke, s.At, s.Y + .5f, seat);
+                    if (plan.Edition >= 3) Rustle(seat, s, 10);
                     break;
                 case RunHint.Errand: Attend(seat, i, s.Arg); break;
             }
@@ -193,7 +194,10 @@ namespace Labyrinth.Simulation
         Talk Opening(int spot)
         {
             var who = (Person)plan.Spots[spot].Arg;
-            if (run.Awake && who <= Person.Keeper)
+            if (run.Awake && who <= Person.Keeper && (plan.Edition < 3 ||
+                Grip == Grip.Player && crew[Carrier].Position.Distance(plan.Spots[spot].PersonAt) < 5 &&
+                contacts.Clear(plan.Spots[spot].PersonAt, plan.Spots[spot].Y + 1.5f,
+                    crew[Carrier].Position, crew[Carrier].Y + 1.2f)))
             {
                 for (int i = 0; i < plan.Jobs.Count; i++)
                     if (plan.Jobs[i].Card.Giver == who && run.Knows(Mark.Paid0 + (byte)i) && !run.Knows(Mark.Parting)) return Talk.Friend;
@@ -248,7 +252,10 @@ namespace Labyrinth.Simulation
                 case Deed.Keen: v.Edge = 1; break;
                 case Deed.Balance: v.Edge = 2; break;
                 case Deed.Silver: v.Edge = 3; break;
-                case Deed.Enlist: Enlist(Asking(v), plan.Spots[v.Speaker].At + plan.Spots[v.Speaker].Facing * 1.2f, seat); break;
+                case Deed.Enlist:
+                    var s = plan.Spots[v.Speaker];
+                    Enlist(Asking(v), plan.Edition >= 3 ? s.PersonAt : s.At + s.Facing * 1.2f, seat);
+                    break;
                 case Deed.Farewell:
                     for (int i = run.Party.Length - 1; i >= 0; i--)
                         if (run.Party[i].Here && Hireling(run.Party[i].Kind)) { Part(i); break; }
@@ -260,6 +267,24 @@ namespace Labyrinth.Simulation
 
         // ----------------------------------------------------------- errands
 
+        // Breaking cover or striking the brazier gives away the source,
+        // not the position of somebody who has already moved on.
+        void Rustle(int seat, in Spot s, float range)
+        {
+            for (int i = 2; i < run.FoeCount; i++)
+            {
+                ref Foe f = ref run.Foes[i];
+                if (!f.Alive || f.State is not (FoeState.Rest or FoeState.Prowl) ||
+                    f.Kind is not (FoeKind.Hound or FoeKind.Rival or FoeKind.Acolyte or FoeKind.Briar or FoeKind.Rat) ||
+                    Scavenger.Is(f) || Peaceful(f) || Kin(f) || Nesting(f) && !NearNest(f, s.At) ||
+                    Carries(f.At, f.Y, s.At, s.Y + .6f, range) <= 0) continue;
+                f.Target = (sbyte)seat;
+                run.Minds[i].Aim = s.At;
+                Enter(ref f, FoeState.Notice, 15);
+                Tell(VoyageEventKind.Growl, f.At, f.Y + Foes.Card(f.Kind).AimHeight, target: i, value: 45);
+            }
+        }
+
         void Attend(int seat, int i, int slot)
         {
             var job = plan.Jobs[slot];
@@ -270,6 +295,7 @@ namespace Labyrinth.Simulation
             if (job.Card.Kind == QuestKind.Stand)
             {
                 run.Clocks[slot] = (short)(job.Card.Seconds * Rules.Hz);
+                if (plan.Edition >= 3) Rustle(seat, s, 22);
                 return;
             }
             run.Spots[i] |= RunState.Opened;
@@ -322,7 +348,7 @@ namespace Labyrinth.Simulation
             int left = --run.Clocks[i], all = job.Card.Seconds * Rules.Hz;
             if (!Watched(s.At, 11)) { run.Clocks[i] = 0; return; }
             if (left == 0) { run.Spots[job.Spots[0]] |= RunState.Opened; Settle(i, s.At); return; }
-            if (left != all - 4 * Rules.Hz && left != all / 2) return;
+            if (plan.Edition >= 3 || left != all - 4 * Rules.Hz && left != all / 2) return;
             int sent = 0;
             for (int k = 0; k < 12 && sent < job.Card.Foes; k++)
             {

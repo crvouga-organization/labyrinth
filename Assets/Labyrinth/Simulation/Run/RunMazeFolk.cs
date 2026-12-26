@@ -14,6 +14,7 @@ namespace Labyrinth.Simulation
             {
                 case Deed.Shortcut: LadderDown(); break;
                 case Deed.Duel:
+                    if (plan.Edition >= 3) { Challenge(spot, seat, FoeKind.Rival); break; }
                     run.Spots[spot] |= RunState.Left;
                     Ambush(plan.Spots[spot], FoeKind.Rival, 2, FoeState.Notice);
                     break;
@@ -22,6 +23,25 @@ namespace Labyrinth.Simulation
                     v.Health = Math.Min(v.Health, v.Most);
                     break;
             }
+        }
+
+        // Change the speaker's role at their feet. The saved anchor also
+        // identifies their clothes and voice after they leave the alcove.
+        void Challenge(int spot, int seat, FoeKind kind)
+        {
+            if (run.Has(spot, RunState.Left)) return;
+            var host = plan.Spots[spot];
+            Point at = host.PersonAt;
+            int slot = Spawn(kind, at, (short)plan.Maze.Find(at), true, FoeState.Notice);
+            if (slot < 0) return;
+            run.Spots[spot] |= RunState.Left;
+            ref Foe f = ref run.Foes[slot];
+            f.Yaw = host.Facing.Yaw;
+            f.Target = (sbyte)seat;
+            f.Timer = 24;
+            run.Minds[slot].Aim = crew[seat].Position;
+            if (kind == FoeKind.Acolyte)
+                Tell(VoyageEventKind.Growl, at, f.Y + 1.5f, target: slot, value: 70);
         }
 
         // The ladder that saves the most, of those still drawn up.
@@ -83,8 +103,8 @@ namespace Labyrinth.Simulation
             }
         }
 
-        // Whoever wears the thread is one of them, until he wakes.
-        bool Kin(in Foe f) => f.Kind == FoeKind.Acolyte && !run.Awake && run.Knows(Mark.Threaded);
+        bool Kin(in Foe f) => f.Kind == FoeKind.Acolyte && run.Knows(Mark.Threaded) &&
+            (plan.Edition >= 3 ? !f.Woken : !run.Awake);
 
         // Now and then on the way out something new gets up ahead of the
         // treasure. What it is depends on where the treasure has got to.

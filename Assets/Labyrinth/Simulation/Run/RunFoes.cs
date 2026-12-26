@@ -33,25 +33,37 @@ namespace Labyrinth.Simulation
                 run.Foes[HunterIndex] = Fresh(FoeKind.Hunter, Island.Works.Den, plan.Maze.Find(Island.Works.Den), false);
                 run.Foes[WardenIndex] = Fresh(plan.Boss, plan.Arena, plan.Maze.Heart, false);
                 run.FoeCount = 2;
+                // A crowded visit can exceed the old eight-slot margin.
+                // Keep the camp, all five companion places and the original
+                // order of the job guards even on those islands.
+                int limit = plan.Edition < 3 ? RunState.MostFoes - 8 :
+                    RunState.MostFoes - Mates.Party - (plan.Supply == null ? 0 : 1);
                 foreach (var lair in plan.Lairs)
                 {
-                    if (lair.Woken || run.FoeCount == RunState.MostFoes - 8) continue;
+                    if (lair.Woken || run.FoeCount >= limit) continue;
                     var f = Fresh(lair.Kind, lair.At, lair.Bay, false, lair.Yaw);
-                    if (lair.Threat > run.Threat) f.State = FoeState.Dead;
+                    if (plan.Edition < 3 && lair.Threat > run.Threat) f.State = FoeState.Dead;
                     run.Foes[run.FoeCount] = f;
                     Nest(run.FoeCount++);
                 }
                 // Only at the start of an expedition. Existing checkpoints
                 // keep every index and never acquire an unseen traveller.
-                if (plan.Supply is Scavenger supplies && run.FoeCount < RunState.MostFoes - 8)
+                if (plan.Supply is Scavenger supplies && run.FoeCount < RunState.MostFoes - Mates.Party)
                 {
                     Point at = supplies.Turns[0].At;
                     int k = run.FoeCount++;
                     run.Foes[k] = Fresh(FoeKind.Rival, at, Scavenger.Camp, false, (supplies.Turns[1].At - at).Yaw);
                     run.Minds[k].Step = 1;
                 }
+                foreach (var den in plan.Dens)
+                {
+                    run.Foes[run.FoeCount] = Fresh(den.Kind, den.At, den.Bay, false, den.Yaw);
+                    Nest(run.FoeCount++);
+                }
                 return;
             }
+            // A new day does not refill an occupied expedition.
+            if (plan.Edition >= 3) return;
             int n = 2;
             foreach (var lair in plan.Lairs)
             {
@@ -65,12 +77,19 @@ namespace Labyrinth.Simulation
             }
         }
 
-        // The treasure moves, and so does everything else.
+        // The mechanism wakes. Occupants of the present island are
+        // already here. The noise and sight of the carrier can reach
+        // them through the very same openings as on the walk in.
         void Wake()
         {
             run.Awake = true;
             run.AwakeTicks = 1;
             Notify(VoyageEventKind.Woke, plan.Arena, target: (int)plan.Curse);
+            if (plan.Edition >= 3)
+            {
+                if (run.Knows(Mark.DaskPaid)) LadderDown();
+                return;
+            }
             float strength = RunRules.FoeHealth(run.Threat, 1);
             int party = 0, due = 0, risen = 0;
             for (int i = 0; i < Rules.Crew; i++) if (Quarry(i)) party++;
@@ -178,7 +197,8 @@ namespace Labyrinth.Simulation
                 if (!f.Alive) { if (f.Timer < 300) f.Timer++; continue; }
                 if (f.Timer > 0) f.Timer--;
                 if (f.Kind == FoeKind.Porter) { if (plan.Edition < 2) Follow(ref f); else Attend(ref f, i); continue; }
-                if (!f.Woken && !Watched(f.At, RunRules.NearFoes))
+                if ((plan.Edition >= 3 || !f.Woken) && !Watched(f.At, RunRules.NearFoes) &&
+                    !(plan.Edition >= 3 && f.Home == Walker))
                 {
                     if (plan.Edition >= 3) ReturnToDen(ref f, i);
                     else if (f.State != Home(f.Kind)) { f.At = f.Anchor; f.Target = -1; Nest(i); }
@@ -270,7 +290,7 @@ namespace Labyrinth.Simulation
             return at.Distance(f.Anchor) <= reach * (f.State == FoeState.Chase ? 4 : 3);
         }
 
-        bool Sees(in Foe f, int seat, float range)
+        bool Sees(in Foe f, int seat, float range, bool witness = false)
         {
             Sailor p = crew[seat];
             if (!Quarry(seat) || Harbor.OnBoat(p.Position, Phase) || Harbor.OnShip(p.Position)) return false;
@@ -279,7 +299,7 @@ namespace Labyrinth.Simulation
             bool nesting = Nesting(f);
             if (nesting && !NearNest(f, p.Position)) return false;
             Vital v = Of(seat);
-            if (plan.Edition > 1 && (range = Veil(f, seat, range)) <= 0) return false;
+            if (plan.Edition > 1 && (range = Veil(f, seat, range, witness)) <= 0) return false;
             if (v.Lit && Clock >= Rules.Dusk) range *= 1.3f;
             if (HeldBy(seat) && plan.Curse == Curse.Burning) range *= 2;
             // The Hunter hears the singing relic through the route between
@@ -562,11 +582,13 @@ namespace Labyrinth.Simulation
         {
             var card = Foes.Card(f.Kind);
             float pace = card.Pace * RunRules.FoePace(run.Threat);
-            bool night = Clock >= Rules.Dusk || run.Awake || plan.Edition > 1 && (plan.Card.Cold || run.Since(Dawn.Hounds));
+            bool night = Clock >= Rules.Dusk || plan.Edition < 3 && run.Awake ||
+                plan.Edition > 1 && (plan.Card.Cold || run.Since(Dawn.Hounds));
             bool nesting = Nesting(f);
             bool listens = plan.Edition >= 3 && !Colony(f);
             if (plan.Edition > 1 && (!nesting || NearNest(f, run.BirdAt)) && Stray(ref f, index, pace, mate)) return;
-            if (f.Kind == FoeKind.Hound && !night && f.State == FoeState.Rest && !Watched(f.At, 4)) return;
+            if (f.Kind == FoeKind.Hound && !night && f.State == FoeState.Rest &&
+                (plan.Edition < 3 || f.At.Distance(f.Anchor) < .75f) && !Watched(f.At, 4)) return;
             if (f.Kind == FoeKind.Sentinel && (f.State == FoeState.Chase || f.State == FoeState.Windup) && Pinned(f))
             {
                 // Caught with an arm up, it has to begin again, tell and all.
@@ -584,6 +606,11 @@ namespace Labyrinth.Simulation
             {
                 case FoeState.Rest:
                 case FoeState.Prowl:
+                    // A price paid at the toll and the red thread hold
+                    // until this person sees somebody carrying the prize.
+                    if (plan.Edition >= 3 && (run.Ticks + index) % 5 == 0 && Grip == Grip.Player &&
+                        (Kin(f) || Peaceful(f) && !run.Knows(Mark.Truce)) &&
+                        Sees(f, Carrier, card.Sight, witness: true)) f.Woken = true;
                     int seat = (run.Ticks + index) % 5 == 0 ? Notice(f, card.Sight) : -1;
                     if (seat < 0 && listens) seat = Overheard(f);
                     if (seat >= 0)
@@ -596,6 +623,7 @@ namespace Labyrinth.Simulation
                     }
                     if (plan.Edition < 3 && f.Woken && Quarry(out Point quarry)) Pace(ref f, Waypoint(f.At, quarry), pace * .72f, mate: mate);
                     else if (Beat(f, index, out Point post)) { f.State = FoeState.Prowl; Pace(ref f, Waypoint(f.At, post), pace * .45f, mate: mate); }
+                    else if (plan.Edition >= 3 && f.Home == Walker) f.State = FoeState.Rest;
                     else if (f.At.Distance(f.Anchor) > (nesting ? card.Radius : 1.5f))
                         Pace(ref f, nesting ? f.Anchor : Waypoint(f.At, f.Anchor), pace * .5f, mate: mate);
                     else f.State = FoeState.Rest;
@@ -615,7 +643,7 @@ namespace Labyrinth.Simulation
                     }
                     Point prey = listens ? run.Minds[index].Aim : crew[f.Target].Position;
                     float gap = prey.Distance(f.At);
-                    if (listens && !sensed && (gap < 1 || prey.Squared == 0))
+                    if (listens && !sensed && gap < 1)
                     {
                         f.Target = -1;
                         Enter(ref f, FoeState.Prowl, 0);
@@ -680,6 +708,11 @@ namespace Labyrinth.Simulation
         bool Beat(in Foe f, int index, out Point post)
         {
             post = f.Anchor;
+            if (plan.Edition >= 3 && f.Home == Walker)
+            {
+                plan.WatchPost(f.Anchor, Clock, out post);
+                return f.At.Distance(post) > .6f;
+            }
             if (f.Kind != FoeKind.Acolyte || f.Home < 0 || f.Home == plan.Maze.Heart) return false;
             if ((run.Ticks / (14 * Rules.Hz) + index) % 2 != 0)
                 for (int k = 0; k < 4; k++)

@@ -8,7 +8,7 @@ namespace Labyrinth.Simulation
     public sealed partial class Expedition
     {
         // Where a foe belongs when it is not the maze.
-        const short Hiding = -2, Walker = -3, Paid = -4, Pack = -5;
+        const short Hiding = RunPlan.BlindHome, Walker = RunPlan.WatchHome, Paid = -4, Pack = -5;
         const float Quench = 9;
 
         ThemeCard Theme => plan.Card;
@@ -28,8 +28,8 @@ namespace Labyrinth.Simulation
             if (run.Bird > 0 && --run.Bird % 40 == 0) Tell(VoyageEventKind.Chimed, run.BirdAt, run.BirdY + .2f, target: 1, value: 45);
             Trip();
             BearCurse();
-            if (Clock == Rules.Dusk) SendWalkers();
-            if (run.AwakeTicks == 2) Reckon();
+            if (plan.Edition < 3 && Clock == Rules.Dusk) SendWalkers();
+            if (plan.Edition < 3 && run.AwakeTicks == 2) Reckon();
             if (run.Awake) Pursue();
             StepJobs();
             StepParty();
@@ -112,9 +112,9 @@ namespace Labyrinth.Simulation
 
         // How far this foe could make this hunter out today. Nothing at all
         // when there is smoke between them, or a bargain.
-        float Veil(in Foe f, int seat, float range)
+        float Veil(in Foe f, int seat, float range, bool witness)
         {
-            if (Peaceful(f) || Kin(f)) return 0;
+            if (!witness && (Peaceful(f) || Kin(f))) return 0;
             Sailor p = crew[seat];
             bool running = p.Moving && crew.Intent(seat).Walk.Length > 1, fog = run.Since(Dawn.Fog);
             range *= Theme.Sight;
@@ -123,7 +123,8 @@ namespace Labyrinth.Simulation
             if (Of(seat).Armour == Ware.Cloak) range *= .72f;
             if (Theme.Pools > 0 && Wading(seat)) range *= 1.5f;
             if (SmokeBetween(f.At, p.Position)) return 0;
-            if (f.Home == Hiding && f.State == FoeState.Rest) range = MathF.Min(range, IslandRules.AmbushSight);
+            if (f.Home == Hiding && f.State == FoeState.Rest && plan.Covered(f.Anchor, run))
+                range = MathF.Min(range, IslandRules.AmbushSight);
             return range;
         }
 
@@ -141,16 +142,36 @@ namespace Labyrinth.Simulation
 
         // Tollmen keep their word until the glass comes through.
         bool Peaceful(in Foe f) => f.Kind == FoeKind.Rival && !Scavenger.Is(f) && plan.Tolled && !f.Woken &&
-            (run.Knows(Mark.Truce) || !run.Awake && !run.Knows(Mark.TollRun) && f.Anchor.Distance(plan.Gate) < 12);
+            (run.Knows(Mark.Truce) || (plan.Edition >= 3 || !run.Awake && !run.Knows(Mark.TollRun)) &&
+                f.Anchor.Distance(plan.Gate) < 12);
 
-        void Provoke(in Foe f, int seat) { if (seat >= 0 && plan.Tolled && Peaceful(f)) run.Learn(Mark.TollRun); }
+        void Provoke(ref Foe f, int seat)
+        {
+            if (seat < 0) return;
+            if (Peaceful(f)) run.Learn(Mark.TollRun);
+            if (plan.Edition >= 3 && (Peaceful(f) || Kin(f))) f.Woken = true;
+        }
 
         void AskToll(int seat)
         {
-            if (!plan.Tolled || run.Awake || run.Knows(Mark.TollPaid) || run.Knows(Mark.TollRun) || run.Knows(Mark.Truce)) return;
+            if (!plan.Tolled || run.Knows(Mark.TollPaid) || run.Knows(Mark.Truce) ||
+                plan.Edition < 3 && (run.Awake || run.Knows(Mark.TollRun))) return;
             Point d = crew[seat].Position - plan.Gate;
             float along = d.Dot(plan.GateAhead);
             if (along < 1.5f || along > 6 || MathF.Abs(d.Dot(plan.GateAhead.Right)) > 6.5f) return;
+            if (plan.Edition >= 3)
+            {
+                for (int i = 2; i < run.FoeCount; i++)
+                {
+                    ref Foe guard = ref run.Foes[i];
+                    if (!guard.Alive || !Peaceful(guard) ||
+                        !Sees(guard, seat, Foes.Card(guard.Kind).Sight, witness: true)) continue;
+                    guard.Woken = true;
+                    run.Learn(Mark.TollRun);
+                    Tell(VoyageEventKind.Voice, guard.At, guard.Y + 1.5f, value: 90);
+                }
+                return;
+            }
             run.Learn(Mark.TollRun);
             Tell(VoyageEventKind.Voice, plan.Gate, Floor(plan.Gate) + 1.5f, value: 90);
         }
@@ -167,7 +188,7 @@ namespace Labyrinth.Simulation
                 if (f.At.Distance(run.BirdAt) > 1.2f) Pace(ref f, Waypoint(f.At, run.BirdAt), pace * .85f, mate: mate);
                 return true;
             }
-            if (f.Home != Walker || f.State > FoeState.Prowl || (run.Ticks + index) % 5 == 0) return false;
+            if (plan.Edition >= 3 || f.Home != Walker || f.State > FoeState.Prowl || (run.Ticks + index) % 5 == 0) return false;
             // Up and down the same road they always took.
             float beat = .5f + .5f * MathF.Sin(run.Ticks * .0011f + index * 1.9f);
             Point goal = Island.Road[(int)(beat * (Island.Road.Count - 1))];
@@ -227,8 +248,9 @@ namespace Labyrinth.Simulation
         // Called when the day turns, before what sleeps on the island is refilled.
         void NewDay()
         {
-            for (int i = 2; i < run.FoeCount; i++)
-                if (run.Foes[i].Home == Walker && run.Foes[i].Alive && !Watched(run.Foes[i].At, 20)) Vanish(ref run.Foes[i]);
+            if (plan.Edition < 3)
+                for (int i = 2; i < run.FoeCount; i++)
+                    if (run.Foes[i].Home == Walker && run.Foes[i].Alive && !Watched(run.Foes[i].At, 20)) Vanish(ref run.Foes[i]);
             int night = run.Day - 2;
             if (night < plan.Dawns.Count)
                 switch (plan.Dawns[night])
@@ -237,7 +259,7 @@ namespace Labyrinth.Simulation
                         int i = plan.Looted;
                         if (i >= 0 && !run.Has(i, RunState.Opened)) run.Spots[i] |= RunState.Opened | RunState.CoinsTaken | RunState.Cut | 7;
                         break;
-                    case Dawn.Raiders:
+                    case Dawn.Raiders when plan.Edition < 3:
                         for (int k = 0; k < 2; k++)
                         {
                             Point p = Island.Road[Island.Road.Count * (k + 1) / 3];
@@ -277,6 +299,7 @@ namespace Labyrinth.Simulation
             Point glass = this[BodyId.Tideglass].Position;
             if (!Outside(glass)) return;
             if (run.AwakeTicks % (5 * Rules.Hz) == 0) Tell(VoyageEventKind.Chimed, Island.Port.Beacon, Floor(Island.Port.Beacon) + 6, target: 3, value: 95);
+            if (plan.Edition >= 3) return;
             if (run.AwakeTicks % IslandRules.PackEvery != 0 || run.Packs >= IslandRules.MostPack) return;
             var door = Island.Works.Entrance;
             Point gate = door.Along(4);

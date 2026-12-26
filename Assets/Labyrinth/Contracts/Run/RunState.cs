@@ -118,7 +118,7 @@ namespace Labyrinth.Contracts
         partial void ExchangeFoes(Pipe p);
         partial void ExchangeIsland(Pipe p);
 
-        public int Threat => Math.Min(RunRules.MostThreat, Day + (Awake ? 1 : 0));
+        public int Threat => Math.Min(RunRules.MostThreat, Day + (plan.Edition < 3 && Awake ? 1 : 0));
         public bool Knows(Mark mark) => ((mark < (Mark)64 ? Marks : more) & 1UL << ((int)mark & 63)) != 0;
         public void Learn(Mark mark)
         {

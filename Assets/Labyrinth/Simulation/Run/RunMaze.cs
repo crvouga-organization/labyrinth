@@ -40,7 +40,7 @@ namespace Labyrinth.Simulation
             StepLibrary();
             StepFlood();
             StepFolk();
-            StepWaves();
+            if (plan.Edition < 3) StepWaves();
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
                 if (run.Snare[seat] > 0) run.Snare[seat]--;

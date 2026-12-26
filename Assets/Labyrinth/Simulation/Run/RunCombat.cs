@@ -64,7 +64,7 @@ namespace Labyrinth.Simulation
         {
             ref Foe f = ref run.Foes[i];
             if (!f.Alive || Foes.Hidden(f)) return;
-            if (plan.Edition > 1) Provoke(f, seat);
+            if (plan.Edition > 1) Provoke(ref f, seat);
             if (burning && f.Kind is FoeKind.Briar or FoeKind.FalseCoffer) harm *= 3;
             if (f.State == FoeState.Notice && Foes.Boss(f.Kind) && f.Kind != FoeKind.Warden) harm = (harm + 1) / 2;
             if (f.State == FoeState.Exposed) harm *= 2;

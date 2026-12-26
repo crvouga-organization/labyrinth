@@ -9,13 +9,14 @@ namespace Labyrinth.Simulation
         int CompanionVoice(MateKind kind) =>
             plan.Edition < 3 ? -1 : RunStory.VoiceSource(Mates.Card(kind).Who);
 
-        void Enlist(MateKind kind, Point at, int seat)
+        void Enlist(MateKind kind, Point at, int seat, int standing = -1)
         {
             int place = -1;
             for (int i = 0; i < run.Party.Length && place < 0; i++) if (!run.Party[i].Here) place = i;
-            int slot = place < 0 ? -1 : Vacant();
+            int slot = place < 0 ? -1 : standing >= 0 ? standing : Vacant();
             if (slot < 0) return;
-            run.Foes[slot] = new Foe
+            if (standing >= 0) run.Foes[slot].Target = (sbyte)seat;
+            else run.Foes[slot] = new Foe
             {
                 Kind = FoeKind.Porter, At = at, Anchor = at, Y = Floor(at), Home = kind == MateKind.Friend ? Paid : (short)-1, Target = (sbyte)seat,
                 Health = Mates.Card(kind).Health, State = FoeState.Chase
@@ -40,8 +41,7 @@ namespace Labyrinth.Simulation
             {
                 ref Mate m = ref run.Party[i];
                 if (!m.Here) continue;
-                int wage = Mates.Card(m.Kind).Wage;
-                if (m.Kind == MateKind.Issa && plan.FalseMate == MateKind.Issa) wage = 0;
+                int wage = run.Wage(m.Kind);
                 m.Left = Mates.Satchel;
                 if (wage > run.Coins) { Part(i); continue; }
                 run.Coins -= (ushort)wage;
@@ -132,10 +132,37 @@ namespace Labyrinth.Simulation
             return false;
         }
 
+        // A favour buys help from the watch already on duty. The sailor
+        // must get close enough to be recognised or call from the road.
+        void WatchQuay(ref Foe guard, int index)
+        {
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                var p = crew[seat];
+                if (!p.Active || !p.Online) continue;
+                bool call = crew.Intent(seat).Action == Verb.Call && Carries(guard.At, guard.Y, seat, 1) > 0;
+                if (!call && ((run.Ticks + index) % 5 != 0 || guard.At.Distance(p.Position) > 6 ||
+                    !contacts.Clear(guard.At, guard.Y + 1.45f, p.Position, p.Y + 1.3f))) continue;
+                Face(ref guard, p.Position, 6);
+                for (int j = 0; j < plan.Jobs.Count; j++)
+                    if (plan.Jobs[j].Card.Friend && run.Knows(Mark.Paid0 + (byte)j))
+                    {
+                        Enlist(MateKind.Friend, guard.At, seat, index);
+                        return;
+                    }
+                return;
+            }
+        }
+
         // Each keeps close in their own way.
         void Attend(ref Foe f, int index)
         {
             int at = run.Mated(index);
+            if (at < 0 && f.Home == RunPlan.QuayWatch)
+            {
+                WatchQuay(ref f, index);
+                return;
+            }
             if (at < 0) { Vanish(ref f); return; }
             ref Mate m = ref run.Party[at];
             if (m.Mood == Mate.Turning) { Face(ref f, this[BodyId.Tideglass].Position, 5); return; }
@@ -181,7 +208,8 @@ namespace Labyrinth.Simulation
                 int comer = Threat(f, post, 13);
                 if (comer > 0) Strike(ref f, ref focus, comer, card);
                 else if (f.At.Distance(post) > 1) Pace(ref f, Guide(f.At, post), card.Pace);
-                else Face(ref f, ahead, 3);
+                else if (f.At.Distance(ahead) < 12 && contacts.Clear(f.At, f.Y + 1.45f, ahead, crew[lead].Y + 1.3f))
+                    Face(ref f, ahead, 3);
                 return;
             }
             float gap = f.At.Distance(ahead);

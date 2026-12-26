@@ -134,7 +134,7 @@ namespace Labyrinth.Contracts
         public byte Hits;       // a bit per seat already hurt by this blow
         public short Health, Timer, Home; // ticks left in the state, bay or -1
         public sbyte Target;    // seat, or -1
-        public bool Woken;      // came with the treasure
+        public bool Woken;      // personally alarmed, or raised with the treasure on old charts
         public Point At, Anchor;
         public float Y, Yaw;
         public bool Alive => State != FoeState.Dead;

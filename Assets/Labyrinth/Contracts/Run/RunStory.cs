@@ -234,8 +234,8 @@ namespace Labyrinth.Contracts
                 Go("Why the red thread?", Talk.AnselAsk),
                 Go("You serve the Warden.", Talk.AnselCaught, need: Mark.RedThread, bar: Mark.AnselExposed, set: Mark.AnselExposed),
                 Bye("No, thank you."));
-            p[(int)Talk.AnselWay] = new Page(Person.Ansel, "Just here. Stand in the light a moment. They'll want to see you.",
-                new Choice { Text = "Who will?", Deed = Deed.Ambush });
+            p[(int)Talk.AnselWay] = new Page(Person.Ansel, "Here, in the light. The keeper said I'd know a thief by the eyes.",
+                new Choice { Text = "Put the sling down, Ansel.", Deed = Deed.Ambush });
             p[(int)Talk.AnselAsk] = new Page(Person.Ansel, "An old custom. Everyone who stays wears one. You will too, I think.",
                 Go("Back", Talk.Ansel));
             p[(int)Talk.AnselCaught] = new Page(Person.Ansel,

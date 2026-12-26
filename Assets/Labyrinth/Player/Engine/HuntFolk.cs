@@ -144,6 +144,9 @@ namespace Labyrinth.Player
                 int mate = plan.Edition > 1 ? run.Mated(i) : -1;
                 var kind = mate >= 0 && f.Kind == FoeKind.Porter ? run.Party[mate].Kind : MateKind.None;
                 if (kind != MateKind.None) outfit = cast.Mates[(int)kind];
+                if (f.Home == RunPlan.QuayWatch) outfit = cast.Mates[(int)MateKind.Friend];
+                var challenger = plan.Challenger(f);
+                if (challenger != Person.Count) outfit = cast.People[(int)challenger];
                 float sink = f.Alive ? 0 : Rules.Ease((f.Timer - FoeMotion.Remains * .6f) / (FoeMotion.Remains * .4f)) * .6f;
                 var support = FootSupport.Ground(island, at);
                 var input = new BodyInput(at, y - sink, yaw, f.Alive ? velocity : default, support, support)
@@ -153,6 +156,8 @@ namespace Labyrinth.Player
                     Fatigue = f.State == FoeState.Stunned ? 1 : 0
                 };
                 float left = f.Timer + 1 - frame.Alpha;
+                if (f.Alive && challenger != Person.Count)
+                    input.Speaking = voices[(int)challenger].Observe(view, challenger, frame.Seconds, contacts);
                 if (Scavenger.Is(f) && plan.Supply != null)
                 {
                     var traveller = Get(1000 + i, outfit, cudgel);

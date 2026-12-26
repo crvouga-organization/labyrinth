@@ -370,7 +370,10 @@ namespace Labyrinth.Simulation
                 case Deed.Repair: v.WeaponWear = v.ArmourWear = 0; break;
                 case Deed.Sharpen: v.Edge = 1; break;
                 case Deed.Hire: HirePorter(plan.Spots[v.Speaker], seat); break;
-                case Deed.Ambush: Betray(plan.Spots[v.Speaker]); break;
+                case Deed.Ambush:
+                    if (plan.Edition >= 3) Challenge(v.Speaker, seat, FoeKind.Acolyte);
+                    else Betray(plan.Spots[v.Speaker]);
+                    break;
                 default: MazeDeed(c.Deed, seat, v.Speaker); break;
             }
             if (plan.Edition >= 3 && v.Speaker >= 0 && c.Next != Talk.None && c.Next != v.Page)

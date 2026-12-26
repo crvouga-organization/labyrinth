@@ -10,11 +10,19 @@ namespace Labyrinth.Simulation
     {
         internal void Place(int seat, Point at, float y)
         {
-            bodies[seat] = new Body(at, y + .02f, bodies[seat].Yaw, support: Support.Ground);
+            StandAt(seat, at, y);
+            Mend(seat);
+        }
+
+        // Move a test sailor without clearing the witnesses being tested.
+        internal void StandAt(int seat, Point at, float y, Point? facing = null)
+        {
+            float yaw = facing?.Yaw ?? bodies[seat].Yaw;
+            bodies[seat] = new Body(at, y + .02f, yaw, support: Support.Ground);
             ref Sailor p = ref crew.Mutable(seat);
             p.Position = at;
             p.Y = y + .02f;
-            Mend(seat);
+            if (facing.HasValue) p.Yaw = yaw;
         }
 
         // A trial is about one thing, and days of play go by in it. Whatever

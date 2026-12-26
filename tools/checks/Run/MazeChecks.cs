@@ -504,7 +504,10 @@ namespace Labyrinth.Checks.Run
                 bool done = who switch
                 {
                     Person.Halvard => Reply(c => c.Take == Ware.Bread) && (!Drawn() || Run.Spots.Where((x, k) => plan.Spots[k].Kind == SpotKind.Ladder && plan.Spots[k].Arg == 1 && plan.Spots[plan.Spots[k].Link].Arg == 0 && (x & RunState.Opened) != 0).Any()),
-                    Person.Dask => Reply(c => c.Deed == Deed.Duel) && Enumerable.Range(0, Run.FoeCount).Count(k => Run.Foes[k].Alive && Run.Foes[k].Kind == FoeKind.Rival) == 2 && !Run.Present(i),
+                    Person.Dask => Reply(c => c.Deed == Deed.Duel) && !Run.Present(i) &&
+                        Run.Foes.Take(Run.FoeCount).Count(f => f.Alive && f.Kind == FoeKind.Rival) == (plan.Edition >= 3 ? 1 : 2) &&
+                        (plan.Edition < 3 || Run.Foes.Take(Run.FoeCount).Any(f => f.Alive &&
+                            plan.Challenger(f) == who && f.At.Distance(s.PersonAt) < .1f)),
                     Person.Maren => Turnto(Talk.MarenThread) && Reply(c => c.Deed == Deed.Vow) && Run.Knows(Mark.Threaded) && Me.Most == RunRules.Health - 2,
                     Person.Esker => Reply(c => c.Set == Mark.WorksHeld) && Run.Still(HazardKind.Axe) && Run.Still(HazardKind.Hand),
                     Person.Ibb => Turnto(Talk.IbbWake), Person.Una => Turnto(Talk.UnaLive),

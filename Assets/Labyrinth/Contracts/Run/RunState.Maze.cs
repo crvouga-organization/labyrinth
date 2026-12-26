@@ -54,7 +54,8 @@ namespace Labyrinth.Contracts
         {
             var s = plan.Spots[spot];
             if (s.Kind != SpotKind.Person || s.Arg < (byte)Person.Una || s.Arg > (byte)Person.Esker) return false;
-            return Awake || s.Arg == (byte)Person.Halvard && Knows(Mark.HalvardFed) || s.Arg == (byte)Person.Maren && Knows(Mark.MarenDoubts);
+            return plan.Edition < 3 && (Awake || s.Arg == (byte)Person.Halvard && Knows(Mark.HalvardFed) ||
+                s.Arg == (byte)Person.Maren && Knows(Mark.MarenDoubts));
         }
 
         // A spanner in the works.

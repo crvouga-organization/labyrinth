@@ -170,11 +170,13 @@ namespace Labyrinth.Player
 
         public static string Hour(int clock, bool awake)
         {
-            if (awake) return "The maze is awake";
+            if (awake && clock >= Rules.Night) return "Night   /   The gate is open";
+            if (awake && clock >= Rules.Dusk) return "Dusk   /   The gate is open";
             if (clock >= Rules.Night) return "Night   /   The maze gate is shut";
             if (clock >= Rules.Dusk) return "Dusk   /   The gate is closing";
             float t = clock / (float)Rules.Dusk;
-            return t < .3f ? "Morning" : t < .6f ? "Midday" : t < .85f ? "Afternoon" : "Late afternoon   /   The gate shuts at nightfall";
+            return t < .3f ? "Morning" : t < .6f ? "Midday" : t < .85f ? "Afternoon" :
+                awake ? "Late afternoon" : "Late afternoon   /   The gate shuts at nightfall";
         }
 
         public static string Opening(RunPlan plan)

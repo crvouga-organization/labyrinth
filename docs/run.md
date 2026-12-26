@@ -218,18 +218,34 @@ errand is kept only if every place it needs could be put down. Thanks are goods
 the maze asks for. Two riddles can only be answered from the old stones, on
 this island or an earlier one.
 
-Three people can be hired. One of them means to take the treasure. The liar
-shows two of three signs (works for nothing, hides a cuff, swears by a mother)
-and an honest one never shows more than one.
+Three people can be hired. Their stories can disagree. On third-edition
+islands a lie cannot start a fight on a timer. A warning already given in
+an older save still plays out. A volunteer at the quay can recognise a crew
+who helped the port. Get within six metres in sight or call within earshot.
+The volunteer keeps the same place in the population when joining the crew.
 
-`Dawn` lists what a night can do to an island. The plan draws them in order, so
-the board can say what the last night did and what the next one will do, and so
-can the offer to sleep. Prices and threat rise as well.
+The village and the sailors keep the same daylight after a lift. An older
+third-edition checkpoint may have sent the village home while the sailors
+still had daylight. In that case the village keeps its recorded evening
+until the sun catches up. This avoids counting another dawn, changing the
+saved hour on load or paying the crew twice. A second save during that
+evening preserves it. Earlier editions retain their original clock.
 
-Four blinds stand along the road before anybody waits in them. Pulled apart on
-the way in, they stay empty on the way out. When the treasure moves the town
-shuts, packs leave the gate at a steady beat, and whoever the crew has earned
-stands at the quay.
+After the island is furnished, [FitDens](../Assets/Labyrinth/Contracts/Run/RunPlan.Dens.cs)
+checks ground, bodies, masonry, hazards and travel to the road. A walker
+needs cover and a clear five- or eight-metre approach. Deeper cover loses
+its light earlier during the thirty seconds of dusk. The walk back at
+dawn uses the same saved anchor. Blinds have a gap facing the road, with
+room either side for whoever fits. Pulling the brush apart makes a sound
+and removes the screen. Lighting a watch fire can draw nearby hounds. An
+empty watch is possible. Only side courts with one or two exits can take
+additional groups. An entire nest or pair must fit.
+
+The plan is deterministic at mount. The authority admits the occupants once,
+after the original job guards and traveller, leaving room for the company.
+Restoring a run never fills an empty slot with a new inhabitant. This is
+local seating and a checked approach to the road. A later obstruction can
+still interrupt the journey.
 
 Whatever a run puts in the woods stands in a clearing. `RunPlan.Woods` owns the
 trees of a run, with those round its places, pools, dens and trails felled, and
@@ -359,17 +375,20 @@ so that none of them hangs behind a crate.
 
 The people belong to kinds of places, so the areas of a run decide who is
 there. One of two sisters lies about everything, starting with where she is
-sitting. Whoever is crossed or promised to turns up again when the maze wakes.
+sitting. Dask fights where he was speaking. Ansel can turn his own sling
+on a sailor. For both, the anchor identifies the original speaker for the
+figure and voice as they move. A toll or red thread protects the crew
+until a particular guard sees the glass carried or comes under attack.
+The witness remembers what happened across a save.
 
-Lifting the treasure wakes the maze. Two walls fall and up to four rise, always
-leaving a way from every court. Fires go out from the inside, blades and
-shutters quicken, the hand of the clock turns back, roots feel a walk, and
-`RunRules.Waves` times something new gets up ahead of the treasure. How many of
-the sleeping lairs get up goes by the size of the crew (`RunRules.Rises`), and
-only some of those come looking for the treasure (`RunRules.Seekers`). The rest
-lie where they are until they see somebody. The Hunter makes for its den first.
-Only the fire in the heart, lit by the end of the Warden, burns on, and a coffer
-beside it holds what the way out will ask for.
+Lifting the treasure opens the way home. Two walls fall and up to four
+rise, leaving a way from every court. The older mechanisms can change
+their beat. The Hunter keeps its health and pursuit. There are no waves
+of new arrivals on current islands. A walk still passes through roots,
+while a rush or a roll catches. The test in
+[WatchChecks](../tools/checks/Run/WatchChecks.cs) lifts the glass, passes
+the old wave time and repeats the sighting around a stone corner with
+empty hands. It also checks a night watch and its return after reloading.
 
 Whoever sits still by a burning fire in the maze gets their breath back, slowly
 and not all of it. It costs daylight, which is the price of everything else as

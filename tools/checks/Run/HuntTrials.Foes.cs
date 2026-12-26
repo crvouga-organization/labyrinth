@@ -596,6 +596,7 @@ namespace Labyrinth.Checks
             trials.Company();
             trials.Retreat();
             trials.Pursuit();
+            trials.Departure();
             float nearest = trials.Colony();
             Require(nearest >= 2 * Foes.Card(FoeKind.Rat).Radius, $"Cellar rats overlapped at {nearest:F4} m");
             float apart = trials.SideBySide();

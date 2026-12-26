@@ -150,6 +150,25 @@ namespace Labyrinth.Contracts
             return false;
         }
 
+        // A sleeping place has to clear even a closed door, a risen
+        // column and the whole swing of a raft. There is no live run yet.
+        internal bool Occupied(Point p, float low, float high, float girth)
+        {
+            var near = Near(p);
+            for (int n = 0; n < near.Count; n++)
+            {
+                var b = all[near[n]];
+                if (b.Travel.Squared > 0)
+                {
+                    Point d = p - b.At;
+                    if (MathF.Abs(d.X) < b.Half.X + girth + MathF.Abs(b.Travel.X) &&
+                        MathF.Abs(d.Z) < b.Half.Z + girth + MathF.Abs(b.Travel.Z)) return true;
+                }
+                else if (Holds(b, p, low, high, girth, 0, Step)) return true;
+            }
+            return false;
+        }
+
         static bool Holds(in Built b, Point p, float low, float high, float girth, float ticks, float step)
         {
             Point d = p - b.At - b.Shift(ticks);

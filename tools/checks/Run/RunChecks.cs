@@ -372,11 +372,12 @@ namespace Labyrinth.Checks
                     int asleep = plan.Lairs.Count(l => !l.Woken), woken = plan.Lairs.Count(l => l.Woken);
                     var guards = plan.Lairs.Where(l => l.Bay >= 0 && !l.Woken && l.Threat == 1).ToArray();
                     int barred = plan.Way.Count(bay => guards.Any(l => l.Bay == bay));
-                    Require(asleep + 2 <= RunState.MostFoes - 8 && woken >= 6, $"seed {island.Seed} has {asleep} lairs and {woken} that wake");
+                    CheckDens(plan, $"seed {island.Seed}");
+                    Require(woken >= 6, $"seed {island.Seed} has only {woken} reserve sites");
                     Require(barred >= 3, $"seed {island.Seed} can be walked to the heart past {barred} lairs");
                     foreach (var fire in plan.Spots.Where(s => s.Kind == SpotKind.Hearth && s.Ring != Ring.None))
                         Require(plan.Lairs.All(l => l.At.Distance(fire.At) > 6), $"seed {island.Seed} has a lair at the fire at {fire.At}");
-                    if (plan == plans[1]) Console.WriteLine($"seed {island.Seed}: {plan.Way.Count} courts to the heart, {barred} of them held, {asleep} lairs, {woken} more when it wakes, {healing} healing and {oil} oil");
+                    if (plan == plans[1]) Console.WriteLine($"seed {island.Seed}: {plan.Way.Count} courts to the heart, {barred} of them held, {asleep} lairs, {plan.Dens.Count} extra residents, {healing} healing and {oil} oil");
                     Require(plan.Bane != RunStory.Weaknesses[plan.Decoy], "the rumour and the truth agree");
                     for (int i = 0; i < plan.Spots.Count; i++)
                         for (int j = 0; j < i; j++)
