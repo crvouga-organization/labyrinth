@@ -44,7 +44,8 @@ const save = (file, bytes) => writeFileSync(join(dir, file), bytes, { flag: "wx"
 const { browserHost } = await import(pathToFileURL(resolve(source, "platform/cloudflare/browser-host.mjs")));
 const control = createServer(), site = createServer();
 const peers = [], guests = [], channels = new Set();
-let cleanup, viewer, report, pipe, game, checkReturn;
+const shots = {};
+let cleanup, viewer, report, pipe, game, checkReturn, recording;
 
 async function attach(host) {
   site.on("connection", client => {
@@ -198,7 +199,7 @@ try {
     await page.evaluate(() => window.prepareMix());
   }
   await delay(5000);
-  const recording = movie ? await record(page, cdp, dir, 2) : null;
+  if (movie) recording = await record(page, cdp, dir, 2);
   // Walk the deck and look all round, noting memory once a minute.
   const walk = async () => {
     for (let i = 0; i <= +minutes; ++i) {
@@ -212,7 +213,6 @@ try {
   // Ahead of a flight the walk only passes the time, so night can be timed.
   if (survey && +minutes) await walk();
   const startMs = await clock();
-  const shots = {};
   const mark = async name => {
     await frame();
     const { tick, x, z, yaw, pitch } = peer.last;
@@ -293,6 +293,7 @@ try {
   await context.close();
 } catch (error) {
   // Preserve the failure without logging URLs, browser storage or tickets.
+  await recording?.failed(shots).catch(() => console.error("Could not finish the failed capture"));
   const last = peers[0]?.last;
   if (last) {
     const { tick, ack, x, z, yaw, pitch, bearing, offer, state } = last;

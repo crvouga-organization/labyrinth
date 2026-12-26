@@ -135,6 +135,14 @@ Seeds are unsigned decimal strings. The scenarios submit ordinary menu
 and player inputs. Only a successful room shutdown and storage check
 publish report.json. Retain failed captures separately.
 
+During a movie, a failed route drains the live mix and retains the last
+named shots and audio measurements in `failure-capture.json`. A null mix
+means the recorder could recover no usable timing for audio. In that case
+use only the stills and their positions in `pictures.json`. For a complete
+mix, check the continuity figures before encoding the failed take in a
+working copy. Keep the original frames and PCM. Report where the route
+stopped and leave the failure in the results.
+
 Use `listen` for a short deck recording with sound. For the approach study,
 run `./lab check browser-frames --sight 17` to inspect the waypoints. Use
 `sight-plan` on the old pair to walk them without grading new geometry.

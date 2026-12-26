@@ -223,12 +223,18 @@ export async function record(page, cdp, dir, everyNthFrame = 1) {
     const { ms, file } = frames.find(f => f.ms >= mark);
     return { ms, jpeg: readFileSync(join(folder, file)) };
   }
-  async function finish() {
-    const mix = monitor.summary(await page.evaluate(() => window.endMix()));
-    await cdp.send("Page.stopScreencast");
-    cdp.off("Page.screencastFrame", receive);
+  async function drain() {
+    let mix;
+    try {
+      mix = monitor.summary(await page.evaluate(() => window.endMix()));
+    } finally {
+      try { await cdp.send("Page.stopScreencast"); }
+      finally {
+        cdp.off("Page.screencastFrame", receive);
+        writeFileSync(join(dir, "pictures.json"), JSON.stringify(frames));
+      }
+    }
     assert.ok(frames.length > 1 && Number.isFinite(frames[0].ms), "No timed pictures");
-    writeFileSync(join(dir, "pictures.json"), JSON.stringify(frames));
     const start = mix.startMs, end = start + mix.decodedMs;
     const take = frames.filter(f => f.ms < end);
     assert.ok(take.length, "No screencast pictures during the recorded audio");
@@ -240,7 +246,16 @@ export async function record(page, cdp, dir, everyNthFrame = 1) {
     writeFileSync(join(folder, "capture.txt"), cuts.join("") + "file " + take.at(-1).file + "\n");
     return { ...mix, pictures: frames.length, everyNthFrame };
   }
-  return { still, finish };
+  // A missed waypoint still has a real sound track. Drain it while the page
+  // is alive, even when a later assertion fails after a normal drain.
+  let result;
+  const finish = () => result ??= drain();
+  async function failed(shots) {
+    const mix = await finish().catch(() => null);
+    writeFileSync(join(dir, "failure-capture.json"), JSON.stringify({ failed: true, shots, mix }, null, 2) + "\n",
+      { flag: "wx", mode: 0o600 });
+  }
+  return { still, finish, failed };
 }
 
 export function encode(dir, mix) {
