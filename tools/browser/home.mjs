@@ -125,6 +125,15 @@ export async function bringHome(page, peer, mark) {
   await peer.until("ship alongside", s => s.phase === 0, 60_000);
   carried();
   await mark("alongside");
+  if (trip.through) {
+    // Swing the Tideglass between the jambs before walking off the boat.
+    await face(page, peer, trip.through[0]);
+    await rest(16);
+    for (const point of trip.through) {
+      await walk(page, peer, point, .14);
+      carried();
+    }
+  }
   await walk(page, peer, trip.ship, 0.15);
   await face(page, peer, trip.cradle, -0.62);
   await rest(16);

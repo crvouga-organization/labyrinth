@@ -175,6 +175,17 @@ export async function look(page, peer, inspect = turnOnDeck) {
 }
 
 export async function board(page, peer) {
+  const tender = peer.first.tender;
+  if (tender) {
+    const { face, walk } = await import("./market.mjs");
+    await walk(page, peer, tender.approach, .19);
+    await walk(page, peer, tender.entry, .17);
+    await walk(page, peer, tender.boat, .26);
+    await face(page, peer, tender.view, -.14);
+    await peer.until("standing in the tender", s => s.aboard && s.canSail);
+    assert.ok(peer.first.x - peer.last.x > 3, "Did not cross the port rail");
+    return;
+  }
   // The two software renderers can run at very different frame rates.
   // Use the same boarding prompt a player gets, not a timed input macro.
   await page.keyboard.down("w");

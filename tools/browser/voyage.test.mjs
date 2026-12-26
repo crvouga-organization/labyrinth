@@ -29,14 +29,18 @@ function crossing(peer, departure) {
   for (const s of moving) {
     assert.equal(s.tick - s.phase, start, "Launch departed twice or lost a step");
     assert.ok(s.captain && s.guest && s.aboard, "Lost crew during the crossing");
-    assert.ok(Math.abs(s.ahead - departure.ahead) < 0.05, "Captain slipped on the moving launch");
+    assert.ok(Math.hypot(s.ahead - departure.ahead, s.across - departure.across) < 0.05, "Captain slipped on the moving launch");
     thirds.add(Math.floor(3 * s.phase / peer.last.phase));
   }
   console.log("Seat %d saw %d launch updates across %d thirds. Largest gap %d ticks.", peer.seat,
     moving.length, thirds.size, Math.max(...moving.map((s, i) => s.phase - (moving[i - 1]?.phase ?? 0)),
       peer.last.phase - moving.at(-1).phase));
   assert.equal(thirds.size, 3, "Did not observe the entire crossing");
-  assert.ok(Math.abs(peer.last.z - departure.z - 27) < 0.05, "Launch stopped away from the pier");
+  const tender = peer.first.tender;
+  const dx = tender ? tender.view.x - tender.boat.x : 0;
+  const dz = tender ? tender.view.z - tender.boat.z : 27;
+  assert.ok(Math.hypot(peer.last.x - departure.x - dx, peer.last.z - departure.z - dz) < 0.05,
+    "Launch stopped away from the pier");
   return start;
 }
 

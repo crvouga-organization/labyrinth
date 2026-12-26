@@ -143,6 +143,15 @@ namespace Labyrinth.Checks
             var harbor = charts.First.Port.Harbor;
             var observer = market && args[2] is "sight" or "sight-plan" ? new WorldSuite.BrowserSight(charts.First) : null;
             object course = market ? LandingCourse(charts.First, args[2] != "market", observer) : null;
+            // These are observation targets for the hands on the keyboard.
+            // Neither the authority nor the Web player sees the route.
+            static object At(Point p) => new { x = p.X, z = p.Z };
+            object tender = !harbor.Davits ? null : new
+            {
+                approach = At(harbor.Ship + new Point(-1, 2.16f)),
+                entry = At(harbor.Ship + new Point(-1.02f, Tender.Station)),
+                boat = At(harbor.Boat(0)), view = At(harbor.Berth)
+            };
             object trip = voyage ? ReturnCourse(charts.First) : null;
             // Walk an older player to the same point without attributing new geometry to it.
             if (market && args[2] == "sight-plan") observer = null;
@@ -154,7 +163,9 @@ namespace Labyrinth.Checks
                 var view = SnapshotCodec.Read(frame, charts, offers);
                 var captain = view.Crew[0];
                 var guest = view.Crew[1];
-                var offset = harbor.Boat(view.Phase) - captain.Position;
+                var pose = harbor.Passage(view.Phase);
+                var offset = pose.Center - captain.Position;
+                var footing = pose.Local(captain.Position);
                 float toPan = view.Ballast.At.Distance(view.Island.Works.Pan);
                 Console.WriteLine(JsonSerializer.Serialize(new {
                     tick = frame.Tick, ack = frame.Ack, run = frame.Run,
@@ -164,9 +175,11 @@ namespace Labyrinth.Checks
                     x = captain.Position.X, z = captain.Position.Z,
                     guestX = guest.Position.X, guestZ = guest.Position.Z,
                     yaw = captain.Yaw, pitch = captain.Pitch, call = captain.Voice,
-                    ahead = offset.Z, bearing = MathF.Atan2(offset.X, offset.Z),
+                    ahead = -footing.Z, across = footing.X, bearing = MathF.Atan2(offset.X, offset.Z),
                     aboard = harbor.OnBoat(captain.Position, view.Phase),
-                    course, trip, state = voyage ? ReturnObservations(view) : null,
+                    course, trip, tender, state = voyage ? ReturnObservations(view) : null,
+                    huntMarket = market && view.Hunt != null ? HuntMarketState(view) : null,
+                    huntCourse = course != null && view.Hunt != null ? HuntMarketCourse(view.Island, view.HuntPlan) : null,
                     sight = observer?.Read(captain), selected = captain.Selected, gear = (byte)captain.Gear,
                     job = (byte)captain.Commission, purse = captain.Purse,
                     offer = market && offers[0].Length > 0 ? offers[0][0].Kind.ToString() : null,
@@ -178,8 +191,9 @@ namespace Labyrinth.Checks
                     open = view.Gate >= Mechanics.LockTravel - Mechanics.Bevel &&
                            view.Shortcut >= Mechanics.LockTravel - Mechanics.Bevel,
                     canSail = Array.Exists(offers[0], offer => offer.Kind == OfferKind.Ashore),
-                    phase = view.Phase, landed = view.Phase == Harbor.Journey
+                    phase = view.Phase, landed = view.Phase == harbor.Crossing
                 }));
+                tender = null;
                 course = null;
                 trip = null;
                 byte[] packet = Record(RoomLimits.Message, end: true);
