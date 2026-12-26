@@ -32,7 +32,19 @@ namespace Labyrinth.Player
                 body.WalkCycle = Walking.Blend(before > 0 ? Walking.Unpack((byte)before) : .25f,
                                                Walking.Unpack((byte)m.Clock), alpha);
             body.Alarm = f.State == FoeState.Notice ? 1 : 0;
-            if (f.State == FoeState.Notice) body.Gaze = m.Aim - body.Position;
+            if (Scavenger.OnGuard(f, m))
+            {
+                // The hound stays below eye level. Lower into a
+                // cautious stance without losing the bearing of the store.
+                float remaining = f.Timer + 1 - alpha;
+                float ease = Rules.Ease(MathF.Min(remaining, Scavenger.Patience - remaining) / (Rules.Hz * .3f));
+                body.Alarm = .55f * ease;
+                body.Kneel = .31f * ease;
+                body.Gaze = Point.Forward(f.Yaw);
+                body.Pitch = -ease * MathF.Atan2(.85f * motion.Height - Foes.Card(FoeKind.Hound).AimHeight,
+                                                 Scavenger.StandOff);
+            }
+            else if (f.State == FoeState.Notice) body.Gaze = m.Aim - body.Position;
             if (Scavenger.LookingBack(f, m))
             {
                 // Turn the eyes before the feet come to rest. Never

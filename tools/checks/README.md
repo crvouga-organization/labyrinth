@@ -288,6 +288,19 @@ parcel in hand gives him a reason to head home. The earlier saved
 homeward decisions still turn towards camp. The temporary withdrawal
 keeps the outward turn and the existing state timer.
 
+The same traveller can see a living hound on the way to a store.
+Use its real reach or lunge in metres plus the traveller’s radius.
+Brake over the remaining distance using the approach speed and grade.
+Allow two seconds at the edge of that space to see whether the hound
+moves off. He leaves quietly if it stays. Remember the animal he saw
+there and keep an unvisited store worth trying the next day.
+
+The sight fixture compares open ground with a generated solid and a
+bank at 3.8 m. It reports when a bank was unavailable. A second fixture
+adds one guard on a clear leg, restores during the wait and checks
+that removing only the guard lets him resume the same visit. Preserve
+an empty-handed return too.
+
 Compare a silent passer, a call from the verge, a second call after a
 reload and a call from the way back. Check whether the second signal
 still carries over the ground from the new stance. The slowing step

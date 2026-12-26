@@ -51,6 +51,7 @@ namespace Labyrinth.Checks
             using var game = new Expedition(island, chart.Second, contacts, new VillageLife(), hunt: true);
             game.Join(0);
             var plan = game.HuntPlan;
+            CheckGuardSight(game, island, contacts);
             int index = Array.FindIndex(game.Hunt.Foes, x => Scavenger.Is(x));
             if (index < 0)
             {
@@ -168,7 +169,7 @@ namespace Labyrinth.Checks
                 return false;
             }
 
-            bool checkedSound = false;
+            bool checkedSound = false, checkedDog = false;
             var run = game.Hunt;
             ref var f = ref run.Foes[index];
             ref var m = ref run.Minds[index];
@@ -183,6 +184,8 @@ namespace Labyrinth.Checks
                 var a = f;
                 var prior = m;
                 Tick(game);
+                if (!checkedDog && m.Phase == Scavenger.Seen && t % Rules.Hz == 0)
+                    checkedDog = WaitForGuard(game, island, index, contacts, cast, Reload, g => Tick(g));
                 if (!checkedSound && t % Rules.Hz == 0) checkedSound = PassingSound(f, m);
                 int next = way.Turns[m.Step].Store;
                 if (f.State == FoeState.Rest && next >= 0 && f.Timer == Scavenger.Lift + 12)

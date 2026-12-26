@@ -13,6 +13,17 @@ namespace Labyrinth.Contracts
         // Ticks. A distant noise alone buys a few strides and a turn
         // to listen. A flight with a reason to abandon the trip is Home.
         public const int Listen = Rules.Hz, Withdraw = 2 * Rules.Hz;
+        public const int Patience = 2 * Rules.Hz;
+        public static bool OnGuard(in Foe f, in Mind mind) =>
+            mind.Phase == Seen && f.State == FoeState.Notice && !mind.Laden;
+        public static float StandOff
+        {
+            get
+            {
+                var dog = Foes.Card(FoeKind.Hound);
+                return MathF.Max(dog.Reach, dog.Lunge) + Radius;
+            }
+        }
         public static bool LookingBack(in Foe f, in Mind mind) =>
             mind.Phase == Seek && f.State == FoeState.Flee && !mind.Laden;
 

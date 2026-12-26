@@ -52,7 +52,7 @@ namespace Labyrinth.Simulation
                 Enter(ref f, FoeState.Prowl, 0);
                 return;
             }
-            if (f.State == FoeState.Notice)
+            if (f.State == FoeState.Notice && !Scavenger.OnGuard(f, mind))
             {
                 if (mind.Phase == Scavenger.Seek)
                 {
@@ -95,7 +95,28 @@ namespace Labyrinth.Simulation
             }
             if (f.At.Distance(turn.At) > .024f)
             {
-                FollowSpur(ref f, ref mind, index, previous, turn);
+                float room = float.MaxValue;
+                if (mind.Phase == Scavenger.Seen && !mind.Laden)
+                {
+                    room = ToGuard(f, turn, out Point animal);
+                    if (room <= .024f)
+                    {
+                        // He already knows which store to approach. Watch
+                        // quietly, leaving that place in memory if it clears.
+                        if (!Scavenger.OnGuard(f, mind)) Enter(ref f, FoeState.Notice, Scavenger.Patience);
+                        Face(ref f, animal, 7);
+                        if (f.Timer <= 0)
+                        {
+                            // He saw a hound, not an empty shelf. The
+                            // same store is still worth a later visit.
+                            mind.Aim = animal;
+                            GoHome(ref f, ref mind, turn.Back);
+                        }
+                        return;
+                    }
+                    if (Scavenger.OnGuard(f, mind)) Enter(ref f, FoeState.Prowl, 0);
+                }
+                FollowSpur(ref f, ref mind, index, previous, turn, room);
                 return;
             }
             if (mind.Phase == Scavenger.Home)
@@ -178,16 +199,20 @@ namespace Labyrinth.Simulation
             if (f.Timer <= 0) Enter(ref f, FoeState.Prowl, 0);
         }
 
+        float StoreSight(in Foe f)
+        {
+            float range = Foes.Card(f.Kind).Sight * Theme.Sight * (Clock >= Rules.Night ? .36f : 1);
+            return run.Since(Dawn.Fog) ? range * .75f : range;
+        }
+
         void FindStore(in Foe f, ref Mind mind, Scavenger way)
         {
-            var card = Foes.Card(f.Kind);
             foreach (var path in way.Paths)
             {
                 if (path.Turn < mind.Step || path.At.Equals(mind.Aim)) continue;
                 var s = plan.Spots[path.Index];
                 Point d = s.At - f.At;
-                float range = card.Sight * Theme.Sight * (Clock >= Rules.Night ? .36f : 1);
-                if (run.Since(Dawn.Fog)) range *= .75f;
+                float range = StoreSight(f);
                 if (d.Squared > range * range || d.Dot(Point.Forward(f.Yaw)) < -.1f * d.Length ||
                     SmokeBetween(f.At, s.At) || !contacts.Clear(f.At, f.Y + 1.5f, s.At, s.Y + .86f, .03f)) continue;
                 mind.Phase = Scavenger.Seen;
@@ -196,11 +221,45 @@ namespace Labyrinth.Simulation
             }
         }
 
-        void FollowSpur(ref Foe f, ref Mind mind, int index, short previous, Scavenger.Turn turn)
+        // Only a live hound seen within pouncing distance of the
+        // approach can hold up a visit. Brake along the surveyed leg.
+        float ToGuard(in Foe f, Scavenger.Turn leg, out Point animal)
+        {
+            animal = default;
+            Point segment = leg.At - f.At;
+            float nearest = float.MaxValue;
+            for (int i = 0; i < run.FoeCount; ++i)
+            {
+                ref var dog = ref run.Foes[i];
+                if (dog.Kind != FoeKind.Hound || !dog.Alive) continue;
+                float stop = DogAhead(f, segment, dog);
+                if (stop >= nearest) continue;
+                nearest = stop;
+                animal = dog.At;
+            }
+            return nearest;
+        }
+
+        float DogAhead(in Foe f, Point segment, in Foe dog)
+        {
+            Point d = dog.At - f.At;
+            float limit = Scavenger.StandOff;
+            float along = d.Dot(segment);
+            float visible = MathF.Min(StoreSight(f), limit + SearchPace * SearchPace / 4 + SearchPace * Rules.Seconds);
+            if (along <= 0 || d.Squared > visible * visible || d.Dot(Point.Forward(f.Yaw)) < 0) return float.MaxValue;
+            Point closest = segment * MathF.Min(1, along / segment.Squared);
+            if ((d - closest).Squared > limit * limit || Walled(f.At, dog.At) || SmokeBetween(f.At, dog.At) ||
+                !contacts.Clear(f.At, f.Y + 1.5f, dog.At, dog.Y + Foes.Card(dog.Kind).AimHeight, .03f)) return float.MaxValue;
+            return d.Length - limit;
+        }
+
+        const float SearchPace = 1.64f;
+        void FollowSpur(ref Foe f, ref Mind mind, int index, short previous, Scavenger.Turn turn,
+                        float room = float.MaxValue)
         {
             var card = Foes.Card(f.Kind);
             if (f.State != FoeState.Flee) f.State = FoeState.Prowl;
-            float pace = f.State == FoeState.Flee ? (mind.Laden ? 2.05f : 2.82f) : (mind.Laden ? 1.43f : 1.64f);
+            float pace = f.State == FoeState.Flee ? (mind.Laden ? 2.05f : 2.82f) : (mind.Laden ? 1.43f : SearchPace);
             if (Scavenger.LookingBack(f, mind))
                 pace = MathF.Min(pace, 4 * Rules.Seconds * (f.Timer - Scavenger.Listen));
             Point wayTo = (turn.At - f.At).Unit;
@@ -216,7 +275,7 @@ namespace Labyrinth.Simulation
             float ahead = MathF.Min(.55f, gap);
             float rise = MathF.Abs(Floor(f.At + wayTo * ahead) - f.Y);
             pace /= 1 + MathF.Max(0, rise / ahead - .12f);
-            pace = MathF.Min(pace, MathF.Sqrt(4 * gap));
+            pace = MathF.Min(pace, MathF.Sqrt(4 * MathF.Min(gap, room)));
             float step = MathF.Min(pace * Rules.Seconds, gap);
             Point to = f.At + wayTo * step;
             float before = f.Y;
@@ -232,7 +291,7 @@ namespace Labyrinth.Simulation
             else
             {
                 mind.Clock = (short)(Math.Min(0, (int)previous) - 1);
-                if (mind.Clock <= -2 * Rules.Hz)
+                if (mind.Clock <= -Scavenger.Patience)
                 {
                     mind.Clock = 0;
                     if (Scavenger.LookingBack(f, mind)) f.Timer = Scavenger.Listen;
