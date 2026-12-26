@@ -13,12 +13,21 @@ namespace Labyrinth.Checks
         {
             var walks = plan.Walks;
             Require(walks.Count == plan.Trails.Count, "a new approach changed the number of trails");
-            int count = 0;
+            static int Follow(RunPlan prepared, int ways)
+            {
+                int count = 0;
+                for (int i = 0; i < 4096; i++)
+                    count += prepared.Walks[0].Length + prepared.Walks[i % ways].Length;
+                return count;
+            }
+            // Warm the concrete list indexers before measuring repeated
+            // reads. Check identity independently of the allocation budget.
+            int expected = Follow(plan, walks.Count);
             long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 4096; i++)
-                count += plan.Walks[0].Length + plan.Walks[i % walks.Count].Length;
-            Require(count > 0 && GC.GetAllocatedBytesForCurrentThread() == before && walks == plan.Walks,
-                    "following a path remounted the survey");
+            int count = Follow(plan, walks.Count);
+            long used = GC.GetAllocatedBytesForCurrentThread() - before;
+            Require(expected > 0 && count == expected && walks == plan.Walks, "following a path remounted the survey");
+            Require(used == 0, $"Following the hut path on {island.Seed} allocated {used} bytes");
             for (int i = 0; i < walks.Count; i++)
             {
                 var old = plan.Trails[i];

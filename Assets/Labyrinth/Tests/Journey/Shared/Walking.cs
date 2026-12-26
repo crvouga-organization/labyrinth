@@ -70,6 +70,26 @@ namespace Labyrinth.Tests.Journey
             return false;
         }
 
+        // We already waited, backed up and tried the same passage
+        // again. A resident at a work station can stay there for hours.
+        // Walk round that person only if there is space on the far side.
+        bool WorkerAhead(int seat, Point target, out List<(Point, float)> people)
+        {
+            people = null;
+            var self = game[seat];
+            foreach (ref readonly var r in life.Village.Residents)
+            {
+                if (r.Job == Job.Sleep || MathF.Abs(r.Y - self.Y) > 1.2f) continue;
+                Point offset = r.Position - self.Position;
+                float radius = StreetPassage.Radius(r), edge = radius + Mechanics.SailorRadius;
+                if (offset.Length > edge + .45f || offset.Dot(target - self.Position) <= 0 ||
+                    target.Distance(r.Position) < edge + .2f) continue;
+                people ??= new List<(Point, float)>();
+                people.Add((r.Position, radius));
+            }
+            return people != null;
+        }
+
         // A bedded boar or a resting herd is as solid as a wall and may
         // not move all day. The sailor can see it. When one stands close
         // ahead, find another way on foot over the same ground. A wall
@@ -141,6 +161,14 @@ namespace Labyrinth.Tests.Journey
                     // and be a stride away by the time we need to back up.
                     if (i - pressure <= Rules.Hz)
                     {
+                        if (held >= 2 * Rules.Hz && detours < 8 && WorkerAhead(seat, target, out seen))
+                        {
+                            detours++;
+                            foreach (var p in Passages.Detour(game, target, seat, seen))
+                                Go(p, seat, face, witness, pitch);
+                            detours--;
+                            return;
+                        }
                         waiting = 2 * Rules.Hz;
                         backing = Rules.Hz + Rules.Hz / 2;
                         stalled = 0;

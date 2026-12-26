@@ -25,8 +25,11 @@ namespace Labyrinth.Tests.Journey
         byte passable;
         List<(Point At, float Radius)> alive;
         readonly Wellhead well;
+        readonly Farmstead fold;
         readonly BridgeRails rails;
         readonly float railClearance;
+        Woods woods;
+        readonly List<Block> facades = new List<Block>();
 
         internal Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain,
                           bool loaded = false, float maxDepth = .01f)
@@ -65,7 +68,20 @@ namespace Labyrinth.Tests.Journey
                 Cover(stand.Post(1), post, Stone);
             }
             foreach (var part in MillShaft.Contacts(site)) Cover(part.Box.Center, part.Box.Half, Stone);
-            foreach (var plot in site.Plots) Cover(plot.Walls.Center, plot.Walls.Half, Stone);
+            foreach (var plot in site.Plots)
+            {
+                facades.Add(plot.Walls);
+                Cover(plot.Walls.Center, plot.Walls.Half, Stone);
+                // The doorposts project into a passing sailor's shoulder
+                // space even when the rest of the facade is clear.
+                if (!Interior.Shell(site, plot, out var room)) continue;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var jamb = room.Jamb(side);
+                    facades.Add(jamb);
+                    Cover(jamb.Center, jamb.Half, Stone);
+                }
+            }
             foreach (var tree in site.Trees)
             {
                 float r = Rules.Clamp(tree.Height * 0.028f, 0.08f, 0.55f);
@@ -110,7 +126,7 @@ namespace Labyrinth.Tests.Journey
                 }
             }
 
-            var fold = new Farmstead(site);
+            fold = new Farmstead(site);
             for (int i = 0; i < fold.Count; i++)
             {
                 var foot = fold[i];
@@ -277,8 +293,9 @@ namespace Labyrinth.Tests.Journey
                 Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
                     box.Bottom < y + Mechanics.SailorHeight && box.TopAt(p - box.At) > y + Buildings.Step * .8f);
             }
+            woods = plan.Woods;
             // The surveyed stems are on every map already.
-            foreach (var trunk in plan.Woods.Trunks)
+            foreach (var trunk in woods.Trunks)
                 if (!trunk.Surveyed)
                     Cover(trunk.At, new Point(trunk.Radius, trunk.Radius), Stone, (p, y) => p.Distance(trunk.At) < trunk.Radius + clearance);
             foreach (var stone in Stones.For(site, plan).Bodies)
@@ -575,9 +592,21 @@ namespace Labyrinth.Tests.Journey
 
         bool Straight(int from, int to)
         {
-            Point a = At(from), delta = At(to) - a;
-            // Cell centres can miss a graze of the axle on a long chord.
-            if (Obstructed(a, At(to), clearance) || MeetsBank(from, a, delta)) return false;
+            Point a = At(from), b = At(to), delta = b - a;
+            // The centres of a chain of free cells can pass either
+            // side of a trunk while the shortcut clips the bark.
+            if (woods != null && woods.Meets(a, b, clearance, out _)) return false;
+            foreach (var front in facades)
+                if (front.Crosses(a, b, clearance)) return false;
+            if (fold.Field is { Raised: true } leaf &&
+                leaf.Blocks(a, floor[from], b, floor[to], clearance, Mechanics.SailorHeight)) return false;
+            if (fold.Nearby(a, b, clearance))
+            {
+                if (fold.Roof(a, floor[from], b, floor[to], clearance, Mechanics.SailorHeight)) return false;
+                for (int i = 0; i < fold.Count; i++)
+                    if (fold[i].Blocks(a, floor[from], b, floor[to], clearance, Mechanics.SailorHeight)) return false;
+            }
+            if (Obstructed(a, b, clearance) || MeetsBank(from, a, delta)) return false;
             int span = (int)MathF.Ceiling(delta.Length * 4 / spacing);
             int prior = from;
             for (int j = 1; j <= span; j++)
@@ -615,15 +644,15 @@ namespace Labyrinth.Tests.Journey
         }
 
         // A fresh local walk from where the sailor stands, with the same
-        // bodies avoided and each animal they can see.
+        // bodies avoided and the occupants of the blocked passage.
         internal static List<Point> Detour(Expedition game, Point target, int seat,
-                                           List<(Point At, float Radius)> animals)
+                                           List<(Point At, float Radius)> occupants)
         {
             Point from = game[seat].Position, margin = new Point(12, 12);
             var map = new Passages(game.Island, Min(from, target) - margin, Max(from, target) + margin,
                                    .25f, Mechanics.SailorRadius + .1f, true, game.HeldBy(seat));
-            // Yielding to a passing animal doesn't remove the run's
-            // undergrowth, shutters or fallen masonry from this walk.
+            // Yielding to a passer-by leaves the run’s
+            // undergrowth, shutters and fallen masonry in place.
             if (game.HuntPlan != null && game.Hunt != null)
             {
                 int bars = 0;
@@ -631,8 +660,8 @@ namespace Labyrinth.Tests.Journey
                     if (game.Hunt.Barred(i)) bars |= 1 << i;
                 map.RunContacts(game.HuntPlan, game.Hunt.Awake, bars);
             }
-            foreach (var animal in animals)
-                map.Cover(animal.At, new Point(animal.Radius, animal.Radius), Stone);
+            foreach (var body in occupants)
+                map.Cover(body.At, new Point(body.Radius, body.Radius), Stone);
             return map.Route(game, target, seat);
         }
 

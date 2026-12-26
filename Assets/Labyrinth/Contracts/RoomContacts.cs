@@ -111,6 +111,10 @@ namespace Labyrinth.Contracts
             }
         }
 
+        // Both posts stand proud of the wall and share the threshold.
+        public Block Jamb(int side) =>
+            Span(Door + Outward.Right * (.641f * side), Outward, .15f, 2 * HalfJambDepth, Lintel);
+
         // Mounted once per address. Public walking routes still avoid
         // private property. Resident feet, players and sight all encounter
         // these same upright footprints. A low sleeping pallet is walkable.
@@ -125,7 +129,7 @@ namespace Labyrinth.Contracts
                 foreach (var part in Side(end, -u * s, Depth, high)) yield return part;
                 yield return Span(Door - Outward * .08f + u * (s * (half + HalfOpening) * .5f),
                                   Outward, half - HalfOpening, WallThickness, high);
-                yield return Span(Door + u * (.641f * s), Outward, .15f, 2 * HalfJambDepth, Lintel);
+                yield return Jamb(s);
             }
             // Three enclosing steps along the 1.11 m open door. Stop the
             // first one behind the clear line of the jamb.

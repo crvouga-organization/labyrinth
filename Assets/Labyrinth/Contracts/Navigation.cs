@@ -110,6 +110,17 @@ namespace Labyrinth.Contracts
 
         public bool Contains(Point p, float pad = 0) =>
             MathF.Abs(p.X - Center.X) < Half.X + pad && MathF.Abs(p.Z - Center.Z) < Half.Z + pad;
+
+        // Does a swept square cross this footprint? The two wall
+        // axes and the normal to the segment are the separating axes.
+        public bool Crosses(Point a, Point b, float pad)
+        {
+            Point d = (b - a) * .5f;
+            Point mid = a + d - Center;
+            float x = Half.X + pad, z = Half.Z + pad;
+            return MathF.Abs(mid.X) < x + MathF.Abs(d.X) && MathF.Abs(mid.Z) < z + MathF.Abs(d.Z) &&
+                   MathF.Abs(mid.X * d.Z - mid.Z * d.X) <= x * MathF.Abs(d.Z) + z * MathF.Abs(d.X);
+        }
     }
 
     public enum Verb : byte { None, Use, Drop, Call, ResetWeight, Sleep, New, Attack, Dodge, Consume, Lamp }

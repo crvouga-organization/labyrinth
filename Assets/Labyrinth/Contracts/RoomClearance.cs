@@ -21,14 +21,7 @@ namespace Labyrinth.Contracts
                 Abs((h.Bed - h.Door).Dot(h.Outward.Right)) <
                 Interior.HalfOpening + Abs(mat.Half.Dot(h.Outward.Right))) return false;
 
-            static bool Cuts(Point a, Point b, Block solid)
-            {
-                Point d = (b - a) * .5f;
-                Point mid = a + d - solid.Center;
-                float x = solid.Half.X + .315f, z = solid.Half.Z + .315f;
-                return Abs(mid.X) < x + Abs(d.X) && Abs(mid.Z) < z + Abs(d.Z) &&
-                       Abs(mid.X * d.Z - mid.Z * d.X) <= x * Abs(d.Z) + z * Abs(d.X);
-            }
+            static bool Cuts(Point a, Point b, Block solid) => solid.Crosses(a, b, .315f);
 
             static bool Overlap(Block a, Block b) =>
                 Abs(a.Center.X - b.Center.X) < a.Half.X + b.Half.X &&
