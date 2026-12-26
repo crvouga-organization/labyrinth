@@ -210,6 +210,63 @@ namespace Labyrinth.Checks
             }
         }
 
+        // The centre of the cutting edge follows the same clock as a
+        // blow. Test both clocks and the brake against the actual pose.
+        static void CheckBlades(IIsland island, RunPlan plan)
+        {
+            int count = plan.Hazards.Count(h => h.Kind == HazardKind.Axe);
+            if (count == 0) return;
+            var live = new MazePieces(plan, island);
+            var run = new RunState(plan);
+            var held = new RunState(plan);
+            held.Learn(Mark.WorksHeld);
+            foreach (var piece in live.Pieces)
+            {
+                if (piece.Kind != PieceKind.Blade) continue;
+                count--;
+                var h = plan.Hazards[piece.Index];
+                float arm = Hazard.Arm(h.Hang);
+                var vertices = live.Shapes[piece.Shape].Vertices;
+                float radius = 0, width = 0, edge = 0;
+                foreach (var vertex in vertices)
+                {
+                    var p = vertex.Position;
+                    radius = MathF.Max(radius, MathF.Sqrt(p.Z * p.Z + p.Y * p.Y));
+                    width = MathF.Max(width, MathF.Abs(p.Z));
+                    edge = MathF.Max(edge, -p.Y);
+                }
+                Require(MathF.Abs(arm - radius) < .0001f && arm - edge < .0001f && MathF.Abs(width - Hazard.AxeHalf) < .0001f,
+                    $"seed {island.Seed} court {h.Bay} blade misses its lowest point or strike width");
+
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    var (at, top) = Court.AxeSeat(island, plan, h, e);
+                    bool onStone = island.FittedWalls().Any(w => w.Contains(at) && w.Top == top) ||
+                        plan.Built.All.Any(b => b.Kind == BuiltKind.Column && b.At.Equals(at) && b.Top == top);
+                    Require(onStone && e * (at - h.At).Dot(h.Along) > h.Throw + Hazard.AxeHalf,
+                        $"seed {island.Seed} court {h.Bay} blade has no safe bearing at {at}");
+                }
+
+                float miss = 0;
+                void Measure(RunState state, float expected)
+                {
+                    if (!live.Pose(piece, state, state, 1, 0, out _, out var pose)) throw new InvalidOperationException("Missing blade");
+                    var cutting = System.Numerics.Vector3.Transform(-System.Numerics.Vector3.UnitY * edge, pose);
+                    miss = MathF.Max(miss, new Point(cutting.X, cutting.Z).Distance(h.At + h.Along * expected));
+                    miss = MathF.Max(miss, h.Y + Hazard.EdgeOver - cutting.Y);
+                }
+                foreach (bool awake in new[] { false, true })
+                {
+                    run.Awake = awake;
+                    for (run.Ticks = 0; run.Ticks < Hazard.Period(h.Kind, awake); run.Ticks++)
+                        Measure(run, h.Swing(run.Ticks, awake));
+                }
+                Measure(held, h.Throw);
+                Require(miss < .0002f, $"seed {island.Seed} court {h.Bay} blade leaves its sweep by {miss * 1000:F2} mm");
+            }
+            Require(count == 0, $"seed {island.Seed} blade count does not match the mechanisms");
+        }
+
         static void CheckCourtDetails(IIsland island, RunPlan plan)
         {
             for (int i = 0; i < plan.Puzzles.Count; i++)
@@ -282,6 +339,7 @@ namespace Labyrinth.Checks
         static void CheckStone(IIsland island, RunPlan plan, IReadOnlyList<Labyrinth.Rendering.Fittings.Bed> beds)
         {
             CheckCourtDetails(island, plan);
+            CheckBlades(island, plan);
             byte[] map = MazeStone.Map(plan, island);
             var rocks = MazeStone.Beds(plan, island);
             int known = 0;

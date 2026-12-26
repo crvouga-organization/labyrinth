@@ -187,6 +187,47 @@ namespace Labyrinth.Rendering
                 return east ? Over(off.X, off.Z) : Over(off.Z, off.X);
             }
 
+            // A drop can wick to the joint. Keep its whole outline on
+            // the supporting triangle, including the change of slope
+            // across a twisted slab. Sand and drowned floors leave no trace.
+            internal void Drip(Fittings f, Vector3 origin, Point site, float stroke)
+            {
+                var off = site - middle;
+                float a = east ? off.X : off.Z, b = east ? off.Z : off.X;
+                foreach (var g in flags)
+                {
+                    if (!g.Holds(a, b)) continue;
+                    if (island.Sample(Out((g.A0 + g.A1) / 2, (g.B0 + g.B1) / 2)).Depth > .02f) return;
+                    float wide = g.A1 - g.A0, deep = g.B1 - g.B0;
+                    float u = (a - g.A0) / wide, v = (b - g.B0) / deep;
+                    Vector3 At(float x, float z)
+                    {
+                        var p = Out(x, z);
+                        return new Vector3(p.X, g.Top(x, z) + .002f, p.Z) - origin;
+                    }
+                    Vector3 Edge(int i)
+                    {
+                        float t = i * (PI / 6), x = Cos(t), z = Sin(t);
+                        float r = (.049f + stroke * .08f) * (.68f + .45f * Rules.Unit(g.Key, (ulong)(i + 23)));
+                        if (x != 0) r = Min(r, ((x > 0 ? g.A1 : g.A0) - a) / x);
+                        if (z != 0) r = Min(r, ((z > 0 ? g.B1 : g.B0) - b) / z);
+                        float d = x / wide - z / deep;
+                        if ((u - v) * d < 0) r = Min(r, (v - u) / d);
+                        return At(a + r * x, b + r * z);
+                    }
+                    var mid = At(a, b);
+                    var first = Edge(0); var old = first;
+                    for (int i = 1; i <= 12; i++)
+                    {
+                        var next = i < 12 ? Edge(i) : first;
+                        if (east) f.Face(mid, next, old, 0x674b38, Matte);
+                        else f.Face(mid, old, next, 0x674b38, Matte);
+                        old = next;
+                    }
+                    return;
+                }
+            }
+
             public void Lay(Fittings f, Vector3 origin, List<(Point, Point)> paving, uint stone)
             {
                 uint other = boards ? 0x5a3f2b : Dye(stone, 0x55564e, .35f);

@@ -1394,39 +1394,8 @@ namespace Labyrinth.Rendering
                     }
                     break;
                 case HazardKind.Axe:
-                {
-                    // The groove it has worn, and the frame it hangs from. Under
-                    // an old roof that is a beam close below it, on short posts.
-                    float legs = h.Throw + .65f, beam = 2 * legs + .4f, brace = Min(1.05f, legs * .4f);
-                    var side = new Vector3(h.Along.X, 0, h.Along.Z);
-                    foreach (int e in Sides)
-                    {
-                        Point q = h.At + h.Along * (e * legs);
-                        var foot = m.Put(q, m.Ground(q) - .2f);
-                        f.Block(foot + Y * (h.Hang + .2f) * .5f, .34f, h.Hang + .2f, .34f, 0x4d3a29, Wood, .03f);
-                        f.Rod(foot + Y * (h.Hang + .05f - brace), foot + Y * h.Hang - side * (e * brace), .09f, .09f, 0x4d3a29, Wood, 5);
-                    }
-                    f.Block(at + Y * h.Hang, Abs(h.Along.X) > .5f ? beam : .4f, .4f, Abs(h.Along.X) > .5f ? .4f : beam, 0x4d3a29, Wood, .03f);
-                    var floor = Levelled(m);
-                    for (int i = -5; i <= 5 && floor == null; i++)
-                    {
-                        Point q = h.At + h.Along * (i * .5f);
-                        f.Lump(m.Put(q, m.Ground(q) + .045f), new Vector3(.27f, .012f, .27f), 0x3a3630, Matte, 7, 3);
-                    }
-                    // On flags it is one long scar, widest where it swings lowest.
-                    Point low = h.At, sweep = h.Along;
-                    for (int i = -9; i < 9 && floor != null; i++)
-                    {
-                        Vector3 On(int k, int e)
-                        {
-                            float t = k / 9f;
-                            Point q = low + sweep * (t * 2.7f) + sweep.Right * (e * (.012f + .10f * Sqrt(1 - t * t)));
-                            return m.Put(q, floor.Over(q) + .006f);
-                        }
-                        f.Flat(On(i, -1), On(i + 1, -1), On(i + 1, 1), On(i, 1), 0x35312b, Matte);
-                    }
+                    AxeFrame(m, h);
                     break;
-                }
             }
         }
     }

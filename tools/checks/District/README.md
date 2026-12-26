@@ -335,8 +335,8 @@ diagonal. Intersect the edges of both triangles with the metre grading,
 the half-metre foundation lines and the older 4 m survey in its own
 frame. A seven by seven sample still covers curved foundation verges.
 Split a rocking flag or leave a break where even the smallest piece
-cannot sit. The axe scar takes its height from the same diagonal and
-falls to the soil where a point lands in a joint.
+cannot sit. A drip from an axe bearing takes its height from the same
+triangle and stops at the joint.
 
 The district checks compare the packed old courses before and after
 sectioning. The court checks in `./lab check run growth` test the actual
@@ -346,6 +346,22 @@ check both drawn corners and an independent grid against the ground.
 The six metres of headroom in the king’s hall also apply at the two
 banks. A high bank can require recessing a projecting course or widening
 the inside of the arch while retaining at least half its bearing.
+
+### Swinging axe
+
+The blade hangs from a split beam running between real columns or
+returning to the wall at a crossing. A short timber can raise a low
+pier to the bearing. The pivot stays at the recorded height above the
+middle of the swing even where one side of the floor rises. The pins
+either side of the shaft take their spacing from the throw and the arm.
+The grease directly under each journal can darken a dry flag. The blade
+never cuts a line across the floor.
+
+The lowest point of the edge turns on the same radius used to test
+a blow. Its 0.95 m clearance is relative to the middle of the court
+mechanism. An individual stone may stand higher. The court checks
+measure every tick on both journeys, the width and radius of the forged
+head, both bearings and the braked pose.
 
 ### Exposed rock and woodland
 

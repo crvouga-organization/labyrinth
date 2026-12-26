@@ -533,29 +533,66 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Pivot at the origin. The edge is met side on, along Z.
+        // The iron turns about local X. Each cheek of the crescent meets
+        // the same lowest point at -arm. Its full width is the strike width.
         internal static Fittings PendulumAxe(float arm)
         {
             var f = new Fittings();
-            f.Rod(-X * .28f, X * .28f, .1f, .1f, Iron, Metal, 8);
-            f.Rod(default, -Y * (arm - .55f), .06f, .07f, 0x4a4038, Metal, 7);
-            float c = -(arm - .35f);
-            const int n = 10;
+            f.Rod(-X * PinEnd, X * PinEnd, .086f, .086f, Iron, Metal, 10);
+            foreach (int e in Sides)
+            {
+                var pin = X * (PinEnd * e);
+                f.Rod(pin - X * (e * .023f), pin + X * (e * .008f), .095f, .087f, Copper, Metal, 8);
+                // A keyed end turns against the stationary brass bearing.
+                f.Block(pin + X * (e * .016f), .028f, .137f, .038f, Bright, Metal, .006f);
+            }
+            const float bow = .34f;
+            var socket = -Y * (arm - bow);
+            f.Rod(default, socket, Shaft, Shaft, 0x474747, Metal, 8);
+            f.Rod(socket + Y * .27f, socket + Y * .36f, .108f, .083f, Brass, Metal, 8);
+            f.Rod(socket + Y * .39f, socket + Y * .427f, .08f, .08f, Copper, Metal, 8);
+            f.Block(socket + Y * .04f, .18f, .49f, .237f, 0x434647, Metal, .027f);
+            f.Rod(socket + Y * .17f, socket + Y * .29f, .151f, .126f, Iron, Metal, 8);
+            f.Rod(socket - X * .125f, socket + X * .125f, .089f, .089f, Copper, Metal, 10);
+            f.Rod(socket - X * .143f, socket + X * .143f, .053f, .053f, Brass, Metal, 6);
+            const int count = 9;
+            float Angle(int k) => k < 7 ? PI * .5f * k / 7 : PI * .5f + (k - 7) * .27f;
             foreach (int s in Sides)
-                for (int i = 0; i < n; i++)
+            {
+                Vector3 Side(float t, float r, float x) =>
+                    socket + new Vector3(x, -bow * r * Cos(t), Hazard.AxeHalf * r * Sin(t) * s);
+                var rivet = socket + Z * (s * .233f) - Y * .027f;
+                f.Rod(rivet - X * .072f, rivet + X * .072f, .036f, .036f, Brass, Metal, 6);
+                for (int i = 0; i < count; i++)
                 {
-                    // A crescent on each side, bright along the edge.
-                    float a = -1.15f + 2.3f * i / n, b = -1.15f + 2.3f * (i + 1) / n;
-                    Vector3 P(float t, float r, float thick) => new Vector3(thick, c - .1f + Sin(t) * r, s * (Cos(t) * r + .04f));
+                    // Include the widest point exactly, on both wings.
+                    float a = Angle(i), b = Angle(i + 1);
                     foreach (int e in Sides)
                     {
-                        Vector3 p = P(a, .16f, e * .035f), q = P(b, .16f, e * .035f), u = P(b, .52f, e * .02f), v = P(a, .52f, e * .02f), x = P(b, .68f, 0), y = P(a, .68f, 0);
-                        bool right = Vector3.Cross(q - p, u - p).X * e >= 0;
-                        if (right) { f.Face(p, q, u, 0x5c6468, Metal, v); f.Face(v, u, x, 0xc3ccce, Metal, y); }
-                        else { f.Face(q, p, v, 0x5c6468, Metal, u); f.Face(u, v, y, 0xc3ccce, Metal, x); }
+                        var p = Side(a, .19f, e * .072f); var q = Side(b, .19f, e * .072f);
+                        var u = Side(b, .80f, e * .038f); var v = Side(a, .80f, e * .038f);
+                        var r = Side(b, .90f, e * .019f); var w = Side(a, .90f, e * .019f);
+                        var x = Side(b, 1, 0); var y = Side(a, 1, 0);
+                        if (Vector3.Cross(q - p, u - p).X * e >= 0)
+                        {
+                            f.Face(p, q, u, 0x656a69, Metal, v);
+                            f.Face(v, u, r, 0x929899, Metal, w); f.Face(w, r, x, 0xdeddd3, Metal, y);
+                        }
+                        else
+                        {
+                            f.Face(q, p, v, 0x656a69, Metal, u);
+                            f.Face(u, v, w, 0x929899, Metal, r); f.Face(r, w, y, 0xdeddd3, Metal, x);
+                        }
                     }
                 }
-            f.Block(new Vector3(0, c - .05f, 0), .12f, .5f, .3f, 0x4a4038, Metal, .02f);
+                float t = Angle(count);
+                var a0 = Side(t, .19f, -s * .072f); var a1 = Side(t, .19f, s * .072f);
+                var b0 = Side(t, .80f, -s * .038f); var b1 = Side(t, .80f, s * .038f);
+                var c0 = Side(t, .90f, -s * .019f); var c1 = Side(t, .90f, s * .019f);
+                f.Face(a1, a0, b0, Iron, Metal, b1);
+                f.Face(b1, b0, c0, 0x858889, Metal, c1);
+                f.Face(c1, c0, Side(t, 1, 0), 0xbfbebb, Metal);
+            }
             return f;
         }
 
