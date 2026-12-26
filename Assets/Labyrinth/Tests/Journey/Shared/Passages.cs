@@ -29,7 +29,7 @@ namespace Labyrinth.Tests.Journey
         readonly float railClearance;
 
         internal Passages(IIsland island, Point low, Point high, float step, float padding, bool terrain,
-                          bool loaded = false, bool wet = false)
+                          bool loaded = false, float maxDepth = .01f)
         {
             site = island;
             clearance = padding;
@@ -105,7 +105,7 @@ namespace Labyrinth.Tests.Journey
                 else
                 {
                     Surface s = site.Sample(p);
-                    if (s.Depth > 0.01f && !wet) barriers[i] |= Stone;
+                    if (s.Depth > maxDepth) barriers[i] |= Stone;
                     floor[i] = MathF.Max(s.Y, s.Water - Mechanics.SwimDraft);
                 }
             }
@@ -295,7 +295,7 @@ namespace Labyrinth.Tests.Journey
             var harbor = site.Port.Harbor;
             Point margin = new Point(26, 12);
             var map = new Passages(site, Min(from, harbor.Landing) - margin, Max(from, harbor.Landing) + margin,
-                                   .5f, .42f, true, wet: true);
+                                   .5f, .42f, true, maxDepth: float.PositiveInfinity);
             var boat = harbor.Passage(phase);
             float z = MathF.Abs(boat.Forward.Z), x = MathF.Abs(boat.Forward.X);
             map.Cover(boat.Center, new Point(harbor.LaunchHalfWidth*z+harbor.LaunchHalfLength*x,
@@ -345,6 +345,44 @@ namespace Labyrinth.Tests.Journey
             }
             finally { passable = 0; }
             return cut;
+        }
+
+        // A beached hull can stand on a bar cut off by shallow water.
+        // Keep the dry survey up to the road. Check the actual spur with
+        // a walking body in both directions, without opening the flats to
+        // any other journey or granting permission to swim.
+        internal bool AcrossShoal(RunPlan plan, bool fallen, Spot hull)
+        {
+            if (plan.SalvageTrail < 0 || hull.Kind != SpotKind.Wreck || (Wreckage)hull.Arg != Wreckage.Hull)
+                return false;
+            var trail = plan.Trails[plan.SalvageTrail];
+            if (trail.Length < 2 || site.Sample(trail[^1]).Depth > 0 ||
+                trail[^1].Distance(hull.At) > hull.Solid + 1.75f) return false;
+            int start = Nearby(trail[0]);
+            if (previous[start] < 0) return false;
+            Point a = At(start), low = a, high = a;
+            foreach (Point p in trail) { low = Min(low, p); high = Max(high, p); }
+            Point border = new Point(2, 2);
+            const float step = .125f;
+            var foot = new Passages(site, low - border, high + border, step, Mechanics.SailorRadius, true,
+                                    maxDepth: RunPlan.TrailDepth);
+            foot.RunContacts(plan, fallen);
+            bool wet = false;
+            foreach (Point b in trail)
+            {
+                int from = foot.Cell(a), to = foot.Cell(b);
+                if (foot.barriers[from] != 0 || foot.barriers[to] != 0 ||
+                    !foot.Straight(from, to) || !foot.Straight(to, from)) return false;
+                int count = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) / step));
+                for (int j = 1; j <= count; j++)
+                {
+                    float depth = site.Sample(a + (b - a) * (j / (float)count)).Depth;
+                    if (depth > RunPlan.TrailDepth) return false;
+                    wet |= depth > .01f;
+                }
+                a = b;
+            }
+            return wet;
         }
 
         // The same walk through whichever gates stand open.
@@ -584,6 +622,15 @@ namespace Labyrinth.Tests.Journey
             Point from = game[seat].Position, margin = new Point(12, 12);
             var map = new Passages(game.Island, Min(from, target) - margin, Max(from, target) + margin,
                                    .25f, Mechanics.SailorRadius + .1f, true, game.HeldBy(seat));
+            // Yielding to a passing animal doesn't remove the run's
+            // undergrowth, shutters or fallen masonry from this walk.
+            if (game.HuntPlan != null && game.Hunt != null)
+            {
+                int bars = 0;
+                for (int i = 0; i < game.HuntPlan.Bars.Count; i++)
+                    if (game.Hunt.Barred(i)) bars |= 1 << i;
+                map.RunContacts(game.HuntPlan, game.Hunt.Awake, bars);
+            }
             foreach (var animal in animals)
                 map.Cover(animal.At, new Point(animal.Radius, animal.Radius), Stone);
             return map.Route(game, target, seat);

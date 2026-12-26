@@ -64,6 +64,25 @@ The trail, footing, roll, reach, lid and persistent inventory follow the
 same selected load. These are historical remains, without a live wreck
 or a simulated storm.
 
+Roads and the search point stay dry. A foot trail between them may ford
+up to 30 cm of water. `Pitches.Walk` uses that limit when choosing the site.
+If a hull cannot be reached on the dry country map, the journey check
+must reach the start of its actual trail on that map. It checks the spur
+both ways with a sailor's body on a 12.5 cm grid including stems, stone,
+the hull and any falls. No other route gains the crossing. If an animal
+blocks a walk, a new route around it must keep those contacts and any
+closed puzzle bars. The observer never changes the animal's movement.
+
+On the archived 8104 walk a passing animal sent the original observer
+into a tree 61 m short of its next turn. With the complete contacts
+the crew searched the wreck and reached the road again by tick 8902.
+The deepest centreline sample on the spur measured 14.3 cm. Lowering
+only the submerged bed by 20 cm at that crossing **after** choosing the
+site blocked all eight trials over two visits, both clearances and both
+collapse states. Repeating the same change before site selection lets
+the compiler choose a different approach. The static survey checks a
+bare sailor on the spur. It does not prove a loaded crossing there.
+
 ## A gap in the cellar
 
 In the Empty Houses three rats could pile up at one ankle. Each now
@@ -104,7 +123,9 @@ where a ray through the open sash succeeds. Split the predicted picture
 from contact by intersecting the rendered triangles at three heights.
 
 In the salvage walk, searching before and after reloading must yield the
-same contents and leave the coins paid once. Check the bend at the second
+same contents and leave the coins paid once. Use a saved `.chart` path
+in place of a seed to repeat a walk on the original road after changes
+to the survey. Check the bend at the second
 landfall in the final command. The current there is oblique. The mill shaft
 has 1.20 m of clear run from journal to wall even though projecting the
 centre of the building across that current gives only 0.29 m.

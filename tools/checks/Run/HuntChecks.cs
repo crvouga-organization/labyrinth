@@ -117,6 +117,9 @@ namespace Labyrinth.Checks
                 {
                     var walk = Labyrinth.Tests.Journey.Passages.Country(island, plan, pad, fallen);
                     var cut = walk.Beyond(landing, places);
+                    foreach (var spot in plan.Spots)
+                        if (spot.Kind == SpotKind.Wreck && cut.Contains(spot.At) && walk.AcrossShoal(plan, fallen, spot))
+                            cut.Remove(spot.At);
                     if (pad == .55f)
                         foreach (bool reverse in new[] { false, true })
                         {

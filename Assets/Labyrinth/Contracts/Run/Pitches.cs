@@ -119,7 +119,8 @@ namespace Labyrinth.Contracts
             {
                 Point p = a + (b - a) * (i / (float)steps);
                 var s = island.Sample(p);
-                if (s.Depth > .3f || MathF.Abs(s.Y - y) > .42f * length / steps + .02f || Solid(p, shoulder, .35f)) return false;
+                if (s.Depth > RunPlan.TrailDepth || MathF.Abs(s.Y - y) > .42f * length / steps + .02f ||
+                    Solid(p, shoulder, .35f)) return false;
                 y = s.Y;
             }
             return true;

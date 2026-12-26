@@ -12,6 +12,9 @@ namespace Labyrinth.Contracts
         // Metres of rise per metre right and forward through the load.
         public Point WreckGrade { get; private set; }
         public int SalvageTrail { get; private set; } = -1;
+        // A walker can cross ankle-deep flats on a spur off the road.
+        // The search itself still needs a dry place to stand.
+        public const float TrailDepth = .30f;
         public const float AxleHalf = .69f;
         public const float AxleZ = -.17f;
 
@@ -19,7 +22,7 @@ namespace Labyrinth.Contracts
             kind == Wreckage.Hull ? 1.66f : kind == Wreckage.Cart ? 1.45f : 1.16f;
 
         // Compare evidence of a fall from the road with evidence of a
-        // stranding. Both need room for the load, burrows and a dry approach.
+        // stranding. Both need room for the load, burrows and a dry landing.
         // Keep a porter's lost packs if neither accident fits this island.
         Wreckage Salvage(Pitches land, List<Point> chosen, ref Point at, ref Point inward)
         {
