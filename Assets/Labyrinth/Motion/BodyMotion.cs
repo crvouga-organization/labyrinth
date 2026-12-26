@@ -805,6 +805,10 @@ namespace Labyrinth.Motion
             var pole = -forward * 0.66f + across * (0.24f - 0.07f * ease) - up;
             pole = Vector3.Lerp(pole, -forward * 0.86f + across * 0.13f - up * 0.34f,
                                 walking * (1 - grip) * (1 - speaking));
+            // With the wrist at the lips the free elbow has to come
+            // forward around the ribs before the forearm folds up.
+            if (side > 0 && doing == Stint.Drink && busy > 0)
+                pole = Vector3.Lerp(pole, forward * .64f + across * .52f - up, Ease(busy) * Ease(Sip / .63f));
             // Draw the elbow down and back under the serving hand.
             // Tuck long forearms slightly further in at the sides.
             if (work > 0)

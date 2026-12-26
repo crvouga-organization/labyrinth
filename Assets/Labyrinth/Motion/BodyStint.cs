@@ -158,8 +158,10 @@ namespace Labyrinth.Motion
                     break;
                 }
                 case Stint.Drink when side > 0:
-                    to = Vector3.Lerp(pose.RightFoot.Knee * .35f + pose.RightFoot.Hip * .65f + up * (.075f * h),
-                                      pose.Head + forward * (.088f * h) - up * (.012f * h) + right * (.022f * h), Sip);
+                    float lift = Sip;
+                    var lap = Vector3.Lerp(pose.RightFoot.Hip, pose.RightFoot.Knee, .64f) + up * (.078f * h);
+                    var lips = pose.Head + (forward * .088f - up * .012f + right * .022f) * h;
+                    to = Vector3.Lerp(lap, lips, lift) + (forward * .108f + right * .039f) * (4 * lift * (1 - lift) * h);
                     break;
                 case Stint.Angle:
                     to = side > 0 ? pose.Tool.At : pose.Tool.At + pose.Tool.Axis * (.15f * h);
