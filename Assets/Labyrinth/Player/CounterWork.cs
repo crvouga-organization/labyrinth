@@ -13,8 +13,17 @@ namespace Labyrinth.Player
         {
             bool home = spot.Arg == (byte)Person.Sedge && view.HuntPlan?.Hut != null && view.Hunt != null;
             if (home && view.Hunt.Host.Rest > 0) return -1;
+            var cart = view.Hunt == null ? null : view.HuntPlan?.Keeper(spot);
             Point at = home ? view.Hunt.Location(spot) : spot.PersonAt;
             Point front = home ? Point.Forward(view.Hunt.Host.Facing(view.HuntPlan.Hut)) : spot.Facing;
+            float eye = spot.Y + height * .936f;
+            if (cart != null)
+            {
+                byte state = view.Hunt.Spots[index];
+                at = cart.At(state);
+                front = cart.Facing(state, view.Clock, view.Hunt.Surge);
+                eye = cart.Floor(at) + Peddler.Eye(state);
+            }
             float nearest = 5 * 5;
             int found = -1;
             for (int seat = 0; seat < view.Crew.Count; ++seat)
@@ -24,8 +33,8 @@ namespace Labyrinth.Player
                 bool talking = view.Hunt != null && view.Hunt.Crew[seat].Speaker == index;
                 Point delta = p.Position - at;
                 if ((!talking && (delta.Squared >= nearest || delta.Dot(front) < 0)) ||
-                    !walls.InSight(at, spot.Y + height * .936f, p.Position, p.Y + 1.5f) ||
-                    home && view.HuntPlan.Built.Crosses(at, spot.Y + height * .936f, p.Position, p.Y + 1.5f, view.Hunt, view.Hunt.Ticks)) continue;
+                    !walls.InSight(at, eye, p.Position, p.Y + 1.5f) ||
+                    (home || cart != null) && view.HuntPlan.Built.Crosses(at, eye, p.Position, p.Y + 1.5f, view.Hunt, view.Hunt.Ticks)) continue;
                 if (talking) return seat;
                 found = seat;
                 nearest = delta.Squared;
@@ -108,7 +117,7 @@ namespace Labyrinth.Player
             return body;
         }
 
-        static void Attend(ref BodyInput body, Point visitor, bool speaking)
+        internal static void Attend(ref BodyInput body, Point visitor, bool speaking)
         {
             float turn = visitor.Yaw - body.Yaw;
             body.Gaze = visitor;

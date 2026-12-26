@@ -23,6 +23,17 @@ namespace Labyrinth.Motion
         bool stood;
         BodyPose standing;      // the last one before a fall
 
+        // A planted foot can be half a pace behind the hips. On a
+        // crest the ground tangent between the hips can miss both boots.
+        // Reuse the two support points through a stride, falling back to
+        // the neutral stance for a new figure or a discontinuous step.
+        public void Ground(IIsland island, Point at, Point forward, out FootSupport nearLeft, out FootSupport nearRight)
+        {
+            Point across = forward.Right * .105f;
+            nearLeft = FootSupport.Ground(island, ready && (left.At - at).Squared < 1 ? left.At : at - across);
+            nearRight = FootSupport.Ground(island, ready && (right.At - at).Squared < 1 ? right.At : at + across);
+        }
+
         void Settled(in BodyInput input)
         {
             pace = input.Velocity;

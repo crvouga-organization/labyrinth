@@ -65,6 +65,11 @@ namespace Labyrinth.Checks
             static Chart Survey(string input) => input.EndsWith(".chart", StringComparison.Ordinal)
                 ? Surveyor.Read(File.ReadAllBytes(input))
                 : Surveyor.Create(ulong.Parse(input), null, CancellationToken.None);
+            if (args.Length > 2 && args[1] == "carts")
+            {
+                foreach (string seed in args.Skip(2)) CheckPeddlers(Survey(seed));
+                return;
+            }
             if (args.Length > 2 && args[1] == "hut")
             {
                 foreach (string seed in args.Skip(2))
@@ -86,7 +91,7 @@ namespace Labyrinth.Checks
                 }
                 return;
             }
-            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED, check run hut SEED, check run salvage SEED or check run archive CHART");
+            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED, check run hut SEED, check run carts SEED, check run salvage SEED or check run archive CHART");
             CheckStory();
             CheckJournal();
             CheckErrands();
@@ -104,6 +109,7 @@ namespace Labyrinth.Checks
             Require(galleries > 0, "No surviving vaults to check across the run surveys");
             var ordinary = Surveyor.Create(7, null, CancellationToken.None);
             CheckHutLife(ordinary);
+            CheckPeddlers(ordinary);
             CheckBlows(ordinary);
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
             CheckLifts(Surveyor.Create(12, null, CancellationToken.None));

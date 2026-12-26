@@ -199,6 +199,28 @@ against the sleeping head. The light test traces the one lantern from
 its glass to both ends of the bolster. The separation of decisions,
 travel and pose follows [Reynolds on steering](https://www.red3d.com/cwr/steer/gdc99/).
 
+## Calling a merchant back from the fire
+
+Run `./lab check run carts 7 14 21` or supply chart paths. Each test
+keeps the cart, terrain, stock and caller in place and varies the
+remaining burn time or a single call. On 7, step aside after a blocked
+return, reload mid-walk and compare the signed footfalls, the final
+checkpoint and the actual speaker. A buyer facing only an empty cart
+beyond talking distance cannot open trade. On the surveyed 14 also
+inspect the high-water pan and handrail. On 21 one isolated trading
+pitch has no safe walk to a fire.
+
+The third edition measures a clear walk of up to 2.66 metres in the
+same court as the cart. High-water supports use the highest measured
+bank under each fixture, the 0.85 m surge and 0.13 m of freeboard.
+During play the existing person byte records progress, a pause at the
+cart or a commitment to come back. Zero means at work and the departure
+bit is reserved. Hearing, sight, the cold and nearby traffic decide
+whether to stay or move. Only completed travel sounds a footfall.
+Body checks at 60 Hz compare the laden feet against ground heights at
+the individual soles and both hands against the fixed bindings.
+Previously issued plans keep their original trading positions and fires.
+
 ## Shipped pages and session diagnostics
 
 ```sh

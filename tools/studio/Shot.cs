@@ -163,7 +163,11 @@ internal static partial class Shot {
     var plan = Run = ThisRun();
     void Prop(Spot q) {
       switch (q.Kind) {
-        case SpotKind.Person: if (!q.AtCounter && q.Arg != (byte)Person.Sedge) Part(Fittings.Stall((Person)q.Arg).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Person:
+          if (q.AtCounter || q.Arg == (byte)Person.Sedge) break;
+          var cart = plan.Keeper(q);
+          Part((cart == null ? Fittings.Stall((Person)q.Arg) : Fittings.TradeCart(cart)).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw);
+          break;
         case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Grave: case SpotKind.Barrel: break; // with their puzzle, and Props
         case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
           Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
@@ -180,9 +184,12 @@ internal static partial class Shot {
         case SpotKind.Rune: Part(Fittings.PillarFoot(), q.At, q.Y, q.Facing.Yaw); Part(Fittings.Pillar(), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Bell: Part(Fittings.Bell(q.Arg, false), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Chime: Part(Fittings.Chime(), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Hearth: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw);
+        case SpotKind.Hearth:
+          var stand = plan.SupportAt(q);
+          Part(stand.Lift > 0 ? Fittings.FireStand(stand) : Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw);
           if (q.Ring == Ring.Heart) break; // the end of the Warden lights that one
-          Part(Fittings.CampCoals(), q.At, q.Y, 0); Burn(AirKind.Fire, q.At.X, q.Y + .10f, q.At.Z, .75f, .95f, .4f); break;
+          float bed = plan.EmberY(q);
+          Part(Fittings.CampCoals(), q.At, bed, 0); Burn(AirKind.Fire, q.At.X, bed + .10f, q.At.Z, .75f, .95f, .4f); break;
         case SpotKind.Hold: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw); Part(Fittings.HungRope(), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break;
         default: Part(Fittings.Prop(q.Kind, q.Arg, plan), q.At, q.Y, q.Facing.Yaw); break;

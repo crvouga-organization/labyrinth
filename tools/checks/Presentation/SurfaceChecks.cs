@@ -155,7 +155,14 @@ namespace Labyrinth.Checks
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var spot = plan.Spots[i];
-                if (spot.Kind == SpotKind.Person && !spot.InShop && (Person)spot.Arg != Person.Sedge) all.See($"stall {i}", () => Fittings.Stall((Person)spot.Arg).Footed(IslandPieces.Fall(island, spot)));
+                if (spot.Kind == SpotKind.Person && !spot.InShop && (Person)spot.Arg != Person.Sedge)
+                {
+                    var cart = plan.Keeper(spot);
+                    all.See($"stall {i}", () => (cart == null ? Fittings.Stall((Person)spot.Arg) :
+                        Fittings.TradeCart(cart)).Footed(IslandPieces.Fall(island, spot)));
+                }
+                if (spot.Kind == SpotKind.Hearth && plan.SupportAt(spot).Lift > 0)
+                    all.See($"high hearth {i}", () => Fittings.FireStand(plan.SupportAt(spot)));
                 if (spot.Kind == SpotKind.Bell) all.See($"bell {spot.Arg}", () => Fittings.Bell(spot.Arg, false));
                 if (spot.Kind is SpotKind.Mural or SpotKind.Fallen) all.See($"{spot.Kind} {spot.Arg}", () => Fittings.Prop(spot.Kind, spot.Arg, plan));
                 if (spot.Kind == SpotKind.Riddle && spot.Arg == 1) all.See($"riddle {spot.Link}", () => Fittings.Slab(plan.Puzzles[spot.Link], 1));

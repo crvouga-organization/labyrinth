@@ -73,7 +73,13 @@ namespace Labyrinth.Rendering
                     case SpotKind.Person:
                         var who = (Person)spot.Arg;
                         if (who == Person.Sedge || spot.InShop) break;
-                        Put(Shape(kind + spot.Arg, () => Fittings.Stall(who).Footed(IslandPieces.Fall(island, spot))));
+                        if (plan.Keeper(spot) is Peddler cart)
+                        {
+                            var pitch = Fittings.TradeCart(cart).Footed(IslandPieces.Fall(island, spot));
+                            Put(Shape(kind + spot.Arg, () => pitch));
+                            meshes.PlaceLight(pitch.WorkLight(), root, default);
+                        }
+                        else Put(Shape(kind + spot.Arg, () => Fittings.Stall(who).Footed(IslandPieces.Fall(island, spot))));
                         if (who == Person.Smith) Fire(root.TransformPoint(new Vector3(.62f, 1.2f, .4f)), 5, 1.6f);
                         break;
                     case SpotKind.Chest: case SpotKind.TurnCoffer: case SpotKind.KeyCoffer: case SpotKind.RuneCoffer: case SpotKind.BellCoffer: case SpotKind.Prize:
@@ -106,9 +112,12 @@ namespace Labyrinth.Rendering
                         meshes.PlaceLight(room.WorkLight(), root, default);
                         break;
                     case SpotKind.Hearth:
-                        Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
+                        var stand = plan.SupportAt(spot);
+                        if (stand.Lift > 0) Put(meshes.Upload("Hearth stand", Fittings.FireStand(stand)));
+                        else Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
                         coals = Shape(kind + 1, Fittings.CampCoals);
-                        hearths.Add((i, root.position, Fire(root.position + Vector3.up * .8f, 11, 3.4f)));
+                        var bed = root.position + Vector3.up * stand.Lift;
+                        hearths.Add((i, bed, Fire(bed + Vector3.up * .8f, 11, 3.4f)));
                         break;
                     case SpotKind.Hold:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hold, 0, plan)));

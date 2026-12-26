@@ -90,7 +90,8 @@ namespace Labyrinth.Simulation
         {
             Spot s = plan.Spots[v.Speaker];
             float reach = s.Solid + 2.4f;
-            return (run.Location(s) - p.Position).Squared < reach * reach && MathF.Abs(s.Y - p.Y) < 2 && AcrossCounter(p, s);
+            Point at = run.Address(s, out float y);
+            return (at - p.Position).Squared < reach * reach && MathF.Abs(y - p.Y) < 2 && AcrossCounter(p, s, at, y);
         }
 
         // Pace, momentum and knocks, before the contact solve.
@@ -309,7 +310,12 @@ namespace Labyrinth.Simulation
             if (!Near(p, Harbor.Landing) && !AtBerth(seat))
             {
                 bool fire = false;
-                foreach (int i in plan.Fires) fire |= Burning(i) && Near(p, plan.Spots[i].At, plan.Spots[i].Y);
+                foreach (int i in plan.Fires)
+                {
+                    var s = plan.Spots[i];
+                    if (!Burning(i)) continue;
+                    fire |= Near(p, s.At, plan.EmberY(s));
+                }
                 if (!fire) return false;
             }
             for (int i = 0; i < run.FoeCount; i++)
@@ -334,6 +340,14 @@ namespace Labyrinth.Simulation
                 Point offset = body.Position - run.Location(s);
                 if (offset.Squared > 16) continue;
                 velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
+            }
+            foreach (var cart in plan.Carts)
+            {
+                byte value = run.Spots[cart.Index];
+                if (Peddler.Home(value) || !run.Present(cart.Index)) continue;
+                Point at = cart.At(value);
+                if ((at - body.Position).Squared < 4 && MathF.Abs(body.Y - cart.Floor(at)) < 1.6f)
+                    velocity = GuardianContacts.Slide(body.Position - at, velocity, Peddler.Radius + girth, id < BodyId.Tideglass);
             }
             velocity = AroundStones(body, velocity, girth, id < BodyId.Tideglass);
             for (int i = 0; i < plan.Bars.Count; i++)

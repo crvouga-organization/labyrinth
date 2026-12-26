@@ -82,6 +82,10 @@ namespace Labyrinth.Player
         {
             var view = frame.Current;
             var run = view.Hunt;
+            var prior = frame.Previous;
+            // A new expedition can use a different set of addresses.
+            var last = prior.Run == view.Run && prior.HuntPlan == view.HuntPlan ? prior.Hunt : null;
+            int ticks = last == null ? 0 : (int)(view.Tick - prior.Tick);
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var spot = plan.Spots[i];
@@ -89,19 +93,24 @@ namespace Labyrinth.Player
                 var who = (Person)spot.Arg;
                 if (!run.Present(i)) continue;
                 bool home = who == Person.Sedge && plan.Hut != null;
-                Point at = home ? run.Location(spot) : spot.PersonAt;
+                var cart = plan.Keeper(spot);
+                Point at = home || cart != null ? run.Address(spot, out _) : spot.PersonAt;
                 var clothes = cast.People[(int)who];
                 int customer = CounterWork.Customer(spot, i, clothes.Shape.Height, view, walls);
-                var support = spot.AtCounter ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
+                var support = spot.AtCounter || cart != null ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
                 Point visitor = customer < 0 ? default : view.Crew[customer].Position - at;
                 bool speaking = customer >= 0 && run.Crew[customer].Speaker == i;
                 float voice = voices[spot.Arg].Observe(view, who, frame.Seconds, contacts);
-                var input = home ? CounterWork.AtHome(plan.Hut, frame.Previous.Hunt?.Host ?? run.Host, run.Host,
-                        (int)(view.Tick - frame.Previous.Tick), frame.Alpha, frame.Seconds, visitor, speaking, voice) :
+                var figure = Get(i, clothes, who == Person.Issa ? spear : null);
+                var input = cart != null ? CartWork.Observe(island, figure.Motion, cart,
+                    last?.Spots[i] ?? run.Spots[i], run.Spots[i], ticks, frame.Alpha,
+                    view.Clock, frame.Seconds, run.Surge, visitor, speaking, voice) :
+                    home ? CounterWork.AtHome(plan.Hut, last?.Host ?? run.Host, run.Host,
+                        ticks, frame.Alpha, frame.Seconds, visitor, speaking, voice) :
                     CounterWork.Observe(spot, clothes.Shape.Identity, frame.Seconds, support, support, visitor, speaking, voice);
                 // Her outfit can be handed straight from the quay to the
                 // company. Reserve the same weapon mount in both roles.
-                Show(Get(i, clothes, who == Person.Issa ? spear : null), input, frame, dt, shade);
+                Show(figure, input, frame, dt, shade);
             }
 
             var before = frame.Previous.Hunt;

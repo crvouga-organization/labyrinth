@@ -46,12 +46,15 @@ namespace Labyrinth.Simulation
                     continue;
                 }
                 if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Sedge && run.Host.Rest > 0) continue;
-                Point d = run.Location(s) - p.Position;
+                Point at = run.Address(s, out float y);
+                Point d = at - p.Position;
                 float reach = Reach(s);
                 float range = d.Squared;
-                if (range > reach * reach || range >= best || MathF.Abs(s.Y - p.Y) > 1.8f ||
+                if (range > reach * reach || range >= best || MathF.Abs(y - p.Y) > 1.8f ||
                     range > .25f && d.Dot(face) < .45f * d.Length) continue;
-                if (!AcrossCounter(p, s)) continue;
+                if (!AcrossCounter(p, s, at, y)) continue;
+                if (s.Kind == SpotKind.Hearth && s.Ring != Ring.None && plan.Edition >= 3 &&
+                    (!run.Burning(i) || !plan.ByHearth(s, p.Position, p.Y, run))) continue;
                 var hint = At(s, i, v, loaded);
                 if (hint == RunHint.None) continue;
                 best = range; offer = hint; arg = i;
@@ -79,15 +82,23 @@ namespace Labyrinth.Simulation
 
         void Answer(in Spot s)
         {
-            if (s.Kind == SpotKind.Person)
-                Tell(VoyageEventKind.Voice, s.Arg == (byte)Person.Sedge ? run.Location(s) : s.PersonAt,
-                    s.Y + 1.5f, target: RunStory.VoiceSource((Person)s.Arg), value: 45);
+            if (s.Kind != SpotKind.Person) return;
+            var cart = plan.Keeper(s);
+            Point at = run.Address(s, out float y);
+            if (cart == null && s.Arg != (byte)Person.Sedge) at = s.PersonAt;
+            float mouth = cart == null ? 1.5f : Peddler.Eye(run.Spots[cart.Index]) - .06f;
+            Tell(VoyageEventKind.Voice, at, y + mouth, target: RunStory.VoiceSource((Person)s.Arg), value: 45);
         }
 
         // A short distance across the counter can also be a short
         // distance through the wall behind it. Talk across clear air.
-        bool AcrossCounter(in Sailor p, in Spot s) => !s.AtCounter ||
-            contacts.Clear(p.Position, p.Y + 1.56f, run.Location(s), s.Y + 1.56f, .03f);
+        bool AcrossCounter(in Sailor p, in Spot s, Point at, float y)
+        {
+            var cart = plan.Keeper(s);
+            if (cart == null && !s.AtCounter) return true;
+            float eye = cart == null ? 1.56f : Peddler.Eye(run.Spots[cart.Index]);
+            return contacts.Clear(p.Position, p.Y + 1.56f, at, y + eye, .03f);
+        }
 
         // Next thing left inside, or 3 for the coins, or -1 when empty.
         int Left(in Spot s, int i)

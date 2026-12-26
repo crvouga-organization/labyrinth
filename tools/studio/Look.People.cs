@@ -98,9 +98,22 @@ internal static partial class Shot {
     b.Pose = b.Motion.Step(input, dt); b.Last = input; if (alpha >= 1) b.Before = now;
   }
   // Whoever a run adds waits at a stall or a landing.
-  static void Waiting(Being b, Spot spot, float dt, double seconds, HutLife prior, HutLife now, float alpha) {
+  struct Watch {
+    internal int Clock, Surge;
+    internal HutLife Host;
+    internal byte Quill, Quint;
+    internal byte State(Peddler cart) => cart.Cart.Arg == (byte)Person.Peddler ? Quill : Quint;
+  }
+
+  static void Waiting(Being b, Spot spot, float dt, double seconds, Watch prior, Watch now, float alpha) {
+    if (Run.Keeper(spot) is Peddler cart) {
+      b.Last = CartWork.Observe(S, b.Motion, cart, prior.State(cart), now.State(cart), 1, alpha, now.Clock, seconds, now.Surge);
+      b.At = b.Last.Position;
+      b.Pose = b.Motion.Step(b.Last, dt);
+      return;
+    }
     if (spot.Arg == (byte)Person.Sedge && Run.Hut != null) {
-      b.Last = CounterWork.AtHome(Run.Hut, prior, now, 1, alpha, seconds);
+      b.Last = CounterWork.AtHome(Run.Hut, prior.Host, now.Host, 1, alpha, seconds);
       b.At = b.Last.Position;
       b.Pose = b.Motion.Step(b.Last, dt);
       return;
@@ -130,13 +143,22 @@ internal static partial class Shot {
     int atClock = 0, elapsed = 0;
     // As with the village, branch from an undisturbed authority clock.
     // A long shot may run past the start of the next shot.
-    var house = new List<HutLife> { default };
-    int houseClock = 0;
-    HutLife Household(int tick) {
-      if (Run?.Hut == null || tick <= 0) return default;
+    var house = new List<Watch> { default };
+    var round = stalls.Count > 0 ? new RunState(Run) : null;
+    Watch Household(int tick) {
+      if (round == null || tick <= 0) return default;
       while (house.Count <= tick) {
-        houseClock = Crew.NextClock(houseClock, (ulong)house.Count, S.Climate.DaylightHours);
-        house.Add(new HutLife(house[house.Count - 1].Next(Run, houseClock, false)));
+        var prior = house[house.Count - 1];
+        round.Ticks = house.Count;
+        var now = new Watch { Clock = Crew.NextClock(prior.Clock, (ulong)house.Count, S.Climate.DaylightHours),
+                              Surge = round.Surge };
+        if (Run.Hut != null) now.Host = new HutLife(prior.Host.Next(Run, now.Clock, false));
+        foreach (var cart in Run.Carts) {
+          byte value = cart.Next(prior.State(cart), cart.Cold(round, now.Clock), false);
+          if (cart.Cart.Arg == (byte)Person.Peddler) now.Quill = value;
+          else now.Quint = value;
+        }
+        house.Add(now);
       }
       return house[tick];
     }
@@ -185,7 +207,7 @@ internal static partial class Shot {
           for (int half = 1; half <= 2; half++) {
             for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt, village);
             int dayTick = elapsed - warm + stepped;
-            HutLife prior = Household(dayTick), now = Household(dayTick + 1);
+            Watch prior = Household(dayTick), now = Household(dayTick + 1);
             foreach (var (b, spot) in stalls) Waiting(b, spot, dt, (dayTick + half * .5) / Rules.Hz, prior, now, half * .5f);
             foreach (var b in added) {
               if (H.Davits && (b.Doing == "aboard" || b.Doing == "pull")) Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
