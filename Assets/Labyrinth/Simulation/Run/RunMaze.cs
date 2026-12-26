@@ -323,21 +323,8 @@ namespace Labyrinth.Simulation
             v.Climb = (byte)ticks;
             v.ClimbTo = (short)to;
             run.Haul[seat] = (short)ticks;
-            if (plan.Lookout is TimberLookout watch && watch.Index == to)
-            {
-                // Coming down, plant on the landing. Going up, the first
-                // contact is the lighter grip at chest height.
-                if (watch.Above(crew[seat].Y)) Tell(VoyageEventKind.Foot, watch.Head, watch.Deck, seat, value: 2.2f);
-                else
-                {
-                    LadderFlight f = watch.Ladder;
-                    float reach = LadderFlight.HandRise(new CrewReach((ulong)seat).Height);
-                    int rung = Math.Min(f.Count - 1, (int)MathF.Round((reach - f.First) / f.Step));
-                    float y = f.Bottom + f.Level(rung);
-                    Tell(VoyageEventKind.Foot, f.Axis(y), y + f.Radius, seat, value: .84f);
-                }
-            }
-            else Tell(VoyageEventKind.Foot, crew[seat].Position, crew[seat].Y + .5f, seat, value: 3);
+            if (plan.Lookout?.Index != to)
+                Tell(VoyageEventKind.Foot, crew[seat].Position, crew[seat].Y + .5f, seat, value: 3);
         }
 
         // Rotten boards take one person, briefly. Somebody lays them again

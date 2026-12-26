@@ -7,6 +7,9 @@ namespace Labyrinth.Contracts
     // footing and map rest share the frame facing its approach trail.
     public sealed class TimberLookout
     {
+        public const int Alignment = 6;
+        public const float StandOff = .42f, Brace = .40f, Palm = .159f, GripTop = HandHeight - .07f;
+        public const int Plant = 4;
         public const float Height = 3.16f, Half = 1.06f, Leg = .82f;
         public const float Rail = .97f, RailRadius = .045f, Gap = .46f, Guard = .94f;
         public const float Table = -.76f, TableLip = -.53f, Work = .81f;
@@ -50,10 +53,46 @@ namespace Labyrinth.Contracts
         {
             if ((at - Center).Squared > 5) return false;
             if (Abs(y - Deck) < .06f && Over(at)) return true;
+            if (y > Deck && y <= Deck + HandHeight)
+            {
+                Point q = Local(at);
+                return Abs(Abs(q.X) - Ladder.Width) <= .052f &&
+                    Abs(q.Z - RungTop + (y - Deck) * HandLean / HandHeight) <= .052f;
+            }
             float rung = (y - Floor - Ladder.First - Ladder.Radius) / Ladder.Step;
             if (rung < -.14f || rung > Ladder.Count - .86f || Abs(rung - Round(rung)) > .14f) return false;
             Point d = at - Ladder.Axis(y - Ladder.Radius);
             return Abs(d.Dot(Forward.Right)) <= Ladder.Width && Abs(d.Dot(Forward)) < .055f;
+        }
+
+        public static float Across(in LadderFlight f, Point at, float y) =>
+            Max(0, StandOff - (f.Axis(y) - at).Dot(f.Forward));
+
+        // Count in pairs of alternating handholds. At the toe both
+        // hands first close on rungs, one above the other.
+        public static float HandPhase(in LadderFlight f, float height, float rise)
+        {
+            float first = (LadderFlight.HandRise(height) - f.First - f.Radius) / f.Step - .23f;
+            return first + rise / f.Step + (Round(first) - first) * Rules.Ease(1 - rise / (2 * f.Step));
+        }
+
+        public void FirstGrip(bool down, float height, out Point at, out float y)
+        {
+            float phase = HandPhase(Ladder, height, down ? Ladder.Height : 0);
+            int rung = (int)MathF.Floor(phase) + 1;
+            float side = (rung & 1) == 0 ? 1 : -1;
+            if (down)
+            {
+                float lift = Min(GripTop, Ladder.Level(rung) - Ladder.Height);
+                at = At(-side * Ladder.Width, RungTop - lift * HandLean / HandHeight);
+                y = Deck + lift;
+            }
+            else
+            {
+                y = Floor + Ladder.Level(rung);
+                at = Ladder.Axis(y) + Ladder.Forward.Right * (side * Palm);
+                y += Ladder.Radius;
+            }
         }
 
         public bool OccupiedBy(Vital v) => v.Climb > 0 && v.ClimbTo == Index;
@@ -83,11 +122,20 @@ namespace Labyrinth.Contracts
             return false;
         }
 
+        // Align with the opening before moving. When coming down,
+        // leave time to put both feet on the ground before letting go.
+        public static float Progress(float elapsed, int duration, bool down)
+        {
+            float travel = duration - (down ? 2 : 1) * Alignment;
+            float u = Rules.Clamp((elapsed - Alignment) / travel, 0, 1);
+            return down ? 1 - u : u;
+        }
+
         // Move beside the rungs until the soles are clear of the beam.
         // The last stride is over the lip through the opening in the rail.
         public void Climb(float progress, out Point at, out float y)
         {
-            const float lip = RungTop + .42f;
+            const float lip = RungTop + StandOff;
             float rise = Deck - Floor;
             float length = rise + lip - Landing;
             float along = Rules.Clamp(progress, 0, 1) * length;

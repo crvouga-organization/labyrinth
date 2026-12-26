@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using Labyrinth.Contracts;
+using Labyrinth.Motion;
+using System.Numerics;
 using Labyrinth.Rendering;
 using Labyrinth.Session;
 using Labyrinth.Checks.Journey;
@@ -81,19 +83,11 @@ namespace Labyrinth.Checks.Run
                 for (int n = 0; n < 2 * Rules.Hz && At(RunHint.Crowded); n++) Tick();
                 if (!At(RunHint.Climb)) throw new Blocked(Where() + " cannot take the ladder");
                 Tick(verb: Verb.Use);
-                int start = Me.Climb, impacts = 0, ends = 0;
+                int start = Me.Climb, impacts = 0, ends = 0, hands = 0;
                 Require(start > 0 && t.OccupiedBy(Me), Where() + " did not take the ladder");
                 if (proof)
-                {
-                    int first = 0;
                     foreach (var e in game.Events)
-                    {
-                        if (e.Seat != seat || e.Kind != VoyageEventKind.Foot) continue;
-                        Require(t.OnTimber(e.At, e.Y), Where() + " made a sound off the wood on mounting");
-                        first++;
-                    }
-                    Require(first == 1, Where() + " missing or repeated contact on mounting");
-                }
+                        Require(e.Seat != seat || e.Kind != VoyageEventKind.Foot, Where() + " heard a step before mounting");
                 for (int k = 0; k <= start && Me.Climb > 0; k++)
                 {
                     Point before = Here;
@@ -103,7 +97,19 @@ namespace Labyrinth.Checks.Run
                     foreach (var e in game.Events)
                     {
                         if (e.Seat != seat || e.Kind != VoyageEventKind.Foot) continue;
-                        if (Me.Climb > 0)
+                        if (e.Value < 1)
+                        {
+                            var feet = new FootSupport(Here, Self.Y);
+                            var input = BodyInput.Crew(Self, default, feet, feet);
+                            BodyMotion.OnLadder(ref input, plan, Run, seat);
+                            var pose = new BodyMotion(BodyShape.For((ulong)seat)).Step(input, Rules.Seconds);
+                            var at = new Vector3(e.At.X, up ? e.Y - t.Ladder.Radius : e.Y, e.At.Z);
+                            float gap = Min(Vector3.Distance(at, pose.LeftArm.Hand), Vector3.Distance(at, pose.RightArm.Hand));
+                            Require(t.OnTimber(e.At, e.Y) && gap < .003f && pose.Grip >= .999f,
+                                Where() + $" missed first grip at {k+2}, gap {gap:F3} m");
+                            hands++;
+                        }
+                        else if (Me.Climb > 0)
                         {
                             Require(t.OnTimber(e.At, e.Y) && e.Y < t.Deck - .1f, Where() + " heard a footstep in midair");
                             impacts++;
@@ -121,8 +127,8 @@ namespace Labyrinth.Checks.Run
                     if (k == 3 || k == start / 2 || k == start - 4) Reload();
                 }
                 Tick();
-                if (proof) Require(ends == 1 && impacts == (t.Ladder.Count + 1) / 2,
-                    Where() + $" heard {impacts} ladder steps and {ends} landings");
+                if (proof) Require(hands == 1 && ends == 1 && impacts == (t.Ladder.Count + 1) / 2,
+                    Where() + $" heard {hands} grips, {impacts} ladder steps and {ends} landings");
                 Require(!t.OccupiedBy(Me) && t.Above(Self.Y) == up && Here.Distance(up ? t.Head : t.Toe) < .1f &&
                     game.Seat(seat).Body.On(up ? Support.Other : Support.Ground), Where() + " missed the landing");
             }

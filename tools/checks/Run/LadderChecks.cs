@@ -122,7 +122,11 @@ namespace Labyrinth.Checks
                     float u = k * .5f / ticks;
                     Point at;
                     float y;
-                    if (watch) plan.Lookout.Climb(returnTrip ? 1 - u : u, out at, out y);
+                    if (watch)
+                    {
+                        u = TimberLookout.Progress(k * .5f, ticks, returnTrip);
+                        plan.Lookout.Climb(u, out at, out y);
+                    }
                     else plan.Carry(to, u, out at, out y);
                     float yaw = plan.Spots[from].Facing.Yaw + (watch && !returnTrip ? MathF.PI : 0);
                     var support = new FootSupport(at, y);
@@ -130,23 +134,47 @@ namespace Labyrinth.Checks
                     BodyMotion.OnLadder(ref input, plan, state, seat);
                     BodyPose pose = motion.Step(input, 1f / 60);
                     var f = input.Ladder;
+                    if (watch && y > plan.Lookout.Floor + .001f && !plan.Lookout.Over(at))
+                    {
+                        if (!HoldsRung(f, pose.LeftArm.Hand) && !HoldsRung(f, pose.RightArm.Hand))
+                            throw new InvalidDataException($"seed {plan.Seed} ladder {from} to {to}: seat {seat} has no handhold at {k}/{ticks*2}, y={y:F3}, return={returnTrip}");
+                    }
                     if (f.Count == 0 || pose.Grip < .999f) continue;
                     if (pose.LeftArm.GripError > .003f || pose.RightArm.GripError > .003f ||
                         MathF.Abs(Vector3.Distance(pose.LeftArm.Elbow, pose.LeftArm.Hand) - shape.Forearm) > .001f)
                         throw new InvalidDataException($"seed {plan.Seed} ladder {from} to {to}: seat {seat} cannot hold at {y:F2}");
                     var foot = pose.LeftFoot.Planted ? pose.LeftFoot : pose.RightFoot;
                     if (!foot.Planted) continue;
+                    if (watch)
+                    {
+                        Point sole = new Point(foot.Sole.X, foot.Sole.Z);
+                        if (MathF.Abs(foot.Sole.Y - f.Bottom) < .001f && sole.Distance(plan.Lookout.Toe) < .2f ||
+                            MathF.Abs(foot.Sole.Y - plan.Lookout.Deck) < .001f && plan.Lookout.Over(sole)) continue;
+                    }
                     float index = MathF.Round((foot.Sole.Y - f.Bottom - f.First - f.Radius) / f.Step);
                     float level = f.Bottom + f.First + index * f.Step;
                     Point ball = new Point(foot.Sole.X, foot.Sole.Z) + f.Forward * .096f;
                     if (index < 0 || index >= f.Count || MathF.Abs(level + f.Radius - foot.Sole.Y) > .001f ||
                         MathF.Abs((ball - f.Axis(level)).Dot(f.Forward)) > .001f)
-                        throw new InvalidDataException($"seed {plan.Seed} ladder {from} to {to}: seat {seat} missed rung {index}");
+                        throw new InvalidDataException($"seed {plan.Seed} ladder {from} to {to}: seat {seat} missed rung {index} at {k}/{ticks*2}, y={y:F3}, return={returnTrip}");
                     contacts++;
                 }
                 v.Climb = 0; v.ClimbTo = -1;
             }
             Require(contacts > 0, $"seed {plan.Seed} ladder {from} to {to} never takes a climber's weight");
+        }
+
+        static bool HoldsRung(in LadderFlight f, Vector3 hand)
+        {
+            if (f.Count == 0) return false;
+            Point at = new Point(hand.X, hand.Z);
+            float over = MathF.Max(0, hand.Y - f.Bottom - f.Height);
+            Point axis = f.Axis(hand.Y - over) + f.Forward * (over * TimberLookout.HandLean / TimberLookout.HandHeight);
+            float across = MathF.Abs((at - axis).Dot(f.Forward.Right));
+            if (MathF.Abs((at - axis).Dot(f.Forward)) > .003f) return false;
+            if (MathF.Abs(across - f.Width) < .003f && over <= TimberLookout.HandHeight) return true;
+            int rung = (int)MathF.Round((hand.Y - f.Bottom - f.First) / f.Step);
+            return rung >= 0 && rung < f.Count && across <= f.Width && MathF.Abs(hand.Y - f.Bottom - f.Level(rung)) < .003f;
         }
 
         static bool Drawn(MazePieces live, PieceKind kind, int index, RunState run, out List<Vector3> points)

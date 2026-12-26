@@ -53,10 +53,10 @@ namespace Labyrinth.Simulation
         Body ClimbLookout(TimberLookout tower, int seat, Body start)
         {
             int duration = run.Haul[seat], elapsed = duration - Of(seat).Climb;
-            const int align = 6;
-            bool down = elapsed <= align + 1 ? tower.Above(start.Y) : start.Velocity.Dot(tower.Forward) > 0;
-            float u = (elapsed - align) / (float)(duration - align);
-            tower.Climb(down ? 1 - u : u, out Point at, out float y);
+            const int align = TimberLookout.Alignment;
+            bool down = elapsed <= align + 1 ? tower.Above(start.Y) :
+                elapsed >= duration - align ? !tower.Above(start.Y) : start.Velocity.Dot(tower.Forward) > 0;
+            tower.Climb(TimberLookout.Progress(elapsed, duration, down), out Point at, out float y);
             if (elapsed < align)
             {
                 float k = 1f / (align - elapsed);
@@ -66,6 +66,15 @@ namespace Labyrinth.Simulation
             // The uphill and downhill weight transfers strike the same
             // wood, even when the horizontal distance travelled is tiny.
             var flight = tower.Ladder;
+            bool grip = down ? elapsed > align &&
+                TimberLookout.Across(flight, start.Position, start.Y) > TimberLookout.Brace &&
+                TimberLookout.Across(flight, at, y) <= TimberLookout.Brace :
+                elapsed + 1 == TimberLookout.Plant;
+            if (grip)
+            {
+                tower.FirstGrip(down, new CrewReach((ulong)seat).Height, out var hand, out float high);
+                Tell(VoyageEventKind.Foot, hand, high, seat, value: .84f);
+            }
             int Crossed(float height) => (int)System.MathF.Floor((height - flight.Bottom - flight.Radius) / flight.Step);
             int before = Crossed(start.Y), after = Crossed(y), rung = System.Math.Max(before, after);
             if (before != after && rung > 0 && rung <= flight.Count && (rung & 1) != 0)

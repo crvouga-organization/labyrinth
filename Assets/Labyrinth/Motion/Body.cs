@@ -150,6 +150,7 @@ namespace Labyrinth.Motion
         public Handholds Handles;
         internal LadderFlight Ladder;
         internal bool Lookout;
+        internal float Mount;
         public HandWork Work;
         public Stint Stint;                // what a resident is busy with where they stand or sit
         public BedSupport Bed;
