@@ -147,10 +147,10 @@ namespace Labyrinth.Player
             district.ShowChest(b.LidTicks);
             if (f.Ballast.Visible) district.ShowBallast(f.Ballast.At, f.Ballast.Bottom, f.Ballast.Yaw);
             if (f.Barrel.Visible) district.ShowBarrel(f.Barrel.At, f.Barrel.Bottom, f.Barrel.Yaw);
-            district.ShowTrophies(b.EarlierVoyages);
             animals.Observe(f);
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
+            district.ShowTrophies(b.EarlierVoyages, observed:b.Won && people.Recorded);
             animals.Show(f, district.Contacts, rooting);
             if (sound != null && animals.Flights != null)
                 for (int i = 0; i < animals.Flights.Count; i++)

@@ -199,7 +199,7 @@ internal static partial class Shot {
         // A still observes work already in progress. Advance the same
         // watch from dawn without telling it where anybody is looking.
         for (int i = 0; i < from-warm; i++)
-          watch.Attend(first,riders,default,i,Rules.Seconds);
+          watch.Attend(first,riders,securedGlass,i,Rules.Seconds,securedGlass.Visible);
         var hand = Dress(ShipWatch.Dress(Bodies),"watch"); hand.Doing = "watch"; added.Add(hand);
         var keeper = Dress(Boatman.Dress(Bodies),"boatman"); keeper.Doing = "pull"; added.Add(keeper);
       }
@@ -225,12 +225,16 @@ internal static partial class Shot {
                 int id = 0;
                 foreach (var actor in added) if (actor.Doing == "aboard" && id < riders.Length)
                   riders[id++] = new Sailor { Online = true, Position = actor.At, Y = actor.Last.Bottom };
-                var input = watch.Attend(craft,riders,default,(from + time*Rules.Hz + Rules.Day) % Rules.Day,dt);
+                var input = watch.Attend(craft,riders,securedGlass,(from + time*Rules.Hz + Rules.Day) % Rules.Day,dt,securedGlass.Visible);
                 b.At = input.Position; b.Last = input; b.Pose = b.Motion.Step(input,dt);
               }
               else Extra(b, (stepped + half * .5f) / Rules.Hz, dt);
             }
           }
+        }
+        if (watch.Recorded) {
+          var desk = new PilotSheet(H);
+          DisplayGlass(pack,rows,Fittings.Impression(Fittings.Mark(S.Seed),true),desk.Receipt,desk.Y+PilotSheet.Slate,cam:cam,picture:k);
         }
         if (village != null) {
           if (k == 0 && village.Clock != atClock) throw new InvalidDataException($"Camera {cam} advanced the village");
