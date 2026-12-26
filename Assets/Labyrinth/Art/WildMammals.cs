@@ -66,7 +66,7 @@ namespace Labyrinth.Art
             var front = jaw + new V(0, drop * r, cut.Nose - jaw.Z);
             V up = V.Normalize(V.Cross(jaw - collar, X));
             float breadth = hump ? 1.143f : 1;
-            float snout = swine ? .488f : form == Creature.Fox ? .326f :
+            float snout = swine ? BoarSnout : form == Creature.Fox ? .326f :
                           form == Creature.Rodent ? .298f : round ? .427f : .435f;
             // The nape and throat share rings with the shoulder. Turn the
             // ellipse toward the skull gradually so the throat never kinks.

@@ -108,6 +108,58 @@ namespace Labyrinth.Checks
                     shade.Loads.AsSpan(0,last)) && shade.Loads[last] == feet[0].Load,
                     "The nearest hoof missed the only free press");
 
+            var feeding = new WildPose(default,0,north,.23f,0,0,WildAction.Feed,WildSupport.Ground,1,
+                                       crossSlope: -.17f);
+            foreach (var body in new[] {skin,coarse,coarse.Silhouette()})
+            {
+                float reach = 0, least = 1, lo = 1, hi = -1;
+                for (int i = 0; i < 120; ++i)
+                {
+                    feet.Count = 0;
+                    body.Pose(feeding,i*Rules.Seconds,0,frames);
+                    feet.Record(body,feeding,default,1.6f);
+                    shade.Begin(V.UnitY*1.6f);
+                    shade.Walkers(feet);
+                    var mark = feet[0];
+                    var lip = mark.Snout;
+                    Require(shade.Loads[0] == mark.Load && mark.LeftFore == stance.LeftFore,
+                            "Rooting moved the standing load");
+                    reach = Max(reach,lip.W);
+                    least = Min(least,lip.W);
+                    if (lip.W == 0) continue;
+                    float nearest = 1;
+                    for (int j = 0; j < body.Coat.Length; ++j)
+                        nearest = Min(nearest,V.Distance(frames[j].At,new V(lip.X,lip.Y,lip.Z)));
+                    Require(shade.Weights == 2 && shade.Loads[1] == lip && nearest < .0001f,
+                            "The moving snout missed its grass contact");
+                    lo = Min(lo,lip.X); hi = Max(hi,lip.X);
+                }
+                Require(reach > .04f && reach < stance.Width*2 && least < .85f*reach && hi-lo > .08f,
+                        "The snout swept the wrong width or stayed down");
+            }
+            // With two places left, the nearest two animals should
+            // still both press their feet ahead of either moving jaw.
+            feet.Count = 0;
+            for (int i = 0; i < 2; ++i)
+                Stand(new WildPose(north*i,0,north,0,0,0,WildAction.Feed,WildSupport.Ground,1));
+            shade.Begin(V.UnitY*1.6f);
+            for (int i = 0; i < ContactShade.Most-2; ++i)
+                shade.Animal(new V(i%4-2,0,i/4-2),0,0,.2f,.37f);
+            shade.Walkers(feet);
+            Require(feet[0].Snout.W > 0 && shade.Weights == ContactShade.Most &&
+                    shade.Loads[last-1] == feet[0].Load && shade.Loads[last] == feet[1].Load,
+                    "A feeding snout displaced another animal's feet");
+
+            shade.Begin(V.UnitY*1.6f);
+            shade.Crockery(System.Numerics.Matrix4x4.CreateTranslation(-2.5f,.15f,2),0);
+            shade.Rgba.CopyTo(ink,0);
+            shade.Walkers(feet);
+            Require(shade.Weights == 4 && shade.Loads[0] == feet[0].Load && shade.Loads[1] == feet[1].Load &&
+                    shade.Loads[2] == feet[0].Snout && shade.Loads[3] == feet[1].Snout,
+                    "A light brush through grass took the place of a hoof print");
+            for (int i = 0; i < ink.Length; ++i)
+                if (ink[i] != 0) Require(shade.Rgba[i] == ink[i], "Wildlife removed a falling pot's shadow");
+
             var island = new TrailIsland(GuideForm(Creature.Deer),population: 1);
             var ranges = new WildlifeRoutes(island);
             var batch = new WildBatch(island.Frame,ranges);

@@ -109,18 +109,29 @@ namespace Labyrinth.Rendering
         // free grass slots can be offered to the approaching wildlife.
         public void Walkers(WildFeet feet)
         {
+            bool Press(Vector4 load)
+            {
+                load.W = LocalReach(new Vector3(load.X,load.Y,load.Z),load.W);
+                if (load.W <= 0) return false;
+                Loads[Weights++] = load;
+                return true;
+            }
+
+            int first = feet.Count;
             for (int i = 0; i < feet.Count && Weights < Most; ++i)
             {
                 ref readonly var mark = ref feet[i];
-                var load = mark.Load;
-                load.W = LocalReach(new Vector3(load.X,load.Y,load.Z),load.W);
-                if (load.W <= 0) continue;
-                Loads[Weights++] = load;
+                if (!Press(mark.Load)) continue;
+                if (mark.Snout.W > 0 && i < first) first = i;
                 Pad(mark.LeftFore,mark,mark.Front);
                 Pad(mark.RightFore,mark,mark.Front);
                 Pad(mark.LeftHind,mark,mark.Rear);
                 Pad(mark.RightHind,mark,mark.Rear);
             }
+            // All weight-bearing contacts take precedence. A feeding
+            // snout may part the grass but cannot leave a hoof print.
+            for (int i = first; i < feet.Count && Weights < Most; ++i)
+                if (feet[i].Snout.W > 0) Press(feet[i].Snout);
         }
 
         void Pad(Vector4 foot, in WildStance mark, float toe)

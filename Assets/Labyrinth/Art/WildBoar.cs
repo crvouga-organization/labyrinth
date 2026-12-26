@@ -57,6 +57,9 @@ namespace Labyrinth.Art
                 new Section(Head, gum + outwards * .044f + Y * .057f - Z * .015f, X * .008f, Z * .010f, 0xf1d5a4));
         }
 
+        const float BoarSnout = .488f; // half width, in units of cheek radius
+        V Snout(V origin) => origin + V.Transform(bind[lip].At, bones[Head]) * Species.Length;
+
         // A low pass across the litter. Sample the same lip used to
         // set jaw height once per stroke, even behind the listener.
         // Do not replay contacts on first sight or after a long pause.
@@ -73,7 +76,7 @@ namespace Labyrinth.Art
             if (stroke <= Floor(((previous + offset) * ForageRate - touch) / Tau)) return;
             float seconds = (stroke * Tau + touch) / ForageRate - offset;
             V anchor = Articulate(pose, seconds, member);
-            V nose = anchor + V.Transform(bind[lip].At, bones[Head]) * Species.Length;
+            V nose = Snout(anchor);
             ulong id = Rules.Stream(((ulong)(uint)range << 32) | (uint)member, (uint)stroke);
             heard(new Point(nose.X, nose.Z), nose.Y, id);
         }

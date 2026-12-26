@@ -12,7 +12,7 @@ namespace Labyrinth.Art
         public W LeftFore, RightFore, LeftHind, RightHind;
         public Point Slope, Forward;
         public float Width, Front, Rear;
-        public W Load;
+        public W Load, Snout;
         internal float Distance;
     }
 
@@ -88,6 +88,17 @@ namespace Labyrinth.Art
             mark.LeftHind = Press(2,rear);
             mark.RightHind = Press(3,rear);
             if (total <= 0) return false;
+            // The moving lip parts short stems beyond the forefeet.
+            // Ease off over its own radius as the animal lifts its head.
+            if (form == Creature.Boar && pose.Action == WildAction.Feed && pose.Speed == 0)
+            {
+                V nose = Snout(root);
+                V d = nose - root;
+                float rise = d.Y - slope.Dot(new Point(d.X,d.Z));
+                float radius = BoarSnout * cut.Cheek * scale;
+                float press = pose.Effort * (1 - Rules.Ease(rise / radius));
+                if (press > 0) mark.Snout = new W(nose, radius * press);
+            }
             mark.Width = width;
             mark.Front = front;
             mark.Rear = rear;
