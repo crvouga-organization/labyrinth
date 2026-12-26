@@ -43,10 +43,54 @@ namespace Labyrinth.Checks
             Console.WriteLine(FormattableString.Invariant($"Faces at rest, corners of the mouth {least:F2} to {most:F2}, lids after a minute's wait {dull:F2} to {heavy:F2}"));
         }
 
+        static void Passengers()
+        {
+            var harbor = new Harbor(new Point(2,73));
+            float margin = float.PositiveInfinity, lift = 0;
+            for (int seat = 0; seat < Rules.Crew; ++seat)
+            {
+                int side = seat%2 == 0 ? -1 : 1;
+                var cut = Outfit.Crew(People,seat);
+                var motion = new BodyMotion(cut);
+                for (int phase = 0; phase < Harbor.Journey; ++phase)
+                {
+                    Point boat = harbor.Boat(phase);
+                    var support = FootSupport.Deck(boat);
+                    // All four backs against a seat. Keep boots planted
+                    // in the moving frame, even at peak crossing speed.
+                    var at = boat + new Point(side*1.055f,seat < 2 ? -1.57f : -.57f);
+                    float yaw = side * -MathF.PI * .5f;
+                    var input = new BodyInput(at,Harbor.Deck,yaw,default,support,support);
+                    bool free = phase > 10 && phase < Harbor.Journey-20;
+                    motion.Bench(ref input,boat,free);
+                    var pose = motion.Step(input, Rules.Seconds);
+                    if (phase > 36 && free)
+                    {
+                        float d = MathF.Abs(pose.Pelvis.X - boat.X) - LaunchLayout.BenchX;
+                        margin = MathF.Min(margin, LaunchLayout.BenchHalf.X - MathF.Abs(d));
+                        lift = MathF.Max(lift,MathF.Abs(pose.LeftFoot.Sole.Y - Harbor.Deck));
+                        lift = MathF.Max(lift,MathF.Abs(pose.RightFoot.Sole.Y - Harbor.Deck));
+                        Require(pose.Seated == 1 && pose.Pelvis.Y > Harbor.Deck + LaunchLayout.SeatHeight &&
+                            pose.Pelvis.Y < Harbor.Deck + LaunchLayout.SeatHeight + .132f, "passenger missing the seat");
+                    }
+                    if (phase == Harbor.Journey-1) Require(pose.Seated == 0,"passenger unable to rise");
+                    var aisle = new BodyInput(boat,Harbor.Deck,yaw,default,support,support);
+                    motion.Bench(ref aisle,boat,true);
+                    Require(aisle.Stint == Stint.None, "an empty aisle offered a seat");
+                    var back = new BodyInput(at,Harbor.Deck,-yaw,default,support,support);
+                    motion.Bench(ref back,boat,true);
+                    Require(back.Stint == Stint.None, "sitting on the wrong side of the board");
+                }
+            }
+            Require(margin > .05f && lift < .02f, $"lost the seat by {-margin:F3} m or the deck by {lift:F3} m");
+            Console.WriteLine($"Four passengers crossing, seat edge margin {margin*1000:F1} mm, boot lift {lift*1000:F1} mm");
+        }
+
         // Sitting, sweeping and angling at every height from a child of six up:
         // where the hips rest, that the boots stay down and that hands hold on.
         static void CheckDayLife()
         {
+            Passengers();
             CheckFaces();
             foreach (var (pose, job, stint) in new[]
                      {

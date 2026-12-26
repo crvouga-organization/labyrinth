@@ -39,7 +39,8 @@ namespace Labyrinth.Player
                 }
                 Point local = input.Position - frame.Current.Island.Port.Harbor.Ship;
                 bool sheltered = ShipLayout.InCabin(local) ||
-                    ShipLayout.Inside(local, input.Bottom) && !ShipLayout.InHatch(local);
+                    input.Bottom < Harbor.Deck - .20f && ShipLayout.Inside(local, input.Bottom) && !ShipLayout.InHatch(local) ||
+                    LaunchLayout.InShade(input.Position - frame.Boat);
                 input.Wind = sheltered ? default : frame.Wind;
                 input.Rain = sheltered ? 0 : frame.Rain;
                 View.FirstPerson(eye != null);
@@ -124,6 +125,8 @@ namespace Labyrinth.Player
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
+                person.Motion.Bench(ref input, frame.Boat,
+                    !sailor.Moving && current.ReachingSeat != i && current.BarrelHolder != i && current.Holder != i);
                 var stance = person.Show(input, i == frame.EyeSeat ? camera : null,
                                          current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
                 if (hunt != null && current.Hunt != null)

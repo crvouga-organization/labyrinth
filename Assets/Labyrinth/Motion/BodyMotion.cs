@@ -63,6 +63,7 @@ namespace Labyrinth.Motion
             hung = false;
             stood = false;
             seated = busy = 0;
+            setBack = default;
         }
 
         public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
@@ -372,7 +373,8 @@ namespace Labyrinth.Motion
                                                0.018f * Clamp(input.Fatigue, 0, 1) - stoop * work +
                                                0.013f * walking * over * (1 - grip) - 0.018f * lame - 0.03f * input.Blow.Length);
             hips += (input.Bottom + Knelt * h - hips) * knelt;
-            hips += (input.Bottom + Perched * h - hips) * sat;
+            float perch = shape.Crew.Height > 0 ? LaunchLayout.SeatHeight + (Perched - Stool) * h : Perched * h;
+            hips += (input.Bottom + perch - hips) * sat;
             // The hip goes forward with its leg, and the ribs against it.
             float legSwing = Clamp((right.At - left.At).Dot(ahead) / h, -0.48f, 0.48f);
             float basin = hipYaw - .30f * legSwing * walking * (1 - .6f * grip);

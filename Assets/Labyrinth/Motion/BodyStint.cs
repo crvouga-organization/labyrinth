@@ -22,6 +22,33 @@ namespace Labyrinth.Motion
         const float Perched = .300f;        // hips of somebody on one
         float seated, busy;
         Stint doing;
+        Point setBack;
+
+        // Rest on a side bench by backing right up to it and turning
+        // inward. The next step or use of the hands ends this balance
+        // response. The launch still owns the moving support.
+        public void Bench(ref BodyInput input, Point boat, bool available)
+        {
+            Point q = input.Position - boat;
+            int side = q.X < 0 ? -1 : 1;
+            Point near = LaunchLayout.Bench(side);
+            float gap = LaunchLayout.BenchX - LaunchLayout.BenchHalf.X - MathF.Abs(q.X);
+            bool sits = available && input.Life == Condition.Awake && input.Velocity.Squared < .0025f &&
+                input.Spear.Drive == 0 && input.Spear.Wound == 0 && !input.Lantern && !input.Handles.Active &&
+                input.Blow.Squared == 0 && input.LoadKg == 0 && input.Dodge == 0 && input.Kneel == 0 &&
+                MathF.Abs(input.Bottom - Harbor.Deck) < .24f && gap >= .265f && gap <= .465f &&
+                MathF.Abs(q.Z - near.Z) < LaunchLayout.BenchHalf.Z - .33f &&
+                (side > 0 || MathF.Abs(q.Z - LaunchLayout.Wheel.Z) > .75f) &&
+                Point.Forward(input.Yaw).X * side < -.92f;
+            if (sits)
+            {
+                input.Stint = Stint.Sit;
+                float hips = near.X - side * .102f;
+                setBack = new Point(hips - q.X, 0) + Point.Forward(input.Yaw) * (.085f * shape.Height);
+            }
+            if (!sits && (!ready || seated == 0)) return;
+            input.Position += setBack * (ready ? Ease(seated) : 1);
+        }
 
         static bool Sits(Stint s) => s is Stint.Mend or Stint.Sit or Stint.Drink;
 
