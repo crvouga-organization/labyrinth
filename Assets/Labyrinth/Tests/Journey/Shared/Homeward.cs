@@ -16,7 +16,7 @@ namespace Labyrinth.Tests.Journey
             banks = paid = 0;
             walked = 0;
             foot = Passages.District(Site, 0.5f, Mechanics.SailorRadius + 0.35f);
-            loaded = Passages.District(Site, 0.5f, 1.35f);
+            loaded = Passages.District(Site, 0.5f, LoadedClearance);
             SailAshore();
             VisitPort();
             RaiseLock();

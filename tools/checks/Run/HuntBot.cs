@@ -1362,7 +1362,7 @@ namespace Labyrinth.Checks.Run
                 for (int i = 0; i < Rules.Hz; i++) Tick(look: -front, pitch: -.64f);
             }
             if (!Loaded) throw new Blocked("the lift");
-            for (int i = 0; i < 90 && Here.Distance(w.Chest) < 2.6f && Loaded; i++) Tick(front, -front);
+            for (int i = 0; i < 90 && Here.Distance(w.Chest) < JourneyDriver.WithdrawMetres && Loaded; i++) Tick(front, -front);
         }
 
         void Escape()

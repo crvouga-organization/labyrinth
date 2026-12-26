@@ -16,13 +16,13 @@ namespace Labyrinth.Checks
             var harbor = island.Port.Harbor;
             var w = island.Works;
             var foot = Passages.District(island, .5f, Mechanics.SailorRadius + .35f);
-            var loaded = Passages.District(island, .5f, 1.35f);
+            var loaded = Passages.District(island, .5f, JourneyDriver.LoadedClearance);
             Point axis = (w.Pan - w.Ballast).Unit;
             Point from = w.Pan - axis * (Mechanics.SailorRadius + Mechanics.BallastHalf);
             Point side = (w.Plate - w.Barrel).Unit;
             Point front = JourneyDriver.ChestApproach(island);
             Point lip = w.Chest + front * 1.25f;
-            Point withdraw = w.Chest + front * 2.6f;
+            Point withdraw = w.Chest + front * JourneyDriver.WithdrawMetres;
             float half = front.Dot(w.Sluice.Outward) < -.5f ? Chest.Half.Z : Chest.Half.X;
             var road = new List<object>();
             for (int i = island.Road.Count - 2; i >= 0; --i) road.Add(At(island.Road[i]));
