@@ -139,6 +139,17 @@ through `journey --sweep --shard 4/4` on the same revision. Each part covers
 whole pairs, including reloads at transfer. The contract test verifies that
 concatenating every part covers exactly the same cases in order.
 
+## Puzzle courts and gates
+
+Use `./lab check puzzles --bars DIR` to check both pages of every saved
+`*.chart` in a directory on first arrival and again on return. It checks
+the ground under each grille, access to its controls, and whether a crew
+can walk around the closed bars. Add `--log` for positions and clearances.
+This check never generates a missing island.
+
+Use `./lab check puzzles --seed 7 --count 1 --charts DIR --log` to exercise
+the mechanisms, including a reload while solving them.
+
 ## Hired companions and pursuit
 
 Run `./lab check foes --trials` for the guard and the linked pursuit.
