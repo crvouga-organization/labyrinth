@@ -12,6 +12,8 @@ namespace Labyrinth.Contracts
         public const float Offset = -4.46f, Station = .64f;
         public const float Gap = .84f, Foot = -3.01f;
         public const float Drop = .91f;
+        // Highest permitted bed, including clearance for the loaded hull.
+        public const float MaxBed = Harbor.Deck - Drop - Depth - .56f;
         public const float Toe = 1.106f, Head = 2.639f, Landing = .578f;
         // The after purchase must clear the rowing pins. The forward
         // purchase bears on the solid stem, beyond the travelling brow.

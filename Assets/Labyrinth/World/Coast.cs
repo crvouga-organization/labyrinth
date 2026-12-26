@@ -191,7 +191,7 @@ namespace Labyrinth.World
             // the detailed sounding, also keep the bearers out of a freshet
             // crossing the shore end from one side.
             if (land.ChannelBanks && step <= .5f && !PierClear(land, p, forward, harbor.PierLength)) return false;
-            float draught = harbor.Bays == Harbor.IssuedBays ? 1.6f : ShipLayout.Draught + .16f;
+            float draught = harbor.ShipClearance;
             // Do the sweep in local coordinates both when first ranked
             // and on reload. Translating a float through a distant origin
             // must not change the last sounding or beam at a station.
@@ -211,7 +211,7 @@ namespace Labyrinth.World
                 {
                     var q = p - forward * station + forward.Right * (width * side);
                     var s = land.Sample(q);
-                    if (s.Y > Harbor.Sea - (ship ? draught : 0.57f) ||
+                    if (s.Y > Harbor.Sea - (ship ? draught : harbor.LaunchClearance) ||
                         (Terrain.Inside(q, Terrain.Step) && land.Cells[Terrain.Index(q)].Catchment != 0))
                         return false;
                 }
@@ -249,7 +249,7 @@ namespace Labyrinth.World
         static bool StripClear(Terrain land, Point landing, Point forward, float length, float half, bool afloat)
         {
             const float pier = Harbor.Deck - .18f; // 17 cm timber depth and 1 cm allowance
-            const float bed = Harbor.Deck - Tender.Drop - Tender.Depth - .56f;
+            const float bed = Tender.MaxBed;
             bool Clear(Point v)
             {
                 var s = land.Sample(v, true);

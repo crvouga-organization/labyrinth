@@ -15,6 +15,10 @@ namespace Labyrinth.Contracts
         readonly byte addedBays;
         public int Bays => IssuedBays + addedBays;
         public float PierLength => Bays * Bay + .5f;
+        // Minimum water depths in metres, as used in the survey and on
+        // the pilot's sheet. Retain the limits of previously issued piers.
+        public float ShipClearance => Bays == IssuedBays ? 1.6f : ShipLayout.Draught + .16f;
+        public float LaunchClearance => Davits ? Sea - Tender.MaxBed : .57f;
         public int Piles => 2 * (Bays + 1);
         public int PierParts => Piles + 2;
         public Point Toe => Landing - new Point(0, PierLength);
