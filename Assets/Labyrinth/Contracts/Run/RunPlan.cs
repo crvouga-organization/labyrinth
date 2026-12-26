@@ -218,6 +218,7 @@ namespace Labyrinth.Contracts
             FitLadders();
             Vaults = VaultRib.Fit(island, this, island.FittedWalls());
             Hut?.Frame(Built);
+            if (Edition >= 3) FitAlleys(land);
         }
 
         // What the second edition adds, each part in its own file and from

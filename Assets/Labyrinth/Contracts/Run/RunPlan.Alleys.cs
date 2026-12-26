@@ -1,0 +1,262 @@
+using System;
+using System.Collections.Generic;
+
+namespace Labyrinth.Contracts
+{
+    public enum AlleyUse : byte { Broken, Windlass, Shelter, Loom, Stores }
+
+    // One former dwelling in the Empty Houses. Its X runs along the
+    // mouth, Z in from the lane. The footprints are in metres and levels
+    // above the sea. All the supports below are real solids in Buildings.
+    public sealed class AlleyHouse
+    {
+        public const float Post = .18f, Back = .20f, Flight = 1.30f, Landing = 1.25f;
+        public readonly Built Lot;
+        public readonly int Front;
+        public readonly float Width, Depth, Floor, High;
+        public readonly int Hand;
+        public AlleyUse Use { get; internal set; }
+        public Built Rear { get; internal set; }
+        public Built Left { get; internal set; }
+        public Built Right { get; internal set; }
+        public Built Rack { get; internal set; }
+        public int Spans => (int)MathF.Ceiling(Width / .7f);
+        public bool OpenRoof => Use == AlleyUse.Windlass;
+        public Built Table { get; internal set; }
+        public Built Cover { get; internal set; }
+        public Built Stair { get; internal set; }
+        public Built Gallery { get; internal set; }
+        public Built Rail { get; internal set; }
+        public Point Out => Maze.Ways[Front];
+        public Point Along => Out.Right;
+        public Point At(float x, float z) => Lot.At + Along * x + Out * (Depth * .5f - z);
+        public bool Upstairs => Gallery.Kind == BuiltKind.Deck;
+        public float DoorX => Upstairs ? -Hand * .57f : 0;
+        public float StairX => Hand * ((Width - Flight) * .5f - Post);
+        public Point Door => At(DoorX, 0);
+        public Point Approach => At(DoorX, -1);
+        public Point Interior => At(DoorX, Depth - 1.48f);
+        public Point Foot => At(StairX, -.72f);
+        public Point Head => At(StairX, Depth - Back - Landing * .5f);
+        public Point Balcony => At(-StairX, Depth - Back - Landing * .5f);
+
+        internal AlleyHouse(in Built lot, int front, int hand, float floor, float high)
+        {
+            Lot = lot; Front = front; Hand = hand; Floor = floor; High = high;
+            Width = MathF.Abs(lot.Half.Dot(Along)) * 2;
+            Depth = MathF.Abs(lot.Half.Dot(Out)) * 2;
+        }
+
+        internal Built Box(float x, float z, float width, float depth, float bottom, float top, BuiltKind kind = BuiltKind.Frame, Point rise = default)
+        {
+            Point half = (Front & 1) == 0 ? new Point(depth, width) * .5f : new Point(width, depth) * .5f;
+            return new Built(kind, Lot.Area, Lot.Bay, At(x, z), half, bottom, top, Front, rise);
+        }
+    }
+
+    public sealed partial class RunPlan
+    {
+        readonly List<AlleyHouse> alleys = new List<AlleyHouse>();
+        public IReadOnlyList<AlleyHouse> Alleys => alleys;
+
+        // The loaded lanes, traps, secret doors, dens, people and puzzle
+        // equipment have already reserved their space. Only cut into a
+        // surviving volume. Never shift the street or add a step in it.
+        void FitAlleys(Pitches land)
+        {
+            var lots = new List<int>();
+            int count = Built.All.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var lot = Built.All[i];
+                if (lot.Kind != BuiltKind.House || lot.Area != AreaKind.Alleys) continue;
+                lots.Add(i);
+                alleys.Add(SurveyHouse(land, lot, i));
+            }
+            // The nearest accessible workshop kept the keys and bearings.
+            void Workshop(Point at)
+            {
+                AlleyHouse next = null;
+                float distance = Maze.Pitch;
+                foreach (var h in alleys)
+                {
+                    if (h.Use == AlleyUse.Broken || h.Upstairs || h.Lot.Gap(at) >= distance || h.High - h.Lot.Bottom > 1.35f) continue;
+                    distance = h.Lot.Gap(at);
+                    next = h;
+                }
+                if (next != null) next.Use = AlleyUse.Windlass;
+            }
+            Workshop(island.Works.Pan);
+            Workshop(island.Works.Ballast);
+            for (int i = 0; i < lots.Count; i++) RaiseHouse(alleys[i], lots[i]);
+        }
+
+        // The old blocks met a street at its centreline. A buttress from
+        // the next court can take the last sixty-five centimetres out of
+        // the corner of a stair. Set out the joists to its actual face.
+        Built Inset(in Built lot, int front)
+        {
+            Point outwards = Maze.Ways[front], along = outwards.Right;
+            float w = MathF.Abs(lot.Half.Dot(along)), d = MathF.Abs(lot.Half.Dot(outwards));
+            float left = -w, right = w, back = -d, mouth = d;
+            foreach (var wall in island.Walls)
+            {
+                Point delta = wall.Center - lot.At;
+                float x = delta.Dot(along), z = delta.Dot(outwards);
+                float ex = MathF.Abs(wall.Half.Dot(along)), ez = MathF.Abs(wall.Half.Dot(outwards));
+                float a = right - x + ex, b = x + ex - left, c = mouth - z + ez, e = z + ez - back;
+                float cut = MathF.Min(MathF.Min(a, b), MathF.Min(c, e));
+                if (cut <= .001f) continue;
+                if (MathF.Min(a, b) <= cut + .001f)
+                {
+                    if (a < b) right = x - ex;
+                    else left = x + ex;
+                }
+                else if (c < e) mouth = z - ez;
+                else back = z + ez;
+            }
+            var at = lot.At + along * ((right + left) * .5f) + outwards * ((mouth + back) * .5f);
+            var span = (front & 1) == 0 ? new Point(mouth - back, right - left) : new Point(right - left, mouth - back);
+            if (span.X <= .5f || span.Z <= .5f) throw new InvalidOperationException("house inside a maze wall");
+            return new Built(lot.Kind, lot.Area, lot.Bay, at, span * .5f, lot.Bottom, lot.Top, lot.Face);
+        }
+
+        AlleyHouse SurveyHouse(Pitches land, in Built plot, int index)
+        {
+            var bay = Maze.Bays[plot.Bay];
+            Point to = bay.At - plot.At;
+            AlleyHouse best = null;
+            float score = float.MinValue;
+            for (int face = 0; face < 4; face++)
+            {
+                Point outwards = Maze.Ways[face];
+                // The two sides of a corner are different prospects on the same lot.
+                if (to.Dot(outwards) < 1) continue;
+                var lot = Inset(plot, face);
+                float high = float.MinValue;
+                for (int i = 0; i <= 6; i++)
+                for (int j = 0; j <= 6; j++)
+                    high = MathF.Max(high, island.Sample(lot.At + new Point(lot.Half.X * (i / 3f - 1), lot.Half.Z * (j / 3f - 1))).Y);
+                Point centre = lot.At + outwards * MathF.Abs(lot.Half.Dot(outwards));
+                float sill = island.Sample(centre).Y;
+                int hand = island.Sample(centre - outwards.Right).Y > island.Sample(centre + outwards.Right).Y ? -1 : 1;
+                var h = new AlleyHouse(lot, face, hand, sill, high);
+                float head = lot.Top - high;
+                float relief = high - (lot.Bottom + .4f);
+                bool whole = h.Width >= 1.9f && h.Depth > 1.98f && head > 2.52f && relief < 1.72f &&
+                    HouseWalk(land, index, h.Approach, h.Interior);
+                if (whole && h.Width >= 3.1f && h.Depth > 3.48f && head > 4.45f && relief < .55f)
+                {
+                    float deck = high + 2.24f;
+                    float run = h.Depth - AlleyHouse.Landing - AlleyHouse.Back;
+                    float start = island.Sample(h.At(h.StairX, 0)).Y + .08f;
+                    float climb = (deck - start) * .5f;
+                    float entry = hand * -.57f;
+                    if (climb * 2 < run * .96f && HouseWalk(land, index, h.Foot, h.Head) &&
+                        HouseWalk(land, index, h.Head, h.Balcony) &&
+                        HouseWalk(land, index, h.At(entry, -1), h.At(entry, h.Depth - 1.48f)))
+                    {
+                        float span = h.Depth - AlleyHouse.Back;
+                        h.Stair = h.Box(h.StairX, span * .5f, AlleyHouse.Flight, span, lot.Bottom,
+                            start + climb, BuiltKind.Flight, outwards * -climb);
+                        h.Gallery = h.Box(-hand * AlleyHouse.Flight * .5f, span - AlleyHouse.Landing * .5f,
+                            h.Width - AlleyHouse.Post * 2 - AlleyHouse.Flight, AlleyHouse.Landing, deck - .18f, deck, BuiltKind.Deck);
+                    }
+                }
+                // Prefer the flatter, open side. A central street offers a
+                // longer approach than another blind corner.
+                float fit = (whole ? 20 : 0) + (h.Upstairs ? 8 : 0) -
+                    MathF.Abs(sill - island.Sample(h.Interior).Y) + (bay.Exits >= 3 ? h.Width : h.Depth);
+                if (fit <= score) continue;
+                if (whole) h.Use = FormerUse(h, bay, relief);
+                best = h; score = fit;
+            }
+            return best;
+        }
+
+        bool HouseWalk(Pitches land, int index, Point a, Point b)
+        {
+            if (!land.Walk(a, b, .55f)) return false;
+            for (int i = 0; i <= 8; i++)
+            {
+                Point p = a + (b - a) * (i / 8f);
+                float y = island.Sample(p).Y;
+                foreach (int n in Built.Near(p))
+                {
+                    if (n == index) continue;
+                    var box = Built.All[n];
+                    if (box.Gap(p) < .57f && box.Bottom < y + 1.9f && box.TopAt(p - box.At) > y + .3f) return false;
+                }
+            }
+            foreach (var s in spots)
+                if (s.Solid > 0 && (s.At.Distance(a) < s.Solid + .65f || s.At.Distance(b) < s.Solid + .65f)) return false;
+            return true;
+        }
+
+        AlleyUse FormerUse(AlleyHouse h, MazeBay bay, float relief)
+        {
+            foreach (var spot in spots)
+                if (spot.Kind is SpotKind.Person or SpotKind.Hearth && spot.At.Distance(h.Door) < 5.5f) return AlleyUse.Shelter;
+            if (h.Upstairs || bay.Exits == 1) return AlleyUse.Shelter;
+            if (bay.Exits > 1 && relief < .88f && h.Width > 3.35f) return AlleyUse.Loom;
+            return AlleyUse.Stores;
+        }
+
+        void RaiseHouse(AlleyHouse h, int index)
+        {
+            var lot = h.Lot;
+            const float post = AlleyHouse.Post, back = AlleyHouse.Back;
+            float w = h.Width, d = h.Depth, x = (w - post) / 2;
+            bool fallen = h.Use == AlleyUse.Broken;
+            float eave = fallen ? MathF.Min(lot.Top, h.High + 1.22f) :
+                h.Upstairs ? h.Gallery.Top + 2.05f : MathF.Min(lot.Top - .25f, h.High + 2.7f);
+            float crown = MathF.Min(lot.Top, eave + (fallen ? .76f : .57f));
+            h.Rear = h.Box(0, d - back / 2, w, back, lot.Bottom, crown);
+            Built.Hollow(index, h.Rear);
+            Built Side(int sign)
+            {
+                float start = fallen ? (sign == h.Hand ? d * .56f : .23f) : .02f;
+                float end = d - back;
+                var wall = h.Box(sign * x, (end + start) / 2, post, end - start, lot.Bottom, eave);
+                Built.Add(wall);
+                return wall;
+            }
+            h.Left = Side(-1); h.Right = Side(1);
+            if (fallen) return;
+            // Strip the front courses where the timbers failed. The
+            // remaining covering bears on both gables and the rear.
+            float reach = (d - back) * (h.Upstairs ? .48f : h.Use == AlleyUse.Stores ? .56f : .84f);
+            float y = h.Upstairs ? h.Gallery.Top + 2.03f : eave - .13f;
+            // The keeper worked under a stripped roof. Only the slates
+            // over the side walls survived. Light and thrown objects pass
+            // between the two runs of boarding.
+            float sheet = h.OpenRoof ? w / h.Spans - post : w - 2 * post;
+            float edge = h.OpenRoof ? (w - sheet) / 2 - post : 0;
+            float roof = d - back - reach / 2;
+            h.Cover = h.Box(-edge, roof, sheet, reach, y, y + .12f);
+            Built.Add(h.Cover);
+            if (h.OpenRoof) Built.Add(h.Box(edge, roof, sheet, reach, y, y + .12f));
+            if (h.Upstairs)
+            {
+                Built.Add(h.Stair);
+                Built.Add(h.Gallery);
+                float deck = h.Gallery.Top;
+                h.Rail = h.Box(-h.Hand * AlleyHouse.Flight * .5f, d - back - AlleyHouse.Landing - .05f,
+                    w - post * 2 - AlleyHouse.Flight, .10f, deck - .13f, deck + .75f);
+                Built.Add(h.Rail);
+            }
+            float bench = h.Upstairs ? -h.Hand * AlleyHouse.Flight * .5f : 0;
+            float width = h.Upstairs ? w - post * 2 - AlleyHouse.Flight - .18f : w * .5f;
+            float top = island.Sample(h.At(bench, d - .48f)).Y + (h.Use == AlleyUse.Shelter ? .48f : .84f);
+            h.Table = h.Box(bench, d - .49f, MathF.Min(1.54f, width), .56f, lot.Bottom, top);
+            Built.Add(h.Table);
+            if (h.Use == AlleyUse.Loom || h.Use == AlleyUse.Windlass)
+            {
+                bool loom = h.Use == AlleyUse.Loom;
+                h.Rack = h.Box(bench, d - (loom ? .49f : .43f),
+                    MathF.Min(1.54f, width) - (loom ? .2f : 0), loom ? .14f : .3f, top, top + (loom ? 1.08f : 1.02f));
+                Built.Add(h.Rack);
+            }
+        }
+    }
+}

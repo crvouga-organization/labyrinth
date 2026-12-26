@@ -524,6 +524,7 @@ namespace Labyrinth.Rendering
                     break;
                 case AreaKind.Alleys:
                 {
+                    if (m.Plan.Edition >= 3) { LostFloor(m, s, d, pick); break; }
                     // More of the town, up and up, with nobody at the windows.
                     uint plaster = Plasters[(int)(pick * 5.99f)], paint = Paints[(int)(m.Roll() * 4.99f)];
                     float top = Min(h, 8.6f);

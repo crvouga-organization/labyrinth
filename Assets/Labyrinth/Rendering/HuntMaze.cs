@@ -136,6 +136,9 @@ namespace Labyrinth.Rendering
                 {
                     foreach (var b in built) if (!Moves(b.Kind)) Raise(m, b);
                     if (kind == AreaKind.Ruins) Roofs(m, built);
+                    if (kind == AreaKind.Alleys)
+                        foreach (var room in plan.Alleys)
+                            if (room.Lot.Bay == i) new AlleyArt(m, room).Build();
                 }
                 yield return i;
             }

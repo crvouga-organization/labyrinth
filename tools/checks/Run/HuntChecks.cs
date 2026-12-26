@@ -99,8 +99,11 @@ namespace Labyrinth.Checks
             {
                 var plan = RunPlan.For(island, visit);
                 CheckHearths(island, plan);
+                CheckAlleys(island, plan);
                 var places = plan.Maze.Bays.Where(b => b.Depth >= 0).Select(b => b.At).Concat(plan.Spots.Select(Destination)).ToList();
                 courts = places.Count - plan.Spots.Count;
+                foreach (var house in plan.Alleys)
+                    if (house.Use != AlleyUse.Broken) places.Add(house.Approach);
                 Require(plan.Maze.Heart >= 0 && plan.Maze.Bays[plan.Maze.Heart].Depth >= 0, $"seed {island.Seed} has no way to the heart");
                 var maze = plan.Maze;
                 int oldWay = plan.Route(maze.Heart, maze.Entry, shortcut: false).Length;
