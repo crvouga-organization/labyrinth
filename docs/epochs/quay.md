@@ -153,3 +153,9 @@ reverse the wind, reduce shelter and raise the submerged bed separately.
 One early frame showed a truss post right across the clear cargo ray.
 The check now tests rendered faces against the load opening as well as
 the walk through the store and hearing on either side of the block.
+
+The full strip check at f205373b kept all 41 landing IDs. It allowed
+34 stores. Sites 17, 18 and 36 lost the cargo berth, each retaining
+its fish stage. On 17 the fishing side switched once the deeper cargo
+approach stopped adding value. The clearance now includes the same
+under-keel margin as the tender, 1.00 m from still sea to bed.
