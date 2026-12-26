@@ -650,7 +650,10 @@ namespace Labyrinth.Rendering
                     f.Coil(new Vector3(-.36f, .03f, .34f), .14f, 3);
                     f.Lamp(new Vector3(.38f, 0, -.2f), .9f);
                     break;
-                case SpotKind.Hut: f.Hut(); break;
+                case SpotKind.Hut:
+                    if (plan.Hut is WoodlandHut hut) f.WoodlandRoom(hut, plan.Seed);
+                    else f.Hut();
+                    break;
                 case SpotKind.Wreck when plan.Edition >= 3:
                     f.Salvage((Wreckage)arg);
                     break;

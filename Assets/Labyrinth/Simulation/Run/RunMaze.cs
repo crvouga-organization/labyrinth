@@ -253,7 +253,10 @@ namespace Labyrinth.Simulation
             Body start = drive.Start;
             if (plan.Lookout is TimberLookout tower && (tower.Center - result.Position).Squared < 25)
                 return WatchFloor(tower, cargo ? -1 : seat, start, result);
-            if (plan.Maze.Find(result.Position) < 0) return result;
+            // The stone and plank treads off the road share the maze's
+            // contact solver. They still need a landing outside any bay.
+            if (plan.Maze.Find(result.Position) < 0 && (plan.Hut == null ||
+                (plan.Hut.Center - result.Position).Squared > 36)) return result;
             if (cargo && Grip != Grip.Free) return result;
             // Never end a step inside something solid. Who already leaned over
             // it and only came down beside it, off a stair say, is let through:

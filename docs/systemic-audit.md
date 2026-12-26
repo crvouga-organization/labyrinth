@@ -24,6 +24,8 @@ These are review questions. Report each as observed, failed or untested.
 A portable check alone cannot establish a physical solution, perceived
 quality, hosted continuity or performance.
 
+See [the woodland house and lost load](epochs/country.md) for the land, movement, trade, sound and reload checks between the port and the first gate.
+
 ## Choose the smallest useful check
 
 From the project root run `./lab check life` or select another suite from the

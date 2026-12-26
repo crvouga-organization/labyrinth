@@ -115,8 +115,12 @@ namespace Labyrinth.Simulation
                 case Ware.Songbird:
                     if (run.Bird > 0) return false;
                     run.Bird = IslandRules.Song;
-                    run.BirdAt = p.Position + Point.Forward(p.Yaw) * .7f;
-                    run.BirdY = Floor(run.BirdAt);
+                    if (plan.Edition >= 3) SetDown(p, out run.BirdAt, out run.BirdY);
+                    else
+                    {
+                        run.BirdAt = p.Position + Point.Forward(p.Yaw) * .7f;
+                        run.BirdY = Floor(run.BirdAt);
+                    }
                     return true;
                 default: return false;
             }

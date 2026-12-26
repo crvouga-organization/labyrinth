@@ -62,6 +62,16 @@ namespace Labyrinth.Checks
                 foreach (string seed in args.Skip(2)) CheckDoors(Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None).First);
                 return;
             }
+            if (args.Length > 2 && args[1] == "hut")
+            {
+                foreach (string seed in args.Skip(2))
+                {
+                    var pair = Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None);
+                    CheckHut(pair.First, RunPlan.For(pair.First));
+                    Tests.Journey.JourneyDriver.VisitHut(pair);
+                }
+                return;
+            }
             if (args.Length > 2 && args[1] == "salvage")
             {
                 foreach (string seed in args.Skip(2))
@@ -72,7 +82,7 @@ namespace Labyrinth.Checks
                 }
                 return;
             }
-            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED, check run salvage SEED or check run archive CHART");
+            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED, check run hut SEED, check run salvage SEED or check run archive CHART");
             CheckStory();
             CheckJournal();
             CheckErrands();
@@ -324,6 +334,7 @@ namespace Labyrinth.Checks
                 {
                     CheckRunDraw(island, plan);
                     CheckSalvage(island, plan);
+                    CheckHut(island, plan);
                     int Amount(Func<Ring, bool> where, params Ware[] wares) => plan.Spots.Where(s => where(s.Ring))
                         .Sum(s => Enumerable.Range(0, 3).Select(s.Lot).Where(l => wares.Contains(l.Ware)).Sum(l => l.Count));
                     int healing = Amount(r => r != Ring.None, Ware.Bandage, Ware.Tonic, Ware.Bread), oil = Amount(r => r != Ring.None, Ware.Flask);

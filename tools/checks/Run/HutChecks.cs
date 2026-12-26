@@ -1,0 +1,70 @@
+using System;
+using System.Linq;
+using Labyrinth.Contracts;
+using Labyrinth.Simulation;
+using Labyrinth.Rendering;
+using System.Numerics;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        static void CheckHut(IIsland island, RunPlan plan)
+        {
+            string name = $"seed {island.Seed} woodland hut";
+            var hut = plan.Hut;
+            Require(hut != null, name + " has no clearing");
+            var host = plan.Spots.Single(s => s.Kind == SpotKind.Person && s.Arg == (byte)Person.Sedge);
+            var door = plan.Spots[host.Link];
+            Require(host.AtCounter && door.Kind == SpotKind.Hut && door.Solid == 0 &&
+                    host.Y == hut.Deck && host.At.Equals(hut.Host) && door.Y == host.Y, name + " lost its counter");
+            Require(plan.Trails.Any(t => t[^1].Distance(hut.Foot) < .01f), name + " lost its approach");
+            var run = new RunState(plan);
+            var built = plan.Built;
+            float eye = hut.Deck + 1.56f;
+            bool Blocked(Point a, Point b, float pad = 0) => built.Crosses(a, eye, b, eye, run, 0, pad);
+            Require(!Blocked(hut.Foot, hut.At(0, .79f), Mechanics.SailorRadius) &&
+                    !Blocked(hut.Caller, hut.Host) && Blocked(hut.At(WoodlandHut.Trade, -3), hut.Host) &&
+                    !Blocked(hut.At(3.8f, 0), hut.At(2, 0)), name + " door, shutter or rear wall is wrong");
+            Require(built.Inside(hut.At(WoodlandHut.Trade, WoodlandHut.Counter), hut.Deck, eye, .3f, run, 0) &&
+                    !built.Inside(hut.Caller, hut.Deck, eye, Mechanics.SailorRadius, run, 0), name + " bad reach");
+            var mesh = Fittings.Prop(SpotKind.Hut, 0, plan);
+            Require(mesh.Vertices.Count < 65536, name + " exceeds a single 16-bit mesh");
+            // Test the actual opening independently of the contact solver.
+            // The projected triangle must contain (x,y), and its intersection
+            // with the ray must lie in the front half of the room.
+            bool Through(float x, float y)
+            {
+                for (int n = 0; n < mesh.Indices.Count; n += 3)
+                {
+                    var a = mesh.Vertices[mesh.Indices[n]].Position;
+                    var b = mesh.Vertices[mesh.Indices[n + 1]].Position - a;
+                    var c = mesh.Vertices[mesh.Indices[n + 2]].Position - a;
+                    float k = Vector3.Cross(b, c).Z;
+                    if (MathF.Abs(k) < 1e-8f) continue;
+                    float u = ((x - a.X) * c.Y - (y - a.Y) * c.X) / k;
+                    float v = (b.X * (y - a.Y) - b.Y * (x - a.X)) / k;
+                    if (u < 0 || v < 0 || u + v > 1) continue;
+                    if (a.Z + u * b.Z + v * c.Z > .6f) return false;
+                }
+                return true;
+            }
+            foreach (float height in new[] { .12f, 1.52f, WoodlandHut.Lintel - .06f })
+                Require(Through(0, height) && Through(-.74f, height) && Through(.74f, height) &&
+                        !Through(1.19f, height), name + " has a false opening or blocked door");
+            for (int i = -14; i <= 14; i++)
+            for (int j = -12; j <= 12; j++)
+            {
+                var sample = island.Sample(hut.At(i * .2f, j * .2f));
+                Require(sample.Y < hut.Deck && sample.Depth == 0, name + " has a buried or flooded board");
+            }
+            for (int i = 0; i <= hut.Steps; i++)
+            {
+                Point at = i > 0 ? hut.At(0, hut.Along(i)) : hut.Caller;
+                float y = hut.Level(i);
+                Require(built.Footing(at, y, run, 0, out _) == y &&
+                        Expedition.GearSupport(island, plan, 0, at, y, out _) == y, name + " lost a tread or a bundle");
+            }
+        }
+    }
+}
