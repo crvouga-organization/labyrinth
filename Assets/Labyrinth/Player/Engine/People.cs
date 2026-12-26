@@ -215,7 +215,7 @@ namespace Labyrinth.Player
                 };
                 WorkObservation.Bedroom(current.Island, actor, ref input);
                 DayLife.Observe(current.Island, actor, ref input,
-                    prior < before.Count ? before[prior] : default, frame.Alpha);
+                    prior < before.Count ? before[prior] : default, frame.Alpha, (float)frame.Seconds, current.Rain);
                 if (input.Dining.Height > 0 && input.Sip == 0)
                     for (int j = 0; j < current.Actors.Count; ++j)
                     {

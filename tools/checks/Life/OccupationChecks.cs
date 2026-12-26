@@ -478,6 +478,10 @@ namespace Labyrinth.Checks
                 var carried = new int[v.Residents.Length];
                 var split = new bool[carried.Length];
                 int caught = 0, packed = 0, unloaded = 0, delivered = 0;
+                var contacts = new int[carried.Length];
+                int dips = 0, raised = 0, landed = 0;
+                bool hailed = false, net = false, line = false;
+                float worst = 0;
                 bool replay = false;
                 do
                 {
@@ -486,6 +490,40 @@ namespace Labyrinth.Checks
                     {
                         if (e.Source != Source.Resident || h.Wharf.Count == 0) continue;
                         var r = v.Residents[e.Id];
+                        if (e.Cue == LifeCue.Work && r.Role == MarketRole.Fisher && r.Errand == Errand.Quay &&
+                            LiftNet.Station(h, r.Position, out var post))
+                        {
+                            var start = new LiftNet(town, post, 0, e.Tick * Rules.Seconds, v.Weather.Rain);
+                            Require(start.Active, $"unsound fishing station at {post} for {r.Id}");
+                            contacts[r.Id] = 0;
+                        }
+                        if (e.Cue == LifeCue.NetWater)
+                        {
+                            Require(r.Job == Job.Tend && r.LoadKg == 0 && r.Role == MarketRole.Fisher,
+                                "a carrier sounded a second dip");
+                            var water = Waters.For(town).At(e.Position, e.Tick * Rules.Seconds, v.Weather.Rain);
+                            Require(!water.Dry && MathF.Abs(e.Y - water.Level) < .001f,
+                                $"fisher {r.Id} impact {e.Y:F3} at water {water.Level:F3}, {e.Position} t{e.Tick}");
+                            Require(LiftNet.Station(h, r.Position, out var edge), "fishing away from a rail");
+                            var live = new LiftNet(town, edge, r.Phase, e.Tick * Rules.Seconds, v.Weather.Rain);
+                            if (live.Angling ? !line : !net)
+                            {
+                                WorkingLine(town, r.Position, r.Id, 1.49f, ref worst);
+                                WorkingLine(town, r.Position, r.Id, 1.92f, ref worst);
+                                if (live.Angling) line = true; else net = true;
+                            }
+                            bool outwards = live.Hauling == 0;
+                            Require(contacts[r.Id] == (outwards ? 0 : 1),
+                                $"repeated or missing water contact for {r.Id} t{e.Tick} at {e.Position}");
+                            if (outwards) dips++; else raised++;
+                            contacts[r.Id]++;
+                            if (!hailed && town.Seed == 8 && !live.Angling && r.Id == 12)
+                            {
+                                QuaySplash(town, e, r.Position);
+                                HoldTheLine(town, v, r.Id);
+                                hailed = true;
+                            }
+                        }
                         if (e.Cue == LifeCue.Work && r.Load == Goods.Fish && carried[e.Id] > 0 && !split[e.Id])
                         {
                             Require(r.Position.Distance(h.Wharf.House(h, 0).At(3.97f)) <= .12f, "split away from table");
@@ -496,6 +534,9 @@ namespace Labyrinth.Checks
                         {
                             Require(h.OnPier(r.Position) && MathF.Abs(r.Position.X - h.Landing.X) > .9f &&
                                     r.Role == MarketRole.Fisher, "fishing in the aisle");
+                            Require(contacts[r.Id] == 2, "caught fish without a wet lift");
+                            landed++;
+                            contacts[r.Id] = 0;
                             caught += r.LoadKg;
                             carried[e.Id] = r.LoadKg;
                             if (!replay)
@@ -527,6 +568,8 @@ namespace Labyrinth.Checks
                         Console.WriteLine($"  {r.Role} {r.Id} {r.Metres:F1}m, {r.Deliveries} deliveries, {r.Misses} misses, " +
                                           $"{r.DelayedTicks} delayed ticks, {r.LoadKg}kg {r.Errand}");
                 Console.WriteLine($"  fish {caught}kg, split {packed}, freight carried {unloaded}, market received {delivered}, meals {v.Meals}");
+                Console.WriteLine($"  {dips} dips, {raised} recoveries, {raised - landed} without catch");
+                if (town.Seed == 8) Require(hailed && raised > landed, "missed the interrupted cast or the empty lift");
                 Require(unloaded + v.Inventory(Errand.Quay, Goods.Meal) == freight &&
                         caught == packed && delivered == caught + unloaded, "unfinished quay trip");
             }

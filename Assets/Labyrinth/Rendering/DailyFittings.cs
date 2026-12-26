@@ -6,7 +6,7 @@ using static System.MathF;
 namespace Labyrinth.Rendering
 {
     // What people have about them on an ordinary day. Metres, for somebody 1.72 m tall.
-    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Beaker, Water, Catch, Count }
+    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Beaker, Water, Catch, Hoop, Staff, Twine, Float, Count }
 
     internal sealed partial class Fittings
     {
@@ -16,6 +16,61 @@ namespace Labyrinth.Rendering
             const uint wicker = 0x8a6b43, withy = 0x6d5233, twine = 0x62563f, straw = 0x9b8650, clay = 0x8a5a41, wool = 0x6f5a4c, linen = 0xa99b80;
             switch (kind)
             {
+                case Chattel.Float:
+                    f.Lump(Vector3.Zero, new Vector3(.035f, .051f, .035f), 0xb76e36, Wood, 8, 6);
+                    f.Rod(Y * .02f, Y * .038f, .036f, .026f, linen, Weave, 8);
+                    f.Rod(-Y * .04f, -Y * LiftNet.Hook, .005f, .005f, twine, Weave, 4);
+                    f.Rod(-Y * LiftNet.Hook, -Y * .086f, .012f, .012f, 0x3a4140, Metal, 5);
+                    break;
+                case Chattel.Twine:
+                    f.Rod(Vector3.Zero, Y, LiftNet.Cord, LiftNet.Cord, 0xc4a978, Weave, 7);
+                    break;
+                case Chattel.Staff:
+                    // Unit distance from the right fist to the brass eye.
+                    f.Rod(-Y * .33f, Y, .021f, .014f, Ash, Wood, 7);
+                    f.Rod(-Y * .28f, Y * .21f, .022f, .021f, withy, Weave, 8);
+                    f.Rod(Y * .84f, Y * .92f, .018f, .016f, 0x27575b, Matte, 8);
+                    f.Rod(Y * .96f, Y * 1.044f, .022f, .023f, Brass, Metal, 8);
+                    break;
+                case Chattel.Hoop:
+                {
+                    // Three legs meet above the mouth. Diamond mesh falls
+                    // inwards to a smaller weighted ring at the foot.
+                    const int around = 15;
+                    Vector3 Loop(int i, float t)
+                    {
+                        float angle = 2 * PI * (i + t) / around;
+                        float radius = WickerBasket.Radius * (1 - .47f * t);
+                        return new Vector3(Sin(angle) * WickerBasket.Bow * radius,
+                            -LiftNet.BasketDepth * t, Cos(angle) * radius);
+                    }
+                    // The opaque inner pocket folds shut under the load.
+                    // Open it only after collection confirms the contents.
+                    for (int i = 0; i < around; i++)
+                    {
+                        Vector3 Mouth(int j) => Loop(j, 0) * .86f - Y * .018f;
+                        Vector3 Bottom(int j) => Loop(j, 1) * .96f;
+                        f.Face(Mouth(i + 1), Mouth(i), Bottom(i),
+                               i % 3 == 0 ? 0x76694bu : 0x614e36u, Weave, Bottom(i + 1));
+                        f.Face(Mouth(i), Mouth(i + 1), -Y * .041f, 0x877358, Weave);
+                    }
+                    var knot = Y * LiftNet.Branch;
+                    f.Lump(knot, new Vector3(.015f, .019f, .015f), straw, Weave, 6, 4);
+                    for (int i = 0; i < around; i++)
+                    {
+                        var top = Loop(i, 0);
+                        var foot = Loop(i, 1);
+                        f.Rod(top, Loop(i + 1, 0), .012f, .012f, wicker, Weave, 6, false, false);
+                        f.Rod(foot, Loop(i + 1, 1), .009f, .009f, 0x374144, Metal, 5, false, false);
+                        f.Cord(top, foot, straw);
+                        f.Cord(top, Loop(i - 2, 1), twine);
+                        f.Cord(foot, Loop(i + 7, 1), twine);
+                        if (i % 5 != 0) continue;
+                        f.Rod(top, knot, .005f, .005f, 0xbc9a65, Weave, 4, false, false);
+                        f.Lump(top, new Vector3(.017f, .017f, .017f), withy, Weave, 5, 4);
+                    }
+                    break;
+                }
                 case Chattel.Knife:
                     // The tang lies along +Z from the holding fist to
                     // the working hand. Keep a blunt spine on top.

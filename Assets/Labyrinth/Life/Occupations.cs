@@ -128,13 +128,14 @@ namespace Labyrinth.Life
             for (int bay = 0; bay < harbor.Bays; bay++)
             for (int side = -1; side <= 1; side += 2)
             {
-                Point rail = QuayFitting.Station(harbor, side, bay) + new Point(0, Harbor.Bay / 2);
+                Point rail = LiftNet.Between(harbor, side, bay);
                 bool covered = false;
                 for (int j = 0; j < harbor.Wharf.Count; j++)
                     covered |= harbor.Wharf.House(harbor, j).Floor.Contains(rail);
-                Point at = rail - new Point(side * .53f, 0);
-                if (!covered && ground.Clear(new Point(harbor.Landing.X, at.Z), at, Shoulder + Basket))
-                    rails.Add(at);
+                Point at = LiftNet.Stand(rail, side);
+                if (covered || !ground.Clear(new Point(harbor.Landing.X, at.Z), at, Shoulder + Basket)) continue;
+                // Earlier charts keep their original assignment order.
+                if (!harbor.Davits || LiftNet.CanWork(island, side, bay)) rails.Add(at);
             }
             int next = 0;
             for (int i = 0; i < households && rails.Count > 0; i++)
@@ -161,7 +162,7 @@ namespace Labyrinth.Life
             return r.Destination.Equals(TableStance(house));
         }
 
-        const float WorkingReach = .12f;
+        const float WorkingReach = LiftNet.Reach;
 
         bool WaitForTable(ref Resident r, Mind m, PierHouse house)
         {

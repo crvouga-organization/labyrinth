@@ -12,15 +12,37 @@ On a layered port, `Resident.Role` comes from `Market.For(island).Role(id)`. The
 
 On a working wharf the occupation trail ends at the landing. Fishers check lines there for a second, then walk to open water between piles. The village assigns clear rail bays in household order, skipping house floors and allowing basket clearance. The surveyed shoal, depth, wind and rain still limit each catch. A fisher carries the same kilograms from the rail to the splitting table and on to market. The hands keep the basket during sorting. The table changes neither weight nor ownership. Only delivery adds food to the market and can refill a matching pack. An issued pier without houses keeps its landing routine.
 
+The same bay supports more than one way to fish. A portable lift net
+needs an open drop below the rail. Check the width of its hoop and
+49 cm of still water. Where a shelf gets in the way, try the shoulders
+of the opening for a short weighted leader. Check a full period of high
+swell and the channel current. Otherwise measure a clear handline cast
+up to 18 m, including the intervening bed and pier sheds. New wharves
+keep only reachable posts. The earlier charts retain the order of their
+assignments. These measurements mount once per island in `LiftNet`.
+The methods follow the FAO descriptions of
+[portable lift nets](https://www.fao.org/fishery/geartype/isscfg/05.1/en)
+and [handlines](https://www.fao.org/fishery/geartype/248/en). The game
+approximates the cast with a rising arc and a straight retrieval.
+
+`Service` supplies progress from work remaining on that shift. The right
+hand braces a short staff while the left pays out and hauls. A call can
+interrupt the work. The fisher keeps a wet line while stepping back.
+The passing water beneath the hoop or float determines the dip and
+withdrawal. Only crossings sound, through the existing splash contact.
+The mesh stays shut until a confirmed pickup. A fruitless attempt uses
+the same strokes. No new draw allocates catch, and no inventory changes
+when a player hears a splash.
+
 Each occupied sailor address with a freight house starts with one kilogram of imported meal at the store in place of its former kilogram of market fish. This models one opening shipment. It does not replenish at dawn. A sailor after watch or a carrier visiting the quay can check for freight. The first carrier to finish handling at the store takes what fits. Others may come away empty. The store uses the existing quay inventory. The saved destination distinguishes the bench from the market, with the approach through the aisle in the saved path. Work, footsteps, delay, collection and delivery use the same contacts and events as other errands.
 
 At a shared board a laden carrier who sees another basket closer to the working spot makes room along the slab. The offset allows both shoulders, baskets, personal space, walking clearance and the last 12 cm of hand reach. Equally near arrivals use resident order. A worker still handling a parcel keeps the spot. At the door the waiting carrier checks both edges between the padded jambs. A stationary neighbour can close that opening, and the carrier can resume as soon as a side clears. All of this uses the last observed positions. The turn costs time and uses the ordinary walking contacts.
 
 A catch keeps its existing handling time. The service clock divides the saved ticks remaining by the original duration, including the worker’s random draw and five ticks per kilogram. That gives a single set-down, sort and lift. The transmitted tending phase and gaze identify the job at the splitting table on either rail. Both palms close over the wicker until it bears on the planks. The body shifts over planted boots and hinges at the hips, and one hand sorts while the other steadies the rim. On interruption the arms return to the load. Clearance for the basket comes from moving the cutting board and larger fish to one end of the table.
 
-A fisher can carry meal from the store as well. Observers see a covered basket until they see the fisher open it at the fish board. They remember the open catch while that same load stays in view. A late observer who missed the work sees the cloth. The small silver fish are representative of the contents. Mass, service and the eventual sale stay with the authority. Birds use the measured rim on the board and a height-based estimate between contacts. `./lab check presentation day` checks both rail sides, the adult height range, the last 12 cm of approach, palm travel and the unloaded and freight controls.
+A fisher can carry meal from the store as well. Observers see a covered basket until they witness a pickup at the fishing rail or see the fisher open it at the fish board. They remember the open catch while that same load stays in view. A late observer who missed the work sees the cloth. The small silver fish are representative of the contents. Mass, service and the eventual sale stay with the authority. Birds use the measured rim on the board and a height-based estimate between contacts. `./lab check presentation day` checks both rail sides, the adult height range, the last 12 cm of approach, palm travel and the unloaded and freight controls.
 
-Run `./lab check life --quay 7 8 0 32 11 19 1 18446744073709551615` for one undisturbed day per survey. Compare kilograms caught, split, unloaded and received with delays and missed trips. The first catch also forks into a night delivery and replay. On 7 a visitor occupies the table stance, then leaves after a checkpoint. The catch stays with its carrier until market service. On 8 compare a clear table with a visitor who steps away after four or seven seconds. Restore at departure. Check each loaded pair's separation, the work positions, the mass retained and the individual contacts through the last parcel leaving the board.
+Run `./lab check life --quay 7 8 0 32 11 19 1 18446744073709551615` for one undisturbed day per survey. Compare kilograms caught, split, unloaded and received with delays and missed trips. The first catch also forks into a night delivery and replay. On 8, call once from the occupied fishing rail, restore during the retreat, and compare both lifts and the energy of the same splash nearby, at 38 m and behind masonry. On 10 and 18, include the shallows and the last loaded step away from the float. On 7 a visitor occupies the table stance, then leaves after a checkpoint. The catch stays with its carrier until market service. On 8 compare a clear table with a visitor who steps away after four or seven seconds. Restore at departure. Check each loaded pair's separation, the work positions, the mass retained and the individual contacts through the last parcel leaving the board.
 
 Farm helpers who share a drill estimate the walk from their own door using chart metres and individual pace in m/s. When two arrivals overlap, the later walker can sleep through the overlap. The estimate allows the minimum four seconds of tending per hand and keeps daylight for travel. It ignores traffic, weather, extra tending on a mature crop and differences in time spent leaving the house. It grants no right of way. The chart and the resident's pace reproduce this estimate on reload.
 

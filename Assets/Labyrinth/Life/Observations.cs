@@ -17,7 +17,7 @@ namespace Labyrinth.Life
     public enum LifeCue : byte
     {
         Step, Greet, Startle, Resume, Blocked, Wake, Sleep, Work, Collect, Deliver, Eat, Miss,
-        Cut, Rack, Spill, Grind, Sale, Graze, Drink, Bleat, Shelter, TakeOff, Land, Sing, Peck
+        Cut, Rack, Spill, Grind, Sale, Graze, Drink, Bleat, Shelter, TakeOff, Land, Sing, Peck, NetWater
     }
 
     // One contact, emitted once by the authority. Units of Amount depend on Cue

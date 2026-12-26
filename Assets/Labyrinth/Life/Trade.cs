@@ -111,6 +111,27 @@ namespace Labyrinth.Life
         static int HandlingTicks(in Resident r, Mind m, int seconds) =>
             seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
 
+        // Only a moving rim strikes the surface. A hail suspends this service,
+        // so neither the soaked interval nor the return steps can sound twice.
+        void Lift(ref Resident r, Mind m)
+        {
+            float step = 1f / HandlingTicks(r, m, ShiftSeconds(r, m.Site));
+            float phase = Rules.Clamp(1 - m.Work * step, 0, 1);
+            r.Motion.Phase = phase;
+            if (!LiftNet.Station(island.Port.Harbor, r.Position, out var edge)) return;
+            var net = new LiftNet(island, edge, phase, Tick * Dt, Weather.Rain);
+            if (!net.Active || net.Lowered <= 0 || net.Paying == 1 && net.Hauling == 0) return;
+            var before = new LiftNet(island, edge, phase - step, (Tick - 1) * Dt, Weather.Rain);
+            float height = r.Identity.Height;
+            bool entry = net.Hauling == 0 && before.Foot(height) > before.Surface && net.Foot(height) <= net.Surface;
+            bool clear = net.Hauling > 0 && before.Rim(height) < before.Surface && net.Rim(height) >= net.Surface;
+            if (entry || clear)
+            {
+                float strike = entry ? .44f : .27f;
+                Sound(Source.Resident, r.Id, LifeCue.NetWater, net.Contact, net.Surface, net.Angling ? strike * .56f : strike);
+            }
+        }
+
         void Service(ref Resident r, Mind m)
         {
             Errand here = r.Errand;
@@ -144,7 +165,7 @@ namespace Labyrinth.Life
             }
             bool lookout = r.Role == MarketRole.Sailor && here == Errand.Quay;
             Point face = table ? house.Bench :
-                         casting ? r.Position + new Point(Math.Sign(r.Position.X - island.Port.Landing.X) * 2, 0) :
+                         casting ? LiftNet.Look(r.Position, Math.Sign(r.Position.X - island.Port.Landing.X)) :
                          here == Errand.Well ? ground.Well.Grip :
                          hall != null && r.Destination.Equals(hall.Room.Host) ? hall.Room.Caller :
                          hall != null && r.Destination.Equals(hall.Room.Caller) ? hall.Room.Host :
@@ -154,6 +175,7 @@ namespace Labyrinth.Life
             // enough time for the final handling before a collection.
             bool breathe = shift && m.Work > 2 * Hz && m.Work <= (2 + r.Patience) * Hz;
             Pause(ref r, m, breathe ? Job.Rest : Job.Tend, face);
+            if (casting) Lift(ref r, m);
             // The catch is set down, sorted and lifted during this one
             // service. Keep its phase tied to the saved work remaining.
             if (table && house.Fish)

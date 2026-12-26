@@ -47,9 +47,13 @@ namespace Labyrinth.Motion
         {
             bool active = laden && input.FishBoard.HasValue;
             if (active) board = input.FishBoard.Value;
-            // A visitor can also see a fisher carrying flour. Keep the
-            // cloth on until the catch is actually opened at the table.
-            catchSeen = active || (catchSeen && laden && !cut);
+            // A visitor can also see a fisher carrying flour. Require a
+            // confirmed load after the haul, or an opened basket at the
+            // slab. Two sparse samples can straddle the pickup itself.
+            bool landed = input.FromNet || !cut && line > 0 && overboard.Hauling == 1 &&
+                          input.Position.Distance(overboard.Near) < 1.4f;
+            catchSeen = active || laden && (landed || catchSeen && !cut);
+            if (laden && landed) basket = 1;
             float amount = active ? WickerBasket.SetDown(input.Sorting) : 0;
             // Reload directly onto the bearing. During an interruption the
             // arms have to travel back, including a return to the same job.

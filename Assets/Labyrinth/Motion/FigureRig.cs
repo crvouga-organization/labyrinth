@@ -20,6 +20,7 @@ namespace Labyrinth.Motion
 
         readonly Quaternion[] turn = new Quaternion[Figure.Bones];
         readonly Curled leftFist = new Curled(Held), rightFist = new Curled(Held), hook = new Curled(0);
+        Curled lineFist;
         readonly Curled toolFist = new Curled(WeaponFit.HandleRadius);
         Vector3 leftElbow, rightElbow, leftShoulder, rightShoulder;
         readonly Vector3 hips, shoulders, skull, eyes;
@@ -281,6 +282,7 @@ namespace Labyrinth.Motion
             // Unloaded hands hang a little in front of the sleeve, thumbs inward.
             bool armed = isRight && pose.SpearAxis.LengthSquared() > .5f;
             float hold = armed ? 1 : pose.Grip;
+            if (pose.Line.Active) hold = pose.Line.Hold;
             if (pose.Tool.Hold > 0 && (pose.Tool.Hand != 0 ? (pose.Tool.Hand > 0) == isRight :
                     isRight || pose.Doing != Stint.Drink)) hold = Math.Max(hold, pose.Tool.Hold);
             bool lamp = !isRight && pose.Lantern.Hold > pose.Grip;
@@ -292,7 +294,9 @@ namespace Labyrinth.Motion
                 hand = Quaternion.Slerp(loose, hand, hold);
             }
             // A rod lies in the palm, a ring in the crook of the fingers.
-            var grip = armed ? side.Handle : lamp ?
+            bool shaft = armed || pose.Line.Active && isRight;
+            bool cord = pose.Line.Active && !isRight;
+            var grip = shaft ? side.Handle : cord ? FitCord(side) : lamp ?
                 Vector3.Lerp(side.Grip, hook.Crook(side, rest, h), pose.Lantern.Hold - pose.Grip) : side.Grip;
             var knuckle = arm.Hand + Vector3.Transform(rest[side.Hand] - grip, hand);
 
@@ -334,13 +338,15 @@ namespace Labyrinth.Motion
             if (isRight) { rightElbow = elbow; rightShoulder = shoulder; }
             else { leftElbow = elbow; leftShoulder = shoulder; }
             if (far) return;
-            var fist = armed ? toolFist : isRight ? rightFist : lamp ? hook : leftFist;
+            if (cord && lineFist == null) lineFist = new Curled(LiftNet.Cord);
+            var fist = shaft ? toolFist : isRight ? rightFist : cord ? lineFist : lamp ? hook : leftFist;
             fist.Close(side, rest, h, hold, Motion.Fingers.Opening(pose));
             for (int i = 0; i < 15; i++)
                 Compose(Bones, side.Hand * Stride, fist.Bones, i * Stride, Bones, (side.Fingers + i) * Stride);
         }
 
         const float Held = Harbor.RailThickness;
+        static Vector3 FitCord(in Side side) => side.Grip + side.Palm * (LiftNet.Cord - Held);
 
         // Fingers against their own hand. They seldom change, so keep them.
         sealed class Curled
@@ -395,7 +401,7 @@ namespace Labyrinth.Motion
                 fitted = true;
                 if (thick <= 0) { Hook(side, rest, h); return; }
                 bool handle = thick == WeaponFit.HandleRadius;
-                var center = handle ? side.Handle : side.Grip;
+                var center = handle ? side.Handle : thick == LiftNet.Cord ? FitCord(side) : side.Grip;
                 float around = thick + .0076f * h;
                 for (int f = 1; f < 5; f++)
                 {

@@ -297,6 +297,7 @@ namespace Labyrinth.Motion
             bool laden = shape.Crew.Height == 0 && !input.Handles.Active && !input.Handles.OnRail && input.LoadKg > 0;
             bool cut = !ready;
             SetBasket(input, laden, dt, cut);
+            Fishing(input, dt, cut);
             bool attending = Attend(input, dt, cut);
             float h = shape.Height, speed = input.Velocity.Length;
             float moving = Ease(speed / 0.93f);
@@ -419,6 +420,13 @@ namespace Labyrinth.Motion
             float spine = .278f + breath - .017f * exertion;
             Balance(input.Velocity, ahead, slope, dt, cut, ref bend, ref extension, spine - extension);
             if (touch.Amount > 0) ReachBoard(ref bend, ref extension, center, torsoYaw);
+            if (line > 0)
+            {
+                float reach = Ease(line) * overboard.Extended;
+                float lean = (.054f + .043f * overboard.Lowered) * reach;
+                bend += ahead * lean;
+                extension += spine - MathF.Sqrt(spine * spine - lean * lean);
+            }
             if (setDown > 0) BearOnBoard(input.Position, ref bend, ref extension, ref torsoYaw);
             if (input.PullLeft.HasValue)
             {
@@ -469,6 +477,7 @@ namespace Labyrinth.Motion
                 Clamp(0.5f + balance * 0.48f + restShift * 0.26f, 0.02f, 0.98f);
             pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
+            if (line > 0) pose.Line = new Handline(overboard, Ease(line), h);
             pose.Catch = catchSeen;
             if (setDown > 0) pose.BasketRim = RestBasket(pose);
             pose.Tool = input.Dining.Height > 0 ? Beaker(input, pose) : Tool(input, chest);
@@ -868,7 +877,9 @@ namespace Labyrinth.Motion
                     hand = Vector3.Lerp(hand, open, Ease(speaking * 1.32f) * Ease(seated));
                 }
             }
-            if (basket > 0 && !handles.Active && !handles.OnRail)
+            if (pose.Line.Active)
+                hand = Vector3.Lerp(hand, pose.Line.Palm(side, pose, h), pose.Line.Hold);
+            else if (basket > 0 && !handles.Active && !handles.OnRail)
             {
                 // The wicker rim scales with the bearer. The palms close
                 // just inside it, however light the contents. Effort

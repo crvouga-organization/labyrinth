@@ -48,6 +48,17 @@ namespace Labyrinth.Motion
             if (free.LengthSquared() < 0.0001f) free = Vector3.Cross(Vector3.UnitY, Up);
             PalmUp = Up;
             PalmForward = Forward = Vector3.Normalize(free);
+            if (pose.Line.Active)
+            {
+                var axis = pose.Line.Eye(pose) - arm.Hand;
+                if (axis.LengthSquared() > .0001f)
+                {
+                    PalmForward = Vector3.Normalize(axis);
+                    var normal = MathF.Abs(PalmForward.Y) < .95f ? Vector3.UnitY : across;
+                    PalmUp = Vector3.Normalize(Vector3.Cross(PalmForward, normal)) * (right ? 1 : -1);
+                }
+                return;
+            }
             if (right && pose.SpearAxis.LengthSquared() > 0.5f)
             {
                 // The shaft follows the closed hand's thumb axis. A sideways

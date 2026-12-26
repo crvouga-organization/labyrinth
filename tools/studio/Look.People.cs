@@ -94,7 +94,7 @@ internal static partial class Shot {
     var before = b.Before.Body.Visible ? b.Before : now; var body = ViewFrame.Interpolate(before.Body, now.Body, alpha);
     Footing(b.At = body.At, body.Bottom, body.Yaw, out var left, out var right);
     var input = new BodyInput(body.At, body.Bottom, body.Yaw, now.Velocity, left, right) { Gaze = now.Attention - body.At, LoadKg = now.LoadKg };
-    WorkObservation.Bedroom(S, now, ref input); DayLife.Observe(S, now, ref input, before, alpha);
+    WorkObservation.Bedroom(S, now, ref input); DayLife.Observe(S, now, ref input, before, alpha, village.Tick * Rules.Seconds, village.Weather.Rain);
     if (input.Dining.Height > 0 && input.Sip == 0)
       foreach (ref readonly var guest in village.Residents)
         if (guest.Job is Job.Sit or Job.Drink) CommonTable.Listen(ref input, r.Identity.Height, guest.Position, guest.Identity.Height);

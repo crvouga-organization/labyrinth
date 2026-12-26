@@ -13,7 +13,7 @@ namespace Labyrinth.Player
     {
         // Resident poses in ActorPose, checked against Life.Job.
         internal const byte Sleeping = 0, Resting = 1, Tending = WickerBasket.Tending, Greeting = 4, Startled = 5, Mending = 6, Sweeping = 7, Sitting = 8, Drinking = 9, Angling = 10;
-        internal const int Most = 2;
+        internal const int Most = 6;
 
         internal readonly struct Held
         {
@@ -32,11 +32,32 @@ namespace Labyrinth.Player
         }
 
         public static void Observe(IIsland island, in ActorPose actor, ref BodyInput input,
-                                   in ActorPose previous = default, float alpha = 1)
+                                   in ActorPose previous = default, float alpha = 1, float seconds = 0, float rain = 0)
         {
             if (actor.Kind != ActorKind.Resident) return;
             input.Cheer = actor.Pose switch { Greeting => 1, Drinking => .6f, Sitting => .3f, _ => 0 };
             input.Alarm = actor.Pose == Startled ? 1 : 0;
+            if (island != null && actor.Pose == Tending && MathF.Abs(actor.Body.Bottom - Harbor.Deck) < .014f &&
+                LiftNet.Station(island.Port.Harbor, actor.Body.At, out var edge) &&
+                Market.For(island).Role(actor.Id) == MarketRole.Fisher &&
+                actor.Attention.Distance(LiftNet.Look(actor.Body.At, Math.Sign(edge.X - island.Port.Landing.X))) < .012f)
+            {
+                if (actor.LoadKg > 0) input.FromNet = true;
+                else
+                {
+                    bool continued = previous.Id == actor.Id && previous.Pose == Tending && previous.LoadKg == 0;
+                    float progress = continued ? previous.Phase + alpha * (actor.Phase - previous.Phase) : actor.Phase;
+                    input.Net = new LiftNet(island, edge, progress, seconds, rain);
+                    if (input.Net.Active)
+                    {
+                        var to = input.Net.Contact - actor.Body.At;
+                        input.Gaze = to;
+                        input.Pitch = -.35f - input.Net.Lowered * .46f;
+                        if (input.Net.Angling) input.Pitch = -MathF.Atan2(1.91f, MathF.Sqrt(to.Squared)) * .73f;
+                    }
+                }
+                return;
+            }
             if (actor.Velocity.Squared > 0) return;
             if (actor.LoadKg > 0)
             {
@@ -101,6 +122,16 @@ namespace Labyrinth.Player
             }
         }
 
+        static Matrix4x4 Between(Vector3 from, Vector3 to)
+        {
+            var span = to - from;
+            if (span.LengthSquared() < 1e-8f) span = Vector3.UnitY * .0001f;
+            Vector3 y = Vector3.Normalize(span);
+            Vector3 x = Vector3.Normalize(Vector3.Cross(y, MathF.Abs(y.Y) > .96f ? Vector3.UnitZ : Vector3.UnitY));
+            Vector3 z = Vector3.Cross(x, y);
+            return new Matrix4x4(x.X, x.Y, x.Z, 0, span.X, span.Y, span.Z, 0, z.X, z.Y, z.Z, 0, from.X, from.Y, from.Z, 1);
+        }
+
         public static int Have(in BodyPose pose, in BodyInput input, float height, Span<Held> into)
         {
             int n = 0;
@@ -113,6 +144,28 @@ namespace Labyrinth.Player
                 z = Vector3.Cross(x, y);
                 x *= scale; y *= scale; z *= scale;
                 return new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, at.X, at.Y, at.Z, 1);
+            }
+            if (pose.Line.Active)
+            {
+                Vector3 rim = pose.Line.Rim(pose);
+                Vector3 eye = pose.Line.Eye(pose);
+                Vector3 line = rim + up * (LiftNet.Branch * size);
+                bool opened = pose.Line.Net.Progress <= .93f;
+                into[n++] = new Held(opened ? Chattel.Hoop : Chattel.Basket, Frame(rim, up, Ahead(pose.ChestYaw), size));
+                if (opened)
+                {
+                    into[n++] = new Held(Chattel.Staff, Between(pose.RightArm.Hand, eye));
+                    if (pose.Line.Net.Angling)
+                    {
+                        into[n++] = new Held(Chattel.Twine, Between(pose.LeftArm.Hand, line));
+                        var cork = pose.Line.Cork(pose);
+                        into[n++] = new Held(Chattel.Float, Frame(cork, up, Ahead(pose.ChestYaw), 1));
+                        line = cork;
+                    }
+                    into[n++] = new Held(Chattel.Twine, Between(eye, line));
+                    into[n++] = new Held(Chattel.Twine, Between(pose.LeftArm.Hand, eye));
+                }
+                return n;
             }
             if (input.Work.Seller is Person seller)
             {

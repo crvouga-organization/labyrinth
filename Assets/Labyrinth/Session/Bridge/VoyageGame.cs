@@ -56,6 +56,7 @@ namespace Labyrinth.Session
                 ContactKind? kind = e.Cue switch
                 {
                     LifeCue.Step => ContactKind.Foot,
+                    LifeCue.NetWater => ContactKind.Splash,
                     LifeCue.Greet or LifeCue.Startle or LifeCue.Bleat or LifeCue.Sing => ContactKind.Voice,
                     LifeCue.Collect => ContactKind.Grip,
                     LifeCue.Deliver or LifeCue.Rack or LifeCue.Spill => ContactKind.Release,

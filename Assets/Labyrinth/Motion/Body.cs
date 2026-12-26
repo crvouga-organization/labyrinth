@@ -162,6 +162,8 @@ namespace Labyrinth.Motion
         internal bool Lookout;
         internal float Mount;
         public HandWork Work;
+        public LiftNet Net;
+        public bool FromNet;
         public Point? FishBoard;
         public float Sorting;
         public Stint Stint;                // what a resident is busy with where they stand or sit
@@ -244,6 +246,7 @@ namespace Labyrinth.Motion
     {
         public Vector3 Pelvis, Chest, Neck, Head;
         public Vector3? BasketRim;
+        public Handline Line;
         public bool Catch;
         public Vector3 SpearAxis;
         // How far loose cloth and long hair hang from plumb. Radians, in the body's own frame.
