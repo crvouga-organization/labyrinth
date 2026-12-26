@@ -6,6 +6,9 @@ namespace Labyrinth.Simulation
     // Whoever walks with the crew. They have bodies, wages and reasons.
     public sealed partial class Expedition
     {
+        int CompanionVoice(MateKind kind) =>
+            plan.Edition < 3 ? -1 : RunStory.VoiceSource(Mates.Card(kind).Who);
+
         void Enlist(MateKind kind, Point at, int seat)
         {
             int place = -1;
@@ -17,13 +20,15 @@ namespace Labyrinth.Simulation
                 Kind = FoeKind.Porter, At = at, Anchor = at, Y = Floor(at), Home = kind == MateKind.Friend ? Paid : (short)-1, Target = (sbyte)seat,
                 Health = Mates.Card(kind).Health, State = FoeState.Chase
             };
+            int source = CompanionVoice(kind);
+            if (source >= 0) Tell(VoyageEventKind.Voice, at, run.Foes[slot].Y + 1.5f, target: source, value: 55);
             run.Party[place] = new Mate { Kind = kind, Foe = (short)slot, Left = Mates.Satchel, Rest = Mates.MendBeat };
         }
 
         void Part(int i)
         {
             ref Foe f = ref run.Foes[run.Party[i].Foe];
-            Tell(VoyageEventKind.Voice, f.At, f.Y + 1.5f, value: 55);
+            Tell(VoyageEventKind.Voice, f.At, f.Y + 1.5f, target: CompanionVoice(run.Party[i].Kind), value: 55);
             Vanish(ref f);
             run.Party[i].Mood = Mate.Gone;
         }
@@ -56,7 +61,7 @@ namespace Labyrinth.Simulation
                 if (m.Kind != MateKind.Perrin) Bruise(ref f, i);
                 if (!f.Alive) { m.Mood = Mate.Gone; continue; }
                 if (m.Kind == plan.FalseMate) { Waver(ref m, ref f); continue; }
-                if (m.Kind == MateKind.Corin && m.Rest == 0 && Warn(f.At)) m.Rest = 8 * Rules.Hz;
+                if (m.Kind == MateKind.Corin && m.Rest == 0 && Warn(f)) m.Rest = 8 * Rules.Hz;
             }
         }
 
@@ -103,16 +108,19 @@ namespace Labyrinth.Simulation
             run.Minds[m.Foe] = default;
             m.Mood = Mate.Turning;
             m.Rest = 50;
-            Tell(VoyageEventKind.Voice, f.At, f.Y + 1.5f, value: 70);
+            Tell(VoyageEventKind.Voice, f.At, f.Y + 1.5f, target: CompanionVoice(m.Kind), value: 70);
         }
 
-        bool Warn(Point from)
+        bool Warn(in Foe guide)
         {
+            Point from = guide.At;
             for (int i = 1; i < run.FoeCount; i++)
             {
                 ref Foe f = ref run.Foes[i];
                 if (!f.Alive || f.Home != Hiding || f.State != FoeState.Rest || f.At.Distance(from) > 28) continue;
-                Tell(VoyageEventKind.Voice, from, Floor(from) + 1.5f, value: 60);
+                float mouth = (plan.Edition < 3 ? Floor(from) : guide.Y) + 1.5f;
+                if (plan.Edition >= 3 && !contacts.Clear(from, mouth, f.At, f.Y + Foes.Card(f.Kind).AimHeight)) continue;
+                Tell(VoyageEventKind.Voice, from, mouth, target: CompanionVoice(MateKind.Corin), value: 60);
                 return true;
             }
             return false;
