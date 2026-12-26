@@ -390,11 +390,76 @@ namespace Labyrinth.Checks
                     "failed to resume at cleared bench");
         }
 
+        // In the four-person voyage a queue formed on both sides of
+        // the slab. One visitor can reproduce it without the voyage.
+        static void FishQueue(ISettlement town)
+        {
+            var h = town.Port.Harbor;
+            var stance = h.Wharf.House(h, 0).At(3.97f);
+            var empty = Array.Empty<Sailor>();
+            var morning = new Village(town, families: true);
+            bool Close()
+            {
+                foreach (ref readonly var r in morning.Residents)
+                    if (r.Load == Goods.Fish && r.Destination.Equals(stance) &&
+                        r.Position.Distance(stance) < 1.35f) return true;
+                return false;
+            }
+            while (!Close() && morning.Clock < Rules.Dusk) LifeTick(town, morning, empty);
+            Require(Close(), "no loaded arrival at the fish house");
+            var visitor = LifeWitness(town, stance);
+            visitor.Y = Harbor.Deck;
+            foreach (int seconds in new[] { 0, 4, 7 })
+            {
+                var live = Reload(town, morning);
+                var crew = new[] { visitor };
+                for (int t = 0; t < seconds * Rules.Hz; t++)
+                {
+                    LifeTick(town, live, crew);
+                    foreach (ref readonly var r in live.Residents)
+                        if (r.Load == Goods.Fish)
+                            Require(r.Position.Distance(stance) >= .59f && r.Destination.Equals(stance),
+                                    "worked through a visitor at the fish house");
+                }
+                var queue = live.Residents.ToArray().Where(r => r.Load == Goods.Fish && r.Destination.Equals(stance)).ToArray();
+                Require(queue.Length >= 4 && (seconds == 0 || queue.Any(r => r.DelayedTicks > morning.Residents[r.Id].DelayedTicks)),
+                        "no overlapping baskets at the fish house");
+                var again = Reload(town, live);
+                var served = new HashSet<int>();
+                int ticks = 0;
+                while (ticks < 45 * Rules.Hz && queue.Any(r => live.Residents[r.Id].Destination.Equals(stance)))
+                {
+                    LifeTick(town, live, empty);
+                    LifeTick(town, again, empty);
+                    SameLifeEvents(live, again);
+                    ticks++;
+                    foreach (var e in live.Events)
+                        if (e.Source == Source.Resident && e.Cue == LifeCue.Work && e.Goods == Goods.Fish)
+                            Require(served.Add(e.Id) && e.Position.Distance(stance) <= .12f &&
+                                    e.Amount == live.Residents[e.Id].LoadKg, "fish split twice or away from the board");
+                    foreach (var first in queue)
+                    {
+                        var r = live.Residents[first.Id];
+                        Require(r.Load == Goods.Fish && r.LoadKg == first.LoadKg && r.Deliveries == first.Deliveries,
+                                "lost or sold a basket in the queue");
+                        foreach (var next in queue)
+                            if (next.Id > r.Id)
+                                Require(r.Position.Distance(live.Residents[next.Id].Position) >= .689f,
+                                        "two loaded fishers walked through each other");
+                    }
+                }
+                Require(queue.All(r => served.Contains(r.Id) && !live.Residents[r.Id].Destination.Equals(stance)) &&
+                        live.Save().AsSpan().SequenceEqual(again.Save()), $"queue stuck after {seconds}s at the table");
+                Console.WriteLine($"  visitor {seconds}s, {queue.Length} fishers split {queue.Sum(r => r.LoadKg)}kg in {ticks} ticks, replayed");
+            }
+        }
+
         static void QuayDays(string[] seeds)
         {
             foreach (string seed in seeds)
             {
                 var town = (ISettlement)Surveyor.Survey(ulong.Parse(seed), 1, null, default);
+                if (town.Seed == 8) FishQueue(town);
                 var v = new Village(town);
                 var h = town.Port.Harbor;
                 var crew = Array.Empty<Sailor>();

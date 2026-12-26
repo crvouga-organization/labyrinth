@@ -161,6 +161,58 @@ namespace Labyrinth.Life
             return r.Destination.Equals(TableStance(house));
         }
 
+        const float WorkingReach = .12f;
+
+        bool WaitForTable(ref Resident r, Mind m, PierHouse house)
+        {
+            if (m.Work > 0) return false;
+            // Leave room for someone turning with a basket in the
+            // doorway. The next observation can clear the entrance.
+            if ((r.Position.X - house.Door.X) * house.Side <= 0)
+            {
+                float radius = Shoulder + (r.LoadKg > 0 ? Basket : 0);
+                var crowd = Nearby(Source.Resident, r.Id, r.Motion, radius);
+                foreach (var other in crowd)
+                {
+                    if (other.Moving) continue;
+                    Point d = other.At - house.Door;
+                    // At the narrowest cross-section of the padded
+                    // doorway, both edges must be blocked. Leave even
+                    // a slim side passage to the walking search.
+                    float across = MathF.Max(0, MathF.Abs(d.X) - (PierHouse.Wall + radius));
+                    float along = PierHouse.Jamb - radius + MathF.Abs(d.Z);
+                    float space = other.Space + PedestrianSearch.Extra;
+                    if (across * across + along * along >= space * space) continue;
+                    Pause(ref r, m, Job.Rest, other.At);
+                    r.DelayedTicks++;
+                    return true;
+                }
+                return false;
+            }
+
+            // Two full baskets opposite each other can close the last
+            // step for both. The farther carrier takes the free end of
+            // the slab while the nearer one works.
+            const float wait = 2 * (Shoulder + Basket) + Spacing + PedestrianSearch.Extra + WorkingReach + .09f;
+            Point offset = r.Position - r.Destination;
+            if (offset.Squared > (wait + WorkingReach) * (wait + WorkingReach)) return false;
+            foreach (var other in before)
+            {
+                if (other.Id == r.Id || other.LoadKg == 0) continue;
+                float gap = (other.Position - r.Destination).Squared;
+                if (gap > offset.Squared || gap == offset.Squared && other.Id > r.Id) continue;
+                if (!ground.Visible(r.Position, r.Y + .85f, other.Position, other.Y + .85f)) continue;
+                Point at = r.Destination + new Point(0, offset.Z >= 0 ? wait : -wait);
+                if (Walk(ref r, m, at, .06f))
+                {
+                    Pause(ref r, m, Job.Rest, other.Position);
+                    r.DelayedTicks++;
+                }
+                return true;
+            }
+            return false;
+        }
+
         void ToTable(ref Resident r, Mind m, int index)
         {
             var harbor = island.Port.Harbor;

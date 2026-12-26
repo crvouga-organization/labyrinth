@@ -5,7 +5,7 @@ namespace Labyrinth.Life
 {
     public sealed partial class Village
     {
-        const float Shoulder = 0.265f, Hip = 0.33f, Basket = 0.05f;
+        const float Shoulder = 0.265f, Hip = 0.33f, Basket = 0.05f, Spacing = .06f;
 
         static float Face(ref Motion m, Point target, float rate)
         {
@@ -46,7 +46,7 @@ namespace Labyrinth.Life
                 float d = (body.Position - p).Squared;
                 if (d > 16 || MathF.Abs(body.Y - y) > 1.7f) return;
                 if (d > 1 && !ground.Visible(body.Position, body.Y + 0.85f, p, y + 0.85f)) return;
-                neighbours[n++] = new Neighbour(p, width + radius + 0.06f, moving);
+                neighbours[n++] = new Neighbour(p, width + radius + Spacing, moving);
             }
             foreach (var r in before)
                 if (source != Source.Resident || r.Id != id)

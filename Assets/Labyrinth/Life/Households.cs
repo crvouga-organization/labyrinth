@@ -431,8 +431,10 @@ namespace Labyrinth.Life
                 if (AtBucket(ref r, m)) Service(ref r, m);
                 return;
             }
-            float reach = AtTable(r, out _) || PierWork(r, m) && r.Destination.Equals(m.Site.Cast)
-                ? .12f : r.Errand == Errand.Serve ? 0.17f : 0.82f;
+            bool table = AtTable(r, out var house);
+            if (table && WaitForTable(ref r, m, house)) return;
+            float reach = table || PierWork(r, m) && r.Destination.Equals(m.Site.Cast)
+                ? WorkingReach : r.Errand == Errand.Serve ? 0.17f : 0.82f;
             if (!ApproachWork(ref r, m, r.Destination, reach, Collecting(r))) return;
             if (!Contact(r, r.Destination, reach))
             {
