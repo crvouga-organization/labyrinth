@@ -50,7 +50,7 @@ namespace Labyrinth.Rendering
         public readonly FrameFacts Facts = new FrameFacts();
         static readonly int Awning = Shader.PropertyToID("_LabAwning");
 
-        public void Canopy(Point boat)
+        public void Canopy(in BoatPose boat)
         {
             Facts.ShelterLaunch(boat);
             Shader.SetGlobalVector(Awning, Read(Facts.Values[FrameFacts.Awning]));

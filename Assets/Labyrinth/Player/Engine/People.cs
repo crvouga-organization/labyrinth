@@ -40,7 +40,7 @@ namespace Labyrinth.Player
                 Point local = input.Position - frame.Current.Island.Port.Harbor.Ship;
                 bool sheltered = input.Bed.Active || ShipLayout.InCabin(local) ||
                     input.Bottom < Harbor.Deck - .20f && ShipLayout.Inside(local, input.Bottom) && !ShipLayout.InHatch(local) ||
-                    LaunchLayout.InShade(input.Position - frame.Boat);
+                    !frame.Launch.Davits && LaunchLayout.InShade(input.Position - frame.Boat);
                 input.Wind = sheltered ? default : frame.Wind;
                 input.Rain = sheltered ? 0 : frame.Rain;
                 View.FirstPerson(eye != null);
@@ -127,7 +127,7 @@ namespace Labyrinth.Player
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
                 person.Motion.Bench(ref input, frame.Boat,
-                    !sailor.Moving && current.ReachingSeat != i && current.BarrelHolder != i && current.Holder != i);
+                    !frame.Launch.Davits && !sailor.Moving && current.ReachingSeat != i && current.BarrelHolder != i && current.Holder != i);
                 var stance = person.Show(input, i == frame.EyeSeat ? camera : null,
                                          current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
                 if (hunt != null && current.Hunt != null)
@@ -195,10 +195,14 @@ namespace Labyrinth.Player
                       out FootSupport left, out FootSupport right)
         {
             var island = frame.Current.Island;
-            float lift = frame.Ride.Lift(at - frame.Boat);
-            if (MathF.Abs(bottom - lift - Harbor.Deck) < 0.32f && harbor.OnBoat(at - frame.Boat + harbor.Boat(frame.Current.Phase), frame.Current.Phase))
+            var launch = frame.Launch;
+            var local = launch.Local(at);
+            float lift = frame.Ride.Lift(local), y = launch.Floor(at)+lift;
+            if (MathF.Abs(bottom - y) < .32f && launch.Contains(at))
             {
-                left = right = FootSupport.Deck(frame.Boat, frame.Ride);
+                float rise = launch.Davits && local.Z > Tender.Toe && local.Z < Tender.Head ? Tender.Ramp : 0;
+                Point grade = launch.Forward*(frame.Ride.Pitch+rise)-launch.Forward.Right*frame.Ride.Roll;
+                left = right = new FootSupport(at, y, grade, 1, launch.Center, launch.Yaw);
                 return;
             }
             if (harbor.OnShip(at))

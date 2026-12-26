@@ -31,7 +31,7 @@ namespace Labyrinth.Rendering
             Place("Foam and spray", drawing.Hems, drawing.HemFaces, root, spray, owned);
             var corners = new List<MarkCorner>();
             var faces = new List<int>();
-            WaterMarks.Launch(corners, faces);
+            if (!island.Port.Harbor.Davits) WaterMarks.Launch(corners, faces);
             Place("Foam round the launch", corners, faces, boat, spray, owned);
             faces.Clear();
             for (int i = 0; i < WaterMarks.Most; i++) WaterMarks.Card(faces, 4 * i);

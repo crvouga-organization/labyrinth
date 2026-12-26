@@ -17,6 +17,7 @@ namespace Labyrinth.Player
         // How the launch lies on the swell. Everything aboard is lifted by it.
         // Contacts and reach stay with the level deck.
         public readonly Ride Ride;
+        public readonly BoatPose Launch;
 
         public ViewFrame(PlaySnapshot previous, PlaySnapshot current, float alpha, Controls look, Preferences settings)
         {
@@ -30,10 +31,24 @@ namespace Labyrinth.Player
             Clock = dayStep > 8 ? current.Clock : (previous.Clock + alpha * dayStep) % Rules.Day;
             Passage = new WildPassage(previous.Encounters, current.Encounters, dayStep > 8 ? 1 : alpha);
             var harbor = current.Island.Port.Harbor;
-            Point start = harbor.Boat(previous.Phase);
-            Boat = start + (harbor.Boat(current.Phase) - start) * alpha;
-            Ride = settings.DeckMotion <= 0 ? default : Ride.Between(default, Waters.For(current.Island)
-                .Aboard(Boat, LaunchLayout.HalfHull, Harbor.BoatHalfWidth, (float)Seconds, Rain, Berth(harbor, Boat)), settings.DeckMotion * .01f);
+            if (harbor.Davits)
+            {
+                int period = 2*harbor.Crossing;
+                int steps = (current.Phase-previous.Phase+period)%period;
+                float tick = steps > 8 ? current.Phase : previous.Phase+steps*alpha;
+                Launch = harbor.Passage(tick%period);
+                Boat = Launch.Center;
+            }
+            else
+            {
+                Point start = harbor.Boat(previous.Phase);
+                Boat = start + (harbor.Boat(current.Phase) - start) * alpha;
+                Launch = new BoatPose(Boat, Harbor.Deck);
+            }
+            Ride = settings.DeckMotion <= 0 ? default : Ride.Between(default,
+                harbor.Davits ? Waters.For(current.Island).Aboard(harbor, Launch, (float)Seconds, Rain) :
+                Waters.For(current.Island).Aboard(Boat, LaunchLayout.HalfHull, Harbor.BoatHalfWidth,
+                    (float)Seconds, Rain, Berth(harbor, Boat)), settings.DeckMotion * .01f);
 
             EyeSeat = Watching(current);
             var to = current.Crew[EyeSeat];
@@ -63,19 +78,20 @@ namespace Labyrinth.Player
                 Roll = 0.013f * strength * MathF.Sin(wave + 0.5f);
                 Pitch += 0.005f * strength * MathF.Cos(1.5f * wave);
                 // Eyes go with the deck but keep the horizon steadier than it.
-                Point off = Eye - Boat, ahead = Point.Forward(Yaw);
+                Point off = Launch.Local(Eye), facing = Point.Forward(Yaw);
+                Point ahead = new Point(facing.Dot(Launch.Forward.Right),facing.Dot(Launch.Forward));
                 Height += onLaunch * Ride.Lift(off);
                 Pitch += onLaunch * .3f * (Ride.Pitch * ahead.Z - Ride.Roll * ahead.X);
                 Roll += onLaunch * .3f * (Ride.Roll * ahead.Z + Ride.Pitch * ahead.X);
             }
 
-            Point boat = Boat;
+            var launch = Launch;
             Ride ride = Ride;
             PropPose Lifted(PropPose pose)
             {
-                Point off = pose.At - boat;
-                bool rides = pose.Visible && MathF.Abs(off.X) <= Harbor.BoatHalfWidth && MathF.Abs(off.Z) <= Harbor.BoatHalfLength &&
-                             MathF.Abs(pose.Bottom - Harbor.Deck) < 1.6f;
+                Point off = launch.Local(pose.At);
+                bool rides = pose.Visible && launch.Contains(pose.At) &&
+                             MathF.Abs(pose.Bottom - launch.Floor(pose.At)) < 1.6f;
                 return rides ? new PropPose(pose.At, pose.Bottom + ride.Lift(off), pose.Yaw) : pose;
             }
             Cargo = previous.Grip == current.Grip && previous.Holder == current.Holder
@@ -111,9 +127,8 @@ namespace Labyrinth.Player
         // Metres the launch lifts whatever stands on it here.
         public float Lift(Point at, float bottom)
         {
-            Point off = at - Boat;
-            return MathF.Abs(bottom - Harbor.Deck) <= .32f && MathF.Abs(off.X) <= Harbor.BoatHalfWidth &&
-                   MathF.Abs(off.Z) <= Harbor.BoatHalfLength ? Ride.Lift(off) : 0;
+            return MathF.Abs(bottom - Launch.Floor(at)) <= .32f && Launch.Contains(at) ?
+                Ride.Lift(Launch.Local(at)) : 0;
         }
 
         public float Blend(float from, float to) => from + (to - from) * Alpha;
@@ -136,7 +151,7 @@ namespace Labyrinth.Player
             {
                 var harbor = Current.Island.Port.Harbor;
                 if (OnLaunch(harbor, from, Previous.Phase) && OnLaunch(harbor, to, Current.Phase))
-                    delta -= harbor.Boat(Current.Phase) - harbor.Boat(Previous.Phase);
+                    delta -= harbor.Passage(Previous.Phase).DriftTo(harbor.Passage(Current.Phase), from.Position);
                 relativeVelocity = delta * (Rules.Hz / (float)(Current.Tick - Previous.Tick));
             }
             var pose = Interpolate(new PropPose(from.Position, from.Y, from.Yaw),
@@ -149,10 +164,10 @@ namespace Labyrinth.Player
         }
 
         static float Berth(Harbor harbor, Point boat) =>
-            1 - Rules.Ease(MathF.Min(boat.Distance(harbor.Boat(0)), boat.Distance(harbor.Boat(Harbor.Journey))) / 7);
+            1 - Rules.Ease(MathF.Min(boat.Distance(harbor.Boat(0)), boat.Distance(harbor.Boat(harbor.Crossing))) / 7);
 
         static bool OnLaunch(Harbor harbor, Sailor sailor, int phase) =>
-            MathF.Abs(sailor.Y - Harbor.Deck) <= 0.32f && harbor.OnBoat(sailor.Position, phase);
+            harbor.OnBoat(sailor.Position,phase) && MathF.Abs(sailor.Y - harbor.BoatStanding(sailor.Position,phase)) <= .32f;
 
         public static PropPose Interpolate(PropPose from, PropPose to, float t)
         {
@@ -171,7 +186,7 @@ namespace Labyrinth.Player
                 float bearing = ShipLayout.Bearing(sailor.Position - harbor.Ship, sailor.Y);
                 return MathF.Abs(sailor.Y - bearing) <= .32f ? .58f : 0;
             }
-            return MathF.Abs(sailor.Y - Harbor.Deck) <= .32f && harbor.OnBoat(sailor.Position, phase) ? 1 : 0;
+            return OnLaunch(harbor,sailor,phase) ? 1 : 0;
         }
 
         public static int Watching(PlaySnapshot view)
