@@ -14,6 +14,7 @@ namespace Labyrinth.Checks
             CheckObservedTurn();
             CheckAnimalSkins();
             CheckFastTravel();
+            CheckSideStep();
             CheckHuntBody();
             CheckLantern();
             CheckRestingPosture();
@@ -234,6 +235,82 @@ namespace Labyrinth.Checks
                               $"hand gesture {gestures / 24:F3} m");
             Require(relaxed >= 9 && maxBend <= 24 && high <= 0.009f && across > 0.03f && across < 0.067f &&
                     pressure / 24 > 0.2f && gestures / 24 > 0.1f, "rigid or bouncing idle");
+        }
+
+        // A buyer comes to a stop, steps across the door, then reverses.
+        // Keep the authority's 30 Hz displacement fixed at each draw rate.
+        static void CheckSideStep()
+        {
+            float span = 0, rate = 0, drift = 0, reach = 1, brake = 1;
+            float high = 0, maxFree = 0, fall = 0;
+            for (ulong id = 0; id < 8; id++)
+            foreach (int sign in new[] { -1, 1 })
+            foreach (int fps in new[] { 30, 60, 120 })
+            {
+                var body = BodyShape.For(id);
+                var gait = new BodyMotion(body);
+                var grade = new Point(-.035f * sign, .004f);
+                var along = new Point(sign, 0);
+                Point at = default;
+                Vector3 back = default;
+                BodyPose prior = default;
+                float cycle = .25f, free = 0;
+                for (int i = 0; i < 3 * fps; i++)
+                {
+                    int tick = i * Rules.Hz / fps;
+                    float last = cycle;
+                    Point speed = tick < 15 ? new Point(0, .9f) : tick < 19 ? default :
+                                  tick == 19 ? new Point(sign * 2.1f, .82f) :
+                                  tick < 32 ? along * 4 : tick < 42 ? default :
+                                  tick < 57 ? along * -4 : tick < 68 ? along * 4 : default;
+                    at += speed * (1f / fps);
+                    var bank = new FootSupport(at, at.Dot(grade), grade);
+                    var input = new BodyInput(at, bank.Y, 0, speed, bank, bank);
+                    if (speed.Squared == 0) cycle = .25f;
+                    else
+                    {
+                        float step = Walking.StepLength(body.Height, speed.Length, 0, 0, grade.Dot(speed.Unit));
+                        cycle = (cycle + speed.Length / (2 * step * fps)) % 1;
+                        input.WalkCycle = Walking.Unpack(Walking.Pack(cycle));
+                    }
+                    var pose = gait.Step(input, 1f / fps);
+                    bool strike = speed.Squared > 0 && (last < .5f) != (cycle < .5f);
+                    if (speed.Squared > 0)
+                        Require(strike == (pose.LeftFoot.Landed || pose.RightFoot.Landed), "changed the side step contact clock");
+                    if (!pose.LeftFoot.Planted && !pose.RightFoot.Planted)
+                    {
+                        Require(pose.LeftFoot.Pressure == 0 && pose.RightFoot.Pressure == 0, "weighted a boot in flight");
+                        float Gap(FootPose foot) => foot.Sole.Y - bank.Height(new Point(foot.Sole.X, foot.Sole.Z));
+                        high = MathF.Max(high, MathF.Min(Gap(pose.LeftFoot), Gap(pose.RightFoot)));
+                        free += 1f / fps;
+                        maxFree = MathF.Max(maxFree, free);
+                    }
+                    else free = 0;
+                    Vector3 spine = pose.Chest - pose.Pelvis;
+                    span = MathF.Max(span, spine.Length() / body.Height);
+                    if (i > 0)
+                    {
+                        fall = MathF.Max(fall, MathF.Abs(pose.Pelvis.Y - prior.Pelvis.Y) * fps);
+                        float angle = MathF.Atan2(Vector3.Cross(back, spine).Length(), Vector3.Dot(back, spine));
+                        rate = MathF.Max(rate, angle * fps);
+                        void Plant(FootPose a, FootPose b)
+                        {
+                            if (a.Planted && b.Planted) drift = MathF.Max(drift, Vector3.Distance(a.Sole, b.Sole));
+                        }
+                        Plant(prior.LeftFoot, pose.LeftFoot); Plant(prior.RightFoot, pose.RightFoot);
+                    }
+                    if (tick == 31) reach = MathF.Min(reach, spine.X * sign / body.Height);
+                    if (tick == 39) brake = MathF.Min(brake, -spine.X * sign / body.Height);
+                    back = spine;
+                    prior = pose;
+                }
+            }
+            Console.WriteLine($"Side step, hip to chest {span:F4} of height, peak {rate:F2} rad/s, " +
+                              $"lean {reach:F4}, brake {brake:F4}, planted drift {drift * 1000:F2} mm, " +
+                              $"free {maxFree:F4} s up to {high:F3} m, hip speed {fall:F3} m/s");
+            Require(span < .285f && rate < 6 && reach > .02f && brake > 0 && drift < .002f &&
+                    maxFree > 0 && maxFree <= .15f && high < .15f && fall < 4,
+                    "sideways step stretched the ribs or lost its support");
         }
 
         static void CheckFastTravel()

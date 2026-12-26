@@ -53,7 +53,7 @@ namespace Labyrinth.Motion
             cycle = null;
             favorRight = Unit(shape.Identity, 0x46) < 0.5f;
             elapsed = Unit(shape.Identity, 0x47) * 17;
-            balance = walking = speaking = 0;
+            compression = balance = walking = speaking = 0;
             leftReach = rightReach = default;
             railForward = reachLean = default;
             reachDrop = railTime = 0;
@@ -220,7 +220,7 @@ namespace Labyrinth.Motion
                 planted.FollowSupport(support);
                 moving.FollowSupport(moveRight ? input.Right : input.Left);
                 bool change = cycle is float last && (last < 0.5f) != moveRight;
-                if (change || planted.Swing)
+                if (change || (!cycle.HasValue && planted.Swing))
                 {
                     Point home = moveRight ? l : r;
                     planted.Set(home + travel * (lead - length * t), hipYaw, support);
@@ -400,23 +400,20 @@ namespace Labyrinth.Motion
             float basin = hipYaw - .30f * legSwing * walking * (1 - .6f * grip);
             if (setDown > 0) LeanToBoard(input.Position, ref center, ref basin);
             Point split = Point.Forward(basin).Right * (shape.Hips * 0.5f);
-            // Lower the pelvis over a bank instead of lengthening a shin or
-            // sweeping a planted boot through the surface.
-            hips = MathF.Min(hips, ReachY(center - split, Stance(left, input.Left, out _, out _, out _)));
-            hips = MathF.Min(hips, ReachY(center + split, Stance(right, input.Right, out _, out _, out _)));
-            hips = MathF.Max(hips, input.Bottom + h * (0.32f - .07f * MathF.Max(knelt, sat)));
+            hips = Bearing(input, center, split, hips, lead, slope, MathF.Max(knelt, sat), dt);
             var pelvis = XYZ(center, hips);
             float torsoYaw = shoulderYaw + legSwing * 0.57f * walking * (1 - 0.72f * grip)
                            - 0.13f * restShift + 0.05f * ease * leadingHand + .16f * swept * Swept;
             float breath = breathing * (0.0025f + .003f * hurt);
-            Point bend = input.Velocity.Unit * (0.018f * MathF.Min(speed, 3) + 0.05f * Clamp(slope, -1, 1))
-                       + ahead * (0.054f * exertion + 0.013f * Clamp(input.Rain, 0, 1))
+            Point bend = ahead * (0.054f * exertion + 0.013f * Clamp(input.Rain, 0, 1))
                        - input.Wind.Unit * (0.021f * Clamp(input.Wind.Length / 12, 0, 1))
                        - side * (0.024f * restShift + 0.006f * balance)
                        + ahead * (inclination * (1 - grip) + 0.017f * speaking +
                                   0.024f * Clamp(input.Fatigue, 0, 1) + stoop * work + .042f * hurt + .10f * knelt +
                                   sat * (doing == Stint.Mend ? .105f : habit is 0 or 3 ? .125f : .035f) + .055f * swept)
-                       + side * (.045f * Bad * lame) + input.Blow * .15f + Momentum(input.Velocity, dt) * (1 - grip);
+                       + side * (.045f * Bad * lame) + input.Blow * .15f;
+            float spine = .278f + breath - .017f * exertion;
+            Balance(input.Velocity, ahead, slope, dt, cut, ref bend, ref extension, spine - extension);
             if (touch.Amount > 0) ReachBoard(ref bend, ref extension, center, torsoYaw);
             if (setDown > 0) BearOnBoard(input.Position, ref bend, ref extension, ref torsoYaw);
             if (input.PullLeft.HasValue)
@@ -427,7 +424,7 @@ namespace Labyrinth.Motion
                 extension += .278f-MathF.Sqrt(.278f*.278f-bend.Squared);
             }
             if (work > 0) bend -= (bend + offset * (1 / h)) * (0.82f * work);
-            var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
+            var chest = pelvis + XYZ(bend, spine - extension) * h;
             if (railTime > 0) RailPosture(input, dt, ref torsoYaw, ref pelvis, ref chest, ref bend);
             else SupportReach(input.Handles, torsoYaw, dt, ref pelvis, ref chest, ref bend);
             bool armed = input.Spear.Drawn && shape.Crew.Height > 0 && grip == 0 &&
@@ -460,7 +457,7 @@ namespace Labyrinth.Motion
                 EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion, Grip = grip, RailForward = railForward,
                 Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1), Face = feeling, Doing = busy > 0 ? doing : Stint.None, Seated = seated, OnBench = benchHeight > 0
             };
-            float support = 1 + exertion * 0.25f;
+            float support = left.Swing && right.Swing ? 0 : 1 + exertion * 0.25f;
             float rightShare = left.Swing ? 1 : right.Swing ? 0 :
                 Clamp(0.5f + balance * 0.48f + restShift * 0.26f, 0.02f, 0.98f);
             pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
