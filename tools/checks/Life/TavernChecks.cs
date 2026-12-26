@@ -92,7 +92,8 @@ namespace Labyrinth.Checks
                 var company = Planted(town, Reload(town, day));
                 var crew = new[] { visitor };
                 Village replay = null;
-                int heard = 0;
+                int heard = 0, keeper = ServingInn(town, out var room);
+                ulong invitation = 0;
                 for (int t = 0; t < 5 * Rules.Hz; ++t)
                 {
                     if (!stay && t == 9) crew[0].Yaw += MathF.PI;
@@ -104,18 +105,138 @@ namespace Labyrinth.Checks
                     }
                     if (t == Rules.Hz / 2) replay = Planted(town, Reload(town, company));
                     foreach (var e in company.Events)
-                        if (e.Source == Source.Resident && e.Cue == LifeCue.Greet && e.Id == id)
+                    {
+                        if (e.Source != Source.Resident || e.Cue != LifeCue.Greet) continue;
+                        var server = company.Residents[keeper];
+                        if (e.Id == keeper && server.Job == Job.Greet && server.Gaze.Equals(place.Seat) &&
+                            e.Position.Distance(room.Host) < .05f) invitation = e.Tick;
+                        if (e.Id == id)
                         {
                             var speaker = company.Residents[id];
+                            // Once the caller turns away, the seated person
+                            // can answer a different, audible invitation.
+                            if (!stay && invitation != 0 && e.Tick == invitation + Rules.Hz &&
+                                speaker.Gaze.Equals(server.Position) && server.Gaze.Equals(place.Seat) &&
+                                server.Job == Job.Greet && e.Position.Equals(place.Seat)) continue;
                             Require(e.Position.Equals(place.Seat) && t >= Rules.Hz &&
                                     speaker.Gaze.Equals(at) && (speaker.Phase == 0 || speaker.Phase >= .86f),
                                     $"Spoke out of turn on {town.Seed}/{id} at {company.Tick}");
                             ++heard;
                         }
+                    }
                 }
                 Require(heard == (stay ? 1 : 0) && replay != null && company.Save().AsSpan().SequenceEqual(replay.Save()),
                         $"Tavern call on {town.Seed}/{id}, stayed {stay}, heard {heard}");
             }
+        }
+
+        // After a real drink, keep the same observer in the aisle in both
+        // visits. One call to the keeper should end a pending answer. The
+        // mug has already been paid for and must never be drawn again.
+        static bool InterruptedService(ISettlement town, Village day, int host, int id, Interior room)
+        {
+            var floor = new Ground(town, day.Farmer >= 0);
+            var home = day.Residents[host].Home;
+            bool Free(Point at)
+            {
+                if (!floor.Clear(at, at, .325f, home.Plot, home) ||
+                    !floor.Visible(at, room.Floor + 1.4f, room.Host, room.Floor + 1.4f)) return false;
+                foreach (var r in day.Residents)
+                    if (r.Position.Distance(at) < .94f) return false;
+                return true;
+            }
+            var foot = room.ServiceTurn;
+            if (!Free(foot)) foot = (room.Turn + room.ServiceTurn) * .5f;
+            if (!Free(foot)) return false;
+            var visitor = LifeWitness(town, foot, (room.Host - foot).Yaw);
+            visitor.Y = room.Floor;
+
+            var call = new[] { new Command(1, default, visitor.Yaw, action: Verb.Call) };
+            foreach (bool hail in new[] { false, true })
+            {
+                var village = Planted(town, Reload(town, day));
+                var crew = new[] { visitor };
+                Village replay = null;
+                int heard = 0;
+                for (int t = 1; t <= Rules.Hz + 9; ++t)
+                {
+                    if (t == 2) crew[0] = default;
+                    LifeTick(town, village, crew, hail && t == 1 ? call : null);
+                    if (t == 1) Require((village.Residents[host].Job == Job.Startled) == hail,
+                                        $"Wrong listener at the counter on {town.Seed}");
+                    if (replay != null)
+                    {
+                        LifeTick(town, replay, crew);
+                        SameLifeEvents(village, replay);
+                    }
+                    if (t == 9) replay = Planted(town, Reload(town, village));
+                    foreach (var e in village.Events)
+                        if (e.Source == Source.Resident && e.Id == id)
+                        {
+                            Require(e.Cue != LifeCue.Drink, "Repeating a reply refilled a cup");
+                            if (e.Cue == LifeCue.Greet)
+                            {
+                                Require(t == Rules.Hz && village.Residents[id].Gaze.Distance(room.Host) < .05f,
+                                        $"Spoke over the keeper on {town.Seed} after {t} ticks");
+                                heard++;
+                            }
+                        }
+                }
+                Require(heard == (hail ? 0 : 1) && replay != null && village.Save().AsSpan().SequenceEqual(replay.Save()),
+                        $"Counter call on {town.Seed}/{id}, hailed {hail}, heard {heard}");
+            }
+            Console.WriteLine($"Counter {town.Seed} at {day.Tick}, {id} replied to {host} unless interrupted");
+            return true;
+        }
+
+        // Keep the opening occupied while the keeper is coming back
+        // empty-handed. Once it clears, both visits still need the walk
+        // through the turn and round the end of the serving board.
+        const int DoorWatch = 120 * Rules.Hz;
+        static bool OccupiedDoor(ISettlement town, Village day, int host, Interior room)
+        {
+            foreach (var r in day.Residents)
+                if (r.Position.Distance(room.Door) < 1) return false;
+            var visitor = LifeWitness(town, room.Door);
+            visitor.Y = room.Floor;
+            var crew = new[] { visitor };
+            var nobody = Array.Empty<Sailor>();
+            var clear = Planted(town, Reload(town, day));
+            var queue = Planted(town, Reload(town, day));
+            Village replay = null;
+            int direct = 0, delayed = 0;
+            const int held = 9 * Rules.Hz;
+            float nearest = 9;
+            for (int t = 1; t <= DoorWatch; t++)
+            {
+                LifeTick(town, clear, nobody);
+                var party = t <= held ? crew : nobody;
+                LifeTick(town, queue, party);
+                if (replay != null)
+                {
+                    LifeTick(town, replay, party);
+                    SameLifeEvents(queue, replay);
+                }
+                if (t == held - Rules.Hz) replay = Planted(town, Reload(town, queue));
+                var a = clear.Residents[host];
+                var b = queue.Residents[host];
+                if (t <= held)
+                {
+                    nearest = MathF.Min(nearest, b.Position.Distance(room.Door));
+                    Require(!b.Home.Inside(b.Position) && b.LoadKg == 0, "keeper walked through a busy opening");
+                }
+                if (direct == 0 && a.Job == Job.Tend && a.Position.Distance(room.Host) < .05f) direct = t;
+                if (delayed == 0 && b.Job == Job.Tend && b.Position.Distance(room.Host) < .05f) delayed = t;
+                if (direct > 0 && delayed > 0) break;
+            }
+            // A queue can clear sooner if the obstruction made a
+            // visitor move on. Both walks still have to finish.
+            Require(direct > 0 && delayed > held && nearest > .55f && replay != null &&
+                    queue.Save().AsSpan().SequenceEqual(replay.Save()),
+                    $"Kitchen on {town.Seed} after {day.Tick}, return {direct}/{delayed}, nearest {nearest:F3} m");
+            Console.WriteLine($"Kitchen door {town.Seed} at {day.Tick}, service in {direct}/{delayed} ticks, " +
+                              $"nearest {nearest:F2} m");
+            return true;
         }
 
         // Follow a real handoff of the single turn between the door and
@@ -179,8 +300,10 @@ namespace Labyrinth.Checks
                 var nobody = Array.Empty<Sailor>();
                 int patrons = 0, high = 0, working = 0, portions = 0, kg = 0;
                 int draws = 0, served = 0, dry = 0, returned = 0, drinks = 0, replies = 0;
-                bool replay = false, called = false;
+                bool replay = false, called = false, door = false, interrupted = false;
                 var family = new bool[v.Households];
+                int invited = -1, servedAtBar = 0;
+                ulong invitation = 0;
                 ulong voice = 0;
                 float gap = 9;
                 do
@@ -195,6 +318,10 @@ namespace Labyrinth.Checks
                         if (i < v.Households && !family[i] && r.Errand == Errand.Return &&
                             r.Position.Distance(r.Home.Approach) < 2.2f && !r.Home.Inside(r.Position))
                             family[i] = FamilyDoor(town, v, i);
+                        if (i == host && !door && r.Errand == Errand.Inn && r.LoadKg == 0 &&
+                            r.Destination.Equals(home.Approach) && !home.Inside(r.Position) &&
+                            r.Position.Distance(home.Approach) is > 1 and < 3.5f && v.Clock + DoorWatch < Rules.Dusk)
+                            door = OccupiedDoor(town, v, host, room);
                         if (!home.Inside(r.Position) && !home.Inside(prior[i].Position)) continue;
                         Require(r.Position.Distance(prior[i].Position) < .08f && MathF.Abs(r.Y - prior[i].Y) < .29f,
                                 $"resident {i} jumped in the hall on {town.Seed} at {v.Tick}");
@@ -261,11 +388,31 @@ namespace Labyrinth.Checks
                         }
                         if (e.Cue == LifeCue.Deliver && e.Goods == Goods.Water && prior[e.Id].Errand == Errand.Inn)
                             water += e.Amount;
+                        if (e.Cue == LifeCue.Greet && e.Id == host && e.Position.Distance(room.Host) < .05f)
+                        {
+                            ref readonly var server = ref residents[host];
+                            foreach (var seatedGuest in residents)
+                            {
+                                if (prior[seatedGuest.Id].Job != Job.Drink || seatedGuest.Job is not (Job.Drink or Job.Sit) ||
+                                    !DiningPlace.AtTable(town, seatedGuest.Position, seatedGuest.Y, out var bench) ||
+                                    !bench.Seat.Equals(server.Gaze)) continue;
+                                Require(prior[seatedGuest.Id].Phase >= .86f && server.LoadKg == 0 &&
+                                        server.Job == Job.Greet && seatedGuest.Gaze.Equals(server.Position),
+                                        $"Greeting before the cup went down on {town.Seed}");
+                                invited = seatedGuest.Id;
+                                invitation = v.Tick;
+                                if (!interrupted) interrupted = InterruptedService(town, v, host, invited, room);
+                                break;
+                            }
+                        }
                         if (e.Cue == LifeCue.Greet && home.Inside(e.Position) &&
                             residents[e.Id].Job is Job.Sit or Job.Drink)
                         {
                             var guest = residents[e.Id];
-                            Require(seated == 2 && e.Tick - voice >= Rules.Hz &&
+                            bool atBar = e.Id == invited && e.Tick == invitation + Rules.Hz &&
+                                guest.Gaze.Distance(room.Host) < .05f && residents[host].Job == Job.Greet;
+                            if (atBar) servedAtBar++;
+                            Require((atBar || seated == 2) && e.Tick - voice >= Rules.Hz &&
                                     DiningPlace.AtTable(town, guest.Position, guest.Y, out var seat) && e.Position.Equals(seat.Seat),
                                     $"Overlapping or unanswered voice on {town.Seed} at {e.Tick}");
                             voice = e.Tick;
@@ -286,7 +433,7 @@ namespace Labyrinth.Checks
                 Console.WriteLine($"Taproom {town.Seed} {patrons} visitors, {high} seated together, " +
                     $"keeper {working / (float)Rules.Hz:F1} s, {kg} kg delivered, {portions} meals, nearest {gap:F2} m");
                 Console.WriteLine($"Kitchen {town.Seed} served {served} guests from {draws} L, {dry} dry ticks, " +
-                    $"{returned} cups back on the board, {replies} calls and replies");
+                    $"{returned} cups back on the board, {replies} calls and replies, {servedAtBar} to the keeper");
                 Require(served >= draws && served <= draws * 2 && drinks == served && drinks == returned,
                         $"Tavern on {town.Seed} served {served} from {draws} L, returned {returned} of {drinks}");
                 Require(v.Clock == 0 && gap > .5f && high <= DiningPlace.Count && working > Rules.Hz,

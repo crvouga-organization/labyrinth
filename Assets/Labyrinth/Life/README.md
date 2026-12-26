@@ -119,6 +119,20 @@ portion of meal or fish, with a minimum reserve of two litres. Another
 litre supplies one jug for a guest and at most one companion. A seated
 guest who arrives before the delivery waits with an empty cup.
 
+After handling a parcel the keeper can go back to work. At the kitchen
+they count the fish, meal and water and check the seated guests they
+can see. A guest with no spare water to drink is a reason to visit the
+well. An empty shelf is a reason to check the market. A failed trip
+leaves a 23 second memory before the next check. Each porter still has
+their own observations, so two people can bring the same missing item.
+Allow time to walk back around the board before going home at dusk.
+
+A keeper with free hands can notice someone putting down an empty cup.
+Both people need a view across the room, within nine metres in dry air.
+The guest waits a second and checks again before answering. Seeing a
+visitor at the table or hearing a new call can change that decision.
+The existing partner, glance and attention carry it through a save.
+
 For a visiting family member the remembered amount at the inn counts
 helpings received at the current place. Zero means none, one means
 their own portion and two includes one for a companion. An unfinished
@@ -148,6 +162,10 @@ releasing it, then compare the actual delivery, clock, wheel, separation,
 events and final checkpoint. On 38 an early turn by the merchant's
 counter cost a family member 27,931 ticks. Finish private bends to within
 one millimetre and take the first stride along the tested segment.
+In a second replay put someone in the doorway as the keeper returns
+and time the walk back to the counter. A queue can also shorten if a
+guest walks on. On the exchange after a drink, change only a visitor's
+call. Check who answers, the cup and litres, replay and separation.
 
 ## At the window after work
 

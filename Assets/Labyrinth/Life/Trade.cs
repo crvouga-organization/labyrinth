@@ -145,7 +145,8 @@ namespace Labyrinth.Life
                 // A keeper returning with water is unloading a parcel.
                 // Only empty hands can begin the full shift behind the bar.
                 int seconds = shift || casting ? ShiftSeconds(r, m.Site) :
-                    r.LoadKg == 0 && hall != null && r.Destination.Equals(hall.Room.Host) ? 18 + Math.Min(24, households) :
+                    r.LoadKg == 0 && hall != null && r.Destination.Equals(hall.Room.Host) ?
+                    Math.Max(HandlingSeconds, TimeAtBar(r, m, true)) :
                     here == Errand.Quay ? 6 : HandlingSeconds;
                 m.Random = Rules.Stream(m.Random, 392);
                 m.Work = here == Errand.Well ? DrawTicks(r, m) :
@@ -295,7 +296,7 @@ namespace Labyrinth.Life
                 Errand.Inn => Inventory(here, Goods.Water),
                 _ => 0
             };
-            if (r.LoadKg != 0) return;
+            if (r.LoadKg != 0 || KitchenDuty(ref r, m)) return;
             if (here == Errand.Inn && m.Hunger > 85 * Hz && r.CapacityKg > 0 && m.Site != null)
             {
                 // A hungry diner just saw the kitchen fail. Water first,

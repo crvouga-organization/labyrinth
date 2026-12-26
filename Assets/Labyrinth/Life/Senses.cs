@@ -59,8 +59,14 @@ namespace Labyrinth.Life
             bool crew = m.Partner >= people.Length;
             Point q = crew ? visitors[m.Partner - people.Length].Position : before[m.Partner].Position;
             float y = crew ? visitors[m.Partner - people.Length].Y : before[m.Partner].Y;
+            float eyes = y + 1.4f;
+            if (!crew && hall != null && r.Id == hall.Keeper && Guest(before[m.Partner], out var seat))
+            {
+                q = seat.Seat;
+                eyes = Eyes(before[m.Partner], seat);
+            }
             bool present = !crew || visitors[m.Partner - people.Length].Active;
-            if (present && q.Distance(m.Attention) < 0.25f && ground.Visible(r.Position, r.Y + 1.4f, q, y + 1.4f))
+            if (present && q.Distance(m.Attention) < 0.25f && ground.Visible(r.Position, r.Y + 1.4f, q, eyes))
                 m.Attention = q;
             else if (!m.Alarm) m.Glance = Math.Min(m.Glance, 5);
 

@@ -275,6 +275,96 @@ namespace Labyrinth.Life
             return false;
         }
 
+        // Once a parcel is on the shelf the keeper can serve again.
+        // Pick the next supply by what was left in this kitchen. A visit
+        // to an empty supplier is remembered, not a view of it from here.
+        bool KitchenDuty(ref Resident r, Mind m)
+        {
+            if (hall == null || r.Id != hall.Keeper || m.Site == null) return false;
+            if (r.Errand == Errand.Market && m.Seen[(int)Errand.Market] == 0 &&
+                m.Seen[(int)Errand.Inn] > 0)
+            {
+                if (Fits(r, m, Errand.Inn, 0)) Assign(ref r, m, Errand.Inn, hall.Home.Approach);
+                else Assign(ref r, m, Errand.Return);
+                return true;
+            }
+            if (r.Errand != Errand.Inn) return false;
+            var room = hall.Room;
+            bool behind = r.Destination.Equals(room.Host);
+            int portions = Inventory(Errand.Inn, Goods.Fish) + Inventory(Errand.Inn, Goods.Meal);
+            int water = Inventory(Errand.Inn, Goods.Water);
+            bool thirsty = false;
+            if (behind && water <= Math.Max(2, portions))
+            {
+                for (int i = households; i < before.Length; ++i)
+                {
+                    ref readonly var guest = ref before[i];
+                    if (guest.Job == Job.Sit && Guest(guest, out var place) &&
+                        ground.Visible(r.Position, r.Y + .86f * r.Identity.Height, place.Seat, Eyes(guest, place)))
+                    {
+                        thirsty = true;
+                        break;
+                    }
+                }
+            }
+            Errand source = water == 0 || thirsty ? Errand.Well : Errand.Market;
+            bool ready = source == Errand.Well || m.Seen[(int)source] != 0 || m.Since[(int)source] >= 23 * Hz;
+            if ((water == 0 || portions == 0 || thirsty) && r.CapacityKg > 0 && ready && Fits(r, m, source, 0))
+            {
+                Assign(ref r, m, source);
+                return true;
+            }
+
+            if (TimeAtBar(r, m, behind) >= HandlingSeconds)
+                Assign(ref r, m, Errand.Inn, behind ? room.Host : hall.Home.Approach);
+            else Assign(ref r, m, Errand.Return);
+            return true;
+        }
+
+        // A keeper who has already checked the cellar may still be
+        // outside, e.g. after handing over a load at a crowded door.
+        bool WaitingToServe(ref Resident r, Mind m)
+        {
+            if (r.Id != hall.Keeper || r.Errand != Errand.Inn || r.LoadKg != 0 ||
+                m.Work != 0 || !r.Destination.Equals(hall.Home.Approach)) return false;
+            if (TimeAtBar(r, m, false) < HandlingSeconds)
+            {
+                Assign(ref r, m, Errand.Return);
+                return true;
+            }
+            var door = hall.Home;
+            if (r.Position.Distance(door.Approach) <= 3.5f &&
+                (BusyDoor(r) || Crossing(r) || TakingDelivery()))
+            {
+                WaitInYard(ref r, m);
+                return true;
+            }
+            if (!Walk(ref r, m, door.Approach, .043f)) return true;
+            ToCounter(ref r, m.Path, true);
+            return true;
+        }
+
+        void ToCounter(ref Resident r, Footpath path, bool keeper)
+        {
+            r.Destination = keeper ? hall.Room.Host : hall.Room.Caller;
+            Start(path, r.Destination);
+            Bend(path, hall.Room.Turn);
+            if (keeper) Bend(path, hall.Room.ServiceTurn);
+            Bend(path, r.Destination);
+        }
+
+        // Keep the final service short enough to walk the actual
+        // counter, threshold and home bends. Handling can add 100 ticks.
+        int TimeAtBar(in Resident r, Mind m, bool behind)
+        {
+            var room = hall.Room;
+            float inside = OutOfHall(behind ? r.Position : room.Host, true);
+            float entry = behind ? 0 : r.Position.Distance(hall.Home.Approach) + inside;
+            float walk = inside + hall.Home.Approach.Distance(room.Turn) + room.Turn.Distance(r.Home.Bed);
+            float spare = (Rules.Dusk - Clock) * Dt - SecondsHome(r, m, entry + walk) - 5;
+            return Math.Min(18 + Math.Min(24, households), (int)MathF.Floor(spare));
+        }
+
         // A porter can put the parcel down at the kitchen door while
         // the aisle is busy. Whenever the way is clear, take it inside.
         bool ServeHall(ref Resident r, Mind m)
@@ -310,6 +400,7 @@ namespace Labyrinth.Life
                 return true;
             }
             if (r.Errand != Errand.Inn) return false;
+            if (WaitingToServe(ref r, m)) return true;
             ref readonly var server = ref before[hall.Keeper];
             if (r.Destination.Equals(sites[(int)Errand.Inn]) && m.Work == 0 &&
                 r.Position.Distance(door.Approach) < 1.40f &&
@@ -321,19 +412,15 @@ namespace Labyrinth.Life
             {
                 if (!path.Waiting && path.Points[path.Count - 1].Distance(door.Approach) > .043f) path.Reset();
                 if (!Walk(ref r, m, door.Approach, .043f)) return true;
-                r.Destination = keeper ? room.Host : room.Caller;
                 Cue(Source.Resident, r.Id, LifeCue.Greet, r.Motion, .35f);
-                Start(path, r.Destination);
-                Bend(path, room.Turn);
-                if (keeper) Bend(path, room.ServiceTurn);
-                Bend(path, r.Destination);
+                ToCounter(ref r, path, keeper);
             }
             bool host = r.Destination.Equals(room.Host);
             if (!host && !r.Destination.Equals(room.Caller)) return false;
             if (r.LoadKg > 0 && Clock >= Rules.Dusk) Miss(ref r, m);
             if (!InHall(ref r, m, r.Destination)) return true;
 
-            if (React(ref r, m)) return true;
+            if (React(ref r, m) || host && EmptyCup(ref r, m)) return true;
             if (m.Work == 1 && (host || r.LoadKg == 0) && Crossing(r))
             {
                 Pause(ref r, m, Job.Rest, host ? room.Caller : room.Host);

@@ -22,15 +22,17 @@ namespace Labyrinth.Life
             return false;
         }
 
+        static float Eyes(in Resident guest, in DiningPlace place) =>
+            guest.Y + TableSetting.Voice(place, guest.Identity.Height) + .06f;
+
         int Company(in Resident r, in DiningPlace seat, out DiningPlace place)
         {
-            float eyes = r.Y + TableSetting.Voice(seat, r.Identity.Height) + .06f;
+            float eyes = Eyes(r, seat);
             for (int i = households; i < before.Length; ++i)
             {
                 ref readonly var other = ref before[i];
                 if (i == r.Id || !Guest(other, out place) || place.At.Equals(seat.At)) continue;
-                if (ground.Visible(seat.Seat, eyes, place.Seat,
-                                   other.Y + TableSetting.Voice(place, other.Identity.Height) + .06f)) return i;
+                if (ground.Visible(seat.Seat, eyes, place.Seat, Eyes(other, place))) return i;
             }
             place = default;
             return -1;
@@ -75,7 +77,7 @@ namespace Labyrinth.Life
             float h = s.Y - r.Y;
             if (delta.Squared + h * h >= Harbor.Reach * Harbor.Reach ||
                 Point.Forward(s.Yaw).Dot(delta) <= .5f * delta.Length) return false;
-            return ground.Visible(place.Seat, r.Y + TableSetting.Voice(place, r.Identity.Height) + .06f,
+            return ground.Visible(place.Seat, Eyes(r, place),
                                   s.Position, s.Y + 1.4f);
         }
 
@@ -102,6 +104,57 @@ namespace Labyrinth.Life
             m.Seen[Inn] = 0;
             m.Visit = m.Alarm = false;
             m.Glance = 0;
+        }
+
+        // A keeper can acknowledge an empty cup from the bar. Follow the
+        // actual returning hand, not a meal time or a customer's arrival.
+        bool AcrossBar(in Resident host, in Resident guest, in DiningPlace place)
+        {
+            if (host.Errand != Errand.Inn || host.LoadKg > 0 || host.Job is not (Job.Tend or Job.Greet) ||
+                host.Position.Distance(hall.Room.Host) > .05f) return false;
+            Point to = place.Seat - host.Position;
+            float gap = to.Length;
+            if (gap > 9 - Weather.Rain || to.Dot(Point.Forward(host.Yaw)) < -.1f * gap ||
+                to.Dot(place.Facing) > .1f * gap) return false;
+            return ground.Visible(host.Position, host.Y + .86f * host.Identity.Height, place.Seat, Eyes(guest, place));
+        }
+
+        // Leave the conversation to a visitor the keeper can see at
+        // the table, even if they are between a question and a reply.
+        bool InCompany(in Resident host, in DiningPlace place)
+        {
+            foreach (var sailor in visitors)
+            {
+                if (!sailor.Active || place.Seat.Distance(sailor.Position) > Harbor.Reach ||
+                    MathF.Abs(sailor.Y - host.Y) > 1.4f) continue;
+                if (ground.Visible(host.Position, host.Y + .86f * host.Identity.Height,
+                                   sailor.Position, sailor.Y + 1.4f)) return true;
+            }
+            return false;
+        }
+
+        bool EmptyCup(ref Resident host, Mind m)
+        {
+            if (host.Job != Job.Tend || m.Work < 2 * Hz || m.Glance > 0 ||
+                host.LoadKg > 0 || host.Moving || Tick < m.Cooldown) return false;
+            for (int i = households; i < before.Length; ++i)
+            {
+                ref readonly var guest = ref before[i];
+                if (guest.Job != Job.Drink || guest.Phase < .94f || !Guest(guest, out var place)) continue;
+                var listener = minds[i];
+                if (listener.Glance > 0 || listener.Work < 3 * Hz ||
+                    Homeward(guest, listener, guest.Position, 17) ||
+                    !AcrossBar(host, guest, place) || InCompany(host, place)) continue;
+                bool familiar = Greet(m, i);
+                m.Glance = 2 * Hz - 1;
+                m.Attention = place.Seat;
+                Pause(ref host, m, Job.Greet, m.Attention);
+                Sound(Source.Resident, host.Id, LifeCue.Greet, host.Position,
+                      host.Y + .86f * host.Identity.Height, familiar ? .34f : .42f);
+                Listen(listener, host.Id, host.Position);
+                return true;
+            }
+            return false;
         }
 
         // Look first, finish swallowing and give the other person a full
@@ -139,6 +192,9 @@ namespace Labyrinth.Life
                 if ((uint)crew < visitors.Length && Hears(place, r, visitors[crew]))
                     m.Attention = visitors[crew].Position;
                 else if (other >= 0 && other == m.Partner) m.Attention = beside.Seat;
+                else if (m.Partner == hall.Keeper && people[hall.Keeper].Job == Job.Greet &&
+                         minds[hall.Keeper].Partner == r.Id && AcrossBar(people[hall.Keeper], r, place))
+                    m.Attention = people[hall.Keeper].Position;
                 else
                 {
                     m.Glance = 0;
