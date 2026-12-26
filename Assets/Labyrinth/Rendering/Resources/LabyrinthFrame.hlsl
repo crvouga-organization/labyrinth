@@ -56,8 +56,15 @@ bool DryBilge(float2 p)
     float2 heading = _LabAwning.zw + float2(2,0);
     float2 d = p - _LabAwning.xy;
     float z = dot(d,heading);
-    float width = 1.22 - .47*smoothstep(1.56,3.15,-z) - .58*smoothstep(1.38,2.93,z);
-    return abs(z) < 3.045 && abs(dot(d,float2(heading.y,-heading.x))) < width * .963;
+    // Inset inside the clinker lining, including the rake from the
+    // gunwale to the loaded waterline. The flat washboard is outboard
+    // of the flared garboard where it meets the sole.
+    float x = dot(d,float2(heading.y,-heading.x));
+    float aft = smoothstep(1.45,2.63,-z), fore = smoothstep(1.94,2.60,z);
+    float station = z - .214*aft + .266*fore;
+    float beam = 1.04 - .619*smoothstep(.892,2.88,-station) - .462*smoothstep(1.106,2.639,station);
+    float inner = beam*(.910 - .218*aft - .318*fore)*(1 - smoothstep(2.30,2.60,z));
+    return z > -2.593 && z < 2.60 && abs(x) < (x > 0 && abs(z) < .84 ? 1.008 : inner);
 }
 
 // Work a few centimetres into the space facing the board. This leaves

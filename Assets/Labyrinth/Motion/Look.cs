@@ -17,6 +17,7 @@ namespace Labyrinth.Motion
         readonly ulong identity;
         float grime, stubble, fast = 1;
         bool forBed;
+        Vector3[] cuffs;
 
         static readonly string[] Axes =
         {
@@ -242,6 +243,27 @@ namespace Labyrinth.Motion
             if (style == "bun" && !covered || style == "braid" || style == "tail" || style == "long" || style == "bob") Wear("hair." + style);
         }
 
+        // A short sea jacket clears the rowing thwart. Its waist is
+        // tucked into the sash. The breeches keep their full seat.
+        internal static Look BoatKeeper(Figure figure, BodyShape shape)
+        {
+            var look = new Look(figure,shape.Identity);
+            var worn = Wardrobe.For(shape.Identity,0x746172,46,.681f,Trade.Fish);
+            bool beard = look.Body(shape,worn);
+            look.Dyes(worn);
+            look[Dye.Coat] = 0x22425c;
+            look[Dye.Linen] = 0xf3ead4;
+            look[Dye.Trim] = 0xca8732;
+            look[Dye.Wool] = 0x285353;
+            look[Dye.Legs] = 0x4e4742;
+            look.fast = .98f;
+            look.Head("hat.knit",beard,worn.Age);
+            look.Wear("coat","sash.wide","skin.hands","tucked","boots");
+            var marks = figure.Marks(look.Build);
+            look.cuffs = new[] {marks[(int)Joint.HandL],marks[(int)Joint.HandR]};
+            return look;
+        }
+
         // The four of the home ship. Nobody should have to look twice to know
         // which of them is on the far bank, so height, outline and the two
         // largest colours all differ.
@@ -332,6 +354,10 @@ namespace Labyrinth.Motion
 
         internal uint Tint(Dye slot, Vector3 at, Vector3 normal, float shade, float blood, float beard)
         {
+            if (cuffs != null && slot == Dye.Coat &&
+                (Vector3.DistanceSquared(at,cuffs[0]) < .0037f || Vector3.DistanceSquared(at,cuffs[1]) < .0037f ||
+                 at.Y > .827f && MathF.Abs(at.X) < .064f))
+                slot = Dye.Linen;
             var c = Rgb(this[slot]);
             float light = (c.X + c.Y + c.Z) / 3;
             if (slot == Dye.Skin)

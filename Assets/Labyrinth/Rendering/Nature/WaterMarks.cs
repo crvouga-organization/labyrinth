@@ -166,11 +166,11 @@ namespace Labyrinth.Rendering
             {
                 var last = pools[i];
                 var oar = Tender.Oar(Cutter,i*2-1);
-                Point at = Cutter.World(oar.Blade+(oar.Pin-oar.Blade)*(.101f*oar.Wet));
+                Point at = Cutter.World(oar.WaterContact);
                 float past = (float)(now-last.When);
                 bool cut = past <= 0 || past > .38f || at.Distance(last.At) > 1.8f;
                 double due = cut ? now : last.Next;
-                bool under = oar.Wet > .045f, was = last.Under > .045f;
+                bool under = oar.Wet > Scull.Immersion, was = last.Under > Scull.Immersion;
                 if (!cut && under != was)
                 {
                     Point where = under ? at : last.At;

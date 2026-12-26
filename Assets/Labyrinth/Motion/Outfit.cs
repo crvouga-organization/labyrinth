@@ -49,6 +49,9 @@ namespace Labyrinth.Motion
 
         public Outfit(Figure figure, BodyShape shape, in Wardrobe wardrobe) : this(figure, shape, Look.Of(figure, shape, wardrobe), false) { }
 
+        internal static Outfit BoatKeeper(Figure figure, BodyShape shape) =>
+            new Outfit(figure,shape,Look.BoatKeeper(figure,shape),false);
+
         public static Outfit Resident(Figure figure, BodyShape shape, in Wardrobe wardrobe)
         {
             Look day = Look.Of(figure, shape, wardrobe), night = Look.Of(figure, shape, wardrobe, forBed: true);

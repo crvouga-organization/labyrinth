@@ -10,8 +10,7 @@ namespace Labyrinth.Motion
     public static class Boatman
     {
         const ulong Face = 0x61736863726577;
-        public static Outfit Dress(Figure figure) => Outfit.Resident(figure,BodyShape.Resident(Face,1.832f),
-            Wardrobe.For(Face,0x746172,46,.681f,Trade.Fish));
+        public static Outfit Dress(Figure figure) => Outfit.BoatKeeper(figure,BodyShape.Resident(Face,1.832f));
 
         public static BodyInput Pose(in BoatPose craft, in Ride ride)
         {

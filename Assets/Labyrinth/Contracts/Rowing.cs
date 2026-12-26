@@ -9,6 +9,8 @@ namespace Labyrinth.Contracts
     // in metres from the sole. Side is -1 to port, +1 to starboard.
     public readonly struct Scull
     {
+        public const float Immersion = .045f;
+        public Point WaterContact => Blade+(Pin-Blade)*(.101f*Wet);
         public readonly int Side;
         public readonly Point Handle, Pin, Blade, Grip;
         public readonly float HandleY, PinY, BladeY, GripY, Drive, Wet, Feather, Reach, Working;
