@@ -18,6 +18,7 @@ namespace Labyrinth.Checks
             var settings = new Preferences { DeckMotion = 0 };
             float miss = 0, gap = float.MaxValue, step = 0, largest = 0;
             int confirmed = 0;
+            float frame = float.MaxValue, knees = float.MaxValue, heel = float.MaxValue;
             for (int id = 0; id < Rules.Crew; id++)
             {
                 var outfit = Outfit.Crew(People, id);
@@ -26,13 +27,14 @@ namespace Labyrinth.Checks
                 view.Seat = id;
                 var motion = new BodyMotion(outfit);
                 var sailor = new Sailor { Online = true, Occupied = true, Pitch = -.26f };
+                BodyPose pose = default;
                 Vector3 Observe(BodyInput input, bool settled = false)
                 {
                     view.Tick++;
                     ((Sailor[])view.Crew)[id] = sailor;
                     look.Orient(sailor);
                     var standing = new ViewFrame(view, view, 1, look, settings);
-                    var pose = motion.Step(input, Rules.Seconds);
+                    pose = motion.Step(input, Rules.Seconds);
                     var lens = new ViewFrame(standing, motion.Resting, face.Eyes(pose));
                     var eye = new Vector3(lens.Eye.X, lens.Height, lens.Eye.Z);
                     Require(lens.Yaw == standing.Yaw && lens.Pitch == standing.Pitch && lens.Roll == standing.Roll &&
@@ -83,7 +85,9 @@ namespace Labyrinth.Checks
                     "looked over the mess from the aisle");
 
                 foreach (var at in new[] { new Point(.34f,-7.62f), new Point(-.75f,2.86f), new Point(-.75f,3.76f),
-                                            new Point(.75f,2.86f), new Point(.75f,3.76f) })
+                                            new Point(.75f,2.86f), new Point(.75f,3.76f),
+                                            new Point(-.75f,2.285f), new Point(.405f,3.369f),
+                                            new Point(-.918f,3.98f), new Point(.405f,3.324f) })
                 {
                     sailor.Position = harbor.Ship + at;
                     sailor.Y = at.Z < 0 ? Harbor.Deck : ShipLayout.Floor;
@@ -103,6 +107,31 @@ namespace Labyrinth.Checks
                         float top = lower ? ShipLayout.Floor + ShipBerth.Frame + ShipBerth.Tier - .071f :
                             at.Z < 0 ? Harbor.Deck + ShipLayout.Ceiling : Harbor.Deck - ShipLayout.DeckThickness;
                         gap = MathF.Min(gap, top - eye.Y);
+                        if (berth.Number != 0)
+                        {
+                            // Independently measure the sides and end boards of
+                            // ShipJoinery.Berths, including entry and release.
+                            // The rod is 38 mm across, 1.863 m above the sole.
+                            float edge = MathF.Abs(eye.X - berth.Center.X);
+                            float end = MathF.Abs(eye.Z - berth.Center.Z);
+                            float over = MathF.Max(0, edge - .448f);
+                            float past = MathF.Max(0, 1.039f - end);
+                            float rod = new Point(edge - .413f, eye.Y - ShipLayout.Floor - 1.863f).Length;
+                            frame = MathF.Min(frame, MathF.Min(new Point(over, past).Length, rod - .019f));
+                            void Through(FootPose leg)
+                            {
+                                bool below = (berth.Number == 1 || berth.Number == 3) &&
+                                    MathF.Abs(leg.Knee.X - berth.Center.X) < .515f;
+                                float roof = below ? ShipLayout.Floor + ShipBerth.Frame + ShipBerth.Tier - .071f :
+                                    Harbor.Deck - ShipLayout.DeckThickness;
+                                knees = MathF.Min(knees, roof - leg.Knee.Y - .075f);
+                                if (MathF.Abs(MathF.Abs(leg.Ankle.X - berth.Center.X) - .405f) < .085f &&
+                                    leg.Ankle.Z > berth.Center.Z + .33f)
+                                    heel = MathF.Min(heel, leg.Ankle.Y - .063f - berth.MatY - .118f);
+                            }
+                            Through(pose.LeftFoot);
+                            Through(pose.RightFoot);
+                        }
                         if (t == 3*Rules.Hz-1)
                         {
                             motion = new BodyMotion(outfit);
@@ -120,6 +149,8 @@ namespace Labyrinth.Checks
             }
             Console.WriteLine($"Resting eyes {confirmed}, joint error {1000*miss:F3} mm, overhead {gap:F3} m, " +
                 $"largest step {step:F3} m, standing error {largest:F3} m");
+            Console.WriteLine($"Aisle to pillow, headboard or rod {frame:F3} m, knees {knees:F3} m, guard {heel:F3} m");
+            Require(frame > .065f && knees > 0 && heel > 0 && heel < .1f, "clipped a box berth");
             Require(miss < .0002f && largest > .54f && gap > .08f && step < .17f, "unsafe resting eye");
         }
     }

@@ -205,11 +205,34 @@ namespace Labyrinth.Motion
             var skull = Bend(pose.Head - pose.Neck, head - neck);
             var start = pose.Pelvis;
             pose.Pelvis = Vector3.Lerp(pose.Pelvis, pelvis, sit);
+            float pass = 0;
             if (bed.Stacked)
             {
                 float liftTo = start.Y + (pelvis.Y - start.Y) * lie;
                 float overhead = Harbor.Deck - ShipLayout.DeckThickness - .18f;
                 pose.Pelvis.Y = Min(liftTo, overhead - shoulders.Y - collar.Y - skull.Y);
+
+                // Gather at the opening before rolling in. From the end
+                // of the aisle a diagonal move to the pillow would take
+                // the head through the headboard or the curtain stays.
+                pass = Ease((settling - .12f) / .51f) * (1 - Ease((settling - .76f) / .24f));
+                var crown = pose.Pelvis + shoulders + collar + skull;
+                var entry = XYZ(bed.Bed) + along * (.2f * bed.HalfLength);
+                float through = Ease((settling - .32f) / .24f);
+                float roll = OverRail(pose.Pelvis) * through;
+                pose.Pelvis.Y += roll;
+                pose.Pelvis += along * (Vector3.Dot(entry - crown, along) * pass);
+                // Raise the hips over the guard while keeping the head
+                // below the curtain rod. Leave the settled pose untouched.
+                float duck = bed.MatY > ShipLayout.Floor + ShipBerth.Tier
+                    ? Max(0, crown.Y - bed.MatY - padding.Skull) * through * (1 - Ease((settling - .83f) / .17f)) : 0;
+                if (duck + roll > 0)
+                {
+                    float y = Max(-shoulders.Length(), shoulders.Y - duck - roll);
+                    var flat = shoulders - shoulders.Y * up;
+                    float reach = Sqrt(Max(0, shoulders.LengthSquared() - y * y));
+                    shoulders = up * y + (flat.LengthSquared() < 1e-8f ? along : Vector3.Normalize(flat)) * reach;
+                }
             }
             pose.Chest = pose.Pelvis + shoulders;
             pose.Neck = pose.Chest + collar;
@@ -218,11 +241,28 @@ namespace Labyrinth.Motion
             var across = Vector3.Cross(up, forward);
             var pole = Vector3.Normalize(Vector3.Lerp(forward, up, lie));
             float legroom = bed.HalfLength + Vector3.Dot(pelvis - XYZ(bed.Bed), along);
+            if (bed.Stacked)
+            {
+                // Keep the bent knees toward the aisle while the feet
+                // pass the end board, then roll them up under the deck.
+                var side = XYZ(bed.Headward.Right);
+                float aisle = Sign(Vector3.Dot(start - XYZ(bed.Bed), side));
+                pole += side * (aisle * pass * (1 + 2 * Ease((settling - .42f) / .24f)));
+                legroom = Min(legroom, bed.HalfLength + Vector3.Dot(pose.Pelvis - XYZ(bed.Bed), along));
+            }
             pose.LeftFoot = FoldLeg(pose.LeftFoot, start, pose.Pelvis, -across, pole, forward, -1, rotate, legroom);
             pose.RightFoot = FoldLeg(pose.RightFoot, start, pose.Pelvis, across, pole, forward, 1, rotate, legroom);
             var arm = XYZ(Point.Forward(pose.ChestYaw).Right);
             pose.LeftArm = FoldArm(pose.LeftArm, pose.Chest, -arm, forward, -1, sit, lie, rotate, chest.Y);
             pose.RightArm = FoldArm(pose.RightArm, pose.Chest, arm, forward, 1, sit, lie, rotate, chest.Y);
+        }
+
+        float OverRail(Vector3 limb)
+        {
+            float outside = Abs(Vector3.Dot(limb - XYZ(bed.Bed), XYZ(bed.Headward.Right)));
+            // A 118 mm guard stands just outside the mattress.
+            // Lift a boot width before it and ease down once inside.
+            return .16f * Ease((.29f - Abs(outside - bed.HalfWidth - .018f)) / .20f);
         }
 
         static float Run(float length, float dy, float across) =>
@@ -238,17 +278,28 @@ namespace Labyrinth.Motion
             var hip = pelvis + Vector3.Lerp(offset, side * (shape.Hips * 0.5f), slide);
             float apart = h * 0.023f;
             float dy = bed.MatY + padding.Heel - hip.Y;
-            // The along-mat limit is measured from this person's final
-            // pelvis. A tall sleeper draws the knees up to make room.
+            if (bed.Stacked) dy = Min(0, dy);
+            // A tall sleeper draws the knees up to fit the remaining
+            // distance from the hips to the footboard.
             float edge = legroom - shape.Ankle - 0.022f;
             float reach = shape.Thigh + shape.Shin - 0.006f * h;
             float run = Min(edge, Run(reach, dy, apart)) - (sign == leadingHand ? 0.013f * h : 0);
             var heel = hip + up * dy + side * apart + forward * run;
-            var ankle = Vector3.Lerp(start + Vector3.Transform(foot.Ankle - start, turn), heel, slide);
-            float rise = bed.Stacked ? Ease((settling - (sign == leadingHand ? .12f : .22f)) / .49f) :
-                Ease(settling / 0.105f);
-            ankle.Y += (bed.MatY - foot.Sole.Y) * rise * (1 - slide)
-                       + 0.19f * slide * (1 - slide);
+            Vector3 ankle;
+            if (bed.Stacked)
+            {
+                // Swing around the moving hip. Lifting a foot anchored
+                // to the floor here can reverse a knee halfway through.
+                float rise = Ease((settling - (sign == leadingHand ? .12f : .19f)) / .46f);
+                ankle = Vector3.Lerp(hip + Vector3.Transform(foot.Ankle - foot.Hip, turn), heel, rise);
+                ankle.Y += OverRail(ankle) * rise * (1 - Ease((settling - .90f) / .10f));
+            }
+            else
+            {
+                ankle = Vector3.Lerp(start + Vector3.Transform(foot.Ankle - start, turn), heel, slide);
+                ankle.Y += (bed.MatY - foot.Sole.Y) * Ease(settling / .105f) * (1 - slide)
+                           + 0.19f * slide * (1 - slide);
+            }
             var knee = Solve(hip, ref ankle, pole, shape.Thigh, shape.Shin);
             var normal = Vector3.Normalize(Vector3.Lerp(foot.Normal, -forward, slide));
             var spread = up * Cos(SleepFit.Splay) + side * Sin(SleepFit.Splay);
