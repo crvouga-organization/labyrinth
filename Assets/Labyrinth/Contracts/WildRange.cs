@@ -477,6 +477,26 @@ namespace Labyrinth.Contracts
 
         float Duration(WildTrail trail) => trail.Length > 0 ? trail.Length / Pace + .42f : 0;
 
+        // A trail can reach food on the map and still take too long for
+        // a return before sleep. Ask for the first visitor halfway through
+        // its meal, including any wait at the entrance. As in ObserveSlot,
+        // this is the ordinary day without live interruptions.
+        public bool TryFirstMeal(out WildPose feeding)
+        {
+            if (Slots > 0 && HomeStatus == TrailEnd.Resource && Food.End == TrailEnd.Resource && Colony.Prey == 0)
+            {
+                float centre = (starts == null ? 0 : starts[0]) + lead + forage + .5f * meal;
+                if (centre < span && ObserveSlot((wake + centre) % Day * Rules.Hz,0,out _,out var pose) &&
+                    pose.Action == WildAction.Feed)
+                {
+                    feeding = pose;
+                    return true;
+                }
+            }
+            feeding = default;
+            return false;
+        }
+
         // The local clock is in simulation ticks including its interpolation
         // fraction. Re-entering a chunk never restarts a trip. Occupants
         // inside a burrow or hollow have a position but no exterior body.

@@ -104,6 +104,40 @@ The skin byte distinguishes painted cards, solid leaves and wrack.
 At both detail levels the solid leaves carry linear colour where a card
 would have texture coordinates and a leaf age.
 
+## Meadow seed
+
+On charts with `StandHistory`, read the grass species, surviving cover and
+edible yield at each four-metre sample. The fine turf remains continuous. Where
+a crop can mature, [standing stems](../../Assets/Labyrinth/Rendering/Nature/CoverHarvest.cs)
+must pass the species' soil, water, temperature and light checks again
+at the root. Up to four younger shoots can share the mature plant’s
+sample if they each pass the same tests. Flood, farm rows, courtyard
+clearances, traffic and grazing can shorten or remove the stand.
+Older charts keep the original turf. No new obstacle or food inventory
+is created.
+
+Use the same [ordinary feeding visit](../../Assets/Labyrinth/Contracts/WildRange.cs)
+as the animals. The first visitor must have time to feed, including its
+reserved departure and return before sleep. Closing the trail or taking
+too long can leave only a search. Once at mounting, read that visit for
+each eligible grass or seed eater. Keep a visible shoot within its patch
+radius of the feeding point, up to 36 cm. This represents standing seed
+near a foraging spot. It approximates the footprint of a living clump
+and fallen seed, with no claim of a particular stalk touching a mouth.
+The survey records past use. A live interruption affects the animal and
+does not regenerate its surroundings.
+
+The [two growth forms](../../Assets/Labyrinth/Rendering/Nature/CoverMeadow.cs)
+use loose heads with hanging grains on short grasses and upright plumes
+on taller ones. The shape and contrast between reproductive growth and
+leafy pasture draw on [Minnesota Extension's forage guide](https://extension.umn.edu/agriculture/crop-production/forages/forage-grasses-for-pasture-and-hay).
+Four near stems share one wind phase. The first two stems carry
+through to the distance. Budget 48 triangles up close and eight farther
+away, with no shadow pass. The cover check follows the first wildlife
+slot at one-second intervals across the day and compares feeding points
+with the fitted grass. It also removes the yield while keeping the species
+and compares rested, grazed, trampled and cleared ground.
+
 ## Filling a moving view
 
 The browser gives [ground cover](../../Assets/Labyrinth/Rendering/Nature/CoverScatter.cs)

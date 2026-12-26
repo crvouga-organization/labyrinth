@@ -212,6 +212,7 @@ namespace Labyrinth.Checks
                                 $"a {kind} grows in {island.Sample(p).Depth:F3} m of water at {p} on {island.Seed}");
                 }
             }
+            CheckSeedHeads(island,survey,scatter);
             int green = CheckCourts(plan, survey);
             CheckFloors(island, plan);
             Console.WriteLine($"island {island.Seed} page {page}: {stones.All.Count} rocks, {scatter.All.Count()} things laid, up to {most} within reach all round, {worst} triangles, {draws} draws, {green}% of the open courts is soil");

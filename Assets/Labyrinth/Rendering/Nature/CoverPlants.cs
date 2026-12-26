@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     {
         Fern, Buckler, Bracken, Broadleaf, Laurel, Willow, Berry, Nettle, Dock,
         Dandelion, Celandine, Daisy, Thrift, Periwinkle, Sorrel, Reed, Rush, Wrack, Marguerite,
-        Rosette, BeachFig, Saltwort, Count
+        Rosette, BeachFig, Saltwort, Oat, Plume, Count
     }
 
     // One corner, 24 bytes. Place in quarters of a metre by four, and how far
@@ -22,7 +22,7 @@ namespace Labyrinth.Rendering
     {
         public short X, Y, Z, Sway;
         public sbyte NX, NY, NZ, Sky, TX, TY, TZ, Side;
-        public byte Page, Phase, Skin, Old;      // painted leaf 0, succulent 128, wrack 255
+        public byte Page, Phase, Skin, Old;      // painted leaf 0, solid 128, wrack 255
         public ushort U, V;
         public const int Size = 24;
         public const float Metres = 4;
@@ -70,7 +70,8 @@ namespace Labyrinth.Rendering
                     wide = Max(wide, new Point(c.X, c.Z).Length / 32767f * PlantCorner.Metres);
                 }
                 // Low herbs drop no shadow worth the draw.
-                all[k] = new Card(high, wide, high > .5f && (PlantKind)k is not (PlantKind.Dock or PlantKind.Marguerite));
+                all[k] = new Card(high, wide, high > .5f &&
+                    (PlantKind)k is not (PlantKind.Dock or PlantKind.Marguerite or PlantKind.Oat or PlantKind.Plume));
             }
             return all;
         }
@@ -144,7 +145,7 @@ namespace Labyrinth.Rendering
                 });
             }
 
-            // A succulent carries its linear colour in the coordinates
+            // A modelled surface carries its linear colour in the coordinates
             // otherwise used to sample a leaf and vary its age. All joints
             // of a stem share the same phase, including the side branches.
             public void Flesh(V p, V n, V across, V colour)
@@ -207,6 +208,7 @@ namespace Labyrinth.Rendering
                 case PlantKind.Reed: Stand(g, near ? Reed0 : Reed0, Reed1, near ? 6 : 3, near ? 3 : 2, .22f, .92f); break;
                 case PlantKind.Rush: Stand(g, Rush0, Rush0, near ? 5 : 3, near ? 2 : 1, .10f, .95f); break;
                 case PlantKind.Rosette: case PlantKind.BeachFig: case PlantKind.Saltwort: Succulent(g,kind,near); break;
+                case PlantKind.Oat: case PlantKind.Plume: Meadow(g,kind == PlantKind.Plume,near); break;
                 case PlantKind.Wrack: g.Skin = 255; Tangle(g, near ? 40 : 13, near ? 2 : 1, near ? 1 : 1.9f); break;
                 default:
                     ref readonly var herb = ref Herb(kind);

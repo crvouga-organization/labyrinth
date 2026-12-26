@@ -58,7 +58,7 @@ namespace Labyrinth.Rendering
     // which fern or bush grows where. The rest follows from moisture, litter,
     // sand and running water. Nothing here blocks the way: rocks too big to
     // step over come from Stones, which the authority knows too.
-    internal sealed class CoverScatter
+    internal sealed partial class CoverScatter
     {
         const int Tile = SurveyGrid.Chunk, Across = 32, Cells = Across * Across;
         const float Cell = Tile / (float)Across, Near = 52;
@@ -102,6 +102,7 @@ namespace Labyrinth.Rendering
             }
             foreach (var body in stones.Bodies) survey.Mark(body.At, body.Radius * .95f);
             if (layered?.Atlas?.Wildlife == null) return;
+            if (plants != null && survey.Regional && layered.Atlas.StandHistory) meals = GatherMeals();
             foreach (var home in layered.Atlas.Wildlife.Homes)
             {
                 if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate || feeding.Contains(home.Food) ||
@@ -234,6 +235,9 @@ namespace Labyrinth.Rendering
                 if (plant.Tier == PlantTier.Litter) { Fallen(bed, root, key, plant); continue; }
                 switch (species.Form)
                 {
+                    case GrowthForm.Grass: case GrowthForm.TallGrass:
+                        if (meals != null) SeedHeads(bed, root, key, plant, species.Form == GrowthForm.TallGrass);
+                        break;
                     case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
                     case GrowthForm.Succulent:
                         if (survey.Regional) Runners(bed, root, key, plant);

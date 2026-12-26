@@ -154,6 +154,7 @@ namespace Labyrinth.Checks
         static void CheckRegionalCover()
         {
             var beds = new CoverBeds();
+            CheckMeadow(beds);
             static Surface Soil(float water, float speed = 0, float y = 0) =>
                 new Surface(y,water,.8f,.68f,0,.8f,0,new Point(speed,0));
             var dry = Soil(Harbor.Sea);
