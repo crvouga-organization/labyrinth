@@ -55,7 +55,7 @@ namespace Labyrinth.Checks
             for (int i = 0; i < town.Homes.Count; i++)
             {
                 if (town.Homes[i].Work == Trade.Mill) miller = i;
-                if (!ServiceBay.TryGet(town, i, out var bay) || bay.Seller != Person.Smith) continue;
+                if (!ServiceBay.TryGet(town, i, out var bay) || bay.Sign != Trade.Mill) continue;
                 Require(smith == -1, $"Same smith in two houses on {island.Seed}");
                 smith = i;
             }
@@ -88,7 +88,7 @@ namespace Labyrinth.Checks
                     hot.Turn.Equals(quiet.Turn) && hot.Bed.Equals(quiet.Bed) &&
                     Interior.TryGet(bare, miller, out var cold) &&
                     mill.Service.Grindstone.Equals(cold.Service.Grindstone) && mill.Bed.Equals(cold.Bed) &&
-                    (next.ForgePlot >= 0 || cold.Service.Fitted && cold.Service.Seller == Person.Smith) &&
+                    (next.ForgePlot >= 0 || cold.Service.Fitted && cold.Service.Sign == Trade.Mill) &&
                     next.Role(smith) == index.Role(smith) && next.Pack == index.Pack &&
                     ReferenceEquals(island.Road, bare.Road) && bare.Drive.Center.Equals(town.Drive.Center),
                     $"One lost wood supply moved the wrong household or lost its smith on {island.Seed}");

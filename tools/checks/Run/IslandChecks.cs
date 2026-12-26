@@ -55,6 +55,10 @@ namespace Labyrinth.Checks
         // inside the footprint they were given, at a price a browser can pay.
         static int CheckPieces(RunPlan plan, IIsland island)
         {
+            foreach (var spot in plan.Spots)
+                if (spot.Ring == Ring.None && spot.Kind is SpotKind.Board or SpotKind.Barrel or SpotKind.Chest)
+                    Require(!PlantSupport.OnTimber(island.Port.Harbor, spot.At, spot.Solid),
+                        $"seed {plan.Seed} {spot.Kind} in the working pier at {spot.At}");
             var meshes = new Dictionary<string, int>();
             foreach (var piece in Labyrinth.Rendering.IslandPieces.For(plan, island))
             {

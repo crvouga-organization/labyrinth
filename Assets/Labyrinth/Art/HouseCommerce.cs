@@ -35,7 +35,7 @@ namespace Labyrinth.Art
                 Panel(basePoint,basePoint+width,basePoint+width+height,basePoint+height,n,
                       Tint(dye,.74f),Wood,dye);
                 V peak = basePoint+width*.5f+n*.003f;
-                if (i == marked) ShopMark(bay.Seller,peak+height*.5f,n,1.04f,wear);
+                if (i == marked) ShopMark(bay.Sign,peak+height*.5f,n,1.04f,wear);
                 else Tri(peak-width*.4f+height,peak,peak+width*.4f+height,n,Brass,Wood,dye);
             }
             // The light at the inner end is beside the serving hands.

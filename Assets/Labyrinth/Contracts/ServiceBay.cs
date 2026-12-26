@@ -14,7 +14,9 @@ namespace Labyrinth.Contracts
         public readonly Interior.Fitting Counter, Forge, Grindstone, Screen;
         // The householder and the specialist can earn a living in
         // different trades. Let the same tenant serve and hang the sign.
-        public readonly Person Seller;
+        // A detached repair bench keeps the same anvil sign as the
+        // cold workshop at the mill. Only the game casts its operator.
+        public Trade Sign => Forge.Length > 0 ? Trade.Mill : Work;
         public bool Fitted => Counter.Length > 0;
 
         // Keep an adult's elbow room while choosing berths and routes.
@@ -130,13 +132,6 @@ namespace Labyrinth.Contracts
             }
             else return;
             Work = h.Work;
-            Seller = Work switch
-            {
-                Trade.Inn => Person.Keeper,
-                Trade.Market => Person.Builder,
-                Trade.Garden => Person.Healer,
-                _ => Person.Smith
-            };
             Floor = h.Floor;
             Facing = Counter.Face;
             Host = Counter.Center - Facing * .84f;

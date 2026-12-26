@@ -36,7 +36,7 @@ namespace Labyrinth.Tests.Journey
                 Point origin = Here;
                 if (spot.InShop)
                 {
-                    Check(ServiceBay.TryGet(Site, spot.Link, out bay) && bay.Seller == who &&
+                    Check(ServiceBay.TryGet(Site, spot.Link, out bay) &&
                         spot.At.Equals(bay.Host) && spot.Y == bay.Floor &&
                         spot.PersonAt.Equals(bay.Host), "host and service lease disagree");
                     Route(bay.Approach, map: street);
@@ -49,9 +49,20 @@ namespace Labyrinth.Tests.Journey
                 Wait(5);
                 var v = game.Hunt.Crew[0];
                 Check(v.Hint == RunHint.Talk && v.HintArg == i, $"at counter with hint {v.Hint} {v.HintArg}");
+                int health = v.Health;
                 Step(Input(0, verb: Verb.Use));
-                Wait(4);
                 Check(v.Speaker == i && v.Page != Talk.None, "could not open the menu");
+                Wait(4);
+                if (v.Speaker != i && v.Health < health)
+                {
+                    // A real hit breaks conversation. Check the new prompt
+                    // from the displaced position before asking again.
+                    Console.WriteLine($"Trade interrupted on {Site.Seed} at {who}, health {health} to {v.Health}");
+                    Face(spot.At);
+                    Check(v.Hint == RunHint.Talk && v.HintArg == i, "lost the seller after a blow");
+                    Step(Input(0, verb: Verb.Use));
+                }
+                Check(v.Speaker == i && v.Page != Talk.None, "lost the conversation");
                 int spent = 0;
                 if (who == Person.Smith && v.Page == Talk.Smith)
                 {
@@ -87,9 +98,9 @@ namespace Labyrinth.Tests.Journey
             int available = 0;
             if (Site is ISettlement town)
             {
-                var leases = new System.Collections.Generic.HashSet<Person>();
+                var leases = new System.Collections.Generic.HashSet<Trade>();
                 for (int i = 0; i < town.Homes.Count; ++i)
-                    if (ServiceBay.TryGet(Site, i, out var bay)) leases.Add(bay.Seller);
+                    if (ServiceBay.TryGet(Site, i, out var bay)) leases.Add(bay.Sign);
                 available = leases.Count;
             }
             Check(indoors == available, $"only {indoors} of {available} service counters in use");

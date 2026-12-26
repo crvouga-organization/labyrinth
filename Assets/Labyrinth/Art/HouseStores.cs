@@ -115,7 +115,7 @@ namespace Labyrinth.Art
             var bay = room.Service;
             V n = At(room.Outward,0), u = V.Cross(Y,n);
             if (V.Dot(u,At(bay.Host-room.Door,0)) < 0) u = -u;
-            bool smith = bay.Seller == Person.Smith, garden = bay.Work == Trade.Garden;
+            bool smith = bay.Sign == Trade.Mill, garden = bay.Work == Trade.Garden;
             V back = At(room.Door-room.Outward*room.Depth,room.Floor)+n*.187f;
             float start = smith ? 1.177f : 1.12f;
             // When the dresser sits on this wall, end the stock board

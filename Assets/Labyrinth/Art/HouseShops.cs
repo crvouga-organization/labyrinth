@@ -13,7 +13,7 @@ namespace Labyrinth.Art
             var top = bay.Counter;
             V n = At(top.Face,0), u = V.Cross(Y,n);
             V p = At(top.Center,bay.Floor+top.Height);
-            bool smith = bay.Seller == Person.Smith;
+            bool smith = bay.Sign == Trade.Mill;
             int wood = Mix(smith ? 0x714129 : 0xbc8456,Teak,.41f*wear);
             Trestle(top,bay.Floor,frame,wood);
             V front = p+n*(top.Depth*.5f-.067f);
@@ -21,7 +21,7 @@ namespace Labyrinth.Art
             int paint = smith ? Iron : Mix(dye,Jade,.52f);
             Batten(front-Y*.203f,2*width,Y*.226f,n*.064f,paint);
             Batten(front-Y*.291f,2*width,Y*.022f,n*.073f,smith ? Pitch : Brass);
-            ShopMark(bay.Seller,front-Y*.189f+n*.036f,n,.61f,wear);
+            ShopMark(bay.Sign,front-Y*.189f+n*.036f,n,.61f,wear);
             // Hold the light at the end where it catches the anvil or
             // the labels on the tonic bottles, clear of the seller's face.
             WorkLight(p+u*(top.Length*.5f-.107f)+n*.246f,u,-n);

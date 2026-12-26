@@ -81,6 +81,9 @@ namespace Labyrinth.Contracts
         // Level, dry and empty over a disc.
         internal bool Clear(Point p, float radius, bool road = true)
         {
+            // A dry bank under the decking is still part of the working
+            // pier. Keep the whole footprint clear, including side sheds.
+            if (PlantSupport.OnTimber(island.Port.Harbor, p, radius)) return false;
             var at = island.Sample(p);
             if (at.Depth > 0 || at.Y < Harbor.Sea + .35f) return false;
             for (int i = 0; i < 4; i++)
