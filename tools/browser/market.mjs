@@ -49,8 +49,8 @@ export async function walk(page, peer, target, tolerance = 0.58, backwards = fal
 export async function visitMarket(page, peer, snap, watch) {
   const hunt = peer.first.huntMarket != null;
   const { path, seller, spot } = hunt ? peer.first.huntCourse : peer.first.course;
-  // Keep the actual stop inside the quarter-metre footing allowance
-  // on the bank as well as through the door.
+  // A diagonal on the quarter-metre street grid can have as little
+  // as .25 / sqrt(2) to spare beside a steep bank.
   for (const target of path) await walk(page, peer, target, hunt ? .17 : .58);
   await face(page, peer, seller, -0.23);
   const turned = peer.last.ack;

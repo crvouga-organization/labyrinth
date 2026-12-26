@@ -29,10 +29,28 @@ namespace Labyrinth.Tests.Journey
             return map;
         }
 
-        // Two quarter-metre steps span one half-metre terrain cell.
-        // Retain one step of stopping room around each steep triangle.
+        // No supported quarter-metre grid point is nearer than
+        // .25 / sqrt(2) to an excluded diagonal. Keep that same
+        // clearance when cutting corners on a longer chord.
+        bool[] steep;
+
+        bool MeetsBank(int cell, Point a, Point delta)
+        {
+            if (steep == null) return false;
+            foreach (int step in offsets)
+            {
+                int index = cell + step;
+                if ((uint)index >= steep.Length || !steep[index]) continue;
+                Point d = At(index) - a;
+                float t = Rules.Clamp(d.Dot(delta) / delta.Squared, 0, 1);
+                if ((d - delta * t).Squared < .17f * .17f) return true;
+            }
+            return false;
+        }
+
         void CheckBearing()
         {
+            steep = new bool[barriers.Length];
             int rows = floor.Length / width;
             var harbor = site.Port.Harbor;
             var bridge = site.Port.Bridge;
@@ -49,19 +67,16 @@ namespace Labyrinth.Tests.Journey
                     bool upper = !Foundations.Bears(b[i] - b[i + 1], a[i + 1] - b[i + 1]);
                     if (!lower && !upper) continue;
 
-                    // The common diagonal is dx + dz = 2. Keep the
-                    // opposite corner of a supporting triangle open.
-                    for (int dz = -1; dz <= 3; ++dz)
-                    for (int dx = -1; dx <= 3; ++dx)
+                    // The two faces meet on dx + dz = 2.
+                    for (int dz = 0; dz <= 2; ++dz)
+                    for (int dx = 0; dx <= 2; ++dx)
                     {
-                        if ((dx < 0 || dx > 2) && (dz < 0 || dz > 2)) continue;
-                        if (!lower && dx + dz < 1 || !upper && dx + dz > 3) continue;
-                        int ix = x + dx, iz = z - 2 + dz;
-                        if ((uint)ix >= width || (uint)iz >= rows) continue;
-                        int k = iz * width + ix;
-                        if (barriers[k] != 0) continue;
+                        if (!lower && dx + dz < 2 || !upper && dx + dz > 2) continue;
+                        int k = (z - 2 + dz) * width + x + dx;
                         Point at = At(k);
-                        if (!harbor.OnPier(at) && !bridge.Contains(at)) barriers[k] |= Stone;
+                        if (harbor.OnPier(at) || bridge.Contains(at)) continue;
+                        barriers[k] |= Stone;
+                        steep[k] = true;
                     }
                 }
                 (a, b) = (b, a);

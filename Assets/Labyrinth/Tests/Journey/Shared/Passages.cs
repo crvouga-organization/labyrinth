@@ -510,14 +510,15 @@ namespace Labyrinth.Tests.Journey
         {
             Point a = At(from), delta = At(to) - a;
             // Cell centres can miss a graze of the axle on a long chord.
-            if (Obstructed(a, At(to), clearance)) return false;
+            if (Obstructed(a, At(to), clearance) || MeetsBank(from, a, delta)) return false;
             int span = (int)MathF.Ceiling(delta.Length * 4 / spacing);
             int prior = from;
             for (int j = 1; j <= span; j++)
             {
                 int cell = Cell(a + delta * (j / (float)span));
                 if (cell == prior) continue;
-                if ((barriers[cell] & ~passable) != 0 || MathF.Abs(floor[cell] - floor[prior]) >
+                if ((barriers[cell] & ~passable) != 0 || MeetsBank(cell, a, delta) ||
+                    MathF.Abs(floor[cell] - floor[prior]) >
                     0.61f * At(cell).Distance(At(prior))) return false;
                 if (cell / width != prior / width && cell % width != prior % width &&
                     ((barriers[cell / width * width + prior % width] & ~passable) != 0 ||
