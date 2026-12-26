@@ -111,7 +111,8 @@ namespace Labyrinth.Contracts
         internal void Hollow(int index, in Built back)
         {
             var lot = all[index];
-            if (lot.Kind != BuiltKind.House || lot.Area != AreaKind.Alleys || back.Kind != BuiltKind.Frame ||
+            if (lot.Kind is not (BuiltKind.House or BuiltKind.Frame) || lot.Area != AreaKind.Alleys ||
+                back.Kind != BuiltKind.Frame || back.Bottom < lot.Bottom || back.Top > lot.Top ||
                 MathF.Abs(back.At.X - lot.At.X) + back.Half.X > lot.Half.X + .001f ||
                 MathF.Abs(back.At.Z - lot.At.Z) + back.Half.Z > lot.Half.Z + .001f)
                 throw new InvalidOperationException("back wall outside the house");
@@ -190,6 +191,14 @@ namespace Labyrinth.Contracts
 
         // A straight line from eye to eye, or the way of something thrown.
         public bool Crosses(Point a, float ya, Point b, float yb, RunState run, float ticks, float girth = 0)
+            => Crosses(a, ya, b, yb, run, ticks, girth, -1);
+
+        // Survey the completed street while fitting the opening in
+        // one wall. Treat every other part as standing, at rest.
+        internal bool AcrossStreet(Point a, float ya, Point b, float yb, int wall)
+            => Crosses(a, ya, b, yb, null, 0, .025f, wall);
+
+        bool Crosses(Point a, float ya, Point b, float yb, RunState run, float ticks, float girth, int wall)
         {
             Point d = b - a;
             int steps = Math.Max(1, (int)MathF.Ceiling(d.Length / 2));
@@ -199,7 +208,8 @@ namespace Labyrinth.Contracts
                 for (int n = 0; n < near.Count; n++)
                 {
                     var box = all[near[n]];
-                    if (Meets(box, a, ya, d, yb - ya, girth, ticks) && run.Stands(box)) return true;
+                    if (near[n] == wall) continue;
+                    if (Meets(box, a, ya, d, yb - ya, girth, ticks) && (run == null || run.Stands(box))) return true;
                 }
             }
             return false;

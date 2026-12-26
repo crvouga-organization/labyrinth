@@ -17,6 +17,7 @@ start one. Voyages saved before that keep the rules they began with.
 | An area of the maze: its name, rule and lane | a row in [MazeAreas.cs](../Assets/Labyrinth/Contracts/Run/MazeAreas.cs), its filling in [RunPlan.MazeFill.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFill.cs), its look in [HuntMaze.cs](../Assets/Labyrinth/Rendering/HuntMaze.cs) |
 | What hurts there, and when | [MazeHazards.cs](../Assets/Labyrinth/Contracts/Run/MazeHazards.cs), placed by [RunPlan.MazeWays.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeWays.cs) and [RunPlan.MazeDials.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeDials.cs) |
 | Who lives in the maze, and what they say | [RunPlan.MazeFolk.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFolk.cs), [RunStory.Maze.cs](../Assets/Labyrinth/Contracts/Run/RunStory.Maze.cs), and what comes of it in [RunMazeFolk.cs](../Assets/Labyrinth/Simulation/Run/RunMazeFolk.cs) |
+| The old alleys and their upper windows | [RunPlan.Alleys.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Alleys.cs), [HuntAlleys.cs](../Assets/Labyrinth/Rendering/HuntAlleys.cs), [AlleyChecks.cs](../tools/checks/Run/AlleyChecks.cs) |
 | The cistern gallery | [VaultRib.cs](../Assets/Labyrinth/Contracts/Run/VaultRib.cs) for the bearings and clearance, [HuntVaults.cs](../Assets/Labyrinth/Rendering/HuntVaults.cs) for the cut stone |
 | What kind of trouble an island is in | a row in [Themes.cs](../Assets/Labyrinth/Contracts/Run/Themes.cs) |
 | An errand, or a place worth a walk | a row in [Errands.cs](../Assets/Labyrinth/Contracts/Run/Errands.cs) |
@@ -40,8 +41,8 @@ start one. Voyages saved before that keep the rules they began with.
 A plan is derived, never saved, and a saved run points at its spots and foes
 by number. So a run keeps the edition of the plan it began with. Runs saved by
 protocol 15 are the first edition and `./lab check run` pins what it makes.
-Everything new goes behind `Edition >= 2`. The next run in the same room starts
-on the latest edition.
+The second edition keeps its original streets and pressure lock. The next
+run in the same room starts on the latest edition.
 
 The maze, the puzzles, the foes and the island each add to a run in their own
 files, through the hooks in `RunPlan`, `RunState`, `Expedition` and `HuntScene`
@@ -252,6 +253,21 @@ Upper floors stand in blind courts: a stair, something missing in the middle, a
 coffer, and a ladder down that stays down. Ladders over walls let down from
 their far side only. One court holds a painted door that opens to whoever goes
 round the pillar the right way.
+
+In the third edition the alley builders fit each house after the hazards,
+puzzles and people have their places. They use the grade, available headroom,
+nearby hearths and footways to judge what survived. Where a bench fits by the
+pressure pan, a relief shows how the counterweight works. A clear view six
+metres from an upper landing can leave a gap between the jambs. A view
+down into the next lane lowers the sill towards the guard. The sill still
+blocks a visitor. A line of sight and the sound of a pot breaking can
+pass through the gap.
+
+A pot belongs to the shutter over its landing place. The pivot, height and
+run clock set its fall. The clay lip, the contact shade close to the ground
+and the crash on the paving give a visitor warning and a chance to learn
+the interval. `CheckAlleys` tests the view and the solid frame, the load
+on the stair and the link from the shutter to the impact.
 
 From the third edition the pressure lock and its shortcut both keep a
 passage to the exit after the Tideglass wakes the maze. The builders set

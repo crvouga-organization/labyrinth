@@ -5,6 +5,26 @@ namespace Labyrinth.Contracts
 {
     public enum AlleyUse : byte { Broken, Windlass, Shelter, Loom, Stores, Winder, Cloth }
 
+    // Air between the jambs is shared by sight, missiles, and the sky.
+    // The sill below remains part of the rear wall.
+    public sealed class GalleryLight
+    {
+        public readonly Built Left, Right, Header;
+        public readonly float X, Width;
+        public readonly Point View;
+        public readonly float Height;
+
+        internal GalleryLight(AlleyHouse h, float x, float width, float sill, float top, Point view, float height)
+        {
+            X = x; Width = width; View = view; Height = height;
+            const float back = AlleyHouse.Back;
+            float z = h.Depth - back / 2, half = (h.Width - width) / 2;
+            Header = h.Box(0, z, h.Width, back, top, h.Rear.Top);
+            Left = h.Box((x + half) * .5f - h.Width * .5f, z, half + x, back, sill, top);
+            Right = h.Box((x - half) * .5f + h.Width * .5f, z, half - x, back, sill, top);
+        }
+    }
+
     // One former dwelling in the Empty Houses. Its X runs along the
     // mouth, Z in from the lane. The footprints are in metres and levels
     // above the sea. All the supports below are real solids in Buildings.
@@ -16,6 +36,8 @@ namespace Labyrinth.Contracts
         public readonly float Width, Depth, Floor, High;
         public readonly int Hand;
         public AlleyUse Use { get; internal set; }
+        public AlleyUse Neighbour { get; internal set; }
+        public GalleryLight Light { get; internal set; }
         public Built Rear { get; internal set; }
         public Built Left { get; internal set; }
         public Built Right { get; internal set; }
@@ -102,6 +124,69 @@ namespace Labyrinth.Contracts
                 FitWindow(room);
                 KeepGable(room);
             }
+            // Decide against the same continuous rear walls, including a
+            // neighbouring gallery that may itself be opened later.
+            for (int i = 0; i < lots.Count; i++)
+                if (alleys[i].Upstairs) InspectStreet(alleys[i], lots[i]);
+            for (int i = 0; i < lots.Count; i++)
+            {
+                AlleyHouse h = alleys[i];
+                if (h.Light == null) continue;
+                h.Rear = h.Box(0, h.Depth - AlleyHouse.Back / 2, h.Width, AlleyHouse.Back,
+                               h.Lot.Bottom, h.Light.Left.Bottom);
+                Built.Hollow(lots[i], h.Rear);
+                Built.Add(h.Light.Left); Built.Add(h.Light.Right); Built.Add(h.Light.Header);
+            }
+        }
+
+        // High landings could watch the next lane over the lean-to
+        // roofs. Retain a solid back against a tower or a taller neighbour.
+        void InspectStreet(AlleyHouse h, int index)
+        {
+            // Work shared a court. The garments kept dry in the loft
+            // belonged to the trade that had the shortest walk to it.
+            float near = float.MaxValue;
+            foreach (var room in alleys)
+            {
+                if (room.Lot.Bay != h.Lot.Bay || room.Use is AlleyUse.Shelter or AlleyUse.Broken) continue;
+                float distance = room.Door.Distance(h.Door);
+                if (distance >= near) continue;
+                h.Neighbour = room.Use; near = distance;
+            }
+            Point here = h.Head;
+            float deck = h.Gallery.Top, eye = deck + 1.55f;
+            bool Sees(Point there, float end)
+            {
+                if (Built.AcrossStreet(here, eye, there, end, index)) return false;
+                foreach (var wall in island.Walls)
+                    if (new MillPart(wall, MathF.Min(eye, end) - .1f).Crosses(here, eye, there, end, .025f, 0)) return false;
+                for (int i = 1; i <= 12; i++)
+                {
+                    float f = i / 12f;
+                    if (island.Sample(here + (there - here) * f).Y + .08f >= eye + (end - eye) * f) return false;
+                }
+                return true;
+            }
+            Point ahead = here - h.Out * 6;
+            bool left = Sees(ahead - h.Along * 2, eye);
+            bool right = Sees(ahead + h.Along * 2, eye);
+            int turn = 0;
+            if (!Sees(ahead, eye))
+            {
+                if (!left && !right) return;
+                turn = left ? -1 : 1;
+            }
+            Point view = ahead + h.Along * (2 * turn);
+            bool below = Sees(view, eye - 2.1f);
+            float width = left && right ? 1.21f : .90f;
+            float jamb = (h.Width - width) / 2 - .35f;
+            float x = Rules.Clamp(h.StairX + .12f * turn, -jamb, jamb);
+            // A clear view down lets the sill share the guard's line.
+            // Keep the same narrow clearance under the head timber so
+            // that a thrown stone can pass but a loaded body cannot.
+            float sill = below ? h.Rail.Top + .11f : deck + 1.20f;
+            float top = MathF.Min(deck + 1.93f, sill + .95f);
+            h.Light = new GalleryLight(h, x, width, sill, top, view, below ? eye - 2.1f : eye);
         }
 
         // A street of interdependent households. Keep the loom at the

@@ -77,12 +77,34 @@ namespace Labyrinth.Checks
                 Require(MathF.Abs(upper - h.Gallery.Top) < .01f && MathF.Abs(far - upper) < .01f &&
                         built.Crosses(h.Balcony, inner + .6f, h.Balcony, upper + .6f, run, 0),
                         $"{place} lost the upper floor");
+                if (h.Light != null) CheckRearLight(island, plan, run, h, upper);
                 Walk(h.Balcony, h.Head, far);
                 float lane = Walk(h.Head, h.Foot, upper);
                 Require(MathF.Abs(lane - Ground(h.Foot)) < .01f, $"{place} cannot return to the street");
             }
             Require(plan.Hazards.Count(p => p.Kind == HazardKind.Window) == plan.Alleys.Count(h => h.Window >= 0),
                     $"missing upper window in the alleys of {island.Seed}");
+        }
+
+        // The window is an opening in the actual rear wall. There must
+        // be air all the way to the next lane and stone beneath the view.
+        static void CheckRearLight(IIsland island, RunPlan plan, RunState run, AlleyHouse h, float upper)
+        {
+            var built = plan.Built;
+            var window = h.Light;
+            var place = $"gallery in {island.Seed} at {h.Head}";
+            float eye = upper + 1.55f;
+            bool Stops(float x, float y) => built.Crosses(h.At(x, h.Depth - .30f), y,
+                                                         h.At(x, h.Depth + .06f), y, run, 0);
+            Require(window.Header.Bottom - h.Rear.Top < 1 && h.Rear.Top - h.Rail.Top > .10f &&
+                    Stops(window.X, h.Rear.Top - .06f) && Stops(window.X, window.Header.Bottom + .05f) &&
+                    Stops(window.X - window.Width * .5f - .05f, eye) && Stops(window.X + window.Width * .5f + .05f, eye) &&
+                    !built.Crosses(h.Head, eye, window.View, window.Height, run, 0, .02f) &&
+                    built.Crosses(h.Head, eye, window.View, window.Height, run, 0, .55f),
+                    $"{place} lost its sill, view or jambs");
+            foreach (var wall in island.Walls)
+                Require(!new MillPart(wall, upper - 2).Crosses(h.Head, eye, window.View, window.Height, .02f, 0),
+                        $"{place} faces solid masonry");
         }
 
         // The same place that hurts on the first impact tick must be

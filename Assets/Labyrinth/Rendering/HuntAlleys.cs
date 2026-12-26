@@ -52,16 +52,17 @@ namespace Labyrinth.Rendering
                 across = new Vector3(h.Along.X, 0, h.Along.Z);
                 back = new Vector3(-h.Out.X, 0, -h.Out.Z);
                 w = h.Width; d = h.Depth;
-                plate = h.Left.Top; ridge = h.Rear.Top;
+                plate = h.Left.Top; ridge = h.Light?.Header.Top ?? h.Rear.Top;
                 seed = Rules.Stream(m.Seed, (ulong)(int)(h.At(0, 0).Distance(m.Bay.At) * 100) + (ulong)h.Front);
                 uint chalk = Plasters[(int)(Roll(1) * 5.99f)];
                 lime = Dye(chalk, 0x514e3c, h.Use == AlleyUse.Broken ? .36f + .32f * h.Damp : .46f * h.Damp);
                 beam = Dye(0x38281f, 0x76503a, Roll(2) * (1 - .62f * h.Damp));
-                stain = h.Use switch
+                stain = (h.Upstairs ? h.Neighbour : h.Use) switch
                 {
                     AlleyUse.Windlass => 0x305555, AlleyUse.Loom => 0x994c30,
                     AlleyUse.Winder => 0xa47b36, AlleyUse.Cloth => 0x486a64,
-                    AlleyUse.Shelter => h.Upstairs ? 0x38506a : Dye(Wine, 0x685839, h.Damp),
+                    AlleyUse.Shelter => Dye(Wine, 0x685839, h.Damp),
+                    AlleyUse.Broken or AlleyUse.Stores when h.Upstairs => 0x38506a,
                     _ => 0x91734a
                 };
                 slate = Slates[h.Lot.Face];
@@ -100,7 +101,8 @@ namespace Labyrinth.Rendering
 
             internal void Build()
             {
-                Wall(h.Rear); Wall(h.Left); Wall(h.Right);
+                Wall(h.Rear, h.Light != null); Wall(h.Left); Wall(h.Right);
+                if (h.Light != null) Reveal(h.Light);
                 if (h.Window >= 0) Shutter(m.Plan.Hazards[h.Window]);
                 if (h.Use == AlleyUse.Broken) { Breach(); return; }
                 Frame();
@@ -173,7 +175,7 @@ namespace Labyrinth.Rendering
                 }
             }
 
-            void Wall(in Built wall)
+            void Wall(in Built wall, bool covered = false)
             {
                 float sill = Min(wall.Top - .18f, h.High + .19f + .48f * h.Damp);
                 var foot = X * wall.Half.X;
@@ -181,13 +183,41 @@ namespace Labyrinth.Rendering
                 Timber(body, m.Put(wall.At, (sill + wall.Bottom) / 2), foot, Y * ((sill - wall.Bottom) / 2), end,
                     0x766d60, Matte, Courses(h.Lot.Face), through: true);
                 Timber(body, m.Put(wall.At, (wall.Top + sill) / 2), foot, Y * ((wall.Top - sill) / 2), end,
-                    lime, Matte, DistrictPanels.Plaster);
+                    lime, Matte, DistrictPanels.Plaster, through: covered);
                 // Both end cuts meet another stud, and the ledge at the
                 // stonework is only a finger wide. Keep its exposed faces.
                 bool east = wall.Half.X > wall.Half.Z;
                 var longEdge = east ? foot : end;
                 var outer = (east ? end + Z * .016f : foot + X * .016f);
                 Timber(fine, m.Put(wall.At, sill), outer, longEdge, Y * .07f, beam, through: true);
+            }
+
+            void Reveal(GalleryLight light)
+            {
+                float x = light.X, width = light.Width, low = h.Rear.Top;
+                float high = light.Header.Bottom, z = d - AlleyHouse.Back / 2;
+                const float stud = .112f, head = .148f;
+
+                // Plaster stops at the timber shoulders. Lining the
+                // opening with both would leave two faces in one plane.
+                void Lime(float a, float b, float foot, float top) =>
+                    Timber(body, P((a + b) / 2, (foot + top) / 2, z), across * ((b - a) / 2),
+                        Y * ((top - foot) / 2), back * (AlleyHouse.Back / 2), lime, Matte, DistrictPanels.Plaster);
+                Lime(-w / 2, x - width / 2 - stud, low, high + head);
+                Lime(x + width / 2 + stud, w / 2, low, high + head);
+                Lime(-w / 2, w / 2, high + head, light.Header.Top);
+
+                // An inset sill and bearing lintel, with their housings
+                // caught in the posts. Keep the measured opening empty.
+                Box(body, x, low - .062f, z - .014f, width + .34f, .124f, .262f, Cedar);
+                Box(body, x, high + head / 2, z, width + .42f, head, .232f, beam);
+                foreach (int sign in Sides)
+                {
+                    float side = x + sign * (width + stud) / 2;
+                    Box(body, side, (low + high) / 2, z, stud, high - low, .227f, beam, through: true);
+                    Box(fine, side, low - .054f, z - .02f, .038f, .10f, .276f, Iron, Metal);
+                    Box(fine, side, high + .066f, z, .044f, .05f, .26f, Ash);
+                }
             }
 
             void Frame()
@@ -344,8 +374,117 @@ namespace Labyrinth.Rendering
                     Box(body, mid + sign * (width / 2 - .065f), y + .26f, z - .05f, .12f, 1, .12f, beam);
                 }
                 Box(body, mid, y + .69f, z - .05f, width, .12f, .12f, beam);
-                Box(fine, mid, y + .23f, z - .05f, width, .42f, .065f, stain);
+                for (int i = -2; i <= 2; i++)
+                    Box(fine, mid + width * i / 6, y + .32f, z - .05f, .07f, .66f, .07f, beam, through: true);
                 Box(fine, mid, y - .065f, z - .05f, width, .17f, .12f, Cedar);
+                Mending(mid, width, z, y);
+                Pegs(mid, y);
+            }
+
+            // A homespun cover hung over the rail. A pale selvedge
+            // follows the folds and the shortened, uneven warp ends.
+            void Mending(float x, float width, float z, float y)
+            {
+                float span = width * (h.Damp > .23f ? .27f : .36f);
+                float drop = Min(.68f, .42f + h.Damp * .8f);
+                Vector3 Pile(int i, int edge)
+                {
+                    float u = i / 3f - 1;
+                    float gather = .022f * ((i & 1) + .47f * Roll(280 + i));
+                    float fall = drop * (1 - .11f * u * u - .07f * u);
+                    float b = edge switch { 0 => .52f, 1 or 2 => .76f, 3 => .84f, 4 => .91f, _ => 1 };
+                    return edge == 0 ? P(x + u * span, y + .76f - fall * b, z + .016f + .29f * gather) :
+                           edge == 1 ? P(x + u * span, y + .763f, z + .016f) :
+                           edge == 2 ? P(x + u * span, y + .763f, z - .116f) :
+                           P(x + u * span + .017f * b, y + .76f - fall * b, z - .118f - gather);
+                }
+                for (int i = 0; i < 6; i++)
+                {
+                    for (int j = 0; j < 5; j++)
+                    {
+                        uint wool = j == 3 ? Canvas : i % 3 == 0 ? Dye(stain, Canvas, .20f) : stain;
+                        var a = Pile(i, j); var b = Pile(i + 1, j); var c = Pile(i + 1, j + 1); var end = Pile(i, j + 1);
+                        fine.Face(a, b, c, wool, Weave, end);
+                        fine.Face(end, c, b, wool, Weave, a);
+                    }
+                    Vector3 low = Pile(i, 5), hem = (Pile(i + 1, 5) - low) * .17f;
+                    Vector3 tie = low - Y * (.04f + .055f * Roll(292 + i));
+                    fine.Face(low, low + hem, tie, Canvas, Weave);
+                    fine.Face(low + hem, low, tie, Canvas, Weave);
+                }
+            }
+
+            // When the street emptied, the pegs, repaired apron and a
+            // few bobbins were left up beyond the damp lower courses.
+            // Nothing hangs more than 6 cm off the rear wall.
+            void Pegs(float x, float y)
+            {
+                float z = d - AlleyHouse.Back;
+                const float at = 1.63f;
+                bool weaver = h.Neighbour is AlleyUse.Winder or AlleyUse.Loom or AlleyUse.Cloth;
+                Box(fine, x, y + at, z - .011f, 1.05f, .113f, .023f, Cedar);
+                float bib = x - .21f * h.Hand;
+                foreach (int sign in Sides)
+                    Box(fine, bib + sign * .105f, y + at, z - .031f, .035f, .039f, .055f, Ash);
+
+                float foot = y + (weaver ? .59f : .77f);
+                // Straps hold the bib. A lighter patch is sewn over
+                // the corner nearest the wearer's working hand.
+                foreach (int sign in Sides)
+                    Brace(fine, P(bib + sign * .105f, y + at, z - .047f),
+                        P(bib + sign * .065f, y + 1.42f, z - .031f), .023f, .011f, Canvas);
+                // The straps pull two high folds into the bib. Below
+                // the belt they relax and the worn skirt hangs askew.
+                Vector3 Fold(int i, float level, float a, float lip = 0)
+                {
+                    float u = i / 3f - 1, slack = Rules.Clamp((y + 1.29f - level) / .46f, 0, 1);
+                    float pinch = (i & 1) == 0 ? -.006f : .006f + .009f * slack;
+                    return P(bib + u * a + .022f * h.Hand * slack,
+                        level + slack * (.016f * u + .012f * u * u),
+                        z - .032f - pinch * (1 - .48f * u * u) - lip);
+                }
+                void Panel(float top, float a, float bottom, float b, uint color, float lip = 0)
+                {
+                    for (int i = 0; i < 6; i++)
+                    {
+                        var l = Fold(i, top, a, lip); var r = Fold(i + 1, top, a, lip);
+                        var k = Fold(i + 1, bottom, b, lip); var end = Fold(i, bottom, b, lip);
+                        fine.Face(l, r, k, color, Weave, end);
+                        fine.Face(end, k, r, color, Weave, l);
+                    }
+                }
+                Panel(y + 1.43f, .10f, y + 1.13f, .155f, stain);
+                Panel(y + 1.13f, .155f, foot, .253f, stain);
+                Panel(y + 1.16f, .167f, y + 1.12f, .169f, Canvas, .006f);
+                Panel(foot + .06f, .236f, foot + .037f, .241f, Canvas, .006f);
+                float patch = bib + .115f * h.Hand;
+                Box(fine, patch, foot + .17f, z - .046f, .12f, .14f, .009f, Dye(stain, Canvas, .47f), Weave);
+                for (int j = -2; j <= 2; j++)
+                    Box(fine, patch + j * .023f, foot + .231f, z - .051f, .013f, .004f, .003f, Canvas, Weave);
+                for (int i = 0; i < (weaver ? 3 : 1); i++)
+                {
+                    float u = x + h.Hand * (.12f + i * .148f);
+                    float length = i == 1 ? .37f : .27f;
+                    float top = y + at, baseY = top - length;
+                    Box(fine, u, top, z - .031f, .033f, .034f, .056f, Ash);
+                    if (weaver)
+                    {
+                        var start = P(u, baseY, z - .031f);
+                        fine.Rod(start, start + Y * length, .013f, .011f, Ash, Wood, 6);
+                        fine.Rod(start + Y * .024f, start + Y * .035f, .029f, .029f, Cedar, Wood, 7);
+                        fine.Rod(start + Y * (length - .08f), start + Y * (length - .069f),
+                            .028f, .028f, Cedar, Wood, 7);
+                        fine.Rod(start + Y * .035f, start + Y * (length - .08f), .025f, .023f,
+                            i == 1 ? stain : Canvas, Weave, 8);
+                    }
+                    else
+                    {
+                        Brace(fine, P(u, top, z - .047f), P(u + .16f * h.Hand, baseY, z - .041f), .028f, .018f, Canvas);
+                        Brace(fine, P(u, top, z - .047f), P(u - .11f * h.Hand, baseY, z - .041f), .028f, .018f, Canvas);
+                        Box(fine, u + .023f * h.Hand, baseY - .11f, z - .029f, .3f, .23f, .053f, 0x87492d, Weave);
+                        Box(fine, u + .027f * h.Hand, baseY - .065f, z - .044f, .298f, .13f, .03f, 0x65311f, Weave);
+                    }
+                }
             }
 
             void Bench()
