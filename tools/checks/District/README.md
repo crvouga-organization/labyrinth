@@ -120,12 +120,20 @@ the income and check their space becomes the third pallet while the
 first partition and landing stay put. On a walk to the two beds check
 for a clear ray over the empty end and blocked rays through both vessels.
 
-The residents keep the beds downstairs. The authority offers voluntary rest on each
-upper pallet or within 0.90 m of its foot. It checks the supporting
+The residents keep the beds downstairs. The authority offers voluntary
+rest on each upper pallet or within 0.90 m of its foot. It checks the supporting
 floor, a clear reach to the linen and the other sleepers, including
 absent crewmates. A player keeps their standing contact at the access
 point. The sleeping pose uses the actual mat and pillow. Both sides
 read the berth from the same confirmed position and life state.
+
+The joists project 204 mm. Seat the outer frame 112 mm out, over the
+joist ends, only where the inn has a real guest floor. The upper rooms
+and their six casements share the same spacing. Check the jambs and
+the clear light at each front window. Turn the wind through 180 degrees.
+The deeper brow and overlapping boards must move to the weather face.
+The window centres and the passage must stay put. Hang the porch lamp
+beneath the tie only over measured headroom.
 
 The upper window centres rise to 1.345 m above that deck. Fit the
 headboard to the number of guest mattresses and run short lined
@@ -173,6 +181,14 @@ sets the wheel immersion, river speed, wet bank and dry mill floor.
 The pit wheel keeps 77 mm below the moving rim, up to a 668 mm radius.
 Its hardwood teeth turn on the same shaft, in the same draw batch and
 at the same angle as the waterwheel. River spray stops at the end journal.
+At a fitted mill the shaft position divides the wall into unequal
+drying bays. Fit louvres above a 2.2 m carrying lane. Keep the opaque
+dust screens and their blades static. The two knee braces return the
+journal to its footing outside the protected 360 mm half-width. Island 7
+caught an early brace in this space. Check the whole turning section
+again after reversing the wind. The painted wheel over the entrance
+shares the interior tooth count. It is a pattern for the millwright.
+
 The output gearing and runner are inside the case. Its wooden feed rises
 to the ceiling beneath the loading hoist. The stock and departure ledger
 belong to the village. A bag and filling at the hopper are dressing, with
@@ -252,7 +268,11 @@ require a player review.
 
 The fitting uses [inverse-transpose normal transformation](https://pbr-book.org/4ed/Geometry_and_Transformations/Applying_Transformations).
 [Müller et al.](https://www.peterwonka.net/Publications/pdfs/2006.SG.Mueller.ProceduralModelingOfBuildings.final.pdf)
-informed the division of façades into bays.
+informed the division of façades into bays. Historic England's
+[North Stoke loading bay](https://historicengland.org.uk/images-books/photos/item/MCF01/01/0092)
+informed the clear fall of the sack line under its winch. The
+[upper timberwork at Little Moreton Hall](https://historicengland.org.uk/listing/the-list/list-entry/1161988)
+informed the close framing and contrast around the gallery windows.
 [Dorsey et al.](https://graphics.stanford.edu/papers/flow/) informed the
 use of wetting and exposure to place and tint deposits.
 [Galin et al.](https://cs.purdue.edu/homes/bbenes/papers/Galin19CGF.pdf#page=9)

@@ -169,6 +169,7 @@ namespace Labyrinth.Art
             bool box = face.Open && flowers.HasValue && clear >= 1.161f;
             float depth = upper || !face.Open ? 1 : box ? .24f :
                 face.Shell == Trade.Mill || face.Shell == Trade.Garden ? .32f : .51f;
+            if (upper && room.Loft.Built) p += n*GalleryFace;
             Window(p,n,face.Paint,!face.Open,narrow,clear,depth:depth);
             if (box) WindowBox(p,n,flowers.Value);
             if (!face.Open || room.Outward.Length == 0) return;

@@ -299,8 +299,13 @@ namespace Labyrinth.Art
                         Beam(side+outwards*(r*d)+Y*(eave-.764f),
                              side+outwards*(r*(d-.683f))+Y*eave,.104f,Teak);
             }
+            if (shaft.Grist.Fitted)
+                MillEaves(shaft,front,outwards,w,d,eave,face);
+            if (room.Loft.Built)
+                GuestEaves(room,front,outwards,w,d,shift,eave,face);
             int thatched = vertices.Count;
-            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,CoverDye(face,roof,wet),key,room);
+            int cover = CoverDye(face,roof,wet);
+            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,cover,key,room);
             Settle(thatched,basePoint+Y*eave,across,outwards,w,d,
                 Min(.06f*(height-eave),(.035f+.10f*face.Wear)*(face.Cover == RoofCover.Thatch ? 1.5f : 1)));
             if (backLight && drive != -outwards) OpenLight(rear+Y*1.454f,-outwards,face.Paint);
@@ -319,7 +324,7 @@ namespace Labyrinth.Art
                 IssuedMat(bed,across,outwards,d,trim);
             }
             if (drive != outwards)
-                StreetWork(front,across,outwards,w,shift,hand,eave,face,roof);
+                StreetWork(front,across,outwards,w,shift,hand,eave,face,room.Loft.Built ? cover : roof,room.Loft.Built);
             else if (!faded)
                 EntranceLamp(door,across*hand,outwards,w-hand*shift,eave,face);
         }

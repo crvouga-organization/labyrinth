@@ -82,7 +82,7 @@ namespace Labyrinth.Art
         }
 
         internal void StreetWork(V front, V u, V n, float half, float shift, int hand, float eave,
-                                 Frontage face, int tile)
+                                 Frontage face, int tile, bool gallery = false)
         {
             V door = front+u*shift;
             MarketRole role = face.Job;
@@ -139,6 +139,11 @@ namespace Labyrinth.Art
                 return;
             }
             if (room < .334f) return;
+            if (role == MarketRole.Innkeeper && gallery && span > 1.21f && room > .541f)
+            {
+                InnPorch(head,n,span,Min(.49f,room-.08f),face,tile,pendant);
+                return;
+            }
             switch (role)
             {
                 case MarketRole.Sailor:
