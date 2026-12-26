@@ -321,6 +321,19 @@ moves only the hidden sailor, then compares silence with a runner calling
 round an open corner. It also throws real firepots up or down a measured
 lane and checks that the Hunter remembers a lost quarry.
 
+On third-edition islands a beast that loses the crew walks home. The
+46 m limit on looking for sailors saves sensory work. It does not end a
+fall, finish a rescue or put the animal back at its den. A barred passage
+still stops it. Crawlers climb only at their own ledges. A pilferer drops
+what it took at its real position, even if nobody sees it arrive.
+The route, anchor, pace and saved state are the same facts used on a hunt.
+The course between courts follows open links, with local steps around
+obstacles. This does not guarantee a way home through a blocked court.
+
+`./lab check foes --trials` leaves a Briar and a crawler across a closed
+grille, reloads, opens the way and compares the two journeys. It also
+follows a pair helping one another and a stolen bandage outside view.
+
 What stops a person stops a beast as well. When the books rise or the water
 comes, whatever hunts there stands as still as the crew has to. Without that
 the two would ask for opposite things and there would be no right answer. Foes

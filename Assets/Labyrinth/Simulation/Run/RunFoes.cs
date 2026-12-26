@@ -180,22 +180,8 @@ namespace Labyrinth.Simulation
                 if (f.Kind == FoeKind.Porter) { if (plan.Edition < 2) Follow(ref f); else Attend(ref f, i); continue; }
                 if (!f.Woken && !Watched(f.At, RunRules.NearFoes))
                 {
-                    if (Colony(f))
-                    {
-                        // A retreat past the sensing range cannot move an
-                        // animal back across the whole court in one tick.
-                        if (f.State != FoeState.Rest)
-                        {
-                            f.Target = -1;
-                            var card = Foes.Card(f.Kind);
-                            if (f.At.Distance(f.Anchor) > 2 * card.Radius &&
-                                Pace(ref f, f.Home < 0 ? f.Anchor : Waypoint(f.At, f.Anchor), card.Pace * .5f))
-                                f.State = FoeState.Prowl;
-                            else Enter(ref f, FoeState.Rest, 0);
-                        }
-                        continue;
-                    }
-                    if (f.State != Home(f.Kind)) { f.At = f.Anchor; f.Target = -1; Nest(i); }
+                    if (plan.Edition >= 3) ReturnToDen(ref f, i);
+                    else if (f.State != Home(f.Kind)) { f.At = f.Anchor; f.Target = -1; Nest(i); }
                     // A boss mends however far away they went to rest.
                     if (plan.Edition > 1 && Foes.Boss(f.Kind) && run.Ticks % 45 == 0 && f.Health < Whole(f, i)) f.Health++;
                     continue;
@@ -222,6 +208,53 @@ namespace Labyrinth.Simulation
             StepMissiles();
             StepSpikes();
             StepPerils();
+        }
+
+        // Losing the trail does not bring the den any closer. Use the
+        // same passages and body contacts as a hunt, even out of sight.
+        void ReturnToDen(ref Foe f, int index)
+        {
+            int mate = run.Minds[index].Mate;
+            if (f.State is FoeState.Recover or FoeState.Stunned && f.Timer > 0) return;
+            if (f.Kind == FoeKind.Pilferer && f.State == FoeState.Flee)
+            {
+                Pilfer(ref f, index);
+                return;
+            }
+            if (f.Kind == FoeKind.Tethered && (f.State == FoeState.Fallen ||
+                mate > 0 && run.Foes[mate].State == FoeState.Fallen))
+            {
+                // Leaving a court cannot lift the fallen or break a rescue.
+                if (f.State is not (FoeState.Fallen or FoeState.Raise)) Enter(ref f, FoeState.Prowl, 0);
+                Haul(ref f, index);
+                return;
+            }
+            if (f.State == Home(f.Kind)) return;
+            f.Target = -1;
+            if (Foes.Boss(f.Kind))
+            {
+                BackToSeat(ref f, index);
+                return;
+            }
+            var card = Foes.Card(f.Kind);
+            if (f.Kind == FoeKind.Crawler)
+            {
+                // Finish a fall or make for the actual ledge before climbing.
+                if (f.State is not (FoeState.Leap or FoeState.Flee))
+                    Enter(ref f, FoeState.Flee, 200);
+                Crawl(ref f, index);
+                return;
+            }
+            if (card.Pace <= 0 || f.At.Distance(f.Anchor) <= 2 * card.Radius)
+            {
+                Enter(ref f, Home(f.Kind), 0);
+                return;
+            }
+            // A blocked approach is worth trying again when the way opens.
+            if (f.State == FoeState.Prowl && f.Timer > 0) return;
+            Enter(ref f, FoeState.Prowl, 0);
+            if (!Pace(ref f, f.Home < 0 ? f.Anchor : Waypoint(f.At, f.Anchor), card.Pace * .5f, mate: mate))
+                f.Timer = Rules.Hz;
         }
 
         // A colony in the open defends the stores around its nest. A

@@ -177,7 +177,8 @@ namespace Labyrinth.Simulation
             if (beat < 26 && near < 0)
             {
                 int after = Closest(f.At);
-                if (after >= 0) Face(ref f, crew[after].Position, 9);
+                if (after >= 0 && (plan.Edition < 3 || Sees(f, after, card.Sight)))
+                    Face(ref f, crew[after].Position, 9);
                 if (beat == 25) Tell(VoyageEventKind.Growl, f.At, f.Y + .8f, target: index, value: 45);
                 return;
             }
@@ -428,7 +429,7 @@ namespace Labyrinth.Simulation
                     Enter(ref f, FoeState.Flee, 200);
                     return;
                 case FoeState.Cling:
-                    f.Y = Floor(f.Anchor) + FoeRules.Perch;
+                    f.Y = Floor(plan.Edition >= 3 ? f.At : f.Anchor) + FoeRules.Perch;
                     int seat = Beside(f.At, card.Reach + .6f);
                     if (seat < 0 || !Reaches(f, seat, -.3f) || f.Timer > 0) return;
                     f.Target = (sbyte)seat;
@@ -458,8 +459,21 @@ namespace Labyrinth.Simulation
                 case FoeState.Flee:
                     // Back to its own piece of wall, and up it.
                     if (f.Target >= 0) f.Target = -1;
-                    if (f.At.Distance(f.Anchor) > .35f && f.Timer > 0) { if (Pace(ref f, Waypoint(f.At, f.Anchor), card.Pace)) return; }
-                    f.At = f.At.Distance(f.Anchor) < .6f || f.Timer == 0 ? f.Anchor : f.At;
+                    if (plan.Edition >= 3)
+                    {
+                        // Expiring a retreat timer cannot clear a wall or a
+                        // closed grille. Wait on this side until it is passable.
+                        if (f.At.Distance(f.Anchor) > .12f)
+                        {
+                            Pace(ref f, Waypoint(f.At, f.Anchor), card.Pace);
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        if (f.At.Distance(f.Anchor) > .35f && f.Timer > 0 && Pace(ref f, Waypoint(f.At, f.Anchor), card.Pace)) return;
+                        if (f.At.Distance(f.Anchor) < .6f || f.Timer == 0) f.At = f.Anchor;
+                    }
                     f.Y = MathF.Min(f.Y + 2.6f * Rules.Seconds, Floor(f.At) + FoeRules.Perch);
                     if (f.Y >= Floor(f.At) + FoeRules.Perch - .01f) Enter(ref f, FoeState.Cling, 40);
                     return;

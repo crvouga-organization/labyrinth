@@ -186,8 +186,7 @@ namespace Labyrinth.Simulation
             if (seat < 0)
             {
                 // Leaving is allowed. He mends while nobody is watching.
-                if (f.State != FoeState.Rest && f.State != FoeState.Prowl) Enter(ref f, FoeState.Prowl, 0);
-                if (f.At.Distance(f.Anchor) > 1) Pace(ref f, f.Anchor, 1.6f); else f.State = FoeState.Rest;
+                BackToSeat(ref f, WardenIndex);
                 if (run.Ticks % 45 == 0 && f.Health < full) f.Health++;
                 return;
             }
