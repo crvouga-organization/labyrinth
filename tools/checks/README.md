@@ -181,6 +181,18 @@ strike. Separately, let the second reach a fallen partner, then deny
 that rescue by bringing both down. Keep the chase, the bystander’s
 decision and the actual injuries in the review, including failed runs.
 
+## Leaving a roadside hide behind
+
+Run `./lab check run blinds 7 8 9` or supply the three chart files.
+With the hunt active, follow the ordinary road from the ship and listen
+for eight seconds at the first gate. Record each pursuit from a blind,
+the greatest step and how many came home. Replay the same inputs from
+the first close pursuit and compare the entire end save. From that
+checkpoint a second sailor who stops on the road must still come under
+attack. Those are regression cases for a long pursuit. The route and
+the expectation of a fight are confined to this test. On another
+island the crew may never disturb a lookout, or may fall on the way in.
+
 ## Late callers at the woodland shop
 
 Run `./lab check run hut 7` or substitute a saved chart path for the

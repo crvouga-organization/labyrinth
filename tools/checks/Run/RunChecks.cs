@@ -75,6 +75,11 @@ namespace Labyrinth.Checks
                 foreach (string seed in args.Skip(2)) CheckStores(Survey(seed));
                 return;
             }
+            if (args.Length > 2 && args[1] == "blinds")
+            {
+                foreach (string id in args.Skip(2)) Tests.Journey.JourneyDriver.WatchBlinds(Survey(id));
+                return;
+            }
             if (args.Length > 2 && args[1] == "fishing")
             {
                 foreach (string id in args.Skip(2)) CheckFishing(Survey(id));
@@ -106,7 +111,7 @@ namespace Labyrinth.Checks
                 }
                 return;
             }
-            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED, check run hut SEED, check run carts SEED, check run fishing SEED, check run salvage SEED or check run archive CHART");
+            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED, check run hut SEED, check run carts SEED, check run fishing SEED, check run blinds SEED, check run salvage SEED or check run archive CHART");
             CheckStory();
             CheckJournal();
             CheckErrands();

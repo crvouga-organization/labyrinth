@@ -267,6 +267,16 @@ and removes the screen. Lighting a watch fire can draw nearby hounds. An
 empty watch is possible. Only side courts with one or two exits can take
 additional groups. An entire nest or pair must fit.
 
+People and animals in a roadside blind already have their own sheltered
+place in the save. They investigate a sight or sound up to a clear day's
+sight distance from there, plus one striking distance during a pursuit.
+Fog, cover, price paid, sound and the direction they face still decide
+what they know. Missing quarry leaves only the last known place. A person
+who follows them back within striking distance can still come under
+attack. They go home along the ground, turning and stepping round obstacles.
+This rule is for the roadside hides in edition three. It does not direct
+the Hunter, the folk going to work, or the animals out on a night watch.
+
 The plan is deterministic at mount. The authority admits the occupants once,
 after the original job guards and traveller, leaving room for the company.
 Restoring a run never fills an empty slot with a new inhabitant. This is

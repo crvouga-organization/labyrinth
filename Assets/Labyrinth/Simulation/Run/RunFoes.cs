@@ -313,13 +313,27 @@ namespace Labyrinth.Simulation
                 contacts.Clear(f.At, f.Y + MathF.Min(1.5f, Foes.Card(f.Kind).Height * .85f), p.Position, p.Y + 1.35f);
         }
 
+        // A lookout has to get back to the shelter they are guarding.
+        // They will leave it about as far as they could still make it
+        // out on a clear day. Once committed they get one more reach.
+        // A direct attack can still be met on the way back.
+        bool Defends(in Foe f, Point source)
+        {
+            if (plan.Edition < 3 || f.Home != Hiding) return true;
+            var card = Foes.Card(f.Kind);
+            float sight = card.Sight;
+            if (f.State == FoeState.Chase) sight += card.Reach;
+            return source.Distance(f.Anchor) <= sight || source.Distance(f.At) <= card.Reach;
+        }
+
         int Notice(in Foe f, float range)
         {
             int best = -1;
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
                 float gap = crew[seat].Position.Distance(f.At);
-                if (gap >= range * 2.7f && gap > 42 || best >= 0 && gap >= crew[best].Position.Distance(f.At) || !Sees(f, seat, range)) continue;
+                if (gap >= range * 2.7f && gap > 42 || best >= 0 && gap >= crew[best].Position.Distance(f.At) ||
+                    !Sees(f, seat, range) || !Defends(f, crew[seat].Position)) continue;
                 best = seat;
             }
             return best;
@@ -336,7 +350,7 @@ namespace Labyrinth.Simulation
             {
                 if (din[seat] <= loudest) continue;
                 float left = Carries(f.At, f.Y, seat, 1);
-                if (left <= loudest) continue;
+                if (left <= loudest || !Defends(f, crew[seat].Position)) continue;
                 loudest = left;
                 heard = seat;
             }
@@ -643,7 +657,7 @@ namespace Labyrinth.Simulation
                     }
                     Point prey = listens ? run.Minds[index].Aim : crew[f.Target].Position;
                     float gap = prey.Distance(f.At);
-                    if (listens && !sensed && gap < 1)
+                    if ((listens && !sensed && gap < 1) || !Defends(f, prey))
                     {
                         f.Target = -1;
                         Enter(ref f, FoeState.Prowl, 0);
