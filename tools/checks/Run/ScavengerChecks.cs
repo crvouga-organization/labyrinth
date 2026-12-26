@@ -47,7 +47,8 @@ namespace Labyrinth.Checks
         {
             CheckStoreRoutes(chart);
             var island = chart.First;
-            using var game = new Expedition(island, chart.Second, new SurveyContacts(), new VillageLife(), hunt: true);
+            var contacts = new SurveyContacts();
+            using var game = new Expedition(island, chart.Second, contacts, new VillageLife(), hunt: true);
             game.Join(0);
             var plan = game.HuntPlan;
             int index = Array.FindIndex(game.Hunt.Foes, x => Scavenger.Is(x));
@@ -68,6 +69,106 @@ namespace Labyrinth.Checks
                 g.Step(input);
             }
             Expedition Reload(byte[] bytes) => Expedition.Restore(bytes, island, chart.Second, new SurveyContacts(), new VillageLife());
+            // A caller at the verge gives the person on his own outbound
+            // walk a sound, not a known enemy. Preserve both the stranger's
+            // silence and a renewed call from the same piece of ground.
+            bool PassingSound(Foe away, Mind search)
+            {
+                var turn = way.Turns[search.Step];
+                if (away.State != FoeState.Prowl || search.Phase != Scavenger.Seek || search.Clock <= 0 ||
+                    turn.Back < 0 || away.At.Distance(way.Turns[turn.Back].At) < 7 || away.At.Distance(turn.At) < 5) return false;
+                var d = (turn.At - away.At).Unit;
+                foreach (int side in new[] { -1, 1 })
+                {
+                    Point at = away.At + d * 6 + d.Right * (14 * side);
+                    var land = island.Sample(at);
+                    if (land.Depth > .1f || MathF.Abs(land.Y - away.Y) > 4 ||
+                        !contacts.Clear(away.At, away.Y + 1.6f, at, land.Y + 1.1f)) continue;
+                    using var quiet = Reload(game.Checkpoint());
+                    if (!quiet.Stands(0, at, land.Y, away.At)) continue;
+                    using var warned = Reload(quiet.Checkpoint());
+                    ref var body = ref warned.Hunt.Foes[index];
+                    ref var mind = ref warned.Hunt.Minds[index];
+                    int calls = 0;
+                    var pose = new BodyMotion(cast.Rivals[index % 2]);
+                    float lead = 0, far = 0;
+                    byte[] listen = null;
+                    for (int k = 0; k < 5 * Rules.Hz; ++k)
+                    {
+                        var prior = body;
+                        short cycle = mind.Clock;
+                        Tick(quiet);
+                        Tick(warned, k == 0 ? Verb.Call : Verb.None);
+                        foreach (ref readonly var e in warned.Events)
+                            if (e.Kind == VoyageEventKind.Voice && e.Target == RunStory.FirstRival + index % 2) calls++;
+                        if (k == 0)
+                        {
+                            Require(body.State == FoeState.Notice && mind.Aim.Distance(at) < .01f, "missed a clear call across the road");
+                            Require(quiet.Hunt.Foes[index].State == FoeState.Prowl, "heard a call the traveller never made");
+                        }
+                        if (!Scavenger.LookingBack(body, mind)) continue;
+                        var drift = body.At - prior.At;
+                        far = MathF.Max(far, body.At.Distance(away.At));
+                        var input = new BodyInput(body.At, body.Y, body.Yaw, drift * Rules.Hz, default, default)
+                            { Life = Condition.Awake, Gaze = Point.Forward(body.Yaw) * 5 };
+                        HuntScavenger.Observe(island, pose, plan, warned.Hunt, index, 1, ref input, cycle);
+                        var shown = pose.Step(input, Rules.Seconds);
+                        if (drift.Squared > .000001f)
+                        {
+                            var from = Point.Forward(body.Yaw);
+                            var to = (at - body.At).Unit;
+                            float Error(Point facing) => MathF.Acos(Math.Clamp(facing.Dot(to), -1, 1));
+                            lead = MathF.Max(lead, Error(from) - Error(Point.Forward(shown.EyeYaw)));
+                        }
+                        else if (body.Timer == Scavenger.Listen - 1)
+                        {
+                            Require(input.Alarm > .9f && input.Gaze.Unit.Dot((at - body.At).Unit) > .99f,
+                                "stopped without looking back towards the last sound");
+                            listen = warned.Checkpoint();
+                        }
+                    }
+                    Require(listen != null && calls == 1 && lead > .08f && far > 1 &&
+                            mind.Phase == Scavenger.Seek && body.State == FoeState.Prowl &&
+                            body.At.Distance(turn.At) < away.At.Distance(turn.At) + far - .4f,
+                        $"No recovery at {away.At}, calls {calls}, retreat {far:F2} m, eye lead {lead:F2} rad, {body.State}/{mind.Phase}");
+
+                    // The signal may have come from the actual way back.
+                    // An alarm is no reason to run towards its source.
+                    Point rear = away.At - d * 15;
+                    var bank = island.Sample(rear);
+                    using var behind = Reload(game.Checkpoint());
+                    if (bank.Depth <= .1f && MathF.Abs(bank.Y - away.Y) < 4 &&
+                        contacts.Clear(away.At, away.Y + 1.6f, rear, bank.Y + 1.1f) &&
+                        behind.Stands(0, rear, bank.Y, away.At))
+                    {
+                        Tick(behind, Verb.Call);
+                        var confirmed = behind.Hunt.Foes[index];
+                        Require(confirmed.State == FoeState.Notice, "missed the caller on the way back");
+                        for (int i = 1; i <= 2 * Rules.Hz; ++i)
+                        {
+                            Tick(behind);
+                            Require(behind.Hunt.Foes[index].At.Distance(rear) >= 14.98f, "retreated towards the caller");
+                        }
+                    }
+
+                    using var reply = Reload(listen);
+                    using var held = Reload(listen);
+                    using var repeat = Reload(listen);
+                    Tick(reply, Verb.Call); Tick(repeat, Verb.Call); Tick(held);
+                    Require(reply.Checkpoint().SequenceEqual(repeat.Checkpoint()), "heard the call differently on reload");
+                    ref var listener = ref reply.Hunt.Foes[index];
+                    bool reaches = contacts.Clear(listener.At, listener.Y + 1.6f, at, land.Y + 1.1f) &&
+                                   MathF.Abs(listener.Y - land.Y) < 5;
+                    Require((reply.Hunt.Minds[index].Phase == Scavenger.Home) == reaches &&
+                            Scavenger.LookingBack(held.Hunt.Foes[index], held.Hunt.Minds[index]),
+                        $"Same retreat after a second call at {at}, clear {reaches}");
+                    Console.WriteLine($"A passing sound at {at}, withdrew {far:F2} m, one warning, eye lead {lead:F2} rad, second call clear {reaches}");
+                    return true;
+                }
+                return false;
+            }
+
+            bool checkedSound = false;
             var run = game.Hunt;
             ref var f = ref run.Foes[index];
             ref var m = ref run.Minds[index];
@@ -82,6 +183,7 @@ namespace Labyrinth.Checks
                 var a = f;
                 var prior = m;
                 Tick(game);
+                if (!checkedSound && t % Rules.Hz == 0) checkedSound = PassingSound(f, m);
                 int next = way.Turns[m.Step].Store;
                 if (f.State == FoeState.Rest && next >= 0 && f.Timer == Scavenger.Lift + 12)
                 {
@@ -133,6 +235,7 @@ namespace Labyrinth.Checks
                             $"{planks} readings on the bridge, lifted {lifts} at {store}, " +
                             $"step {step:F3}, sole {sole:F3}, palm {palm:F3}, reach {reach:F3} m";
             Console.WriteLine(result);
+            if (!checkedSound) Console.WriteLine($"No exposed shoulder for a distant caller on {island.Seed}");
             Require(m.Phase == Scavenger.Rest && f.At.Distance(way.Turns[0].At) < .03f && !m.Laden &&
                     lifts <= 1 && game[BodyId.Tideglass].Position.Equals(glass) && game.Grip == Grip.Free,
                     $"{result}, last at {f.At} heading for {way.Turns[m.Step].At}");

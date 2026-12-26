@@ -278,6 +278,24 @@ and without a call, then let the visitor get there first. Block the
 return, leave, and recover a load after a blow with open and full
 storage. The same parcel must change hands just once.
 
+A runner can be heard beyond the usual 11 m of daylight sight.
+The traveller on an unfinished search checks where the last sound came
+from. He backs off for up to two seconds if the road leads away from
+it, then listens for a second. Compare successive sounds from his
+current footing so his own retreat cannot make a pursuer seem to
+move away. Being seen up close, continued pursuit, a wound or a
+parcel in hand gives him a reason to head home. The earlier saved
+homeward decisions still turn towards camp. The temporary withdrawal
+keeps the outward turn and the existing state timer.
+
+Compare a silent passer, a call from the verge, a second call after a
+reload and a call from the way back. Check whether the second signal
+still carries over the ground from the new stance. The slowing step
+follows [Reynolds on arrival](https://www.red3d.com/cwr/steer/gdc99/).
+The eyes lead the body into the turn, following [experiments with
+standing turns](https://pubmed.ncbi.nlm.nih.gov/28884336/). The
+reaction times are game choices.
+
 On the old 8 a sleeping traveller occupied an entire turn. Keep the
 unrewarded visit to the guarded store and check passage past the
 sleeper as separate outcomes. Approach braking and the tangent around

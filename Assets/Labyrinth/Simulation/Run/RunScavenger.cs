@@ -54,18 +54,39 @@ namespace Labyrinth.Simulation
             }
             if (f.State == FoeState.Notice)
             {
+                if (mind.Phase == Scavenger.Seek)
+                {
+                    int heard = WaryOf(f);
+                    if (heard >= 0) mind.Aim = crew[heard].Position;
+                    if (f.At.Distance(mind.Aim) <= OpenSight || turn.Back < 0)
+                    {
+                        TurnBack(ref mind, turn.Back);
+                        turn = way.Turns[mind.Step];
+                    }
+                }
                 Face(ref f, mind.Aim, 8);
                 if (f.Timer == 12)
                     Tell(VoyageEventKind.Voice, f.At, f.Y + 1.52f, target: RunStory.FirstRival + index % 2, value: 62);
                 if (f.Timer > 0) return;
-                Enter(ref f, FoeState.Flee, 0);
+                Enter(ref f, FoeState.Flee, mind.Phase == Scavenger.Seek ? Scavenger.Withdraw + Scavenger.Listen : 0);
+            }
+            if (Scavenger.LookingBack(f, mind))
+            {
+                CheckBehind(ref f, ref mind, index, previous, turn.Back);
+                return;
             }
             if (mind.Phase != Scavenger.Home || mind.Laden && f.State == FoeState.Prowl)
             {
                 int danger = WaryOf(f);
                 if (danger >= 0)
                 {
-                    if (mind.Phase != Scavenger.Home) GoHome(ref f, ref mind, turn.Back);
+                    // A passing sound beyond a clear day's sight gives
+                    // no proof of pursuit. Keep the outward turn in mind.
+                    // At a store, on the way home or with the goods in
+                    // hand there is no unfinished search to resume here.
+                    bool distant = mind.Phase == Scavenger.Seek && !mind.Laden && turn.Back >= 0 &&
+                        f.At.Distance(crew[danger].Position) > OpenSight;
+                    if (!distant && mind.Phase != Scavenger.Home) GoHome(ref f, ref mind, turn.Back);
                     mind.Aim = crew[danger].Position;
                     Enter(ref f, FoeState.Notice, 18);
                     return;
@@ -117,6 +138,46 @@ namespace Labyrinth.Simulation
             else mind.Step = (byte)turn.Next;
         }
 
+        const float OpenSight = 11;
+
+        void CheckBehind(ref Foe f, ref Mind mind, int index, short previous, int back)
+        {
+            int cue = WaryOf(f);
+            if (cue >= 0)
+            {
+                // Compare two heard positions from the same footing.
+                // His own movement does not make a pursuer fall behind.
+                Point signal = crew[cue].Position;
+                float distance = f.At.Distance(signal);
+                bool closer = distance <= f.At.Distance(mind.Aim);
+                mind.Aim = signal;
+                if (distance <= OpenSight || f.Timer <= Scavenger.Listen && (closer || f.Timer == 0))
+                {
+                    TurnBack(ref mind, back);
+                    Enter(ref f, FoeState.Flee, 0);
+                    return;
+                }
+            }
+
+            // Stay on the same surveyed leg. At a bend listen here
+            // instead of losing the way back to the unfinished work.
+            if (f.Timer > Scavenger.Listen && back >= 0)
+            {
+                var edge = plan.Supply.Turns[back];
+                // No first step towards the noise. Once committed he
+                // checks over his shoulder instead of zigzagging after it.
+                bool starting = f.Timer == Scavenger.Withdraw + Scavenger.Listen;
+                if (f.At.Distance(edge.At) > .024f && (!starting || (edge.At - f.At).Dot(mind.Aim - f.At) <= 0))
+                {
+                    FollowSpur(ref f, ref mind, index, previous, edge);
+                    return;
+                }
+                f.Timer = Scavenger.Listen;
+            }
+            Face(ref f, mind.Aim, 7);
+            if (f.Timer <= 0) Enter(ref f, FoeState.Prowl, 0);
+        }
+
         void FindStore(in Foe f, ref Mind mind, Scavenger way)
         {
             var card = Foes.Card(f.Kind);
@@ -140,6 +201,8 @@ namespace Labyrinth.Simulation
             var card = Foes.Card(f.Kind);
             if (f.State != FoeState.Flee) f.State = FoeState.Prowl;
             float pace = f.State == FoeState.Flee ? (mind.Laden ? 2.05f : 2.82f) : (mind.Laden ? 1.43f : 1.64f);
+            if (Scavenger.LookingBack(f, mind))
+                pace = MathF.Min(pace, 4 * Rules.Seconds * (f.Timer - Scavenger.Listen));
             Point wayTo = (turn.At - f.At).Unit;
             if (mind.Phase == Scavenger.Home && PassShoulder(f, turn, index, ref wayTo))
             {
@@ -172,16 +235,22 @@ namespace Labyrinth.Simulation
                 if (mind.Clock <= -2 * Rules.Hz)
                 {
                     mind.Clock = 0;
-                    if (mind.Phase != Scavenger.Home) GoHome(ref f, ref mind, turn.Back);
+                    if (Scavenger.LookingBack(f, mind)) f.Timer = Scavenger.Listen;
+                    else if (mind.Phase != Scavenger.Home) GoHome(ref f, ref mind, turn.Back);
                 }
             }
         }
 
-        static void GoHome(ref Foe f, ref Mind mind, int back)
+        static void TurnBack(ref Mind mind, int back)
         {
             mind.Phase = Scavenger.Home;
             mind.Step = (byte)Math.Max(0, back);
             mind.Clock = 0;
+        }
+
+        static void GoHome(ref Foe f, ref Mind mind, int back)
+        {
+            TurnBack(ref mind, back);
             f.State = FoeState.Prowl;
             f.Timer = 0;
         }
@@ -234,16 +303,22 @@ namespace Labyrinth.Simulation
         // as the other lookouts. An observer can watch quietly from behind.
         int WaryOf(in Foe f)
         {
+            // A distant runner cannot mask someone closer to the store.
+            int seat = -1;
+            float nearest = float.MaxValue;
             for (int i = 0; i < Rules.Crew; ++i)
             {
                 if (!Quarry(i)) continue;
                 Point d = crew[i].Position - f.At;
                 float gap = d.Length;
-                if (gap < din[i] && MathF.Abs(crew[i].Y - f.Y) < 5 &&
-                    (gap < din[i] * .5f || Reaches(f, i, 1.6f))) return i;
-                if (d.Dot(Point.Forward(f.Yaw)) >= 0 && Sees(f, i, Clock >= Rules.Night ? 5 : 11)) return i;
+                if (gap >= nearest) continue;
+                bool heard = gap < din[i] && MathF.Abs(crew[i].Y - f.Y) < 5 &&
+                    (gap < din[i] * .5f || Reaches(f, i, 1.6f));
+                if (!heard && (d.Dot(Point.Forward(f.Yaw)) < 0 || !Sees(f, i, Clock >= Rules.Night ? 5 : OpenSight))) continue;
+                seat = i;
+                nearest = gap;
             }
-            return -1;
+            return seat;
         }
 
         // A full loose inventory leaves this load in the carrier's hands.

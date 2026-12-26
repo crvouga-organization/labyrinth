@@ -33,6 +33,14 @@ namespace Labyrinth.Player
                                                Walking.Unpack((byte)m.Clock), alpha);
             body.Alarm = f.State == FoeState.Notice ? 1 : 0;
             if (f.State == FoeState.Notice) body.Gaze = m.Aim - body.Position;
+            if (Scavenger.LookingBack(f, m))
+            {
+                // Turn the eyes before the feet come to rest. Never
+                // follow a player who has fallen silent or gone unseen.
+                body.Alarm = Rules.Ease((f.Timer + 1 - alpha) / Scavenger.Listen);
+                if (f.Timer <= Scavenger.Listen + Rules.Hz / 3)
+                    body.Gaze = m.Aim - body.Position;
+            }
             if (f.State == FoeState.Stunned) body.Hurt = .9f;
             if (m.Phase == Scavenger.Rest)
             {

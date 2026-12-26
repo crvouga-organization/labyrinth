@@ -10,6 +10,12 @@ namespace Labyrinth.Contracts
         public const short Camp = -6; // Foe.Home, not a court
         public const byte Seek = 0, Seen = 1, Home = 2, Rest = 3;
         public const int Search = 48, Lift = 19, Stow = 48, Release = 16;
+        // Ticks. A distant noise alone buys a few strides and a turn
+        // to listen. A flight with a reason to abandon the trip is Home.
+        public const int Listen = Rules.Hz, Withdraw = 2 * Rules.Hz;
+        public static bool LookingBack(in Foe f, in Mind mind) =>
+            mind.Phase == Seek && f.State == FoeState.Flee && !mind.Laden;
+
         public const float TableY = .82f, Drop = .46f;
         public static float Radius => Foes.Card(FoeKind.Rival).Radius;
         public static bool Is(in Foe f) => f.Kind == FoeKind.Rival && f.Home == Camp;
