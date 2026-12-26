@@ -3,7 +3,15 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { decoderFor, observations, saveSurvey } from "./observe.mjs";
 import { clearDeck, outsideAisle } from "./home.mjs";
+import { checkWalking } from "./market.mjs";
 import room from "../checks/Fixtures/room-v1.json" with { type: "json" };
+
+test("a fall ends the unassisted walk with its cause, separate from a blocked street", () => {
+  assert.throws(() => checkWalking({ tick: 42, state: { life: "Down", hit: "fever" } }), /Down on tick 42 from fever/);
+  assert.throws(() => checkWalking({ tick: 51, state: { life: "Dead" } }), /Dead on tick 51/);
+  checkWalking({ state: { life: "Awake" } });
+  checkWalking({ state: null });
+});
 
 test("a crew member already beside the anchor need not step through a rail", async () => {
   const trip = { through: [{ x: -1.79, z: .64 }, { x: -1.39, z: 2.42 }],

@@ -18,7 +18,13 @@ export async function face(page, peer, target, pitch = -0.08) {
 // A frame can take eight commands. Another frame can pass while waiting
 // for its reply. Brake early and use brief taps for the last step.
 // A blockage fails the capture. No relocation or substitute route.
+export function checkWalking({ state, tick }) {
+  if (state?.life === "Down" || state?.life === "Dead")
+    throw new Error(`Captain ${state.life} on tick ${tick}` + (state.hit ? " from " + state.hit : ""));
+}
+
 export async function walk(page, peer, target, tolerance = 0.58, backwards = false) {
+  checkWalking(peer.last);
   const key = backwards ? "s" : "w";
   for (let attempt = 0; attempt < 14 && distance(peer.last, target) > tolerance; ++attempt) {
     const { x, z } = peer.last;
@@ -35,11 +41,13 @@ export async function walk(page, peer, target, tolerance = 0.58, backwards = fal
         if (tolerance < 0.58) await page.waitForTimeout(length < 0.4 ? 40 : 84);
         else if (attempt >= 2) await page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())));
         else await page.waitForTimeout(65);
-      } else await peer.until("walking to the next waypoint", s => ahead(s) < 0.85 ||
+      } else await peer.until("walking to the next waypoint", s =>
+        s.state?.life === "Down" || s.state?.life === "Dead" || ahead(s) < 0.85 ||
         s.ack - start.ack > 45 + 10 * length, 30_000 + 2500 * length);
     } finally { await page.keyboard.up(key); }
     const ack = peer.last.ack;
     await peer.until("stopped walking", s => s.ack > ack + 8);
+    checkWalking(peer.last);
     console.log("Walked %s m, missed waypoint by %s m",
       distance(start, peer.last).toFixed(2), distance(peer.last, target).toFixed(2));
   }

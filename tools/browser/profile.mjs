@@ -299,8 +299,11 @@ try {
     const { tick, ack, x, z, yaw, pitch, bearing, offer, state } = last;
     console.error("Last public observation", { tick, ack, x, z, yaw, pitch, bearing, offer, state });
     const recent = [...peers[0].samples.values()].slice(-900)
-      .map(({ tick, ack, offer, state }) => ({ tick, ack, offer, strike: state?.leverTick, raised: state?.sluice }));
+      .map(({ tick, ack, x, z, offer, state }) => ({ tick, ack, x, z, offer, strike: state?.leverTick,
+        raised: state?.sluice, life: state?.life, health: state?.health, fever: state?.fever,
+        hit: state?.hit, crew: state?.players?.map(({ x, z, life }) => ({ x, z, life })) }));
     save("failure-actions.json", JSON.stringify(recent));
+    save("failure-stages.json", JSON.stringify(shots));
     const frames = await game.evaluate(() => window.readDraws()).catch(() => []);
     save("failure-frames.json", JSON.stringify(frames));
     if (survey) {

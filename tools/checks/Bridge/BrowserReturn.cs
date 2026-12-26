@@ -60,10 +60,14 @@ namespace Labyrinth.Checks
                     leverTick = contact.Tick;
             var players = new List<object>();
             foreach (var p in view.Crew)
-                if (p.Online) players.Add(new { x = p.Position.X, z = p.Position.Z, trophies = p.Trophies, credit = p.Credit });
+                if (p.Online) players.Add(new { x = p.Position.X, z = p.Position.Z, life = p.Life.ToString(),
+                    trophies = p.Trophies, credit = p.Credit });
+            var vital = view.Hunt?.Crew[0];
+            var hit = vital != null && vital.Health == 0 ? Run.HuntBot.Cause(vital.Felled) : null;
             return new
             {
                 players, leverTick, clock = view.Clock, life = view.Crew[0].Life.ToString(),
+                health = vital?.Health, fever = vital?.Fever, hit,
                 weight = view.BarrelHolder, plate = view.Barrel.At.Distance(view.Island.Works.Plate),
                 sluice = view.Sluice >= Mechanics.SluiceTravel - Mechanics.Bevel,
                 lid = view.LidTicks == Harbor.Open, held = view.Grip == Grip.Player && view.Holder == 0,
