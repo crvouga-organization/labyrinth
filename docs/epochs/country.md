@@ -32,6 +32,18 @@ The raised floor, trading bench, paired side shutters and brass bird are
 specific to Sedge. All meshes are original. The door is pinned back and
 the shutters stay open. Neither has a moving latch.
 
+At dusk the small oil lamp hangs from the shutter jamb. Its glass and
+local light share the same offset from the fitted wall. That visual glow
+cannot warm a party. For a lit hearth, [the run](../../Assets/Labyrinth/Contracts/Run/RunPlan.MazeAreas.cs)
+checks a 3.4 m radius in three dimensions and traces from the bowl 800 mm
+above its footing to the visitor's waist 1 m above their feet. Fitted
+walls and the live positions of the maze works can cut the line. Recovery,
+the status display and a companion's choice of resting place use the same
+test. This approximates radiant heat. It ignores air circulation. The
+edition-three survey across 78 pages and two visits found 312 fires and
+8,294 blocked samples. Test each source independently. The other side
+of a partition can have a fire of its own.
+
 The run's building index carries the walls, window voids, threshold,
 steps, bed, shelves and counter. Its ordinary contacts stop movement,
 sight and reach. The floor also holds bundles and a wound clockwork bird.
@@ -52,6 +64,23 @@ The trail, footing, roll, reach, lid and persistent inventory follow the
 same selected load. These are historical remains, without a live wreck
 or a simulated storm.
 
+## A gap in the cellar
+
+In the Empty Houses three rats could pile up at one ankle. Each now
+tests the flank in front of its next step and tries the nearer open side
+when it can see a way around. The same living bodies obstruct the step,
+lunge and bite. The existing senses still decide when to give chase.
+The paw scrape on noticing someone and short rattle before springing
+start at the animal, including behind the listener.
+
+The step draws on [observations of touch before foot placement](https://pmc.ncbi.nlm.nih.gov/articles/PMC6015872/)
+and [Reynolds's local steering behaviours](https://www.red3d.com/cwr/papers/1999/gdc99steer.html).
+The [simulation](../../Assets/Labyrinth/Simulation/Run/RunFoes.cs)
+uses the body radius, a short line of sight and ordinary foot clearance.
+It does not model individual whiskers. Stop the leading animal for 30
+ticks and load midway. All three must eventually reach a strike. Centres
+that once coincided must stay at least one diameter (560 mm) apart.
+
 ## Checks
 
 Run from the repository root with the portable suite available.
@@ -60,6 +89,9 @@ Run from the repository root with the portable suite available.
 ./lab check run hut 7 14 3 8
 ./lab check run salvage 3 7 8 14
 ./lab check presentation counter fittings
+./lab check hunt --ways --seed 8
+./lab check foes --trials --seed 7
+./lab check presentation audio
 ./lab check world --seed 7679935856108734578 --sight
 ```
 
