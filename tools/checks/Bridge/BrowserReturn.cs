@@ -44,6 +44,7 @@ namespace Labyrinth.Checks
                 shortcut = At(w.Shortcut.Along(-3)),
                 outer = loaded.Around(w.Shortcut.Along(-3), w.Entrance.Along(3), w.Pan, Mechanics.BallastHalf).ConvertAll(At),
                 outside = At(w.Entrance.Along(-3)), road, berth = At(harbor.Berth),
+                clearance = Rules.FreightRadius + Mechanics.SailorRadius,
                 ship = At(harbor.Ship + new Point(.58f, 4)), cradle = At(harbor.Cradle),
                 through = harbor.Davits ? new[] { At(harbor.Ship + new Point(-1.79f, Tender.Station)),
                     At(harbor.Ship + new Point(-1.39f, 2.42f)) } : null,
