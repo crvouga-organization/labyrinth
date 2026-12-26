@@ -29,7 +29,9 @@ namespace Labyrinth.Checks
                 home.Shortfall, home.Stores, home.Trips);
             var other = new Interior(alternate, shell);
             Require(other.Loft.Berths + loft.Berths == 5 && other.Loft.Flight.Equals(loft.Flight) &&
-                    other.Counter.Equals(room.Counter), $"A change of income moved the stair at {tag}");
+                    other.Counter.Equals(room.Counter) && other.Loft.Divider(1).Equals(loft.Divider(1)) &&
+                    !other.Loft.Headboard.Equals(loft.Headboard),
+                    $"A change of income moved the stair or missed the last partition at {tag}");
             float eye = room.Floor + 1.56f, high = loft.Level + 1.56f;
             Point overRail = loft.At(-.48f, loft.Overlook - .71f);
             Require(!ground.Visible(loft.View, eye, loft.View, high) &&
@@ -40,9 +42,25 @@ namespace Labyrinth.Checks
             var above = new AcousticScene(overRail, high, 0);
             Require(voice.Screened(island, below).Obstruction > .41f &&
                     voice.Screened(island, above).Obstruction == 0, $"No change through planks at {tag}");
-            Point rail = loft.At(-.48f, loft.Overlook - .42f);
-            Require(!contacts.Clear(loft.View, loft.Level + .71f, rail, loft.Level + .71f) &&
-                    contacts.Clear(loft.View, high, rail, high), $"Unprotected gallery edge at {tag}");
+            bool Through(Point p, float height)
+            {
+                Point offset = loft.Inward * .29f;
+                float y = loft.Level + height;
+                bool clear = contacts.Clear(p - offset, y, p + offset, y);
+                Require(clear == ground.Visible(p - offset, y, p + offset, y),
+                        $"Sight and contact disagree at {p}, {height:F2} m on {tag}");
+                return clear;
+            }
+            using var rails = loft.Rails().GetEnumerator();
+            Require(rails.MoveNext(), $"No guard at {tag}");
+            Block rail = rails.Current;
+            Point post = loft.Upright(rail, 2).Center;
+            Point gap = (post + loft.Upright(rail, 3).Center) * .5f;
+            Require(!Through(post, .71f) && Through(gap, .71f) && !Through(gap, .06f) &&
+                    !Through(gap, InnLoft.Guard - .05f) && Through(gap, 1.16f),
+                    $"Interrupted rail or blocked spindle gap at {tag}");
+            Point pillow = loft.Divider(1).Center;
+            Require(!Through(pillow, .43f) && Through(pillow, 1.21f), $"Missing bed partition at {tag}");
 
             // Drive a loaded shoulder through both corners, across the
             // landing and back without vertical input or changing decks.

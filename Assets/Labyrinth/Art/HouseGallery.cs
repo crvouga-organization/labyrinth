@@ -8,10 +8,9 @@ namespace Labyrinth.Art
     {
         // Heavy timber nailed into the rear and side plates, with a
         // hung beam carrying the long edge over the dining benches.
-        internal void GalleryFrame(InnLoft loft, float tie, int frame, int dye)
+        internal void GalleryFrame(InnLoft loft, int frame, int dye)
         {
             V u = At(loft.Across,0), n = At(loft.Inward,0);
-            V AtEdge(float x, float z) => At(loft.At(x,z),loft.Level);
             int oak = Mix(Oak,0x572c15,.37f);
             int boards = Market.For(island).LocalShafts ? 0xa86c43 : 0xad8763;
 
@@ -46,43 +45,59 @@ namespace Labyrinth.Art
                 V span = x > z ? u : n, facing = x > z ? -n : u;
                 float length = 2*Max(x,z);
                 V ends = span*(length*.5f);
-                V finish = centre+Y*(InnLoft.Guard-.055f);
-                Slab(finish,2*ends,Y*.11f,facing*.127f,boards);
-                Slab(centre+Y*.069f,2*ends,Y*.138f,facing*.107f,frame);
+                V finish = centre+Y*(InnLoft.Guard-InnLoft.Cap*.5f);
+                Slab(finish,2*ends,Y*InnLoft.Cap,facing*.127f,boards);
+                Slab(centre+Y*(InnLoft.FootRail*.5f),2*ends,Y*InnLoft.FootRail,facing*InnLoft.Rail,frame);
                 Slab(centre-Y*.115f,2*ends,Y*.233f,facing*.151f,oak);
-                int bays = (int)Ceiling(length/.86f);
-                V start = centre-ends, step = span*(length/bays);
-                for (int i = 0; i < bays; ++i)
+                int bays = InnLoft.Gaps(rail);
+                V right = span*(InnLoft.Spindle*.5f), front = facing*(InnLoft.Spindle*.5f);
+                for (int i = 0; i <= bays; ++i)
                 {
-                    V foot = start+step*i;
-                    Slab(foot+Y*.472f,span*.105f,Y*.951f,facing*.105f,frame);
+                    var spindle = loft.Upright(rail,i);
+                    V foot = At(spindle.Center,loft.Level+InnLoft.FootRail);
+                    V high = At(spindle.Center,spindle.Top);
+                    int paint = i%3 == 0 ? Mix(dye,frame,.41f) : boards;
                     foreach (int s in Sides)
                     {
-                        V side = facing*s;
-                        V a = foot+Y*.094f+side*.024f;
-                        V b = a+step, cap = Y*.804f;
-                        Panel(a,b,b+cap,a+cap,side,Mix(dye,Umber,.63f),Wood,oak);
-                        V peg = (a+b)*.5f+side*.006f;
-                        V peak = peg+cap*.89f, basePoint = peg+cap*.14f;
-                        V rib = peg+cap*.56f;
-                        Panel(peak,rib+step*.263f,basePoint,rib-step*.263f,side,dye,Wood,Mix(dye,Gold,.58f));
+                        V side = front*s, edge = right*s;
+                        Panel(foot+side-right,foot+side+right,high+side+right,high+side-right,side,oak,Wood,paint);
+                        Panel(foot+edge-front,foot+edge+front,high+edge+front,high+edge-front,edge,oak,Wood,paint);
                     }
                 }
-                Slab(centre+ends+Y*.472f,span*.101f,Y*.951f,facing*.101f,frame);
             }
 
-            V end = AtEdge(InnLoft.Return-.063f,loft.Overlook+.053f);
-            V middle = AtEdge((InnLoft.Return-loft.EdgeX)*.5f,loft.Overlook+.053f);
-            foreach (var at in new[] { end, middle })
+            foreach (var post in new[] { loft.Hanger(true), loft.Hanger(false) })
             {
-                V bottom = at-Y*.136f;
-                V head = At(new Point(at.X,at.Z),tie-.085f);
+                V bottom = At(post.Center,loft.Level-.136f);
+                V head = At(post.Center,post.Top);
                 Beam(head-n*1.21f,head+n*1.21f,.15f,oak);
                 Beam(bottom,head,.12f,frame);
                 Beam(head-Y*.52f,head-n*.5f,.073f,oak);
                 Beam(head-Y*.52f,head+n*.5f,.073f,oak);
                 V strap = bottom+Y*.28f;
                 Slab(strap,u*.138f,Y*.058f,n*.138f,Pitch);
+            }
+            // Little linen-lined bays shade the pillows from the opening.
+            var back = loft.Headboard;
+            Slab(At(back.Center,(back.Top+loft.Level)*.5f),u*(Abs(back.Half.Dot(loft.Across))*2),
+                 Y*(back.Top-loft.Level),n*(Abs(back.Half.Dot(loft.Inward))*2),oak);
+            for (int i = 0; i <= loft.Berths; ++i)
+            {
+                Block screen = loft.Divider(i);
+                V end = u*Abs(screen.Half.Dot(loft.Across)), side = n*Abs(screen.Half.Dot(loft.Inward));
+                V foot = At(screen.Center,loft.Level), head = At(screen.Center,screen.Top);
+                Slab((foot+head)*.5f,end*2,head-foot,side*2,frame);
+                Slab((foot+head)*.5f+end-u*.045f,u*.09f,head-foot,n*.095f,boards);
+                Slab(head-Y*.041f,end*2,Y*.082f,n*.104f,boards);
+                foreach (int s in Sides)
+                {
+                    V a = foot+side*(s*1.06f)+Y*.21f, b = a+Y*.695f;
+                    V edge = end*.797f;
+                    int cloth = Mix(dye,Hemp,.28f);
+                    Panel(a-edge,a+edge,b+edge,b-edge,n*s,Tint(cloth,.62f),Cloth,cloth);
+                    V hem = b+side*(s*.082f)-Y*.057f;
+                    Panel(hem-edge,hem+edge,hem+edge+Y*.024f,hem-edge+Y*.024f,n*s,Linen,Cloth,Gold);
+                }
             }
             StairJoinery(loft,frame,dye,boards);
         }
@@ -97,10 +112,16 @@ namespace Labyrinth.Art
                 var mat = new GuestBed(loft,i);
                 V p = At(mat.Center,mat.MatY);
                 V edge = n*(Interior.MatWidth*.5f), end = across*(Interior.MatLength*.5f);
-                int quilt = Mix(dye,0x933d2a,.22f*i);
+                int quilt = i == 1 ? Mix(dye,0x254f51,.77f) : Mix(dye,0x933d2a,.22f*i);
                 Slab(p-Y*.035f,end*2,Y*.07f,edge*2,Hemp,Cloth);
                 V foot = p+end+Y*.023f, shoulder = p-end*.37f+Y*.031f;
                 Panel(foot-edge,foot+edge,shoulder+edge,shoulder-edge,Y,Tint(quilt,.65f),Cloth,quilt);
+                V weave = foot-across*.208f+Y*.005f;
+                foreach (int s in Sides)
+                {
+                    V row = weave+across*(s*.059f), width = across*.013f;
+                    Panel(row-edge-width,row-edge+width,row+edge+width,row+edge-width,Y,Hemp,Cloth,Linen);
+                }
                 V band = shoulder-across*.146f-Y*.021f;
                 Panel(shoulder-edge,shoulder+edge,band+edge,band-edge,Y,Linen,Cloth,Gold);
                 foreach (int s in Sides)

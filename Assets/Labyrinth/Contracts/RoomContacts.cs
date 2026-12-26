@@ -61,7 +61,18 @@ namespace Labyrinth.Contracts
             if (!Loft.Built) yield break;
             foreach (var part in Loft.Boards())
                 yield return (part, part.Top > Loft.Level ? Loft.Level : Loft.Level - InnLoft.Deck);
-            foreach (var rail in Loft.Rails()) yield return (rail, Loft.Level);
+            yield return (Loft.Headboard, Loft.Level);
+            for (int i = 0; i <= Loft.Berths; i++) yield return (Loft.Divider(i), Loft.Level);
+            foreach (var rail in Loft.Rails())
+            {
+                yield return (new Block(rail.Center, rail.Half, Loft.Level + InnLoft.FootRail), Loft.Level);
+                yield return (rail, rail.Top - InnLoft.Cap);
+                int gaps = InnLoft.Gaps(rail);
+                for (int i = 0; i <= gaps; i++)
+                    yield return (Loft.Upright(rail, i), Loft.Level + InnLoft.FootRail);
+            }
+            yield return (Loft.Hanger(true), Loft.Level);
+            yield return (Loft.Hanger(false), Loft.Level);
             if (treads)
                 for (int i = 0; i < InnLoft.Steps; i++) yield return (Loft.Step(i), Floor);
         }

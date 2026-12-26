@@ -13,9 +13,11 @@ namespace Labyrinth.Contracts
         public const float Tread = Run / Steps, Riser = Rise / Steps;
         public const float Toe = 1.186f, Head = Toe + Run, Deck = .178f, Guard = .984f;
         public const float Edge = .175f, Stringer = .105f, Rail = .095f;
+        public const float FootRail = .138f, Cap = .11f, Spindle = .084f;
         public const float Inner = 3.12f, Return = .60f;
         public readonly Point Door, Across, Inward;
-        public readonly float Half, Depth, Floor;
+        public readonly float Half, Depth, Floor, Tie;
+        const float BedOffset = .55f, BedPitch = 1.13f;
         public readonly int Berths;
         public bool Built => Berths > 0;
         public float Level => Floor + Rise;
@@ -47,6 +49,7 @@ namespace Labyrinth.Contracts
             Half = half;
             Depth = depth;
             Floor = h.Floor;
+            Tie = Plate(wall.Top - h.Sill, Min(half, depth * .5f)) + h.Sill;
             Berths = h.Income > h.Residents ? 3 : 2;
         }
 
@@ -65,9 +68,27 @@ namespace Labyrinth.Contracts
         public Block Gallery => Span(-EdgeX, Return, Overlook, Back, Level);
         public Block Berth(int i)
         {
-            float z = Overlook + .55f + i * 1.13f;
+            float z = Overlook + BedOffset + i * BedPitch;
             return Span(-EdgeX + .213f, -EdgeX + .213f + Interior.MatLength, z, z + Interior.MatWidth,
                         Level + .07f);
+        }
+
+        // The partitions screen faces without closing the foot of a
+        // bed or the central passage. They grow with the number of beds.
+        public Block Divider(int i)
+        {
+            float z = Overlook + BedOffset - (BedPitch - Interior.MatWidth) * .5f + i * BedPitch;
+            return Span(-EdgeX + .198f, -EdgeX + 1.41f, z - .031f, z + .031f, Level + 1.07f);
+        }
+
+        public Block Headboard
+        {
+            get
+            {
+                float z = Overlook + BedOffset - (BedPitch - Interior.MatWidth) * .5f;
+                return Span(-EdgeX + .116f, -EdgeX + .198f, z - .031f,
+                            z + Berths * BedPitch + .031f, Level + .77f);
+            }
         }
 
         public IEnumerable<Block> Boards()
@@ -85,6 +106,26 @@ namespace Labyrinth.Contracts
             yield return Span(Return, Inner, Passage, Passage + Rail, Level + Guard);
             yield return Span(Inner, Inner + Rail, Head, Passage, Level + Guard);
             yield return Span(Inner + Rail, StairX, Head, Head + Rail, Level + Guard);
+        }
+
+        // Keep sight through the gallery open at a seated height.
+        // Even the widest space between uprights is narrower than a body.
+        public static int Gaps(Block rail) =>
+            (int)Max(1, Ceiling((2 * Max(rail.Half.X, rail.Half.Z) - Spindle) / .34f));
+
+        public Block Upright(Block rail, int i)
+        {
+            float extent = Max(rail.Half.X, rail.Half.Z) - Spindle * .5f;
+            bool alongX = rail.Half.X > rail.Half.Z;
+            Point axis = alongX ? new Point(1, 0) : new Point(0, 1);
+            Point at = rail.Center + axis * ((2f * i / Gaps(rail) - 1) * extent);
+            return new Block(at, new Point(Spindle, Spindle) * .5f, Level + Guard - Cap);
+        }
+
+        public Block Hanger(bool end)
+        {
+            float x = end ? Return - .063f : (Return - EdgeX) * .5f;
+            return new Block(At(x, Overlook + .053f), new Point(.06f, .06f), Tie - .085f);
         }
 
         // The closed stringer and cupboards below the stairs meet the

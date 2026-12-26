@@ -22,7 +22,13 @@ namespace Labyrinth.Art
                 V tie = post+Y*(eave-.164f);
                 V spring = post+Y*2.345f;
                 Batten(spring,n*(room.Depth-.34f),Y*.173f,-u*(s*.137f),frame);
-                if (room.Loft.Built && V.Dot(u*s,At(room.Loft.Across,0)) > 0) continue;
+                if (room.Loft.Built)
+                {
+                    // A short knee above standing room clears heads on the
+                    // bunks and a loaded shoulder on the stairs.
+                    Beam(tie-Y*.51f,tie-u*(s*.568f),.105f,frame);
+                    continue;
+                }
                 Beam(spring,tie-u*(s*1.59f),.142f,frame);
                 Beam(spring+Y*.368f,tie-u*(s*.568f),.067f,Oak);
             }
@@ -30,7 +36,7 @@ namespace Labyrinth.Art
             void Light(V wall, V facing)
             {
                 V edge = V.Cross(Y,facing)*.397f;
-                V foot = wall+Y*2.627f;
+                V foot = wall+Y*(room.UpperLight-.4925f);
                 V top = foot+Y*.985f;
                 foreach (int k in Sides)
                 {

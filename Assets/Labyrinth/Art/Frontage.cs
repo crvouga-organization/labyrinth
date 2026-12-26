@@ -135,7 +135,7 @@ namespace Labyrinth.Art
             bool plant = face.Job == MarketRole.Gardener ? !lamp || !face.Weather(n) :
                          !lamp && (face.Job == MarketRole.Innkeeper || face.Job == MarketRole.Shopkeeper);
             HouseLight(p,n,narrow,clear,face,room,flowers:plant ? Rules.Stream(key,(ulong)(41+side)) : null);
-            if (upper) HouseLight(panel+Y*3.12f,n,true,clear,face,room,true);
+            if (upper) HouseLight(panel+Y*room.UpperLight,n,true,clear,face,room,true);
             if (!face.Open) return;
             if (rail) PegRail(panel,n,width,side,face);
             if (!lamp && !narrow && face.Job == MarketRole.Forester) Billets(panel,n,face);

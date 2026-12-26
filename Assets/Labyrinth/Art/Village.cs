@@ -289,7 +289,7 @@ namespace Labyrinth.Art
                         HouseLight(casement,across*s,narrow,2*d/bays-.15f,face,room,
                                    flowers:plant ? Rules.Stream(baseKey,18) : null);
                     }
-                    if (upperFloor) HouseLight(casement+Y*1.67f,across*s,true,2*d/bays-.15f,face,room,true);
+                    if (upperFloor) HouseLight(casement+Y*(room.UpperLight-1.448f),across*s,true,2*d/bays-.15f,face,room,true);
                 }
                 if (bays > 1)
                     Beam(side+Y*.26f,side+Y*eave,.136f,Umber);
@@ -308,7 +308,7 @@ namespace Labyrinth.Art
             Entry(door,across,outwards,face.Paint,key,Traffic(home,yard));
             if (shaft.Grist.Fitted)
                 GrindingFloor(shaft.Grist,sill+eave,face.Frame,face.Paint,home);
-            if (room.Loft.Built) GalleryFrame(room.Loft,sill+eave,face.Frame,dye);
+            if (room.Loft.Built) GalleryFrame(room.Loft,face.Frame,dye);
             if (occupied)
                 Furnish(home.Value,room,job,eave,finish,trim);
             else if (home.HasValue || !(island is ILayeredIsland { Atlas: { } }))

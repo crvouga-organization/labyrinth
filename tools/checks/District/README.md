@@ -74,6 +74,15 @@ absent crewmates. A player keeps their standing contact at the access
 point. The sleeping pose uses the actual mat and pillow. Both sides
 read the berth from the same confirmed position and life state.
 
+The upper window centres rise to 1.345 m above that deck. Fit the
+headboard to the number of guest mattresses and run short lined
+screens between their pillows. Keep an open end towards the common
+aisle. A sight ray 710 mm above the gallery can pass between the
+uprights. The same ray meets timber when moved onto a post, down
+to the foot rail or up to the cap. The chamber and the taproom
+share the sound of conversation across this opening. Only the
+heavy deck muffles the sound between these two floors.
+
 Run `./lab check journey --seed 7 --inn` in a populated port. Two sailors
 cross on the launch and climb from the taproom in both voyage and hunt.
 Request one pallet twice on the same tick, then change just the first

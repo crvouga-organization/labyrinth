@@ -17,6 +17,7 @@ namespace Labyrinth.Contracts
         public readonly Fitting Bench, Seat, Cupboard;
         public readonly Fitting Counter, Table, Hearth;
         public readonly InnLoft Loft;
+        public float UpperLight => Loft.Built ? Loft.Level + 1.345f - Sill : 3.12f;
         public readonly float Floor;
         public Point Pillow => Bed + Headward * .78f;
         public float MatY => Floor + .07f;

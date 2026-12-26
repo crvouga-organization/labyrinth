@@ -167,11 +167,18 @@ namespace Labyrinth.Checks
                     if (room.Loft.Built)
                     {
                         var loft = room.Loft;
-                        workshop.GalleryFrame(loft, room.Sill + eave, face.Frame, face.Paint);
+                        workshop.GalleryFrame(loft,  face.Frame, face.Paint);
                         var frame = workshop.Take();
                         CheckMesh(frame);
                         Require(frame.Indices.Length <= 1800 * 3 && frame.Vertices.Length <= 3800,
                                 $"Gallery framing at {tag} costs {frame.Indices.Length / 3} triangles, {frame.Vertices.Length} vertices");
+                        for (int j = 0; j <= loft.Berths; ++j)
+                        {
+                            Block end = loft.Divider(j);
+                            Require(Array.Exists(frame.Vertices, v =>
+                                new Point(v.X, v.Z).Distance(end.Center + end.Half) < .001f &&
+                                MathF.Abs(v.Y - end.Top) < .001f), $"Missing partition {j} at {tag}");
+                        }
                         for (int j = 0; j < InnLoft.Steps; ++j)
                         {
                             Point p = loft.At(loft.StairX, InnLoft.Toe + (j + 1) * InnLoft.Tread);
