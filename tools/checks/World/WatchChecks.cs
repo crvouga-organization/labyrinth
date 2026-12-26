@@ -22,7 +22,7 @@ namespace Labyrinth.Checks
             var stone = relief.Masonry.Single(s => s.Kind == Feature.Watchtower);
             Require(tower != null && tower == stone.Watch && stone.Center.Equals(tower.Center) &&
                 tower.Floor > island.Sample(tower.Center).Y && Abs(tower.Top - stone.Top) < .001f &&
-                tower.Stair.Rise <= .19f && tower.Stair.Pitch - GateWatch.Tread -
+                tower.Stair.Rise <= .17f && tower.Stair.Pitch - GateWatch.Tread -
                 WindingStair.Landing * tower.Stair.Rise > 2.16f, where + " lost the surveyed floor, pitch or headroom");
             var step = tower.Stair;
             Point center = tower.Center;

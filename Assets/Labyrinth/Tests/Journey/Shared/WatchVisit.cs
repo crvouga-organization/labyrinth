@@ -34,7 +34,7 @@ namespace Labyrinth.Tests.Journey
             walk.Route(tower.Entry, map: patrol);
             var flight = tower.Stair;
             int end = flight.Steps + 2;
-            float previous = walk.game[0].Y, peak = 0;
+            float previous = walk.game[0].Y, peak = 0, slip = 0;
             void CheckHeight()
             {
                 float y = walk.game[0].Y;
@@ -56,17 +56,23 @@ namespace Labyrinth.Tests.Journey
                 {
                     Point stop = walk.Here;
                     walk.Wait(Rules.Hz);
+                    float first = stop.Distance(walk.Here);
+                    Point saved = walk.Here;
                     walk.Reload();
+                    float reset = saved.Distance(walk.Here);
                     walk.Wait(Rules.Hz);
                     CheckHeight();
-                    walk.Check(stop.Distance(walk.Here) < .08f && MathF.Abs(previous - y) < .14f,
-                        "moved off the sentry stair after a reload");
+                    float total = stop.Distance(walk.Here);
+                    slip = MathF.Max(slip, MathF.Max(total, first));
+                    walk.Check(slip < .08f && reset < .001f && MathF.Abs(previous - y) < .14f,
+                        $"drift before reload {first:F4} m, restore {reset:F4} m, both pauses {total:F4} m, " +
+                        $"feet {previous:F3} m, tread {y:F3} m");
                 }
             }
             walk.Go(tower.Entry, witness: CheckHeight);
             walk.Route(fork, map: patrol);
             return $"Gate watch {walk.Site.Seed}, {flight.Steps} stone treads to {tower.Deck - tower.Floor:F2} m. " +
-                $"Walked back to the gate. Peak step {peak:F3} m, {walk.report.Reloads} reloads.";
+                $"Walked back to the gate. Peak step {peak:F3} m, stopped drift {slip:F4} m, {walk.report.Reloads} reloads.";
         }
     }
 }

@@ -11,7 +11,7 @@ namespace Labyrinth.Contracts
     {
         public const float Bore = 1.17f, Jamb = .63f, Lintel = 2.35f;
         public const float Arrow = .14f, Sill = .96f, Light = .91f;
-        public const float Guard = .89f, Tread = .172f, Post = .036f;
+        public const float Guard = .89f, Tread = .154f, Post = .036f;
         public readonly Point Center, RoadEnd, Outlook;
         public readonly float Half, Top, Base;
         public readonly WindingStair Stair;
@@ -49,7 +49,9 @@ namespace Labyrinth.Contracts
             Point door = eastWest
                 ? new Point(Sign(approach.X), 0) : new Point(0, Sign(approach.Z));
             float floor = grade + .06f, lift = Top - Guard - floor;
-            int treads = (int)Ceiling(lift / .19f);
+            // Leave purchase on the inside of the walking line. A rounded
+            // boot touches the high side of the pitch even at rest.
+            int treads = (int)Ceiling(lift / .17f);
             Stair = new WindingStair(door, treads, floor, lift / treads, Tread);
             Plinth = new HistoricalSlab(Center, new Point(1, 0), bank.Half, Base, Floor);
             var walls = new List<HistoricalSlab>();

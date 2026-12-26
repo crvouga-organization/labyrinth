@@ -88,10 +88,10 @@ namespace Labyrinth.Art
                         Slab(a + axis + Y * (rise * (k + .5f)), u * size, Y * (rise - .011f), n * .07f,
                             k % 2 == 0 ? tip : Mix(tip, stone, .33f), Matte);
                 }
-                float band = entry ? .221f : .121f;
-                Slab(b + n * (half - .043f) + Y * (band * .5f), u * (2 * (width + band)), Y * band, n * .086f, tip, Matte);
                 if (!entry)
                 {
+                    const float band = .121f;
+                    Slab(b + n * (half - .043f) + Y * (band * .5f), u * (2 * (width + band)), Y * band, n * .086f, tip, Matte);
                     Slab(a + n * (half - .043f) - Y * .06f, u * (2 * width + .39f), Y * .12f, n * .086f, tip, Matte);
                     return;
                 }
@@ -195,15 +195,24 @@ namespace Labyrinth.Art
                 V a = Edge(i, core - .012f, y), b = Edge(i, rim, y);
                 V c = Edge(i + 1, rim, y), d = Edge(i + 1, core - .012f, y);
                 V down = -Y * stair.Slab;
-                V toward = V.Normalize(a - d);
-                V lip = -toward * .035f;
+                V toward = At(stair.Radial(i).Right, 0);
                 int color = Mix(stone, tip, i % 3 == 0 ? .38f : .21f);
-                Panel(a, b, b + lip, a + lip, Y, tip, Matte, color);
-                Panel(a + lip, b + lip, c, d, Y, color, Matte, stone);
+                // The exposed front edge takes the wear. Keep both ends
+                // of the bevel on the radial boundaries of the same wedge.
+                bool step = i < stair.Steps;
+                V wear = step ? -Y * .021f : V.Zero;
+                V heel = step ? V.Lerp(a, d, .13f) : a;
+                V toe = step ? V.Lerp(b, c, .13f) : b;
+                if (step)
+                {
+                    Panel(a + wear, b + wear, toe, heel, toward + Y, tip, Matte, Mix(tip, 0xf5e9cd, .46f));
+                    Tri(b + wear, toe, b + down, b - a, tip, Matte, shade);
+                }
+                Panel(heel, toe, c, d, Y, color, Matte, stone);
                 Panel(a + down, b + down, c + down, d + down, -Y, shade, Matte, stone);
-                Panel(a, b, b + down, a + down, toward, tip, Matte, shade);
+                Panel(a + wear, b + wear, b + down, a + down, toward, tip, Matte, shade);
                 Panel(d, c, c + down, d + down, -toward, stone, Matte, shade);
-                Panel(b, c, c + down, b + down, b - a, stone, Matte, shade);
+                Panel(toe, c, c + down, b + down, b - a, stone, Matte, shade);
             }
             for (int i = 0; i < 5; i++)
             {

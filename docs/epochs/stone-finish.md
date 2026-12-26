@@ -140,7 +140,7 @@ that strip and the plinth. Ground beyond the cleared edge keeps the
 original survey. Neither the expedition nor its camera enters the choice.
 
 The room starts 60 mm above the finished grade. Wind around a 397 mm
-radius stone newel at 18 treads per turn, with at most 190 mm rise per
+radius stone newel at 18 treads per turn, with at most 170 mm rise per
 tread. Stop 890 mm below the surveyed rim. Cut each light above a real
 tread and leave room below the landing. Never cut into the door. The
 plinth, wall pieces, slit positions, stair and guard supply the Workshop,
