@@ -33,8 +33,11 @@ internal static partial class Shot {
     pack.Layout("scan", ScanCorner.Size, "\"position\":[4,\"UNSIGNED_SHORT\",true,0],\"frame\":[4,\"BYTE\",true,8],\"sway\":[4,\"UNSIGNED_BYTE\",true,12],\"uv\":[2,\"UNSIGNED_SHORT\",true,16]");
     return Enumerable.Range(0, scans.Count).Select(scans.Part).ToArray();
   }
+  static List<(Point, Point)> SlabCuts;
   static partial void AddGround(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
     if (Environment.GetEnvironmentVariable("BARE") != null) return;
+    var paving = SlabCuts == null ? null : new CourtPaving(SlabCuts, chunks);
+    pack.Texture("_LabPaving", "2d", "rgba8", paving?.Width ?? 1, paving?.Height ?? 1, 1, paving?.Stones ?? new byte[4], "clamp", generate: false);
     var clock = Stopwatch.StartNew(); var survey = new CoverSurvey(S, Run ??= ThisRun()); PuzzleStage.Clear(survey, Run);
     pack.Layout("blade", BladeCorner.Size, "\"position\":[4,\"UNSIGNED_SHORT\",true,0],\"trait\":[4,\"UNSIGNED_BYTE\",true,8]");
     var blades = new (BladeCorner[] C, int[] F)[CoverBlades.Levels];
@@ -55,6 +58,7 @@ internal static partial class Shot {
       CoverBlades.Choose(eye, map, (low, high) => front(low, high) && !(one && Land.Hides(low, high)), tiles);
       var extra = new float[40]; extra[0] = pixel; extra[5] = -999; for (int k = 0; k < 8; k++) { extra[8 + 4 * k + 1] = -999; extra[8 + 4 * k + 3] = .5f; }
       long total = 0;
+      if (paving != null) { extra[1] = 1; extra[2] = paving.Low.X; extra[3] = paving.Low.Z; }
       for (int l = 0; l < tiles.Length; l++) {
         var placed = tiles[l].SelectMany(t => new[] { t.X, t.Y, t.Z, 1, 0, 1, 0, 0 }).ToArray(); total += tiles[l].Count * (long)blades[l].F.Length / 3;
         pack.Mesh("blades " + l, "blade", blades[l].C, blades[l].F, default, default, "Cover.Blade", "opaque", twosided: true, placed: placed, everywhere: true, cam: cam, extra: extra);

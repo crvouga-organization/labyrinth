@@ -313,8 +313,11 @@ namespace Labyrinth.Rendering
             yield return "maze stone";
             if (plan != null)
             {
+                maze ??= new MazeDrawing(plan, island);
+                var slabs = maze.Paving; // Keep the cuts while Hunt uploads and releases the courts.
                 Hunt = new HuntScene(plan, SurfaceMaterial);
                 foreach (object part in Hunt.Steps(island, meshes, root.transform, maze)) yield return part;
+                if (slabs != null) cover.Pave(new CourtPaving(slabs, prepared));
             }
             meshes.Finish();
         }

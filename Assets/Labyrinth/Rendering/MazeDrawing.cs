@@ -10,13 +10,18 @@ namespace Labyrinth.Rendering
     {
         internal readonly List<Fittings.Bed> Beds = new List<Fittings.Bed>();
         internal readonly List<MazeGlow> Glows = new List<MazeGlow>();
+        internal List<(Point, Point)> Paving { get; private set; }
         internal MazePieces Live { get; private set; }
         internal MantleSight Sight { get; private set; }
         bool grown, spent;
         readonly RunPlan plan;
         readonly IIsland island;
 
-        public MazeDrawing(RunPlan plan, IIsland island) { this.plan = plan; this.island = island; }
+        public MazeDrawing(RunPlan plan, IIsland island)
+        {
+            this.plan = plan; this.island = island;
+            if (plan.Edition >= 2) Paving = new List<(Point, Point)>();
+        }
 
         // The same fitted flags that hold back the grass. A bare joint
         // of a few millimetres still supports a boot on either side.
@@ -37,7 +42,8 @@ namespace Labyrinth.Rendering
             foreach (var _ in FoesForms.Grow(plan)) yield return null;
             if (grown) yield break;
             var openings = new List<FaceOpening>();
-            if (plan.Edition >= 2) foreach (int _ in Fittings.Courts(plan, island, Beds, Glows, openings)) yield return null;
+            if (plan.Edition >= 2)
+                foreach (int _ in Fittings.Courts(plan, island, Beds, Glows, openings, Paving)) yield return null;
             Sight = new MantleSight(plan, island);
             yield return null;
             foreach (int _ in Sight.Stand(Beds)) yield return null;
@@ -49,7 +55,7 @@ namespace Labyrinth.Rendering
         }
 
         // Once the graphics card has every court. What moves is still needed.
-        internal void LetGo() { Beds.Clear(); spent = true; }
+        internal void LetGo() { Beds.Clear(); Paving = null; spent = true; }
 
         public MazeDrawing Finish() { foreach (var _ in Steps()) { } return this; }
     }

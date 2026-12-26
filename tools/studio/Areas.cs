@@ -54,7 +54,7 @@ namespace Studio { internal static partial class Shot {
     var watch = System.Diagnostics.Stopwatch.StartNew();
     double worst = 0, last = 0; int courts = 0; var maze = new MazeDrawing(plan, S);
     foreach (var _ in maze.Steps()) { double now = watch.Elapsed.TotalMilliseconds; if (courts++ > 3) worst = Math.Max(worst, now - last); last = now; }
-    double still = watch.Elapsed.TotalMilliseconds; var beds = maze.Beds; var live = maze.Live; InMaze = maze.Sight; Glows.AddRange(maze.Glows);
+    double still = watch.Elapsed.TotalMilliseconds; var beds = maze.Beds; var live = maze.Live; InMaze = maze.Sight; SlabCuts = maze.Paving; Glows.AddRange(maze.Glows);
     var run = new RunState(plan) { Ticks = Read("TICK", 40) }; int awake = Read("AWAKE", 0);
     // LADDERS=1 shows them let down.
     if (Read("LADDERS", 0) > 0) for (int i = 0; i < plan.Spots.Count; i++) if (plan.Spots[i].Kind == SpotKind.Ladder) run.Spots[i] |= RunState.Opened;

@@ -17,7 +17,7 @@ Shader "Labyrinth/Cover"
         #include "LabyrinthLand.hlsl"
         #include "LabyrinthWind.hlsl"
 
-        float4 _CoverView;          // metres a pixel covers at one metre
+        float4 _CoverView;          // metres per pixel at one metre, paving present and origin
         float4 _CoverGather;        // the circle all of them stand in: middle, reach
         float4 _CoverPress[8];      // who stands in the grass: place and reach
         TEXTURE2D(_LabLay);         // height in two parts, slope along x and z
@@ -26,7 +26,23 @@ Shader "Labyrinth/Cover"
         SAMPLER(sampler_LabFacts);
         TEXTURE2D(_LabSward);       // room, tall, strand, lane
         SAMPLER(sampler_LabSward);
+        TEXTURE2D(_LabPaving);
         #define COVER_TILE 4.0
+
+        // CourtPaving keeps the cut edges of the actual flags. Test the
+        // displaced root, on blades and on the painted sheaves alike.
+        bool OnStone(float2 root)
+        {
+            float2 p = root - _CoverView.zw;
+            [branch] if (_CoverView.y == 0 || any(p < 0)) return false;
+            uint2 grid = (uint2)(floor(16 * root) - 16 * _CoverView.zw), at = grid >> uint2(3, 2);
+            uint width, height;
+            _LabPaving.GetDimensions(width, height);
+            [branch] if (any(at >= uint2(width, height))) return false;
+            float4 rows = LOAD_TEXTURE2D(_LabPaving, int2(at));
+            uint row = (uint)round(255 * rows[grid.y & 3u]);
+            return (row & (1u << (grid.x & 7u))) != 0u;
+        }
 
         struct BladeVertex
         {
@@ -154,6 +170,12 @@ Shader "Labyrinth/Cover"
             float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, at, 0);
             sward.y = Shoots(sward.y);
             root = heart + out_ * lerp(.34, .85, kin.z) * lerp(.72, 1, saturate(sward.y * 3));
+            [branch] if (OnStone(root))
+            {
+                o = (BladeVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
             float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, root / COVER_METRES, 0);
             float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
             float3 look = _WorldSpaceCameraPos - foot;
@@ -335,6 +357,12 @@ Shader "Labyrinth/Cover"
             float4 own = float4(Hash12(root * 7.13 + v.trait.y * 31), Hash12(root.yx * 5.37 + v.trait.z * 17),
                                 Hash12(root * 3.71 + v.trait.z * 53), Hash12(root.yx * 9.17 + v.trait.y * 11));
             root += (own.xy - .5) * .5;
+            [branch] if (OnStone(root))
+            {
+                o = (TuftVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
             float2 uv = root / COVER_METRES;
             float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, uv, 0);
             float4 soil = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, uv, 0);

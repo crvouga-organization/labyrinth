@@ -310,6 +310,28 @@ and head spans at load time. In the field check a wider head shades its
 fringe with the root and adjacent wall held fixed. The ground shader reads
 that field once in the fixed survey frame to blend turf and open soil.
 
+### Surviving courtyard floors
+
+The meadow chooses growth on half-metre samples. The cover shader still
+places each root away from the sample, sometimes on a surviving flag.
+At upload the workshop hands over the actual upper triangles from the
+old roads and courts. Sector cuts carry each footprint with its face
+even after the browser releases the mesh. The run adds the surviving
+steps, boards, sills and broken slabs after fitting them to the ground.
+A slab with sunken corners can still stand proud at its centre.
+
+`CourtPaving` packs this union once, using a bit per 62.5 mm square. The
+cell centre decides the contact. A joint under one cell wide may support
+no roots. Rounding in world coordinates keeps the test independent of the
+field's origin when a longer road survives. The blade and tuft shaders
+read the bit at the displaced root. Wind can still bend a leaf across a
+joint. The island survey, walking surface and roadside growth remain
+unchanged.
+
+The district checks compare the packed old courses before and after
+sectioning. The court checks in `./lab check run growth` test the actual
+cuts and sample breaks in open courts before the older layer is added.
+
 ### Exposed rock and woodland
 
 An optional `IRockSurvey` reads the existing geographic triangle. Positive

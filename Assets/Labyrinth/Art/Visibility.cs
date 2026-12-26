@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Labyrinth.Contracts;
 using static System.MathF;
 
 namespace Labyrinth.Art
@@ -64,8 +65,21 @@ namespace Labyrinth.Art
             // Reuse one lookup. Whole triangles, owners, normals and flex
             // stay intact even when an edge appears in two separate meshes.
             var lookup = new int[vertices.Length];
-            foreach (var section in bins)
+            List<(Point A, Point B, Point C)>[] paving = null;
+            if (source.Flagstones != null)
             {
+                paving = new List<(Point, Point, Point)>[bins.Length];
+                foreach (var face in source.Flagstones)
+                {
+                    float x = (face.A.X + face.B.X + face.C.X) / 3;
+                    float z = (face.A.Z + face.B.Z + face.C.Z) / 3;
+                    int i = Band(x - cx, dx) + 3 * Band(z - cz, dz);
+                    (paving[i] ??= new List<(Point, Point, Point)>()).Add(face);
+                }
+            }
+            for (int k = 0; k < bins.Length; k++)
+            {
+                var section = bins[k];
                 if (section == null) continue;
                 int size = 0;
                 foreach (int v in section)
@@ -87,7 +101,8 @@ namespace Labyrinth.Art
                     section[i] = id;
                 }
                 Array.Clear(lookup, 0, lookup.Length);
-                yield return new Chunk(source.Group, corners, section, flex, source.CastsShadow, waterline: bank) { Quarry = source.Quarry };
+                yield return new Chunk(source.Group, corners, section, flex, source.CastsShadow, waterline: bank)
+                    { Quarry = source.Quarry, Flagstones = paving?[k] };
             }
         }
     }

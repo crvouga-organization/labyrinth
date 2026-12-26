@@ -80,6 +80,9 @@ namespace Labyrinth.Art
         // The stone the old works were cut from, all their walls taken
         // together. Zero for a mesh that nobody laid in courses.
         public int Quarry { get; internal set; }
+        // Footprints of flags that survived the final cut. Their roots
+        // and joints matter even after LetGo releases the high detail.
+        public IReadOnlyList<(Point A, Point B, Point C)> Flagstones { get; internal set; }
 
         internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null,
                        bool castsShadow = true, byte[] leafCorners = null, bool bark = false,
@@ -218,6 +221,7 @@ namespace Labyrinth.Art
             if (art.HasMesh)
             {
                 var stone = art.Take();
+                stone.Flagstones = art.Flagstones;
                 art.PlantWalls(stone);
                 // The walls of an issued chart are modelled stone by stone.
                 if (island is ILayeredIsland { Atlas: { } }) stone.Quarry = Workshop.OneQuarry(stone);

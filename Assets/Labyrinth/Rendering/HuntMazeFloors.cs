@@ -128,7 +128,7 @@ namespace Labyrinth.Rendering
                 return east ? Over(off.X, off.Z) : Over(off.Z, off.X);
             }
 
-            public void Lay(Fittings f, Vector3 origin, uint stone)
+            public void Lay(Fittings f, Vector3 origin, List<(Point, Point)> paving, uint stone)
             {
                 uint other = boards ? 0x5a3f2b : Dye(stone, 0x55564e, .35f);
                 // Boards are pushed together, and the shader draws the joint. The
@@ -143,6 +143,7 @@ namespace Labyrinth.Rendering
                     uint tone = Dye(Dye(stone, other, Rules.Unit(g.Key, 7)), boards ? 0xa08a6cu : 0xa89f8cu, .26f * trodden);
                     byte panel = boards ? (byte)((uint)(g.Key & 3) << 6 | DistrictPanels.Timber) : Courses((int)(g.Key & 3)), saw = boards ? (byte)(g.Key >> 2 & 7) : (byte)0;
                     float a0 = g.A0 + gap, a1 = g.A1 - gap, b0 = g.B0 + gap, b1 = g.B1 - gap;
+                    paving?.Add((Out(a0, b0), Out(a1, b1)));
                     f.Flat(On(a0, b0, g.H00), On(a1, b0, g.H10), On(a1, b1, g.H11), On(a0, b1, g.H01), tone, kind, panel, saw);
                     // An edge shows only where its neighbour lies lower.
                     void Edge(float a, float b, float a2, float b2, float outA, float outB)
@@ -180,7 +181,7 @@ namespace Labyrinth.Rendering
             var floor = Levelled(m);
             if (floor == null) return false;
             // Boots keep the halls pale. The court lies wet and nobody comes.
-            floor.Lay(m.F, m.Origin, m.Area == AreaKind.Library ? new Slabs(m.Area, m.Seed, 0).Stone : m.Area == AreaKind.Halls ? Dye(MazeStone.Fresh(m.Rock), 0x8a8478, .30f) : Dye(MazeStone.Fresh(m.Rock), 0x3c443d, .60f));
+            floor.Lay(m.F, m.Origin, m.Paving, m.Area == AreaKind.Library ? new Slabs(m.Area, m.Seed, 0).Stone : m.Area == AreaKind.Halls ? Dye(MazeStone.Fresh(m.Rock), 0x8a8478, .30f) : Dye(MazeStone.Fresh(m.Rock), 0x3c443d, .60f));
             return true;
         }
     }

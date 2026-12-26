@@ -69,6 +69,7 @@ namespace Labyrinth.Rendering
         sealed class Mason
         {
             public Fittings F, Fine;
+            public List<(Point, Point)> Paving;
             public Bed Bed;
             public int Index;
             public List<FaceOpening> Openings;
@@ -107,7 +108,7 @@ namespace Labyrinth.Rendering
 
         // Everything still, for each block of courts that the hedges use too.
         // One step for each court, so that a browser can breathe in between.
-        internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows, List<FaceOpening> openings)
+        internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows, List<FaceOpening> openings, List<(Point, Point)> paving = null)
         {
             var rocks = MazeStone.Beds(plan, island);
             var beds = new Dictionary<(int, int), Bed>();
@@ -126,7 +127,7 @@ namespace Labyrinth.Rendering
                 if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
                 var m = new Mason
                 {
-                    F = bed.Core, Fine = bed.Fine, Bed = bed, Index = i, Openings = openings, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
+                    F = bed.Core, Fine = bed.Fine, Bed = bed, Index = i, Openings = openings, Paving = paving, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
                     Bay = bay, Area = kind, Rock = rocks[(int)kind], Seed = Seeded(plan, i)
                 };
                 Lightly(m, () => Pave(m));
@@ -346,7 +347,7 @@ namespace Labyrinth.Rendering
         // from rim to rim. The court to the south or west of it lays them.
         static void Sills(Mason m, in Slabs slabs)
         {
-            const float rim = 5.5f, deep = Maze.Pitch - 2 * rim;
+            const float rim = 5.5f, deep = Maze.Pitch - 2 * rim, endJoint = .004f, sideJoint = .006f;
             if (!slabs.Paved) return;
             for (int d = 0; d < 4; d++)
             {
@@ -366,13 +367,15 @@ namespace Labyrinth.Rendering
                     ulong id = Rules.Stream(seed, (ulong)(k + 60));
                     Vector3 On(Point along, float across, int n)
                     {
-                        Point q = m.Bay.At + way * (along.X + (n < 2 ? .004f : -.004f)) + side * (along.Z + across);
+                        Point q = m.Bay.At + way * (along.X + (n < 2 ? endJoint : -endJoint)) + side * (along.Z + across);
                         float y = m.Ground(q); low = Min(low, y); high = Max(high, y);
                         return m.Put(q, y + .024f + .006f * Rules.Unit(id, (ulong)n) + swell);
                     }
-                    Vector3 a = On(new Point(rim, a0), .006f, 0), b = On(new Point(rim, end), -.006f, 1), e = On(new Point(rim + deep, end), -.006f, 2), f = On(new Point(rim + deep, a0), .006f, 3);
+                    Vector3 a = On(new Point(rim, a0), sideJoint, 0), b = On(new Point(rim, end), -sideJoint, 1), e = On(new Point(rim + deep, end), -sideJoint, 2), f = On(new Point(rim + deep, a0), sideJoint, 3);
                     // Where it is steeper there are steps.
                     if (high - low > 1) continue;
+                    var joint = way * endJoint + side * sideJoint;
+                    m.Paving?.Add((near + joint, far - joint));
                     uint tone = Dye(Dye(slabs.Stone, slabs.Other, Rules.Unit(id, 7)), 0xa89f8c, .25f);
                     if (way.X > 0) m.F.Flat(a, f, e, b, tone, Matte, Courses((int)(id & 3))); else m.F.Flat(a, b, e, f, tone, Matte, Courses((int)(id & 3)));
                 }
@@ -422,6 +425,7 @@ namespace Labyrinth.Rendering
                         return m.Put(q, m.Ground(q) + lift + swell);
                     }
                     Vector3 a = On(-1, -1), b = On(1, -1), e = On(1, 1), f = On(-1, 1);
+                    m.Paving?.Add((p - half, p + half));
                     uint tone = Dye(slabs.Stone, slabs.Other, Rules.Unit(id, 3));
                     // Boots keep a slab pale. Moss takes the ones they miss.
                     if (kind != Wood) tone = Dye(Dye(tone, 0xa89f8c, .30f * trodden), 0x5d6446, .11f * sunk * (1 - .7f * trodden));
