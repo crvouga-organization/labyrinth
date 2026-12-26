@@ -89,19 +89,33 @@ namespace Labyrinth.Checks
                         (land.Atlas?.StandHistory == true ?
                         MathF.Abs((tag-8)/247f - RegionalCover.Standing(root)) <= .51f/247 : tag == 7),
                         $"Ground upload changed the survey at {p} on {island.Seed}");
+                // On the same patch the mineral may occupy only the
+                // untilled corners, even along a field edge or a grazed bank.
+                byte field = (byte)(i % 5 == 0 ? 255 : i % 5 == 1 ? 89 : 0);
+                var sample = new Vertex(new V(p.X,y,p.Z),V.UnitY,0x8b1800 | field,7);
+                var layer = corners[k] = new DistrictCorner(sample,null,0,false,water:land);
+                Require(layer.PaintBlue == field && (field == 0 || layer.B == field) &&
+                        layer.R == c.R && layer.G == c.G && layer.LeafFlex == c.LeafFlex &&
+                        layer.Pigment == c.Pigment && layer.Wheel == c.Wheel && layer.Detail == c.Detail &&
+                        bytes[stride*k+27] == tag,
+                        $"A stone crossed a field edge or changed water at {p} on {island.Seed}");
                 if (i == 0 || j == 0) continue;
                 faces.AddRange(new[] { k-n-1,k-1,k-n,k-n,k-1,k });
             }
             var original = (DistrictCorner[])corners.Clone();
             var old = MemoryMarshal.AsBytes(original.AsSpan());
-            for (int i = 27; i < old.Length; i += stride) old[i] = 7;
+            for (int i = 0; i < original.Length; i++)
+            {
+                old[stride*i+26] = corners[i].PaintBlue;
+                old[stride*i+27] = 7;
+            }
             var ids = faces.ToArray();
             Shape Reduced(DistrictCorner[] input) => new Reducer().Reduce(new Shape(input,ids),.25f);
             var earlier = Reduced(original);
             var later = Reduced(corners);
             Require(earlier.Faces.SequenceEqual(later.Faces) &&
                     earlier.Corners.Select(c => c.Position).SequenceEqual(later.Corners.Select(c => c.Position)),
-                    $"The height of the grass changed the ground mesh on {island.Seed}");
+                    $"Fitting the mineral or grass changed the ground mesh on {island.Seed}");
         }
 
         static void CheckSeedHeads(IIsland island, CoverSurvey survey, CoverScatter scatter)

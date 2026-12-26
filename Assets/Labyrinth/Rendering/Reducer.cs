@@ -367,7 +367,7 @@ namespace Labyrinth.Rendering
         // The normal counts as paint: it lights land and parts rock from turf.
         static double Paint(in DistrictCorner c, int which) => which switch
         {
-            0 => c.R * (1 / 255.0), 1 => c.G * (1 / 255.0), 2 => c.B * (1 / 255.0), 3 => c.LeafFlex * (1 / 255.0),
+            0 => c.R * (1 / 255.0), 1 => c.G * (1 / 255.0), 2 => c.PaintBlue * (1 / 255.0), 3 => c.LeafFlex * (1 / 255.0),
             4 => c.Pigment * (1 / 255.0), 5 => c.Wheel * (1 / 255.0), 6 => c.Detail * (1 / 255.0),
             7 => c.Normal.X, 8 => c.Normal.Y, _ => c.Normal.Z
         };

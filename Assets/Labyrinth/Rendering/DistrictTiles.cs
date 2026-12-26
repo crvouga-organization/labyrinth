@@ -184,6 +184,11 @@ namespace Labyrinth.Rendering
         readonly byte finish;
         public byte Material => Math.Min((byte)7, finish);
         public readonly byte LeafFlex, Pigment, Wheel, Detail;
+        // The occupied surface uses 0..89 for grazing and 255 for crop.
+        // Exposed stone can name its mineral and intact fraction in 96..223,
+        // only when tillage was zero. Read blue as paint on everything else.
+        const int Bed = 96;
+        public byte PaintBlue => finish >= 8 && B >= Bed && B < Bed+128 ? (byte)0 : B;
 
         // Outside the _PLAIN shader variant: water, glass, a wet mill wheel
         // and the window finish. Tailored bodies have their own upload.
@@ -215,10 +220,19 @@ namespace Labyrinth.Rendering
             }
             if (finish == 7)
             {
-                var facts = new GroundFacts(water,new Point(v.X,v.Z),v.Y,v.NY);
+                var p = new Point(v.X,v.Z);
+                var facts = new GroundFacts(water,p,v.Y,v.NY);
                 if (water?.Atlas?.StandHistory == true)
+                {
                     finish = (byte)(8 + (int)(RegionalCover.Standing(facts) * 247 + .5f));
-                LeafFlex = WaterBrook.Sounding(water,new Point(v.X,v.Z),v.Y,panel);
+                    // A clip through the turned field can leave a partial
+                    // value in this range. Keep the ordinary field encoding
+                    // there. StandingGrass is already zero above one third.
+                    if (B >= Bed && B < Bed+128) finish = 7;
+                    else if (B == 0 && G != 0 && GroundFacts.Outcrop(water,p,v.Y,out var rock,out float intact))
+                        B = (byte)(Bed + 16*(int)rock + (int)(intact*15+.5f));
+                }
+                LeafFlex = WaterBrook.Sounding(water,p,v.Y,panel);
                 Pigment = facts.Sand;
                 Wheel = facts.Litter;
                 Detail = facts.Moisture;

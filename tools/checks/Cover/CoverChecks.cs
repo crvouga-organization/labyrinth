@@ -33,6 +33,7 @@ namespace Labyrinth.Checks
             CheckSharedSums();
             CheckRoadRoughness();
             DistrictChecks.CheckTurningWear();
+            DistrictChecks.CheckBrokenBed();
             CheckMeshesEnd();
             for (int n = 0; n < count; n++)
             {
@@ -65,6 +66,20 @@ namespace Labyrinth.Checks
             Require(MathF.Abs(Rut(wet / .05f) - .05f) < 1e-6f && Rut(0) == .05f &&
                     Relief(0, 1, 0, 1) == 0 && MathF.Abs(Relief(0, 1, 1, 0) + .017f) < 1e-6f,
                     "changing the turf or traffic moved the wheel contact");
+            float Plate(float bare, float slope, float intact) => shader.Of("Plate",bare,slope,intact,0f);
+            Require(Plate(.59f,.03f,.92f) > .92f && Plate(.59f,.03f,.12f) == 0 &&
+                    Plate(.06f,.03f,.92f) == 0 && Plate(.59f,0,.92f) == 0,
+                    "flat meadow, buried seam or loose talus shows an intact granite plate");
+            float Screen(float turf, float standing, float glance) => shader.Of("ScreenedSoil",turf,standing,glance);
+            Require(Screen(.8f,.8f,.12f) > .5f && Screen(.8f,.8f,.9f) == 0 &&
+                    Screen(.8f,0,.12f) == 0 && Screen(.1f,.8f,.12f) == 0,
+                    "the shallow view closed a grazed field or lost the screening blades");
+            float Visible(float bare, float intact, float wear) => shader.Of("RoadStone",bare,intact,wear);
+            float edgeRock = (GroundFacts.KeepStone + GroundFacts.StrikeStone) * .5f;
+            Require(Visible(GroundFacts.KeepStone,1,1) == 0 && Visible(GroundFacts.StrikeStone,1,1) == 1 &&
+                    MathF.Abs(Visible(edgeRock,1,1)-.5f) < 1e-5f &&
+                    Visible(1,0,1) == 0 && Visible(1,1,0) == 0 && Visible(1,.8f,.42f) < Visible(1,.8f,.9f),
+                    "tyre exposed a buried or absent bed, or missed rock already carrying the sole");
             float Gravel(float scree, float grain) => shader.Of("Gravel", scree, grain);
             Require(Gravel(0, .85f) == 0 && Gravel(1, -.85f) == 1 &&
                     Gravel(.4f, 0) > .1f && Gravel(.7f, 0) < .9f &&
@@ -389,6 +404,51 @@ namespace Labyrinth.Checks
                 bool centre = p.Distance(Inside) < .25f;
                 return new Surface(3 + (centre ? shelf : 0), 3 + (centre ? pool : 0),
                                    .4f, .6f, 0, .5f, .98f, default);
+            }
+        }
+
+        // Hold the same seam, wear and grade. Only a local recorded fall
+        // makes the granite loose. Farm and water occupy their own bytes.
+        sealed class BrokenBank : Yard, ILayeredIsland
+        {
+            public IslandAtlas Atlas { get; }
+
+            public BrokenBank(bool fallen, bool fitted = true)
+            {
+                var cells = new LandCell[SurveyGrid.Count];
+                cells[SurveyGrid.Index(default)] = new LandCell
+                {
+                    Rock = Lithology.Granite, SoilCm = 15, Resistance = 233, Moisture = 52,
+                    Form = fallen ? Landform.Talus : Landform.None
+                };
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(cells),null,null,
+                    new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]),null,null,null,
+                    new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]),standHistory:fitted);
+            }
+        }
+
+        internal static void CheckBrokenBed()
+        {
+            var intact = new BrokenBank(false);
+            var loose = new BrokenBank(true);
+            var old = new BrokenBank(false,false);
+            DistrictCorner Upload(BrokenBank hill, int blue) => new DistrictCorner(
+                new Vertex(new V(0,24,0),V.Normalize(new V(.23f,1,0)),0x209c00 | blue,7),null,0,false,water:hill);
+            var solid = Upload(intact,0);
+            var fallen = Upload(loose,0);
+            var prior = Upload(old,0);
+            int granite = 96 + 16*(int)Lithology.Granite;
+            Program.Require(solid.B > granite && solid.B < granite+16 && fallen.B == granite &&
+                    solid.PaintBlue == fallen.PaintBlue && prior.B == 0 && solid.PaintBlue == prior.B &&
+                    solid.R == fallen.R && solid.G == fallen.G && solid.Detail == fallen.Detail &&
+                    solid.Detail == prior.Detail && solid.LeafFlex == prior.LeafFlex &&
+                    Upload(intact,89).B == 89 && Upload(intact,255).B == 255,
+                    "fall did not release the measured seam or changed an old field, water or wear");
+            for (int blue = 1; blue <= 255; blue++)
+            {
+                var clipped = Upload(intact,blue);
+                Program.Require(clipped.PaintBlue == blue && clipped.B == blue,
+                        "clipped edge of a field was mistaken for rock");
             }
         }
 

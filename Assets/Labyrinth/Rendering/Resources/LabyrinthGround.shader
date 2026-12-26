@@ -34,7 +34,7 @@ Shader "Labyrinth/Ground"
         {
             float4 position : POSITION;
             float3 normal : NORMAL;
-            float4 facts : COLOR;       // wear, bare rock, tilled, family + herb cover
+            float4 facts : COLOR;       // wear, bare rock, tilled or bed, family + herb cover
             float4 more : TEXCOORD0;    // depth under still water, sand, litter, moisture
         };
 
@@ -45,6 +45,7 @@ Shader "Labyrinth/Ground"
             float3 normal : TEXCOORD1;
             half4 facts : TEXCOORD2;
             half4 more : TEXCOORD3;
+            half4 bed : TEXCOORD4;      // local stone, intact fraction of the dipping seam
         };
 
         GroundVaryings GroundVertexMain(GroundVertex v)
@@ -54,6 +55,16 @@ Shader "Labyrinth/Ground"
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.facts = v.facts;
             o.facts.w = HerbCover(v.facts.w);
+            // Decode before interpolation. Only land without grazing or crop
+            // can carry a mineral. See DistrictCorner and Reducer.Paint.
+            o.bed = 0;
+            uint mark = (uint)(v.facts.z * 255 + .5);
+            if (v.facts.w * 255 > 7.5 && mark >= 96u && mark < 224u)
+            {
+                o.facts.z = 0;
+                mark -= 96u;
+                o.bed = half4(FreshStone(mark >> 4), (mark & 15u) / 15.0);
+            }
             o.more = v.more;
             o.clip = TransformWorldToHClip(o.world);
             float deep = Paved(o.world);
@@ -105,6 +116,12 @@ Shader "Labyrinth/Ground"
             {
                 Way w;
                 w.at = p.xz; w.ax = dx.xz; w.ay = dy.xz; w.u = float3(1, 0, 0); w.v = float3(0, 0, 1);
+                if (slice == SKIN_STRATA)
+                {
+                    float2x2 r = float2x2(.6, .8, -.8, .6);
+                    w.at = mul(r, w.at); w.ax = mul(r, w.ax); w.ay = mul(r, w.ay);
+                    w.u = float3(.6, 0, .8); w.v = float3(-.8, 0, .6);
+                }
                 if (slice >= UPRIGHT)
                 {
                     bool across = abs(n.x) > abs(n.z);
@@ -157,6 +174,27 @@ Shader "Labyrinth/Ground"
                 float fringe = 4 * scree * (1 - scree);
                 return smoothstep(.125, .985, scree + .45 * fringe * grain);
             }
+            // How much of the exposed face survives as one plate. Where the
+            // dipping bed is weak, weathering leaves loose stone instead.
+            float Plate(float bare, float slope, float strength, float mottling)
+            {
+                float sheet = strength + .8 * (bare - .45) + .58 * mottling;
+                return smoothstep(.25, .80, sheet) * smoothstep(.005, .030, slope) *
+                       smoothstep(.17, .60, bare) * saturate(strength * 5);
+            }
+            // A blade screens some soil when seen edge on. A grazed plot,
+            // beaten lane or place too thin to carry it cannot hide the soil.
+            float ScreenedSoil(float turf, float stems, float glance)
+            {
+                return smoothstep(.32, .045, glance) * smoothstep(.24, .77, turf) * saturate(1.12 * stems);
+            }
+            // Boot contact changes between .49 and .65 bare stone (GroundFacts).
+            // Repeated wheels clear fines off a hard seam and cannot sink
+            // into it as they do into soft dirt. No seam on older charts.
+            float RoadStone(float bare, float intact, float wear)
+            {
+                return smoothstep(.49, .65, bare) * smoothstep(.04, .58, intact) * smoothstep(.14, .87, wear);
+            }
             // A shallow road cut wears back to its bed first where
             // water can run downhill and wheels have broken the crust.
             float RoadCut(float bare, float steep, float wear, float rut, float patch)
@@ -171,10 +209,11 @@ Shader "Labyrinth/Ground"
                 float powder = tread * (1 - soak) * (.84 - .26 * rut);
                 return rough + powder * max(0, .85 - rough);
             }
-            half3 Tint(float slice, half3 meadow, half3 dust, float moist, Mottle spots)
+            half3 Tint(float slice, half3 meadow, half3 dust, float moist, Mottle spots, half3 mineral)
             {
                 if (slice >= UPRIGHT) slice -= UPRIGHT;
                 if (slice == SKIN_SHINGLE) return dust;
+                if (slice == SKIN_STRATA) return mineral;
                 return Dye(slice, meadow, moist, spots);
             }
             bool Turfed(float slice) { return slice == SKIN_TURF || slice == UPRIGHT + SKIN_TURF; }
@@ -242,11 +281,17 @@ Shader "Labyrinth/Ground"
 
                 // Shares, from the top of the pile down. The grain breaks every
                 // edge up, finer the closer one looks.
-                float crumb = away < 40 ? (Patch(flat * 6.3 + 11) - .5) * smoothstep(40, 26, away) : 0;
+                // The footprint of one pixel in square metres along its longer
+                // side. Looking along a hill it can cross several clumps even
+                // close by. Suppress fine grit before the wider knots of sod.
+                float span = max(dot(dx.xz, dx.xz), dot(dy.xz, dy.xz));
+                float grit = smoothstep(.13*.13, .035*.035, span);
+                float knots = smoothstep(.19*.19, .041*.041, span);
+                float crumb = away < 40 && grit > 0 ? (Patch(flat * 6.3 + 11) - .5) * grit * smoothstep(40, 26, away) : 0;
                 float grain = ((fine - .5) * 1.1 + crumb * .8) * .9;
                 float turf = TurfShare(wear, tilled, litter, edge, slope, TurfLoss(bare, moist), spots);
                 float knot = 0;
-                [branch] if (away < 45 && turf > .03 && turf < .97) knot = KnotAt(flat) * smoothstep(45, 32, away);
+                [branch] if (away < 45 && knots > 0 && turf > .03 && turf < .97) knot = KnotAt(flat) * knots * smoothstep(45, 32, away);
                 // Where the soil is deep, a steep place is a cut of earth and no
                 // rock. The turf hangs over its edge in tussocks.
                 float deep = smoothstep(.62, .25, bare + .25 * (wide - .5));
@@ -257,7 +302,36 @@ Shader "Labyrinth/Ground"
                 // Measure the lip of a wheel print with the same gradient
                 // as the edge of the sod. Damp earth yields up to 5 cm.
                 float mat = RootMat(bare, moist, cut);
-                float profile = Relief(mat, sod, rut, wear, moist);
+                half3 mineral = 1;
+                float ledge = 0, screeBed = 0, crack = 0, stone = 0;
+                [branch] if (i.bed.r > 0 && bare > .16 && slope < .25 && tilled < .2)
+                {
+                    // Stepped sheets of weathering rock. Long breaks run
+                    // across the hill. Shorter joints end at a shelf.
+                    float stratum = .76 * p.y + 1.13 * wide + .81 * mid + .097 * fine;
+                    float joint = .32 * p.z + .16 * p.x + .79 * wide + 1.1 * mid + .093 * fine;
+                    float2 part = frac(float2(joint + .38 * floor(stratum), stratum));
+                    float2 side = .5 - abs(part - .5);
+                    float gap = min(side.x, side.y) + .073 * (fine - .5) + .035 * crumb;
+                    // Cross joints foreshorten with the ground. The main seam
+                    // remains visible while one pixel resolves its height.
+                    float rim = smoothstep(.26, .05, max(abs(dx.y), abs(dy.y))) * (.55 + .45 * smoothstep(.39, .035, span));
+                    float split = smoothstep(.083, .004, gap) * smoothstep(.17, .009, span);
+                    split = max(split, .69 * rim * smoothstep(.19, .01, side.y));
+                    float grade = smoothstep(.25, .17, slope);
+                    float clear = saturate(1 - 5 * tilled - wear - 1.7 * edge) * grade;
+                    float mottling = .9 * (mid - .5) + .61 * (wide - .5) + .22 * (fine - .5);
+                    ledge = Plate(bare, slope, i.bed.w, mottling) * clear;
+                    ledge *= saturate(1.05 + .78 * (mid - .5) + .58 * (wide - .5) - .38 * split);
+                    float talus = smoothstep(.16, .57, bare) * smoothstep(.005, .030, slope);
+                    screeBed = saturate(talus * clear * (1 - .43 * i.bed.w) * (.91 + .72 * (wide - .5)));
+                    float tone = .78 + .81 * (part.y - .5) * rim
+                               + .56 * (mid - .5) + .30 * (wide - .5) - .26 * moist;
+                    mineral = i.bed.rgb * half3(2.91, 3.31, 3.76) * max(.28, tone);
+                    stone = RoadStone(bare, i.bed.w, wear) * saturate(1 - 5 * tilled - 1.7 * edge) * grade;
+                    crack = split * max(ledge, .57 * stone);
+                }
+                float profile = Relief(mat, sod, rut * (1 - stone), wear, moist);
                 float2 rise = float2(ddx(profile), ddy(profile));
                 float square = dx.x * dy.z - dx.z * dy.x;
                 rise = float2(rise.x * dy.z - rise.y * dx.z, rise.y * dx.x - rise.x * dy.x) / (abs(square) < 1e-9 ? 1e-9 : square);
@@ -313,6 +387,7 @@ Shader "Labyrinth/Ground"
                 float tread = 0;
                 [branch] if (path > 0)
                 {
+                    if (stone > .04) Rank(k, left, SKIN_STRATA, path * stone);
                     Rank(k, left, SKIN_CLIFF, path * RoadCut(bare, steep, wear, rut, mid));
                     tread = left;
                     Rank(k, left, SKIN_SHINGLE, path * Eroded(loose * .8, grain * 1.6));
@@ -320,8 +395,12 @@ Shader "Labyrinth/Ground"
                     tread -= left;   // excludes the rock and washed sand already laid down
                 }
                 if (litter > .05) Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
+                [branch] if (ledge > .04) Rank(k, left, SKIN_STRATA, ledge);
+                scree = max(scree, screeBed);
                 Rank(k, left, SKIN_GRAVEL, lerp(Gravel(scree, grain), scree * .8, smoothstep(30, 120, away)));
-                Rank(k, left, SKIN_TURF, sod);
+                float stems = StandingGrass(i.facts.w, tilled, wear, spots);
+                float fringe = ScreenedSoil(turf, stems, dot(n, eye));
+                Rank(k, left, SKIN_TURF, lerp(sod, 1, fringe));
                 Rank(k, left, SKIN_SOIL, 1);
                 // On a steep place a scan seen from above would run down in
                 // streaks. Whatever lies there is laid on from the side.
@@ -335,7 +414,6 @@ Shader "Labyrinth/Ground"
                 // Each scan keeps its grain and takes the island's own colour.
                 // Past the last individual leaves, the same tall clumps
                 // break the light. Short pasture and wheel bands stay open.
-                float stems = StandingGrass(i.facts.w, tilled, wear, spots);
                 float tips = smoothstep(.16, .85, stems * (.30 + 1.4 * fine));
                 half3 meadow = MeadowColor(lush, spots);
                 // Low stems darken the roots. Only the exposed ends
@@ -356,7 +434,7 @@ Shader "Labyrinth/Ground"
                 float4 broad = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabSkin, sampler_LabSkin, mul(turned, way.at) * (rate.x * .213) + .37, rate.z, max(0, level));
                 float blend = .28 + .45 * smoothstep(6, 60, away);
                 Laid ground = (Laid)0;
-                ground.albedo = lerp(scan.rgb, broad.rgb, blend) * Tint(k.one, meadow, dust, moist, spots);
+                ground.albedo = lerp(scan.rgb, broad.rgb, blend) * Tint(k.one, meadow, dust, moist, spots, mineral);
                 ground.height = lerp(scan.a, broad.a, blend * .6);
                 Grain(ground, k.one, way, rate, away);
                 float sward = Turfed(k.one) ? 1 : 0;
@@ -373,7 +451,7 @@ Shader "Labyrinth/Ground"
                     {
                         Laid over = (Laid)0;
                         Grain(over, k.two, way, rate, away);
-                        ground.albedo = lerp(ground.albedo, scan.rgb * Tint(k.two, meadow, dust, moist, spots), w);
+                        ground.albedo = lerp(ground.albedo, scan.rgb * Tint(k.two, meadow, dust, moist, spots, mineral), w);
                         ground.height = lerp(ground.height, scan.a, w);
                         ground.push = lerp(ground.push, over.push, w);
                         ground.rough = lerp(ground.rough, over.rough, w);
@@ -401,6 +479,9 @@ Shader "Labyrinth/Ground"
                 ground.albedo *= lerp(1, half3(.50, .43, .36), roots * .8);
                 ground.shelter *= 1 - .35 * roots;
                 ground.push -= float3(rise.x, 0, rise.y);
+                float seam = crack * (1 - sward);
+                ground.shelter *= 1 - .80 * seam;
+                ground.albedo *= 1 - .83 * seam;
                 // The line of the last high water: weed ground small and bark,
                 // a dark thread between the heaps and a mat round them that
                 // comes apart into flecks.
@@ -429,6 +510,7 @@ Shader "Labyrinth/Ground"
                 float gone = saturate(drowned * 6);
                 ground.albedo *= lerp(1, lerp(.46 + .16 * ground.albedo, .74, sward), soak);
                 ground.rough = RoadRoughness(ground.rough, tread, rut, soak);
+                ground.rough *= 1 - .35 * stone * rut;
                 ground.rough = lerp(ground.rough, .30 + .25 * ground.rough, soak * (1 - gone));
                 pool *= 1 - .8 * sward;
                 ground.rough = lerp(ground.rough, .05, pool * (1 - gone));

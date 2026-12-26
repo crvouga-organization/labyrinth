@@ -68,18 +68,12 @@ namespace Labyrinth.Art
         static float Exposure(Surface s, V normal, float patch) =>
             Rules.Ease((1-normal.Y)*4.7f+.45f*(1-s.Fertility)+.48f*(patch-.5f)-.23f);
 
-        // A hard bed weathers more slowly and breaks into exposed blocks.
-        // Let it dip in geographic space, independent of the landing frame.
-        const float BedsPerMetre = .139f;
-        float Bedding(Point p, float elevation, float patch)
-        {
-            Point site = island.Frame.ToGeographic(p);
-            float dip = site.X*.0097f-site.Z*.0043f;
-            return elevation*BedsPerMetre+dip+.36f*patch;
-        }
+        const float BedsPerMetre = GroundFacts.BedsPerMetre;
+        float Bedding(Point p, float elevation, float patch) =>
+            GroundFacts.Bedding(island.Frame.ToGeographic(p),elevation,patch);
 
         float HardBed(Point p, float elevation, float patch) =>
-            .5f+.5f*Cos(Tau*Bedding(p,elevation,patch));
+            GroundFacts.HardBed(island.Frame.ToGeographic(p),elevation,patch);
 
         int GroundCorner(Surface s, Point p, V normal)
         {

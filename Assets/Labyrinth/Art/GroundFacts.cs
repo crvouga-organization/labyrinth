@@ -59,6 +59,38 @@ namespace Labyrinth.Art
             return Row(z)*(1-b)+Row(z+1)*b;
         }
 
+        // A hard bed weathers more slowly and breaks into exposed blocks.
+        // Let it dip in geographic space, independent of the landing frame.
+        internal const float BedsPerMetre = .139f;
+        internal static float Bedding(Point site, float elevation, float patch)
+        {
+            float dip = site.X*.0097f-site.Z*.0043f;
+            return elevation*BedsPerMetre+dip+.36f*patch;
+        }
+
+        internal static float HardBed(Point p, float elevation, float patch) =>
+            .5f+.5f*Cos(2*PI*Bedding(p,elevation,patch));
+
+        // The nearest four-metre bed names the mineral. Its measured resistance
+        // and the same dipping seam as a projecting scarp set how much of
+        // the face can stay intact when the soil above it has gone.
+        public static bool Outcrop(ILayeredIsland chart, Point p, float height, out Lithology stone, out float intact)
+        {
+            stone = default; intact = 0;
+            if (chart is not IIsland island || chart.Atlas?.Land == null) return false;
+            Point site = chart.Frame.ToGeographic(p);
+            int i = SurveyGrid.Index(site);
+            if (i < 0) return false;
+            var rock = chart.Atlas.Land[i];
+            if (rock.Rock is Lithology.Sediment or Lithology.Alluvium) return false;
+            stone = rock.Rock;
+            // RockSites records talus only at a fall's actual resting cell.
+            if ((rock.Form & Landform.Talus) != 0) return true;
+            float band = HardBed(site,height,Colony(island.Seed,p,.044f));
+            intact = (rock.Resistance/255f)*(.28f+.72f*band);
+            return true;
+        }
+
         // A shallow mantle and a steep face expose stone. A bare face
         // has no continuous root mat even where the surface stays damp.
         static float Thin(in LandSurface bed) =>
@@ -91,6 +123,10 @@ namespace Labyrinth.Art
             inland = s.Area(Landform.Lake | Landform.Pond | Landform.Marsh | Landform.Channel);
             return Fraction(Max(Rules.Ease(beach*1.7f),.8f*drift*(1-inland)));
         }
+
+        // The exposed fraction at which a sole hits stone, and the lower
+        // edge for a continuing contact. RoadStone uses the same interval.
+        public const float StrikeStone = .65f, KeepStone = .49f;
 
         // A sole needs the rock under its patch of sand, without looking
         // up crowns or living cover. Take the same two-metre gradient as

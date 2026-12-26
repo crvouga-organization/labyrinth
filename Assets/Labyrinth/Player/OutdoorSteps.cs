@@ -109,7 +109,7 @@ namespace Labyrinth.Player
 
         internal static Footing Natural(in Surface ground, float rock, Footing? prior, float? road = null)
         {
-            if (rock > (prior == Footing.Stone ? .49f : .65f)) return Footing.Stone;
+            if (rock > (prior == Footing.Stone ? GroundFacts.KeepStone : GroundFacts.StrikeStone)) return Footing.Stone;
             if (road.HasValue)
                 return road.Value > GrassEdge(prior) ? Footing.Grass : Footing.Earth;
             float turf = ground.Cover * (1 - Rules.Ease(ground.Wear * 2.5f));
