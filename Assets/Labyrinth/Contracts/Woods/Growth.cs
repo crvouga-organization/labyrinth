@@ -52,6 +52,7 @@ namespace Labyrinth.Contracts
         readonly struct Niche
         {
             readonly int soil0, fert0, fert1, wet0, wet1, grade1, high0, high1, warm0, warm1;
+            public readonly int HeightCm, SpreadCm;
             public int WetSum => wet0 + wet1;
             public Niche(in PlantSpecies s)
             {
@@ -61,6 +62,7 @@ namespace Labyrinth.Contracts
                 grade1 = Whole(s.Slope.Max, 1000);
                 high0 = Whole(s.Elevation.Min, 100); high1 = Whole(s.Elevation.Max, 100);
                 warm0 = Whole(s.Temperature.Min, 10); warm1 = Whole(s.Temperature.Max, 10);
+                HeightCm = Whole(s.Height, 100); SpreadCm = Whole(s.Spread, 100);
             }
             static int Whole(float v, int unit) => (int)Math.Round((double)v * unit);
             static int Outside(int v, int low, int high) => v < low ? low - v : v > high ? v - high : 0;
@@ -253,11 +255,12 @@ namespace Labyrinth.Contracts
             }
 
             int sea = (int)Math.Round((double)Harbor.Sea * 100);
-            // The way inland beyond the last house, by the square of the survey.
-            var way = new List<int>();
-            var verge = new Open(island.Frame);
+            // Only the issued pasture estimate needs the way inland beyond
+            // the last house. New surveys record the actual traffic.
+            var way = atlas.RegionalFlora ? null : new List<int>();
+            var verge = atlas.RegionalFlora ? null : new Open(island.Frame);
             bool inland = false;
-            for (int k = 1; k < island.Road.Count; k++)
+            for (int k = 1; way != null && k < island.Road.Count; k++)
             {
                 Point a = island.Road[k - 1], d = island.Road[k] - a;
                 inland |= a.Equals(island.Port.Exit);
@@ -278,7 +281,8 @@ namespace Labyrinth.Contracts
             {
                 var (x, z) = open.Cm(stem.At);
                 if ((uint)x >= Span * 200 || (uint)z >= Span * 200) continue;
-                Stand(Standing(stem, land[Cell(x, z)], pasture[Cell(x, z)]), x, z);
+                Stand(nursery != null ? nursery.Retained(stem) :
+                    Standing(stem, land[Cell(x, z)], pasture[Cell(x, z)]), x, z);
                 nursery?.Scatter(x, z, (byte)stem.Identity);
             }
 
@@ -302,7 +306,8 @@ namespace Labyrinth.Contracts
                 int px = i % Side * SurveyGrid.Step * 100, pz = i / Side * SurveyGrid.Step * 100;
                 // Feet keep the way itself open, and nobody fells what stands
                 // beside it so far from the village.
-                if (town.Clearing > 24 && (town.Traffic * 14 / 10 < town.Clearing || px >= Span * 200 || pz >= Span * 200 || !verge.Shut(px, pz))) continue;
+                if (town.Clearing > 24 && (town.Traffic * 14 / 10 < town.Clearing ||
+                    px >= Span * 200 || pz >= Span * 200 || verge != null && !verge.Shut(px, pz))) continue;
                 if (nursery != null)
                 {
                     (species[i], hard[i], rain[i]) = nursery.Recruit(i);
@@ -361,13 +366,18 @@ namespace Labyrinth.Contracts
                 int a = (int)(draw & 255), b = (int)(draw >> 8 & 255), d = (int)(draw >> 16 & 255);
                 // Where the wind is strong nothing grows tall.
                 // Hollows are out of the wind and hold the deep soil.
-                int lee = Lee(c) - hard[i] * 2 - (pasture[i] > 0 ? pasture[i] : Math.Max(-40, (int)pasture[i]) * 3);
+                int lee = nursery != null ? Nursery.Vigour(c.Wind, hard[i], pasture[i]) :
+                    Lee(c) - hard[i] * 2 - (pasture[i] > 0 ? pasture[i] : Math.Max(-40, (int)pasture[i]) * 3);
+                ref readonly var size = ref Niches[species[i]];
                 if (pass == 0)
                 {
                     if (edge < 0) continue;
-                    int height = (habit.Least + (habit.Most - habit.Least) * (a + b) / 510) * lee / 1000;
+                    int height = nursery != null ? size.HeightCm * (745 + (a + b) / 2) / 1000 * lee / 1000 :
+                        (habit.Least + (habit.Most - habit.Least) * (a + b) / 510) * lee / 1000;
                     if (edge < 14) height = height * 3 / 4;
-                    int crown = height * habit.Crown / 100;
+                    // A wind-pruned tree sends more of its growth sideways.
+                    int crown = nursery != null ? size.SpreadCm * (size.HeightCm + height) / (2 * size.HeightCm) :
+                        height * habit.Crown / 100;
                     // There the crowns also reach into one another.
                     int share = (habit.Kind == Timber.Fir ? 84 : 66) - Math.Max(0, -pasture[i]) * 3 / 10;
                     if (!Room(x, z, crown, share, 330 + height / 20)) continue;
@@ -383,9 +393,11 @@ namespace Labyrinth.Contracts
                     // Flocks eat the seedlings first.
                     int chance = edge < -34 ? 3 : edge < 22 ? 58 - Math.Max(0, (int)pasture[i]) / 6 : 26;
                     if (d >= chance || habit.Kind == Timber.Palm) continue;
-                    int height = (230 + (a + b) * 3 / 4) * lee / 1000;
-                    if (height < 150) continue;
-                    int crown = height * (habit.Crown + 4) / 100;
+                    int height = nursery != null ? Math.Min(510, size.HeightCm * 55 / 100) * (360 + a + b) / 870 * lee / 1000 :
+                        (230 + (a + b) * 3 / 4) * lee / 1000;
+                    if (height < (nursery != null ? 125 : 150)) continue;
+                    int crown = nursery != null ? size.SpreadCm * height * 13 / (10 * size.HeightCm) :
+                        height * (habit.Crown + 4) / 100;
                     if (!Room(x, z, crown, 34, 290)) continue;
                     var root = open.World(x, z);
                     if (!Rooted(root, species[i])) continue;

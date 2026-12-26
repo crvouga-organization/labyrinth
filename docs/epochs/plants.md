@@ -114,6 +114,22 @@ cannot cross a physiological limit. Check the actual root against graded
 ground, paths, the water surface and the species' elevation band before
 the stem can claim space. The survey and the charts retain no seed arrays.
 
+The [pasture](../../Assets/Labyrinth/Contracts/Woods/Pasture.cs) reads
+wildlife use, hoof traffic, farming, felling and human traffic in that same
+square. A sheltered hollow can close over again. A busy drinking trail can
+keep it open. Relief measures centimetres above the mean in a 48 m reach,
+with flooded sea cells held at sea level. Grazing has less effect under a
+dense canopy. The pressure weights and the extra growth in deep sheltered
+soil are approximations of years of use. The farm also reserves the actual
+grazing stations and the livestock run between shelter and water.
+
+Existing trees keep the surveyed height and crown radius in metres and the
+butt radius shared with [perch and root support](../../Assets/Labyrinth/Contracts/PlantSupport.cs).
+For younger cohorts use the field guide's mature dimensions as an upper
+bound. A wind-pruned crown retains more of its spread than its height. A
+sapling starts narrower. Stem spacing, canopy shade and the next
+generation all see the same dimensions.
+
 The resulting `Woods` supplies both trunks on screen and contacts in play.
 Run clearings can remove trees for a doorway or a work site. These cohorts
 represent the history at arrival. There is no annual fruiting simulation.
@@ -134,6 +150,9 @@ Change only exposure around a warm cove. Check that a palm stand loses
 its source of seed and the distant ridge still carries the same trees.
 For every mounted recruit, measure distance to an actual retained adult,
 check suitability and ensure the root is dry and clear of wear.
+On the same occupied island increase hoof traffic on one quadrat. Check
+that the mature recruits leave it, distant trees stay fixed and that
+neither the graded bank nor its original inventory changed.
 
 In the offline survey at `b3d0d6b`, seeds 0–39 supported all 74 species
 in each cohort. Brook beard first appeared on seed 21. Its nine original

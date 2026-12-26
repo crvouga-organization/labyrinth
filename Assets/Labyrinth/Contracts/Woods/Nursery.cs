@@ -22,6 +22,42 @@ namespace Labyrinth.Contracts
                 for (int k = 1; k <= Inland; k++) species[k] = FieldGuide.Plant(k);
             }
 
+            // The compiler has already sized these trees, checked their
+            // crowns against the lamp and put wildlife on their branches.
+            // Look up the measured crown in geographic cell order. The
+            // surviving stems in a chart can arrive in any order.
+            internal Trunk Retained(in Stem stem)
+            {
+                int cell = (int)(stem.Identity >> 8);
+                var sites = atlas.Regrowth.Sites;
+                int lo = 0, hi = sites.Count;
+                while (lo < hi)
+                {
+                    int mid = lo + (hi - lo) / 2;
+                    if (sites[mid].Cell < cell) lo = mid + 1;
+                    else hi = mid;
+                }
+                if (lo == sites.Count) throw new InvalidOperationException("Missing tree inventory");
+                var site = sites[lo];
+                if (site.Cell != cell || site.Kind != Feature.Tree || site.Subtype != (byte)stem.Identity ||
+                    site.Height != stem.Height)
+                    throw new InvalidOperationException("Changed tree inventory");
+                ulong draw = Rules.Stream(stem.Identity, 0x5354414eUL);
+                return new Trunk(stem.At, site.Height, PlantSupport.TrunkRadius(site), site.Radius,
+                    Habits[site.Subtype].Kind, site.Subtype, (byte)(draw >> 24), (byte)(draw >> 32),
+                    0, false, true);
+            }
+
+            // How much of its adult stature a tree reaches in thousandths.
+            // Exposed ridges prune the leaders progressively. Grazing and
+            // hardship hold down both generations, even in a sheltered dip.
+            internal static int Vigour(int exposure, int hardship, int pressure)
+            {
+                int wind = Math.Max(0, exposure - 180);
+                return Math.Min(1000, 1030 - Math.Max(0, exposure - 120) * 2 - wind * wind / 27 -
+                                2 * hardship - pressure / 2);
+            }
+
             internal void Scatter(int x, int z, int id)
             {
                 // Mangroves belong only to measured tidal flats.

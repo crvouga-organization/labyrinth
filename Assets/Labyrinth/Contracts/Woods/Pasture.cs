@@ -5,6 +5,25 @@ namespace Labyrinth.Contracts
 {
     public sealed partial class Woods
     {
+        // A high shoulder loses soil in the prevailing wind. In a hollow
+        // there is more shelter, but pressure from grazing and hooves can
+        // still hold open a drinking place or the far end of a trail.
+        static int Pressure(in LandCell ground, in PlantCell growth, in AnimalCell wild,
+                            in TownCell town, int reliefCm)
+        {
+            int cleared = Math.Max(town.Clearing, Math.Max(town.Cultivation, town.Traffic));
+            int grazed = wild.Grazers * (300 - growth.Canopy / 2) / 512;
+            int worn = Math.Max(cleared, Math.Min(255, grazed + 3 * wild.Trail));
+
+            int hollow = Math.Min(Dale, Math.Max(0, -reliefCm) / 3);
+            int lee = hollow * (255 - ground.Wind) * Math.Min(60, (int)ground.SoilCm) / (255 * 60);
+            return Math.Min(255, worn + Bare(ground, reliefCm) - lee);
+        }
+
+        static int Bare(in LandCell ground, int reliefCm) =>
+            Math.Max(0, reliefCm - 120) * Math.Max(0, ground.Wind - 120) / 900 + Math.Max(0, 24 - ground.SoilCm) * 5;
+
+        // Issued charts retain their historical route and flock estimate.
         // How hard old flocks and the wind keep each square of the survey
         // open, up to 255, and below zero how much a hollow helps the trees.
         // The flocks walked the way inland and lay on its high windy shoulders,
@@ -22,6 +41,18 @@ namespace Labyrinth.Contracts
         {
             var land = atlas.Land;
             var close = new Relief(12, i => Math.Max((int)land[i].BedCm, sea), i => true);
+            if (atlas.RegionalFlora)
+            {
+                var browse = new short[SurveyGrid.Count];
+                var wildlife = atlas.Wildlife.Map;
+                for (int i = 0; i < browse.Length; i++)
+                {
+                    var ground = land[i];
+                    if (ground.BedCm <= sea || ground.WaterCm > ground.BedCm) continue;
+                    browse[i] = (short)Pressure(ground, atlas.Regrowth[i], wildlife[i], atlas.Town[i], close[i]);
+                }
+                return browse;
+            }
             var broad = new Relief(24, i => Math.Max((int)land[i].BedCm, sea), i => true);
             // The old way inland, and how high each part of it lies above the
             // rest of it nearby. A fresh wind is worth a metre of height.
@@ -81,8 +112,7 @@ namespace Labyrinth.Contracts
                 if (c.WaterCm > c.BedCm) continue;
                 int grazed = effort[i] == int.MaxValue ? 0 : (Reach - effort[i]) * 100 / Edge;
                 // A knoll in the wind sheds its soil and prunes what grows there.
-                int bared = Math.Max(0, close[i] - 120) * Math.Max(0, c.Wind - 120) / 900 + Math.Max(0, 24 - c.SoilCm) * 5;
-                int worn = Math.Max(0, grazed) + bared;
+                int worn = Math.Max(0, grazed) + Bare(c, close[i]);
                 // Out of the wind, where soil and water gather, the roof closes.
                 kept[i] = (short)(worn > 0 ? Math.Min(255, worn) : -Math.Min(Dale, Math.Max(0, -crest[i]) / 3));
             }
