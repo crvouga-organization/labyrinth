@@ -49,9 +49,14 @@ namespace Labyrinth.Contracts
             Point door = eastWest
                 ? new Point(Sign(approach.X), 0) : new Point(0, Sign(approach.Z));
             float floor = grade + .06f, lift = Top - Guard - floor;
-            // Leave purchase on the inside of the walking line. A rounded
-            // boot touches the high side of the pitch even at rest.
-            int treads = (int)Ceiling(lift / .17f);
+            // At walking radius, project one wedge normal to its spoke.
+            // The upward face normal must pass the same strict support
+            // test as a boot at rest. Cut the rise in whole millimetres.
+            float run = WindingStair.Pace * Sin(WindingStair.StepArc);
+            float normal = Foundations.SupportNormal;
+            float limit = run * Sqrt(1 / (normal * normal) - 1);
+            float rise = (Ceiling(limit * 1000) - 1) / 1000;
+            int treads = (int)Ceiling(lift / rise);
             Stair = new WindingStair(door, treads, floor, lift / treads, Tread);
             Plinth = new HistoricalSlab(Center, new Point(1, 0), bank.Half, Base, Floor);
             var walls = new List<HistoricalSlab>();

@@ -25,6 +25,11 @@ namespace Labyrinth.Checks
                 tower.Stair.Rise <= .17f && tower.Stair.Pitch - GateWatch.Tread -
                 WindingStair.Landing * tower.Stair.Rise > 2.16f, where + " lost the surveyed floor, pitch or headroom");
             var step = tower.Stair;
+            // Use the actual edge of the contact triangle, independent of
+            // how the tower chose its tread count.
+            float run = Abs((step.Radial(1) * WindingStair.Pace).Dot(step.Radial(0).Right));
+            Require(run / Sqrt(run * run + step.Rise * step.Rise) > Foundations.SupportNormal,
+                where + " lacks standing support on the walking line");
             Point center = tower.Center;
             float floor = tower.Floor;
             Point start = center + tower.Door * WindingStair.Pace;

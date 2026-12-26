@@ -141,7 +141,12 @@ original survey. Neither the expedition nor its camera enters the choice.
 
 The room starts 60 mm above the finished grade. Wind around a 397 mm
 radius stone newel at 18 treads per turn, with at most 170 mm rise per
-tread. Stop 890 mm below the surveyed rim. Cut each light above a real
+tread. At 803 mm walking radius a 20° wedge advances 275 mm perpendicular
+to its first spoke. Choose the largest whole millimetre rise whose contact
+face still has an upward normal above 0.85. This is the same threshold
+used by a resting boot. The inner edge near the newel is steeper. On 7
+the old 22 treads gave about 0.831 at the walking line. The new 24 give
+0.852. Stop 890 mm below the surveyed rim. Cut each light above a real
 tread and leave room below the landing. Never cut into the door. The
 plinth, wall pieces, slit positions, stair and guard supply the Workshop,
 physical contact, sight, carried gear, footfalls and plant clearance.
