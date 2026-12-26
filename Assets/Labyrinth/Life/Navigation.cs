@@ -80,6 +80,12 @@ namespace Labyrinth.Life
         readonly IIsland island;
         readonly Dictionary<int, int> byCell = new Dictionary<int, int>(Limit);
         readonly Footpath forecast = new Footpath(), crossing = new Footpath();
+        // A carrier deciding whether there is still time to draw water
+        // prices the same loaded leg and walk home on successive ticks.
+        // Only an empty-street estimate is stable on this mounted ground.
+        // A person's actual route still sees every shoulder in its way.
+        readonly Dictionary<(Point From, Point To, float Reach, float Radius), float> distances =
+            new Dictionary<(Point, Point, float, float), float>(128);
         readonly Node[] nodes = new Node[Limit];
         readonly int[] heap = new int[Limit];
         int size, count;
@@ -232,8 +238,15 @@ namespace Labyrinth.Life
 
         public float Metres(Point from, Point goal, float reach, float radius)
         {
-            if (!Plan(forecast, from, goal, reach, radius, default, 0)) return float.PositiveInfinity;
-            return Length(forecast, from);
+            var key = (from, goal, reach, radius);
+            if (distances.TryGetValue(key, out float metres)) return metres;
+            metres = Plan(forecast, from, goal, reach, radius, default, 0)
+                ? Length(forecast, from) : float.PositiveInfinity;
+            // Moving starts are one-off queries. Bound their lifetime here,
+            // independently of the village checkpoint and the length of a day.
+            if (distances.Count >= 128) distances.Clear();
+            distances.Add(key, metres);
+            return metres;
         }
 
         static float Length(Footpath path, Point from)
