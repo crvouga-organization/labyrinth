@@ -161,8 +161,11 @@ namespace Labyrinth.Contracts
             float seat = low * .6f + here.Y * .4f - .08f * size;
             if (seat + scan.Height * size < top + Knee) return;
             if (ground.RoadGap(at) < radius + 1.9f || !ground.Free(at, radius + .7f)) return;
-            // Leave a way past between a rock and a tree.
-            if (woods.Meets(at, at, radius + 1.1f, out _)) return;
+            // A tree, a hedge or a worked stone needs the same room
+            // to pass. Account for the reach of moving structures too.
+            float aisle = radius + 1.1f;
+            if (woods.Meets(at, at, aisle, out _)) return;
+            if (plan.Edition >= 3 && plan.Built.Occupied(at, seat, seat + scan.Height * size, aisle)) return;
             foreach (var trail in plan.Trails)
                 for (int i = 1; i < trail.Length; i++)
                 {

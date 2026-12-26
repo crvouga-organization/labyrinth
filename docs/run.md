@@ -61,6 +61,14 @@ probe extended below the foot's step and refused every direction at that
 ledge. `./lab check maze --seed 8 --count 1 --only foes` checks standing
 room, then lets each body find its own way out.
 
+The Long Halls leave a column's width at each end of the plinth so
+somebody behind the columns can get back into the lane. When fitting
+loose stone, allow 1.10 m past the scan's widest reach both at trees
+and at built structures, including the travel of a moving platform.
+The cover check inspects the resulting contact circles separately.
+The two narrow turns on islands 12 and 15 are included in
+`./lab check maze --seed 7 --count 8 --only foes`.
+
 | Foe | What it changes |
 | --- | --- |
 | Briar, rat, hound | Watch for the crouch, step off the line |

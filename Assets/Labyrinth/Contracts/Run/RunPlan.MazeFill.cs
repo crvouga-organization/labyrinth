@@ -198,7 +198,13 @@ namespace Labyrinth.Contracts
                         else if (roll < 60) Stand(n, BuiltKind.Ruin, p.At - new Point(toward.X * .5f, toward.Z * .5f), new Point(.8f, .7f), .9f, look);
                     }
                     else if (roll < 45) Stand(n, BuiltKind.Statue, p.At - front * (deep * .35f), new Point(.95f, .95f), 4.2f, look);
-                    else if (roll < 80) Stand(n, BuiltKind.Plinth, p.At - front * (deep * .55f), Turned(p.Front, across * .85f, deep * .35f), .62f, look);
+                    else if (roll < 80)
+                    {
+                        // The column is 1.10 m across. Leave that much
+                        // aisle at either end for someone coming round it.
+                        float span = Edition >= 3 ? across - 1.10f : across * .85f;
+                        Stand(n, BuiltKind.Plinth, p.At - front * (deep * .55f), Turned(p.Front, span, deep * .35f), .62f, look);
+                    }
                     break;
                 case AreaKind.Flood:
                     Bank(n, p, look, roll < 80);

@@ -215,6 +215,11 @@ namespace Labyrinth.Checks
                     for (int i = 1; i < trail.Length; i++) Require(Gap(body.At, trail[i - 1], trail[i]) > body.Radius + .5f, "a rock lies on a path");
                 for (int i = 1; i < island.Road.Count; i++) Require(Gap(body.At, island.Road[i - 1], island.Road[i]) > body.Radius + .7f, "a rock lies on the road");
                 Require(!Woods.For(island, plan).Meets(body.At, body.At, body.Radius + .3f, out _), "a rock and a tree close a gap");
+                // Inspect the actual contact circles. A long scan can
+                // have three, each offset from the survey point.
+                if (plan.Edition >= 3)
+                    Require(!plan.Built.Occupied(body.At, body.Y, body.Top, body.Radius + .5f),
+                        $"On {island.Seed} a stone at {body.At} closes a passage beside the masonry");
             }
 
             CheckOutdoorSteps(island, plan);
