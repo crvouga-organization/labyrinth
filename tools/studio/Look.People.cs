@@ -115,7 +115,8 @@ internal static partial class Shot {
       int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras); added.AddRange(Beside(cam));
       int from = (int)(day * Rules.Day); if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
       foreach (var b in residents) { b.Motion = new BodyMotion(b.Wears); b.Before = default; }
-      var (eye, look) = Views[cam]; List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0, casting = 0;
+      var (eye, look) = Views[cam]; if (H.Davits) DeckCamera(Plans[cam],0,null,ref eye,ref look);
+      List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0, casting = 0;
       for (int k = 0; k < pictures; k++) {
         for (int until = warm + (int)MathF.Round(k * Rules.Hz / rate); stepped < until; stepped++) {
           if (village != null) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
