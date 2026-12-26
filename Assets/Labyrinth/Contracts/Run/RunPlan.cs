@@ -97,7 +97,7 @@ namespace Labyrinth.Contracts
         // content behind a check on Edition and leave older editions alone.
         public const byte First = 1, Latest = 2;
 
-        sealed class Mounted { internal RunPlan Plan; internal uint Round; }
+        sealed class Mounted { internal RunPlan Plan; internal uint Round; internal RunClimate Climate; }
         static readonly ConditionalWeakTable<IIsland, Mounted> charts = new ConditionalWeakTable<IIsland, Mounted>();
 
         // A room holds two islands and visits them in turn. Each return is a
@@ -112,7 +112,7 @@ namespace Labyrinth.Contracts
                 uint round = run >> 1;
                 if (mounted.Plan == null || mounted.Round != round || mounted.Plan.Edition != edition)
                 {
-                    mounted.Plan = new RunPlan(island, round, edition);
+                    mounted.Plan = new RunPlan(island, round, edition, mounted);
                     mounted.Round = round;
                 }
                 return mounted.Plan;
@@ -147,7 +147,7 @@ namespace Labyrinth.Contracts
 
         public ulong Seed { get; }                      // names this run
 
-        RunPlan(IIsland island, uint round, byte edition)
+        RunPlan(IIsland island, uint round, byte edition, Mounted mounted)
         {
             Edition = edition;
             this.island = island;
@@ -157,7 +157,9 @@ namespace Labyrinth.Contracts
             Falls = falls.AsReadOnly(); Trails = trails.AsReadOnly();
             var dice = new Dice(Seed, 0x52554e);
             // The first edition knew three kinds of island and four curses.
-            Theme = (Theme)dice.Below(edition < 2 ? 3 : (int)Theme.Count);
+            Theme = edition == 2 && WorkingPort
+                ? (mounted.Climate ??= new RunClimate(island)).Choose(island.Climate, dice.Below(RunClimate.Rolls))
+                : (Theme)dice.Below(edition < 2 ? 3 : (int)Theme.Count);
             Curse = (Curse)dice.Below(edition < 2 ? 4 : (int)Curse.Count);
             Weakness = (byte)dice.Below(3);
             Decoy = (byte)((Weakness + 1 + dice.Below(2)) % 3);

@@ -26,8 +26,17 @@ namespace Labyrinth.Checks
                 byte[] bytes = File.ReadAllBytes(args[2]);
                 var mounted = Surveyor.Read(bytes);
                 Require(mounted.Encode().SequenceEqual(bytes), "Restoring a port changed its chart");
-                CheckFirstEdition(mounted.First);
-                CheckFirstEdition(mounted.Second);
+                foreach (var island in new[] { mounted.First, mounted.Second })
+                {
+                    CheckFirstEdition(island);
+                    CheckRunDraw(island, RunPlan.For(island));
+                    CheckRunDraw(island, RunPlan.For(island, 2));
+                }
+                return;
+            }
+            if (args.Length == 2 && args[1] == "themes")
+            {
+                CheckThemeMap();
                 return;
             }
             // The growth of the maze alone: check run growth.
@@ -40,8 +49,9 @@ namespace Labyrinth.Checks
                     {
                         CheckLeaves(island, RunPlan.For(island));
                         // The same island on the voyage that finds it overgrown.
-                        for (uint run = 2; run < 200; run += 2)
-                            if (RunPlan.For(island, run).Theme == Theme.Overgrown) { CheckLeaves(island, RunPlan.For(island, run)); break; }
+                        var site = new RunClimate(island);
+                        if (site.Weight(Theme.Overgrown, island.Climate) > 0)
+                            CheckLeaves(island, ThemeVisit(island, site, Theme.Overgrown));
                     }
                 }
                 return;
@@ -52,7 +62,7 @@ namespace Labyrinth.Checks
                 foreach (string seed in args.Skip(2)) CheckDoors(Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None).First);
                 return;
             }
-            Require(args.Length == 1, "Use check run, check run growth, check run doors SEED or check run archive CHART");
+            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED or check run archive CHART");
             CheckStory();
             CheckJournal();
             CheckErrands();
@@ -251,6 +261,7 @@ namespace Labyrinth.Checks
                 Require(Print(plans[0]) != Print(plans[2]), "a second visit to an island was the same run");
                 foreach (var plan in plans.Skip(1))
                 {
+                    CheckRunDraw(island, plan);
                     int Amount(Func<Ring, bool> where, params Ware[] wares) => plan.Spots.Where(s => where(s.Ring))
                         .Sum(s => Enumerable.Range(0, 3).Select(s.Lot).Where(l => wares.Contains(l.Ware)).Sum(l => l.Count));
                     int healing = Amount(r => r != Ring.None, Ware.Bandage, Ware.Tonic, Ware.Bread), oil = Amount(r => r != Ring.None, Ware.Flask);
@@ -281,6 +292,7 @@ namespace Labyrinth.Checks
         {
             // A run saved before editions points into exactly this plan.
             var first = RunPlan.For(island, 0, RunPlan.First);
+            CheckRunDraw(island, first);
             string kept = Print(first) + string.Join(";", first.Lairs.Select(l => $"{l.Kind} {l.At} {l.Bay} {l.Threat} {l.Woken}")) +
                 string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
                 $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";

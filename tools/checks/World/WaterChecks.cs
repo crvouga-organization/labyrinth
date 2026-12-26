@@ -428,12 +428,13 @@ namespace Labyrinth.Checks
             }
         }
 
-        // The first island from the seventh on whose first run is a cold one.
+        // One surveyed cold brook, then the same brook in a mild winter.
         static void CheckIce()
         {
-            ulong seed = 7;
-            while (!Themes.Card((Theme)new RunPlan.Dice(seed, 0x52554e).Below((int)Theme.Count)).Cold) seed++;
-            using var trials = new HuntTrials(Surveyor.Create(seed, null, CancellationToken.None));
+            const ulong seed = 18;
+            var chart = Surveyor.Create(seed, null, CancellationToken.None);
+            CheckColdSpell(chart.First);
+            using var trials = new HuntTrials(chart);
             float under = trials.Ice(out float off, out int places);
             Console.WriteLine($"seed {seed}: somebody stood {MathF.Abs(off) * 100:F0} cm off the ice over {under * 100:F0} cm of water, one of {places} such places");
         }

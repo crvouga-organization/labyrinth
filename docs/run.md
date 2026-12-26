@@ -10,7 +10,8 @@ start one. Voyages saved before that keep the rules they began with.
 | Length, difficulty, prices of time and light | [RunRules.cs](../Assets/Labyrinth/Contracts/Run/RunRules.cs) |
 | An item, a weapon, a price | a row in [Wares.cs](../Assets/Labyrinth/Contracts/Run/Wares.cs) |
 | An enemy's health, reach, tell and pace | a row in [Foes.cs](../Assets/Labyrinth/Contracts/Run/Foes.cs) |
-| A person, a job, a line, a clue, a theme, a curse | a page in [RunStory.cs](../Assets/Labyrinth/Contracts/Run/RunStory.cs) |
+| A person, a job, a line, a clue, a curse | a page in [RunStory.cs](../Assets/Labyrinth/Contracts/Run/RunStory.cs) |
+| What a season brings | [RunClimate.cs](../Assets/Labyrinth/Contracts/Run/RunClimate.cs) and [Themes.cs](../Assets/Labyrinth/Contracts/Run/Themes.cs) |
 | What the island holds and where | [RunPlan.Island.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Island.cs) |
 | What the maze holds, who guards it, what falls | [RunPlan.Maze.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.Maze.cs) |
 | An area of the maze: its name, rule and lane | a row in [MazeAreas.cs](../Assets/Labyrinth/Contracts/Run/MazeAreas.cs), its filling in [RunPlan.MazeFill.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFill.cs), its look in [HuntMaze.cs](../Assets/Labyrinth/Rendering/HuntMaze.cs) |
@@ -171,6 +172,26 @@ and one rule of its own. The rules read the card, the arrival notice and the
 board quote it, and whoever draws the island reads `Rain`, `Mist`, `Snow` and
 `Ash` from the same card.
 
+On a second-edition working port with stand history, the first visit counts
+four-metre survey cells and occupied houses once. Each visit splits one draw
+between the original card, its chance of fitting here, and another choice
+weighted by the evidence if needed. The curse, keeper, runes and chimes take
+the same subsequent rolls. Older charts and first editions keep the old draw.
+
+* A [cold spell on a brook](https://www.usgs.gov/centers/new-jersey-water-science-center/how-does-ice-rivers-and-streams-affect-usgs-streamflow-data)
+  needs fresh shallows. The game allows a severe winter to take up to 15 °C
+  off the island normal. The live water model still decides where ice bears a
+  body. Floods draw on monthly rain in mm, surveyed moisture and inundation
+  following [NWS guidance on runoff](https://www.weather.gov/media/lmk/soo/heavy_rainfall_forecasting.pdf#page=4).
+* [Ash](https://volcanoes.usgs.gov/volcanic_ash/ash.html) needs a volcanic
+  vent above sea level. Exposed basalt and tuff help weight that possibility.
+  These are game odds. The survey cannot date the last eruption.
+* Fertility, cover and roots in damaged walls favour brambles. Fractures and
+  empty houses favour hauntings. Warmth, damp, crowding and past shortages
+  favour plague. Cargo and an undefended port attract pirates. The feast needs
+  an occupied inn. These observations describe the port at founding and
+  settlement, so a delivery in play cannot redraw the expedition.
+
 Four errands come up in a run, from the people who are there to give them. An
 errand is kept only if every place it needs could be put down. Thanks are goods
 the maze asks for. Two riddles can only be answered from the old stones, on
@@ -288,6 +309,8 @@ a bank or to leave the court.
 
 ```sh
 ./lab check run                                  # story, journal, plans, blows, endings, restart
+./lab check run themes                           # all eight cards, survey weights and independent rolls
+./lab check water ice                            # same brook before and after warming, then a walk onto the ice
 ./lab check puzzles --seed 0 --count 12          # every puzzle solved from its clue, wrong tries, reloads, damaged saves
 ./lab check hunt --seed 7 --log                  # four players of different skill, move by move
 ./lab check hunt --seed 12 --count 30            # a sweep, with health lost and runs ended by stage
