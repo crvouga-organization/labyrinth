@@ -91,7 +91,7 @@ namespace Labyrinth.PlayTests
                 new object[] { material, Activator.CreateInstance(tiles, library), new Pennants(harbor),
                                island as ILayeredIsland });
             var put = meshes.GetMethod("Upload", new[] { typeof(Chunk), typeof(Transform), typeof(Vector3) });
-            var place = meshes.GetMethod("Place");
+            var place = meshes.GetMethod("Place", new[] { typeof(Mesh), typeof(Transform), typeof(Vector3), typeof(bool) });
             var root = new GameObject("Projected district");
             try
             {
@@ -102,7 +102,7 @@ namespace Labyrinth.PlayTests
                 {
                     var parent = chunk.Group == 1 ? launch : root.transform;
                     object mesh = put.Invoke(upload, new object[] { chunk, parent, Vector3.zero });
-                    place.Invoke(upload, new object[] { mesh, parent, Vector3.zero, chunk.Group == 2, chunk.CastsShadow });
+                    place.Invoke(upload, new object[] { mesh, parent, Vector3.zero, chunk.CastsShadow });
                 }
                 Inspect(camera, root, chunks, boat);
             }
