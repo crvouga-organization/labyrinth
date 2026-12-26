@@ -69,7 +69,7 @@ namespace Labyrinth.Rendering
             public readonly List<Strewn> Small = new List<Strewn>(), Large = new List<Strewn>();
             public Point Middle;
             public int Done;            // cells read so far
-            public bool Whole;
+            public bool Grown;          // survey applied, even when no cell budget remained
         }
 
         readonly IIsland island;
@@ -84,6 +84,8 @@ namespace Labyrinth.Rendering
         readonly List<PlantObservation> patch = new List<PlantObservation>();
         readonly List<int> old = new List<int>();
         readonly Maze maze;
+        int lastX = int.MinValue, lastZ = int.MinValue;
+        internal int Retained => beds.Count;
 
         public CoverScatter(IIsland island, CoverSurvey survey, Stones stones)
         {
@@ -113,12 +115,28 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // Plans at most so many cells round the eye. True once all is laid.
+        // Follow can return early on every step of a long crossing. Free
+        // distant beds as soon as the eye changes tile, including partial
+        // ones. Keep a one-tile margin around the active five by five.
+        void Trim(int cx, int cz)
+        {
+            if (cx == lastX && cz == lastZ) return;
+            lastX = cx; lastZ = cz;
+            old.Clear();
+            foreach (int tile in beds.Keys)
+                if (Math.Abs(tile % SurveyGrid.Chunks - cx) > 3 ||
+                    Math.Abs(tile / SurveyGrid.Chunks - cz) > 3) old.Add(tile);
+            foreach (int tile in old) beds.Remove(tile);
+        }
+
+        // A survey is one indivisible job costed at 96 cells. True once
+        // the survey and loose ground cover are complete around the eye.
         public bool Follow(Point eye, int cells)
         {
             if (plants == null) return true;
             Point geo = island.Frame.ToGeographic(eye);
             int cx = (int)Floor((geo.X + SurveyGrid.Span) / Tile), cz = (int)Floor((geo.Z + SurveyGrid.Span) / Tile);
+            Trim(cx, cz);
             // The tile underfoot first, then the rings round it.
             for (int ring = 0; ring <= 2; ring++)
             for (int j = -ring; j <= ring; j++)
@@ -133,17 +151,17 @@ namespace Labyrinth.Rendering
                     Point corner = SurveyGrid.Corner(tile);
                     beds.Add(tile, bed = new Bed { Middle = island.Frame.ToWorld(corner + new Point(Tile * .5f, Tile * .5f)) });
                 }
-                if (bed.Whole) continue;
-                if (bed.Done == 0) { Grown(tile, bed); cells -= 96; }
+                if (bed.Done == Cells) continue;
+                if (cells <= 0) return false;
+                if (!bed.Grown)
+                {
+                    Grown(tile, bed);
+                    bed.Grown = true;
+                    cells -= 96;
+                }
                 while (bed.Done < Cells && cells-- > 0) Washed(tile, bed.Done++, bed);
                 if (bed.Done < Cells) return false;
-                bed.Whole = true;
-                if (cells <= 0) return false;
             }
-            if (beds.Count <= 40) return true;
-            old.Clear();
-            foreach (var pair in beds) if (pair.Value.Middle.Distance(eye) > 3.5f * Tile) old.Add(pair.Key);
-            foreach (int tile in old) beds.Remove(tile);
             return true;
         }
 

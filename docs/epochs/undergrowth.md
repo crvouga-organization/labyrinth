@@ -104,6 +104,24 @@ The skin byte distinguishes painted cards, solid leaves and wrack.
 At both detail levels the solid leaves carry linear colour where a card
 would have texture coordinates and a leaf age.
 
+## Filling a moving view
+
+The browser gives [ground cover](../../Assets/Labyrinth/Rendering/Nature/CoverScatter.cs)
+96 cells each time the turf map is up to date. Applying the occupied plant
+survey to a 64 m tile costs one such turn. Record that step separately from
+the 1,024 loose ground samples. A tile with zero loose samples may already
+have all its plants. Repeating that work would add the same plants and their
+shadows every frame.
+
+Fill two rings around the eye and retain one more for return trips. On
+entering another tile, release anything further away, even when interrupted
+before finishing the previous view. This bounds the cache at 49 tiles.
+Run `./lab check cover --seed 6 --stream` to compare the browser's budget,
+one cell either side, double that budget, 1,024 and 4,096 cells against an
+unlimited pass. Compare the actual mesh instances and detail levels after
+waiting at the landing, moving up the road and returning from repeated
+interruptions. Measure allocations while the settled view is stationary.
+
 ## Verification
 
 Hold geography and the seed fixed. Remove the support for a vine and

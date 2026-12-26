@@ -18,14 +18,15 @@ namespace Labyrinth.Checks
         // strews about by itself is nothing to climb over.
         static void CoverChecks(string[] args)
         {
-            ulong first = 0; int count = 1; string charts = null;
+            ulong first = 0; int count = 1; string charts = null; bool stream = false;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
                     case "--seed": first = Rules.ParseSeed(args[++i]); break;
                     case "--count": count = int.Parse(args[++i]); break;
+                    case "--stream": stream = true; break;
                     case "--charts": charts = args[++i]; break;
-                    default: throw new ArgumentException("Use cover [--seed ID] [--count N] [--charts DIRECTORY]");
+                    default: throw new ArgumentException("Use cover [--seed ID] [--count N] [--charts DIRECTORY] [--stream]");
                 }
             CheckPlantMeshes();
             CheckRegionalCover();
@@ -36,8 +37,8 @@ namespace Labyrinth.Checks
                 ulong seed = unchecked(first + (ulong)n);
                 string saved = charts == null ? null : Path.Combine(charts, seed + ".chart");
                 var chart = saved != null && File.Exists(saved) ? Surveyor.Read(File.ReadAllBytes(saved), seed) : Surveyor.Create(seed, null, CancellationToken.None);
-                CheckCover(chart.First, 0);
-                CheckCover(chart.Second, 1);
+                CheckCover(chart.First, 0, stream);
+                CheckCover(chart.Second, 1, stream);
                 DistrictChecks.CheckPollination(chart.First);
                 DistrictChecks.CheckPollination(chart.Second);
             }
@@ -139,7 +140,7 @@ namespace Labyrinth.Checks
             }
         }
 
-        static void CheckCover(IIsland island, int page)
+        static void CheckCover(IIsland island, int page, bool stream)
         {
             var plan = RunPlan.For(island, 0);
             var stones = Stones.For(island, plan);
@@ -154,6 +155,8 @@ namespace Labyrinth.Checks
                 Require(!Woods.For(island, plan).Meets(body.At, body.At, body.Radius + .3f, out _), "a rock and a tree close a gap");
             }
 
+            if (stream) CheckCoverStream(island, plan, stones);
+
             // Everywhere a player may look: the port, the road and the shore.
             var survey = new CoverSurvey(island, plan);
             if (survey.Regional) CheckRoadShoulders(island, survey);
@@ -164,7 +167,10 @@ namespace Labyrinth.Checks
             int most = 0; long worst = 0; int draws = 0;
             foreach (var at in eyes)
             {
-                while (!scatter.Follow(at, 4096)) { }
+                // Use the actual frame budget. A survey alone can use it up.
+                int frames = 0;
+                while (!scatter.Follow(at, 96))
+                    Require(++frames < 350,$"Ground cover stalled on {island.Seed} at {at}");
                 scatter.Choose(new V(at.X, survey.Level(at) + 1.6f, at.Z), (_, _) => true, sorted);
                 most = Math.Max(most, sorted.Sum(l => l.Count)); draws = Math.Max(draws, sorted.Count(l => l.Count > 0));
                 long faces = 0;
