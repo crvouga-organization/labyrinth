@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     {
         Flame, Beam, Pan, King, Stone, Water, Valve, Tile, Embers, Lever, Lantern, Figure, Shadow, Standing,
         Drumskin, Pad, Mirror, Ray, Eye, Straight, Bend, WetStraight, WetBend, Collar, Glow, Bellows, Star, Hand, Moon, Chain,
-        Watcher, Thread, Crystal, Knock, Stele, Leaf, Bell, Lid, Head, Cap, Riser, Float
+        Watcher, Thread, Crystal, Knock, Stele, Leaf, Bell, Lid, Head, Cap, Riser, Float, DrawLine
     }
 
     // One court. It is built once from the plan, then posed each frame from
@@ -27,6 +27,7 @@ namespace Labyrinth.Rendering
         readonly float[] shown;       // turns and levels, eased towards the live ones
         readonly Point slab;          // where the stone stands that rises once it is solved
         readonly float slabYaw;
+        readonly int lines;
         int observedLevel, valve = -1;
         float stroke;
         float since = -1;             // seconds since it was solved, for the moment itself and nothing else
@@ -44,6 +45,7 @@ namespace Labyrinth.Rendering
             shown = new float[Math.Max(12, p.Parts + 2)];
             foreach (var s in plan.Spots)
                 if (s.Kind == SpotKind.Riddle && s.Link == index && s.Arg == 0) { slab = p.Local(s.At); slabYaw = s.Facing.Yaw - yaw; }
+            foreach (var bar in plan.Bars) if (bar.Puzzle == index) lines++;
             Still = Build(plan, index, island);
         }
 
@@ -296,6 +298,7 @@ namespace Labyrinth.Rendering
                 case PuzzleKind.Echo: list.AddRange(Of(PuzzleMesh.Knock, PuzzleMesh.Bell, PuzzleMesh.Flame)); list.AddRange(Each(PuzzleMesh.Leaf, 0, 2)); break;
                 case PuzzleKind.Watchers: list.AddRange(Of(PuzzleMesh.Crystal, PuzzleMesh.Lid)); list.AddRange(Each(PuzzleMesh.Watcher, 0, 3)); list.AddRange(Each(PuzzleMesh.Thread, 0, 2)); break;
             }
+            if (lines > 0) list.Add((PuzzleMesh.DrawLine, 0));
             if (p.Kind == PuzzleKind.Stars) list.Add((PuzzleMesh.Ray, 0));
             if (p.Kind == PuzzleKind.Stars || p.Lamps.Length > 0) list.Add((PuzzleMesh.Star, 0));
             return list;
@@ -388,7 +391,18 @@ namespace Labyrinth.Rendering
             static Matrix4x4 Size(float x, float y, float z) => Matrix4x4.CreateScale(x, y, z);
             float beat = .5f + .5f * Sin(time * 4), rest = live.Settled;
             // The stone with the tale on it climbs out of the ground, and stays.
-            Put(PuzzleMesh.Stele, Matrix4x4.CreateTranslation(0, SteleRise * Go(.1f, 1.9f), 0) * Matrix4x4.CreateRotationX(-.07f) * Stand(slab.X, slab.Z, slabYaw, .1f), (int)p.Kind);
+            // The lock stone is the counterweight. Its four-part purchase
+            // follows the saved stroke, even on the first frame after a join.
+            bool lockStone = lines > 0;
+            float rise = lockStone ? Fittings.BarDrop * rest / 4 : SteleRise * Go(.1f, 1.9f);
+            var seat = Stand(slab.X, slab.Z, slabYaw, .1f);
+            if (!lockStone) seat = Matrix4x4.CreateRotationX(-.07f) * seat;
+            var stone = Matrix4x4.CreateTranslation(0, rise, 0) * seat;
+            Put(PuzzleMesh.Stele, stone, (int)p.Kind);
+            // One tail behind the stone for each opening on the same cut.
+            // The emergency release at the gate pays out independently.
+            for (int line = 0; line < lines; line++)
+                Put(PuzzleMesh.DrawLine, Matrix4x4.CreateTranslation((line - (lines - 1) * .5f) * .16f, .81f, -.21f) * stone);
             switch (p.Kind)
             {
                 case PuzzleKind.Lamps:
@@ -773,6 +787,18 @@ namespace Labyrinth.Rendering
                 case PuzzleMesh.Crystal: f.Crystal(.13f, .34f, Cold, Glass); f.Rod(-Y * .09f, Y * .01f, .08f, .16f, Bronze, Metal, 12); break;
                 case PuzzleMesh.Knock: f.Lump(default, new Vector3(.034f, .034f, .034f), Lit, Glass, 7, 5); break;
                 case PuzzleMesh.Stele: f.Stele((PuzzleKind)kind); break;
+                case PuzzleMesh.DrawLine:
+                    // Through-bolt and crimp, then the exposed pull down
+                    // into the shoe. Keep the buried end below full stroke.
+                    f.Rod(Z * .13f, -Z * .04f, .056f, .046f, Bronze, Metal, 8);
+                    f.Rod(-Y * .14f, default, .035f, .046f, Oxide, Metal, 8);
+                    f.Rod(-Y * (1.1f + BarDrop / 4), -Y * .14f, .019f, .019f, Rope, Wood, 6);
+                    for (int i = 1; i <= 8; i++)
+                    {
+                        float h = -.23f * i;
+                        f.Rod(Y * h, Y * (h + .032f), .026f, .026f, Rub, Metal, 6);
+                    }
+                    break;
                 case PuzzleMesh.Leaf: f.EarLeaf(kind == 0 ? -1 : 1); break;
                 case PuzzleMesh.Bell:
                 {
@@ -923,7 +949,19 @@ namespace Labyrinth.Rendering
             var face = new Fittings();
             if (arg == 0)
             {
-                // Only the socket. The stone in it is Stele, because it moves.
+                // Bronze cheeks guide the counterweight. The same bearing
+                // caps are visible at the remote opening before it moves.
+                if (p.Gift == PuzzleGift.Gate)
+                {
+                    foreach (int side in Sides)
+                    {
+                        float x = side * .39f;
+                        f.Block(new Vector3(x, .55f, 0), .068f, .88f, .34f, Oxide, Metal, .012f);
+                        f.Block(new Vector3(x, .59f, .17f), .036f, .72f, .014f, Rub, Metal);
+                    }
+                    f.Block(new Vector3(0, .34f, .193f), .84f, .16f, .09f, Iron, Metal, .018f);
+                    f.BearingCap(p.Kind, new Vector3(0, .36f, .24f), .16f);
+                }
                 foreach (int s in Sides) f.Masonry(new Vector3(0, .24f, s * .19f), .86f, .1f, .12f, Dressed, .03f);
                 foreach (int s in Sides) f.Lump(new Vector3(s * .4f, .24f, 0), new Vector3(.07f, .09f, .15f), Iron, Metal, 8, 6);
             }
@@ -1604,34 +1642,44 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------------ bars
 
-        // Rods from wall to wall. Each stands on its own ground, and all of
-        // them sink together. The jambs and the carved sign stay.
-        public const float BarHeight = 2.7f, BarDrop = 4.6f;
+        // One rigid grille. Fit the tips and both ties to the grade at
+        // forging time. A level head would still spear a traveller at the
+        // low end when the lock releases. Leave a tick for interpolation,
+        // including the quicker emergency descent when the maze wakes.
+        public const float BarDrop = 4.6f;
+        const int Pickets = 26;
+        const float TipHeight = 2.62f;
         public static Fittings Bars(in Fall wall, IIsland island)
         {
             var f = new Fittings();
-            float yaw = wall.Normal.Yaw;
-            const int count = 26;
-            float top = 0;
-            for (int i = 0; i < count; i++) top = Max(top, island.Sample(wall.At + wall.Normal.Right * ((i / (count - 1f) * 2 - 1) * Fall.Half)).Y - wall.Y);
-            top += BarHeight;
-            for (int i = 0; i < count; i++)
+            Vector3 last = default;
+            for (int i = 0; i < Pickets; i++)
             {
-                float x = (i / (count - 1f) * 2 - 1) * Fall.Half, y = island.Sample(wall.At + wall.Normal.Right * x).Y - wall.Y;
-                var turned = Vector3.Transform(new Vector3(x, 0, 0), Matrix4x4.CreateRotationY(yaw));
-                f.Rod(turned + Y * (y - .4f), turned + Y * (top - .12f), .032f, .032f, i % 5 == 0 ? 0x5b666bu : Iron, Metal, 6);
-                f.Rod(turned + Y * (top - .12f), turned + Y * (top + .06f), .045f, .006f, Bronze, Metal, 6);
+                float x = (i / (Pickets - 1f) * 2 - 1) * Fall.Half;
+                Point offset = wall.Normal.Right * x;
+                float y = island.Sample(wall.At + offset).Y - wall.Y;
+                var foot = new Vector3(offset.X, y, offset.Z);
+                var shoulder = foot + Y * (TipHeight - .18f);
+                f.Rod(foot - Y * .4f, shoulder, .032f, .032f, i % 5 == 0 ? 0x5b666bu : Iron, Metal, 6);
+                f.Rod(shoulder, foot + Y * TipHeight, .045f, .006f, Bronze, Metal, 6);
+                if (i > 0)
+                {
+                    f.Rod(last + Y * 2.3f, foot + Y * 2.3f, .055f, .055f, Iron, Metal, 6, false, false);
+                    f.Rod(last + Y * 1.25f, foot + Y * 1.25f, .055f, .055f, Iron, Metal, 6, false, false);
+                }
+                last = foot;
             }
-            foreach (float y in new[] { top - .3f, top - 1.35f })
-                f.Add(Rail(), Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(0, y, 0));
             return f;
         }
 
-        static Fittings Rail()
+        // A cast boss retains the axle. Its relief is repeated on the
+        // counterweight shoe, visible even with the stone fully seated.
+        void BearingCap(PuzzleKind kind, Vector3 at, float radius)
         {
-            var f = new Fittings();
-            f.Block(default, Fall.Half * 2, .09f, .1f, Iron, Metal, .02f);
-            return f;
+            Rod(at - Z * .02f, at + Z * .04f, radius, radius, Oxide, Metal, 16);
+            Rod(at + Z * .04f, at + Z * .06f, radius, radius * .9f, Bronze, Metal, 16);
+            Rod(at + Z * .06f, at + Z * .065f, radius * .82f, radius * .82f, Iron, Metal, 16);
+            Emblem(kind, at + Z * .068f, radius * .68f);
         }
 
         public static Fittings BarFrame(in Fall wall, IIsland island, Puzzle p)
@@ -1646,15 +1694,17 @@ namespace Labyrinth.Rendering
                 jamb.Masonry(Y * 3.14f, .96f, .2f, 2.06f, Footing, .06f);
                 foreach (int face in Sides)
                 {
-                    // The picture of what opens them, with an arrow towards it.
-                    var sign = new Fittings();
-                    sign.Masonry(default, .66f, .78f, .07f, 0x39424a, .02f);
-                    sign.Emblem(p.Kind, new Vector3(0, .09f, .05f), .24f);
-                    // Up is straight on past the bars, as on a map held out in front.
-                    float way = (p.At - wall.At).Yaw - wall.Normal.Yaw - (face > 0 ? PI : 0);
-                    var arrow = new Vector3(-Sin(way), Cos(way), 0) * .13f;
-                    sign.Rod(new Vector3(0, -.26f, .045f) - arrow, new Vector3(0, -.26f, .045f) + arrow, .045f, .004f, Lit, Matte, 5);
-                    jamb.Add(sign, new Vector3(0, 1.62f, face * .97f), face > 0 ? 0 : PI);
+                    var stock = new Fittings();
+                    stock.Block(Y * 1.4f, .43f, 2.8f, .085f, Iron, Metal, .018f);
+                    foreach (int edge in Sides)
+                    {
+                        float x = edge * .175f;
+                        stock.Block(new Vector3(x, 1.42f, .046f), .045f, 2.64f, .018f, Rub, Metal);
+                        foreach (float h in new[] { .24f, 2.58f })
+                            stock.Rod(new Vector3(x, h, .04f), new Vector3(x, h, .083f), .053f, .042f, Bronze, Metal, 6);
+                    }
+                    stock.BearingCap(p.Kind, new Vector3(0, 1.48f, .055f), .36f);
+                    jamb.Add(stock, new Vector3(0, 0, face * .95f), face > 0 ? 0 : PI);
                 }
                 f.Add(jamb, Matrix4x4.CreateRotationY(wall.Normal.Yaw) * Matrix4x4.CreateTranslation(at.X, y, at.Z));
             }

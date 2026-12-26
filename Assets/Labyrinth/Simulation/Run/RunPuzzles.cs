@@ -60,21 +60,34 @@ namespace Labyrinth.Simulation
                         Tell(VoyageEventKind.Broke, at, y + .8f, seat);
                         if (seat >= 0) Draw(p.At, p.Hard ? 32 : 24, seat);
                         break;
-                    default: Pay(p, seat, y); break;
+                    default: Pay(index, seat, y); break;
                 }
             }
         }
 
-        void Pay(Puzzle p, int seat, float y)
+        void Pay(int index, int seat, float y)
         {
-            Tell(VoyageEventKind.Unsealed, p.At, y + 1, seat);
+            var p = plan.Puzzles[index];
+            if (p.Gift == PuzzleGift.Gate)
+            {
+                // The local pull starts at the socket. Clue can name a
+                // second telling elsewhere, which has no moving stone.
+                for (int i = 0; i < plan.Spots.Count; i++)
+                {
+                    var s = plan.Spots[i];
+                    if (s.Kind != SpotKind.Riddle || s.Link != index || s.Arg != 0) continue;
+                    Tell(VoyageEventKind.Moving, s.At, s.Y + .36f, seat);
+                    break;
+                }
+            }
+            else Tell(VoyageEventKind.Unsealed, p.At, y + 1, seat);
             if (p.Ladder >= 0)
             {
                 run.Spots[p.Ladder] |= RunState.Opened;
                 run.Spots[p.Ladder + 1] |= RunState.Opened;
             }
             for (int i = 0; i < plan.Bars.Count; i++)
-                if (plan.Puzzles[plan.Bars[i].Puzzle] == p) Tell(VoyageEventKind.Moving, plan.Bars[i].Wall.At, plan.Bars[i].Wall.Y + 1, seat);
+                if (plan.Bars[i].Puzzle == index) Tell(VoyageEventKind.Moving, plan.Bars[i].Wall.At, plan.Bars[i].Wall.Y + 1, seat);
         }
 
         // A fire somebody lit by solving for it is as good as any other, and

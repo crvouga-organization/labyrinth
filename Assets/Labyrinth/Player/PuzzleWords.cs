@@ -13,7 +13,6 @@ namespace Labyrinth.Player
         static readonly string[] moons = { "a dark moon", "a young moon", "a half moon", "a full moon" };
         static readonly string[] heads = { "the crown", "the beard", "the veil" };
         static readonly string[] measures = { "the largest measure of oil", "a large measure of oil", "a small measure of oil", "the smallest measure of oil" };
-        static readonly string[] points = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
 
         // How the bars and the coffers name the thing that opens them.
         static readonly string[] names =
@@ -125,14 +124,10 @@ namespace Labyrinth.Player
             }
         }
 
-        // Cut into the stone beside the bars, with an arrow, so that nobody
-        // has to search the whole ring for what opens them.
         public static string Bars(RunPlan plan, int bar)
         {
-            var wall = plan.Bars[bar].Wall;
             var p = plan.Puzzles[plan.Bars[bar].Puzzle];
-            int way = (int)System.MathF.Round((p.At - wall.At).Yaw / (System.MathF.PI / 4));
-            return $"Barred   /   Beside the bars somebody cut {Name(p)}, and an arrow to the {points[(way + 8) % 8]}";
+            return $"Barred   /   The bronze caps bear {Name(p)}";
         }
 
         public static string Sealed(Puzzle p) => $"Sealed   /   It answers to {Name(p)}";

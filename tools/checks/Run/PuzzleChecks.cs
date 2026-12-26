@@ -48,7 +48,7 @@ namespace Labyrinth.Checks
                 foreach (bool second in new[] { false, true })
                 {
                     var island = second ? chart.Second : chart.First;
-                    CheckBars(island);
+                    CheckBars(island, log);
                     using var bot = new HuntBot(chart, second, Players[0]);
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     var results = bot.Rehearse(only, line => { if (log) lock (gate) Console.WriteLine($"  {island.Seed} {clock.ElapsedMilliseconds,6} ms {line}"); });
@@ -78,9 +78,10 @@ namespace Labyrinth.Checks
 
         // One set of bars in each ring, across the only ways on, and all that
         // opens them on this side.
-        static void CheckBars(IIsland island)
+        static void CheckBars(IIsland island, bool log)
         {
             var plan = RunPlan.For(island);
+            CheckGrilles(island, plan, log);
             var again = RunPlan.For(island);
             Require(plan.Puzzles.Select(p => (p.Kind, p.Bay, p.Gift)).SequenceEqual(again.Puzzles.Select(p => (p.Kind, p.Bay, p.Gift))), "one visit set two lots of puzzles");
             Require(plan.Puzzles.Select(p => p.Kind).Distinct().Count() == plan.Puzzles.Count, $"seed {island.Seed} sets the same puzzle twice");
@@ -179,7 +180,13 @@ namespace Labyrinth.Checks.Run
         // Set down in one court after another, with the foes asleep for good.
         internal List<Rehearsal> Rehearse(string only, Action<string> told)
         {
-            Watch = (_, _) => Calm();
+            var pulls = new List<Point>();
+            Watch = (world, _) =>
+            {
+                Calm();
+                foreach (var e in world.Events)
+                    if (e.Kind == VoyageEventKind.Moving) pulls.Add(e.At);
+            };
             Carried = true;
             var results = new List<Rehearsal>();
             for (int i = 0; i < 30; i++) Tick();
@@ -193,13 +200,22 @@ namespace Labyrinth.Checks.Run
                 bool solved = false;
                 try
                 {
-                    Carry(Slab(i, 0));
+                    pulls.Clear();
+                    int slab = Slab(i, 0);
+                    Carry(slab);
                     Meddle(i);
                     if (Live(i).Solved) Say($"{p.Kind} fell to chance");
                     Pause = _ => { if (++steps == 2) Reload(); };
                     solved = Solve(i);
                     Pause = null;
                     if (solved) why = Paid(i, p);
+                    if (solved && p.Gift == PuzzleGift.Gate)
+                    {
+                        if (pulls.Count(at => at.Equals(plan.Spots[slab].At)) != 1) why = "missing or repeated counterweight sound";
+                        foreach (var bar in plan.Bars)
+                            if (bar.Puzzle == i && pulls.Count(at => at.Equals(bar.Wall.At)) != 1)
+                                why = "missing or repeated grille sound";
+                    }
                     solved &= why.Length == 0;
                 }
                 catch (Exception e) when (e is Blocked or RunOver or InvalidDataException) { why = e.Message; }
