@@ -353,6 +353,22 @@ namespace Labyrinth.Life
             return Level(p, default, out float water, out _) >= water && !Blocked(p, p, pad);
         }
 
+        // Metres over which a walker trusts the way when a single step will not go.
+        const float Sliver = .12f;
+
+        // Good ground within a stride. Looking for it at every length keeps it
+        // in reach from the middle of the sliver as well, so nobody stops there.
+        public bool Stride(Point at, Point next, Point heading, float most, float radius, int owner, Home home)
+        {
+            // A longer stride may land on top of a log. The actual step
+            // must still leave the body clear of the wood on the way up.
+            if (relief.TimberBlocks(at, Height(at) + .22f,
+                    next, Height(next) + .22f, radius, 1.54f)) return false;
+            for (int i = 1; i <= 6 && i * Sliver / 6 <= most; i++)
+                if (Clear(at, at + heading * (i * Sliver / 6), radius, owner, home)) return true;
+            return false;
+        }
+
         bool Supported(Point p, Home home)
         {
             return Level(p, home, out float water, out _) >= water - 0.055f;

@@ -196,8 +196,14 @@ namespace Labyrinth.Life
             if (d.Squared <= start * start ||
                 (depth ?? island.Sample(from).Depth) < 0.02f && !NearTimber(from, radius)) return true;
             Point direction = d.Unit;
-            return ground.Clear(from, from + direction * start, radius) &&
-                   (d.Squared <= 0.035f * 0.035f || ground.Clear(from, from + direction * 0.035f, radius));
+            Point step = from + direction * start;
+            if (ground.Clear(from, step, radius) &&
+                (d.Squared <= .035f * .035f || ground.Clear(from, from + direction * .035f, radius))) return true;
+            // If a neighbour interrupts a stride over a wet seam, let the
+            // next route finish that same stride. From dry ground, keep
+            // requiring a clear start at both speeds.
+            return !ground.Clear(from, from, radius) &&
+                   ground.Stride(from, step, direction, d.Length, radius, -1, default);
         }
 
         static Point Approach(Point from, Point to, float reach)
