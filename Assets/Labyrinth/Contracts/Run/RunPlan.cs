@@ -213,6 +213,7 @@ namespace Labyrinth.Contracts
             GrowMaze(land, new Dice(Seed, 0x4d415a32)); // and the puzzles, while its courts are bare
             GrowFoes(land, new Dice(Seed, 0x464f4532));
             GrowIsland(land, new Dice(Seed, 0x4c414e32));
+            FitLadders();
         }
 
         // What the second edition adds, each part in its own file and from

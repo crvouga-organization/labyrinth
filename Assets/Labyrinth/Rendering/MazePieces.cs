@@ -53,9 +53,6 @@ namespace Labyrinth.Rendering
         readonly RunPlan plan;
         readonly int[] doors = new int[4];
 
-        // How far a ladder leans over on its way to the edge.
-        static float Lean(in Spot s) => s.Arg == 2 ? .22f : .09f;
-
         public MazePieces(RunPlan plan, IIsland island)
         {
             this.plan = plan;
@@ -98,16 +95,8 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var s = plan.Spots[i];
-                if (s.Kind == SpotKind.Ladder && (s.Arg != 1 || plan.Spots[s.Link].Arg == 0))
-                {
-                    // From the ground to a little over the edge it leans on:
-                    // the face of a wall, or a floor that stands a step away.
-                    bool floor = s.Arg == 2;
-                    float away = floor ? .53f : s.At.Distance(plan.Spots[s.Link].At) * .5f - Stonework.Thickness * .5f - .17f;
-                    Point foot = s.At + s.Facing * away, rail = s.Facing.Right * .24f;
-                    float low = Min(island.Sample(foot - rail).Y, island.Sample(foot + rail).Y) - .04f, rise = plan.Brow(s.Link) - low, tall = rise + (floor ? .75f : .25f);
-                    Pieces.Add(new Piece(PieceKind.Ladder, Own(Fittings.Rungs(tall, Lean(s) * tall / rise)), i, V(foot, low), s.Facing.Yaw, 60));
-                }
+                if (plan.Ladder(i, out var ladder))
+                    Pieces.Add(new Piece(PieceKind.Ladder, Own(Fittings.Rungs(ladder)), i, V(ladder.Foot, ladder.Bottom), s.Facing.Yaw, 60));
                 if (s.Kind == SpotKind.Swing && s.Link > i)
                 {
                     var other = plan.Spots[s.Link];
@@ -237,7 +226,7 @@ namespace Labyrinth.Rendering
                         // On its side along the edge of the floor, on two pegs.
                         Point end = Fittings.Stowed(plan, s, out Point along);
                         at = new Vector3(end.X, plan.Spots[s.Link].Y - .27f, end.Z);
-                        var level = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Atan(Lean(s) / rise));
+                        var level = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Atan(LadderFlight.ToEdge(s) / rise));
                         var side = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, along.Dot(s.Facing.Right) > 0 ? -PI / 2 : PI / 2);
                         turn = Quaternion.Concatenate(Quaternion.Concatenate(level, side), turn);
                         break;
@@ -245,7 +234,7 @@ namespace Labyrinth.Rendering
                     // It hangs on the wall it leant on, also where the ground
                     // falls away towards that.
                     float drawn = Min(2.5f + Max(0, s.Y - at.Y), rise - .3f);
-                    at += new Vector3(s.Facing.X, 0, s.Facing.Z) * (Lean(s) * drawn / rise) + Vector3.UnitY * drawn;
+                    at += new Vector3(s.Facing.X, 0, s.Facing.Z) * (LadderFlight.ToEdge(s) * drawn / rise) + Vector3.UnitY * drawn;
                     break;
                 }
                 case PieceKind.Rope:
@@ -485,16 +474,17 @@ namespace Labyrinth.Rendering
         }
 
         // Leans towards what is behind it. Foot at the origin.
-        internal static Fittings Rungs(float tall, float lean)
+        internal static Fittings Rungs(in LadderFlight ladder)
         {
             var f = new Fittings();
-            foreach (int s in Sides) f.Rod(new Vector3(s * .24f, 0, 0), new Vector3(s * .21f, tall, lean), .035f, .03f, 0x76603f, Wood, 6);
-            int n = (int)(tall / .32f);
-            for (int i = 0; i < n; i++)
+            foreach (int s in Sides)
+                f.Rod(new Vector3(s * ladder.Width, 0, 0), new Vector3(s * ladder.Crown, ladder.Height, ladder.Lean),
+                    .035f, .03f, 0x76603f, Wood, 6);
+            for (int i = 0; i < ladder.Count; i++)
             {
-                float y = .25f + i * .32f, z = lean * y / tall;
-                if (y > tall - .1f) break;
-                f.Rod(new Vector3(-.23f, y, z), new Vector3(.23f, y, z), .02f, .02f, i % 5 == 3 ? 0x8b7450u : 0x6b5636u, Wood, 5, false, false);
+                float y = ladder.Level(i), z = ladder.Offset(y);
+                f.Rod(new Vector3(-.23f, y, z), new Vector3(.23f, y, z), ladder.Radius, ladder.Radius,
+                    i % 5 == 3 ? 0x8b7450u : 0x6b5636u, Wood, 5, false, false);
             }
             return f;
         }
