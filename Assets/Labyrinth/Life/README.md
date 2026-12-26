@@ -202,6 +202,28 @@ hands and bedtime through a day and night. One trial occupies the stance.
 Another compares a quiet visitor to a call from that same point. Both
 reload during the resident’s response.
 
+### Awake on a bed
+
+A resident can get home long before it is time to sleep. Allow them to
+stop and turn first. On a fitted roll, an empty-handed resident waiting
+within 7 cm of their own bedding settles onto it once their rest phase
+reaches 0.32. Their duty stays `Rest`. The room sample and Studio use
+`Resident.Posture` to show them sitting. The player recognises the mat
+by its position and floor, separate from a bench or a seat at the inn.
+The same clothed body and measured support carry the heels, seat and
+palms when sitting and the head on the bolster when lying down.
+
+Someone sitting up can look towards a visible member of the household
+or passing visitor in the front half of the room within 3.6 m. There is
+time to stand again before another trip. Sleep still needs its original
+conditions. No extra rest, stored pose or interruption of the clock is
+awarded for sitting.
+
+Run `./lab check life --benches 7 8 14 38` to follow whole households,
+replay a visitor at a mat and count time seated and standing. The
+presentation sleep check measures support while getting up at 30, 60
+and 120 Hz. The bridge voyage checks the pose in the decoded room.
+
 ## Families
 
 `new Village(island, families: true)` adds everybody else the chart already counts. `Residence.Residents` gives one to three mouths a house, and `Kin.cs` unrolls a mat on the bedroom floor for each further one, clear of the furniture and the way to the door. Whoever finds no room for a mat does not live there. Householders keep their identities, their work and their random streams, so the town without its families stays the control for the town with them. Kin have ids from `Homes.Count` on, no `Role`, no share in the errands of the house and at most `Census` of 64 people in all.

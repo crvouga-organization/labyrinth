@@ -133,7 +133,9 @@ namespace Labyrinth.Motion
         SleepFit padding;
         Point aisle;
         BedSupport bed;
-        float settling, turnAngle;
+        float settling, turnAngle, listeningYaw;
+        bool onRoll;
+        const float SeatedOnRoll = .64f;
 
         // Share only a supported rest with the camera. A fall also
         // reclines the body, but has its own spectator and recovery rules.
@@ -177,13 +179,22 @@ namespace Labyrinth.Motion
                 bed = input.Bed;
                 aisle = input.Position;
             }
+            bool upright = asleep && input.SittingUp && !bed.Stacked;
+            if (cut || settling == 0 || settling == 1)
+            {
+                onRoll = upright;
+                listeningYaw = 0;
+            }
+            else if (upright) onRoll = true;
+            float goal = upright ? SeatedOnRoll : asleep ? 1 : 0;
             bool turning = settling > 0 && settling < 0.42f;
-            settling = input.BedPhase ?? (cut ? (asleep ? 1 : 0) : Clamp(settling + dt * (asleep ? 0.46f : -0.65f), 0, 1));
+            settling = input.BedPhase ?? (cut ? goal : Clamp(goal, settling - .65f * dt, settling + .46f * dt));
             if (settling == 0) return;
 
             float turn = Ease(settling / 0.42f);
             float sit = Ease((settling - 0.09f) / 0.54f);
-            float lie = Ease((settling - 0.41f) / 0.59f);
+            float lie = onRoll ? Ease((settling - SeatedOnRoll) / (1 - SeatedOnRoll)) :
+                Ease((settling - 0.41f) / 0.59f);
             if (bed.Stacked)
             {
                 // A box berth is too low for an upright entry. Roll
@@ -203,11 +214,20 @@ namespace Labyrinth.Motion
             pose.HeadYaw = pose.HipYaw + yaw + Delta(pose.HeadYaw - pose.HipYaw) * (1 - turn);
             pose.EyeYaw = pose.HipYaw + yaw + Delta(pose.EyeYaw - pose.HipYaw) * (1 - turn);
             pose.HipYaw += yaw;
+            if (onRoll)
+            {
+                float aim = upright && input.Gaze.Squared > .01f ? Delta(input.Gaze.Yaw - face) : 0;
+                aim = Clamp(aim, -.85f, .85f);
+                listeningYaw = cut ? aim : listeningYaw + (aim - listeningYaw) * Follow(6, dt);
+                float interest = sit * (1 - lie) * listeningYaw;
+                pose.HeadYaw += .78f * interest;
+                pose.EyeYaw += interest;
+            }
             pose.Recline = lie;
             if (asleep && settling == 1) pose.Life = Condition.Asleep;
             pose.HeadPitch += (PI * 0.5f - SleepFit.Tilt - pose.HeadPitch) * lie;
             pose.EyePitch += (pose.HeadPitch - pose.EyePitch) * sit;
-            pose.Blink += (1 - pose.Blink) * Ease((settling - 0.54f) / 0.46f);
+            pose.Blink += (1 - pose.Blink) * (onRoll ? lie : Ease((settling - 0.54f) / 0.46f));
             pose.Mouth *= 1 - sit;
 
             // Leave the shoulder seam and the bottom of the collar clear
@@ -274,7 +294,7 @@ namespace Labyrinth.Motion
             pose.Head = pose.Neck + skull;
             var forward = XYZ(Point.Forward(pose.HipYaw));
             var across = Vector3.Cross(up, forward);
-            var pole = Vector3.Normalize(Vector3.Lerp(forward, up, lie));
+            var pole = Vector3.Normalize(Vector3.Lerp(forward, up, onRoll ? sit : lie));
             float legroom = bed.HalfLength + Vector3.Dot(pelvis - XYZ(bed.Bed), along);
             if (bed.Stacked)
             {
@@ -308,7 +328,8 @@ namespace Labyrinth.Motion
         {
             var up = Vector3.UnitY;
             float h = shape.Height;
-            float slide = Ease((settling - (sign == leadingHand ? 0.14f : 0.21f)) / 0.68f);
+            float tuck = sign == leadingHand ? .14f : .21f;
+            float slide = Ease((settling - tuck) / (onRoll ? SeatedOnRoll - tuck : .68f));
             var offset = Vector3.Transform(foot.Hip - start, turn);
             var hip = pelvis + Vector3.Lerp(offset, side * (shape.Hips * 0.5f), slide);
             float apart = h * 0.023f;
@@ -319,6 +340,7 @@ namespace Labyrinth.Motion
             float edge = legroom - shape.Ankle - 0.022f;
             float reach = shape.Thigh + shape.Shin - 0.006f * h;
             float run = Min(edge, Run(reach, dy, apart)) - (sign == leadingHand ? 0.013f * h : 0);
+            if (onRoll) run -= .09f * h * (1 - Ease((settling - SeatedOnRoll) / (1 - SeatedOnRoll)));
             var heel = hip + up * dy + side * apart + forward * run;
             Vector3 ankle;
             if (bed.Stacked)
@@ -361,7 +383,10 @@ namespace Labyrinth.Motion
             var shoulder = chest + side * (shape.Shoulders * 0.5f);
             float spread = (sign == leadingHand ? 0.044f : 0.032f) * h;
             float elbowY = bed.MatY + padding.Elbow + 0.0013f * h;
-            float palmY = bed.MatY + padding.Palm + 0.001f + (1 - lie) * 0.009f * h;
+            // Brace on the palms once the hips take weight. Release
+            // that contact gradually as the forearms settle on the roll.
+            float brace = onRoll ? sit * (1 - lie) : 0;
+            float palmY = bed.MatY + padding.Palm + .001f + (1 - lie) * .009f * h * (1 - .9f * brace);
             float drop = elbowY - backY;
             var upper = side * spread + up * drop + forward * Run(shape.Arm, drop, spread);
             float inward = (sign == leadingHand ? 0.032f : 0.008f) * h;

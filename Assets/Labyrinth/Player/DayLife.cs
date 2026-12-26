@@ -58,7 +58,7 @@ namespace Labyrinth.Player
                 }
                 return;
             }
-            if (actor.Velocity.Squared > 0) return;
+            if (actor.Velocity.Squared > 0 || input.SittingUp) return;
             if (actor.Pose == Greeting && actor.LoadKg == 0 && island is ISettlement locals &&
                 actor.Id >= locals.Homes.Count)
             {
@@ -118,10 +118,14 @@ namespace Labyrinth.Player
             }
             // The chart measured one bed a house. The others unroll theirs on the
             // floor, square to the walls, with their head the way they face.
-            if (actor.Pose != Sleeping || !(island is ISettlement town) || actor.Id < town.Homes.Count) return;
+            bool upright = actor.Pose == Sitting && input.Dining.Height == 0;
+            if (actor.Pose != Sleeping && !upright || !(island is ISettlement town) || actor.Id < town.Homes.Count) return;
             foreach (var home in town.Homes)
             {
-                if (!town.Plots[home.Plot].Walls.Contains(actor.Body.At)) continue;
+                if (!town.Plots[home.Plot].Walls.Contains(actor.Body.At) ||
+                    upright && MathF.Abs(actor.Body.Bottom - home.Floor) > .002f) continue;
+                input.SittingUp = upright;
+                input.Stint = Stint.None;
                 Point faces = Point.Forward(actor.Body.Yaw), headward = home.Outward;
                 foreach (var way in new[] { -home.Outward, home.Outward.Right, -home.Outward.Right })
                     if (way.Dot(faces) > headward.Dot(faces)) headward = way;

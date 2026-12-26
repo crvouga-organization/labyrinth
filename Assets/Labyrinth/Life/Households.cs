@@ -140,6 +140,7 @@ namespace Labyrinth.Life
                 var m = minds[i] = new Mind
                 {
                     Random = random, Pace = pace, Stride = ability.stride,
+                    Headward = Interior.TryGet(island, i, out var room) ? room.Headward : -home.Outward,
                     Hunger = (int)(Rules.Stream(random, 41) % (64 * Hz)),
                     Tempo = 0.9f + (Rules.Stream(random, 39) % 200) * 0.001f
                 };
@@ -367,6 +368,59 @@ namespace Labyrinth.Life
             r.Metres += r.Position.Distance(before[r.Id].Position);
         }
 
+        // A stop on a bed can be an afternoon break, a wait for the
+        // shared doorway or a return at dusk. Give the walker time to
+        // stop and turn. Sitting on the roll does not count as sleep.
+        void OnBedding(ref Resident r, Mind m, bool sleeping, Point across)
+        {
+            bool head = r.Id < households;
+            if (sleeping || !r.Home.Fitted)
+            {
+                if (sleeping && r.Job != Job.Sleep) Cue(Source.Resident, r.Id, LifeCue.Sleep, r.Motion);
+                Pause(ref r, m, sleeping ? Job.Sleep : Job.Rest, r.Position + across);
+                return;
+            }
+            bool aligned = head || Point.Forward(r.Yaw).Dot(m.Headward) > .9998f;
+            if (r.Posture != Job.Sit || !aligned)
+            {
+                Pause(ref r, m, Job.Rest, head ? r.Home.Door : r.Position + m.Headward);
+                return;
+            }
+
+            ref readonly var last = ref before[r.Id];
+            Pause(ref r, m, Job.Rest, r.Position + m.Headward);
+            r.Motion.Phase = last.Phase;
+            if (last.Posture == Job.Sit && (Tick + (ulong)r.Id * 3) % 7 != 0)
+            {
+                r.Motion.Gaze = last.Gaze;
+                return;
+            }
+            // The foot of the mat is ahead when sitting up. A relative
+            // or visitor passing in front can draw the eye, never through
+            // a partition or up the stairs to another floor.
+            var forward = -m.Headward;
+            Point focus = r.Position + forward;
+            float best = 3.6f;
+            var self = r;
+            void Observe(Point at, float floor, float eyes)
+            {
+                Point delta = at - self.Position;
+                float range = delta.Length;
+                if (range < .25f || range >= best || delta.Dot(forward) < -.04f ||
+                    MathF.Abs(floor - self.Y) > .6f ||
+                    !ground.Visible(self.Position, self.Y + .46f * self.Identity.Height, at, floor + eyes)) return;
+                focus = at;
+                best = range;
+            }
+            foreach (ref readonly var p in before.AsSpan())
+                if (p.Id != r.Id && p.Job != Job.Sleep && r.Home.Inside(p.Position))
+                    Observe(p.Position, p.Y, p.Identity.Height * (p.Posture == Job.Sit ? .46f : .86f));
+            foreach (var visitor in visitors)
+                if (visitor.Active && r.Home.Inside(visitor.Position))
+                    Observe(visitor.Position, visitor.Y, 1.4f);
+            r.Motion.Gaze = focus;
+        }
+
         void AdvanceWork(ref Resident r, Mind m, CargoObservation cargo, ref bool cutting)
         {
             if (r.Errand == Errand.Bed)
@@ -382,8 +436,7 @@ namespace Labyrinth.Life
                 else
                 {
                     bool sleeping = Clock >= Rules.Dusk || !m.Up;
-                    if (sleeping && r.Job != Job.Sleep) Cue(Source.Resident, r.Id, LifeCue.Sleep, r.Motion);
-                    Pause(ref r, m, sleeping ? Job.Sleep : Job.Rest, r.Position + r.Home.Outward.Right);
+                    OnBedding(ref r, m, sleeping, r.Home.Outward.Right);
                     return;
                 }
             }

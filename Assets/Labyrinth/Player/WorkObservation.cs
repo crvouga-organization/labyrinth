@@ -42,10 +42,14 @@ namespace Labyrinth.Player
                 : BedSupport.Centred(home.Bed, -home.Outward, home.Floor,
                                      System.MathF.Abs(walls.Half.Dot(home.Outward)));
             OnMat(bed, ref input);
-            // Only confirmed sleep at the address may start the turn.
+            // A long stop can settle on the mat while still awake.
             // Allow the actor stream's 1/1024 m quantisation per axis.
-            if (actor.Pose == Sleeping && Still(actor) && actor.Body.At.Distance(home.Bed) <= 0.072f)
+            if ((actor.Pose == Sleeping || fitted && actor.Pose == DayLife.Sitting) &&
+                Still(actor) && actor.Body.At.Distance(home.Bed) <= .072f)
+            {
                 input.Bed = bed;
+                input.SittingUp = actor.Pose == DayLife.Sitting;
+            }
         }
 
         public static HandWork Observe(IIsland island, in ActorPose actor, in ActorPose previous, float alpha)

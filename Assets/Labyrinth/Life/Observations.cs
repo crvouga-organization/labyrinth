@@ -178,6 +178,10 @@ namespace Labyrinth.Life
         public float Effort => Motion.Effort;
         public float Pressure => Motion.Pressure;
         public bool Moving => Motion.Moving;
+        // Rest remains the actual job on a bed. Family members can
+        // sit without sleeping or changing the saved household duties.
+        public Job Posture => Job == Job.Rest && Errand == Errand.Bed && Home.Fitted && Phase >= .32f &&
+            LoadKg == 0 && !Moving && Position.Distance(Home.Bed) < .07f ? Job.Sit : Job;
         public bool InBed => Job == Job.Sleep && Home.Inside(Position) && Position.Distance(Home.Bed) < 0.07f;
     }
 

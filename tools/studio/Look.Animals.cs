@@ -89,7 +89,7 @@ internal static partial class Shot {
         foreach (ref readonly var r in village.Residents) if (!r.InBed) {
           var who = r.Identity;
           var face = new ResidentAppearance(who.Face, who.People, who.Age, who.Height, who.Complexion, r.Occupation);
-          news.Resident(S, new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw), r.Velocity, r.Gaze, r.LoadKg, phase: r.Phase, pose: (byte)r.Job, appearance: face), r.Load == Goods.Tideglass);
+          news.Resident(S, new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw), r.Velocity, r.Gaze, r.LoadKg, phase: r.Phase, pose: (byte)r.Posture, appearance: face), r.Load == Goods.Tideglass);
         }
       }
       news.Wind = WindAt(rain, village?.Weather);

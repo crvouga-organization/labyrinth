@@ -135,6 +135,10 @@ namespace Labyrinth.Checks
                         appearance.Age == who.Age && appearance.Height == who.Height &&
                         appearance.Complexion == who.Complexion && appearance.Occupation == resident.Occupation,
                         "changed resident identity");
+                    // Even a distant sample changes immediately when a
+                    // resident sits on a mat, gets up or falls asleep.
+                    Require(actor.Pose == (byte)resident.Posture,
+                        $"remote posture for {resident.Id} at {view.Tick}");
                     // A fresh decode after a reload has no interpolation history.
                     // Every distant coordinate must still lie in its rounding cell.
                     if (operation == JourneyOperation.Reload)

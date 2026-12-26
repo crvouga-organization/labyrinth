@@ -90,7 +90,7 @@ internal static partial class Shot {
   }
   // The same reading of a resident that Player/Engine/People.cs makes.
   static void Living(Being b, in Resident r, float alpha, float dt, Village village) {
-    var now = new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw), r.Velocity, r.Gaze, r.LoadKg, r.Phase, r.Slope, pose: (byte)r.Job);
+    var now = new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw), r.Velocity, r.Gaze, r.LoadKg, r.Phase, r.Slope, pose: (byte)r.Posture);
     var before = b.Before.Body.Visible ? b.Before : now; var body = ViewFrame.Interpolate(before.Body, now.Body, alpha);
     Footing(b.At = body.At, body.Bottom, body.Yaw, out var left, out var right);
     var input = new BodyInput(body.At, body.Bottom, body.Yaw, now.Velocity, left, right) { Gaze = now.Attention - body.At, LoadKg = now.LoadKg };

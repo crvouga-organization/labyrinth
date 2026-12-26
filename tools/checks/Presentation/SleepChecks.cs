@@ -221,9 +221,71 @@ namespace Labyrinth.Checks
             Require(fit.EndMargin > 0 && fit.SideMargin > 0 && fit.Low > -.012f, "crew leaves the bunk");
         }
 
+        // Stand, sit on the roll, look round, lie down and get back up.
+        // Include children and adults in ordinary clothes. Measure the
+        // drawn skin at the palms and boot heels as well as limb length.
+        static void SittingOnBedding()
+        {
+            float[] heights = { 1.05f, 1.36f, 1.49f, 1.59f, 1.72f, 1.84f, 1.93f };
+            var sweep = new SleepClearance();
+            var sitting = new SleepClearance();
+            float stretch = 0, leap = 0;
+            for (int i = 0; i < 42; i++)
+            {
+                float h = heights[i % heights.Length];
+                ulong face = Rules.Stream(2047, (ulong)i);
+                var shape = BodyShape.Resident(face, h);
+                var clothes = Wardrobe.For(face, 321, h < 1.45f ? 10 : 32, .3f, (Trade)(i / heights.Length));
+                var cut = Outfit.Resident(People, shape, clothes);
+                var at = new Point(519, -183);
+                Point axis = Point.Forward(.23f * i);
+                var bed = new BedSupport(at, axis, .07f, at + axis * .78f, .155f);
+                var boot = new FootSupport(at, bed.MatY);
+                float yaw = i % 3 == 0 ? axis.Yaw : (Rules.Unit(face, 7) - .5f) * PI * 2;
+                var input = new BodyInput(at, bed.MatY, yaw, default, boot, boot) { Gaze = -axis };
+                int hz = 30 << (i % 3);
+                float dt = 1f / hz;
+                var motion = new BodyMotion(cut);
+                var prior = motion.Step(input, dt);
+                for (int n = 1; n < 6 * hz; n++)
+                {
+                    input.Bed = n < 4 * hz ? bed : default;
+                    input.SittingUp = n < 3 * hz;
+                    input.Gaze = n < 2 * hz ? -axis : axis.Right;
+                    var pose = motion.Step(input, dt);
+                    if (n % (hz / 15) == 0) sweep.Observe(motion.Clothing(cut), pose, bed, false);
+                    leap = Max(leap, Max(Vector3.Distance(prior.LeftArm.Hand, pose.LeftArm.Hand),
+                                         Vector3.Distance(prior.RightArm.Hand, pose.RightArm.Hand)));
+                    var leg = pose.LeftFoot;
+                    stretch = Max(stretch, Max(Abs(Vector3.Distance(leg.Hip, leg.Knee) - shape.Thigh),
+                                               Abs(Vector3.Distance(leg.Knee, leg.Ankle) - shape.Shin)));
+                    if (n == 2 * hz)
+                    {
+                        sitting.Observe(motion.Clothing(cut), pose, bed);
+                        var joined = new BodyMotion(cut).Step(input, dt);
+                        Require(pose.Recline == 0 && pose.Pelvis.Y < bed.MatY + .12f * h &&
+                                Abs(joined.Pelvis.Y - pose.Pelvis.Y) < .001f, "sat above the roll after joining");
+                    }
+                    if (n == 3 * hz - 1)
+                        Require(pose.HeadYaw - pose.HipYaw is < -.52f and > -.84f,
+                                "did not follow a passing visitor or turned the whole body");
+                    if (n == 4 * hz - 1) Require(pose.Recline == 1, "left the keeper propped up all night");
+                    prior = pose;
+                }
+                Require(prior.Recline == 0 && prior.Head.Y > bed.MatY + .75f * h, "could not get up from the roll");
+            }
+            Require(sweep.Low > -.010f && sitting.SideMargin > .05f && sitting.Hand < .012f && sitting.Heel < .004f &&
+                    leap < .105f && stretch < .0002f,
+                    $"Roll contact {sweep.Lowest} min {sweep.Low:F3} m, palm {sitting.Hand:F3}, heel {sitting.Heel:F3}, " +
+                    $"step {leap:F3}, stretch {stretch * 1000:F3} mm");
+            Console.WriteLine($"Seated at 30/60/120 Hz, palm {sitting.Hand * 1000:F2} mm, heel {sitting.Heel * 1000:F2} mm, " +
+                              $"deepest {sweep.Low * 1000:F2} mm");
+        }
+
         static void CheckSleep()
         {
             ShipSleep();
+            SittingOnBedding();
             RestingEyes();
             const int residents = 36;
             var fit = new SleepClearance();

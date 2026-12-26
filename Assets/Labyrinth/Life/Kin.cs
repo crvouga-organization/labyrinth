@@ -485,8 +485,20 @@ namespace Labyrinth.Life
                 if (!Walk(ref r, m, r.Home.Bed, .05f, true)) return;
                 bool rising = !m.Up && Clock >= m.Wake && Clock < Rules.Dusk / 2;
                 if (m.Up && m.Work > 0) m.Work--;
-                bool again = m.Up && m.Work == 0 && Clock < Curfew(r) - 100 * Hz;
-                if ((rising || again) && !Doorway(r, m, leaving: true))
+                // Get back on both feet during the last part of a
+                // break. If the turn was occupied and they sat down
+                // again, allow the same rise after the way clears.
+                const int stand = Hz + 4;
+                bool outing = m.Up && Clock < Curfew(r) - 100 * Hz;
+                bool clear = (rising || outing && m.Work == 0) && !Doorway(r, m, leaving: true);
+                if (clear && r.Posture == Job.Sit) m.Work = stand;
+                if (outing && m.Work is > 0 and <= stand)
+                {
+                    Pause(ref r, m, Job.Rest, r.Position + m.Headward);
+                    r.Motion.Phase = 0;
+                    return;
+                }
+                if (clear)
                 {
                     m.Up = true;
                     Assign(ref r, m, Errand.Leave, r.Home.Approach);
@@ -495,8 +507,7 @@ namespace Labyrinth.Life
                 else
                 {
                     bool sleeping = (Clock >= Rules.Dusk || !m.Up) && Point.Forward(r.Yaw).Dot(m.Headward) > .9998f;
-                    if (sleeping && r.Job != Job.Sleep) Cue(Source.Resident, r.Id, LifeCue.Sleep, r.Motion);
-                    Pause(ref r, m, sleeping ? Job.Sleep : Job.Rest, r.Position + m.Headward);
+                    OnBedding(ref r, m, sleeping, m.Headward);
                     return;
                 }
             }

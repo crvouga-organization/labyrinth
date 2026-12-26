@@ -157,7 +157,7 @@ namespace Labyrinth.Checks
         static BodyInput BenchInput(ISettlement town, in Resident r)
         {
             var actor = new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw),
-                r.Velocity, r.Gaze, r.LoadKg, r.Phase, pose: (byte)r.Job);
+                r.Velocity, r.Gaze, r.LoadKg, r.Phase, pose: (byte)r.Posture);
             var floor = new FootSupport(r.Position, r.Y);
             var input = new BodyInput(r.Position, r.Y, r.Yaw, r.Velocity, floor, floor) { Gaze = r.Gaze - r.Position };
             WorkObservation.Bedroom(town, actor, ref input);
@@ -211,7 +211,11 @@ namespace Labyrinth.Checks
             bool paused = false, returned = false;
             Require(quiet.Residents[id].Job == Job.Tend && heard.Residents[id].Job == Job.Greet &&
                     heard.Residents[id].Gaze.Equals(caller.Position) && Voices(heard) == 0, $"call at {town.Seed}/{id}");
-            for (int t = 0; t < 4 * Rules.Hz; t++)
+            // The slowest hunter needs nearly two seconds for the first
+            // reach alone. Hold the reply to its original deadline and
+            // require both contact and recovery on the first stroke.
+            bool tending = false;
+            for (int t = 0; t < 5 * Rules.Hz; t++)
             {
                 if (t == Rules.Hz / 2)
                 {
@@ -254,6 +258,9 @@ namespace Labyrinth.Checks
                     paused |= !input.Touch.Working && input.Gaze.Equals(caller.Position - b.Seat) &&
                               Vector3.Distance(hand, working.Touch.Palm(body.Height)) > .07f;
                 }
+                tending |= r.Job == Job.Tend;
+                Require(tending ? r.Job == Job.Tend && r.Phase <= .34f : t < 3 * Rules.Hz,
+                        $"missed first stroke after greeting on {town.Seed}/{id} at {t}");
                 if (r.Job == Job.Tend && input.Touch.Amount > .9999f &&
                     Vector3.Distance(hand, input.Touch.Palm(body.Height)) < .003f)
                 {
@@ -278,6 +285,58 @@ namespace Labyrinth.Checks
             Console.WriteLine($"House {town.Seed}/{id} heard at {source.Tick + 1}, replied after {delay} ticks, resumed after reload");
         }
 
+        // One real visitor beside the foot of a mat. A glance is enough.
+        // No extra sleep, reach prompt or decision to move across the room.
+        static bool PassingTheBed(ISettlement town, Village day, int id)
+        {
+            var r = day.Residents[id];
+            var bed = BenchInput(town, r).Bed;
+            var ground = new Ground(town, day.Farmer >= 0);
+            foreach (float side in new[] { -.83f, .83f })
+            {
+                var foot = r.Position - bed.Headward * 1.35f + bed.Headward.Right * side;
+                var home = r.Home;
+                if (!home.Inside(foot) || !ground.Clear(foot, foot, .325f, home.Plot, home) ||
+                    !ground.Visible(r.Position, r.Y + .46f * r.Identity.Height, foot, home.Floor + 1.4f)) continue;
+                bool busy = false;
+                foreach (var other in day.Residents)
+                    if (other.Id != id && (other.Position.Distance(foot) < .95f ||
+                        other.Position.Distance(r.Position) < r.Position.Distance(foot))) busy = true;
+                if (busy) continue;
+                var visitor = LifeWitness(town, foot);
+                visitor.Y = home.Floor;
+                var absent = Planted(town, Reload(town, day));
+                var present = Planted(town, Reload(town, day));
+                var crew = new[] { visitor };
+                var nobody = Array.Empty<Sailor>();
+                Village joined = null;
+                for (int t = 1; t <= 24; ++t)
+                {
+                    var company = t <= 14 ? crew : nobody;
+                    LifeTick(town, absent, nobody);
+                    LifeTick(town, present, company);
+                    if (joined != null)
+                    {
+                        LifeTick(town, joined, company);
+                        SameLifeEvents(present, joined);
+                    }
+                    if (t == 10) joined = Planted(town, Reload(town, present));
+                    var watched = present.Residents[id];
+                    var quiet = absent.Residents[id];
+                    if (quiet.Posture != Job.Sit) return false;
+                    Require(watched.Posture == Job.Sit && watched.Position.Equals(quiet.Position) &&
+                            !watched.InBed && watched.Hunger == quiet.Hunger, "a visitor moved a seated housemate");
+                    if (t == 9)
+                        Require(watched.Gaze.Equals(foot) && !quiet.Gaze.Equals(foot), "missed somebody beside the mat");
+                    if (t == 24) Require(!watched.Gaze.Equals(foot), "watched a visitor who had left");
+                }
+                Require(joined != null && present.Save().AsSpan().SequenceEqual(joined.Save()), "lost the seated glance on reload");
+                Console.WriteLine($"Mat on {town.Seed} at {day.Tick}, {id} looked up from {r.Position} at {foot}");
+                return true;
+            }
+            return false;
+        }
+
         static void BenchDays(string[] surveys)
         {
             ScoopSupport();
@@ -289,7 +348,10 @@ namespace Labyrinth.Checks
                 var v = Planted(town, new Village(town, families: true));
                 var away = Array.Empty<Sailor>();
                 int n = town.Homes.Count;
-                int use = 0, touches = 0, standing = 0;
+                int use = 0, touches = 0, standing = 0, seated = 0, longest = 0;
+                var waiting = new int[v.Residents.Length];
+                bool glance = false;
+                var lastSeat = new ulong[v.Residents.Length];
                 var motions = new BodyMotion[n];
                 var benches = new HouseBench[n];
                 var rooms = new Interior[n];
@@ -307,12 +369,44 @@ namespace Labyrinth.Checks
                 do
                 {
                     LifeTick(town, v, away);
+                    foreach (var resident in v.Residents)
+                    {
+                        if (resident.Moving && lastSeat[resident.Id] != 0)
+                        {
+                            Require(v.Tick - lastSeat[resident.Id] >= Rules.Hz,
+                                    $"Walked before standing on {town.Seed}/{resident.Id}, tick {v.Tick}");
+                            lastSeat[resident.Id] = 0;
+                        }
+                        if (!resident.Home.Fitted || resident.Errand != Errand.Bed || resident.Moving ||
+                            resident.Position.Distance(resident.Home.Bed) >= .072f || resident.LoadKg > 0)
+                        {
+                            waiting[resident.Id] = 0;
+                            continue;
+                        }
+                        if (resident.Posture == Job.Rest)
+                        {
+                            standing++;
+                            longest = Math.Max(longest, ++waiting[resident.Id]);
+                            continue;
+                        }
+                        bool arrival = waiting[resident.Id] > 0;
+                        waiting[resident.Id] = 0;
+                        if (resident.Posture != Job.Sit) continue;
+                        seated++;
+                        lastSeat[resident.Id] = v.Tick;
+                        if (!arrival) continue;
+                        var held = BenchInput(town, resident);
+                        Require(held.SittingUp && held.Bed.Active && !resident.InBed &&
+                                Abs(held.Bed.MatY - resident.Home.Floor - .07f) < .002f,
+                                $"Lost support for {resident.Id} at {resident.Position} on {town.Seed}");
+                        if (!glance && v.Clock < Rules.Dusk - Rules.Hz)
+                            glance = PassingTheBed(town, v, resident.Id);
+                    }
                     for (int i = 0; i < n; i++)
                     {
                         if (motions[i] == null) continue;
                         var r = v.Residents[i];
                         if (r.Errand != Errand.Bed || r.InBed) continue;
-                        if (r.Job == Job.Rest && r.Position.Distance(r.Home.Bed) < .1f) standing++;
                         var seat = benches[i];
                         if (!r.Destination.Equals(seat.At)) continue;
                         if (seat.Piece.Radius > 0 && !trial && r.Home.Inside(r.Position) && r.Position.Distance(seat.At) > 1.1f)
@@ -356,6 +450,8 @@ namespace Labyrinth.Checks
                     Require(!v.CanAnswer(r.Id, LifeWitness(town, r.Position)), $"sleeper answered at {town.Seed}/{r.Id}");
                 }
                 Require(v.Clock == 0 && asleep == v.Residents.Length, $"home {town.Seed}, only {asleep}/{v.Residents.Length} asleep");
+                Require(longest <= 4 * Rules.Hz, $"Left somebody standing on the mat on {town.Seed} for {longest} ticks");
+                Console.WriteLine($"Rolls {town.Seed}, {seated * Rules.Seconds:F1} s seated, longest standing {longest} ticks");
                 Console.WriteLine($"Homes {town.Seed}, {use} workbenches, {touches} contacts, {1000 * gap:F2} mm worst reach, " +
                                   $"{standing * Rules.Seconds:F1}s standing on mats, {asleep} asleep");
                 total += use;
