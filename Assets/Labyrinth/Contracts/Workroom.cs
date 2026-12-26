@@ -25,7 +25,8 @@ namespace Labyrinth.Contracts
             }
         }
 
-        public Point Tap => Counter.Center + Table.Face * (Counter.Length * .5f - .398f);
+        public Point Tap => Counter.Center + Table.Face *
+            (Service.Fitted && Service.Work == Trade.Inn ? -.667f : Counter.Length * .5f - .398f);
 
         // The narrower rooms on earlier charters still have their one
         // workbench. A serving area needs a complete second bay, a walk
@@ -48,7 +49,12 @@ namespace Labyrinth.Contracts
 
         public IEnumerable<Fitting> PublicFittings()
         {
-            if (Counter.Length == 0) yield break;
+            if (Counter.Length == 0)
+            {
+                if (Service.Fitted) yield return Service.Counter;
+                if (Service.Forge.Length > 0) yield return Service.Forge;
+                yield break;
+            }
             yield return Counter;
             yield return Table;
             yield return BedCurtain;

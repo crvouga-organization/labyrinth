@@ -40,8 +40,9 @@ namespace Labyrinth.Art
             if (room.Hearth.Length > 0)
             {
                 Tap(At(room.Tap,top.Y),u,n);
-                Tankard(top-u*.348f+n*.204f,u,n);
-                Tankard(top-u*.071f+n*.173f,-u,n);
+                V drinks = room.Service.Fitted ? top+u*.697f : top;
+                Tankard(drinks-u*.348f+n*.204f,u,n);
+                Tankard(drinks-u*.071f+n*.173f,-u,n);
                 Kitchen(room,eave);
                 foreach (int s in Sides) Trestle(room.DiningBench(s),room.Floor,frame,wood);
             }
@@ -70,6 +71,7 @@ namespace Labyrinth.Art
                 }
                 else
                 {
+                    if (room.Service.Fitted && s > 0) continue;
                     // A merchant can lift the goods straight back aboard.
                     // A shop lays out the same provisions in open bins.
                     Slab(place+Y*.134f,n*.601f,Y*.268f,u*.707f,role == MarketRole.Merchant ? dye : Oak);
@@ -81,7 +83,8 @@ namespace Labyrinth.Art
                     PortMeal(place+Y*.272f,n,u,Market.For(island).Pack);
                 }
             }
-            PortMeal(a+Y*.005f,n,u,Market.For(island).Pack);
+            if (room.Service.Fitted && room.Service.Work == Trade.Market) Joiner(a,n,u,dye);
+            else PortMeal(a+Y*.005f,n,u,Market.For(island).Pack);
             Booth(room,dye,frame);
             int wool = Mix(dye,0x54171b,.16f);
             WallHanging(room,eave,wool,Market.For(island).Pack);

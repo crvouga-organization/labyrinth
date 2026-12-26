@@ -114,6 +114,15 @@ namespace Labyrinth.Life
                 ways.Add((home.Turn, room.ServiceTurn));
                 ways.Add((room.ServiceTurn, room.Host));
             }
+            var shop = room.Service;
+            if (shop.Fitted)
+            {
+                Take(new Block(shop.Host, new Point(.35f, .35f), shop.Floor + 1.8f));
+                ways.Add((shop.Turn, shop.Aisle));
+                ways.Add((shop.Aisle, shop.Caller));
+                ways.Add((shop.Turn, shop.StaffTurn));
+                ways.Add((shop.StaffTurn, shop.Host));
+            }
             for (int mouth = 1; mouth < lease.Residents; mouth++)
             {
                 float best = float.NegativeInfinity;
@@ -134,6 +143,7 @@ namespace Labyrinth.Life
                         foreach (var (from, to) in ways) clear &= Beside(from, to, at) >= pass;
                         foreach (var (other, _) in found) clear &= Beside(home.Turn, at, other) >= pass;
                         clear &= Beside(home.Turn, at, home.Bed) >= pass;
+                        if (shop.Fitted) clear &= Beside(home.Turn, at, shop.Host) >= .75f;
                         // Far from the draught of the door, along a wall.
                         float score = z + .5f * MathF.Abs(x - middle) - .01f * turn;
                         if (!clear || score <= best || !open(at)) continue;

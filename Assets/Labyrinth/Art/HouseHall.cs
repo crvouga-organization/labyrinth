@@ -21,7 +21,9 @@ namespace Labyrinth.Art
                 V post = wall+n*(s*d*.214f);
                 V tie = post+Y*(eave-.164f);
                 V spring = post+Y*2.345f;
-                Batten(spring,n*(room.Depth-.34f),Y*.173f,-u*(s*.137f),frame);
+                // The plate reaches the end walls. The offset truss can
+                // land anywhere along it without shifting its joinery.
+                Batten(wall+Y*2.345f,n*(room.Depth-.34f),Y*.173f,-u*(s*.137f),frame);
                 if (room.Loft.Built)
                 {
                     // A short knee above standing room clears heads on the

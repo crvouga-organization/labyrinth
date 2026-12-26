@@ -73,6 +73,7 @@ namespace Labyrinth.Art
             Cupboard(h,room,role,frame,dye,wear);
             Workbench(h,room,role,dye,wear);
             if (room.Counter.Length > 0) PublicHall(room,role,eave,dye,wear);
+            else if (room.Service.Fitted) SideCounter(room.Service,dye,frame,wear);
         }
 
         // Scuff what gets used. Carry the two turns of the walk and the
@@ -119,6 +120,13 @@ namespace Labyrinth.Art
                     float staff = Min(Gap(p,b,room.ServiceTurn),Gap(p,room.ServiceTurn,room.Host));
                     use = Min(use,Min(caller,staff));
                     shade = Min(shade,Min(Edge(p,bar),Edge(p,counter)));
+                }
+                var shop = room.Service;
+                if (shop.Fitted)
+                {
+                    use = Min(use,Min(p.Distance(shop.Host),Min(Gap(p,b,shop.Aisle),Gap(p,shop.Aisle,shop.Caller))));
+                    shade = Min(shade,Edge(p,shop.Counter.On(room.Floor)));
+                    if (shop.Forge.Length > 0) shade = Min(shade,Edge(p,shop.Forge.On(room.Floor)));
                 }
                 float outside = Min(width-Abs((p-a).Dot(u)),room.Depth-.16f+(p-a).Dot(n));
                 int light = Mix(wood,0xeab375,Rules.Ease(1-use/.76f)*(.19f+.56f*wear));

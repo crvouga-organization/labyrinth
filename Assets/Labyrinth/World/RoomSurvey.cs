@@ -90,10 +90,23 @@ namespace Labyrinth.World
                 Abs(a.Center.Z - b.Center.Z) < a.Half.Z + b.Half.Z;
 
             Block bench = room.Bench.On(h.Floor), seat = room.Seat.On(h.Floor), store = room.Cupboard.On(h.Floor);
+            var shop = room.Service;
             bool Fits(Block part) =>
                 !Cuts(h.Approach, room.Turn, part) && !Cuts(room.Turn, h.Bed, part) &&
+                (!shop.Fitted || !Cuts(shop.Turn, shop.Aisle, part) && !Cuts(shop.Aisle, shop.Caller, part) &&
+                 !Cuts(shop.Turn, shop.StaffTurn, part) && !Cuts(shop.StaffTurn, shop.Host, part)) &&
                 !Overlap(part, mat) && (!Overlap(part, bench) || part.Equals(bench)) &&
                 (!Overlap(part, seat) || part.Equals(seat)) && (!Overlap(part, store) || part.Equals(store));
+            if (shop.Fitted)
+            {
+                // A seller can stay behind the counter while customers
+                // pass, the resident goes home or the miller handles grain.
+                Block seller = new Block(shop.Host, new Point(.35f, .35f), room.Floor + 1.8f);
+                if (Cuts(room.Turn, h.Bed, seller) || Cuts(shop.Turn, shop.Aisle, seller) ||
+                    Cuts(shop.Aisle, shop.Caller, seller) || shop.Host.Distance(shop.Caller) > Harbor.Reach) return false;
+                if (room.Loft.Built && (Cuts(room.ServiceTurn, room.Host, seller) ||
+                    Cuts(room.Turn, room.Caller, seller) || Cuts(room.Caller, room.Loft.Turn, seller))) return false;
+            }
             if (room.Loft.Built)
             {
                 Block stair = room.Loft.Flight;
@@ -104,12 +117,11 @@ namespace Labyrinth.World
             foreach (var part in room.Solids(plot.Walls))
             {
                 if (!Fits(part)) return false;
-                if (room.Counter.Length == 0) continue;
-                if (Cuts(room.Turn, room.Caller, part) ||
+                if (room.Counter.Length > 0 && (Cuts(room.Turn, room.Caller, part) ||
                     Cuts(room.Turn, room.ServiceTurn, part) ||
                     Cuts(room.ServiceTurn, room.Host, part) ||
                     room.Loft.Built && (Cuts(room.Caller, room.Loft.Turn, part) ||
-                                        Cuts(room.Loft.Turn, room.Loft.Apron, part))) return false;
+                                        Cuts(room.Loft.Turn, room.Loft.Apron, part)))) return false;
                 foreach (var fit in room.PublicFittings())
                 {
                     Block footprint = fit.On(h.Floor);

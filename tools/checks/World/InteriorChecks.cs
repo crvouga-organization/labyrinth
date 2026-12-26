@@ -23,7 +23,7 @@ namespace Labyrinth.Checks
             using var contacts = new Journey.SurveyContacts();
             contacts.Bind(town, frame);
             var report = new ContactReport();
-            int cross = 0, front = 0, damp = 0, occupied = 0, vacant = 0, changedWall = 0;
+            int cross = 0, front = 0, damp = 0, occupied = 0, vacant = 0, changedWall = 0, served = 0;
             float walk = 0;
             // Change only the prevailing wind. Keep geology, the actual
             // lots, work, water, people and the dated charter in place.
@@ -167,6 +167,31 @@ namespace Labyrinth.Checks
                     throw new InvalidOperationException($"Sailor still falling at {b} on {tag}");
                 }
                 To(room.Turn);
+                if (ServiceBay.TryGet(island, id, out var bay))
+                {
+                    served++;
+                    Require(bay.Work == h.Work && bay.Approach.Equals(h.Approach) &&
+                            bay.Turn.Equals(room.Turn) && bay.Floor == h.Floor &&
+                            bay.Counter.On(h.Floor).Contains((bay.Host + bay.Caller) * .5f) &&
+                            bay.Facing.Dot((bay.Caller - bay.Host).Unit) > .999f &&
+                            bay.Host.Distance(bay.Caller) <= Harbor.Reach &&
+                            ground.Visible(bay.Host, eye, bay.Caller, eye) &&
+                            contacts.Clear(bay.Host, eye, bay.Caller, eye) &&
+                            ground.Visible(bay.Turn, eye, bay.Host, eye) &&
+                            contacts.Clear(bay.Turn, eye, bay.Host, eye) &&
+                            !contacts.Clear(bay.Host, room.Floor + .60f, bay.Caller, room.Floor + .60f) &&
+                            ground.Clear(bay.Host, bay.Host, .35f, h.Plot, home) &&
+                            (h.Work == Trade.Mill) == (bay.Forge.Length > 0),
+                            $"Shop closed or misplaced at {tag}");
+                    To(bay.Aisle);
+                    To(bay.Caller);
+                    To(bay.Aisle);
+                    To(bay.Turn);
+                    To(bay.StaffTurn);
+                    To(bay.Host);
+                    To(bay.StaffTurn);
+                    To(bay.Turn);
+                }
                 if (h.Work == Trade.Mill)
                 {
                     var mill = MillShaft.For(town).Grist;
@@ -199,7 +224,7 @@ namespace Labyrinth.Checks
                             $"Missing serving aisle or obstructed conversation at {tag}");
                     // A different lease removes trade fittings alone.
                     var privateLease = new Residence(h.Plot, h.Approach, h.Door, h.Outward, h.Bed,
-                        h.Sill, h.Floor, Trade.Garden, h.Workplace, h.Founded, h.Residents, h.WorkMetres,
+                        h.Sill, h.Floor, Trade.Grain, h.Workplace, h.Founded, h.Residents, h.WorkMetres,
                         h.Income, h.Shortfall, h.Stores, h.Trips);
                     var privateRoom = new Interior(privateLease, plot.Walls);
                     Require(privateRoom.Counter.Length == 0 && !privateRoom.PublicFittings().Any() &&
@@ -244,7 +269,7 @@ namespace Labyrinth.Checks
                     $"Missing or vacant room on {island.Seed}");
             int peak = DistrictChecks.Fittings(town);
             if (occupied > 0) BlockDoor(town);
-            Console.WriteLine($"Interiors {island.Seed} {occupied} homes, {vacant} vacant, {cross} crosswise, {front} behind door, " +
+            Console.WriteLine($"Interiors {island.Seed} {occupied} homes, {served} counters, {vacant} vacant, {cross} crosswise, {front} behind door, " +
                               $"{damp} moved with reversed wind, {changedWall} over .5 m, {walk:F1} m both ways, {peak} tris peak");
         }
 

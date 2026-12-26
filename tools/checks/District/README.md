@@ -47,6 +47,26 @@ use removes the public fittings while the window, bed and door stay fixed.
 The village owns the people and stock. Table settings and the patterned
 wool hanging show the local staple, without counting inventory.
 
+The [service bay](../../../Assets/Labyrinth/Contracts/ServiceBay.cs)
+takes the actual doorstep, inside turn, caller's aisle, staff turn and
+counter from the same room. Reserve 350 mm on each side of the
+specialist. Keep the household walk to bed, the working keeper's route
+and the miller's spout clear. Test the loaded walk on both sides of the
+counter in both directions. At 1.56 m above the boards there must be a
+clear view from the inside turn and caller to the specialist. At 0.60 m
+the counter must stop the same caller's reach. Any narrower charter
+without room to serve keeps its earlier fittings.
+
+The publican's partner stands 970 mm beyond the keeper, at the other
+end of the counter from the tap. The builder shows a joint, a plane and
+square on the long board beside market stock. The herb desk sits 710 mm
+past the inside turn. On island 12, reversing wind put a bed behind the
+door leaf and moved that turn 390 mm inward. The earlier fixed desk
+blocked a loaded caller. Test the changed wind in
+`./lab check world --epochs --seed 12`. At a full mill the repair bench
+and disused hearth are against the dry wall opposite the moving wheel.
+The blackened hearth remains cold while the mill grinds.
+
 The [Ulster County taproom](https://clerk.ulstercountyny.gov/archives/matthewis-persen-house-museum-phase-4-upstairs)
 and [Vermont tavern exhibits](https://historicsites.vermont.gov/constitution-house/exhibits)
 informed the public table, serving vessels and shared domestic work.
