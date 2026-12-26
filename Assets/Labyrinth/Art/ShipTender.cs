@@ -99,20 +99,21 @@ namespace Labyrinth.Art
                     k%4 == 0 ? 0xae8456 : k%3 == 0 ? 0x917450 : 0xa68156);
             }
             Box(new V(1.163f,-.035f,0),.12f,.07f,2*Tender.Gap,Teak);
-            for (int k = 0; k < Tender.Steps; k++)
+            // The low fore lockers enclose a track for each roller.
+            // The fixed stem and its shelf keep the bow watertight.
+            foreach (int side in Sides)
             {
-                const float run = (Tender.Head-Tender.Toe)/Tender.Steps;
-                float a = Tender.Toe+k*run, b = a+run, y = Tender.Rise(b), half = Tender.Beam(b)-.092f;
-                Box(new V(0,y-.031f,(a+b)/2),half*2,.062f,run-.004f,k%2 == 0 ? Ash : Oak);
-                Box(new V(0,y-.096f,a+.036f),half*2,.174f,.041f,Blue);
-                Box(new V(0,y-.015f,a),half*2,.03f,.021f,Teak);
-                foreach (int s in Sides)
-                {
-                    Box(new V(s*(half-.061f),y+.003f,a+.023f),.042f,.007f,.043f,Brass,Metal);
-                    Beam(new V(s*(Tender.Beam(a)-.16f),Tender.Rise(a)-.078f,a),
-                         new V(s*(half-.068f),y-.078f,b),.064f,Pitch,Wood,Tender.Stringer);
-                }
+                V n = X*side;
+                Box(n*.825f+new V(0,.184f,1.875f),.366f,.368f,.98f,Blue);
+                Box(n*.823f+new V(0,.382f,1.875f),.373f,.046f,.98f,Oak);
+                Box(n*.665f+new V(0,.202f,2.184f),.038f,.404f,.065f,Brass,Metal);
+                Box(n*.677f+new V(0,.346f,2.647f),.097f,.692f,.546f,Teak);
+                Box(n*.673f+new V(0,.698f,2.647f),.131f,.055f,.555f,Oak);
+                Box(n*.634f+new V(0,.42f,2.882f),.028f,.932f,.132f,Iron,Metal);
+                Box(n*.611f+new V(0,.40f,2.872f),.018f,.858f,.039f,Brass,Metal);
             }
+            Box(new V(0,.419f,2.978f),1.24f,.839f,.09f,Blue);
+            for (int i = 0; i < 6; i++) Box(new V(0,.073f+i*.136f,2.926f),1.212f,.132f,.018f,Oak);
             Box(new V(0,Tender.Drop-.052f,(Tender.HalfLength+Tender.Head)/2),
                 Tender.Landing*2,Tender.Stringer,Tender.HalfLength-Tender.Head,Pine);
             Box(new V(0,Tender.Drop-.014f,3.112f),1.264f,.028f,.07f,Ash);
@@ -125,6 +126,11 @@ namespace Labyrinth.Art
                 {
                     V eye = TenderRig.Eye(s,end);
                     V foot = eye-Y*.077f;
+                    // Bolt the eye through a knee to the frame and locker.
+                    V seat = new V(s*.805f,Tender.Seat,end*Tender.Span);
+                    Beam(seat,foot-Y*.024f,.117f,Teak,Wood,.086f);
+                    V rub = Lap(end*Tender.Span,s,Laps.Length-1);
+                    Beam(rub-X*s*.052f-Y*.091f,foot-Y*.065f,.094f,Oak);
                     Box(foot-Y*.022f,.125f,.06f,.176f,Iron,Metal);
                     Hoop(eye,Z,Y,.071f,.018f,Brass,Metal,14);
                     Beam(foot+Z*.062f,foot-Y*.232f+X*s*.023f,.048f,Iron,Metal,.025f);
@@ -145,6 +151,27 @@ namespace Labyrinth.Art
             Coil(new V(-.785f,.014f,-1.497f),.176f);
         }
 
+        void LandingBrow()
+        {
+            float length = Tender.BrowLength;
+            const float half = Tender.Landing-.049f;
+            Box(new V(0,-.061f,-length*.5f),2*half,.08f,length,Pitch);
+            for (int i = -3; i <= 3; i++)
+                Box(new V(i*(half*2/7),-.012f,-length*.5f),half*2/7-.004f,.024f,length,
+                    i%3 == 0 ? 0xb7905e : 0x95774f);
+            for (int i = 1; i <= 7; i++)
+                Box(new V(0,.009f,-length*i/8),2*half,.018f,.042f,Teak);
+            foreach (int s in Sides)
+            {
+                Box(new V(s*half,-.044f,-length*.5f),.034f,.104f,length,Blue);
+                for (int k = 0; k < 2; k++)
+                {
+                    V p = new V(half*s,-.049f,k==0 ? -.054f : .063f-length);
+                    Spar(p-X*.038f,p+X*.038f,.052f,.052f,Brass,Metal,10);
+                }
+            }
+        }
+
         // A small inboard, with a removable, louvred seat over the drive.
         // The rudder stock carries a brass quadrant and the short tiller.
         void SternDrive()
@@ -163,6 +190,14 @@ namespace Labyrinth.Art
             }
             Box(new V(0,.33f,-2.963f),1.47f,.66f,.465f,Pine);
             Box(new V(0,.667f,-2.941f),1.58f,.04f,.467f,Teak);
+            // The two leads wrap the quadrant and fall through fairleads
+            // to the reversing gear. The helm can answer a recall uncrewed.
+            foreach (int s in Sides)
+            {
+                V hole = new V(s*.324f,.686f,-2.948f);
+                Spar(hole,hole+Y*.047f,.038f,.038f,Brass,Metal);
+                Cord(new V(s*.074f,.717f,Tender.Stock+.151f),hole+Y*.032f,.002f,.009f,Pitch,3);
+            }
             V cowl = new V(.506f,.684f,-2.89f);
             Turn(cowl,Metal,12,(0,.115f,Brass),(.026f,.115f,Brass),(.055f,.071f,Brass),
                 (.189f,.071f,Copper),(.211f,.096f,Brass),(.24f,.096f,Brass),(.263f,.047f,Gold));

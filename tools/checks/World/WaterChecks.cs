@@ -240,8 +240,12 @@ namespace Labyrinth.Checks
             for (int k = 0; k < 6000; k++)
             {
                 float seconds = k * Rules.Seconds;
-                int phase = k % (2 * Harbor.Journey);
-                var ride = waters.Aboard(harbor.Boat(phase), LaunchLayout.HalfHull, Harbor.BoatHalfWidth, seconds, k / 6000f);
+                int phase = k % (2 * harbor.Crossing);
+                var pose = harbor.Passage(phase);
+                var ride = pose.Davits ? waters.Aboard(harbor,pose,seconds,k/6000f) :
+                    waters.Aboard(pose.Center, LaunchLayout.HalfHull, Harbor.BoatHalfWidth, seconds, k / 6000f);
+                if (pose.Davits && pose.Gathered == 0)
+                    Require(ride.Heave == 0 && ride.Roll == 0 && ride.Pitch == 0, "waves tugged a suspended tender");
                 heave = MathF.Max(heave, MathF.Abs(ride.Heave));
                 tilt = MathF.Max(tilt, MathF.Max(MathF.Abs(ride.Pitch), MathF.Abs(ride.Roll)));
                 if (k > 0) jump = MathF.Max(jump, MathF.Abs(ride.Heave - before.Heave));
@@ -289,7 +293,7 @@ namespace Labyrinth.Checks
             var clothes = new Labyrinth.Motion.Drench();
             clothes.Observe(island, inside, ShipLayout.Floor, 1);
             Require(clothes.Amount == 0, "the hold soaked a dry coat");
-            clothes.Observe(island, harbor.Boat(Harbor.Journey/2), ShipLayout.Floor, 1);
+            clothes.Observe(island, harbor.Boat(harbor.Crossing/2), ShipLayout.Floor, 1);
             Require(clothes.Amount == 1, "a coat ignored the open water");
             clothes.Observe(island, inside, ShipLayout.Floor, 1);
             Require(clothes.Amount > .9f && clothes.Amount < 1, "the hold must let a wet coat dry gradually");
@@ -298,7 +302,7 @@ namespace Labyrinth.Checks
                 wake.Body(1, inside + new Point(0, -.02f*j), ShipLayout.Floor, 1.76f, .3f, 1 + j/60.0, 0);
             wake.Strike(inside, ShipLayout.Floor, .65f, 2, 0);
             Require(!wake.Fresh, "water spray in dry cargo space");
-            wake.Strike(harbor.Boat(Harbor.Journey/2), ShipLayout.Floor, .65f, 2, 0);
+            wake.Strike(harbor.Boat(harbor.Crossing/2), ShipLayout.Floor, .65f, 2, 0);
             Require(wake.Fresh, "hull suppressed a splash in the fairway");
 
             // Move just the hull. A fallen sailor's low eye should meet

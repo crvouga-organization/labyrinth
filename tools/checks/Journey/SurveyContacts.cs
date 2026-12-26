@@ -183,6 +183,13 @@ namespace Labyrinth.Checks.Journey
                 float height = sightFrom.HasValue ? 2 * pad : high - low;
                 if (craft.Davits)
                 {
+                    for (var gear = Tender.Gear.Brow; gear <= Tender.Gear.SternYoke; ++gear)
+                    {
+                        if (gear == Tender.Gear.Brow && !sightFrom.HasValue) continue;
+                        if (gear == Tender.Gear.GateBoard && craft.Shut == 0 && !sightFrom.HasValue) continue;
+                        var fit = craft.Fit(harbor,gear);
+                        if (GearBlocks(fit,a,y,b,yTo,pad,height)) return true;
+                    }
                     if (TenderBlocks(source.Local(a),y-source.Sole,craft.Local(b),yTo-craft.Sole,pad,height,
                                      sightFrom.HasValue)) return true;
                 }
@@ -354,7 +361,7 @@ namespace Labyrinth.Checks.Journey
         }
 
         // Clip sight in the inclined frame of the actual stair bearing.
-        static bool StairBlocks(Point a, float ay, Point b, float by, float radius, bool tender = false)
+        static bool StairBlocks(Point a, float ay, Point b, float by, float radius)
         {
             float t0 = 0, t1 = 1;
             bool Cut(float from, float to, float low, float high)
@@ -366,30 +373,54 @@ namespace Labyrinth.Checks.Journey
                 t1 = MathF.Min(t1, MathF.Max(min, max));
                 return t0 <= t1;
             }
-            if (!Cut(a.X, b.X, tender ? -Tender.Landing : ShipLayout.Inner,
-                tender ? Tender.Landing : ShipLayout.Outer)) return false;
-            float run = tender ? Tender.Head - Tender.Toe : ShipLayout.Run;
-            float drop = tender ? Tender.Drop : ShipLayout.Drop;
+            if (!Cut(a.X, b.X, ShipLayout.Inner, ShipLayout.Outer)) return false;
+            float run = ShipLayout.Run, drop = ShipLayout.Drop;
             float length = MathF.Sqrt(run * run + drop * drop);
             var dir = new Point(run, drop) * (1 / length);
-            float toe = tender ? Tender.Toe : ShipLayout.Toe;
-            float sole = tender ? 0 : ShipLayout.Floor;
+            float toe = ShipLayout.Toe, sole = ShipLayout.Floor;
             Point p = new Point(a.Z - toe, ay - sole);
             Point q = new Point(b.Z - toe, by - sole);
             return Cut(p.Dot(dir), q.Dot(dir), 0, length) &&
-                   Cut(p.Dot(dir.Right), q.Dot(dir.Right), 0, tender ? Tender.Stringer : ShipLayout.DeckThickness);
+                   Cut(p.Dot(dir.Right), q.Dot(dir.Right), 0, ShipLayout.DeckThickness);
         }
 
         static bool Inside(Point d, float halfX, float halfZ) =>
             MathF.Abs(d.X) <= halfX && MathF.Abs(d.Z) <= halfZ;
 
+        static bool GearBlocks(Tender.Contact fit, Point a, float ay, Point b, float by, float pad, float height)
+        {
+            float enter = 0, exit = 1;
+            bool Cut(float p, float q, float half)
+            {
+                if (p == q) return MathF.Abs(p) <= half;
+                float s = (-half-p)/(q-p), t = (half-p)/(q-p);
+                enter = MathF.Max(enter,MathF.Min(s,t));
+                exit = MathF.Min(exit,MathF.Max(s,t));
+                return enter <= exit;
+            }
+            Point f = Point.Forward(fit.Yaw);
+            float pitch = fit.Pitch, roll = fit.Roll, halfY = height*.5f;
+            float ca = MathF.Cos(pitch), sa = MathF.Sin(pitch), cb = MathF.Cos(roll), sb = MathF.Sin(roll);
+            (float X, float Y, float Z) Local(Point q, float y)
+            {
+                q -= fit.At;
+                y += halfY-fit.Y;
+                float x = q.Dot(f.Right), z = q.Dot(f), h = ca*y+sa*z;
+                return (cb*x+sb*h,cb*h-sb*x,ca*z-sa*y);
+            }
+            var p = Local(a,ay); var q = Local(b,by);
+            return Cut(p.X,q.X,fit.Half.X + cb*pad+MathF.Abs(sb)*halfY) &&
+                Cut(p.Z,q.Z,fit.Half.Z + ca*pad+MathF.Abs(sa)*halfY) &&
+                Cut(p.Y,q.Y,.5f*fit.Height + ca*cb*halfY+(MathF.Abs(sa)+MathF.Abs(sb))*pad);
+        }
+
         static bool TenderBlocks(Point a, float ay, Point b, float by, float pad, float height, bool ray)
         {
-            if (ray && StairBlocks(a, ay+pad, b, by+pad, pad, true)) return true;
             for (int i = 0; i < Tender.Boards.Count; ++i)
             {
                 var part = Tender.Boards[i];
-                if (!ray && part.Kind == ShipLayout.Part.Deck) continue;
+                if (!ray && part.Kind == ShipLayout.Part.Deck &&
+                    (part.Top < Tender.Drop || MathF.Max(ay,by) > Tender.Drop-.24f)) continue;
                 if (MathF.Min(ay,by) >= part.Top || MathF.Max(ay,by)+height <= part.Bottom) continue;
                 float enter = 0, exit = 1;
                 if (ay != by)

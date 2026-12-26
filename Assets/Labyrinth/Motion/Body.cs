@@ -143,6 +143,8 @@ namespace Labyrinth.Motion
         public HandWork Work;
         public Stint Stint;                // what a resident is busy with where they stand or sit
         public BedSupport Bed;
+        internal Point? Thwart;
+        internal Vector3? Helm;
         public DiningPlace Dining;         // measured bench, or height zero on a loose stool
         public SpearMotion Spear;
         public bool Lantern;               // a lit one is carried

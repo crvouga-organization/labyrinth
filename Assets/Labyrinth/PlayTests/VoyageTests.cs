@@ -113,33 +113,40 @@ namespace Labyrinth.PlayTests
                 var sailor = view.Crew[seat];
                 Assert.That(view.Tick, Is.EqualTo(tick));
                 Assert.That(sailor.Ack, Is.EqualTo(before.Ack + 1));
-                Assert.That(sailor.Active && MathF.Abs(sailor.Y - Harbor.Deck) < 0.08f &&
+                float floor = harbor.OnBoat(sailor.Position,view.Phase) ?
+                    harbor.BoatStanding(sailor.Position,view.Phase) : Harbor.Deck;
+                Assert.That(sailor.Active && MathF.Abs(sailor.Y - floor) < 0.08f &&
                     (harbor.OnShip(sailor.Position) || harbor.OnBoat(sailor.Position, view.Phase)),
                     Is.True, $"Left the deck at tick {tick}.");
             }
 
-            // Approach the centreline through the open bow, clear of the port mast.
+            // Follow the open boarding lane of the chart actually loaded.
             Assert.That(view.Phase, Is.Zero);
             Assert.That(Offered(OfferKind.Ashore), Is.False);
-            Point target = harbor.Boat(0) + new Point(0, 1);
-            for (int i = 0; i < 6 * Rules.Hz; i++)
+            Point[] lane = harbor.Davits ? new[] {
+                harbor.Ship + new Point(-1,2.16f), harbor.Ship + new Point(-1.02f,.64f), harbor.Boat(0)
+            } : new[] { harbor.Boat(0) + new Point(0,1) };
+            foreach (var target in lane)
             {
-                Point remaining = target - view.Crew[seat].Position;
-                if (remaining.Length < 0.08f) break;
-                Step(remaining.Unit);
-                if ((i + 1) % Rules.Hz == 0) await Task.Yield();
+                for (int i = 0; i < 6*Rules.Hz; i++)
+                {
+                    Point remaining = target - view.Crew[seat].Position;
+                    if (remaining.Length < .08f) break;
+                    Step(remaining.Unit);
+                    if ((i+1)%Rules.Hz == 0) await Task.Yield();
+                }
+                Assert.That(view.Crew[seat].Position.Distance(target), Is.LessThan(.08f));
             }
-            Assert.That(view.Crew[seat].Position.Distance(target), Is.LessThan(0.08f));
             Assert.That(Offered(OfferKind.Ashore), Is.True);
 
             // Both offers require a live boat contact. Between them, leave
             // movement neutral and check that the launch carries the sailor.
             Point aboard = view.Crew[seat].Position - harbor.Boat(0);
-            for (int phase = 1; phase <= Harbor.Journey; phase++)
+            for (int phase = 1; phase <= harbor.Crossing; phase++)
             {
                 Step(default, phase == 1 ? Verb.Use : Verb.None);
                 Assert.That(view.Phase, Is.EqualTo(phase));
-                Point offset = view.Crew[seat].Position - harbor.Boat(phase);
+                Point offset = harbor.Passage(phase).Local(view.Crew[seat].Position);
                 Assert.That(offset.Distance(aboard), Is.LessThan(0.08f), $"Lost the launch at phase {phase}.");
                 if (phase % Rules.Hz == 0) await Task.Yield();
             }

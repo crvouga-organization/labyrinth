@@ -75,8 +75,9 @@ namespace Labyrinth.Tests.Journey
                                                        stage+new Point(1.35f,z),y+.35f,.03f);
                     bool Step(float z) => current.Clear(stage+new Point(0,z),y+1.2f,
                                                        stage+new Point(0,z),y+.25f,.03f);
-                    walk.Check(Rail(0) && !Rail(1.12f), "boarding gate failed beside the davits");
-                    walk.Check(Step(.65f) && !Step(2.54f), "bow steps missing or overhead");
+                    bool stowed = walk.game.Phase == 0;
+                    walk.Check(Rail(0) == stowed && !Rail(1.12f), "shutter and side rail clearance");
+                    walk.Check(Step(.65f) && Step(2.54f) == stowed, "brow failed to lie down or rise to landing");
                     return;
                 }
                 bool Across(float y, float to) => current.Clear(stage, deck + y, stage + new Point(to,0), deck + y, .025f);

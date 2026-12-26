@@ -128,13 +128,9 @@ namespace Labyrinth.Art
             if (harbor.Davits)
             {
                 yield return Aboard(ships.Model("coastal").Geometry, harbor);
-                yield return Aboard(ships.Model("davits").Geometry, harbor);
-                for (TenderPart part = TenderPart.Cutter; part <= TenderPart.Drums; part++)
-                {
-                    var rigging = ships.Model(TenderRig.Name(part)).Geometry;
-                    Check(rigging.Group == 1);
-                    yield return rigging.Rigged(part);
-                }
+                var cutter = ships.Model("cutter").Geometry;
+                Check(cutter.Group == 1);
+                yield return cutter.Rigged(TenderPart.Cutter);
                 yield break;
             }
             var source = ships.Model("schooner").Geometry;
@@ -142,6 +138,18 @@ namespace Labyrinth.Art
             Check(launch.Group == 1);
             yield return Aboard(source, harbor);
             yield return launch;
+        }
+
+        internal IEnumerable<Chunk> Tackle(Harbor harbor)
+        {
+            var ships = Load("flagship");
+            yield return Aboard(ships.Model("davits").Geometry, harbor);
+            for (TenderPart part = TenderPart.Shutter; part <= TenderPart.Drums; part++)
+            {
+                var rigging = ships.Model(TenderRig.Name(part)).Geometry;
+                Check(rigging.Group == 1);
+                yield return rigging.Rigged(part);
+            }
         }
 
         internal Chunk Quarters(Harbor harbor) => Aboard(Load("flagship").Model("quarters").Geometry, harbor);

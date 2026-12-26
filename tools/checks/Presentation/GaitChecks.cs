@@ -23,7 +23,7 @@ namespace Labyrinth.Checks
             var motion = new BodyMotion(shape);
             Vector3 first = default;
             float drift = 0;
-            for (int tick = 0; tick < 2 * Harbor.Journey; ++tick)
+            for (int tick = 0; tick < 2 * deck.Crossing; ++tick)
             {
                 Point boat = deck.Boat(tick);
                 var support = FootSupport.Deck(boat);
@@ -36,6 +36,22 @@ namespace Labyrinth.Checks
                         !pose.RightFoot.Landed, "the boat made a stationary passenger walk");
             }
             Require(drift < 0.0001f, "boat-relative drift");
+            var cutter = new Harbor(deck.Landing, davits:true);
+            var passenger = new BodyMotion(shape);
+            for (int tick = 0; tick < 2*cutter.Crossing; ++tick)
+            {
+                var boat = cutter.Passage(tick);
+                Point aboard = boat.World(new Point(-.37f,.72f));
+                var floor = new FootSupport(aboard,boat.Sole,default,1,boat.Center,boat.Yaw);
+                var standing = new BodyInput(aboard,boat.Sole,boat.Yaw,default,floor,floor);
+                var pose = passenger.Step(standing,Rules.Seconds);
+                var sole = pose.LeftFoot.Sole;
+                Point local = boat.Local(new Point(sole.X,sole.Z));
+                var q = new Vector3(local.X,sole.Y-boat.Sole,local.Z);
+                if (tick == 0) first = q;
+                Require(Vector3.Distance(q,first) < .0002f && !pose.LeftFoot.Landed &&
+                    !pose.RightFoot.Landed,"feet drifted on moving cutter at "+tick);
+            }
 
             var level = new BodyInput(default, 0, 0, default, default, default);
             var solver = new BodyMotion(shape);

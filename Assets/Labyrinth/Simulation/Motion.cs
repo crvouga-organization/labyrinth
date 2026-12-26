@@ -39,7 +39,7 @@ namespace Labyrinth.Simulation
                 {
                     if (b.On(Support.Ship) && ShipLayout.InHatch(b.Position - Harbor.Ship) && v.Squared > 9)
                         v = v.Unit * 3;
-                    if (b.On(Support.Boat) && Harbor.Davits && frame.Launch.Local(b.Position).Z > Tender.Toe - .25f &&
+                    if (b.On(Support.Boat) && frame.Launch.Slope > 0 && frame.Launch.Local(b.Position).Z > frame.Launch.Heel - .25f &&
                         v.Squared > 9) v = v.Unit * 3;
                     v += Drift(b) * Rules.Hz;
                     bool swimming = Float(b, ref v, ref rise, false);

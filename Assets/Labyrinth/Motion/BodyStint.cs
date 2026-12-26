@@ -24,6 +24,37 @@ namespace Labyrinth.Motion
         Stint doing;
         Point setBack, benchShift;
         float benchHeight;
+        Vector3? tiller;
+
+        // A stowed spear or free hand can work the tiller. Everyone
+        // else can sit alongside or opposite the side gate. The person
+        // retains control of their heading and can stand on the next step.
+        public void Bench(ref BodyInput input, in BoatPose boat, in Ride ride, bool available)
+        {
+            if (!boat.Davits) { Bench(ref input,boat.Center,available); return; }
+            if (!available || !FreeToSit(input)) return;
+            Point q = boat.Local(input.Position), facing = Point.Forward(input.Yaw);
+            if (MathF.Abs(input.Bottom-boat.Sole-ride.Lift(q)) > .22f) return;
+            float gap = q.Z-Tender.Stern;
+            if (gap >= .265f && gap <= .465f && MathF.Abs(q.X) < .654f && facing.Dot(boat.Forward) > .91f)
+            {
+                input.Thwart = boat.World(new Point(q.X,Tender.Stern-.148f));
+                if (Tender.Coxswain(q))
+                {
+                    var grip = Tender.Handle(boat.Helm);
+                    input.Helm = XYZ(boat.World(grip),boat.Sole+Tender.GripY+ride.Lift(grip));
+                }
+            }
+            else if (q.X > -.609f && q.X < -.409f && q.Z > -.813f && q.Z < .645f &&
+                facing.Dot(boat.Forward.Right) > .91f)
+                input.Thwart = boat.World(new Point(-.984f,q.Z));
+            if (input.Thwart.HasValue) input.Stint = Stint.Sit;
+        }
+
+        static bool FreeToSit(in BodyInput input) =>
+            input.Life == Condition.Awake && input.Velocity.Squared < .0025f &&
+            input.Spear.Drive == 0 && input.Spear.Wound == 0 && !input.Lantern && !input.Handles.Active &&
+            input.Blow.Squared == 0 && input.LoadKg == 0 && input.Dodge == 0 && input.Kneel == 0;
 
         // Rest on a side bench by backing right up to it and turning
         // inward. The next step or use of the hands ends this balance
@@ -34,9 +65,7 @@ namespace Labyrinth.Motion
             int side = q.X < 0 ? -1 : 1;
             Point near = LaunchLayout.Bench(side);
             float gap = LaunchLayout.BenchX - LaunchLayout.BenchHalf.X - MathF.Abs(q.X);
-            bool sits = available && input.Life == Condition.Awake && input.Velocity.Squared < .0025f &&
-                input.Spear.Drive == 0 && input.Spear.Wound == 0 && !input.Lantern && !input.Handles.Active &&
-                input.Blow.Squared == 0 && input.LoadKg == 0 && input.Dodge == 0 && input.Kneel == 0 &&
+            bool sits = available && FreeToSit(input) &&
                 MathF.Abs(input.Bottom - Harbor.Deck) < .24f && gap >= .265f && gap <= .465f &&
                 MathF.Abs(q.Z - near.Z) < LaunchLayout.BenchHalf.Z - .33f &&
                 (side > 0 || MathF.Abs(q.Z - LaunchLayout.Wheel.Z) > .75f) &&
@@ -58,7 +87,13 @@ namespace Labyrinth.Motion
             bool free = input.Life == Condition.Awake && speed < .05f && input.LoadKg == 0 && !input.Handles.Active;
             bool sits = free && Sits(input.Stint), acts = free && input.Stint != Stint.None;
             // Keep the timber under the hips through the entire rise.
-            if (sits && input.Dining.Height > 0)
+            tiller = input.Helm;
+            if (sits && input.Thwart.HasValue)
+            {
+                benchShift = input.Thwart.Value-input.Position+Point.Forward(input.Yaw)*(.085f*shape.Height);
+                benchHeight = Tender.Seat;
+            }
+            else if (sits && input.Dining.Height > 0)
             {
                 benchShift = input.Dining.Seat - input.Position + input.Dining.Facing * (.085f * shape.Height);
                 benchHeight = input.Dining.Height;
@@ -96,6 +131,7 @@ namespace Labyrinth.Motion
             bool leant = habit is 0 or 3;
             var lap = Vector3.Lerp(foot.Hip, foot.Knee, leant ? .92f : .60f) + Vector3.UnitY * (.052f * shape.Height) +
                       forward * (leant ? .05f * shape.Height : 0) - across * (leant ? .03f * shape.Height : 0);
+            if (side < 0 && tiller.HasValue) lap = tiller.Value;
             hand = Vector3.Lerp(hand, lap, Ease(seated));
         }
 

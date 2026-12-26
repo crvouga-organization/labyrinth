@@ -18,15 +18,14 @@ namespace Labyrinth.Simulation
                     At(part.Center,(part.Top+part.Bottom)*.5f), false,
                     part.Kind == Ship.Part.Deck ? Support.Boat : Support.Other);
             }
-            const float run = Tender.Head - Tender.Toe;
-            var stair = new BoxGeometry
+            var harbor = island.Port.Harbor;
+            var pose = harbor.Passage(0);
+            for (var gear = Tender.Gear.Brow; gear <= Tender.Gear.SternYoke; ++gear)
             {
-                Size = new float3(2*Tender.Landing,Tender.Stringer,math.sqrt(run*run + Tender.Drop*Tender.Drop)),
-                Orientation = quaternion.RotateX(-math.atan(Tender.Ramp)), BevelRadius = 0
-            };
-            float3 top = new float3(0,Tender.Drop*.5f,(Tender.Head+Tender.Toe)*.5f);
-            FixtureBody(BoxCollider.Create(stair, Filter(Deck), SurfaceMaterial(.75f)),
-                top - math.rotate(stair.Orientation,new float3(0,Tender.Stringer*.5f,0)),false,Support.Boat);
+                var fit = pose.Fit(harbor,gear);
+                FixtureBody(Box(At(fit.Half*2,fit.Height),Deck),default, false,
+                    gear == Tender.Gear.Brow ? Support.Boat : Support.Other, gear);
+            }
         }
 
         void InstallLaunch()

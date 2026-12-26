@@ -72,6 +72,14 @@ namespace Labyrinth.Simulation
             Sailor me = seats[seat];
             if (!me.Active || Sailing) return false;
             var launch = Harbor.Passage(Phase);
+            if (launch.Davits && Phase == 0)
+                foreach (var other in seats)
+                {
+                    if (!other.Online || !launch.Contains(other.Position)) continue;
+                    Point q = launch.Local(other.Position);
+                    if (MathF.Abs(q.Z) < Tender.Gap && q.X > Tender.Hinge - Tender.Gate - .045f)
+                        return false;
+                }
             if (launch.Contains(me.Position, .42f, .95f))
                 return MathF.Abs(me.Y - launch.Floor(me.Position)) <= .32f;
 
@@ -100,8 +108,9 @@ namespace Labyrinth.Simulation
                 if (!sailor.Online && sailor.Occupied && from.Contains(sailor.Position) &&
                     MathF.Abs(sailor.Y - from.Floor(sailor.Position)) < .2f)
                 {
+                    float floor = from.Floor(sailor.Position);
                     sailor.Position += from.DriftTo(to, sailor.Position);
-                    sailor.Y += to.Sole - from.Sole;
+                    sailor.Y += to.Floor(sailor.Position)-floor;
                 }
             }
             return drift;

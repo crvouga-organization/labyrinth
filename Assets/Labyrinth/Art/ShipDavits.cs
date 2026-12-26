@@ -36,7 +36,7 @@ namespace Labyrinth.Art
                     Beam(heel+side*.114f-Y*.156f,elbow+side*.114f+Y*.184f-X*.27f,.023f,Iron,Metal,.131f);
                     foreach (V p in new[] {heel,elbow,elbow+Y*.124f-X*.189f})
                         Spar(p+side*.11f,p+side*.144f,.03f,.03f,Brass,Metal,8);
-                    Box(drum+side*.219f-X*.109f,.33f,.109f,.055f,Iron,Metal);
+                    Box(drum+side*.219f+X*.109f,.33f,.109f,.055f,Iron,Metal);
                     Spar(drum+side*.207f,drum+side*.279f,.059f,.041f,Brass,Metal);
                 }
                 foreach (float y in new[] {.87f,1.471f,2.435f})
@@ -45,10 +45,10 @@ namespace Labyrinth.Art
                 Box(throat+Y*.2f,.144f,.29f,.156f,Iron,Metal);
                 Hoop(throat+Y*.159f,X,Y,.085f,.022f,Brass,Metal,12);
                 DoubleBlock(head+Y*.071f);
-                V guide = step+Y*3.266f+X*.026f;
+                V guide = step+Y*3.266f-X*.175f;
                 Spar(guide-Z*.051f,guide+Z*.051f,.117f,.117f,Brass,Metal,14);
                 Cord(head+X*.129f+Y*.107f,guide+Y*.111f,.026f,.017f,Hemp,5);
-                Cord(guide+X*.097f,drum+X*.135f,.006f,.017f,Hemp,4);
+                Cord(guide-X*.097f,drum-X*Tender.DrumRadius,.006f,.017f,Hemp,4);
                 V strap = step+Y*2.31f-X*.084f;
                 Cord(strap,step+Z*end*.895f+Y*.842f,.027f,.019f,Pitch);
                 Box(step+Z*end*.895f+Y*.851f,.169f,.204f,.118f,Iron,Metal);
@@ -87,6 +87,7 @@ namespace Labyrinth.Art
             {
                 case TenderPart.Cutter: ShipTender(); break;
                 case TenderPart.Shutter: Washboard(); break;
+                case TenderPart.Brow: LandingBrow(); break;
                 case TenderPart.Helm: HelmStock(); break;
                 case TenderPart.Screw: Propeller(); break;
                 case TenderPart.Drums:
@@ -145,7 +146,7 @@ namespace Labyrinth.Art
 
         void FallDrum(V center)
         {
-            Spar(center-Z*.166f,center+Z*.166f,.135f,.135f,Hemp,Rope,14);
+            Spar(center-Z*.166f,center+Z*.166f,Tender.DrumRadius,Tender.DrumRadius,Hemp,Rope,14);
             for (int i = -3; i <= 3; i++) Hoop(center+Z*(i*.04f),X,Y,.133f,.014f,0x998364,Rope,12);
             foreach (int s in Sides)
             {
@@ -164,7 +165,7 @@ namespace Labyrinth.Art
         void Washboard()
         {
             for (int i = 0; i < 5; i++)
-                Box(-X*(.059f+i*.118f),.116f,.053f,Tender.Gap*2-.014f,i == 4 ? Blue : Fleck);
+                Box(-X*(Tender.Gate/5*(i+.5f)),Tender.Gate/5-.002f,Tender.GateThickness,Tender.Gap*2-.014f,i == 4 ? Blue : Fleck);
             foreach (int s in Sides)
             {
                 V lockBar = Z*(s*.64f);
@@ -172,7 +173,7 @@ namespace Labyrinth.Art
                 Spar(lockBar-Z*.086f,lockBar+Z*.086f,.031f,.031f,Brass,Metal);
                 Spar(lockBar-X*.523f,lockBar-X*.523f+Y*.047f,.028f,.022f,Brass,Metal);
             }
-            Box(-X*.581f,.022f,.069f,Tender.Gap*2-.009f,Teak);
+            Box(-X*(Tender.Gate-.01f),.022f,.069f,Tender.Gap*2-.009f,Teak);
         }
 
         void Propeller()
@@ -192,8 +193,11 @@ namespace Labyrinth.Art
             Box(-Y*.047f-Z*.044f,.041f,.318f,.125f,Teak);
             foreach (float y in new[] {-.154f,.015f,.685f,.747f})
                 Spar(Y*y,Y*(y+.051f),.05f,.05f,Brass,Metal,9);
-            Spar(Y*.764f,Y*.788f+Z*.718f,.048f,.029f,Teak);
-            Spar(Y*.784f+Z*.55f,Y*.79f+Z*.757f,.031f,.028f,Ash);
+            V end = Y*Tender.GripY+Z*Tender.Tiller;
+            Spar(Y*.764f,end-Z*.195f,.048f,.029f,Teak);
+            Spar(end-Z*.225f,end-Z*.168f,.032f,.032f,Brass,Metal);
+            Spar(end-Z*.17f,end,.031f,.028f,Ash);
+            Spar(end-Z*.021f,end+Z*.013f,.031f,.031f,Brass,Metal);
             Hoop(Y*.717f,X,Z,.172f,.014f,Brass,Metal);
             foreach (int s in Sides)
                 Beam(Y*.717f,Y*.717f+X*(s*.17f),.029f,Brass,Metal);

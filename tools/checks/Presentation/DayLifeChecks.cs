@@ -52,7 +52,7 @@ namespace Labyrinth.Checks
                 int side = seat%2 == 0 ? -1 : 1;
                 var cut = Outfit.Crew(People,seat);
                 var motion = new BodyMotion(cut);
-                for (int phase = 0; phase < Harbor.Journey; ++phase)
+                for (int phase = 0; phase < harbor.Crossing; ++phase)
                 {
                     Point boat = harbor.Boat(phase);
                     var support = FootSupport.Deck(boat);
@@ -61,7 +61,7 @@ namespace Labyrinth.Checks
                     var at = boat + new Point(side*1.055f,seat < 2 ? -1.57f : -.57f);
                     float yaw = side * -MathF.PI * .5f;
                     var input = new BodyInput(at,Harbor.Deck,yaw,default,support,support);
-                    bool free = phase > 10 && phase < Harbor.Journey-20;
+                    bool free = phase > 10 && phase < harbor.Crossing-20;
                     motion.Bench(ref input,boat,free);
                     var pose = motion.Step(input, Rules.Seconds);
                     if (phase > 36 && free)
@@ -73,7 +73,7 @@ namespace Labyrinth.Checks
                         Require(pose.Seated == 1 && pose.Pelvis.Y > Harbor.Deck + LaunchLayout.SeatHeight &&
                             pose.Pelvis.Y < Harbor.Deck + LaunchLayout.SeatHeight + .132f, "passenger missing the seat");
                     }
-                    if (phase == Harbor.Journey-1) Require(pose.Seated == 0,"passenger unable to rise");
+                    if (phase == harbor.Crossing-1) Require(pose.Seated == 0,"passenger unable to rise");
                     var aisle = new BodyInput(boat,Harbor.Deck,yaw,default,support,support);
                     motion.Bench(ref aisle,boat,true);
                     Require(aisle.Stint == Stint.None, "an empty aisle offered a seat");
@@ -86,11 +86,56 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Four passengers crossing, seat edge margin {margin*1000:F1} mm, boot lift {lift*1000:F1} mm");
         }
 
+        static void TenderPassengers()
+        {
+            var harbor = new Harbor(new Point(2,73),davits:true);
+            float margin = float.PositiveInfinity, lift = 0, grip = 0, follow = 0;
+            for (int seat = 0; seat < Rules.Crew; ++seat)
+            {
+                var cut = Outfit.Crew(People,seat);
+                var motion = new BodyMotion(cut);
+                bool stern = seat >= 2;
+                var spot = stern ? new Point(seat == 2 ? -.395f : .395f,-1.57f) : new Point(-.514f,seat == 0 ? -.58f : .46f);
+                float last = 0;
+                for (int phase = 0; phase < 2*harbor.Crossing; ++phase)
+                {
+                    var pose = harbor.Passage(phase);
+                    Point at = pose.World(spot);
+                    var floor = new FootSupport(at,pose.Sole,default,1,pose.Center,pose.Yaw);
+                    var input = new BodyInput(at,pose.Sole,pose.Yaw + (stern ? 0 : MathF.PI*.5f),default,floor,floor);
+                    bool free = phase > 10 && phase < 2*harbor.Crossing-20;
+                    motion.Bench(ref input, pose, default, free);
+                    var body = motion.Step(input,Rules.Seconds);
+                    if (!free || phase < 37) continue;
+                    var p = pose.Local(new Point(body.Pelvis.X,body.Pelvis.Z));
+                    float gap = stern ? Tender.Stern-p.Z : MathF.Min(-.874f-p.X,p.X+1.147f);
+                    margin = MathF.Min(gap,margin);
+                    lift = MathF.Max(lift,MathF.Max(MathF.Abs(body.LeftFoot.Sole.Y-pose.Sole),MathF.Abs(body.RightFoot.Sole.Y-pose.Sole)));
+                    Require(body.Seated == 1 && body.Pelvis.Y > pose.Sole+Tender.Seat &&
+                        body.Pelvis.Y < pose.Sole+Tender.Seat+.132f, "cutter seat lost traveller "+seat+" at "+phase);
+                    if (seat == 3)
+                    {
+                        Point knob = pose.World(Tender.Handle(pose.Helm));
+                        var hand = body.LeftArm.Hand;
+                        grip = MathF.Max(grip,Vector3.Distance(hand,BodyMotion.XYZ(knob,pose.Sole+Tender.GripY)));
+                        float x = pose.Local(new Point(hand.X,hand.Z)).X;
+                        follow = MathF.Max(follow,MathF.Abs(x-last)); last = x;
+                    }
+                    var aisle = new BodyInput(pose.Center,pose.Sole,pose.Yaw,default,floor,floor);
+                    motion.Bench(ref aisle,pose,default,true);
+                    Require(aisle.Stint == Stint.None, "cutter aisle offered a seat");
+                }
+            }
+            Console.WriteLine($"Four cutter seats, nearest edge {margin*1000:F1} mm, boot lift {lift*1000:F1} mm, tiller gap {grip*1000:F1} mm, peak hand travel {follow*1000:F1} mm/tick");
+            Require(margin > .05f && lift < .02f && grip < .026f && follow < .04f, "helmsman lost grip or passenger slipped");
+        }
+
         // Sitting, sweeping and angling at every height from a child of six up:
         // where the hips rest, that the boots stay down and that hands hold on.
         static void CheckDayLife()
         {
             Passengers();
+            TenderPassengers();
             CheckFaces();
             foreach (var (pose, job, stint) in new[]
                      {

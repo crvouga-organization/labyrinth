@@ -126,8 +126,8 @@ namespace Labyrinth.Player
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
-                person.Motion.Bench(ref input, frame.Boat,
-                    !frame.Launch.Davits && !sailor.Moving && current.ReachingSeat != i && current.BarrelHolder != i && current.Holder != i);
+                person.Motion.Bench(ref input, frame.Launch, frame.Ride,
+                    !sailor.Moving && current.ReachingSeat != i && current.BarrelHolder != i && current.Holder != i);
                 var stance = person.Show(input, i == frame.EyeSeat ? camera : null,
                                          current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
                 if (hunt != null && current.Hunt != null)
@@ -200,7 +200,7 @@ namespace Labyrinth.Player
             float lift = frame.Ride.Lift(local), y = launch.Floor(at)+lift;
             if (MathF.Abs(bottom - y) < .32f && launch.Contains(at))
             {
-                float rise = launch.Davits && local.Z > Tender.Toe && local.Z < Tender.Head ? Tender.Ramp : 0;
+                float rise = launch.Davits && local.Z > launch.Heel && local.Z < Tender.Head ? launch.Slope : 0;
                 Point grade = launch.Forward*(frame.Ride.Pitch+rise)-launch.Forward.Right*frame.Ride.Roll;
                 left = right = new FootSupport(at, y, grade, 1, launch.Center, launch.Yaw);
                 return;

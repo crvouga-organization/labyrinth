@@ -30,16 +30,16 @@ namespace Labyrinth.Player
             public Point Position => Plan(center);
 
             public Solid(Vector3 center, Vector3 half, float yaw = 0, float pitch = 0, bool round = false,
-                         float descent = 0, Point travel = default)
+                         float descent = 0, Point travel = default, float roll = 0)
             {
                 this.center = center;
                 this.half = half;
                 this.round = round;
                 this.descent = descent;
                 Travel = travel;
-                var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0);
+                var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, roll);
                 inverse = Quaternion.Conjugate(rotation);
-                if (yaw == 0 && pitch == 0) Bounds = Plan(half);
+                if (yaw == 0 && pitch == 0 && roll == 0) Bounds = Plan(half);
                 else
                 {
                     var width = Vector3.Abs(Vector3.Transform(Vector3.UnitX, rotation)) * half.X;
@@ -250,7 +250,28 @@ namespace Labyrinth.Player
             ahead = b.Run == a.Run && b.Tick > a.Tick ? .18f * Rules.Hz / (b.Tick - a.Tick) : 0;
             travel = Travel(a.Crew[seat].Position, b.Crew[seat].Position);
             var offset = at - frame.Boat;
-            if (Abs(offset.X) <= Harbor.BoatHalfWidth + Range && Abs(offset.Z) <= Harbor.BoatHalfLength + Range)
+            if (frame.Launch.Davits)
+            {
+                var harbor = island.Port.Harbor;
+                var craft = frame.Launch;
+                var from = harbor.Passage(a.Phase); var to = harbor.Passage(b.Phase);
+                for (int i = 0; i < Tender.Boards.Count; i++)
+                {
+                    var timber = Tender.Boards[i];
+                    var mid = timber.Center;
+                    float y = craft.Sole + frame.Ride.Lift(mid) + (timber.Top+timber.Bottom)*.5f;
+                    Add(new Solid(At(craft.World(mid),y), At(timber.Half,(timber.Top-timber.Bottom)*.5f),
+                        craft.Yaw, travel: Travel(from.World(mid),to.World(mid))));
+                }
+                for (var gear = Tender.Gear.Brow; gear <= Tender.Gear.SternYoke; ++gear)
+                {
+                    var fit = craft.Fit(harbor,gear);
+                    Point drift = Travel(from.Fit(harbor,gear).At,to.Fit(harbor,gear).At);
+                    Add(new Solid(At(fit.At,fit.Y), At(fit.Half,fit.Height*.5f), fit.Yaw, fit.Pitch,
+                        travel: drift, roll: fit.Roll));
+                }
+            }
+            else if (Abs(offset.X) <= Harbor.BoatHalfWidth + Range && Abs(offset.Z) <= Harbor.BoatHalfLength + Range)
             {
                 var harbor = island.Port.Harbor;
                 Point sail = Travel(harbor.Boat(a.Phase), harbor.Boat(b.Phase));

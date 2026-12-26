@@ -148,6 +148,11 @@ namespace Labyrinth.Contracts
                 // just meets the inboard edge of the suspended tender.
                 Fit(Part.Deck, Tender.Offset + Tender.HalfBeam, -HalfDeck, aftGate, foreGate, -DeckThickness, 0);
                 Fit(Part.Rail, -HalfDeck, -HalfDeck + .16f, aftGate, foreGate, -Drop, 0);
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    var step = Tender.Block(end);
+                    Fit(Part.Mast,Tender.Foot-.183f,Tender.Foot+.111f,step.Z-.138f,step.Z+.138f,0,3.252f);
+                }
             }
             for (float z = stern; z < bow; z += .5f)
             {

@@ -14,10 +14,11 @@ namespace Labyrinth.Checks
     {
         sealed class GuardCourt : IIsland
         {
+            public bool Davits;
             public ulong Seed => 4;
             public Geography Frame => new Geography(default, new Point(0, 1));
             public Port Port => new Port(default, new Point(-32, -24), default, default, default,
-                default, default, default, default, default, Supplier.Shop, 1, 1, true);
+                default, default, default, default, default, Supplier.Shop, 1, 1, true, davits: Davits);
             public IReadOnlyList<Block> Walls { get; } = new[] { new Block(new Point(12, 12), new Point(.1f, 3), 4) };
             public IReadOnlyList<Plot> Plots => Array.Empty<Plot>();
             public IReadOnlyList<Stem> Trees => Array.Empty<Stem>();
@@ -75,9 +76,9 @@ namespace Labyrinth.Checks
             return false;
         }
 
-        static void CheckShipGuard()
+        static void CheckShipGuard(bool davits)
         {
-            var island = new GuardCourt(new Point(0,1));
+            var island = new GuardCourt(new Point(0,1)) { Davits = davits };
             var harbor = island.Port.Harbor;
             var view = OnDeck(island, 21);
             view.Seat = 0;
@@ -96,8 +97,18 @@ namespace Labyrinth.Checks
             Require(At(ship,-1.68f,-1.40f,3.2f) && !At(ship,-.75f,-1.40f,3.2f),
                 "guard crossed a berth or rejected a clear aisle");
             var home = harbor.Boat(0);
+            if (davits)
+            {
+                Require(!At(home,1.18f,.32f,0) && At(home,0,Tender.Ring,Tender.Span),"guard lost the port gate or yoke");
+                view.Phase = harbor.Crossing;
+                var pier = harbor.Boat(view.Phase);
+                Require(At(pier,1.18f,.32f-Tender.Drop,0) && At(pier,0,-.32f,2.46f) &&
+                    !At(home,0,Tender.Ring,Tender.Span) && At(home,0,2.53f,Tender.Span),
+                    "guard missed the closed shutter, sloping brow or retracted forward bridle");
+                return;
+            }
             Require(At(home,-1.12f,1.30f,-3.15f) && !At(home,0,1.30f,-3.15f), "launch mast missing from guard");
-            view.Phase = Harbor.Journey/2;
+            view.Phase = harbor.Crossing/2;
             var stage = harbor.Boat(view.Phase);
             Require(!At(home,-1.12f,1.30f,-3.15f) && At(stage,-1.12f,1.30f,-3.15f) &&
                 At(stage,1.59f,.30f,-.61f) && !At(stage,1.59f,.72f,-.61f), "guard lost the moving bench or mast");
@@ -106,7 +117,8 @@ namespace Labyrinth.Checks
 
         static void CheckSpearSpace()
         {
-            CheckShipGuard();
+            CheckShipGuard(false);
+            CheckShipGuard(true);
             var gear = Fittings.Spear();
             var weight = Fittings.Ballast(.3f);
             var hood = Fittings.Coffer(true);

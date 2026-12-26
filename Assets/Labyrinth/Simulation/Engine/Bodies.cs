@@ -28,9 +28,10 @@ namespace Labyrinth.Simulation
             public readonly Entity Entity;
             public readonly float3 Offset;
             public readonly bool Hinged;
-            public Fixture(Entity entity, float3 offset, bool hinged)
+            public readonly Tender.Gear Gear;
+            public Fixture(Entity entity, float3 offset, bool hinged, Tender.Gear gear)
             {
-                Entity = entity; Offset = offset; Hinged = hinged;
+                Entity = entity; Offset = offset; Hinged = hinged; Gear = gear;
             }
         }
 
@@ -92,10 +93,11 @@ namespace Labyrinth.Simulation
             return entity;
         }
 
-        void FixtureBody(BlobAssetReference<Collider> shape, float3 offset, bool hinged, Support support = Support.Other)
+        void FixtureBody(BlobAssetReference<Collider> shape, float3 offset, bool hinged, Support support = Support.Other,
+                         Tender.Gear gear = Tender.Gear.Fixed)
         {
             Entity e = Moving(shape, 0);
-            fittings.Add(new Fixture(e, offset, hinged));
+            fittings.Add(new Fixture(e, offset, hinged, gear));
             bearings.Add(e, support);
         }
 
@@ -221,16 +223,26 @@ namespace Labyrinth.Simulation
                 EntityManager.SetComponentData(shutters[i], new PhysicsVelocity { Linear = Up * g.Velocity });
                 EntityManager.SetComponentData(guides[i], GuideJoint(g));
             }
+            RigidTransform Pose(in Fixture part, in BoatPose launch, float angle)
+            {
+                if (part.Gear != Tender.Gear.Fixed)
+                {
+                    var fit = launch.Fit(island.Port.Harbor, part.Gear);
+                    var rotation = math.mul(quaternion.RotateY(fit.Yaw),
+                        math.mul(quaternion.RotateX(fit.Pitch), quaternion.RotateZ(fit.Roll)));
+                    return new RigidTransform(rotation, At(fit.At,fit.Y));
+                }
+                quaternion r = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(angle)) : quaternion.RotateY(launch.Yaw);
+                return new RigidTransform(r, (part.Hinged ? hinge : At(launch.Center, launch.Sole)) + math.rotate(r, part.Offset));
+            }
             foreach (Fixture part in fittings)
             {
-                quaternion r = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.Lid)) : quaternion.RotateY(frame.Launch.Yaw);
-                quaternion next = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.LidTo)) : quaternion.RotateY(frame.LaunchTo.Yaw);
-                float3 p = part.Hinged ? hinge + math.rotate(r, part.Offset) : At(frame.Boat, frame.Launch.Sole) + math.rotate(r, part.Offset);
-                float3 target = part.Hinged ? hinge + math.rotate(next, part.Offset) : At(frame.BoatTo, frame.LaunchTo.Sole) + math.rotate(next, part.Offset);
+                var start = Pose(part,frame.Launch,frame.Lid);
+                var target = Pose(part,frame.LaunchTo,frame.LidTo);
                 var mass = EntityManager.GetComponentData<PhysicsMass>(part.Entity);
-                EntityManager.SetComponentData(part.Entity, LocalTransform.FromPositionRotation(p, r));
+                EntityManager.SetComponentData(part.Entity, LocalTransform.FromPositionRotation(start.pos, start.rot));
                 EntityManager.SetComponentData(part.Entity, PhysicsVelocity.CalculateVelocityToTarget(
-                    mass, p, r, new RigidTransform(next, target), Rules.Hz));
+                    mass, start.pos, start.rot, target, Rules.Hz));
             }
         }
     }
