@@ -52,25 +52,32 @@ namespace Labyrinth.Art
                 foreach (int s in Sides)
                 {
                     V leg = centre+plank*(.82f*s);
-                    Slab(leg-Y*(seat.Height*.5f+.026f),u*.059f-Y*(s*.007f),Y*(seat.Height-.052f),
+                    Between(leg-Y*(seat.Height*.5f+.026f),u*.059f-Y*(s*.007f),Y*(seat.Height-.052f),
                          n*.273f,frame);
                 }
-                Beam(centre-plank*.91f-Y*.163f,centre+plank*.91f-Y*.163f,.055f,Umber);
+                Housed(centre-plank*.82f-Y*.163f,centre+plank*.82f-Y*.163f,.055f,Umber);
             }
 
-            // A family unrolls the other bedding after work. Store it
-            // above the tread on the end rails while the table is in use.
+            // A family unfolds the other bedding after work. Compress
+            // the folded blankets under two ties on the lower shelf.
             if (h.Residents > 1)
                 Slab(top-Y*(bench.Height-.231f),edge*1.81f,Y*.024f,n*.443f,Umber);
             for (int j = 1; j < h.Residents; j++)
             {
                 V roll = top-Y*(bench.Height-.338f)+n*(j == 1 ? -.11f : .11f);
                 V axis = edge-u*.21f;
-                Spar(roll-axis,roll+axis,.095f,.095f,j == 1 ? dye : Hemp,Cloth,7);
+                V shoulder = n*.094f, rise = Y*.095f;
+                Slab(roll,axis*2,rise*2,shoulder*2,j == 1 ? dye : Hemp,Cloth);
                 foreach (int r in Sides)
                 {
                     V tie = roll+axis*(r*.66f);
-                    Spar(tie-u*.025f,tie+u*.025f,.101f,.101f,Linen,Cloth,7,false);
+                    V band = u*.025f, a = tie+Y*.097f, side = n*.096f;
+                    Panel(a-band-side,a+band-side,a+band+side,a-band+side,Y,Linen,Cloth);
+                    foreach (int s in Sides)
+                    {
+                        V b = tie+side*s;
+                        Panel(b-band-rise,b+band-rise,b+band+Y*.097f,b-band+Y*.097f,n*s,Hemp,Cloth,Linen);
+                    }
                 }
             }
 

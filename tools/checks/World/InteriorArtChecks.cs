@@ -209,7 +209,7 @@ namespace Labyrinth.Checks
                 var empty = Fit(bare);
                 var enough = home.Shortfall == 0 ? empty : Fit(Stock(0));
                 var full = Fit(Stock((ushort)(2 * home.Residents)));
-                const int sackFaces = 54;
+                const int sackFaces = 28;
                 Require(batch.Indices.Length - empty.Indices.Length == home.Stores * sackFaces * 3 &&
                         full.Indices.Length - enough.Indices.Length == 2 * home.Residents * sackFaces * 3 &&
                         empty.Vertices.Length > 0 && new Interior(bare, shell).Cupboard.Equals(room.Cupboard),

@@ -98,6 +98,20 @@ namespace Labyrinth.Art
             }
         }
 
+        // An upright fitted between two bearing faces has no exposed
+        // ends. Keep all four sides, including the view from behind.
+        void Between(V p, V run, V height, V depth, int wood, int material = Wood)
+        {
+            V u = run*.5f, h = height*.5f, n = depth*.5f;
+            int low = Tint(wood,.87f);
+            foreach (int s in Sides)
+            {
+                V a = p+u*s, b = p+n*s;
+                Panel(a-n-h,a+n-h,a+n+h,a-n+h,u*s,low,material,wood);
+                Panel(b-u-h,b+u-h,b+u+h,b-u+h,n*s,low,material,wood);
+            }
+        }
+
         // Scuff what gets used. Carry the two turns of the walk and the
         // standing place at each bench across the joints in short boards.
         void TreadBoards(Residence home, Interior room, float wear)
@@ -268,6 +282,16 @@ namespace Labyrinth.Art
                 Panel(c-rise,a-rise,a+rise+lean,c+rise+lean,n,Tint(low,1+.045f*s),Matte,sky);
                 V lip = c+opening*s+inset;
                 int jamb = Mix(frame,0xdca867,.16f+.28f*sun);
+                if (upper)
+                {
+                    // High lights are fixed in a splayed liner. The lower
+                    // casements need a projecting sill and shutter stops.
+                    V outerEdge = c+end*s+n*.024f;
+                    V cap = c+rise*s+n*.024f, band = Y*(s*.078f);
+                    Panel(a-rise,a+rise,outerEdge+rise,outerEdge-rise,n,Pitch,Wood,jamb);
+                    Panel(cap-end,cap+end,cap+end+band,cap-end+band,n,frame,Wood,Teak);
+                    continue;
+                }
                 Panel(a-rise,a+rise,lip+rise,lip-rise,-u*s,Pitch,Wood,jamb);
                 V outer = c+end*s+inset;
                 Panel(lip-rise,outer-rise,outer+rise,lip+rise,n,Umber,Wood,frame);

@@ -150,7 +150,7 @@ namespace Labyrinth.Art
             foreach (int s in Sides)
             {
                 V post = p+end*s;
-                Slab(post+Y*(fit.Height*.5f),u*.066f,Y*fit.Height,n*.453f,wood);
+                Between(post+Y*(fit.Height*.5f),u*.066f,Y*fit.Height,n*.453f,wood);
                 V foot = post+n*.236f;
                 Batten(foot+Y*.352f,u*.088f,Y*.698f,n*.036f,frame,0x58402c);
             }
@@ -167,8 +167,22 @@ namespace Labyrinth.Art
                 {
                     V foot = shelf+u*((slot-(places-1)*.5f)*pitch)+n*.018f;
                     int bag = row == 0 ? 0xb78a51 : 0xd69c5b;
-                    Turn(foot,Cloth,6,(0,.137f,bag),(.12f,.165f,bag),(.202f,.043f,Hemp),(.219f,.052f,Pitch),
-                         (.23f,.059f,Linen));
+                    // A packed sack settles onto four corners. Pull its
+                    // shoulders up into a gathered neck and folded mouth.
+                    V tie = foot+Y*.203f+u*((slot%2 == 0 ? 1 : -1)*.021f);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        V axis = (k%2 == 0 ? u : n)*(k < 2 ? 1 : -1);
+                        V side = V.Cross(Y,axis);
+                        V a = axis-side, b = axis+side;
+                        V left = foot+a*.116f+Y*.101f, right = foot+b*.116f+Y*.101f;
+                        V l = tie+a*.026f, r = tie+b*.026f;
+                        Panel(foot+a*.095f,foot+b*.095f,right,left,axis,Tint(bag,.68f),Cloth,bag);
+                        Panel(left,right,r,l,axis+Y*.88f,bag,Cloth,Hemp);
+                        V d = tie+a*.049f+Y*.027f, e = tie+b*.049f+Y*.027f;
+                        Panel(l,r,e,d,axis-Y*.8f,Pitch,Cloth,Linen);
+                        Tri(d,e,tie+Y*.014f,Y,Linen,Cloth,Pitch);
+                    }
                 }
             }
 
@@ -194,20 +208,18 @@ namespace Labyrinth.Art
         void Earthenware(V p, int glaze, float radius, float height)
         {
             V rim = p+Y*height;
-            Spar(p,rim-Y*.012f,radius*.52f,radius,glaze,Metal,7,false);
-            Spar(rim-Y*.012f,rim,radius,radius*.95f,0xffcd87,Metal,7,false);
             for (int i = 0; i < 7; ++i)
             {
-                V a = rim+Rad(i*Tau/7)*(.95f*radius);
-                V b = rim+Rad((i+1)*Tau/7)*(.95f*radius);
-                Tri(a,b,p+Y*(height*.32f),Y,Tint(glaze,.84f),Metal,Pitch);
+                V a = Rad(i*Tau/7)*radius, b = Rad((i+1)*Tau/7)*radius;
+                Panel(p+a*.52f,p+b*.52f,rim+b,rim+a,a+b-Y*radius,glaze,Metal,0xffcd87);
+                Tri(rim+a,rim+b,p+Y*(height*.32f),Y,Tint(glaze,.84f),Metal,Pitch);
             }
         }
 
         void WaterJug(V p, V side, float h, int glaze)
         {
-            Turn(p,Metal,8,(0,h*.207f,glaze),(.49f*h,.355f*h,glaze),(.76f*h,.145f*h,glaze),
-                 (.92f*h,.142f*h,0xf4bf80),(.994f*h,.180f*h,glaze),(h,.147f*h,0x4c2823));
+            Turn(p,Metal,7,(0,h*.207f,glaze),(.49f*h,.355f*h,glaze),(.78f*h,.145f*h,glaze),
+                 (.96f*h,.180f*h,0xf4bf80),(h,.147f*h,0x4c2823));
             V a = p+Y*(h*.78f)+side*(.13f*h), b = a+side*(.30f*h)+Y*(.04f*h);
             V c = b+side*(.058f*h)-Y*(h*.276f);
             Beam(a,b,h*.068f,glaze,Metal);

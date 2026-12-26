@@ -19,7 +19,7 @@ namespace Labyrinth.Art
             int wood = Mix(0x9c5d34,0xe6a864,.51f*wear);
             int frame = Mix(0x3e211a,dye,.49f);
             Slab(top-Y*.052f,span*2,Y*.104f,edge*2,wood);
-            Slab((top+foot)*.5f-Y*.049f,span*2-u*.081f,Y*(bar.Height-.098f),edge*2-n*.122f,frame);
+            Between((top+foot)*.5f-Y*.049f,span*2-u*.081f,Y*(bar.Height-.098f),edge*2-n*.122f,frame);
             // Let the serving surface overhang the recessed panels.
             V toe = foot+edge-n*.058f;
             Batten(toe+Y*.11f,span*2,Y*.18f,n*.111f,Umber);
@@ -143,18 +143,24 @@ namespace Labyrinth.Art
             {
                 V leg = centre + u*(s*(length*.5f-.109f));
                 float height = TableSetting.Board-.036f;
-                Slab(leg-Y*(.036f+height*.5f),u*.042f,Y*height,n*(depth-.039f),frame);
+                Between(leg-Y*(.036f+height*.5f),u*.042f,Y*height,n*(depth-.039f),frame);
                 V pin = leg+n*(depth*.5f-.027f)-Y*.081f;
-                Spar(pin,pin+n*.014f,.011f,.011f,Brass,Metal,5);
+                // A flush diamond nail head. Its shank is inside the cheek.
+                V head = pin+n*.009f;
+                Panel(head-u*.012f,head+Y*.012f,head+u*.012f,head-Y*.012f,n,Brass,Metal,Gold);
                 // The mug's foot has polished the oak.
                 V ring = At(s < 0 ? a.Cup : b.Cup, a.Level + .001f);
-                Turn(ring,Wood,8,(0,.065f,Umber),(.0005f,.058f,Oak),(.001f,.023f,wood));
+                for (int j = 0; j < 8; j++)
+                {
+                    V left = Rad(j*Tau/8), right = Rad((j+1)*Tau/8);
+                    Panel(ring+left*.065f,ring+right*.065f,ring+right*.056f,ring+left*.056f,Y,Umber,Wood,Oak);
+                }
             }
-            Beam(centre-u*.345f-Y*.143f,centre+u*.345f-Y*.143f,.053f,Teak);
+            V brace = u*(length*.5f-.109f);
+            Housed(centre-brace-Y*.143f,centre+brace-Y*.143f,.053f,Teak);
             V jug = centre-n*.021f;
-            Vessel(jug,Fired,9,(0,.061f,Umber),(.034f,.069f,0x427478),(.125f,.101f,0x72a496),
-                 (.18f,.093f,0x447276),(.194f,.087f,Linen),(.242f,.045f,0x8fbea8),
-                 (.275f,.044f,0x427478),(.289f,.059f,0xe2aa61),(.295f,.049f,0xbd8c42),
+            Vessel(jug,Fired,8,(0,.061f,0x427478),(.125f,.101f,0x72a496),(.194f,.087f,Linen),
+                 (.242f,.045f,0x8fbea8),(.275f,.044f,0x427478),(.295f,.059f,0xe2aa61),
                  (.253f,.037f,0x315253));
             V ear = jug+n*.132f+Y*.205f;
             Beam(ear,jug+n*.045f+Y*.261f,.021f,0x5f938b,Fired);
@@ -169,25 +175,29 @@ namespace Labyrinth.Art
             if (staple is MarketPack.ShipBiscuit or MarketPack.Flatbread)
             {
                 // A shallow, cloth-lined bread basket and its plaited cover.
-                Turn(at,Rope,12,(0,.141f,Teak),(.058f,.186f,Hemp),(.07f,.192f,Oak),
-                     (.084f,.177f,Linen),(.112f,.077f,Hemp),(.127f,.034f,Teak));
+                Turn(at,Rope,8,(0,.141f,Teak),(.07f,.192f,Oak),(.084f,.177f,Linen),(.127f,.034f,Hemp));
                 foreach (int s in Sides)
                 {
-                    V hem = at + u*(s*.215f) + Y*.024f;
-                    Slab(hem,u*.011f,Y*.046f,n*.114f,Linen,Cloth);
-                    Beam(hem+Y*.022f,at+u*(s*.177f)+Y*.074f,.117f,Linen,Cloth,.012f);
+                    V hem = at + u*(s*.215f) + Y*.002f;
+                    V fold = hem+Y*.046f, lip = at+u*(s*.172f)+Y*.084f;
+                    V w = n*.057f;
+                    foreach (int face in Sides)
+                    {
+                        Panel(hem-w,hem+w,fold+w,fold-w,u*(face*s),Hemp,Cloth,Linen);
+                        Panel(fold-w,fold+w,lip+w,lip-w,(Y+u*s)*face,Linen,Cloth,Hemp);
+                    }
                 }
             }
             else
             {
                 float rim = staple == MarketPack.DriedFish ? .179f : .148f;
-                Turn(at,Fired,10,(0,.111f,Teak),(.077f,rim,0xb36242),(.101f,rim,0x743827),
-                     (.117f,rim+.006f,0xffce87),(.161f,.069f,0xbb7956),(.174f,.043f,0x884231));
+                Turn(at,Fired,8,(0,.111f,Teak),(.101f,rim,0xb36242),(.117f,rim+.006f,0xffce87),
+                     (.174f,.043f,0xbb7956));
                 foreach (int s in Sides)
                     Beam(at+u*(rim*s)+Y*.067f,at+u*((rim+.074f)*s)+Y*.088f,.047f,Teak,Wood,.029f);
             }
             float lift = staple is MarketPack.ShipBiscuit or MarketPack.Flatbread ? .127f : .174f;
-            Turn(at+Y*lift,Wood,7,(0,.018f,Teak),(.028f,.031f,Oak),(.042f,.025f,Teak));
+            Turn(at+Y*lift,Wood,5,(0,.018f,Teak),(.033f,.031f,Oak));
         }
 
         // Follow the same meridian up the outside, across the lip,
@@ -226,11 +236,28 @@ namespace Labyrinth.Art
 
         internal void PlaceAtTable(V p, V across, V toward)
         {
-            Vessel(p,Fired,9,(0,.081f,Teak),(.048f,.129f,0x538785),(.063f,.136f,0xe9b466),
-                 (.054f,.119f,0xffce87),(.019f,.066f,0x679692));
-            V spoon = p + across*.178f - toward*.093f + Y*.011f;
-            Beam(spoon,spoon+toward*.184f+across*.029f,.017f,Oak,Wood,.014f);
-            Vessel(spoon-Y*.011f,Wood,7,(0,.019f,Teak),(.023f,.034f,Oak),(.012f,.021f,Umber));
+            Vessel(p,Fired,9,(0,.081f,0x3a6c66),(.063f,.136f,0xffce87),(.019f,.066f,0x679692));
+            // Carve the spoon from a single blank. A shallow oval scoop
+            // meets the narrow end of the stem, which rests on the board.
+            V basePoint = p + across*.178f - toward*.093f;
+            V rim = basePoint+Y*.017f;
+            V Lip(int j)
+            {
+                float a = (j-.5f)*Tau/8;
+                return rim+toward*(.042f*Cos(a))+across*(.028f*Sin(a));
+            }
+            for (int j = 0; j < 8; j++)
+            {
+                V left = Lip(j), right = Lip(j+1);
+                Tri(left,right,basePoint+Y*.005f,Y,Oak,Wood,Umber);
+                Tri(left,right,basePoint,-Y,Teak,Wood,Umber);
+            }
+            V end = basePoint+toward*.184f+across*.029f+Y*.009f, edge = across*.013f;
+            Panel(Lip(0),Lip(1),end+edge,end-edge,Y,Oak,Wood,Teak);
+            V root = rim+toward*.038f-Y*.008f;
+            Panel(Lip(0),root,end-Y*.009f,end-edge,-across,Teak,Wood);
+            Panel(root,Lip(1),end+edge,end-Y*.009f,across,Teak,Wood);
+            Tri(end-edge,end+edge,end-Y*.009f,toward,Oak,Wood,Teak);
         }
 
         // Housed trestle ends keep the floor clear of splayed legs.
@@ -252,7 +279,7 @@ namespace Labyrinth.Art
                 Panel(a-gauge,a+gauge,d+gauge,d-gauge,-n,Umber,Wood,Teak);
                 Panel(b-gauge,b+gauge,c+gauge,c-gauge,n,Umber,Wood,Teak);
             }
-            Beam(top-end*.84f-Y*(fit.Height*.69f),top+end*.84f-Y*(fit.Height*.69f),.099f,Umber);
+            Housed(top-end*.76f-Y*(fit.Height*.69f),top+end*.76f-Y*(fit.Height*.69f),.099f,Umber);
         }
 
         // Small coopered keg on its own cradle. Both hoops follow the
@@ -360,11 +387,11 @@ namespace Labyrinth.Art
             }
             for (int i = 0; i < 11; i++)
                 Tri(Ash(i), Ash((i+1)%11), centre + Y*.009f,Y,i%3 == 1 ? 0x9c8b77 : 0x766459,Fired,Pitch);
-            Slab(o-edge*.77f+Y*.731f,span*2,Y*1.14f,edge*.46f,0x35231d,Rubble);
+            Between(o-edge*.77f+Y*.731f,span*2,Y*1.14f,edge*.46f,0x35231d,Rubble);
             foreach (int s in Sides)
             {
                 V pier = o+span*(s*.842f)+n*.022f;
-                Slab(pier+Y*.708f,u*.268f,Y*1.026f,n*.849f,0x938274,Rubble);
+                Between(pier+Y*.708f,u*.268f,Y*1.026f,n*.849f,0x938274,Rubble);
                 Slab(pier+Y*1.207f,u*.32f,Y*.153f,n*.913f,0xb8a28a,Matte);
             }
             V mantle = o+Y*1.358f;
@@ -396,9 +423,20 @@ namespace Labyrinth.Art
                 // below the iron pot. Only the middle has charred.
                 V a = centre+Y*(s > 0 ? .177f : .064f);
                 V tilt = u*.448f+n*(.174f*s);
-                Beam(a-tilt*.44f,a+tilt*.44f,.113f,0x281e1b,Fired);
+                // Char the centre of one split billet. Only the two sawn
+                // ends have end grain, even as the fire eats into the wood.
+                V face = Across(V.Normalize(tilt))*.0565f, rise = Y*.0565f;
                 foreach (int end in Sides)
-                    Beam(a+tilt*end,a+tilt*(end*.44f),.113f,0x69412a,Wood);
+                {
+                    V b = a+tilt*end;
+                    Panel(b-face-rise,b+face-rise,b+face+rise,b-face+rise,tilt*end,0x492d22,Wood,0xb37e51);
+                    foreach (int side in Sides)
+                    {
+                        V x = face*side, y = rise*side;
+                        Panel(a+x-rise,a+x+rise,b+x+rise,b+x-rise,x,0x281e1b,Wood,0x69412a);
+                        Panel(a+y-face,a+y+face,b+y+face,b+y-face,y,0x281e1b,Wood,0x69412a);
+                    }
+                }
             }
         }
     }
