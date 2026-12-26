@@ -145,6 +145,18 @@ gains another course of timber and the shade stays put. A grain house
 with stores takes a longer ventilator, bedded at the same height and
 pitch. A thick reed coat raises its seat. These are static fittings.
 
+The herbalist trains climbing herbs between the door and each shutter.
+The sill and actual grade bound the laths. Light, moisture, soil and
+stores set the climb. Remove stores on the same frontage and verify that
+the growing tips fall, the frame and soil stay fixed and a loaded person
+still clears both jambs. A fisher's mending rack hangs over the window
+opposite the draining board. Moving the landing reverses both. Prevailing
+wind brings the cork line from 334 mm to 191 mm off the wall. The sag
+and lower edge fit the measured headroom. A sailmaker with a tall,
+wide carrying lane supports a longer yard above the lamp. The same
+plan under low eaves keeps the short one. These exterior fittings are
+static. Inventory and incoming fish stay with the household.
+
 The joists project 204 mm. Seat the outer frame 112 mm out, over the
 joist ends, only where the inn has a real guest floor. The upper rooms
 and their six casements share the same spacing. Check the jambs and

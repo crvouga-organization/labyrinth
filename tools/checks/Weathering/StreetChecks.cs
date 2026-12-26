@@ -15,6 +15,7 @@ namespace Labyrinth.Checks
         static void RoofFittings()
         {
             LoadingFaces();
+            WorkingFaces();
             foreach (Trade trade in new[] { Trade.Inn,Trade.Mill })
             {
                 var site = new StreetLot(trade,false,full:true);
@@ -72,6 +73,70 @@ namespace Labyrinth.Checks
                 Require(!Same(first,leeward) && Same(first,Frame(true)),"storm left a wrong or unstable frontage");
                 if (!guest) DriveWall(site,art);
             }
+        }
+
+        // Check the work high on the wall alone, clear of other joinery.
+        static void WorkingFaces()
+        {
+            var site = new StreetLot(Trade.Garden,false,full:true);
+            var h = site.Homes[0];
+            var art = new Workshop(site);
+            V door = new V(0,h.Sill,h.Door.Z), n = -V.UnitZ;
+            Workshop.Frontage Job(MarketRole role, bool exposed, ushort stores = 1)
+            {
+                site.PrevailingWind = exposed ? -h.Outward : h.Outward;
+                var owner = new Residence(0,h.Approach,h.Door,h.Outward,h.Bed,h.Sill,h.Floor,h.Work,
+                    h.Workplace,1,2,9,2,0,stores,5);
+                return new Workshop.Frontage(site,site.House,role,false,0xeee0bf,0x356956,.1f,owner);
+            }
+            Chunk Herbs(ushort stores)
+            {
+                art.PhysicGarden(door,n,3.95f,0,1,3.67f,Job(MarketRole.Gardener,false,stores));
+                var mesh = art.Take();
+                CheckMesh(mesh);
+                Require(mesh.Indices.Length <= 1350*3 &&
+                        !Obstruction(mesh,h.Door,h.Outward,1.24f,-.1f,.4f,h.Sill,h.Sill+2.38f) &&
+                        mesh.Vertices.Where(v => v.Material == 1 && v.Y > h.Sill+.44f)
+                           .All(v => MathF.Abs(v.X) < 1.2f && h.Door.Z-v.Z < .083f),
+                        "garden support fouled passage or shutters");
+                return mesh;
+            }
+            var full = Herbs(1);
+            var poor = Herbs(0);
+            Require(full.Vertices.Where(v => v.Material == 4).Max(v => v.Y) >
+                    poor.Vertices.Where(v => v.Material == 4).Max(v => v.Y)+.045f &&
+                    full.Vertices.Where(v => v.Material != 4).SequenceEqual(poor.Vertices.Where(v => v.Material != 4)),
+                    "changes in stores moved a planted frame or left the shoot unchanged");
+
+            Chunk Cord(int hand, bool exposed)
+            {
+                art.MendingRack(door,n,3.15f,hand,3.49f,Job(MarketRole.Fisher,exposed));
+                var mesh = art.Take();
+                CheckMesh(mesh);
+                Require(mesh.Indices.Length <= 650*3 &&
+                        mesh.Vertices.All(v => v.Y > h.Sill+2.21f && hand*v.X > .67f),
+                        "a mending net caught a carrier or covered the sale board");
+                return mesh;
+            }
+            var outwards = Cord(1,false);
+            var windward = Cord(1,true);
+            var opposite = Cord(-1,false);
+            Require(outwards.Vertices.Min(v => v.Z)+.13f < windward.Vertices.Min(v => v.Z) &&
+                    outwards.Vertices.Length == opposite.Vertices.Length &&
+                    outwards.Vertices.Min(v => v.Y) == opposite.Vertices.Min(v => v.Y),
+                    "mending net ignored the wind or fell on a reversed frontage");
+
+            float Yard(float eave)
+            {
+                art.StreetWork(door,-V.UnitX,n,4.4f,0,1,eave,Job(MarketRole.Sailor,false),0x885131);
+                var mesh = art.Take();
+                CheckMesh(mesh);
+                Require(!Obstruction(mesh,h.Door,h.Outward,2.6f,0,1.04f,h.Sill,h.Sill+2.20f),
+                        "sailmaker blocked the way in");
+                return mesh.Vertices.Where(v => v.Material == 3).Max(v => v.X);
+            }
+            Require(Yard(3.52f) > 2.55f && Yard(3.17f) < 1.1f,
+                    "sailmaker lost the full yard or put it across the lamp");
         }
 
         // Move the wind across the loading face. The amount of wood in

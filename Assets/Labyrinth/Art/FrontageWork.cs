@@ -91,6 +91,15 @@ namespace Labyrinth.Art
             float span = Min(half-Abs(shift)-.116f,role == MarketRole.Innkeeper ? 1.273f : 1.03f);
             V head = door+Y*Min(eave-.113f,3.093f);
             float room = cover ? head.Y-StreetLevel(door,n,span,1.064f)-2.207f : 0;
+            // A sail loft needs a long yard. Set it above the lamp on
+            // the wide front, provided the carry in from the lane fits.
+            if (face.Open && role == MarketRole.Sailor && eave >= 3.42f && half-Abs(shift) >= 3.16f)
+            {
+                float yard = Min(2.89f,(half-Abs(shift))*.716f);
+                V high = door+Y*Min(eave-.156f,3.643f);
+                float gap = high.Y-StreetLevel(door,n,yard+.204f,.56f)-2.207f;
+                if (gap > .61f) { head = high; span = yard; room = gap; }
+            }
             // Suspend the inn's light from the porch where there is
             // headroom above the entire approach. Otherwise mount it
             // beside the opening as on an ordinary house.
@@ -190,12 +199,14 @@ namespace Labyrinth.Art
             }
         }
 
+        static float YardSupport(float span) => span > 2 ? span*.79f : Min(.74f,span*.8f);
+
         void Brackets(V head, V n, float span, float fall, int wood)
         {
             V u = V.Cross(Y,n);
             foreach (int s in Sides)
             {
-                V arm = head+u*(s*Min(.74f,span*.8f))-Y*fall;
+                V arm = head+u*(s*YardSupport(span))-Y*fall;
                 Beam(arm-n*.142f,arm+n*.487f,.085f,wood);
                 Beam(arm,arm+Y*fall,.101f,wood);
                 Beam(arm+n*.451f,arm+n*.451f+Y*(fall*.58f),.078f,wood);
@@ -298,10 +309,13 @@ namespace Labyrinth.Art
             V axis = head+n*.225f-Y*(fall-.207f);
             float width = span*.968f-.13f;
             Spar(axis-u*(span+.177f),axis+u*(span+.177f),.074f,.074f,Oak,Wood,7);
-            Furl(axis-u*width,axis+u*width,V.Normalize(Y*.86f+n*.5f),.074f,.104f,3,dye,14,5);
+            if (span > 2)
+                Furl(axis-u*width,axis+u*width,V.Normalize(Y*.86f+n*.5f),.074f,.155f,4,dye,12,4);
+            else
+                Furl(axis-u*width,axis+u*width,V.Normalize(Y*.86f+n*.5f),.074f,.104f,3,dye,14,5);
             foreach (int s in Sides)
             {
-                V pin = axis+u*(s*Min(.74f,span*.8f));
+                V pin = axis+u*(s*YardSupport(span));
                 Beam(pin-Y*.175f,pin,.098f,Teak);
             }
         }

@@ -324,7 +324,13 @@ namespace Labyrinth.Art
                 IssuedMat(bed,across,outwards,d,trim);
             }
             if (drive != outwards)
+            {
                 StreetWork(front,across,outwards,w,shift,hand,eave,face,room.Loft.Built ? cover : roof,room.Loft.Built);
+                if (occupied && room.Service.Fitted && room.Service.Work == Trade.Garden)
+                    PhysicGarden(door,outwards,w,shift,hand,eave,face);
+                if (occupied && face.Job == MarketRole.Fisher)
+                    MendingRack(door,outwards,w+hand*shift,hand,eave,face);
+            }
             else if (!faded)
                 EntranceLamp(door,across*hand,outwards,w-hand*shift,eave,face);
         }
