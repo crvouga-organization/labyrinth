@@ -341,7 +341,12 @@ namespace Labyrinth.Checks
                 var h = new Harbor(new Point(516.75f, -473.15f), bays, davits: true);
                 var old = new Harbor(h.Landing, bays);
                 var first = h.Passage(0);
-                var rim = first.World(new Point(-Tender.HalfBeam - .3f, 0));
+                // A root can sit beyond the oars at the first station
+                // while a wider crown would still overhang the stroke.
+                float z = first.Center.Z - h.Toe.Z;
+                float port = Fairway.Strips.Where(s => z >= s.Along - s.Length && z <= s.Along)
+                                           .Min(s => s.Across - s.Half);
+                var rim = h.Toe + new Point(port - .3f, z);
                 Require(!PlantSupport.BlocksBerth(old, first.Center, 0) &&
                         PlantSupport.BlocksBerth(h, first.Center, 0) &&
                         !PlantSupport.BlocksBerth(h, rim, 0) && PlantSupport.BlocksBerth(h, rim, .35f) &&
@@ -354,6 +359,9 @@ namespace Labyrinth.Checks
                     {
                         var tip = pose.World(new Point(side * Tender.HalfBeam, end * Tender.HalfLength));
                         Require(Fairway.Swept(h, tip, 0), "Launch corner outside the sounded fairway");
+                        var oar = Tender.Oar(pose, side);
+                        var extremity = end < 0 ? oar.Handle : oar.Blade;
+                        Require(Fairway.Swept(h, pose.World(extremity), 0), "Oar outside the sounded fairway");
                     }
                 }
             }
