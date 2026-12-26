@@ -204,6 +204,8 @@ namespace Labyrinth.Checks
             string Text(OfferKind kind) => Prompts.Describe(new PlayOffer(kind, 1, 3, 4, "bread"), view.Crew[0]);
             Require(Text(OfferKind.Buy).Contains("3 coins") && Text(OfferKind.Buy).Contains("4 left") &&
                     Text(OfferKind.Buy).Contains("Purse 5"), "offer terms");
+            Require(Text(OfferKind.GripWeight).Contains("Grip the barrel") &&
+                    Text(OfferKind.RecoverWeight).Contains("Recover the barrel"), "barrel confused with the sledge");
             foreach (var kind in new[] { OfferKind.SoldOut, OfferKind.TooDear, OfferKind.Opening, OfferKind.Lowering })
                 Require(!Text(kind).StartsWith("E "), "unavailable action");
             Require(Text(OfferKind.Stow).StartsWith("E ") && Text(OfferKind.Rescue).StartsWith("E ") &&
@@ -391,7 +393,7 @@ namespace Labyrinth.Checks
             Require(Prompts.Status(view) == "", "stuck in recovery");
             view.Offers = new[] { new PlayOffer(OfferKind.Rescue, 1), new PlayOffer(OfferKind.RecoverWeight) };
             lines.Update(view, Outfitter.FoodSlot, 5, true);
-            Require(lines.Action.Contains("Help up") && lines.Action.Contains("Recover the weight"),
+            Require(lines.Action.Contains("Help up") && lines.Action.Contains("Recover the barrel"),
                 "changing gear hid a rescue");
             view.Offers = new[] { new PlayOffer(OfferKind.Pass, 1), new PlayOffer(OfferKind.DropCargo) };
             lines.Update(view, Outfitter.FoodSlot, 6, true);

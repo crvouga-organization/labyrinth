@@ -10,7 +10,7 @@ The generated Startup scene is empty. `DesktopPlayer` builds its camera, panel a
 | 1, 2, 3 | Select food, spear or foot wraps at the counter |
 | 4 | Face a resident or the counter’s job box to ask about work or report back |
 | F | Call out |
-| R, Z, N | Recover the weight, sleep, start the next voyage or retry |
+| R, Z, N | Recover the barrel, sleep, start the next voyage or retry |
 | F1 | Read controls, change settings or leave for the title screen. The session continues with neutral input. |
 | Escape | Release the mouse in the browser |
 
@@ -21,6 +21,10 @@ Gear lasts one expedition and draws on credit before coins. A local supply of sh
 Work is optional. Select 4 to ask about the local request or read it again. Follow the road to the works and catch the weight lock. A gardener may want to see the apple near the pen. Salvagers need the barrel left on the plate with the sluice fully raised. A threatened port may ask you to stop the hunting cat. For any of these requests you can instead leave a permanent passage by setting the return lever with the sluice fully raised. An older chart keeps its original terms, which require the lock on the first trip and the lever as well on later voyages.
 
 Report in port before securing the Tideglass aboard. Pass it to a crewmate or set it aside with Q. If E still offers to lift it, step away and face a resident or the job box. Select 4 and press E when offered a report. An apple can stay in its slot. A report earns up to 2 port credit, with a limit of 9. Only securing the Tideglass aboard banks the voyage.
+
+Walk into the sledge to push it along its rails. At the waterworks, use E to
+grip the barrel or let it go. Near the barrel’s starting bed, R brings back a
+loose barrel if the bed is clear.
 
 ## Native review harness
 

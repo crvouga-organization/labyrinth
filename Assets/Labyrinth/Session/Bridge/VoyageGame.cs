@@ -34,8 +34,8 @@ namespace Labyrinth.Session
         public Sailor Player(int seat) => game[seat];
         public bool Participated(int seat) => game.Participated(seat);
         public void Join(int seat) => game.Join(seat);
-        public void Leave(int seat) { game.Leave(seat); Capture(); }
-        public void Forget(int seat) { game.Forget(seat); Capture(); }
+        public void Leave(int seat) { var prior = game[DoorId.Lock]; game.Leave(seat); Capture(prior); }
+        public void Forget(int seat) { var prior = game[DoorId.Lock]; game.Forget(seat); Capture(prior); }
 
         // An already stowing load can settle with no input. The carrier's
         // Use can also start and finish stowing in a single physics step.
@@ -46,9 +46,10 @@ namespace Labyrinth.Session
         public void Step(ReadOnlySpan<Command> inputs)
         {
             uint run = Run;
+            var prior = game[DoorId.Lock];
             if (!game.Step(inputs)) return;
             if (Run != run) { contacts.Clear(); sequence = 0; }
-            Capture();
+            Capture(prior);
             foreach (ref readonly var e in life.Village.Events)
             {
                 if (samples != null && e.Cue == LifeCue.Step && !AudibleFootfall(e.Position)) continue;
@@ -82,7 +83,7 @@ namespace Labyrinth.Session
 
         // Snapshot requests can be several ticks apart. Keep a short window
         // of confirmed sounds and impulses, including a release on disconnect.
-        void Capture()
+        void Capture(in Shutter prior)
         {
             contacts.Expire(Tick);
             foreach (ref readonly var e in game.Events)
@@ -132,6 +133,9 @@ namespace Labyrinth.Session
                     VoyageEventKind.Voice or VoyageEventKind.Call => e.Value / 100,
                     VoyageEventKind.Impact => e.Value / 180,
                     VoyageEventKind.Thrust => e.Value / 100,
+                    VoyageEventKind.PanChanged or VoyageEventKind.Moving or VoyageEventKind.Stopped or
+                        VoyageEventKind.Caught when e.Target == (int)DoorId.Lock && e.Seat < 0 =>
+                        LockLevel(e, game.Island.Works, prior, game[DoorId.Lock]),
                     VoyageEventKind.Hit or VoyageEventKind.Struck or VoyageEventKind.Felled or VoyageEventKind.Growl or
                         VoyageEventKind.Tell or VoyageEventKind.Burst or VoyageEventKind.Chimed or VoyageEventKind.Broke or
                         VoyageEventKind.Spiked or VoyageEventKind.Clicked => e.Value / 100,
@@ -145,6 +149,37 @@ namespace Labyrinth.Session
                 int source = resident || other ? e.Target : e.Seat;
                 Add(e.Tick, kind.Value, source, e.At, e.Y, level);
             }
+        }
+
+        // The solver has already measured support in kg and resolved the leaf
+        // in m/s. Give the listener its two bearings, leaving hearing in the
+        // world and the number and identity of confirmed strikes unchanged.
+        internal static float LockLevel(in VoyageEvent e, in Works works, in Shutter before, in Shutter after)
+        {
+            if (e.Kind == VoyageEventKind.PanChanged && e.At.Equals(works.Pan))
+            {
+                // A released bed recoils more quietly than it takes weight.
+                // Approximate the blow by the change of support and how
+                // tightly the remaining load seats the deck against the iron.
+                float delta = e.Value - before.Load;
+                float blow = MathF.Sqrt(MathF.Min(1, MathF.Abs(delta) / Mechanics.SailorKg));
+                float seated = MathF.Min(1, e.Value / (Mechanics.SailorKg + Mechanics.BallastKg));
+                return blow * (delta > 0 ? .30f + .70f * seated : .25f + .12f * seated);
+            }
+            if (!e.At.Equals(works.Lock.Center)) return .7f;
+            if (e.Kind == VoyageEventKind.Caught) return 1;
+            if (e.Kind == VoyageEventKind.Moving)
+            {
+                float impulse = MathF.Abs(after.Speed - before.Speed) / (Rules.Seconds * Mechanics.Gravity);
+                return .20f + .70f * MathF.Sqrt(MathF.Min(1, impulse));
+            }
+            if (e.Kind != VoyageEventKind.Stopped) return .7f;
+            // Full impact at 1 m/s. The spring can settle short without
+            // striking the sill. A falling leaf may also meet a body first.
+            float impact = MathF.Min(1, MathF.Abs(before.Speed));
+            if (after.Lift > Mechanics.Bevel && after.Stop < Mechanics.LockTravel)
+                return before.Speed < 0 ? .24f + .42f * impact : .24f;
+            return .64f + .36f * impact;
         }
 
         void Add(ulong tick, ContactKind kind, int source, Point at, float y, float strength)

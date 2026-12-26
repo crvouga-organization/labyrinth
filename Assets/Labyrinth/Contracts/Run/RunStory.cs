@@ -163,7 +163,7 @@ namespace Labyrinth.Contracts
                 "Gods, no. But I've measured it. Two rings. Look for iron staples in the wall: that's where a rope will hold.",
                 Go("What holds the inner gate?", Talk.BuilderRope), Go("Back", Talk.Builder));
             p[(int)Talk.BuilderRope] = new Page(Person.Builder,
-                "Weight. Stand on the pan and drag the sledge on after you. It stays up, and a shorter way home opens with it.",
+                "One pair of boots lifts it waist high. Try two, or push the sledge onto the pan and stand with it. When it catches, a shorter way home opens.",
                 Go("Back", Talk.Builder));
 
             p[(int)Talk.Keeper] = new Page(Person.Keeper, "Welcome to the Slack Tide. Heroes drink on credit. Survivors pay it.",

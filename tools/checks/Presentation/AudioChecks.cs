@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using Labyrinth.Audio;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Session;
+using Labyrinth.Simulation;
 
 namespace Labyrinth.Checks
 {
@@ -139,6 +141,43 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckPressure(Works works)
+        {
+            const float block = Mechanics.BallastKg, boot = Mechanics.SailorKg;
+            float Strike(VoyageEventKind kind, Point at, Shutter before, Shutter after)
+            {
+                float value = kind == VoyageEventKind.PanChanged ? after.Load : after.Lift;
+                var contact = new VoyageEvent(kind, 0, 12, 7, 1, 0, -1, (int)DoorId.Lock, at, 0, value);
+                return VoyageGame.LockLevel(contact, works, before, after);
+            }
+            float Load(float from, float to) => Strike(VoyageEventKind.PanChanged, works.Pan,
+                new Shutter(0, load: from), new Shutter(0, load: to));
+
+            float empty = Load(boot, 0), off = Load(block + boot, block);
+            float stone = Load(0, block), foot = Load(0, boot), both = Load(block, block + boot);
+            Require(0 < empty && empty < off && off < stone && stone < foot && foot < both && both <= 1 &&
+                    Load(boot, 2 * boot) == both, "the pan lost the change or direction of its load");
+
+            var moving = new Shutter(.99f, .026f, load: boot);
+            var falling = new Shutter(.05f, -1.5f);
+            var closed = new Shutter(0);
+            Point gate = works.Lock.Center;
+            float poised = Strike(VoyageEventKind.Stopped, gate, moving, new Shutter(1, load: boot));
+            float shut = Strike(VoyageEventKind.Stopped, gate, falling, closed);
+            float blocked = Strike(VoyageEventKind.Stopped, gate,
+                new Shutter(Mechanics.SailorHeight + .05f, -1.5f), new Shutter(Mechanics.SailorHeight));
+            float held = Strike(VoyageEventKind.Stopped, gate,
+                new Shutter(Mechanics.LockTravel - .016f, .48f, load: boot + block),
+                new Shutter(Mechanics.LockTravel, stop: Mechanics.LockTravel, load: boot + block));
+            Require(poised > 0 && poised < held && held < shut && shut <= 1 &&
+                    Strike(VoyageEventKind.Caught, gate, moving, new Shutter(Mechanics.LockTravel)) == 1 &&
+                    poised < blocked && blocked < shut &&
+                    Strike(VoyageEventKind.Moving, gate, closed, new Shutter(.01f, .04f)) <
+                    Strike(VoyageEventKind.Moving, gate, closed, new Shutter(.01f, .18f)) &&
+                    Strike(VoyageEventKind.Stopped, works.Sluice.Center, falling, closed) == .7f,
+                    "the spring settling, the catch and the falling shoe sounded alike");
+        }
+
         static void CheckBearingSound(Portal site)
         {
             var forward = site.Outward;
@@ -148,6 +187,7 @@ namespace Labyrinth.Checks
             CheckRunner(site, sluice, pan);
             var works = new Works(default, site, default, pan, pan - forward * 6, sluice,
                 sluice.Along(-4), default, default, default, default, sluice.Along(1.6f), default);
+            CheckPressure(works);
             float length = Foundations.RunnerLength(works.Pan.Distance(works.Ballast));
             int count = District.Sleepers(length);
             float handle = 6.3f + District.LeverPivot;
