@@ -94,10 +94,12 @@ namespace Labyrinth.Motion
             // Lower the pelvis over a bank instead of lengthening a shin or
             // sweeping a planted boot through the surface.
             float h = shape.Height, unweighted = hips;
-            bool pacing = cycle.HasValue || compression > 0;
-            if (!pacing || !left.Swing)
+            // A halt clears the stride clock before the raised boot
+            // settles. Until it lands its reach cannot bear any load.
+            bool pacing = cycle.HasValue || compression > 0 || left.Swing || right.Swing;
+            if (!left.Swing)
                 hips = MathF.Min(hips, ReachY(center - split, Stance(left, input.Left, out _, out _, out _)));
-            if (!pacing || !right.Swing)
+            if (!right.Swing)
                 hips = MathF.Min(hips, ReachY(center + split, Stance(right, input.Right, out _, out _, out _)));
             float low = input.Bottom + h * (.32f - .07f * stoop);
             if (cycle is float phaseAt)
@@ -135,7 +137,7 @@ namespace Labyrinth.Motion
                 // A turn can leave one knee bent below the other. A
                 // restart can lift that boot, but the new leg must still
                 // bear the weight through the rise from that stance.
-                if (cycle.HasValue && stanceHeight > 0)
+                if (stanceHeight > 0)
                     compression = MathF.Max(compression, unweighted - input.Bottom - stanceHeight);
                 // Weight leaves a trailing boot before the supporting
                 // knee has time to straighten. Recover at one height/s.

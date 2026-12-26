@@ -239,10 +239,11 @@ namespace Labyrinth.Checks
         }
 
         // The last boot to settle below a bend can hold the hips down.
-        // Test the first rise over the ground as that boot leaves it.
+        // Measure the first change in height relative to that ground
+        // on stopping and again as the other boot takes the weight.
         static void CheckPivotRise()
         {
-            float peak = 0;
+            float peak = 0, dip = 0, sole = 0, bone = 0;
             int trials = 0;
             foreach (var id in new ulong[] { 3, 8, 24, 61 })
             foreach (int sign in new[] { -1, 1 })
@@ -271,7 +272,19 @@ namespace Labyrinth.Checks
                         var ground = new FootSupport(at, slope.Dot(at), slope);
                         var input = new BodyInput(at, ground.Y, yaw, walk * speed, ground, ground);
                         if (speed > 0) input.WalkCycle = Walking.Blend(start, Walking.Unpack(phase), half * .5f);
-                        float next = motion.Step(input, 1f / 60).Pelvis.Y - ground.Y;
+                        var pose = motion.Step(input, 1f / 60);
+                        float next = pose.Pelvis.Y - ground.Y;
+                        if (tick == -pause && half == 1)
+                        {
+                            dip = MathF.Max(dip, height - next);
+                            foreach (var leg in new[] { pose.LeftFoot, pose.RightFoot })
+                            {
+                                if (leg.Planted) sole = MathF.Max(sole,
+                                    MathF.Abs(leg.Sole.Y - ground.Height(new Point(leg.Sole.X, leg.Sole.Z))));
+                                bone = MathF.Max(bone, MathF.Abs(Vector3.Distance(leg.Hip, leg.Knee) - shape.Thigh));
+                                bone = MathF.Max(bone, MathF.Abs(Vector3.Distance(leg.Knee, leg.Ankle) - shape.Shin));
+                            }
+                        }
                         if (tick == 0 && half == 1)
                         {
                             float rise = next - height;
@@ -284,7 +297,9 @@ namespace Labyrinth.Checks
                     }
                 }
             }
-            Console.WriteLine($"Restart after {trials} turns on a bank, peak rise {peak * 1000:F1} mm at 60 Hz");
+            Console.WriteLine($"Across {trials} turns on a bank at 60 Hz, peak rise {peak * 1000:F1} mm, " +
+                              $"dip {dip * 1000:F1} mm, sole error {sole * 1000:F2} mm, leg error {bone * 1000:F2} mm");
+            Require(dip < .02f && sole < .002f && bone < .0001f, "A stop lost footing or bent the supporting leg out of reach");
         }
 
         // A buyer comes to a stop, steps across the door, then reverses.
