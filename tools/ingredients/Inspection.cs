@@ -379,6 +379,7 @@ namespace Labyrinth.Baking
                     Check(products == 6+(int)TenderPart.Drums);
                     var coastal = family.Model("coastal");
                     SchoonerChecks.Verify(coastal.Geometry);
+                    TenderChecks.Verify(family);
                     Deck(coastal, 0, Harbor.ShipHalfLength);
                     Companionway(family);
                     Traction(family);

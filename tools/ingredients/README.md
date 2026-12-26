@@ -115,29 +115,53 @@ colliders. Occupied fixtures wait for a returning player to step clear.
 A five-bay issued berth gets a 1.58 m keel. A newly sounded berth permits
 1.80 m. This changes the bottom strakes while the floor and crew seats stay put.
 
-[LaunchLayout](../../Assets/Labyrinth/Contracts/LaunchLayout.cs) leaves 0.88 m
-boarding stages between the ends of the immersed hull and the transfer edges.
-The fixed warp goes from the ship to the first port pile. The axle of a
-grooved wheel moves with the launch. Travel divided by its 0.365 m pitch
-radius gives the signed angle in radians. The drawing assumes a taut cable
-and a sliding carriage. The authority still owns the bell orders and crossing
-time. It does not simulate the prime mover, cable elasticity or slip.
-`FrameFacts` locates the hull's displaced water and sheltered spaces in both
-the game and Studio. Actual launch travel moves the awning and the wheel.
-The harbour route, clock and trophy positions do not depend on the camera.
+On new charts [Tender](../../Assets/Labyrinth/Contracts/Tender.cs) keeps a
+5.76 m clinker boat alongside at the schooner's port rail. The four-part
+purchases let it down 0.91 m. Both hooks turn clear before the falls
+gather. The keeper pushes off, ships the sweeps and backs water on return.
+The gate folds twice and the cleated brow runs flat between the fore
+thwarts until the last 3.8 m of the approach. Arm, sleeve, eye, shutter,
+plank and hull are baked in local metres. The live pose comes from the current
+phase of the crossing.
 
-The workshop samples the decoded boards, clear opening, stair heights, wheel
-groove and line attachment. The ingredient checks move the berth and test
-both directions of the crossing. Use `./lab check journey --seed 7 --ship`
-and `ShipVisitTests` for the actual player route. Use `./lab check water marks`
-to move the hull away from a fallen sailor's eye without moving the waves.
+At observation time [Rowing](../../Assets/Labyrinth/Contracts/Rowing.cs)
+fits a pair of oars to their rowlocks. Each 30 s crossing includes eleven
+pulls with feathered recovery. The loaded spoon, grip and 0.045 immersion
+threshold serve the keeper's pose, blade pools and sounds. The store of
+water displaced by the flared planks is approximated by an inset bilge
+in the sea shader. The authority drives movement from bell orders and
+elapsed ticks. The course is kinematic, with the catch and recovery
+redistributing travel within each stroke. Waves affect the ride and
+the bodies above it. They leave the authority's reference sole level.
+The keeper has no player seat, inventory, vote or part of a payout.
+Any volunteer aboard can initiate a crossing. An empty boat answers the
+opposite bell.
+
+Issued charts keep [LaunchLayout](../../Assets/Labyrinth/Contracts/LaunchLayout.cs),
+the 0.88 m transfer decks, fixed warp, 0.365 m wheel pitch radius and their
+measured crossing time. No new survey installs that equipment.
+
+The workshop reads the decoded hull, stair and door openings, oar and eye
+dimensions. It mounts all moving parts every half tick on both passages.
+Changing the number of pier bays translates the anchorage and fairway
+without changing the landing, local stroke or routing. The swept strips
+cover handles, blades and hull. Use `./lab check journey --seed 7 --ship`
+and `ShipVisitTests` for the player route. `./lab check presentation day`
+measures the four seats and keeper's hands. `./lab check water marks`
+counts wet contacts and moves a hull away from a low eye without moving
+the ocean.
 
 The arrangement draws on the [Ernestina survey](https://npgallery.nps.gov/NRHP/GetAsset/NHLS/85000022_text#page=5)
 and [Adventure survey](https://npgallery.nps.gov/GetAsset/2e98a3bb-6125-4b43-b749-0163e881a8d0#page=4)
 for the relation between aft cabin, work hold and forecastle. The
 [Britannia Sailing Trust](https://britanniasailingtrust.org/nibs-and-joggles-laying-a-deck-the-good-old-fashioned-way/)
 explains why the planks have blunt ends where they meet the covering board.
-The [Medina ferry study](https://maritimearchaeologytrust.org/wp-content/uploads/2021/02/Forton-Lake-Popular-Publication.pdf#page=14)
+The [Royal Museums Greenwich cutter](https://www.rmg.co.uk/collections/objects/rmgc-object-66733)
+shows the relationship between clinker planking, bottom boards and thwarts.
+The [seamanship manual](https://legacy.maritime.org/doc/pdf/seaman.pdf#page=89)
+informed the lifting tackle. [British Rowing](https://www.britishrowing.org/knowledge/rower-development/british-rowing-technique/water-rowing-technique/)
+informed the catch, drive, extraction and recovery, here adapted to a fixed seat.
+For the issued vessel, the [Medina ferry study](https://maritimearchaeologytrust.org/wp-content/uploads/2021/02/Forton-Lake-Popular-Publication.pdf#page=14)
 and [Torpoint refit](https://www.tamarcrossings.org.uk/wp-content/uploads/2020/11/Tamar-Crossings-Newsletter-November-2020.pdf#page=2)
 informed the two-ended boarding route, fairleads and tensioned drive.
 All geometry is original. No external drawings or photographs are distributed.
