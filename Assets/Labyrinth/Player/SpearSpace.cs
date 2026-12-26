@@ -257,6 +257,23 @@ namespace Labyrinth.Player
 
         public SpearSpace Around(in ViewFrame frame, int seat, Point at)
         {
+            var a = frame.Previous.Crew[seat];
+            var b = frame.Current.Crew[seat];
+            return Around(frame, seat, at, frame.Blend(a.Y, b.Y), a.Position, b.Position);
+        }
+
+        // A hired guard has no crew seat. All four sailors can be in
+        // the way when the guard rounds a corner or turns in a doorway.
+        public SpearSpace AroundCompanion(in ViewFrame frame, int index, Point at, float y)
+        {
+            var a = frame.Previous.Hunt;
+            ref var b = ref frame.Current.Hunt.Foes[index];
+            bool same = a != null && index < a.FoeCount && a.Foes[index].Kind == b.Kind;
+            return Around(frame, -1, at, y, same ? a.Foes[index].At : b.At, b.At);
+        }
+
+        SpearSpace Around(in ViewFrame frame, int seat, Point at, float bottom, Point before, Point current)
+        {
             origin = at;
             nearby.Clear();
             if (fixedParts.TryGetValue((Cell(at.X), Cell(at.Z)), out var cell))
@@ -264,9 +281,9 @@ namespace Labyrinth.Player
 
             var a = frame.Previous;
             var b = frame.Current;
-            feet = frame.Blend(a.Crew[seat].Y, b.Crew[seat].Y);
+            feet = bottom;
             ahead = b.Run == a.Run && b.Tick > a.Tick ? .18f * Rules.Hz / (b.Tick - a.Tick) : 0;
-            travel = Travel(a.Crew[seat].Position, b.Crew[seat].Position);
+            travel = Travel(before, current);
             var offset = at - frame.Boat;
             if (frame.Launch.Davits)
             {

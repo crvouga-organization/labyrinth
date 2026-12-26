@@ -31,16 +31,16 @@ namespace Labyrinth.Player
         readonly Mesh[] chattels;
         readonly DayLife.Held[] held = new DayLife.Held[DayLife.Most];
         readonly Material surface;
-        readonly Mesh cudgel, ember;
+        readonly Mesh cudgel, ember, spear;
         readonly Dictionary<int, Standing> shown = new Dictionary<int, Standing>();
         readonly List<Standing> spare = new List<Standing>();
         readonly List<int> gone = new List<int>();
 
         public HuntFolk(HuntCast cast, RunPlan plan, IIsland island, SpearSpace walls, Crowd crowd,
-                        Material surface, Mesh[] chattels, Mesh cudgel, Mesh ember)
+                        Material surface, Mesh[] chattels, Mesh cudgel, Mesh ember, Mesh spear)
         {
             this.cast = cast; this.plan = plan; this.island = island; this.walls = walls;
-            this.chattels = chattels;
+            this.chattels = chattels; this.spear = spear;
             this.crowd = crowd; this.surface = surface; this.cudgel = cudgel; this.ember = ember;
         }
 
@@ -96,7 +96,9 @@ namespace Labyrinth.Player
                     customer < 0 ? default : view.Crew[customer].Position - at,
                     customer >= 0 && run.Crew[customer].Speaker == i,
                     voices[spot.Arg].Observe(view, who, frame.Seconds, contacts));
-                Show(Get(i, clothes, null), input, frame, dt, shade);
+                // Her outfit can be handed straight from the quay to the
+                // company. Reserve the same weapon mount in both roles.
+                Show(Get(i, clothes, who == Person.Issa ? spear : null), input, frame, dt, shade);
             }
 
             var before = frame.Previous.Hunt;
@@ -117,7 +119,8 @@ namespace Labyrinth.Player
                 var card = Foes.Card(f.Kind);
                 var outfit = sling ? cast.Acolytes[i % 2] : f.Kind == FoeKind.Rival ? cast.Rivals[i % 2] : cast.Mates[(int)MateKind.Bram];
                 int mate = plan.Edition > 1 ? run.Mated(i) : -1;
-                if (mate >= 0 && f.Kind == FoeKind.Porter) outfit = cast.Mates[(int)run.Party[mate].Kind];
+                var kind = mate >= 0 && f.Kind == FoeKind.Porter ? run.Party[mate].Kind : MateKind.None;
+                if (kind != MateKind.None) outfit = cast.Mates[(int)kind];
                 float sink = f.Alive ? 0 : Rules.Ease((f.Timer - FoeMotion.Remains * .6f) / (FoeMotion.Remains * .4f)) * .6f;
                 var support = FootSupport.Ground(island, at);
                 var input = new BodyInput(at, y - sink, yaw, f.Alive ? velocity : default, support, support)
@@ -127,7 +130,14 @@ namespace Labyrinth.Player
                     Fatigue = f.State == FoeState.Stunned ? 1 : 0
                 };
                 float left = f.Timer + 1 - frame.Alpha;
-                if (f.Alive && sling)
+                if (f.Alive && kind > MateKind.Bram)
+                {
+                    var space = kind == MateKind.Issa ? walls.AroundCompanion(frame, i, at, y) : null;
+                    HuntCompanion.Observe(ref input, run, i, kind, frame.Alpha, space);
+                    var who = Mates.Card(kind).Who;
+                    if (who != Person.Count) input.Speaking = voices[(int)who].Observe(view, who, frame.Seconds, contacts);
+                }
+                else if (f.Alive && sling)
                 {
                     // The hand glows, and stays up, before it lets go.
                     if (f.State == FoeState.Windup) input.Spear = SpearMotion.Swing(Rules.Ease(1.6f * (1 - left / card.Windup)), 0);
@@ -139,7 +149,8 @@ namespace Labyrinth.Player
                         f.State == FoeState.Recover ? 1 - Rules.Ease(1.5f * (1 - left / card.Recover)) : 0;
                     input.Spear = SpearMotion.Swing(wound, drive);
                 }
-                Show(Get(1000 + i, outfit, sling ? ember : cudgel), input, frame, dt, shade);
+                Mesh hand = kind == MateKind.Issa ? spear : sling ? ember : cudgel;
+                Show(Get(1000 + i, outfit, hand), input, frame, dt, shade);
             }
 
             foreach (var pair in shown)

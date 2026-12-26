@@ -89,7 +89,7 @@ namespace Labyrinth.Player
             people = new People(start, crowd, district.SurfaceMaterial, camera, district.SpearMesh, district.Chattels, district.Hunt);
             if (start.Plan != null)
                 folk = new HuntFolk(start.Cast, start.Plan, Island, start.SpearSpace, crowd, district.SurfaceMaterial, district.Chattels,
-                                    district.Hunt.Weapon(Ware.Count), district.Hunt.Ember);
+                                    district.Hunt.Weapon(Ware.Count), district.Hunt.Ember, district.SpearMesh);
             yield return "people";
             animals = new Animals(district.SurfaceMaterial, start.Wildlife, start.Animals, camera);
             yield return "animals";

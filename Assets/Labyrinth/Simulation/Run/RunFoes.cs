@@ -314,6 +314,7 @@ namespace Labyrinth.Simulation
             float knee = f.Y + MathF.Min(.7f, card.Height * .6f);
             Point probe = f.At + way * (step + shoulders), at = f.At + way * step;
             float y = Floor(at);
+            if (f.Kind == FoeKind.Porter && plan.Edition > 1 && CrowdsCrew(f, at, y, card.Radius)) return false;
             var bed = Island.Sample(at);
             // Deep water stops them. A bridge over it does not.
             if (MathF.Abs(y - f.Y) > .45f || bed.Depth > .7f && y < bed.Y + .4f || Walled(f.At, probe) || Barring(f.At, probe) || Boxed(f.At, probe) || Boulder(f.At, at, f.Y, card.Radius) ||

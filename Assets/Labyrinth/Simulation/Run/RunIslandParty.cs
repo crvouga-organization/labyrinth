@@ -71,6 +71,7 @@ namespace Labyrinth.Simulation
                 var card = Foes.Card(foe.Kind);
                 float reach = card.Radius + .35f + (Foes.Boss(foe.Kind) ? 2.6f : .45f);
                 if (Foes.Boss(foe.Kind) && foe.Timer > 5 || foe.At.Distance(f.At) > reach || MathF.Abs(foe.Y - f.Y) > 2) continue;
+                if (!contacts.Clear(foe.At, foe.Y + card.AimHeight, f.At, f.Y + 1)) continue;
                 foe.Hits |= bit;
                 f.Health = (short)Math.Max(0, f.Health - card.Harm);
                 Tell(VoyageEventKind.Hit, f.At, f.Y + 1, -1, index, 55);
@@ -99,6 +100,7 @@ namespace Labyrinth.Simulation
             Point glass = this[BodyId.Tideglass].Position;
             if (f.At.Distance(glass) > 12 || Harbor.OnBoat(glass, Phase) || Harbor.OnShip(glass)) return;
             // They stop, and say so. There is time to turn round.
+            run.Minds[m.Foe] = default;
             m.Mood = Mate.Turning;
             m.Rest = 50;
             Tell(VoyageEventKind.Voice, f.At, f.Y + 1.5f, value: 70);
@@ -125,44 +127,61 @@ namespace Labyrinth.Simulation
             if (m.Mood == Mate.Turning) { Face(ref f, this[BodyId.Tideglass].Position, 5); return; }
             if (m.Kind == MateKind.Bram) { Follow(ref f); return; }
             var card = Mates.Card(m.Kind);
+            ref var focus = ref run.Minds[index];
             int lead = -1;
             for (int seat = 0; seat < Rules.Crew; seat++)
                 if (crew[seat].Online && crew[seat].Active && (lead < 0 || seat == f.Target)) lead = seat;
             if (f.State is FoeState.Windup or FoeState.Recover or FoeState.Stunned)
             {
-                if (f.Timer > 0) return;
+                // Finish the blow at the opponent who prompted it. Losing
+                // sight during wind-up cannot turn it into a free hit on
+                // somebody nearby, even after restoring mid-stride.
                 if (f.State == FoeState.Windup)
                 {
-                    int near = Nearest(f.At, card.Reach + .9f);
-                    if (near > 0) Wound(near, card.Harm, lead);
+                    int aimed = focus.Step;
+                    if (aimed > 0 && aimed < run.FoeCount && SeesThreat(f, run.Foes[aimed]))
+                    {
+                        focus.Aim = run.Foes[aimed].At;
+                        if (f.Timer > card.Windup / 3) Face(ref f, focus.Aim, 6);
+                    }
+                    else focus = default;
+                    if (f.Timer > 0) return;
+                    if (focus.Step != 0 && CanStrike(f, run.Foes[aimed], card))
+                        Wound(aimed, card.Harm, lead);
                     Enter(ref f, FoeState.Recover, card.Recover);
                 }
-                else Enter(ref f, FoeState.Chase, 0);
+                else if (f.Timer == 0)
+                {
+                    focus = default;
+                    Enter(ref f, FoeState.Chase, 0);
+                }
                 return;
             }
+            focus = default;
             if (lead < 0) return;
             Point ahead = crew[lead].Position;
             if (m.Kind == MateKind.Friend)
             {
                 Point post = f.Anchor;
-                int comer = Nearest(post, 13);
-                if (comer > 0) Strike(ref f, comer, card);
+                int comer = Threat(f, post, 13);
+                if (comer > 0) Strike(ref f, ref focus, comer, card);
                 else if (f.At.Distance(post) > 1) Pace(ref f, Guide(f.At, post), card.Pace);
                 else Face(ref f, ahead, 3);
                 return;
             }
             float gap = f.At.Distance(ahead);
-            int prey = Nearest(f.At, m.Kind == MateKind.Issa ? 9 : 5);
+            int prey = Threat(f, f.At, m.Kind == MateKind.Issa ? 9 : 5);
             // Somebody small, or somebody hurt, gets behind you instead.
             bool shy = m.Kind == MateKind.Perrin || m.Kind == MateKind.Wren || f.Health * 2 < card.Health;
             if (prey > 0 && shy)
             {
+                Notice(ref focus, prey);
                 if (m.Kind == MateKind.Perrin && gap > 3) return;
                 Point away = ahead + (ahead - run.Foes[prey].At).Unit * 2.2f;
                 if (f.At.Distance(away) > .6f) Pace(ref f, away, card.Pace);
                 return;
             }
-            if (prey > 0 && gap < 14) { Strike(ref f, prey, card); return; }
+            if (prey > 0 && gap < 14) { Strike(ref f, ref focus, prey, card); return; }
             if (m.Kind == MateKind.Wren && m.Rest == 0 && m.Left > 0 && prey < 0)
                 for (int seat = 0; seat < Rules.Crew; seat++)
                 {
@@ -196,7 +215,19 @@ namespace Labyrinth.Simulation
         // down to the road, along the road, and up the next trail.
         Point Guide(Point from, Point goal)
         {
-            if (plan.Maze.Find(from) >= 0 || plan.Maze.Find(goal) >= 0) return Waypoint(from, goal);
+            if (plan.Maze.Find(from) >= 0) return Waypoint(from, goal);
+            if (plan.Maze.Find(goal) >= 0 && plan.Maze.Entry >= 0)
+            {
+                // The leader can cross into the works while a companion
+                // is still far down the road. Follow the same road by
+                // length until close enough to cross the threshold.
+                Portal door = Island.Works.Entrance;
+                float across = MathF.Abs((from - door.Center).Dot(door.Outward.Right));
+                if (from.Distance(door.Center) < 14 && across < door.HalfWidth - .35f &&
+                    contacts.Clear(from, Floor(from) + .7f, door.Center, door.Base + .7f, .35f))
+                    return plan.Maze.Bays[plan.Maze.Entry].At;
+                goal = door.Center;
+            }
             float gap = from.Distance(goal);
             if (gap < 16 && contacts.Clear(from, Floor(from) + .7f, goal, Floor(goal) + .7f, .35f)) return goal;
             int a = Track(from, out int here), b = Track(goal, out int there);
@@ -277,12 +308,97 @@ namespace Labyrinth.Simulation
             return found;
         }
 
-        void Strike(ref Foe f, int prey, in MateCard card)
+        // A hired hand can pass around the party or back away from
+        // somebody who has walked up against them.
+        bool CrowdsCrew(in Foe f, Point to, float y, float radius)
         {
-            Point at = run.Foes[prey].At;
-            Face(ref f, at, 9);
-            if (f.At.Distance(at) < card.Reach + Foes.Card(run.Foes[prey].Kind).Radius) Enter(ref f, FoeState.Windup, card.Windup);
-            else Pace(ref f, at, card.Pace);
+            float clear = radius + Mechanics.SailorRadius;
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                var p = crew[seat];
+                if (!p.Online || !p.Active || MathF.Abs(p.Y - y) >= Mechanics.SailorHeight) continue;
+                float gap = (to - p.Position).Squared;
+                if (gap < clear * clear && gap < (f.At - p.Position).Squared) return true;
+            }
+            return false;
+        }
+
+        // A watch post limits the ground to defend. It is the person
+        // standing there who has to see the threat.
+        int Threat(in Foe observer, Point post, float range)
+        {
+            int best = -1;
+            for (int i = 1; i < run.FoeCount; i++)
+            {
+                ref var other = ref run.Foes[i];
+                if (!other.Alive || other.Kind == FoeKind.Porter) continue;
+                float gap = other.At.Distance(post) - Foes.Card(other.Kind).Radius;
+                if (gap >= range || !SeesThreat(observer, other)) continue;
+                range = gap;
+                best = i;
+            }
+            return best;
+        }
+
+        bool SeesThreat(in Foe observer, in Foe other)
+        {
+            if (!other.Alive || other.Kind is FoeKind.Porter or FoeKind.Hunter ||
+                other.State is FoeState.Rest or FoeState.Prowl || Foes.Hidden(other)) return false;
+            Point d = other.At - observer.At;
+            if (d.Squared > 2 * 2 && d.Dot(Point.Forward(observer.Yaw)) < 0) return false;
+            return contacts.Clear(observer.At, observer.Y + 1.45f, other.At, other.Y + Foes.Card(other.Kind).AimHeight);
+        }
+
+        bool CanStrike(in Foe guard, in Foe other, in MateCard card)
+        {
+            Point d = other.At - guard.At, face = Point.Forward(guard.Yaw);
+            var body = Foes.Card(other.Kind);
+            float distance = d.Length, radius = body.Radius;
+            if (distance > card.Reach + radius || d.Dot(face) < .82f * distance) return false;
+            float target = other.Y + body.AimHeight;
+            Point shoulder = guard.At;
+            float y = guard.Y + 1.2f, reach = card.Reach + radius;
+            if (card.Who == Person.Issa)
+            {
+                var arm = new CrewReach(Mates.IssaFace);
+                shoulder = arm.StandingShoulder(guard.At, guard.Y, face, 1, out y);
+                reach = arm.ArmReach + Outfitter.SpearLength + radius;
+            }
+            float rise = target - y;
+            Point path = other.At - shoulder;
+            const float shaft = .025f;
+            if (path.Squared + rise * rise > reach * reach ||
+                !contacts.Clear(shoulder, y, other.At, target, shaft)) return false;
+            // Clear() measures scenery. A crew member can step between
+            // the guard and the target during a wind-up, too.
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                var p = crew[seat];
+                if (!p.Online || !p.Active) continue;
+                float along = Rules.Clamp((p.Position - shoulder).Dot(path) / MathF.Max(.001f, path.Squared), 0, 1);
+                float high = y + along * rise - p.Y;
+                if (high >= -shaft && high <= Mechanics.SailorHeight + shaft &&
+                    p.Position.Distance(shoulder + path * along) < Mechanics.SailorRadius + shaft) return false;
+            }
+            return true;
+        }
+
+        // A companion keeps the foe slot in Step (zero is the Hunter,
+        // never a target) and only the last observed position in Aim.
+        void Notice(ref Mind focus, int prey)
+        {
+            focus.Step = (byte)prey;
+            focus.Aim = run.Foes[prey].At;
+        }
+
+        void Strike(ref Foe f, ref Mind focus, int prey, in MateCard card)
+        {
+            Notice(ref focus, prey);
+            ref var other = ref run.Foes[prey];
+            Face(ref f, other.At, 9);
+            if (CanStrike(f, other, card)) Enter(ref f, FoeState.Windup, card.Windup);
+            else if (f.At.Distance(other.At) > Foes.Card(other.Kind).Radius + .4f)
+                Pace(ref f, other.At, card.Pace);
         }
     }
 }

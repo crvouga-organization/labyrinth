@@ -508,6 +508,13 @@ namespace Labyrinth.Motion
             }
             var aim = input.Spear.Aim(shoulder, forward, reach, out float distance);
             float drive = armed ? input.Spear.Drive : 0;
+            // Chamber a thrust beside the ribs. Withdraw the hand before
+            // extending the elbow, keeping the guard's shaft clearance.
+            if (armed && input.Spear.Wound > 0)
+            {
+                loose += input.Spear.Wound * (across * .15f - forward * .34f + up * .08f);
+                guard = Vector3.Normalize(Vector3.Lerp(guard, aim, input.Spear.Wound * .56f));
+            }
             var hand = Vector3.Lerp(free.Hand, shoulder + loose * reach, blend);
             var pole = Vector3.Lerp(free.Elbow - free.Shoulder, across * 0.47f - up - forward * 0.48f, blend);
             Guard(input, shoulder, forward, armed, cut, dt, blend, drive, ref hand, ref guard);

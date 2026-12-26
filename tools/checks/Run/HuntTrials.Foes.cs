@@ -477,6 +477,7 @@ namespace Labyrinth.Checks
     {
         static void CheckHabits(HuntTrials trials)
         {
+            trials.Company();
             foreach (var (kind, least) in new[] { (FoeKind.Pilferer, 1), (FoeKind.Tethered, 3), (FoeKind.Listener, 3), (FoeKind.Lurker, 2),
                                                   (FoeKind.Crawler, 3), (FoeKind.Doorward, 3), (FoeKind.FeverSac, 1), (FoeKind.FalseCoffer, 3) })
             {
