@@ -176,6 +176,28 @@ namespace Labyrinth.Simulation
             Tell(VoyageEventKind.Voice, plan.Gate, Floor(plan.Gate) + 1.5f, value: 90);
         }
 
+        bool AtSong(in Foe f, int index)
+        {
+            const float close = 1.2f;
+            float gap = f.At.Distance(run.BirdAt);
+            if (gap <= close) return true;
+            if (plan.Edition < 3 || f.Kind != FoeKind.Hound) return false;
+            // A second nose can follow the sound over a companion's
+            // shoulder. Both need not have their feet in the same spot.
+            var dog = Foes.Card(f.Kind);
+            float span = 2 * dog.Radius;
+            if (gap > close + span) return false;
+            for (int i = 1; i < run.FoeCount; ++i)
+            {
+                ref var other = ref run.Foes[i];
+                if (i == index || other.Kind != f.Kind || !other.Alive || MathF.Abs(other.Y - f.Y) > dog.Height ||
+                    other.At.Distance(run.BirdAt) > close || f.At.Distance(other.At) > 1.35f * span ||
+                    !contacts.Clear(f.At, f.Y + dog.AimHeight, other.At, other.Y + dog.AimHeight)) continue;
+                return true;
+            }
+            return false;
+        }
+
         // Something other than a hunter has this one's attention.
         bool Stray(ref Foe f, int index, float pace, int mate)
         {
@@ -185,7 +207,15 @@ namespace Labyrinth.Simulation
             {
                 f.Target = -1;
                 if (f.State != FoeState.Prowl) Enter(ref f, FoeState.Prowl, 0);
-                if (f.At.Distance(run.BirdAt) > 1.2f) Pace(ref f, Waypoint(f.At, run.BirdAt), pace * .85f, mate: mate);
+                if (plan.Edition >= 3 && f.Kind == FoeKind.Hound) run.Minds[index].Aim = run.BirdAt;
+                if (!AtSong(f, index))
+                {
+                    Point way = Waypoint(f.At, run.BirdAt);
+                    if (plan.Edition >= 3 && f.Kind == FoeKind.Hound &&
+                        SlipPast(f, index, way, Foes.Card(f.Kind), out var flank)) way = flank;
+                    Pace(ref f, way, pace * .85f, mate: mate);
+                }
+                else if (plan.Edition >= 3 && f.Kind == FoeKind.Hound) Face(ref f, run.BirdAt, 7);
                 return true;
             }
             if (plan.Edition >= 3 || f.Home != Walker || f.State > FoeState.Prowl || (run.Ticks + index) % 5 == 0) return false;

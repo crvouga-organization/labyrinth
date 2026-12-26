@@ -70,6 +70,7 @@ namespace Labyrinth.Checks
                 g.Step(input);
             }
             Expedition Reload(byte[] bytes) => Expedition.Restore(bytes, island, chart.Second, new SurveyContacts(), new VillageLife());
+            CheckSongbird(game, island, contacts, Reload, g => Tick(g));
             // A caller at the verge gives the person on his own outbound
             // walk a sound, not a known enemy. Preserve both the stranger's
             // silence and a renewed call from the same piece of ground.

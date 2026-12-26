@@ -301,6 +301,15 @@ adds one guard on a clear leg, restores during the wait and checks
 that removing only the guard lets him resume the same visit. Preserve
 an empty-handed return too.
 
+For the songbird, compare the same six seconds on a clear road with
+and without using the pocket item. Keep both hounds in the world and
+reload while they listen. Their feet and bites share the same swept
+body clearance as the rats. The first can stop within 1.2 m of
+the sound. A second can stand one body width further back
+when it can see the first up close. Check the minimum gap, the final
+bearing, stillness and the saved position each heard. The fixture
+reports if it could not find a clear 14 m stretch.
+
 Compare a silent passer, a call from the verge, a second call after a
 reload and a call from the way back. Check whether the second signal
 still carries over the ground from the new stance. The slowing step

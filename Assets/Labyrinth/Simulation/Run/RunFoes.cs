@@ -535,12 +535,12 @@ namespace Labyrinth.Simulation
         bool BlockedByCompanion(in Foe f, Point to, int mate, float radius)
         {
             if (mate > 0) return AcrossMate(f, to, mate, radius);
-            if (!Colony(f)) return false;
-            float near = radius + Foes.Card(FoeKind.Rat).Radius + f.At.Distance(to);
+            if (plan.Edition < 3 || f.Kind is not (FoeKind.Rat or FoeKind.Hound)) return false;
+            float near = radius + Foes.Card(f.Kind).Radius + f.At.Distance(to);
             for (int i = 1; i < run.FoeCount; i++)
             {
                 ref readonly var other = ref run.Foes[i];
-                if (other.Kind == FoeKind.Rat && other.Alive && (other.At - f.At).Squared <= near * near &&
+                if (other.Kind == f.Kind && other.Alive && (other.At - f.At).Squared <= near * near &&
                     AcrossMate(f, to, i, radius)) return true;
             }
             return false;
@@ -559,7 +559,7 @@ namespace Labyrinth.Simulation
             for (int i = 1; i < run.FoeCount; i++)
             {
                 ref readonly var other = ref run.Foes[i];
-                if (i == index || other.Kind != FoeKind.Rat || !other.Alive) continue;
+                if (i == index || other.Kind != f.Kind || !other.Alive) continue;
                 Point d = other.At - f.At;
                 float along = d.Dot(forward);
                 if (along < 0 || along >= nearest || MathF.Abs(d.Dot(across)) >= span ||

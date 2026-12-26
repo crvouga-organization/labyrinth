@@ -92,6 +92,65 @@ namespace Labyrinth.Checks
             return true;
         }
 
+        // The toy is an ordinary pocket action. A single signal may
+        // draw more than one dog into a narrow gap at the same time.
+        static void CheckSongbird(Expedition game, IIsland island, SurveyContacts contact,
+                                  Func<byte[], Expedition> reload, Action<Expedition> step)
+        {
+            var road = island.Road;
+            var dog = Foes.Card(FoeKind.Hound);
+            float span = 2 * dog.Radius;
+            for (int k = 1; k < road.Count; ++k)
+            {
+                Point line = road[k] - road[k - 1];
+                if (line.Length < 14) continue;
+                Point d = line.Unit, a = road[k - 1] + d, b = a + d * (span + .32f), ear = a + d * 12;
+                var x = island.Sample(a); var y = island.Sample(b); var z = island.Sample(ear);
+                if (x.Depth > 0 || y.Depth > 0 || z.Depth > 0 || MathF.Abs(x.Y - z.Y) > 2 ||
+                    !contact.Clear(a, x.Y + .6f, ear, z.Y + .6f, .19f)) continue;
+                using var song = reload(game.Checkpoint());
+                var r = song.Hunt;
+                int tail = r.FoeCount, head = tail + 1;
+                if (head >= r.Foes.Length || !song.Stands(0, ear, z.Y, a)) continue;
+                r.Foes[tail] = new Foe { At = a, Y = x.Y, Kind = FoeKind.Hound, Anchor = a, Health = dog.Health,
+                    Home = -1, Target = -1, State = FoeState.Rest };
+                r.Foes[head] = r.Foes[tail];
+                r.Foes[head].Y = y.Y;
+                r.Foes[head].At = r.Foes[head].Anchor = b;
+                r.FoeCount += 2;
+                var hunter = r.Crew[0];
+                hunter.Stow(Ware.Songbird, 1);
+                using var quiet = reload(song.Checkpoint());
+                var p = song[0];
+                song.Step(new[] { new Command(p.Ack + 1, default, p.Yaw, -.24f, Verb.Consume, (byte)hunter.Find(Ware.Songbird)) });
+                step(quiet);
+                Require(r.Bird > 0 && quiet.Hunt.Bird == 0 && r.BirdAt.Distance(ear) < 1, "No songbird by the caller");
+                float nearest = float.MaxValue;
+                Point x0 = default, y0 = default;
+                for (int i = 0; i < 5 * Rules.Hz; ++i)
+                {
+                    step(song); step(quiet);
+                    var one = r.Foes[tail];
+                    var two = r.Foes[head];
+                    nearest = MathF.Min(nearest, one.At.Distance(two.At));
+                    if (i == 4 * Rules.Hz) { x0 = one.At; y0 = two.At; }
+                }
+                using var again = reload(song.Checkpoint());
+                for (int i = 0; i < Rules.Hz; ++i) { step(song); step(again); step(quiet); }
+                string report = $"Two hounds at {r.BirdAt}, least separation {nearest:F3}, final {r.Foes[tail].At} and {r.Foes[head].At}";
+                Require(song.Checkpoint().AsSpan().SequenceEqual(again.Checkpoint()) &&
+                    nearest >= span - .001f && quiet.Hunt.Foes[tail].At.Equals(a) && quiet.Hunt.Foes[head].At.Equals(b) &&
+                    x0.Distance(r.BirdAt) <= 1.2f + span && y0.Distance(r.BirdAt) <= 1.2f + span &&
+                    x0.Equals(r.Foes[tail].At) && y0.Equals(r.Foes[head].At), report);
+                foreach (int id in new[] { tail, head })
+                    Require(r.Minds[id].Aim.Equals(r.BirdAt) &&
+                        Point.Forward(r.Foes[id].Yaw).Dot((r.BirdAt - r.Foes[id].At).Unit) > .99f, report);
+                Console.WriteLine(report);
+                return;
+            }
+            Console.WriteLine($"No clear 14 m approach to try the songbird on {island.Seed}");
+        }
+
         static void CheckGuardSight(Expedition game, IIsland island, SurveyContacts contact)
         {
             var built = game.HuntPlan.Built;
