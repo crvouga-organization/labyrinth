@@ -15,7 +15,7 @@ namespace Labyrinth.Checks
             var atlas = island.Atlas;
             var plants = atlas.Regrowth ?? atlas.Plants;
             var wood = Woods.For(island);
-            int beaches = 0, sandy = 0, hills = 0, dunes = 0, woods = 0, bare = 0;
+            int beaches = 0, sandy = 0, hills = 0, dunes = 0, woods = 0, bare = 0, swept = 0;
             for (int cell = 0; cell < SurveyGrid.Count; cell++)
             {
                 // Inside the cell, so that a rounded corner cannot fall in the sea.
@@ -32,21 +32,29 @@ namespace Labyrinth.Checks
                 var low = new GroundFacts(island, at, Harbor.Sea, 1);
                 Require(low.Sand >= facts.Sand && low.Moisture == facts.Moisture && low.Litter == facts.Litter,
                     "the tide changed more than the sand");
-                int least = 255, most = 0;
-                foreach (int corner in new[] { cell, cell + 1, cell + SurveyGrid.Side, cell + SurveyGrid.Side + 1 })
+                // Recover the retained litter independently at each corner.
+                // The known offset inside this cell gives the area weights.
+                const float east = 1.3f / SurveyGrid.Step, north = .9f / SurveyGrid.Step;
+                float before = 0, kept = 0;
+                for (int n = 0; n < 4; n++)
                 {
-                    int fallen = plants[corner].Litter;
-                    least = Math.Min(least, fallen); most = Math.Max(most, fallen);
+                    int corner = cell + n % 2 + n / 2 * SurveyGrid.Side;
+                    float weight = (n % 2 == 0 ? 1 - east : east) * (n < 2 ? 1 - north : north);
+                    var use = atlas.Town[corner];
+                    int lost = atlas.RegionalFlora ? Math.Max(use.Traffic, Math.Max(use.Cultivation, use.Clearing)) : 0;
+                    before += weight * plants[corner].Litter;
+                    kept += weight * plants[corner].Litter * (255 - lost) / 255;
                 }
-                // The survey's own litter stays; only a crown overhead may add to it.
+                // A standing crown can add a new fall, even by a cleared lane.
                 float crowns = wood.Canopy(at);
-                Require(facts.Litter >= least - 1, "the ground forgot the leaves the survey laid");
-                Require(crowns > 0 || facts.Litter <= most + 1, "leaves lie where no crown dropped them");
+                Require(facts.Litter >= kept - 1, $"Lost undisturbed litter at {cell} on {island.Seed}");
+                Require(crowns > 0 || facts.Litter <= kept + 1, $"Extra fallen leaves at {cell} on {island.Seed}");
                 Require(crowns < .95f || facts.Litter > 200, "the ground forgot the trees above it");
-                if (crowns >= .95f) woods++; else if (crowns <= 0 && most == 0) bare++;
+                if (crowns >= .95f) woods++; else if (crowns <= 0 && before == 0) bare++;
+                if (crowns == 0 && before - kept > 1) swept++;
             }
             Require(beaches > 0 && sandy == beaches && dunes == 0, $"sand on {sandy} of {beaches} beaches and {dunes} of {hills} hills");
-            Console.WriteLine($"Ground facts: {beaches} cells of beach, {woods} under trees and {bare} without litter agree with the survey");
+            Console.WriteLine($"Ground facts: {beaches} cells of beach, {woods} under trees, {swept} swept and {bare} without litter agree with the survey");
         }
     }
 }

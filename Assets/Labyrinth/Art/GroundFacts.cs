@@ -42,22 +42,24 @@ namespace Labyrinth.Art
             int i = (int)Rules.Clamp(Floor(x),0,SurveyGrid.Side-2), j = (int)Rules.Clamp(Floor(z),0,SurveyGrid.Side-2);
             float u = Rules.Clamp(x-i,0,1), v = Rules.Clamp(z-j,0,1);
             int a = j*SurveyGrid.Side+i;
-            float fallen = ((plants[a].Litter*(1-u)+plants[a+1].Litter*u)*(1-v)+
-                (plants[a+SurveyGrid.Side].Litter*(1-u)+plants[a+SurveyGrid.Side+1].Litter*u)*v)/255;
+            int b = a+1, c = a+SurveyGrid.Side, d = c+1;
+            float Blend(float sw, float se, float nw, float ne) =>
+                ((sw*(1-u)+se*u)*(1-v)+(nw*(1-u)+ne*u)*v)/255;
+            float fallen;
             if (atlas.RegionalFlora)
             {
                 // Interpolate occupation and vegetation over the same four
                 // nodes as the leaves they disturb. Streambanks follow the
                 // diagonal of the actual channel, like sand and moisture.
-                int b = a+1, c = a+SurveyGrid.Side, d = c+1;
-                float Blend(float sw, float se, float nw, float ne) =>
-                    ((sw*(1-u)+se*u)*(1-v)+(nw*(1-u)+ne*u)*v)/255;
                 var ruins = atlas.Ruins;
                 Moisture = (byte)Max(Moisture,Fraction(Blend(ruins[a].Damp,ruins[b].Damp,ruins[c].Damp,ruins[d].Damp)));
                 var town = atlas.Town;
                 static float Cut(TownCell t) => Max(t.Clearing,Max(t.Cultivation,t.Traffic));
                 Cleared = Blend(Cut(town[a]),Cut(town[b]),Cut(town[c]),Cut(town[d]));
-                fallen *= 1-Cleared;
+                // Sweep only what was lying on the trampled corner. A path
+                // beside a grove cannot remove leaves under its neighbour.
+                float Left(int node) => plants[node].Litter * (1 - Cut(town[node])/255f);
+                fallen = Blend(Left(a),Left(b),Left(c),Left(d));
                 var wild = atlas.Wildlife.Map;
                 static float Browse(AnimalCell t) => Max(t.Trail,.55f*t.Grazers);
                 Browsed = Blend(Browse(wild[a]),Browse(wild[b]),Browse(wild[c]),Browse(wild[d]));
@@ -71,6 +73,7 @@ namespace Labyrinth.Art
                 Bank = inland;
                 Rubble = s.Area(Landform.Talus | Landform.Cliff | Landform.Ravine);
             }
+            else fallen = Blend(plants[a].Litter,plants[b].Litter,plants[c].Litter,plants[d].Litter);
             // Leaves lie where the crowns that dropped them stand. A lone
             // tree lets enough light in from the side to keep its grass.
             float crowns = chart is IIsland island ? (woods ?? Woods.For(island)).Canopy(world) : plants[a].Canopy/255f;
