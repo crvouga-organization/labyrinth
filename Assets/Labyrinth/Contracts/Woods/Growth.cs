@@ -225,6 +225,19 @@ namespace Labyrinth.Contracts
             return open;
         }
 
+        // A neighbour contributes its squared crown radius, weighted
+        // down to zero over thirteen metres. Distances on the survey are
+        // centimetres. Keep the earlier charts' compressed separations.
+        const int CrownReachCm = 1300;
+        internal static int NeighbourCover(int dxCm, int dzCm, int crownCm, bool standHistory)
+        {
+            if (!standHistory) { dxCm /= 10; dzCm /= 10; }
+            const long reach2 = CrownReachCm * CrownReachCm;
+            long gap = (long)dxCm * dxCm + (long)dzCm * dzCm;
+            if (gap >= reach2) return 0;
+            return (int)((long)crownCm * crownCm / 1000 * (reach2 - gap) / reach2);
+        }
+
         static Trunk[] Grow(IIsland island)
         {
             var grown = new List<Trunk>(8192);
@@ -457,19 +470,19 @@ namespace Labyrinth.Contracts
             }
 
             // How closely the neighbours stand, for shade inside the crown.
+            const int rings = (CrownReachCm - 1) / (Bin * 100) + 1;
             var all = grown.ToArray();
             for (int n = 0; n < all.Length; n++)
             {
                 var (x, z, _) = at[n];
                 int bx = x / (Bin * 100), bz = z / (Bin * 100), cover = 0;
-                for (int j = Math.Max(0, bz - 2); j <= Math.Min(bins - 1, bz + 2); j++)
-                for (int i = Math.Max(0, bx - 2); i <= Math.Min(bins - 1, bx + 2); i++)
+                for (int j = Math.Max(0, bz - rings); j <= Math.Min(bins - 1, bz + rings); j++)
+                for (int i = Math.Max(0, bx - rings); i <= Math.Min(bins - 1, bx + rings); i++)
                     for (int k = head[j * bins + i]; k > 0; k = next[k - 1])
                     {
                         if (k - 1 == n) continue;
                         var o = at[k - 1];
-                        long dx = (o.X - x) / 10, dz = (o.Z - z) / 10, r = 1300, gap = dx * dx + dz * dz;
-                        if (gap < r * r) cover += (int)((long)o.Crown * o.Crown / 1000 * (r * r - gap) / (r * r));
+                        cover += NeighbourCover(o.X - x, o.Z - z, o.Crown, atlas.StandHistory);
                     }
                 all[n] = all[n].Among((byte)Math.Min(255, cover * 255 / 700));
             }

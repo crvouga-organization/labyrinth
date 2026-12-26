@@ -7,6 +7,39 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckCrownSpacing(Woods woods)
+        {
+            // Move one 3 m crown from 6.5 m to 13 m away. Older surveys
+            // saw that same gap as 1.3 m. The new one must be out of reach.
+            Require(Woods.NeighbourCover(0, 650, 300, true) == 67 &&
+                    Woods.NeighbourCover(-500, 1200, 300, true) == 0 &&
+                    Woods.NeighbourCover(-500, 1200, 300, false) == 89,
+                    "Crown shade lost its 13 m falloff");
+            if (!woods.StandHistory) return;
+            // Check against independent distances in metres, all the way
+            // across the edge of a bin. The survey rounds both centres to
+            // the nearest cm, so bound the answer on either side of it.
+            for (int i = 0; i < woods.Count; i++)
+            {
+                ref readonly var tree = ref woods[i];
+                int low = 0, high = 0;
+                foreach (int j in woods.Around(tree.At, 13.02f))
+                {
+                    if (i == j) continue;
+                    ref readonly var other = ref woods[j];
+                    float gap = tree.At.Distance(other.At);
+                    int cm = (int)Math.Round(other.Crown * 100d);
+                    int share = cm * cm / 1000;
+                    int At(float metres) => (int)(share * Math.Max(0, 1 - metres * metres / 169d));
+                    low += At(gap + .02f);
+                    high += At(Math.Max(0, gap - .02f));
+                }
+                Require(tree.Closed >= Math.Min(255, low * 255 / 700) &&
+                        tree.Closed <= Math.Min(255, high * 255 / 700),
+                        $"Tree at {tree.At} reads {tree.Closed} canopy, expected {Math.Min(255, low * 255 / 700)}–{Math.Min(255, high * 255 / 700)}");
+            }
+        }
+
         // The return voyage may find different clearings. It must recognise
         // the same species and the same bole in every surviving crown.
         static void CheckClimate(Chart chart)
@@ -14,6 +47,7 @@ namespace Labyrinth.Checks
             foreach (var island in new[] { chart.First, chart.Second })
             {
                 var atlas = ((ILayeredIsland)island).Atlas;
+                CheckCrownSpacing(Woods.For(island));
                 var whole = Woods.For(island).Trunks.ToDictionary(t => (t.At.X, t.At.Z));
                 // Consecutive landfalls on this same bank. A tropical
                 // island need never draw a wintry theme.
