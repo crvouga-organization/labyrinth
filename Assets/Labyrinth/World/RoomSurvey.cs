@@ -101,7 +101,7 @@ namespace Labyrinth.World
             {
                 // A seller can stay behind the counter while customers
                 // pass, the resident goes home or the miller handles grain.
-                Block seller = new Block(shop.Host, new Point(.35f, .35f), room.Floor + 1.8f);
+                Block seller = shop.Standing;
                 if (Cuts(room.Turn, h.Bed, seller) || Cuts(shop.Turn, shop.Aisle, seller) ||
                     Cuts(shop.Aisle, shop.Caller, seller) || shop.Host.Distance(shop.Caller) > Harbor.Reach) return false;
                 if (room.Loft.Built && (Cuts(room.ServiceTurn, room.Host, seller) ||
@@ -143,6 +143,8 @@ namespace Labyrinth.World
                     var mill = shaft.Grist;
                     Point turn = mill.Turn(room), stance = mill.Stance(room);
                     if (stance.Distance(mill.Outlet) > Harbor.Reach) return false;
+                    if (shop.Fitted && (Cuts(room.Turn, turn, shop.Standing) ||
+                                        Cuts(turn, stance, shop.Standing))) return false;
                     foreach (var part in room.Solids(plot.Walls))
                         if (Cuts(room.Turn, turn, part) || Cuts(turn, stance, part)) return false;
                 }

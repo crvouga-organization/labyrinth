@@ -180,7 +180,7 @@ namespace Labyrinth.Checks
                             ground.Visible(bay.Turn, eye, bay.Host, eye) &&
                             contacts.Clear(bay.Turn, eye, bay.Host, eye) &&
                             !contacts.Clear(bay.Host, room.Floor + .60f, bay.Caller, room.Floor + .60f) &&
-                            ground.Clear(bay.Host, bay.Host, .35f, h.Plot, home) &&
+                            ground.Clear(bay.Host, bay.Host, ServiceBay.HostClearance, h.Plot, home) &&
                             (h.Work == Trade.Mill) == (bay.Forge.Length > 0),
                             $"Shop closed or misplaced at {tag}");
                     To(bay.Aisle);

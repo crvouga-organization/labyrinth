@@ -13,6 +13,11 @@ namespace Labyrinth.Contracts
         public readonly float Floor;
         public readonly Interior.Fitting Counter, Forge;
         public bool Fitted => Counter.Length > 0;
+
+        // Keep an adult's elbow room while choosing berths and routes.
+        // Only the live specialist stops a passing player.
+        public const float HostClearance = .35f;
+        public Block Standing => new Block(Host, new Point(HostClearance, HostClearance), Floor + 1.8f);
         public Point StaffTurn => Turn + Facing * (Host - Turn).Dot(Facing);
 
         public static bool TryGet(IIsland island, int home, out ServiceBay bay)

@@ -117,7 +117,7 @@ namespace Labyrinth.Life
             var shop = room.Service;
             if (shop.Fitted)
             {
-                Take(new Block(shop.Host, new Point(.35f, .35f), shop.Floor + 1.8f));
+                Take(shop.Standing);
                 ways.Add((shop.Turn, shop.Aisle));
                 ways.Add((shop.Aisle, shop.Caller));
                 ways.Add((shop.Turn, shop.StaffTurn));
