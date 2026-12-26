@@ -355,15 +355,20 @@ namespace Labyrinth.Checks
                     if (!crown.Stepped) continue;
                     Point along = walls[i].Half.X > walls[i].Half.Z ? new Point(1, 0) : new Point(0, 1);
                     Point normal = along * Math.Sign(crown.Retreat);
-                    Point end = crown.Upper.Center + normal * crown.Upper.Half.Dot(along);
-                    foreach (int side in Both)
+                    for (int k = 1; k <= crown.Steps; ++k)
                     {
-                        Point p = end + normal.Right * (.43f * side);
-                        Require(Abs(Setback(p, crown.Upper.Top - .12f, normal, out _)) < .001f &&
-                                Abs(Setback(p, crown.Bed.Top + .12f, normal, out _)) < .001f,
-                                $"Missing upright between two courses on {island.Seed} at {end}");
+                        var step = crown.Course(k);
+                        Point end = step.Center + normal * step.Half.Dot(along);
+                        foreach (int side in Both)
+                        {
+                            Point p = end + normal.Right * (.43f * side);
+                            Require(Abs(Setback(p, step.Top - .12f, normal, out _)) < .001f &&
+                                    Abs(Setback(p, crown.Course(k - 1).Top + .12f, normal, out _)) < .001f,
+                                    $"Missing upright between two courses on {island.Seed} at {end}");
+                        }
                     }
                 }
+
                 int joins = 0, projected = 0;
                 foreach (var b in island.FinishedWalls)
                 {

@@ -255,7 +255,7 @@ namespace Labyrinth.World
             return new Run
             {
                 Original = b, Along = along, Half = half, Source = i, Base = y,
-                Bearing = MathF.Min(b.Top - y, MathF.Max(high, Held(b)) - y + (half < Stonework.Bay / 2 ? 6 : 3.16f)),
+                Bearing = MathF.Min(b.Top - y, MathF.Max(high, Held(b)) - y + (half < Stonework.Bay / 2 ? 6 : Stonework.Bearing)),
                 Remaining = b.Top - y, Slender = Saturate((b.Top - high) / (16 * Stonework.Thickness)),
                 Bond = bond, Wet = wet, SeedRoots = roots,
                 Weather = 0.10f + 0.20f * wind + cycling * (0.27f + 0.7f * soil.Salt / 255f + 0.6f * frost),

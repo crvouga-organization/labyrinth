@@ -213,12 +213,16 @@ namespace Labyrinth.Checks
                     for (int i = 0; i < fitted.Count; ++i)
                     {
                         if (!HitFace(fitted[i], out float distance)) continue;
-                        // Project both steps onto the nearer face. A single
+                        // Project each step onto the nearer face. A single
                         // bay still contributes at most one layer.
                         var crown = fitted.Profile(i);
                         float top = crown.Bed.Top;
-                        if (crown.Stepped && HitFace(crown.Upper, out float edge))
-                            top = MathF.Max(top, eye + (crown.Upper.Top - eye) * (distance / edge));
+                        for (int k = 1; k <= crown.Steps; ++k)
+                        {
+                            var course = crown.Course(k);
+                            if (HitFace(course, out float edge))
+                                top = MathF.Max(top, eye + (course.Top - eye) * (distance / edge));
+                        }
                         walls.Add(new Hit(distance, top));
                     }
                     if (walls.Count < 3) { adjacent = 0; continue; }

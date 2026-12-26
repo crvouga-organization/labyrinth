@@ -208,7 +208,7 @@ namespace Labyrinth.Art
                 {
                     Wall = b, Profile = profile, Along = axis, Half = half, Ruin = s, Foot = foot,
                     Hard = atlas.Land[parent.Source].Resistance / 255f, Loss = damage, Rock = rock,
-                    Lifts = (int)Round((b.Top - island.Walls[i].Top) / Stonework.Thickness),
+                    Lifts = System.Math.Max(0, (int)Round((b.Top - island.Walls[i].Top) / Stonework.Thickness)),
                     Cap = Min((b.Top - foot) * .19f, .45f + .54f * damage)
                 };
                 if (half < Stonework.Bay / 2) FindGuide(atlas, arm);
@@ -321,6 +321,7 @@ namespace Labyrinth.Art
                 var prev = joint.Arms[(k + 3) % 4];
                 var next = joint.Arms[(k + 1) % 4];
                 V n = At(WallSides[k], 0), u = At(WallSides[(k + 1) % 4], 0);
+                bool seam = prev != null && next != null && other == null && joint.Arms[(k + 2) % 4] == null;
                 float left = other == null && prev == null ? WallRadius - nick : WallRadius;
                 float right = other == null && next == null ? WallRadius - nick : WallRadius;
                 V a = center + n * WallRadius - u * left, b = center + n * WallRadius + u * right;
@@ -357,6 +358,16 @@ namespace Labyrinth.Art
                     float damp = state.Damp / 255f;
                     int heel = Mix(face, dark, .18f + .61f * Rules.Ease((arm.Ruin.Y + .91f - at) * .81f) + .17f * damp);
                     heel = Tint(heel, 1 - reveal * (.26f + .09f * arm.Loss));
+                    if (seam)
+                    {
+                        // No buttress here. The courses keep the stain of
+                        // the adjoining face through the end-to-end bond.
+                        float wet = damp + (1 - damp) * state.Shade / 255f;
+                        float fall = Rules.Ease((head - to) / (2 * Stonework.Thickness));
+                        int body = Mix(arm.Rock, dark, (.40f + .52f * wet) * fall);
+                        face = Tint(body, (.84f + .25f * cut) * (1 - .26f * fall));
+                        heel = Tint(Mix(body, dark, wet), .52f + .19f * cut);
+                    }
                     V baseAt = Y * (at - head), top = Y * (to - head);
                     if (at < before.end && to > before.start || at < after.end && to > after.start)
                     {

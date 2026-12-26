@@ -270,16 +270,17 @@ namespace Labyrinth.Art
             // the short one. The exposed end is cut on the same plane as
             // the upper contact, including the first stone over the shelf.
             int end = System.Math.Sign(profile.Retreat);
-            float split = (profile.Upper.Center - arm.Wall.Center).Dot(arm.Along)
-                            + end * profile.Upper.Half.Dot(arm.Along);
-            float first = end < 0 ? split : -w, last = end < 0 ? w : split;
-            Ridge(atlas, arm, end < 0 ? -w : split, end < 0 ? split : w, arm.Wall.Top);
-            Ridge(atlas, arm, first, last, profile.Upper.Top);
             V u = At(arm.Along, 0), n = At(arm.Along.Right, 0), side = n * WallRadius;
             V origin = At(arm.Wall.Center, arm.Spring);
-            int rows = System.Math.Abs(profile.Retreat);
-            for (int k = 0; k < rows; ++k)
+            float edge = end * w;
+            for (int k = 0; k < profile.Steps; ++k)
             {
+                var stone = profile.Course(k + 1);
+                float split = (stone.Center - arm.Wall.Center).Dot(arm.Along) + end * stone.Half.Dot(arm.Along);
+                float first = end < 0 ? split : -w, last = end < 0 ? w : split;
+                Ridge(atlas, arm, Min(edge, split), Max(edge, split), profile.Course(k).Top);
+                edge = split;
+                if (k + 1 == profile.Steps) Ridge(atlas, arm, first, last, stone.Top);
                 V low = origin + Y * (Stonework.Thickness * k);
                 V high = origin + Y * (Stonework.Thickness * (k + 1));
                 int count = (int)Max(2, Round((last - first) / (2.2f + arm.Hard)));
@@ -300,14 +301,11 @@ namespace Labyrinth.Art
                     z = next;
                 }
                 V heel = low + u * split, lip = high + u * split;
-                if (k == 0) heel += Y * arm.Cap;
+                heel += Y * arm.Cap;
                 Panel(heel - side, heel + side, lip + side, lip - side, u * end, Tint(arm.Rock, .54f), Matte, arm.Rock);
-                if (k + 1 == rows)
-                {
-                    V head = lip + Y * arm.Cap;
-                    Panel(lip - side, lip + side, head + side, head - side, u * end,
-                          Tint(arm.Rock, .71f), Matte, Tint(arm.Rock, 1.29f));
-                }
+                V head = lip + Y * arm.Cap;
+                Panel(lip - side, lip + side, head + side, head - side, u * end,
+                      Tint(arm.Rock, .71f), Matte, Tint(arm.Rock, 1.29f));
             }
         }
 

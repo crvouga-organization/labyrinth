@@ -85,8 +85,8 @@ namespace Labyrinth.Rendering
             for (int j = 0; j < walls.Count; ++j)
             {
                 var span = walls.Profile(j);
-                if (Intercepts(span.Bed, a, low, b, high) ||
-                    span.Stepped && Intercepts(span.Upper, a, low, b, high)) return false;
+                for (int k = 0; k <= span.Steps; ++k)
+                    if (Intercepts(span.Course(k), a, low, b, high)) return false;
             }
             int n = (int)Ceiling(2 * a.Distance(b));
             for (int i = 1; i < n; ++i)

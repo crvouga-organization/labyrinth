@@ -132,9 +132,22 @@ namespace Labyrinth.Art
             {
                 float flat = Min(head - 1.15f, floor - .32f);
                 if (flat - foot < .59f) flat = foot;
-                Course(foot, barrel, flat, barrel, 2.94f, BedCut.Foundation);
-                float at = Min(head - .26f, floor + (court ? 2.18f : gallery ? 2.88f : 2.57f) + .78f * arm.Hard);
-                Course(flat, barrel, at, barrel, 2.1f, BedCut.Pairs);
+                float toe = barrel, shoulder = floor + (court ? 2.18f : gallery ? 2.88f : 2.57f) + .78f * arm.Hard;
+                if (bank)
+                {
+                    // The projecting heel spreads the load across the
+                    // grade. Base the split on the high side of this
+                    // ledge, leaving room for the dressed stone face.
+                    float a = shop.StoneBed(face - arm.Along * end);
+                    float b = shop.StoneBed(face + arm.Along * end);
+                    float rock = Max(floor, Max(a, b)), rise = rock - Min(floor, Min(a, b));
+                    float depth = Stonework.Thickness * (1 + arm.Hard - arm.Loss);
+                    shoulder = rock + depth + Min(Stonework.Thickness, rise);
+                    toe = WallRadius - .045f;
+                }
+                Course(foot, barrel, flat, toe, 2.94f, BedCut.Foundation);
+                float at = Min(head - .26f, shoulder);
+                Course(flat, toe, at, barrel, 2.1f, BedCut.Pairs);
                 if (!arm.Screen && head - at > 2.15f && (court || load > .39f))
                 {
                     float tie = at + Stonework.Thickness * (.68f + .32f * load);

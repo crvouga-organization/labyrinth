@@ -32,6 +32,8 @@ namespace Labyrinth.Rendering
 
         MantleCorner(in MantleCorner from, Vector3 by) { this = from; Position += by; }
         public MantleCorner Moved(Vector3 by) => new MantleCorner(this, by);
+        // Zero range leaves the level of detail to the owning bed.
+        public bool WithBed => facts >> 24 == 0;
         public int Wears => (int)(normal >> 24);
         public Vector3 Facing => new Vector3((sbyte)normal, (sbyte)(normal >> 8), (sbyte)(normal >> 16)) / 127f;
         static uint Signed(float v) => (uint)(int)Round(Rules.Clamp(v, -1, 1) * 127) & 255;
@@ -68,8 +70,8 @@ namespace Labyrinth.Rendering
     internal sealed partial class Mantle
     {
         public const float Tiles = 16, Far = 64;
-        // Metres where the last leaf has thinned out and hedges stand in their
-        // coarse cut. LabyrinthMantle.shader says the same.
+        // Metres where fine leaves finish fading. Large exterior sprays
+        // and hedges change with the bed. LabyrinthMantle.shader agrees.
         public const float Thin = 60;
         public const int Scan = 64;
         internal static readonly Vector3 Up = Vector3.UnitY;

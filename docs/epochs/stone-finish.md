@@ -60,6 +60,48 @@ state. The chart, fitted solids, navigation, simulation, sound, shutter
 motion, reach, clues, recovery and old charts without an atlas keep their
 owners. Neither the observer nor the route feeds the fit.
 
+## A broken head above a falling bank
+
+An unbroken survey block takes the height needed over its highest fill.
+At mount, `Stonework.Fit` compares the grade at the ends and centre of
+each 12 m bay. The outer face has a room on just one side. An interior
+end can lose its bond only on a wall at least one bay tall without a high
+return. Keep the original seats beside roofs, working water and mechanisms.
+The surveyed lift, older chart bytes and occupied width stay fixed.
+
+For an end lower than the high point by `s` metres, use `s + d × h` metres
+of loose head, where `d` is the surveyed fracture fraction and `h` is the
+remaining height above the 3.16 m bearing. A transverse arm or straight
+continuation carries the corner up to its own head. On the weaker end,
+remove at most two whole courses above that support. Equal ends retain
+their bond. Sample the remaining half-span and its flanks at 0.50 m
+spacing to keep the bearing above the occupied grade. This estimates
+failure from measured exposure and retained depth. It cannot date a
+particular rockfall.
+
+Each surviving lift above a ledge rests one stone back from the previous
+one. The first leaves two thicknesses exposed. Keep the top at the centre
+of the bay. The same nested rectangles give the mesh its risers, give
+light, sound, wildlife and collision their openings and locate the upper
+holds. A sound crossing several nested blocks in one bay loses energy once.
+At the foot, the rise of the bank, parent rock and loss set the batter.
+An ordinary end-to-end seam keeps the damp colour of the neighbouring face.
+
+Climbers start at the ground or at their own surviving step. Once the
+near leaves have competed for space, broad exterior sprays at least 0.60 m
+wide keep a two-triangle silhouette between the edge midpoints of the same
+living card. Their zero distance byte leaves the change to the bed. The
+near and distant models exchange at 60 m on departure and 55 m on approach.
+Twigs and the smaller shoots still thin out. The distant shape approximates
+a mass of leaves and does not add a plant to the survey.
+
+`CheckRetreat` heals one fracture at a site with less than a course of fall
+and checks the distant heads. `StoneFit.Crowns` crosses each ledge above
+and below its head, with the same test for the sight ray and a bird call.
+`CheckMantle` compares the two presentations of an identical shoot and
+checks both sides of a stepped bearing. Keep the atmosphere, passing
+traffic and sightline controls separate from the fit.
+
 ## What the builders can reach
 
 * Measure the total run at the foot and the area of both exposed faces
@@ -67,7 +109,7 @@ owners. Neither the observer nor the route feeds the fit.
   square root of that ratio. On the upper banks also allow for area over
   33,900 m². Keep the finer cuts within reach of hands and cargo. Fitted
   extensions rise in courses one wall thickness high. Keep the crest at
-  the surveyed height over the centre and both returns. Keep the lower
+  the fitted height over its centre and supported returns. Keep the lower
   half of the fitted coping continuous. Its depth is at most 99 cm, so
   even the deepest cut leaves a bearing above a spring set one half
   thickness (65 cm) below the head.

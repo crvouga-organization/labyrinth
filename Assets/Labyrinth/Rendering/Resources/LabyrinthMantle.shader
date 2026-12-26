@@ -56,10 +56,10 @@ Shader "Labyrinth/Mantle"
             o.world = p;
             o.normal = n;
             float reach = v.facts.w * 64;
-            // Leaves are gone before the hedges change to their coarse cut.
-            // Those and the wood have no reach of their own.
+            // A broad ivy spray with a matching far outline has no
+            // separate fade. It lasts until its entire bed changes cut.
         #ifdef _CUT
-            reach = min(reach, 60);
+            reach = reach == 0 ? 1e6 : min(reach, 60);
         #else
             reach = 1e6;
         #endif
