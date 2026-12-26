@@ -60,7 +60,13 @@ namespace Labyrinth.Simulation
                 if (m.Rest > 0) m.Rest--;
                 if (m.Kind != MateKind.Perrin) Bruise(ref f, i);
                 if (!f.Alive) { m.Mood = Mate.Gone; continue; }
-                if (m.Kind == plan.FalseMate) { Waver(ref m, ref f); continue; }
+                // Honour a warning already issued in a saved encounter.
+                // A false alibi alone cannot start a fight over the glass.
+                if (m.Kind == plan.FalseMate && (plan.Edition < 3 || m.Mood == Mate.Turning))
+                {
+                    Waver(ref m, ref f);
+                    continue;
+                }
                 if (m.Kind == MateKind.Corin && m.Rest == 0 && Warn(f)) m.Rest = 8 * Rules.Hz;
             }
         }
