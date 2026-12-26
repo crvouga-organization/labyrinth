@@ -105,11 +105,11 @@ namespace Labyrinth.Simulation
         static float Touch(FoeKind kind) => Foes.Card(kind).Radius + Mechanics.SailorRadius + .15f +
             kind switch { FoeKind.Hunter => .25f, FoeKind.Briar => .1f, _ => 0 };
 
-        void Lunge(ref Foe f, in FoeCard card)
+        void Lunge(ref Foe f, in FoeCard card, int mate = 0)
         {
             Point way = Point.Forward(f.Yaw);
             float room = Room(f.At, f.Y, way, Touch(f.Kind));
-            if (room > .1f) Pace(ref f, f.At + way * room, card.Lunge * Rules.Hz / card.Strike, true);
+            if (room > .1f) Pace(ref f, f.At + way * room, card.Lunge * Rules.Hz / card.Strike, true, mate);
         }
 
         // Where somebody comes down who jumps at a person: in front of them.
@@ -213,6 +213,19 @@ namespace Labyrinth.Simulation
 
         // ------------------------------------------------------------ two on one chain
 
+        // Sweep the moving body against its living partner, including
+        // during a lunge. A pair already too close on restore can separate.
+        bool AcrossMate(in Foe f, Point to, int mate, float radius)
+        {
+            ref var other = ref run.Foes[mate];
+            Point offset = other.At - f.At, move = to - f.At;
+            var body = Foes.Card(other.Kind);
+            float along = offset.Dot(move);
+            if (along <= 0 || MathF.Abs(other.Y - f.Y) > body.Height) return false;
+            float gap = radius + body.Radius;
+            return (offset - move * MathF.Min(1, along / move.Squared)).Squared < gap * gap;
+        }
+
         void Haul(ref Foe f, int index)
         {
             int mate = run.Minds[index].Mate;
@@ -235,7 +248,7 @@ namespace Labyrinth.Simulation
                 float gap = f.At.Distance(other.At);
                 if (f.State != FoeState.Raise)
                 {
-                    if (gap > 1.3f) { f.State = FoeState.Chase; f.Timer = 180; Pace(ref f, other.At, Foes.Card(f.Kind).Pace * 1.1f); return; }
+                    if (gap > 1.3f) { f.State = FoeState.Chase; f.Timer = 180; Pace(ref f, other.At, Foes.Card(f.Kind).Pace * 1.1f, mate: mate); return; }
                     Enter(ref f, FoeState.Raise, FoeRules.Raising);
                     other.Timer = Math.Max(other.Timer, (short)(FoeRules.Raising + 5));
                     Tell(VoyageEventKind.Tell, f.At, f.Y + .5f, target: index, value: 70);
@@ -254,10 +267,10 @@ namespace Labyrinth.Simulation
             // The chain is only so long.
             if (f.State == FoeState.Chase && f.At.Distance(other.At) > FoeRules.Chain)
             {
-                if (other.State == FoeState.Chase || index < mate) Pace(ref f, other.At, Foes.Card(f.Kind).Pace);
+                if (other.State == FoeState.Chase || index < mate) Pace(ref f, other.At, Foes.Card(f.Kind).Pace, mate: mate);
                 return;
             }
-            Stalk(ref f, index);
+            Stalk(ref f, index, mate);
         }
 
         // ------------------------------------------------------------ blind, and all ears

@@ -150,7 +150,7 @@ namespace Labyrinth.Simulation
         }
 
         // Something other than a hunter has this one's attention.
-        bool Stray(ref Foe f, int index, float pace)
+        bool Stray(ref Foe f, int index, float pace, int mate)
         {
             if (f.State is not (FoeState.Rest or FoeState.Prowl or FoeState.Notice or FoeState.Chase)) return false;
             if (run.Bird > 0 && f.Kind != FoeKind.Sentinel && !Foes.Boss(f.Kind) && f.At.Distance(run.BirdAt) < 32 &&
@@ -158,7 +158,7 @@ namespace Labyrinth.Simulation
             {
                 f.Target = -1;
                 if (f.State != FoeState.Prowl) Enter(ref f, FoeState.Prowl, 0);
-                if (f.At.Distance(run.BirdAt) > 1.2f) Pace(ref f, Waypoint(f.At, run.BirdAt), pace * .85f);
+                if (f.At.Distance(run.BirdAt) > 1.2f) Pace(ref f, Waypoint(f.At, run.BirdAt), pace * .85f, mate: mate);
                 return true;
             }
             if (f.Home != Walker || f.State > FoeState.Prowl || (run.Ticks + index) % 5 == 0) return false;
@@ -166,7 +166,7 @@ namespace Labyrinth.Simulation
             float beat = .5f + .5f * MathF.Sin(run.Ticks * .0011f + index * 1.9f);
             Point goal = Island.Road[(int)(beat * (Island.Road.Count - 1))];
             f.State = FoeState.Prowl;
-            Pace(ref f, Waypoint(f.At, goal), pace * .4f);
+            Pace(ref f, Waypoint(f.At, goal), pace * .4f, mate: mate);
             f.Anchor = f.At;
             return true;
         }

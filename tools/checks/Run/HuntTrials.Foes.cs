@@ -148,6 +148,61 @@ namespace Labyrinth.Checks.Run
             return (Lost(false), Lost(true), strayed);
         }
 
+        // Give both members of a pair the same quarry, one directly
+        // behind the other, and let them choose their own approach.
+        internal float SideBySide()
+        {
+            using var s = Stage(FoeKind.Tethered);
+            int mate = Friend(s, FoeKind.Tethered, s.It.At + s.Ahead * 1.2f);
+            s.Run.Minds[s.Foe].Mate = (byte)mate;
+            s.Run.Minds[mate].Mate = (byte)s.Foe;
+            ref var other = ref s.Run.Foes[mate];
+            other.Target = 0;
+            other.Timer = 180;
+            other.State = FoeState.Chase;
+            other.Yaw = s.It.Yaw;
+            var start = s.Game.Checkpoint();
+            float least = 2 * Foes.Card(FoeKind.Tethered).Radius + 1;
+            foreach (bool interrupt in new[] { false, true })
+            {
+                using var g = Mount(start);
+                ref var left = ref g.Hunt.Foes[s.Foe];
+                ref var right = ref g.Hunt.Foes[mate];
+                bool a = false, b = false, hurt = false;
+                Point stopped = default;
+                const int witness = 22, end = 5 * Rules.Hz;
+                byte[] saved = null;
+                void Wait(Expedition visit)
+                {
+                    visit.Hunt.Crew[0].Health = visit.Hunt.Crew[0].Most;
+                    Tick(visit);
+                }
+                for (int t = 0; t < end; t++)
+                {
+                    if (interrupt && t == 12)
+                    {
+                        stopped = left.At;
+                        left.State = FoeState.Stunned;
+                        left.Timer = 24;
+                    }
+                    if (t == witness) saved = g.Checkpoint();
+                    Wait(g);
+                    if (interrupt && t >= 12 && t < 35 && !left.At.Equals(stopped))
+                        throw new InvalidOperationException("Tethered pushed their stationary partner");
+                    a |= left.State == FoeState.Strike;
+                    b |= right.State == FoeState.Strike;
+                    hurt |= g.Hunt.Crew[0].Health < g.Hunt.Crew[0].Most;
+                    least = MathF.Min(least, left.At.Distance(right.At));
+                }
+                if (!a || !b || !hurt) throw new InvalidOperationException($"Tethered stalled. Struck {a} and {b}, reached crew {hurt}");
+                using var restored = Mount(saved);
+                for (int t = witness; t < end; t++) Wait(restored);
+                if (!restored.Checkpoint().AsSpan().SequenceEqual(g.Checkpoint()))
+                    throw new InvalidOperationException("Tethered changed their approach after reload");
+            }
+            return least;
+        }
+
         // Fell one of a pair. Is it up again later? Fell both. Do they stay down?
         internal (bool Alone, bool Both) Raised()
         {
@@ -478,6 +533,8 @@ namespace Labyrinth.Checks
         static void CheckHabits(HuntTrials trials)
         {
             trials.Company();
+            float apart = trials.SideBySide();
+            Require(apart >= 2 * Foes.Card(FoeKind.Tethered).Radius, $"Tethered passed through each other at {apart:F3} m");
             foreach (var (kind, least) in new[] { (FoeKind.Pilferer, 1), (FoeKind.Tethered, 3), (FoeKind.Listener, 3), (FoeKind.Lurker, 2),
                                                   (FoeKind.Crawler, 3), (FoeKind.Doorward, 3), (FoeKind.FeverSac, 1), (FoeKind.FalseCoffer, 3) })
             {
