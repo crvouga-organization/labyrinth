@@ -183,6 +183,23 @@ and time the walk back to the counter. A queue can also shorten if a
 guest walks on. On the exchange after a drink, change only a visitor's
 call. Check who answers, the cup and litres, replay and separation.
 
+A worker crossing a threshold still yields immediately to someone
+inside. For a passerby outside, wait for half a second of actual
+obstruction before backing into the room. The saved footpath already
+counts stalled ticks. The ordinary shoulder check still governs each
+stride. On fresh 0 the fisher repeatedly backed into the inn before
+reaching the obstruction. On 5, 8 and 16 the resulting traffic left
+keepers waiting outside. On 8 the longest stop fell from 2,097 to
+252 ticks. A door held for nine seconds still blocks the keeper.
+
+A change of destination needs a new return estimate even when both
+places do the same work. On fresh 32 a farmer went from one garden to
+another, across a long river bend, and missed nightfall. On the same
+chart, changing only the forecast brought the last worker home by tick
+19,287 instead of 20,191. Recheck with `./lab check life --survey 0
+--pairs 17` and the tavern checks above. Compare visits, stock and late
+deliveries too. A different arrival order can cost a guest their drink.
+
 ## At the window after work
 
 A returning resident who is free of cargo can stop at the workbench inside

@@ -122,6 +122,9 @@ namespace Labyrinth.Life
                 if (along >= depth || along < home.Depth(home.Approach) - other.Space ||
                     MathF.Abs(flank) >= other.Space + .03f ||
                     !ground.Visible(m.Position, m.Y + .96f, other.At, ground.Height(other.At) + .96f)) continue;
+                // Someone crossing the lane may leave before we reach the
+                // sill. Keep our place until the stride is really blocked.
+                if (along < 0 && path.Stalled < Hz / 2) continue;
                 if (!ground.Clear(m.Position, turn, radius, home.Plot, home)) return;
                 float side = home.ServiceSide != 0 ? -home.ServiceSide : flank < 0 ? 1 : -1;
                 for (int i = 0; i < 2; ++i, side = -side)

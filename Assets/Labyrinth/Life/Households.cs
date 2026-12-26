@@ -247,8 +247,9 @@ namespace Labyrinth.Life
             if (lower * allowance + 19 >= time) return false;
             // Routes around a river bend can take nearly four times the
             // straight-line round trip. Only skip the search with that much
-            // slack or for a current errand. Keep the same service allowance.
-            if (next == r.Errand || 4 * lower + 52 < time) return true;
+            // slack or for a trip already under way. Two gardens may have
+            // the same errand but stand on opposite banks.
+            if (next == r.Errand && r.Destination.Equals(site) || 4 * lower + 52 < time) return true;
             float reach = next == Errand.Well ? Wellhead.Tolerance : next == Errand.Serve ? 0.17f : 0.82f;
             float there = search.Metres(street, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
             float back = search.Metres(site, r.Home.Approach, 0.045f, Shoulder);
