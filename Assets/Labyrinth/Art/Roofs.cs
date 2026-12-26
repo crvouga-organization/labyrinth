@@ -78,7 +78,7 @@ namespace Labyrinth.Art
         // A coat of reed a forearm thick. It is combed round at the eave and
         // at an open verge, and dips a little wherever a rafter has settled.
         // Its depth depends only on the place, so two slopes meet on a hip.
-        void StrawPlane(V a, V b, V l, V r, V down, int dye, ulong key)
+        internal void StrawPlane(V a, V b, V l, V r, V down, int dye, ulong key)
         {
             const int inner = 9, cols = inner + 3;
             V along = V.Normalize(r - l), fall = V.Normalize((l + r - a - b) * .5f);
@@ -90,7 +90,15 @@ namespace Labyrinth.Art
             System.ReadOnlySpan<float> steps = stackalloc float[] { 0, .15f, .32f, .5f, .68f, .84f, .95f, 1 };
             int rows = steps.Length;
             float Across(int i) => i == 0 ? 0 : i == cols - 1 ? 1 : inset + (1 - 2 * inset) * (i - 1) / inner;
-            V Bed(float x, float t) => V.Lerp(V.Lerp(a, b, x), V.Lerp(l, r, x), t);
+            // At a hip a and b are the very same ridge point. A weighted
+            // sum of two large map coordinates can move that point by
+            // one unit in the last place, inverting the first strip.
+            // Interpolate distances from a common origin, preserving zero.
+            V Bed(float x, float t)
+            {
+                V ridge = a + (b - a) * x;
+                return ridge + (l + (r - l) * x - ridge) * t;
+            }
             float Depth(V p) => StrawDepth + .021f * Sin(p.X * 1.7f + p.Z * 1.1f + p.Y * .9f) + .014f * Sin(p.Z * 3.7f - p.X * 2.9f);
             var top = new V[cols * rows];
             for (int j = 0; j < rows; j++)

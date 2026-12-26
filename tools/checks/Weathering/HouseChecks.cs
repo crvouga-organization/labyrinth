@@ -59,6 +59,31 @@ namespace Labyrinth.Checks
             Require(dark >= 0 && sunny > dark && sunny <= .472f,"the shutter stay ignored its exposure");
             Frontages(site,stock);
             MillSeat(site);
+            ReedHips(art);
+        }
+
+        // The island 8 garden roof split at its hip near x = 511 m.
+        // Moving the entire roof must leave its triangles and single
+        // point of convergence intact, even as the colour and depth vary.
+        static void ReedHips(Workshop art)
+        {
+            Chunk Roof(V peak)
+            {
+                V foot = peak-new V(0,1.753521f,2.05168f);
+                V edge = V.UnitX*4.0355f;
+                art.StrawPlane(peak,peak,foot-edge,foot+edge,-V.UnitZ,0xa47762,54);
+                var mesh = art.Take();
+                CheckMesh(mesh);
+                float head = mesh.Vertices.Max(v => v.Y);
+                Require(mesh.Vertices.Where(v => v.Y > head-.044f)
+                            .All(v => v.X == peak.X && v.Z == peak.Z),
+                        "reed course split at a hip");
+                return mesh;
+            }
+            Chunk local = Roof(new V(0,6.875102f,0));
+            Chunk far = Roof(new V(511,6.875102f,-364.27432f));
+            Require(local.Indices.AsSpan().SequenceEqual(far.Indices),
+                    "reed roof triangulation depended on map coordinates");
         }
 
         static void MillSeat(Yard site)

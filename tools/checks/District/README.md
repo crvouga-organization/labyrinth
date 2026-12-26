@@ -20,6 +20,7 @@ its baked indices and the launch stays in boat space.
 | Landing and deck | Two vessel frames | Compare with `Fleet` and check launch identity |
 | Width, course height and waterline | Dressed piers and smaller courses, weathered quarry lifts | Recover cut-stone faces and preserve the working opening |
 | Stem, branch tip and moisture | Paired crown tiers and buried root ends | Fit both tiers and test a rise narrower than a terrain cell |
+| Ridge and eave positions | Cut and combed thatch | Translate the hipped roof from island 8 across the chart and recover one apex with the same triangle order |
 | Door, occupation and trade | Windows, shutters, hanging signs and awnings | Clear the entrance and close the shutters at an unoccupied plot |
 | Moisture, shelter, rain and wear | Ground fronds, reeds and growth in stone joints | Remove rain, inspect the basal rings and intersect the actual support triangles |
 | Surveyed height beside an accepted edge | A corner is refused where it would hang a wall steeper than four to one | Count folded faces on the surveyed ground |
