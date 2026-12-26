@@ -20,6 +20,7 @@ namespace Labyrinth.Simulation
         readonly List<BlobAssetReference<Collider>> permanent = new List<BlobAssetReference<Collider>>();
         readonly bool[] active = new bool[(int)BodyId.Count];
         readonly List<Fixture> fittings = new List<Fixture>();
+        BoatPose mooring;
         float3 hinge;
         quaternion chestOrientation;
 
@@ -144,6 +145,7 @@ namespace Labyrinth.Simulation
         internal void Install(IIsland site, MotionFrame start)
         {
             island = site;
+            mooring = default;
             deferred.Clear();
             InstallShore(start);
             InstallHarbor(site.Port.Harbor);
@@ -239,8 +241,15 @@ namespace Labyrinth.Simulation
                 quaternion r = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(angle)) : quaternion.RotateY(launch.Yaw);
                 return new RigidTransform(r, (part.Hinged ? hinge : At(launch.Center, launch.Sole)) + math.rotate(r, part.Offset));
             }
+            // The solver reads the component store into its own world.
+            // It never exports body motion back. Keep a settled tender's
+            // kinematic commands there until it moves. The first stationary
+            // tick after travel still has to clear the previous velocity.
+            bool stopped = TenderStep.SameMooring(frame.Launch, frame.LaunchTo);
+            bool keep = stopped && TenderStep.SameMooring(mooring, frame.Launch);
             foreach (Fixture part in fittings)
             {
+                if (keep && !part.Hinged) continue;
                 var start = Pose(part,frame.Launch,frame.Lid);
                 var target = Pose(part,frame.LaunchTo,frame.LidTo);
                 var mass = EntityManager.GetComponentData<PhysicsMass>(part.Entity);
@@ -248,6 +257,7 @@ namespace Labyrinth.Simulation
                 EntityManager.SetComponentData(part.Entity, PhysicsVelocity.CalculateVelocityToTarget(
                     mass, start.pos, start.rot, target, Rules.Hz));
             }
+            mooring = stopped ? frame.Launch : default;
         }
     }
 }

@@ -9,6 +9,14 @@ namespace Labyrinth.Simulation
     {
         const float Radius = Mechanics.SailorRadius;
 
+        // The falls, oars and gate can move with a stationary hull. Only
+        // the two stops of the davit passage have settled rigging. Legacy
+        // craft have no phase here and may still be fitting a bench.
+        internal static bool SameMooring(in BoatPose a, in BoatPose b) =>
+            a.Davits && b.Davits && (a.Tick == 0 || a.Tick == Tender.Passage) && a.Tick == b.Tick &&
+            a.Center.Equals(b.Center) && a.Sole == b.Sole && a.Yaw == b.Yaw && a.HeadY == b.HeadY &&
+            a.Paid == b.Paid && a.Released == b.Released && a.Gathered == b.Gathered && a.Offing == b.Offing;
+
         internal static float Bearing(in BoatPose boat, Point position)
         {
             float z = boat.Local(position).Z;

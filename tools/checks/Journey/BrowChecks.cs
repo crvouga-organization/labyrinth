@@ -6,11 +6,31 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckMoorings(Harbor harbor)
+        {
+            int moving = 0;
+            for (int tick = 0; tick < 2 * harbor.Crossing; tick++)
+            {
+                var here = harbor.Passage(tick);
+                var next = harbor.Passage((tick + 1) % (2 * harbor.Crossing));
+                Require(TenderStep.SameMooring(here, here) == (tick == 0 || tick == harbor.Crossing) &&
+                        !TenderStep.SameMooring(here, next), $"Mistook a moving fitting for a mooring at {tick}");
+                if (here.Center.Equals(next.Center) && here.RingY != next.RingY) moving++;
+            }
+            var p = harbor.Passage(harbor.Crossing);
+            var lifted = new BoatPose(p.Center, p.Sole + .01f, p.Yaw, p.Paid, p.Released, p.Gathered,
+                p.Davits, p.HeadY, p.Tick, p.Offing);
+            var old = new Harbor(harbor.Landing).Passage(0);
+            Require(moving > 0 && !TenderStep.SameMooring(p, lifted) && !TenderStep.SameMooring(old, old) &&
+                    !TenderStep.SameMooring(default, harbor.Passage(0)), "Unfitted or lifted tender kept its commands");
+        }
+
         // Test the proposed boot height against the real box, independently
         // of the walking rule. Use both tangencies at the rounded crest.
         static void CheckBrow(Harbor harbor)
         {
             if (!harbor.Davits) return;
+            CheckMoorings(harbor);
             const float radius = Mechanics.SailorRadius;
             int limits = 0, clashes = 0;
             float slip = 0;
