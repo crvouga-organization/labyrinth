@@ -96,7 +96,7 @@ namespace Labyrinth.Checks
         // the shallowest root of each level still reaches into that bank.
         static void Planted(IIsland island, Chunk terrain, IngredientLibrary library, Func<Point,float> ground, int most)
         {
-            var stock = new TreeStock(run => library.Load("trees").Runs[run]);
+            var stock = Forest.MountedStock(run => library.Load("trees").Runs[run]);
             var woods = Woods.For(island);
             var forest = new Forest(island,woods,stock,ground);
             var feet = new System.Collections.Generic.Dictionary<int,float>();

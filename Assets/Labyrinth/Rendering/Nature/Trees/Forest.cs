@@ -25,6 +25,42 @@ namespace Labyrinth.Rendering
         public readonly TreeStock Stock;
         public readonly float[] Heights;            // ground under each trunk
 
+        // TreeCarver appends generic roots to the close level for a
+        // free-standing sample. On a mounted island the same space belongs
+        // to the surveyed fan. Read the original stem rings and branches
+        // up to that seam, including the fluted foot. The ingredient and
+        // its stored crown, shadow and far plates never change.
+        public static TreeStock MountedStock(Func<int,int[]> read)
+        {
+            const int header = 2, firstRing = 10, limb = 15, length = 17;
+            int previous = -1, keep = -1, rings = 0;
+            int[] Mounted(int run)
+            {
+                int column = (run-header)%TreeParts.Columns;
+                if (column < firstRing || (run-header)/TreeParts.Columns%3 != TreeParts.Near)
+                    return read(run);
+                int level = run-column;
+                if (previous != level)
+                {
+                    previous = level;
+                    int[] kinds = read(level+limb);
+                    keep = Array.IndexOf(kinds,(int)TreeParts.Limb.Root);
+                    if (keep >= 0)
+                    {
+                        int[] counts = read(level+length);
+                        rings = 0;
+                        for (int i = 0; i < keep; i++) rings += counts[i];
+                        for (int i = keep; i < kinds.Length; i++)
+                            if (kinds[i] != (int)TreeParts.Limb.Root)
+                                throw new System.IO.InvalidDataException("Tree branch beyond its root fan.");
+                    }
+                }
+                var path = read(run);
+                return keep < 0 ? path : path.AsSpan(0,column < limb ? rings : keep).ToArray();
+            }
+            return new TreeStock(Mounted);
+        }
+
         // The builds these woods need, the stock must have them all by now.
         public static List<int> Wanted(Woods woods)
         {

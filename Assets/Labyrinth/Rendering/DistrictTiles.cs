@@ -214,7 +214,7 @@ namespace Labyrinth.Rendering
                 return;
             }
             LeafFlex = Material == 4 ? flex : Material == 3 ? hem : cut;
-            Pigment = Material == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B);
+            Pigment = Material == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B, meadow);
             Wheel = wheel ? byte.MaxValue : Material == 4 ? leaf : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.

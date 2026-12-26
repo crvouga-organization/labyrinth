@@ -283,7 +283,7 @@ namespace Labyrinth.Checks
 
             if (library == null) return;
             var baked = library.Load("trees");
-            var stock = new TreeStock(run => baked.Runs[run]);
+            var stock = Forest.MountedStock(run => baked.Runs[run]);
             foreach (int build in stock.Prepare(Enumerable.Range(0, TreeSpecies.Count).ToArray()))
                 if (build >= 0)
                     for (int l = 0; l < 3; l++) all.See($"tree {stock[build].Habit.Kind} {build} {l}", stock[build].Levels[l].Corners.Count, stock[build].Levels[l].Faces.Count, ushort.MaxValue);

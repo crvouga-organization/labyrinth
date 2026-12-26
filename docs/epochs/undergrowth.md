@@ -46,6 +46,32 @@ rendered ground triangle. Quiet-water leaves use the interpolated stage.
 The resting surface excludes live wave motion. Art does not add stems to
 the chart, change food yields, move collision or close a doorway.
 
+Each surveyed trunk still standing after [door
+clearance](../../Assets/Labyrinth/Contracts/Woods/Glades.cs) owns a
+[planned fan](../../Assets/Labyrinth/Contracts/RootFan.cs). At mounting,
+fit the individual buttresses and mangrove stilts to the bank beneath
+their knees and tips. Stone or a lane can suppress an arm. The planned
+footprint remains a conservative clearance for travel. Palms have no
+buttresses. Young recruits keep the fluted foot of their shared trunk.
+The fitted arms use the local moisture and herbarium colour within the
+dry bark hue of the trunk. [Finishes](../../Assets/Labyrinth/Rendering/Finishes.cs)
+reads those hues on ground-level bark before rain or sunlight, from
+yellow beech through brown oak to red pine. The same colours on sawn
+wood still take plank or paint textures. The patch casts no separate
+shadow. The game and Studio drop it more than 75 m from its nearest extent.
+Regional charts keep that species through each season. On earlier charts
+the roots keep the surveyed bark even when a frozen run changes the
+crown and trunk above them. The shared island geometry outlives the run.
+
+The [mounted tree reader](../../Assets/Labyrinth/Rendering/Nature/Trees/Forest.cs)
+keeps the crown, branches and stem of the original ingredient. Only
+the free-standing sample carries the generic roots at the end of the
+close mesh. A duplicate root there could hide a visiting animal even
+when it had reached a clear feeding spot. [The district
+checks](../../tools/checks/District/PlantChecks.cs) compare those levels,
+then add a stem at a tile edge and verify its root tips against the same
+fan while the other trees stay fixed.
+
 Near a working pier, the [sounded strips](../../Assets/Labyrinth/Contracts/Fairway.cs)
 also reserve the outside of the launch's turn for both crossings. Each
 strip encloses the projected half-length and half-beam of the changing

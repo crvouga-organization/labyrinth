@@ -131,9 +131,9 @@ internal static partial class Shot {
     pack.Texture("_LabWorks", "2d", "rgba8", MazeStone.Side, MazeStone.Side, 1, MazeStone.Map(Run, S), "clamp", generate: false);
     facts.Values[FrameFacts.Shelter] = new Vector4(shelter.Scale.X, shelter.Scale.Z, shelter.Offset.X, shelter.Offset.Z);
     Lap("maps");
-    var reducer = new Reducer(); var surfaces = new List<(V Low, V High, bool Land)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
+    var reducer = new Reducer(); var surfaces = new List<(V Low, V High, bool Land, bool Detail)>(); var saved = new long[1 + Levels.Errors.Length]; long extra = 0; var reduction = new System.Diagnostics.Stopwatch();
     var lamps = new List<Lantern>(); var wheel = District.Wheel(S);
-    void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true, int[] by = null, int[] casting = null) {
+    void Corners(string name, DistrictCorner[] corners, int[] faces, string program, string pass, string shadow, bool twosided = false, bool writes = true, int[] by = null, int[] casting = null, bool nearPlants = false) {
       V low = new V(1e9f), high = new V(-1e9f); foreach (var c in corners) { low = V.Min(low, c.Position); high = V.Max(high, c.Position); }
       Lantern lamp = default;
       foreach (var v in corners) { if (lamp.Lit && (v.Material != 5 || !lamp.Accepts(v.Position))) { if (lamp.Radius >= .04f) lamps.Add(lamp); lamp = default; } if (v.Material == 5) lamp.Extend(v.Position); }
@@ -146,7 +146,7 @@ internal static partial class Shot {
           extra += i == 0 ? 0 : levels[i].Corners.Length * 32L + levels[i].Faces.Length * 2;
           reduction.Stop(); pack.Mesh(cuts == 0 ? name : name + " cut " + cuts, "corner", levels[i].Corners, levels[i].Faces, low, high, program, pass, shadow, twosided, writes: writes, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]", cams: by);
           if (casting?.Length > 0 && shadow != null) pack.Mesh(name + " shadow", "corner", levels[i].Corners, levels[i].Faces, low, high, program, "casting", shadow, twosided, at: $"\"of\":{surfaces.Count},\"at\":[{i},{end}]", cams: casting); reduction.Start(); }
-        surfaces.Add((low, high, name == "ground")); cuts++;
+        surfaces.Add((low, high, name == "ground", nearPlants)); cuts++;
       }
       reduction.Stop();
     }
@@ -174,7 +174,7 @@ internal static partial class Shot {
       else if (chunk.Group == 2) continue; // WaterBrook and SeaGrid draw all water
       else if (chunk.Group == 3) Turning(pack, corners, chunk.Indices, chunk.CastsShadow ? "District.Shadows" : null);
       // The walls of the maze have a name of their own, so that their price can be told from the town's.
-      else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : Walled(corners) ? "part wall " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards);
+      else Corners((chunk.Bark ? "trunk " : chunk.PlantDetail ? "plant " : cards ? "canopy " : Walled(corners) ? "part wall " : "part ") + n++, corners, chunk.Indices, cards ? "District.District_FOLIAGE" : corners.All(c => c.Plain) ? "District.District_PLAIN" : "District.District", cards ? "cutout" : "opaque", !chunk.CastsShadow ? null : cards ? "District.Shadows_FOLIAGE" : "District.Shadows", cards, nearPlants: chunk.PlantDetail);
     }
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     Run = ThisRun();
@@ -227,7 +227,13 @@ internal static partial class Shot {
         var land = Land; land.Look(new V(1e9f)); land.Look(at); var sun = new V(facts1[0], facts1[1], facts1[2]);
         var marked = new byte[shown.Length]; for (int i = 0; i < marked.Length; i++) marked[i] = (byte)(shown[i] | (!land.Hides(surfaces[i].Low, surfaces[i].High) ? 0 : land.Shades(surfaces[i].Low, surfaces[i].High, sun, 170) ? 64 : 128)
           | (surfaces[i].Land && !land.Drops(surfaces[i].Low, surfaces[i].High, sun, Skyline.Unseen(Levels.Metres(at, surfaces[i].Low, surfaces[i].High))) ? 32 : 0));
-        if (k == 0) Console.WriteLine($"  hills hide {marked.Count(m => m > 63)} of {marked.Length} surfaces from {c[0]}, {marked.Count(m => m > 63 && m < 128)} still throw a shadow; so do {marked.Where((m, i) => surfaces[i].Land && (m & 32) == 0).Count()} of {surfaces.Count(x => x.Land)} pieces of land");
+        // Opaque roots and the short meadow share the game's distance
+        // policy. DistrictMeshes expands each side by .27 m for sway.
+        for (int i = 0; i < marked.Length; i++) if (surfaces[i].Detail) {
+          var s = surfaces[i]; V d = (s.Low + s.High) * .5f - at, h = (s.High - s.Low) * .5f + new V(.27f);
+          if (!MeshPolicy.NearPlants(d.X,d.Y,d.Z,h.X,h.Y,h.Z)) marked[i] |= 128;
+        }
+        if (k == 0) Console.WriteLine($"  hidden by distance or hills: {marked.Count(m => m > 63)} of {marked.Length} surfaces from {c[0]}, {marked.Count(m => m > 63 && m < 128)} still throw a shadow; so do {marked.Where((m, i) => surfaces[i].Land && (m & 32) == 0).Count()} of {surfaces.Count(x => x.Land)} pieces of land");
         return (seen, facts1, marked, feet);
       }));
     }

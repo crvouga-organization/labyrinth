@@ -45,15 +45,29 @@ namespace Labyrinth.Contracts
             return (from + way * u).Distance(t.At) < room + t.Radius;
         }
 
+        // Indices in this stand. The close, terrain-fitted roots have
+        // to leave the very same opening as the trunk and crown.
+        public IReadOnlyList<int> AtDoors(IIsland island)
+        {
+            List<int> found = null;
+            foreach (var (sill,outward) in Doors(island))
+            {
+                Point end = sill+outward*DoorStep;
+                foreach (int i in Along(sill,end,DoorRoom+Stoutest))
+                    if (Reaches(this[i],sill,end,DoorRoom)) (found ??= new List<int>()).Add(i);
+            }
+            return found == null ? Array.Empty<int>() : found;
+        }
+
         static Trunk[] Thin(IIsland island, Woods whole, RunPlan plan)
         {
             var gone = new bool[whole.Count];
-            void Fell(Point from, Point to, float room, bool surveyed = false)
+            void Fell(Point from, Point to, float room)
             {
                 foreach (int i in whole.Along(from, to, room + Stoutest))
-                    if ((surveyed || !whole[i].Surveyed) && Reaches(whole[i], from, to, room)) gone[i] = true;
+                    if (!whole[i].Surveyed && Reaches(whole[i], from, to, room)) gone[i] = true;
             }
-            foreach (var (sill, outward) in Doors(island)) Fell(sill, sill + outward * DoorStep, DoorRoom, true);
+            foreach (int i in whole.AtDoors(island)) gone[i] = true;
             foreach (var s in plan.Spots)
             {
                 // Room to stand round it, and a way to see it from the front.

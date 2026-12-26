@@ -253,10 +253,23 @@ namespace Labyrinth.Art
             if (atlasRock != null) yield return atlasRock;
             if (stand != null)
             {
-                // The renderer grows trees and meadow from the same survey.
-                // What animals leave at their homes is all that is built here.
+                // The common shelf supplies bark and crown. Each permanent
+                // stem grows its own buttresses on the actual soil triangles.
+                // A later clearing at a door takes the foot away too.
+                var whole = Woods.For(island);
+                var timber = new Dictionary<int,Timber>(island.Trees.Count);
+                int Cell(int i) => SurveyGrid.Index(island.Frame.ToGeographic(whole[i].At));
+                for (int i = 0; i < whole.Count; i++)
+                    if (whole[i].Surveyed) timber.Add(Cell(i),whole[i].Kind);
+                foreach (int i in whole.AtDoors(island))
+                    if (whole[i].Surveyed) timber.Remove(Cell(i));
                 for (int tile = 0; tile < SurveyGrid.Chunks*SurveyGrid.Chunks; tile++)
                 {
+                    patch.Clear();
+                    stand.Read(tile,patch,stemsOnly:true);
+                    foreach (var plant in patch)
+                        if (timber.TryGetValue(plant.Sample,out var kind))
+                            RootFlare(new Habit(this,plant),FieldGuide.Plant(plant.Site.Subtype).Form,RootDye(kind,plant));
                     RefugeBed(tile);
                     if (HasMesh) yield return new Chunk(0,vertices.Take(),indices.Take(),castsShadow:false,plantDetail:true);
                 }

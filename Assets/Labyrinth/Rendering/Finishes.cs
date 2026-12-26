@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Art;
+using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
 {
@@ -35,7 +36,7 @@ namespace Labyrinth.Rendering
         };
 
         // One above the slice, so that zero means no scan at all.
-        public static byte Of(int material, byte detail, bool bark, byte r, byte g, byte b)
+        public static byte Of(int material, byte detail, bool bark, byte r, byte g, byte b, bool meadow = false)
         {
             int kind = detail & 60;
             switch (material)
@@ -45,7 +46,7 @@ namespace Labyrinth.Rendering
                     if (kind == DistrictPanels.Clay) return Plaster + 1;
                     return (byte)(Stone(r, g, b) + 1);
                 case 1:
-                    if (bark) return Oak + 1;
+                    if (bark) return meadow ? Root(r, g, b) : (byte)(Oak + 1);
                     return (byte)((Painted(r, g, b) ? Paint : Planks) + 1);
                 case 2: return Iron + 1;
                 case 3: case RopeClad: return Cloth + 1;
@@ -57,6 +58,20 @@ namespace Labyrinth.Rendering
                 case FiredClad: return Plaster + 1;
                 default: return 0;
             }
+        }
+
+        // Workshop.RootDye gives smooth beech bark the most yellow
+        // tint and plate bark the most red. A darker skirt has the same
+        // hue. Read the dry colours before rain and light reach them.
+        static byte Root(byte r, byte g, byte b)
+        {
+            int red = r - g, yellow = g - b;
+            if (red >= 0 && yellow > 0)
+            {
+                if (2 * red < yellow) return (byte)Skin.Beech + 1;
+                if (4 * red > 5 * yellow) return (byte)Skin.Pine + 1;
+            }
+            return Oak + 1;
         }
 
         // Fired clay and lime keep their dye. Stone with any warmth in it was

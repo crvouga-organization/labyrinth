@@ -68,8 +68,10 @@ namespace Labyrinth.Rendering
             {
                 ref readonly var source = ref chunk.Vertices[i];
                 bool wetWheel = chunk.Group == 3 && InSpray(water, source.X);
+                // Ground-level wood is a buttress, branch or nest lining.
+                // Keep the bark scan even though these pieces cast no shadow.
                 var corner = new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], wetWheel,
-                    chunk.LeafCorners.Length == 0 ? (byte)0 : chunk.LeafCorners[i], chunk.Bark, !chunk.CastsShadow,
+                    chunk.LeafCorners.Length == 0 ? (byte)0 : chunk.LeafCorners[i], chunk.Bark || chunk.PlantDetail, !chunk.CastsShadow,
                     panels.Length == 0 ? (byte)0 : panels[i], source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0,
                     water, cuts.Length == 0 ? (byte)0 : cuts[i], quarry,
                     chunk.LeafCorners.Length == 0 ? (byte)0 : LeafCards.Of(chunk.LeafCorners[i], !chunk.CastsShadow, i >> 2));

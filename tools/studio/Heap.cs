@@ -95,7 +95,7 @@ namespace Studio { internal static partial class Shot {
   // By itself, or what it reads from would hold on to everything beside it.
   static IngredientLibrary Opened(Dictionary<string, byte[]> files) => IngredientLibrary.Open(p => files[p], Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(files[IngredientLibrary.IndexPath])));
 
-  static TreeStock Stocked(IngredientFamily baked) => new TreeStock(run => baked.Runs[run]);
+  static TreeStock Stocked(IngredientFamily baked) => Forest.MountedStock(run => baked.Runs[run]);
 
   static List<(string, object)> HeapRun(byte[] chart, ulong seed, bool second, bool quiet) {
     var m = new HeapMeter(quiet); var held = new List<(string, object)>(); void Keep(string name, object what) => held.Add((name, what));

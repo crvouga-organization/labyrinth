@@ -109,7 +109,7 @@ namespace Labyrinth.Art
         }
 
         public void Read(int chunk, List<PlantObservation> output,
-                           Func<PlantObservation,PlantObservation?> attach = null)
+                           Func<PlantObservation,PlantObservation?> attach = null, bool stemsOnly = false)
         {
             if ((uint)chunk >= SurveyGrid.Chunks*SurveyGrid.Chunks)
                 throw new ArgumentOutOfRangeException(nameof(chunk));
@@ -124,9 +124,10 @@ namespace Labyrinth.Art
             for (int i = Math.Max(0,x-1); i <= x+edge; i++)
             {
                 int cell = j*SurveyGrid.Side+i;
+                int stem = stems[cell];
+                if (stemsOnly && stem == 0) continue;
                 var p = growth[cell];
                 var land = atlas.Land[cell];
-                int stem = stems[cell];
                 if (stem != 0)
                 {
                     SiteRecord tree = Stem(stem);
@@ -134,7 +135,7 @@ namespace Labyrinth.Art
                         output.Add(new PlantObservation(tree,PlantTier.Tree,Substrate(tree.Subtype,land),cell,
                             p.Source,stem,p.Canopy,land.Sun,land.Moisture));
                 }
-                if ((p.Shrub | p.Herb | p.Climber | p.Litter) == 0) continue;
+                if (stemsOnly || (p.Shrub | p.Herb | p.Climber | p.Litter) == 0) continue;
                 var ruin = renewed && atlas.Ruins != null ? atlas.Ruins[cell] : default;
                 var town = occupied && atlas.Town != null ? atlas.Town[cell] : default;
                 byte cover = PlantSupport.Remaining(p.Cover,town);

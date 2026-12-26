@@ -6,16 +6,31 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        // The fitted root and the standing trunk must have the same
+        // texture. Keep the local moisture and species tint within each
+        // natural bark hue read by Finishes before lighting and weather.
+        internal static int RootDye(Timber timber, in PlantObservation plant)
+        {
+            int local = BoleColour(plant);
+            return timber switch
+            {
+                Timber.Beech => Mix(local,0xb6b078,.88f),
+                Timber.Pine or Timber.Fir or Timber.Palm => Mix(local,0xb87350,.8f),
+                Timber.Snag => Mix(local,0xc79f8b,.86f),
+                _ => Mix(local,0xaf8e61,.81f)
+            };
+        }
+
         // Start inside the trunk even on a leaning tree. Both skirts
         // enter the soil along the knuckle and meet at the toe.
-        void RootFlare(in Habit g, GrowthForm kind)
+        void RootFlare(in Habit g, GrowthForm kind, int bark = -1)
         {
             if (kind == GrowthForm.Palm) return;
             var soil = new GroundGrid.RootBed(roots,stackalloc (V,V,V)[8]);
             var stem = g.Stem;
             V foot = stem.Foot;
             bool stilts = kind == GrowthForm.Mangrove;
-            int bark = g.Bark;
+            if (bark < 0) bark = g.Bark;
             // Leave the full planned fan for route clearance. On a
             // bedded bank an exposed face can stop individual roots.
             // Most trees have no standing stone within reach.

@@ -175,8 +175,113 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckMountedTrees(IngredientLibrary library)
+        {
+            var family = library.Load("trees");
+            var sample = new TreeStock(i => family.Runs[i]);
+            var mounted = Forest.MountedStock(i => family.Runs[i]);
+            var builds = new[] { (int)Timber.Oak*TreeSpecies.Forms, (int)Timber.Beech*TreeSpecies.Forms,
+                                 (int)Timber.Palm*TreeSpecies.Forms };
+            foreach (int _ in sample.Prepare(builds)) { }
+            foreach (int _ in mounted.Prepare(builds)) { }
+            int removed = 0;
+            foreach (int build in builds)
+            for (int level = 0; level < 3; level++)
+            {
+                var free = sample[build].Levels[level];
+                var kept = mounted[build].Levels[level];
+                Require(kept.Corners.SequenceEqual(free.Corners.Take(kept.Corners.Count)) &&
+                        kept.Faces.SequenceEqual(free.Faces.Take(kept.Faces.Count)),
+                        "root fit changed the trunk or crown");
+                int difference = free.Triangles-kept.Triangles;
+                Require(difference >= 0 && (level == TreeParts.Near || difference == 0) &&
+                        kept.Corners.Any(c => c.Slice == 0 && c.Position.Y < -.05f),
+                        "root removal cut through the foot or a distant tree");
+                removed += difference;
+            }
+            Require(removed > 0,"mounted trees still carry free-standing roots");
+        }
+
+        // Moisture changes the local dye before the rib is shaded. Neither
+        // should let a dark toe switch scan halfway up to a bright ridge.
+        static void CheckRootDyes()
+        {
+            var colours = new HashSet<int>();
+            for (Timber timber = 0; timber < Timber.Count; timber++)
+            {
+                int skin = TreeSpecies.Habit((int)timber*TreeSpecies.Forms).Skin;
+                for (int shape = 1; shape < TreeSpecies.Forms; shape++)
+                    Require(TreeSpecies.Habit((int)timber*TreeSpecies.Forms+shape).Skin == skin,
+                            "the shape of a tree changed its bark");
+                colours.Clear();
+                for (int species = 1; species <= FieldGuide.PlantCount; species++)
+                for (int wet = 0; wet <= 255; wet++)
+                {
+                    var site = new SiteRecord { Subtype = (byte)species, Kind = Feature.Tree };
+                    int Dye(byte sun) => Workshop.RootDye(timber,new PlantObservation(site,PlantTier.Tree,
+                        Rooting.Bank,0,0,0,255,sun,(byte)wet));
+                    int bark = Dye(0);
+                    Require(Dye(255) == bark,"sun bleached the permanent root dye");
+                    if (!colours.Add(bark)) continue;
+                    // Includes the exact four buttress shades and the full
+                    // range from shaded to sun-facing sides of stilt roots.
+                    for (int light = 27; light <= 113; light++)
+                    {
+                        var v = new Vertex(default,V.UnitY,Workshop.Tint(bark,light*.01f),1);
+                        var root = new DistrictCorner(v,null,0,false,bark:true,meadow:true);
+                        var board = new DistrictCorner(v,null,0,false);
+                        var rail = new DistrictCorner(v,null,0,false,meadow:true);
+                        Require(root.Pigment == skin+1 && root.Detail == 17,"the root changed bark below the trunk");
+                        Require((board.Pigment == (int)Skin.Planks+1 || board.Pigment == (int)Skin.Paint+1) &&
+                                board.Pigment == rail.Pigment && board.Detail == rail.Detail,
+                                "a board in the same colour acquired bark");
+                    }
+                }
+            }
+        }
+
+        static void CheckFittedFans(Workshop bare, Nursery stand, Workshop grown)
+        {
+            Chunk[] Nearby(Workshop shop) => shop.WildGround().Where(c => c.PlantDetail).ToArray();
+            var before = Nearby(bare);
+            var after = Nearby(grown);
+            var site = stand.Atlas.Regrowth.Sites.Single(s => s.Kind == Feature.Tree && s.Cell == stand.Meadow);
+            var fan = new PlantSupport.RootFan(stand,site);
+            var prior = before.SelectMany(c => c.Vertices).ToArray();
+            var all = after.SelectMany(c => c.Vertices).ToArray();
+            bool Distant(Vertex v) => new Point(v.X,v.Z).Distance(fan.Origin) > 3;
+            Require(prior.Length > 0 && prior.All(Distant) && all.Where(Distant).SequenceEqual(prior),
+                    "a new root moved a distant support");
+            int arms = 0;
+            for (int arm = 0; arm < fan.Count; arm++)
+            {
+                var toe = fan[arm].Toe;
+                arms += all.Count(v => new Point(v.X,v.Z).Distance(toe) < .001f);
+            }
+            Require(arms > 0 && arms <= fan.Count && all.Length-prior.Length == 10*arms,
+                    "meadow roots missed the surveyed fan or duplicated a neighbour");
+            var trees = Woods.For(stand);
+            int Foot(Vertex v)
+            {
+                int tree = Enumerable.Range(0,trees.Count).Where(k => trees[k].Surveyed)
+                    .OrderBy(k => trees[k].At.Distance(new Point(v.X,v.Z))).First();
+                return TreeSpecies.Habit(TreeSpecies.Index(trees[tree])).Skin;
+            }
+            foreach (var chunk in after)
+            {
+                CheckMesh(chunk);
+                Require(!chunk.CastsShadow && chunk.LeafCorners.Length == 0,"root entered a shadow or leaf batch");
+                var corners = new ChunkCorners(chunk,null,default,stand);
+                for (int i = 0; i < corners.Length; i++)
+                    Require(corners[i].Pigment == Foot(chunk.Vertices[i])+1 && corners[i].Detail == 17,
+                            "a living root was sawn into planks");
+            }
+        }
+
         static void CheckUndergrowth(IngredientLibrary library)
         {
+            CheckMountedTrees(library);
+            CheckRootDyes();
             var bare = Array.Empty<Vertex>();
             var faces = Array.Empty<int>();
             Reject(() => new Chunk(0,bare,faces,plantDetail:true),"shadowed meadow");
@@ -423,10 +528,12 @@ namespace Labyrinth.Checks
             var stems = forward[pasture].Where(c => c.PlantDetail && c.LeafCorners.Length == 0).ToArray();
             Require(Touch(stems,stand.Frame.ToWorld(blossom),pollen),"pollinator misses rigid flower");
             var wooded = new Nursery(rooted:true);
+            var thicket = Fit(wooded);
+            CheckFittedFans(forest,wooded,thicket);
             Require(PlantSupport.VisibleFlower(wooded,wooded.Atlas,wooded.Meadow,out var gap),
                     "missing flower among the roots");
             PlantSupport.Bloom(gap,out Point point,out float crown);
-            var beside = Fit(wooded).PlantBed(SurveyGrid.Owner(gap.At)).Where(c => c.PlantDetail &&
+            var beside = thicket.PlantBed(SurveyGrid.Owner(gap.At)).Where(c => c.PlantDetail &&
                 c.LeafCorners.Length == 0).ToArray();
             Require(Touch(beside,wooded.Frame.ToWorld(point),crown),
                     "pollinator visited the old tree centre instead of the represented flower");
