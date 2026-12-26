@@ -48,6 +48,23 @@ use removes the public fittings while the window, bed and door stay fixed.
 The village owns the people and stock. Table settings and the patterned
 wool hanging show the local staple, without counting inventory.
 
+Where there is room, put a closed [iron stove](../../../Assets/Labyrinth/Contracts/CookingRange.cs)
+on the end of the dresser farthest from the roof ties and window
+openings. Keep one place setting per person and both shelves of stock.
+The 486 mm stove and shortened dresser still fill one footprint. The
+154 mm flue collar rises from that solid. Shorten the merchant’s wall
+rack to leave 216 mm beside the hot plate. On island 7 the original
+shelf reached 33 mm into the pipe. Polish the boards between the two
+working positions. Sight, physical contact and spear clearance follow
+the pipe axis. Seat the flashing against the lower
+of the roof and hip planes, including thatch depth. Mirror the bed
+and check the pipe at eye height and above the ridge. Lease the same
+space for grain storage and both must disappear while the opening
+and shelf footprint remain. The narrow rooms keep the water jug.
+The [Hopewell stove castings](https://www.nps.gov/hofu/learn/historyculture/cast-iron-stove-production.htm)
+informed the raised iron panels. The pot and rain hood are fixed
+details. A closed range emits no invented light, heat or smoke.
+
 The [service bay](../../../Assets/Labyrinth/Contracts/ServiceBay.cs)
 takes the actual doorstep, inside turn, caller's aisle, staff turn and
 counter from the same room. Reserve 350 mm on each side of the

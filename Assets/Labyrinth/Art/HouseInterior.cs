@@ -57,7 +57,7 @@ namespace Labyrinth.Art
                     BedScreen(casement,-u*s,room,dye);
                 }
                 // Land the knee braces on the piers between the lights.
-                float station = s*d*(bays == 1 ? .58f : .214f);
+                float station = s*room.TieOffset;
                 if (shaft.Bearing)
                 {
                     float journal = V.Dot(At(shaft.Wall,0)-side,n);
@@ -76,6 +76,7 @@ namespace Labyrinth.Art
             Pegs(h,room,role,dye,wear);
             Bedding(h,room,dye,wear);
             Cupboard(h,room,role,frame,dye,wear);
+            if (room.RangeSide != 0) Cookstove(room,eave,dye,wear);
             Workbench(h,room,role,dye,wear);
             if (room.Counter.Length > 0) PublicHall(room,role,eave,dye,wear);
             else if (room.Service.Fitted) SideCounter(room.Service,dye,frame,wear,room.Sill+eave);
@@ -103,7 +104,8 @@ namespace Labyrinth.Art
             Point n = home.Outward, u = n.Right;
             Point a = home.Door, b = room.Turn, c = home.Bed;
             Point desk = room.Bench.Center + room.Bench.Face * .57f;
-            Point shelf = room.Cupboard.Center + room.Cupboard.Face * .54f;
+            Point stand = room.Cupboard.Face * .54f;
+            Point shelf = room.Dresser.Center + stand, cook = room.RangeCenter + stand;
             float width = room.HalfWidth-.16f, length = room.Depth-.36f;
             // Local woodsmen can quarter broad boards. Otherwise reuse
             // narrower cargo planks, retaining the grey of salt on the cut.
@@ -130,7 +132,8 @@ namespace Labyrinth.Art
             int Polish(int wood, Point p)
             {
                 float gait = Min(Gap(p,a,b),Gap(p,b,c));
-                float use = Min(gait,Min(p.Distance(desk),p.Distance(shelf)));
+                float prep = room.RangeSide == 0 ? p.Distance(shelf) : Gap(p,shelf,cook);
+                float use = Min(gait,Min(p.Distance(desk),prep));
                 // Dirt survives sweeping beneath the furniture. Let the
                 // dark footprint turn with each piece and spare the aisle.
                 float shade = Min(Edge(p,mat),Min(Edge(p,table),Min(Edge(p,cupboard),Edge(p,seat)+.09f)));

@@ -73,24 +73,19 @@ namespace Labyrinth.Art
             else RollCap(end-run*.048f,start+run*.048f,roof,face);
             if (trade == Trade.Grain && room.Furnished && face.Job == MarketRole.Farmer)
                 GrainVent(end,start,across,slope,face,roof);
-            if (trade != Trade.Grain)
+            // The public kitchen and smithy need masonry directly
+            // above the hood. A cold or empty house needs no stack.
+            var hearth = room.Hearth.Length > 0 ? room.Hearth : room.Service.Forge;
+            if (hearth.Length > 0)
             {
-                // Penetrate the long slope clear of both hip cuts. Flash
-                // the base to that slope and darken only the hot courses.
-                // A public kitchen takes its pots straight up from the
-                // centre of the hearth hood, clear of the walk behind the bar.
-                var stove = room.Hearth.Length > 0 ? room.Hearth : room.Service.Forge;
-                bool fixedFlue = stove.Length > 0;
-                V outlet = fixedFlue ? At(stove.Center,summit.Y) : default;
-                float hand = V.Dot(across,fixedFlue ? outlet-summit : face.Wind) > 0 ? 1 : -1;
-                V side = across*hand;
-                V edge = RoofEdge(summit,heel+side*w);
-                float pitch = (summit.Y-edge.Y)/V.Dot(side,edge-summit);
-                float offset = fixedFlue ? V.Dot(side,outlet-summit) : Min(w*.51f,1.38f);
-                V flue = fixedFlue ? outlet : summit+side*offset+run*((front-back)*.5f-.17f*d);
-                if (face.Cover == RoofCover.Thatch) flue += Y*StrawDepth;
-                Chimney(flue,side,run,offset*pitch,pitch,trade == Trade.Inn,heel.Y,face);
+                V cap = At(hearth.Center,summit.Y);
+                V side = V.Dot(across,cap-summit) > 0 ? across : -across;
+                float fall = V.Dot(side,cap-summit)*slope;
+                if (face.Cover == RoofCover.Thatch) cap += Y*StrawDepth;
+                Chimney(cap,side,run,fall,slope,room.Hearth.Length > 0,heel.Y,face);
             }
+            else if (room.RangeSide != 0)
+                StovePipe(room,summit,heel.Y,across,run,slope,summit.Y-eaves.Y,back,front,full,face.Cover);
         }
 
         // Keep the pan rolls parallel to the fall, cutting each one to

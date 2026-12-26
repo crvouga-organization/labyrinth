@@ -52,6 +52,8 @@ namespace Labyrinth.Contracts
         {
             yield return (Span(Door, Outward, 2 * HalfOpening, .349f, top), Lintel);
             if (!Furnished) yield break;
+            if (RangeSide != 0)
+                yield return (Span(Flue, Cupboard.Face, PipeWidth, PipeWidth, top), Floor + Cupboard.Height);
             if (Hearth.Length > 0)
             {
                 yield return (Span(Hearth.Center, Hearth.Face, .843f, .497f, top), Floor + Hearth.Height);

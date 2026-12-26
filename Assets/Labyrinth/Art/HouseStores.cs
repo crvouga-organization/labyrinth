@@ -103,6 +103,10 @@ namespace Labyrinth.Art
             bool mill = bay.Work == Trade.Mill, garden = bay.Work == Trade.Garden;
             V back = At(room.Door-room.Outward*room.Depth,room.Floor)+n*.187f;
             float start = mill ? 1.177f : 1.12f;
+            // When the dresser sits on this wall, end the stock board
+            // before the hot plate. Leave the pipe open to the ceiling.
+            if (room.RangeSide != 0 && room.Cupboard.Face.Equals(room.Outward))
+                start = Max(start,V.Dot(At(room.RangeCenter,0)-back,u)+Interior.RangeWidth*.5f+.216f);
             float end = room.HalfWidth-(mill ? 1.32f : .478f);
             V centre = back+u*((start+end)*.5f);
             V rail = centre+Y*1.952f;

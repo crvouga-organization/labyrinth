@@ -18,6 +18,7 @@ namespace Labyrinth.Contracts
         public readonly Fitting Counter, Table, Hearth;
         public readonly InnLoft Loft;
         public readonly ServiceBay Service;
+        public readonly sbyte RangeSide;
         public float UpperLight => Loft.Built ? Loft.Level + 1.345f - Sill : 3.12f;
         public readonly float Floor;
         public Point Pillow => Bed + Headward * .78f;
@@ -134,8 +135,10 @@ namespace Labyrinth.Contracts
             if (Loft.Built && rear) store = back + Outward * .53f - side * 3.04f;
             Cupboard = new Fitting(store, rear && !Loft.Built ? dry : Outward,
                                    home.Residents > 1 ? 1.66f : 1.32f, .52f, .734f);
+            RangeSide = 0;
             Service = default;
             Service = new ServiceBay(home, this, side);
+            RangeSide = FitRange(home.Work);
         }
     }
 }

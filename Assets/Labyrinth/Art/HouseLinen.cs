@@ -141,7 +141,7 @@ namespace Labyrinth.Art
         // tiers below it hold the actual closing balance, up to six sacks.
         void Cupboard(Residence home, Interior room, MarketRole role, int frame, int dye, float wear)
         {
-            var fit = room.Cupboard;
+            var fit = room.Dresser;
             V p = At(fit.Center,room.Floor);
             V n = At(fit.Face,0), u = V.Cross(Y,n);
             V end = u*(fit.Length*.5f-.038f);
@@ -158,22 +158,23 @@ namespace Labyrinth.Art
             Batten(top-Y*.052f+n*.259f,u*fit.Length,Y*.053f,n*.026f,frame);
             Panel(p-end-n*.212f,p+end-n*.212f,top+end-n*.212f,top-end-n*.212f,n,0x372622,Wood,Pitch);
             int places = home.Residents;
+            float pitch = Min(.408f,(fit.Length-.14f)/places);
             for (int row = 0; row < 2; row++)
             {
                 V shelf = p+Y*(.132f+.278f*row);
                 Slab(shelf-Y*.021f,u*(fit.Length-.108f),Y*.042f,n*.478f,Umber);
                 for (int slot = 0; slot < places && row*places+slot < home.Stores; slot++)
                 {
-                    V foot = shelf+u*((slot-(places-1)*.5f)*.408f)+n*.018f;
+                    V foot = shelf+u*((slot-(places-1)*.5f)*pitch)+n*.018f;
                     int bag = row == 0 ? 0xb78a51 : 0xd69c5b;
-                    Turn(foot,Cloth,6,(0,.137f,bag),(.12f,.165f,bag),(.202f,.043f,Hemp),(.225f,.052f,Pitch),
-                         (.236f,.059f,Linen));
+                    Turn(foot,Cloth,6,(0,.137f,bag),(.12f,.165f,bag),(.202f,.043f,Hemp),(.219f,.052f,Pitch),
+                         (.23f,.059f,Linen));
                 }
             }
 
             // One bowl per mouth. The longer end of the towel hangs over
             // the near edge. The handled pot keeps water clear of the bags.
-            V runner = top-u*.164f+Y*.004f;
+            V runner = top-u*(room.RangeSide == 0 ? .164f : 0)+Y*.004f;
             float span = .23f+.115f*(places-1);
             V lip = runner+n*.28f;
             Panel(runner-u*span-n*.217f,runner+u*span-n*.217f,lip+u*span,lip-u*span,Y,dye,Cloth,Tint(dye,1.1f));
@@ -185,6 +186,7 @@ namespace Labyrinth.Art
                 V c = runner+u*((i-(places-1)*.5f)*.279f)+n*(i == 1 ? -.058f : .067f);
                 Earthenware(c,role == MarketRole.Fisher ? 0x459090 : 0xd9833d,.118f,.104f);
             }
+            if (room.RangeSide != 0) return;
             V crock = top+u*(fit.Length*.5f-.197f);
             WaterJug(crock,u,.384f,role == MarketRole.Innkeeper ? 0x408380 : 0xbe6039);
         }

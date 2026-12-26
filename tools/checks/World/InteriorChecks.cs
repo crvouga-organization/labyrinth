@@ -36,7 +36,7 @@ namespace Labyrinth.Checks
                 Require(Interior.Shell(town, plot, out var room), $"Lost threshold at {plot.Door} on {town.Seed}");
                 if (!room.Furnished)
                 {
-                    Require(!Interior.AtPlot(town, plot.Walls, out _) && !room.PublicFittings().Any(),
+                    Require(!Interior.AtPlot(town, plot.Walls, out _) && !room.PublicFittings().Any() && room.RangeSide == 0,
                             $"Unoccupied lease furnished at {plot.Door} on {town.Seed}");
                     CheckRoomSound(town, steps, room, -1);
                     WalkVacancy(town, plot, room, ground, contacts, frame, report);
@@ -99,6 +99,17 @@ namespace Labyrinth.Checks
                 }
                 Point jamb = h.Door + u * .68f;
                 float eye = room.Floor + 1.56f;
+                if (room.RangeSide != 0)
+                {
+                    Point pipe = room.Flue, axis = room.Cupboard.Face, clear = axis.Right * (room.RangeSide * .145f);
+                    Point a = pipe + axis * .18f, b = pipe - axis * .13f;
+                    var cupboard = room.Cupboard.On(room.Floor);
+                    Require(cupboard.Contains(pipe, -.077f) &&
+                            Abs(room.Cupboard.Length - room.Dresser.Length - Interior.RangeWidth) < .001f &&
+                            !ground.Visible(a, eye, b, eye) && !contacts.Clear(a, eye, b, eye) &&
+                            ground.Visible(a - clear, eye, b - clear, eye) && contacts.Clear(a - clear, eye, b - clear, eye),
+                            $"Fitted flue or clear sight beside it lost at {tag}");
+                }
                 Require(ground.Visible(h.Approach, eye, room.Turn, eye) &&
                         contacts.Clear(h.Approach, eye, room.Turn, eye) &&
                         !contacts.Clear(jamb + h.Outward, eye, jamb - h.Outward, eye) &&

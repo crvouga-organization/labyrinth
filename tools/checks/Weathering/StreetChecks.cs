@@ -16,6 +16,7 @@ namespace Labyrinth.Checks
         {
             LoadingFaces();
             WorkingFaces();
+            CookerFlues();
             foreach (Trade trade in new[] { Trade.Inn,Trade.Mill })
             {
                 var site = new StreetLot(trade,false,full:true);
@@ -72,6 +73,41 @@ namespace Labyrinth.Checks
                 Chunk first = Frame(true), leeward = Frame(false);
                 Require(!Same(first,leeward) && Same(first,Frame(true)),"storm left a wrong or unstable frontage");
                 if (!guest) DriveWall(site,art);
+            }
+        }
+
+        // Move the bed and its working light across the same gable.
+        // The stove has to follow the dresser. Give the room over to
+        // grain storage to remove the stove but keep the same door.
+        static void CookerFlues()
+        {
+            foreach (bool mirror in new[] { false,true })
+            {
+                var family = new StreetLot(Trade.Fish,false,mirror:mirror,full:true);
+                var cold = new StreetLot(Trade.Grain,false,mirror:mirror,full:true);
+                var room = new Interior(family.Homes[0],family.House.Walls);
+                var store = new Interior(cold.Homes[0],cold.House.Walls);
+                Require(room.RangeSide != 0 && store.RangeSide == 0 && room.Threshold.Equals(store.Threshold) &&
+                        room.Cupboard.Equals(store.Cupboard) && room.Window.Equals(store.Window) &&
+                        (room.Flue.X > 0) == mirror,"range disregarded the work or storage wall");
+                Chunk House(StreetLot site)
+                {
+                    var art = new Workshop(site);
+                    art.House(site.House,0);
+                    var house = art.Take();
+                    CheckMesh(house);
+                    return house;
+                }
+                var warm = House(family);
+                bool Hit(Chunk house, Point axis, float y) =>
+                    Obstruction(house,axis,room.Outward,.156f,-.078f,.078f,y,y+.098f);
+                float top = family.House.Walls.Top;
+                float eye = room.Floor+1.55f;
+                Point other = new Point(-room.Flue.X,room.Flue.Z);
+                Require(Hit(warm,room.Flue,eye) && !Hit(warm,other,eye) &&
+                        Hit(warm,room.Flue,top+.16f) && !Hit(warm,other,top+.16f) &&
+                        !Hit(House(cold),room.Flue,top+.16f),
+                        "cooking flue disconnected from the room or in the grain store");
             }
         }
 

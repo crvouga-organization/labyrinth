@@ -126,6 +126,14 @@ namespace Labyrinth.Checks
                 Chunk batch = Fit(home);
                 CheckMesh(batch);
                 if (shop) CounterView(batch, room.Service, tag);
+                if (shop && room.RangeSide != 0 && room.Cupboard.Face.Equals(room.Outward))
+                {
+                    // 90 to 120 mm behind the pipe axis. A shelf once
+                    // projected through it on the outfitter's rear wall.
+                    Require(!Obstruction(batch, room.Flue, room.Outward, .31f, -.12f, -.09f,
+                                         room.Floor + .99f, room.Floor + 1.12f),
+                            $"Shop stock against the stove pipe at {tag}");
+                }
                 var surfaces = DistrictPanels.Fit(batch);
                 int panes = 0;
                 foreach (byte corner in surfaces)
