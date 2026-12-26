@@ -1,5 +1,6 @@
 using System;
 using Labyrinth.Art;
+using Labyrinth.Contracts;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -35,7 +36,8 @@ namespace Labyrinth.Player
             float height = Mathf.Tan(.5f * Mathf.Deg2Rad * camera.fieldOfView);
             float width = height * camera.aspect;
             float diagonal = .95f / Mathf.Sqrt(1 + height * height + width * width);
-            batch.Show(frame.Eye, frame.Height, frame.Yaw, frame.Pitch, frame.Clock, (float)frame.Seconds, diagonal, frame.Passage);
+            batch.Show(frame.Eye, frame.Height, frame.Yaw, frame.Pitch, frame.Clock, (float)frame.Seconds,
+                       diagonal, frame.Passage, Waters.For(frame.Current.Island), frame.Rain);
             if (batch.Count == 0)
             {
                 if (node.activeSelf) node.SetActive(false);

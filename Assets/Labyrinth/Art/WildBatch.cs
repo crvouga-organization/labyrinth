@@ -115,11 +115,21 @@ namespace Labyrinth.Art
                 (nearby[j * Grid + i] ??= new List<Flock>()).Add(f);
         }
 
+        // A marine route measures the still waterline. The skin rides the
+        // wave under it. As the sea ebbs the belly can settle on the bed.
+        // The swim rig lowers the feet by exactly one draft in either case.
+        internal static WildPose Afloat(in WildPose pose, float draft, in Water water)
+        {
+            if (pose.Support != WildSupport.Water || draft <= 0 || !water.Marine) return pose;
+            return pose.WithHeight(Max(water.Level,water.Bed+draft));
+        }
+
         // Stable angular size bands give nearby animals priority at the
         // vertex budget without sorting a crowd or reshuffling its coat
         // buffer every time two members pass one another.
         public void Show(Point eye, float y, float yaw, float pitch, float clock, float seconds,
-                         float diagonalCosine = 0, in WildPassage passage = default)
+                         float diagonalCosine = 0, in WildPassage passage = default,
+                         Waters waters = null, float rain = 0)
         {
             int last = Bodies;
             Count = IndexCount = Bodies = Detailed = Omitted = 0;
@@ -191,8 +201,15 @@ namespace Labyrinth.Art
                     for (int t = 0; t < body.Indices.Length; ++t)
                         Indices[IndexCount + t] = (ushort)(Count + body.Indices[t]);
                 }
-                body.Pose(v.Pose, seconds, v.Member, Frames, Count);
-                var at = new V(v.Pose.At.X, v.Pose.Y, v.Pose.At.Z);
+                var pose = v.Pose;
+                if (pose.Support == WildSupport.Water && pose.Y <= Harbor.Sea + .06f &&
+                    waters != null && waters.Swell.Charted)
+                {
+                    float draft = WildTrail.Immersion(body.Species.Form) * body.Species.Length;
+                    if (draft > 0) pose = Afloat(pose,draft,waters.At(pose.At,seconds,rain));
+                }
+                body.Pose(pose, seconds, v.Member, Frames, Count);
+                var at = new V(pose.At.X, pose.Y, pose.At.Z);
                 var margin = new V(3 * body.Species.Length);
                 low = V.Min(low, at - margin);
                 high = V.Max(high, at + margin);

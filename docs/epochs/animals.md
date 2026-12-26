@@ -110,6 +110,18 @@ exposed a false inland reed bed on such a sounding. The audit compares
 identical sedges beside equally productive ponds, changing only the
 marine designation of one site.
 
+Once a swimmer is visible, [the batch](../../Assets/Labyrinth/Art/WildBatch.cs)
+samples the same [moving sea](../../Assets/Labyrinth/Contracts/Sea/Waters.cs)
+as the boat at the body's position, frame time in seconds and current
+rain. A surface swimmer follows that local level. On a shoal the feet
+stop at the bed, one species-specific draft below the waterline used by
+the rig. The olive sea turtle draws about 14 cm. A single water sample
+per body approximates the swell across the shell. The path, horizontal
+position, activity and time spent feeding stay with the measured route.
+Dry feet, freshwater and the centres of submerged fish keep their own
+support. [The pose checks](../../tools/checks/Presentation/WildBatchChecks.cs)
+hold the traveller fixed through a crest, a trough and a drying shoal.
+
 [AnimalPaths](../../Assets/Labyrinth/World/AnimalPaths.cs) builds separate
 links for walking, flight, shore travel, crawling and the two swimming
 environments. A crab follows the bed even underwater. On seed 8, using
