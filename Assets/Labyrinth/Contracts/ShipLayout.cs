@@ -54,7 +54,7 @@ namespace Labyrinth.Contracts
         public enum Part : byte
         {
             Deck, Sole, Rail, Coaming, Mast, Gallery, Lashings, Wheel, Bulkhead, Lining,
-            Cabin, Roof, Cot, Desk, Locker, Bunks, Mess, Cargo
+            Cabin, Roof, Cot, Desk, Locker, Bunks, Mess, Cargo, Windlass, Cathead, Bench
         }
 
         // Heights here are offsets from the upper deck. Keep the actual
@@ -73,6 +73,16 @@ namespace Labyrinth.Contracts
                 Top = top;
             }
         }
+
+        // The brake and bitts leave a clear working side aft. The
+        // starboard cathead keeps the spare anchor away from the launch.
+        public static readonly Piece Windlass = new Piece(Part.Windlass,-1.324f,1.324f,9.079f,9.799f,0,1.125f);
+        public static readonly Piece Cathead = new Piece(Part.Cathead,2.082f,2.964f,7.223f,7.429f,0,1.315f);
+        public static readonly Piece Mess = new Piece(Part.Mess,-.84f,.84f,5.10f,5.98f,-Drop,-Drop+.76f);
+        public const float SeatY = .413f, SeatX = 1.839f, BenchHalf = .206f;
+        public static Piece SeaChest(int side) => new Piece(Part.Bench, SeatX*side-BenchHalf,SeatX*side+BenchHalf,
+            Mess.Center.Z-.414f,Mess.Center.Z+.414f,-Drop,-Drop+SeatY);
+        public static Point MessPlace(int side) => new Point((SeatX-BenchHalf+Mess.Half.X)*.5f*side,Mess.Center.Z);
 
         public static readonly IReadOnlyList<Piece> Pieces = Array.AsReadOnly(Build(false));
         static readonly IReadOnlyList<Piece> PortGate = Array.AsReadOnly(Build(true));
@@ -136,7 +146,10 @@ namespace Labyrinth.Contracts
             Fit(Part.Locker, -1.82f, -1.40f, -9.70f, -8.15f, 0, 1.68f);
             list.Add(ShipBerth.Port);
             list.Add(ShipBerth.Starboard);
-            Fit(Part.Mess, -.84f, .84f, 4.92f, 5.84f, -Drop, -Drop + .76f);
+            list.Add(Mess);
+            list.Add(SeaChest(-1));
+            list.Add(SeaChest(1));
+            if (davits) { list.Add(Windlass); list.Add(Cathead); }
             Fit(Part.Cargo, -2.09f, -1.20f, -5.46f, -1.26f, -Drop, -Drop + 1.66f);
             Fit(Part.Cargo, -1.82f, 1.82f, -7.25f, -6.33f, -Drop, -Drop + 1.22f);
 

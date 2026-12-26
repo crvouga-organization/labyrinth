@@ -143,8 +143,9 @@ namespace Labyrinth.Player
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
-                person.Motion.Bench(ref input, frame.Launch, frame.Ride,
-                    !sailor.Moving && current.ReachingSeat != i && current.BarrelHolder != i && current.Holder != i);
+                bool free = !sailor.Moving && current.ReachingSeat != i && current.BarrelHolder != i && current.Holder != i;
+                person.Motion.Bench(ref input,frame.Launch,frame.Ride,free);
+                BodyMotion.AtMess(ref input,harbor,free);
                 var stance = person.Show(input, i == frame.EyeSeat ? camera : null,
                                          current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
                 if (hunt != null && current.Hunt != null)

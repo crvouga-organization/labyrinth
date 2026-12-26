@@ -99,6 +99,10 @@ namespace Labyrinth.Tests.Journey
             {
                 bool Door(float x) => current.Clear(At(x, -5.80f), deck + 1.60f, At(x, -7.55f), deck + 1.60f, .05f);
                 bool Hatch(float x) => current.Clear(At(x, -2.80f), deck + .80f, At(x, -2.80f), sole + 1.50f, .05f);
+                bool Chest(float y) => current.Clear(At(1.204f,5.52f),sole+y,At(2.114f,5.52f),sole+y,.02f);
+                bool Drum(float y) => current.Clear(At(0,8.8f),deck+y,At(0,9.98f),deck+y,.02f);
+                walk.Check(!Chest(.28f) && Chest(1.4f),"storage bench failed to carry its fitted seat clearance");
+                walk.Check(Drum(.653f) != walk.Harbor.Davits && Drum(1.59f),"windlass missing or too tall");
                 walk.Check(Door(-.68f) && !Door(.54f), "cabin wall and doorway cast the same sight");
                 walk.Check(Hatch(1.845f) && !Hatch(.66f), "deck and hatch cast the same sight");
                 walk.Check(!current.Clear(At(1.845f, -.85f), deck + .25f,
@@ -149,6 +153,18 @@ namespace Labyrinth.Tests.Journey
             walk.Reload();
             Stand(sole);
             Sight();
+            foreach (int side in new[] { -1,1 })
+            {
+                Move(0,4.68f);
+                Move(1.235f*side,4.68f);
+                Move(1.235f*side,5.54f);
+                walk.Face(At(0,5.54f),-.23f);
+                Stand(sole);
+                walk.Check(!walk.game.CanSleep(0),"sat in a mess seat through a bulkhead");
+                Move(1.235f*side,4.68f);
+                Move(0,4.68f);
+            }
+            Move(0,4.18f);
             walk.Check(lowerSteps > 5, "no footfalls along the lower aisle");
             Move(-.75f, 2.24f);
             Move(-.75f, -3.98f);

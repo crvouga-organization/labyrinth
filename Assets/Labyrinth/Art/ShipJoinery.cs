@@ -104,13 +104,39 @@ namespace Labyrinth.Art
             }
         }
 
-        // Raised fiddles retain the tin plates. The leaf folds against
-        // the forward bulkhead when the crew need the space to change.
+        // Benches double as sea chests, with a lip to keep the
+        // cushion in place and a brass hasp on the inboard face.
+        void SeaChest(V p, Point half, float high)
+        {
+            V forward = p.X > 0 ? -X : X;
+            int dye = p.X > 0 ? 0x496f77 : 0x874736;
+            V top = p+Y*high;
+            Box(p+Y*.177f,2*half.X-.025f,.354f,2*half.Z-.035f,Pine);
+            foreach (int s in Sides)
+            {
+                V end = p+Z*((half.Z-.027f)*s);
+                Box(end+Y*.178f,2*half.X,.356f,.045f,Teak);
+                V strap = p+Z*(s*.281f)+forward*(half.X-.012f);
+                Box(strap+Y*.164f,.022f,.312f,.039f,Iron,Metal);
+                foreach (float h in new[] { .054f,.261f })
+                    Spar(strap+Y*h,strap+Y*h+forward*.016f,.013f,.012f,Brass,Metal,6);
+            }
+            Box(top-Y*.064f,half.X*2,.061f,half.Z*2,Oak);
+            Box(top-Y*.019f,half.X*2-.022f,.038f,half.Z*2-.026f,dye,Cloth);
+            Box(top-Y*.023f+forward*(half.X-.011f),.017f,.011f,half.Z*2-.028f,Hemp,Cloth);
+            V catchPin = top-Y*.162f+forward*half.X;
+            Box(catchPin,.021f,.136f,.091f,Brass,Metal);
+            Hoop(catchPin+forward*.026f-Y*.012f,Y,Z,.041f,.008f,Gold,Metal,9);
+        }
+
         void Mess(V p, Point half, float height)
         {
             V top = p+Y*height;
+            // Cropped oilcloth between the fiddle rails. Two pale bands
+            // follow the fold instead of running through the dishes.
             Box(top-Y*.041f,half.X*2,.082f,half.Z*2,Oak);
-            Box(top+Z*(half.Z-.035f)-Y*.142f,half.X*2,.212f,.089f,Umber);
+            Box(top+Y*.002f,.669f,.004f,half.Z*2-.083f,0x567278,Cloth);
+            V back = p+Z*(half.Z+.086f);
             foreach (int side in Sides)
             {
                 V foot = p+X*(side*(half.X-.147f));
@@ -118,22 +144,56 @@ namespace Labyrinth.Art
                 Beam(foot+Y*.22f,foot+Z*(half.Z-.038f)+Y*(height-.073f),.072f,Teak);
                 Box(top+X*(side*(half.X-.024f)),.046f,.09f,half.Z*2,Teak);
                 Box(top+Z*(side*(half.Z-.021f)),half.X*2,.09f,.044f,Teak);
-                V plate = top+X*(side*.478f)-Z*.126f;
+                Box(top+X*(side*.294f)+Y*.005f,.031f,.002f,half.Z*2-.084f,0xd7bc7d,Cloth);
+                V plate = top+X*(side*.515f)-Z*.061f;
                 Turn(plate,Metal,14,(.006f,.126f,Iron),(.03f,.176f,0x858780),(.036f,.171f,0xc0bcab),
-                     (.011f,.108f,0xa29b87));
-                V cup = top+X*(side*.663f)+Z*.18f;
+                    (.011f,.108f,0xa29b87));
+                V spoon = plate-Z*.205f;
+                Spar(spoon+X*(side*.127f)+Y*.012f,spoon-X*(side*.075f)+Y*.016f,.011f,.007f,Brass,Metal,6);
+                Turn(spoon-X*(side*.096f)+Y*.01f,Metal,8,(0,.018f,Iron),(.015f,.039f,Brass));
+                V cup = top+X*(side*.614f)+Z*.241f;
                 Turn(cup,Metal,9,(.003f,.073f,Pine),(.138f,.081f,0x7b928a),(.145f,.081f,0xb7b393),
                      (.143f,.07f,0x9c9b7c),(.101f,.06f,Pitch));
                 Hoop(cup-X*(side*.079f)+Y*.079f,X,Y,.044f,.012f,Copper,Metal,9);
+                // Shelf and fiddle rail hold a nested stack of spare
+                // dinnerware on one side, a stoppered jug on the other.
+                V shelf = back+X*(side*.767f)+Y*1.426f-Z*.148f;
+                Box(shelf,.801f,.044f,.317f,Teak);
+                Box(shelf+Y*.069f-Z*.137f,.789f,.086f,.029f,Oak);
+                foreach (int s in Sides)
+                {
+                    V cleat = shelf+X*(s*.361f);
+                    Box(cleat+Y*.062f,.055f,.192f,.293f,Pine);
+                    Beam(cleat-Z*.09f,cleat+Z*.131f-Y*.218f,.044f,Oak);
+                }
+                if (side > 0)
+                {
+                    for (int i = 0; i < 4; ++i)
+                        Turn(shelf-X*.117f+Y*(.022f+.026f*i),Metal,10,(0,.091f,Iron),(.044f,.13f,0xc6b995));
+                }
+                else
+                {
+                    V jar = shelf+X*.131f+Y*.026f;
+                    Turn(jar,Matte,12,(0,.087f,Umber),(.137f,.106f,0x914930),(.223f,.046f,Teak),
+                        (.278f,.047f,0x9a614b),(.285f,.033f,0xc49b6a),(.311f,.034f,Hemp));
+                    Hoop(jar-X*.097f+Y*.158f,X,Y,.072f,.016f,0x9e6a49,Matte,10);
+                }
+                V peg = back+X*(side*.919f)+Y*1.31f;
+                Spar(peg,peg-Z*.101f,.02f,.027f,Gold,Metal,6);
+                V pan = peg-Z*.079f-Y*.179f;
+                Beam(pan,peg-Z*.079f+Y*.043f,.039f,Teak);
+                Spar(pan,pan-Z*.061f,.119f,.149f,side<0 ? Copper : Iron,Metal,12);
+                Hoop(pan-Z*.062f,Y,X,.149f,.012f,Brass,Metal,12);
             }
-            V bowl = top+Z*.091f;
+            V bowl = top+Z*.047f;
             Turn(bowl,Wood,12,(.005f,.105f,Umber),(.109f,.227f,Oak),(.155f,.241f,Teak),
                  (.161f,.217f,Hemp),(.052f,.126f,Teak));
             for (int i = 0; i < 6; ++i)
             {
                 V fruit = bowl+Y*(i == 5 ? .137f : .063f)+Rad(Tau*i/5)*(i == 5 ? 0 : .126f);
                 int c = i%2 == 0 ? 0xc48232 : 0x8c983e;
-                Turn(fruit,Matte,7,(0,.03f,Tint(c,.7f)),(.064f,.071f,c),(.117f,.052f,Tint(c,1.13f)),(.131f,.002f,c));
+                Turn(fruit,Matte,8,(0,.03f,Tint(c,.7f)),(.064f,.071f,c),(.117f,.052f,Tint(c,1.13f)),(.131f,.014f,c));
+                Spar(fruit+Y*.122f,fruit+Y*.151f+X*.012f,.005f,.004f,Teak,Wood,5);
             }
         }
     }

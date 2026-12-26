@@ -81,6 +81,41 @@ namespace Labyrinth.Checks
                 "lost the brake, chart or lashing, or went through a waiting crew");
             CheckWatchObstruction(harbor);
             CheckWatchDelivery(harbor);
+            CheckSeaChests(harbor);
+        }
+
+        static void CheckSeaChests(Harbor harbor)
+        {
+            var party = new Sailor[1];
+            var hull = harbor.Passage(0);
+            var watch = new ShipWatch(harbor);
+            for (int i = 0; i < Rules.Crew; i++)
+            {
+                int side = i%2 == 0 ? -1 : 1;
+                Point foot = harbor.Ship+new Point(1.235f*side,5.54f);
+                var boots = FootSupport.Ship(harbor,foot,ShipLayout.Floor);
+                var input = new BodyInput(foot,boots.Y,-side*MathF.PI/2,default,boots,boots);
+                var moving = input; moving.Velocity = new Point(.12f,0);
+                BodyMotion.AtMess(ref moving,harbor,true);
+                BodyMotion.AtMess(ref input,harbor,true);
+                Require(input.Stint == Stint.Sit && moving.Stint == Stint.None,"seat missed the feet or took a moving player");
+                var body = new BodyMotion(Outfit.Crew(People,i)).Step(input,Rules.Seconds);
+                var chest = ShipLayout.SeaChest(side);
+                Require(body.Seated == 1 && body.OnBench && body.Pelvis.Y > ShipLayout.Floor+.41f &&
+                    body.Pelvis.Y < ShipLayout.Floor+.543f &&
+                    MathF.Abs(body.Pelvis.X-harbor.Ship.X-chest.Center.X) <= chest.Half.X-.03f,
+                    $"seat {i} missed sea chest {chest.Center}, pelvis {body.Pelvis}");
+                if (i == 0) party[0] = new Sailor { Online = true, Y = ShipLayout.Floor, Position = foot };
+            }
+            int served = 0;
+            for (int k = 0; k < 50*Rules.Hz; k++)
+            {
+                var input = watch.Attend(hull,party,default,.25f*Rules.Day+k,Rules.Seconds);
+                if (watch.Doing != Duty.Mess || input.Stint != Stint.Sit) continue;
+                Require((input.Position-harbor.Ship).X > 1.2f,"watch pushed a player off the port chest");
+                served++;
+            }
+            Require(served > 14*Rules.Hz,$"watch failed to reach the free mess seat, {served} ticks");
         }
 
         static void CheckWatchDelivery(Harbor harbor)

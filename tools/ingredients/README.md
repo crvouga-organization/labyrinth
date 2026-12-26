@@ -148,7 +148,10 @@ of the four player accounts.
 
 [The standing watch](../../Assets/Labyrinth/Motion/ShipWatch.cs) attends
 the brake, watches the approach, checks the case lashings below and reads
-the chart. The clerk follows the measured stair and door and yields to
+the chart. At midday and in the second half of the watch a free chest
+at the mess table gives them somewhere to sit. Face across the table
+and stand still between table and chest to use the seat yourself. Walking
+or using your hands releases the posture. The clerk follows the measured stair and door and yields to
 crew and cargo. A return interrupts an inspection. At night the watch
 can take a free berth and rises for the boat. These ambient duties use
 observed game time. The observer starts at the brake on mounting the
@@ -157,6 +160,18 @@ looking at a person or moving the camera never selects a duty. The
 offline study advances the ordinary watch from dawn. The test in
 `./lab check presentation day` compares a delivery to the same empty
 cradle and replays an obstruction from a copy of the watch state.
+
+The foredeck windlass, ratchet and cheeks take their arrangement from
+[the Rijksmuseum windlass study](https://www.rijksmuseum.nl/en/collection/object/Model-of-a-Windlass--aa175b2a61e416848ad5914188ebe5f4).
+This one has handspike sockets at both ends. The spare anchor hangs
+under a separate cathead, while four turns of the loaded cable lead
+to the starboard hawse. This is stationary gear. The cable ends below
+water, without simulating a buried anchor. The two chests and the
+windlass use the same measurements for reach, contact and construction.
+Walk through both mess places and sight across the drum in `--ship`.
+`presentation day` occupies the port seat and checks that the clerk
+walks to the other. The compiler reads back the tops of the cushions,
+the spindle, the ring, the hawse and the submerged cable.
 
 Issued charts keep [LaunchLayout](../../Assets/Labyrinth/Contracts/LaunchLayout.cs),
 the 0.88 m transfer decks, fixed warp, 0.365 m wheel pitch radius and their

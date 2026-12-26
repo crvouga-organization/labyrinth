@@ -9,6 +9,24 @@ namespace Labyrinth.Baking
 {
     internal static class SchoonerChecks
     {
+        internal static void Equipment(IngredientFamily family)
+        {
+            var gear = family.Model("davits").Geometry.Vertices;
+            var room = family.Model("quarters").Geometry.Vertices;
+            bool Near(V[] points, V at, float radius) => points.Any(p => V.DistanceSquared(p,at) < radius*radius);
+            foreach (int side in new[] {-1,1})
+            {
+                if (!Near(gear,new V(side*.995f,Harbor.Deck+.681f,9.44f),.223f))
+                    throw new InvalidDataException("Windlass spindle missing at bitt " + side);
+                if (!Near(room,new V(side*1.666f,ShipLayout.Floor+.41f,5.154f),.101f))
+                    throw new InvalidDataException("Missing cushioned mess seat " + side);
+            }
+            if (!Near(gear,new V(2.91f,Harbor.Deck+.88f,7.32f),.13f) ||
+                !Near(gear,new V(.67f,Harbor.Deck+.382f,10.48f),.23f) ||
+                !gear.Any(p => p.Z > 13 && p.Y < Harbor.Sea-.7f))
+                throw new InvalidDataException("Spare kedge, starboard hawse or rode missing");
+        }
+
         // Test the finished ship independently of the station table. A
         // shroud can cross the opening with both of its ends outside.
         internal static void Verify(Chunk hull)

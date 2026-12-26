@@ -45,6 +45,22 @@ namespace Labyrinth.Motion
             input.Stint = Stint.Sit;
         }
 
+        // Step between the seat and the short end of the mess table,
+        // turn inwards and stop. The next step or occupied hand frees it.
+        public static void AtMess(ref BodyInput input, Harbor harbor, bool available)
+        {
+            if (!available || !FreeToSit(input) || MathF.Abs(input.Bottom-ShipLayout.Floor) > .12f) return;
+            Point p = input.Position-harbor.Ship;
+            int side = p.X < 0 ? -1 : 1;
+            Point place = ShipLayout.MessPlace(side);
+            if (MathF.Abs(p.X-place.X) > .116f || MathF.Abs(p.Z-place.Z) > .211f ||
+                Point.Forward(input.Yaw).X*side > -.927f) return;
+            var bench = ShipLayout.SeaChest(side);
+            input.Thwart = harbor.Ship+new Point(bench.Center.X-side*.067f,p.Z);
+            input.BenchHeight = bench.Top-bench.Bottom;
+            input.Stint = Stint.Sit;
+        }
+
         static bool FreeToSit(in BodyInput input) =>
             input.Life == Condition.Awake && input.Velocity.Squared < .0025f &&
             input.Spear.Drive == 0 && input.Spear.Wound == 0 && !input.Lantern && !input.Handles.Active &&
@@ -85,7 +101,7 @@ namespace Labyrinth.Motion
             if (sits && input.Thwart.HasValue)
             {
                 benchShift = input.Thwart.Value-input.Position+Point.Forward(input.Yaw)*(.085f*shape.Height);
-                benchHeight = Tender.Seat;
+                benchHeight = input.BenchHeight > 0 ? input.BenchHeight : Tender.Seat;
             }
             else if (sits && input.Dining.Height > 0)
             {

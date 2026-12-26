@@ -11,8 +11,8 @@ namespace Labyrinth.Motion
     // them moving off camera, at the speed of the observed world.
     public struct ShipWatch
     {
-        public enum Duty : byte { Brake, Lookout, Stores, Log, OffWatch, Passage, Yield }
-        enum Place : byte { Cross, Gate, Brake, PortWalk, Bow, Hatch, Door, Cabin, Desk, Foot, Alley, Bin, Bunks, Port, Starboard }
+        public enum Duty : byte { Brake, Lookout, Stores, Log, OffWatch, Passage, Yield, Mess }
+        enum Place : byte { Cross, Gate, Brake, PortWalk, Bow, Hatch, Door, Cabin, Desk, Foot, Alley, Bin, Bunks, Port, Starboard, Meet, Turn, Left, Right, PortMess, StarboardMess }
 
         // Walking bearings are in metres from the weather deck. The
         // companionway is the one edge between upper and lower spaces.
@@ -50,7 +50,13 @@ namespace Labyrinth.Motion
             new Bearing(Bins.Center.X+Bins.Half.X+.457f,CaseZ,Place.Alley),
             new Bearing(-.751f,2.11f,Place.Bin),
             new Bearing(-.735f,2.795f,Place.Bunks),
-            new Bearing(.735f,2.795f,Place.Bunks)
+            new Bearing(.735f,2.795f,Place.Bunks),
+            new Bearing(0,3.138f,Place.Bunks),
+            new Bearing(0,4.68f,Place.Meet),
+            new Bearing(Ship.MessPlace(-1).X,4.68f,Place.Turn),
+            new Bearing(Ship.MessPlace(1).X,4.68f,Place.Turn),
+            new Bearing(Ship.MessPlace(-1).X,Ship.Mess.Center.Z,Place.Left),
+            new Bearing(Ship.MessPlace(1).X,Ship.Mess.Center.Z,Place.Right)
         };
 
         readonly Harbor harbor;
@@ -58,6 +64,7 @@ namespace Labyrinth.Motion
         Point here, speed;
         float yaw, age, pause, lookout, inventory, records, idle, resting;
         bool logged;
+        byte meal;
         public Duty Doing { get; private set; }
         public static Outfit Dress(Figure figure) => Outfit.Watch(figure,BodyShape.Resident(0x7361696c7472696dul,1.74f));
 
@@ -87,7 +94,7 @@ namespace Labyrinth.Motion
         // inspections. Never take a cot someone is using or approaching.
         Place Work(in BoatPose boat, IReadOnlyList<Sailor> people, in PropPose cargo, float clock)
         {
-            bool port = true, other = true, casting = false;
+            bool port = true, other = true, casting = false, left = true, right = true;
             for (int i = 0; i < people.Count; i++)
             {
                 var p = people[i];
@@ -98,6 +105,11 @@ namespace Labyrinth.Motion
                     port &= q.X > -.13f;
                     other &= q.X < .13f;
                 }
+                if (Abs(p.Y-Ship.Floor) < .32f && q.Z > 4.42f)
+                {
+                    left &= q.X > -.43f;
+                    right &= q.X < .43f;
+                }
                 if (p.Active && Abs(p.Y-Harbor.Deck) < .3f &&
                     q.X < -1.548f && q.X > Tender.Offset-Tender.HalfBeam && Abs(q.Z-Tender.Station) < 1.77f)
                     casting = true;
@@ -106,7 +118,11 @@ namespace Labyrinth.Motion
                 boat.Tick == 0 && casting) return Place.Brake;
             if (clock >= Rules.Night && (port || other)) return port ? Place.Port : Place.Starboard;
             if (cargo.Visible && cargo.At.Distance(harbor.Cradle) < 1.6f && !logged) return Place.Desk;
-            if (goal != Place.Brake && !Cot(goal) && (from != goal || pause < 6)) return goal;
+            if (clock < Rules.Day*.2f) meal = 0;
+            bool ready = meal == 0 && clock >= Rules.Day*.23f && clock < Rules.Day*.36f ||
+                meal < 2 && clock >= Rules.Day*.54f && clock < Rules.Day*.65f;
+            if (ready && (left || right)) return left ? Place.PortMess : Place.StarboardMess;
+            if (goal != Place.Brake && !Cot(goal) && goal != Place.PortMess && goal != Place.StarboardMess && (from != goal || pause < 6)) return goal;
             float next = Min(lookout,Min(inventory,records));
             if (next > age) return Place.Brake;
             return next == inventory ? Place.Bin : next == records ? Place.Desk : Place.Bow;
@@ -241,6 +257,11 @@ namespace Labyrinth.Motion
                             logged |= cargo.Visible && cargo.At.Distance(harbor.Cradle) < 1.6f;
                         }
                         break;
+                    case Place.PortMess:
+                    case Place.StarboardMess:
+                        Doing = Duty.Mess; face = new Point(goal == Place.PortMess ? 1 : -1,0);
+                        if (pause >= 19) meal = (byte)(clock >= Rules.Day*.54f ? 2 : 1);
+                        break;
                     case Place.Port:
                     case Place.Starboard:
                         Doing = Duty.OffWatch; face = new Point(goal == Place.Port ? -1 : 1,0);
@@ -250,7 +271,7 @@ namespace Labyrinth.Motion
                         break;
                 }
             }
-            resting = Doing == Duty.OffWatch ? pause : 0;
+            resting = Doing == Duty.OffWatch || Doing == Duty.Mess ? pause : 0;
             float turn = Atan2(Sin(face.Yaw-yaw),Cos(face.Yaw-yaw));
             yaw += Rules.Clamp(turn,-3.0f*dt,3.0f*dt);
             Point at = harbor.Ship+here;
@@ -293,6 +314,10 @@ namespace Labyrinth.Motion
                                                   BodyMotion.XYZ(finger,sheet));
                     input.Gaze = finger-at;
                     input.Pitch = -.76f;
+                    break;
+                case Duty.Mess:
+                    BodyMotion.AtMess(ref input,harbor,true);
+                    input.Pitch = -.324f+.118f*Sin(.617f*pause);
                     break;
                 case Duty.OffWatch:
                     var witness = new Sailor { Position = at,Y = boots.Y,Life = Condition.Asleep };

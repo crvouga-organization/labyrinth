@@ -47,6 +47,9 @@ namespace Labyrinth.Art
                     case Ship.Part.Locker:
                         LogBooks(p,half,high);
                         break;
+                    case Ship.Part.Bench:
+                        SeaChest(p,half,high);
+                        break;
                     case Ship.Part.Mess:
                         Mess(p,half,high);
                         break;

@@ -12,6 +12,7 @@ namespace Labyrinth.Art
         internal void DavitPair()
         {
             V deck = At(harbor.Ship,Harbor.Deck);
+            GroundTackle(deck);
             foreach (int end in Sides)
             {
                 V step = deck+new V(Tender.Foot,0,Tender.Station+Tender.Eye(end));
