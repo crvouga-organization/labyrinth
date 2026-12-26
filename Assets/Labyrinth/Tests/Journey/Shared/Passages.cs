@@ -358,11 +358,28 @@ namespace Labyrinth.Tests.Journey
             finally { passable = 0; alive = null; }
         }
 
+        // Isolate one return passage. Otherwise the ordinary walk can
+        // silently go through the other lock and back up the wrong side.
+        internal float ReturnLength(bool shortcut, bool reverse)
+        {
+            var w = site.Works;
+            Point start = w.Sluice.Along(-3), end = w.Entrance.Along(3);
+            passable = shortcut ? Shortcut : Lock;
+            try { return reverse ? Length(end, start) : Length(start, end); }
+            finally { passable = 0; }
+        }
+
         // How far it is to walk, or infinity. For weighing one way against another.
         internal float Length(Expedition game, Point from, Point to, float open)
         {
             passable = 0;
             for (int i = 0; i < 4; i++) if (game[(DoorId)i].Lift >= open) passable |= (byte)(1 << i);
+            try { return Length(from, to); }
+            finally { passable = 0; }
+        }
+
+        float Length(Point from, Point to)
+        {
             try
             {
                 float length = 0;
@@ -371,7 +388,6 @@ namespace Labyrinth.Tests.Journey
                 return length;
             }
             catch (InvalidDataException) { return float.PositiveInfinity; }
-            finally { passable = 0; }
         }
 
         void Stalls(RunPlan plan)
@@ -483,7 +499,7 @@ namespace Labyrinth.Tests.Journey
                         if (d >= 4 && ((barriers[i + offsets[d - 4]] |
                             barriers[i + offsets[(d - 3) % 4]]) & blocked) != 0) continue;
                         float length = d < 4 ? spacing : 1.414214f * spacing;
-                        if (MathF.Abs(floor[n] - floor[i]) > 0.61f * length ||
+                        if (MathF.Abs(floor[n] - floor[i]) > Maze.LaneGrade * length ||
                             rails.Crosses(At(i), At(n), railClearance)) continue;
                     }
                     previous[n] = i;
@@ -532,7 +548,7 @@ namespace Labyrinth.Tests.Journey
                 if (cell == prior) continue;
                 if ((barriers[cell] & ~passable) != 0 || MeetsBank(cell, a, delta) ||
                     MathF.Abs(floor[cell] - floor[prior]) >
-                    0.61f * At(cell).Distance(At(prior))) return false;
+                    Maze.LaneGrade * At(cell).Distance(At(prior))) return false;
                 if (cell / width != prior / width && cell % width != prior % width &&
                     ((barriers[cell / width * width + prior % width] & ~passable) != 0 ||
                      (barriers[prior / width * width + cell % width] & ~passable) != 0)) return false;

@@ -253,6 +253,23 @@ coffer, and a ladder down that stays down. Ladders over walls let down from
 their far side only. One court holds a painted door that opens to whoever goes
 round the pillar the right way.
 
+From the third edition the pressure lock and its shortcut both keep a
+passage to the exit after the Tideglass wakes the maze. The builders set
+aside the same wall foundations before fitting the working shutters. Each
+fall and rising wall must leave a way through the pressure lock alone and
+save at least eight court crossings through the shortcut against the
+unobstructed long way. An older district with less room keeps its original
+saving. These are distances on the court plan. The journey checks compare
+the actual walks in metres in both directions, blocking the other lock each
+time. A fight can cost extra time.
+
+A court on a gate tests the grade before and after furnishing. The shoulder
+of a steep bank may leave only one walk to the opening, even with the
+centre empty. The furnishing grid compares the rise over 0.4 m with the
+same 0.61 slope used in the journey walk. This leaves a small allowance
+for the 0.65 limit of a step inside one grid cell. The survey keeps its
+heights. If a fitting would seal that shoulder it gives way.
+
 The Empty Houses have lower floors too, over a room with a doorway of its own.
 A board shows what it is worth. A sound one is whole and bowed. A rotten one
 has gaps and sheds dust. Both creak under the first foot. The rotten one gives

@@ -59,11 +59,25 @@ namespace Labyrinth.Checks
                 var places = plan.Maze.Bays.Where(b => b.Depth >= 0).Select(b => b.At).Concat(plan.Spots.Select(Destination)).ToList();
                 courts = places.Count - plan.Spots.Count;
                 Require(plan.Maze.Heart >= 0 && plan.Maze.Bays[plan.Maze.Heart].Depth >= 0, $"seed {island.Seed} has no way to the heart");
+                var maze = plan.Maze;
+                int oldWay = plan.Route(maze.Heart, maze.Entry, shortcut: false).Length;
+                int early = plan.Route(maze.Heart, maze.Entry).Length;
+                int late = plan.Route(maze.Heart, maze.Entry, fallen: true).Length;
+                Require(early > 0 && late > 0 && oldWay > early &&
+                        oldWay - late >= Math.Min(Maze.MinimumSaving, oldWay - early),
+                    $"seed {island.Seed} visit {visit} lost its shortcut, {oldWay - early} crossings saved before waking, {oldWay - late} after");
                 foreach (bool fallen in new[] { false, true })
                 foreach (float pad in new[] { .42f, .55f })
                 {
                     var walk = Labyrinth.Tests.Journey.Passages.Country(island, plan, pad, fallen);
                     var cut = walk.Beyond(landing, places);
+                    if (pad == .55f)
+                        foreach (bool reverse in new[] { false, true })
+                        {
+                            float direct = walk.ReturnLength(true, reverse), full = walk.ReturnLength(false, reverse);
+                            Require(direct < full && float.IsFinite(full),
+                                $"seed {island.Seed} visit {visit}, fallen {fallen}, reverse {reverse}: return {direct:F2} vs {full:F2} m");
+                        }
                     if (cut.Count > 0) Console.WriteLine(walk.Sketch(cut[0], 9));
                     Require(cut.Count == 0, $"seed {island.Seed} visit {visit}, {(fallen ? "awake" : "asleep")}: no walk with {pad} m to {string.Join(" ", cut.Take(4))}");
                 }

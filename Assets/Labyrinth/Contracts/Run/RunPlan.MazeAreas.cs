@@ -69,11 +69,17 @@ namespace Labyrinth.Contracts
             RaiseLofts(land, dice, free);
             LeanLadders(land, free);
             PlanRisers(dice);
+            if (Edition < 3) InstallRisers();
             SettleFolk(land, dice, free);
             GrowPuzzles(land, new Dice(Seed, 0x50555a32));
             LayDials(land, dice);
             RaiseStoreys(land, new Dice(Seed, 0x53544f52)); // its own, so that the other areas keep what they had
             FillCourts(land, dice);
+            if (Edition >= 3)
+            {
+                ProtectReturn();
+                InstallRisers();
+            }
         }
 
         // Bays that hold nothing yet and that nobody has to cross.
@@ -203,16 +209,54 @@ namespace Labyrinth.Contracts
                     int delay = Math.Max(20, k * RunRules.RiserPace);
                     risers.Add(new Riser(at, Maze.Ways[d], island.Sample(at).Y, a, b, delay, AreaOf(a)));
                     int[] round = Route(Maze.Heart, Maze.Entry, fallen: true);
-                    if (round.Length > home.Length && round.Length <= first.Length + RunRules.LongestDetour && Whole())
-                    {
-                        Point half = new Point(MathF.Abs(Maze.Ways[d].X), MathF.Abs(Maze.Ways[d].Z)) * Riser.Thick +
-                                     new Point(MathF.Abs(Maze.Ways[d].Z), MathF.Abs(Maze.Ways[d].X)) * Riser.Half;
-                        float y = island.Sample(at).Y;
-                        Built.Add(new Built(BuiltKind.Riser, AreaOf(a), a, at, half, y - 2, y + Riser.Height, key: risers.Count - 1));
-                        break;
-                    }
+                    if (round.Length > home.Length && round.Length <= first.Length + RunRules.LongestDetour && Whole()) break;
                     risers.RemoveAt(risers.Count - 1);
                 }
+            }
+        }
+
+        // The proposed spans still reserve their foundations when furnishing
+        // each court. Keep both ways out once the crew trips the shutters.
+        void ProtectReturn()
+        {
+            if (falls.Count == 0 && risers.Count == 0) return;
+            // Removing a span can only shorten a walk. Compare the
+            // worst short walk with the best long one. This covers any
+            // order of rising, including a wall held down by a body.
+            int oldWay = Route(Maze.Heart, Maze.Entry, shortcut: false).Length;
+            int direct = Route(Maze.Heart, Maze.Entry).Length;
+            int limit = Math.Max(direct, oldWay - Maze.MinimumSaving);
+            var loose = falls.ToArray();
+            var rising = risers.ToArray();
+            falls.Clear();
+            risers.Clear();
+            foreach (var wall in loose)
+            {
+                falls.Add(wall);
+                if (!Useful()) falls.RemoveAt(falls.Count - 1);
+            }
+            foreach (var wall in rising)
+            {
+                risers.Add(wall);
+                if (!Useful()) risers.RemoveAt(risers.Count - 1);
+            }
+
+            bool Useful()
+            {
+                int distance = Route(Maze.Heart, Maze.Entry, fallen: true).Length;
+                return distance > 0 && distance <= limit &&
+                    Route(Maze.Heart, Maze.Entry, shortcut: false, fallen: true).Length > 0;
+            }
+        }
+
+        void InstallRisers()
+        {
+            for (int i = 0; i < risers.Count; i++)
+            {
+                var r = risers[i];
+                Point half = new Point(MathF.Abs(r.Normal.X), MathF.Abs(r.Normal.Z)) * Riser.Thick +
+                             new Point(MathF.Abs(r.Normal.Z), MathF.Abs(r.Normal.X)) * Riser.Half;
+                Built.Add(new Built(BuiltKind.Riser, r.Area, r.From, r.At, half, r.Y - 2, r.Y + Riser.Height, key: i));
             }
         }
 

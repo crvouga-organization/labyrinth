@@ -27,6 +27,11 @@ namespace Labyrinth.Contracts
     public sealed class Maze
     {
         public const float Pitch = Stonework.Bay;
+        // Saved twelve-metre crossings, from the sluice to the entrance.
+        public const int MinimumSaving = 8;
+        // Metres of rise per metre of approach. Keep a little margin
+        // below WalkingRise's instantaneous 0.65 on the sampled grid.
+        public const float LaneGrade = .61f;
         // The keeper's cistern lies across its own court. A sailor can swim
         // it. Nothing else can, and no way in or out may depend on it.
         public const float Wade = .4f;

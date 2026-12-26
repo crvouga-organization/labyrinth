@@ -324,6 +324,9 @@ namespace Labyrinth.Contracts
             where = default;
             const float step = Maze.Pitch / (Cells - 1);
             Point corner = n.At - new Point(6, 6);
+            // The apron can reach the sill around one shoulder of a steep
+            // bank. A clear centreline alone does not leave it walkable.
+            bool apron = Edition >= 3 && n.Place.Gates != 0;
             Point Cell(int i) => corner + new Point(i % Cells, i / Cells) * step;
             for (int pass = 0; pass < 2; pass++)
             {
@@ -418,12 +421,23 @@ namespace Labyrinth.Contracts
                 for (int head = 0; head < tail; head++)
                 {
                     int i = line[head], x = i % Cells, z = i / Cells;
-                    if (x > 0) Step(i - 1);
-                    if (x < Cells - 1) Step(i + 1);
-                    if (z > 0) Step(i - Cells);
-                    if (z < Cells - 1) Step(i + Cells);
+                    if (x > 0) Step(i, i - 1);
+                    if (x < Cells - 1) Step(i, i + 1);
+                    if (z > 0) Step(i, i - Cells);
+                    if (z < Cells - 1) Step(i, i + Cells);
                 }
-                void Step(int i) { if (!walls[i] && !seen[i]) { seen[i] = true; line[tail++] = i; } }
+                void Step(int from, int i)
+                {
+                    if (walls[i] || seen[i]) return;
+                    if (apron)
+                    {
+                        if (float.IsNaN(level[from])) level[from] = island.Sample(Cell(from)).Y;
+                        if (float.IsNaN(level[i])) level[i] = island.Sample(Cell(i)).Y;
+                        if (MathF.Abs(level[from] - level[i]) > step * Maze.LaneGrade) return;
+                    }
+                    seen[i] = true;
+                    line[tail++] = i;
+                }
             }
         }
         readonly List<Spot> beside = new List<Spot>();   // of the court being built on

@@ -259,7 +259,8 @@ namespace Labyrinth.Contracts
             }
         }
 
-        // Close the short way home without ever closing the last one.
+        // Find vulnerable spans on the way home. Fit them together with
+        // the rising walls once all the courts have their locks.
         void DropWalls(Dice dice)
         {
             var bays = Maze.Bays;
