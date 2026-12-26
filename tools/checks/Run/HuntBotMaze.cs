@@ -155,15 +155,15 @@ namespace Labyrinth.Checks.Run
             return false;
         }
 
-        // Awake, the roots feel a walker too. They lie to one side of the
-        // lane, and there is room to pass on the other.
+        // An old chart can tighten the roots even on a quiet step.
+        // On the current island Softly is enough in both directions.
         void Rooted(List<(Point, float)> seen)
         {
             foreach (var h in plan.Hazards)
             {
                 float gap = h.At.Distance(Here);
                 if (h.Kind == HazardKind.Hand && gap < 30 && !Run.Still(h.Kind)) seen.Add((h.At, MathF.Min(Hazard.HandLength + .35f, gap - .4f)));
-                if (h.Kind == HazardKind.Roots && Run.Awake && gap < 30) seen.Add((h.At, MathF.Min(h.Reach + .12f, gap - .4f)));
+                if (h.Kind == HazardKind.Roots && Run.RootsFeelSteps && gap < 30) seen.Add((h.At, MathF.Min(h.Reach + .12f, gap - .4f)));
             }
             seen.RemoveAll(x => x.Item2 <= .1f);
         }

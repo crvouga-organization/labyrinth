@@ -33,8 +33,11 @@ namespace Labyrinth.Simulation
         public int Phase => crew.Phase;
         public int Lid { get; private set; }
         public byte Stock => life.Stock;
-        // Once the maze wakes, the town goes home and stays there.
-        int TownClock => run != null && run.Awake ? Math.Max(Clock, Rules.Dusk) : Clock;
+        // Some old saves already sent the town home in daylight. Keep
+        // that evening until the sun catches up, without a second dawn.
+        bool earlyEvening;
+        int TownClock => earlyEvening || run != null && plan.Edition < 3 && run.Awake
+            ? Math.Max(Clock, Rules.Dusk) : Clock;
         public byte HunterHealth { get; private set; } = Rules.HunterHealth;
         public byte HunterStun { get; private set; }
         public byte PaidMask { get; private set; }
@@ -273,6 +276,7 @@ namespace Labyrinth.Simulation
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
             (life as IVoyageFamilies)?.Invite(hunting);
             life.Bind(Island, null);
+            earlyEvening = false;
             BeginRun(null);
             Weather = Conditions();
             BindContacts();
@@ -427,6 +431,7 @@ namespace Labyrinth.Simulation
             AdvanceReach();
             if (life is IVoyageCargoObserver observer)
                 observer.ObserveCargo(Lid == Harbor.Open && !Won ? this[BodyId.Tideglass] : default, Grip, Carrier);
+            if (Clock >= Rules.Dusk || Clock < oldClock) earlyEvening = false;
             life.Step(Tick, TownClock, crew.Sailors, crew.Commands);
             Weather = Conditions();
             if (run == null) ResidentClaim();

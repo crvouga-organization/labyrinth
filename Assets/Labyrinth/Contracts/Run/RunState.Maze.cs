@@ -43,7 +43,10 @@ namespace Labyrinth.Contracts
         public bool Stirring(int grave) => plan.Graves[grave].Restless && Lids[grave] >= RunRules.PryTicks * RunRules.PryTell && Lids[grave] < RunRules.PryTicks;
 
         // Held by a root or a hand, and not yet let go.
-        public int Loose => Awake ? RunRules.SnareRestAwake : RunRules.SnareRest;
+        // A careful step fits between the arches in both directions.
+        // Old charts have roots that tighten when the glass moves.
+        public bool RootsFeelSteps => plan.Edition < 3 && Awake;
+        public int Loose => RootsFeelSteps ? RunRules.SnareRestAwake : RunRules.SnareRest;
         public bool Snared(int seat) => Snare[seat] > Loose;
 
         // Whether somebody has a reason to go, once nobody is looking.

@@ -511,7 +511,7 @@ namespace Labyrinth.Simulation
                 switch (h.Kind)
                 {
                     case HazardKind.Roots:
-                        bool heavy = v.Dodge > 0 || p.Moving && (run.Awake || crew.Intent(seat).Walk.Length > 1.02f);
+                        bool heavy = v.Dodge > 0 || p.Moving && (run.RootsFeelSteps || crew.Intent(seat).Walk.Length > 1.02f);
                         if (!heavy || run.Snare[seat] > 0 || d.Length > h.Reach || p.Y > h.Y + 1) break;
                         run.Snare[seat] = (byte)(run.Loose + RunRules.SnareTicks);
                         v.Dodge = 0;

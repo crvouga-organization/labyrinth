@@ -12,6 +12,8 @@ namespace Labyrinth.Checks.Run
         internal void Pursuit()
         {
             if (game.HuntPlan.Edition < 3) return;
+            OneSunset();
+            CrossRoots();
             using var g = Hunted(2, out Point here, out Point beyond);
             g.Calm();
             var run = g.Hunt;
@@ -35,16 +37,18 @@ namespace Labyrinth.Checks.Run
             using var shifted = Mount(g.Checkpoint());
             using var replay = Mount(g.Checkpoint());
             Point moved = default;
+            bool found = false;
             foreach (var bay in g.HuntPlan.Maze.Bays)
             {
                 if (bay.At.Distance(here) < 8 || bay.At.Distance(from) > RunRules.NearFoes - 6 ||
                     (bay.At - from).Unit.Dot((here - from).Unit) > .4f ||
                     shifted.Glimpse(from, bay.At) || !shifted.Room(bay.At)) continue;
                 moved = bay.At;
+                found = true;
                 Put(shifted, 0, bay.At, bay.Y + .02f);
                 break;
             }
-            Program.Require(moved.Squared > 0, "The trial needs a second hiding place");
+            Program.Require(found, "The trial needs a second hiding place");
             for (int i = 0; i < Rules.Hz; i++)
             {
                 Tick(g);
@@ -62,6 +66,72 @@ namespace Labyrinth.Checks.Run
             Program.Require(g.Checkpoint().AsSpan().SequenceEqual(replay.Checkpoint()),
                 "The sound was forgotten after reload");
             ThroughStone();
+        }
+
+        // An older build really did send the settlement home while it
+        // was still light. Its checkpoint should survive a second save.
+        void OneSunset()
+        {
+            using var day = Mount(start);
+            using var old = Mount(start);
+            day.Hunt.Awake = old.Hunt.Awake = true;
+            day.Hunt.AwakeTicks = old.Hunt.AwakeTicks = 1;
+            old.EarlierEvening();
+            Tick(old);
+            Tick(day);
+            Program.Require(day.Clock < Rules.Dusk && day.VillageHour == day.Clock &&
+                old.VillageHour == Rules.Dusk && day.Clock == old.Clock,
+                "Lifting the glass changed the hour of work");
+            byte[] past = old.Checkpoint();
+            using var replay = Mount(past);
+            Program.Require(past.AsSpan().SequenceEqual(replay.Checkpoint()), "Lost an early evening on reload");
+            int number = day.Hunt.Day;
+            foreach (var visit in new[] { old, replay, day })
+            {
+                Tick(visit);
+                Program.Require(visit.VillageHour == (visit == day ? visit.Clock : Rules.Dusk),
+                    "The old village went back to work before the sun caught up");
+                visit.Hour(Rules.Dusk - 1);
+                Tick(visit);
+                Tick(visit);
+                Program.Require(visit.Clock == Rules.Dusk + 1 && visit.VillageHour == visit.Clock &&
+                    visit.Hunt.Day == number, "Evening was counted twice");
+                visit.Hour(Rules.Day - 1);
+                Tick(visit);
+                Tick(visit);
+                Program.Require(visit.Clock == 1 && visit.VillageHour == 1 && visit.Hunt.Day == number + 1,
+                    "The town missed dawn with the glass out");
+            }
+            Program.Require(old.Checkpoint().AsSpan().SequenceEqual(replay.Checkpoint()),
+                "The old evening changed after a night and a reload");
+        }
+
+        // The same patch and the same footfall have the same effect on
+        // both legs. Change only the stride on the saved patch.
+        void CrossRoots()
+        {
+            using var before = Mount(start);
+            before.Calm();
+            foreach (var h in before.HuntPlan.Hazards)
+            {
+                if (h.Kind != HazardKind.Roots || !before.Room(h.At)) continue;
+                Put(before, 0, h.At, h.Y + .02f);
+                foreach (bool awake in new[] { false, true })
+                {
+                    before.Hunt.Awake = awake;
+                    before.Hunt.AwakeTicks = awake ? 1 : 0;
+                    var checkpoint = before.Checkpoint();
+                    using var walk = Mount(checkpoint);
+                    using var rush = Mount(checkpoint);
+                    Point stride = new Point(1, 0);
+                    Tick(walk, stride);
+                    Tick(rush, stride * Walking.Sprint);
+                    Program.Require(walk[0].Moving && !walk.Hunt.Snared(0) && rush.Hunt.Snared(0),
+                        $"The roots at {h.At} ignored the stride (awake {awake})");
+                }
+                return;
+            }
+            throw new InvalidOperationException("The walking trial needs a reachable root patch");
         }
 
         // Adjacent courts are closer in a straight line. A wall forces

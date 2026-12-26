@@ -273,6 +273,8 @@ namespace Labyrinth.Simulation
             ValidateManifest();
             life.Bind(Island, r.ReadBytes(remaining));
             Valid(life.Stock == stock, "village stock");
+            earlyEvening = run != null && plan.Edition >= 3 && run.Awake && Clock < Rules.Dusk &&
+                life is IVoyageCalendar hours && hours.Clock == Rules.Dusk;
             Weather = Conditions();
             BindContacts(waiting);
             if (reaching) Valid(ReachValid(), "unreachable pending grip");

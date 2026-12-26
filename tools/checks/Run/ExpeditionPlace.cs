@@ -25,6 +25,8 @@ namespace Labyrinth.Simulation
 
         // The same day at another hour, with every animal on its lane.
         internal void Hour(int clock) { crew.Restore(Tick, clock, Phase); changed = 0; }
+        internal int VillageHour => ((IVoyageCalendar)life).Clock;
+        internal void EarlierEvening() => earlyEvening = true;
 
         // Whether an animal is what somebody walks into that way.
         internal bool Penned(int seat, Point way)

@@ -55,6 +55,12 @@ namespace Labyrinth.Simulation
         Air At(uint run, ulong tick, int clock);
     }
 
+    // The hour already recorded in the village's own checkpoint.
+    public interface IVoyageCalendar
+    {
+        int Clock { get; }
+    }
+
     public readonly struct Air
     {
         public readonly float DaylightHours, Rain, Wind;

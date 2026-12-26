@@ -8,7 +8,7 @@ namespace Labyrinth.Session
 {
     // The expedition owns the village and its clock. UnityContacts attaches the
     // current population to the same world after each Bind, including Restore.
-    public sealed class VillageLife : IVoyageLife, IVoyageWeather, IVoyageSpeakers, IVoyageCargoObserver,
+    public sealed class VillageLife : IVoyageLife, IVoyageWeather, IVoyageCalendar, IVoyageSpeakers, IVoyageCargoObserver,
                                       IVoyageCounter, IVoyagePedestrians, IVoyageFamilies, IVoyageWoods
     {
         public Village Village { get; private set; }
@@ -28,6 +28,7 @@ namespace Labyrinth.Session
 
         public byte[] Save() => Village.Save();
         public byte Stock => Village.Stock;
+        int IVoyageCalendar.Clock => Village.Clock;
         ReadOnlySpan<Resident> IVoyagePedestrians.Residents => Village.Residents;
         void IVoyagePedestrians.Approach(int id, BodyId source, Point pressure, float separation) =>
             Village.Approach(id, source == BodyId.Tideglass ? -1 : (int)source, pressure, separation);
