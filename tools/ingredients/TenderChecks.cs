@@ -72,6 +72,10 @@ namespace Labyrinth.Baking
                 var moved = longer.Passage(tick);
                 Require(moved.Center.Distance(boat.Center+shift) < .0001f &&
                     MathF.Abs(moved.Yaw-boat.Yaw) < .0001f,"berth changed the stroke or heading",tick);
+                var lever = TenderRig.Frame(TenderPart.Brake,port,boat,default);
+                var brake = boat.Fit(port,Tender.Gear.BrakeBar);
+                Require(V.Distance(lever.Position(V.UnitY*Tender.HandleRise),At(brake.At,brake.Y)) < .0005f,
+                    "brake missed the handle",tick);
                 var fitted = TenderRig.Frame(TenderPart.Brow,port,boat,default);
                 var heel = fitted.Position(new V(0,0,brow.Min.Z));
                 Require(V.Distance(heel,At(boat.World(new Point(0,boat.Heel)),boat.Sole)) < .004f,

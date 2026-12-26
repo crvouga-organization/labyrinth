@@ -7,7 +7,7 @@ namespace Labyrinth.Art
 {
     // Ordered to double as the small table of ingredient names. A mounting
     // is local to the current observation, never stored in the ingredient.
-    public enum TenderPart : byte { None, Cutter, Shutter, Upper, Brow, PortOar, StarboardOar, Falls, Yokes, Port, Starboard, Drums }
+    public enum TenderPart : byte { None, Cutter, Shutter, Upper, Brow, PortOar, StarboardOar, Brake, Falls, Yokes, Port, Starboard, Drums }
 
     // All pieces are rigid apart from the vertical runs of hemp. One scale
     // changes all four legs of each purchase, keeping both sheaves in contact.
@@ -43,6 +43,10 @@ namespace Labyrinth.Art
                     var oar = Tender.Oar(pose, part == TenderPart.PortOar ? -1 : 1);
                     var at = new V(oar.Pin.X,oar.PinY,oar.Pin.Z);
                     return InBoat(at,Q.CreateFromYawPitchRoll(oar.Yaw,oar.Pitch,oar.Roll));
+                case TenderPart.Brake:
+                    var foot = harbor.Ship+Tender.Brake;
+                    return new TenderRig(new V(foot.X,Harbor.Deck+Tender.BrakePivot,foot.Z),
+                        Q.CreateFromAxisAngle(V.UnitZ,pose.BrakeAngle),V.One);
                 case TenderPart.Falls:
                     float bottom = pose.RingY+Bottom;
                     return new TenderRig(cross+V.UnitY*Bottom,Q.Identity,new V(1,Harbor.Deck+Tender.Strand-bottom,1));

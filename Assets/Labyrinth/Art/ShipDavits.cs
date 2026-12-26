@@ -54,6 +54,10 @@ namespace Labyrinth.Art
                 Box(step+Z*end*.895f+Y*.851f,.169f,.204f,.118f,Iron,Metal);
                 Coil(step+Z*end*.521f+X*.328f+Y*.012f,.185f);
             }
+            V brake = deck+At(Tender.Brake,Tender.BrakePivot);
+            Box(brake-X*.071f,.204f,.113f,.473f,Iron,Metal);
+            Spar(brake-Z*.284f,brake+Z*.284f,.059f,.059f,Brass,Metal,9);
+            Beam(brake-Z*.197f,brake-Z*.197f-Y*.166f-X*.09f,.046f,Brass,Metal);
             Bell(deck+At(Tender.Bell,0),X,.6f,.981f);
             // The shelf ends outside the cap rail, just short of the
             // suspended boat. The last inch clears the rising shutter.
@@ -91,6 +95,19 @@ namespace Labyrinth.Art
                 case TenderPart.Brow: LandingBrow(); break;
                 case TenderPart.PortOar:
                 case TenderPart.StarboardOar: AshOar(); break;
+                case TenderPart.Brake:
+                    var grip = Y*Tender.HandleRise;
+                    Spar(grip-Z*Tender.HandleHalf,grip+Z*Tender.HandleHalf,.029f,.029f,Teak,Wood,10);
+                    foreach (int s in Sides)
+                    {
+                        V cheek = Z*(.109f*s);
+                        Beam(cheek,cheek+grip,.043f,Iron,Metal,.059f);
+                        Spar(cheek-Z*.021f,cheek+Z*.021f,.064f,.064f,Brass,Metal);
+                        V end = grip+Z*(s*Tender.HandleHalf);
+                        Spar(end-Z*.015f,end+Z*.015f,.034f,.034f,Brass,Metal);
+                        Spar(cheek+grip-Z*.021f,cheek+grip+Z*.021f,.045f,.045f,Brass,Metal);
+                    }
+                    break;
                 case TenderPart.Drums:
                     foreach (int end in Sides) FallDrum(Z*(end*Tender.Span));
                     break;

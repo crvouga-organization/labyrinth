@@ -20,6 +20,8 @@ namespace Labyrinth.Contracts
         public const float Haul = 3.8f;
         public const float DrumRadius = .135f;
         public const int Purchase = 4;
+        public static readonly Point Brake = new Point(Foot+.093f,Station-Span);
+        public const float BrakePivot = .941f, HandleRise = .354f, HandleHalf = .287f;
         public const int Lower = 3 * Rules.Hz, Released = Lower + Rules.Hz / 2;
         public const int Clear = Released + 39, Passage = 30 * Rules.Hz;
         public const float Strand = 3.58f, Ring = 1.18f, Gather = 1.43f;
@@ -40,7 +42,7 @@ namespace Labyrinth.Contracts
         // are measured in each fitting's own axes. Angles are radians.
         public enum Gear : byte
         {
-            Fixed, Brow, GateBoard, UpperGate, PortLoom, PortBlade, StarboardLoom, StarboardBlade, BowYoke, SternYoke
+            Fixed, Brow, GateBoard, UpperGate, PortLoom, PortBlade, StarboardLoom, StarboardBlade, BrakeBar, BowYoke, SternYoke
         }
         public readonly struct Contact
         {
@@ -128,6 +130,18 @@ namespace Labyrinth.Contracts
         public float Rise(float z) => z >= Tender.Head ? Tender.Drop : MathF.Max(0,(z-Heel)*Slope);
         public float Floor(Point world) => Sole + (Davits ? Rise(Local(world).Z) : 0);
         public float BrowAngle => -MathF.Atan(Slope);
+        // The load comes back onto the pawl at either stop. Lift the
+        // brake against the first turn, then let the pull die away.
+        public float BrakeAngle
+        {
+            get
+            {
+                float t = MathF.Min(Tick,2*Tender.Passage-Tick);
+                float lower = Rules.Ease(t/11)*Rules.Ease((Tender.Lower-t)/11);
+                float gather = Rules.Ease((t-Tender.Released)/8)*Rules.Ease((Tender.Clear-t)/8);
+                return -.411f-.485f*(lower+gather);
+            }
+        }
         public float GateAngle => -.5f*MathF.PI*Shut;
         public float UpperAngle => -MathF.PI-GateAngle;
         public float JointX => Tender.Hinge-.5f*Tender.Gate*MathF.Cos(GateAngle);
@@ -168,6 +182,12 @@ namespace Labyrinth.Contracts
                         new Point(blade ? Tender.SpoonEdge*.5f : Tender.SleeveRadius,(tip-heel)*.5f),
                         blade ? Tender.SpoonWidth : Tender.SleeveRadius*2,Yaw+oar.Yaw,oar.Pitch,
                         blade ? oar.Roll : 0);
+                case Tender.Gear.BrakeBar:
+                    float angle = BrakeAngle;
+                    var lever = Tender.Brake-new Point(MathF.Sin(angle)*Tender.HandleRise,0);
+                    return new Tender.Contact(harbor.Ship+lever,
+                        Harbor.Deck+Tender.BrakePivot+MathF.Cos(angle)*Tender.HandleRise,
+                        new Point(.027f,Tender.HandleHalf),.054f,roll:angle);
                 case Tender.Gear.BowYoke:
                 case Tender.Gear.SternYoke:
                     return new Tender.Contact(harbor.Ship+Tender.Block(gear == Tender.Gear.BowYoke ? 1 : -1),
