@@ -26,12 +26,16 @@ namespace Labyrinth.Checks.Run
 
         readonly Expedition game;
         readonly byte[] start;
-        readonly Chart chart;
+        readonly (IIsland First, IIsland Second) chart;
         readonly Command[] input = new Command[1];
 
-        internal HuntTrials(Chart chart)
+        // A studio fight on the other island must also take its footing,
+        // courts and checkpoint from that page of the original chart.
+        internal HuntTrials(Chart pair, IIsland site = null)
         {
-            this.chart = chart;
+            if (site == null || ReferenceEquals(site, pair.First)) chart = (pair.First, pair.Second);
+            else if (ReferenceEquals(site, pair.Second)) chart = (pair.Second, pair.First);
+            else throw new ArgumentException("The scene is outside the trial chart", nameof(site));
             game = Mount(null);
             game.Join(0);
             var harbor = game.Harbor;
