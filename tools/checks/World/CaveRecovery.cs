@@ -5,6 +5,15 @@ using Labyrinth.Simulation;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
 
+namespace Labyrinth.Simulation
+{
+    public sealed partial class Expedition
+    {
+        // Inspect the support decoded by Restore, including on voyages with wildlife.
+        internal bool AlternateFruitBed => alternateFruitBed;
+    }
+}
+
 namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
@@ -70,10 +79,6 @@ namespace Labyrinth.Checks
                 throw new InvalidOperationException("Missing raised support at " + target);
             }
 
-            // These voyages have no hunt. An active wildlife encounter
-            // prefixes the original layout with a four-byte VYP5 record.
-            static bool Raised(byte[] save) => save[save[3] == '5' ? 7 : 3] == '4';
-
             void Drop(float surface, bool alternate, HistoricalSlab? span = null)
             {
                 var input = new CargoResult();
@@ -101,14 +106,17 @@ namespace Labyrinth.Checks
                             crossing.Fruit.HasValue && crossing[0].Items == 0, "took fruit through a bridge");
                 }
                 using var back = Expedition.Restore(saved, island, other, input, new BenchVillage());
-                Require(Raised(saved) == alternate && back.FruitBottom == surface &&
+                Require(back.AlternateFruitBed == alternate && back.FruitBottom == surface &&
                         saved.AsSpan().SequenceEqual(back.Checkpoint()) && back.Hint(0).Action == UseAction.TakeFruit,
-                        $"fruit recovery at {target}, magic {(char)saved[3]} (alternate {alternate}), " +
+                        $"fruit recovery at {target}, alternate {back.AlternateFruitBed}/{alternate}, " +
                         $"bottom {back.FruitBottom:R}/{surface:R}, same bytes {saved.AsSpan().SequenceEqual(back.Checkpoint())}, " +
                         $"action {back.Hint(0).Action}");
                 Require(back.Step(new[] { new Command(3, default, yaw, 0, Verb.Use) }) &&
-                        back.Fruit == null && back[0].Items == 1 && !Raised(back.Checkpoint()),
-                        "lost a provision on the return");
+                        back.Fruit == null && back[0].Items == 1, "lost a provision on the return");
+                using var taken = Expedition.Restore(back.Checkpoint(), island, other,
+                                               new CargoResult(), new BenchVillage());
+                Require(!taken.AlternateFruitBed && taken.Fruit == null && taken[0].Items == 1,
+                        $"fruit support or inventory changed after picking up the provision at {target}");
             }
         }
 
