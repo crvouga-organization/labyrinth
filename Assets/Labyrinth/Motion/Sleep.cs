@@ -127,6 +127,7 @@ namespace Labyrinth.Motion
     public sealed partial class BodyMotion
     {
         readonly SleepFit padding;
+        Point aisle;
         BedSupport bed;
         float settling, turnAngle;
 
@@ -152,7 +153,11 @@ namespace Labyrinth.Motion
                 return;
             }
             bool asleep = input.Bed.Active && input.Velocity.Squared == 0;
-            if (asleep) bed = input.Bed;
+            if (asleep)
+            {
+                bed = input.Bed;
+                aisle = input.Position;
+            }
             bool turning = settling > 0 && settling < 0.42f;
             settling = cut ? (asleep ? 1 : 0) : Clamp(settling + dt * (asleep ? 0.46f : -0.65f), 0, 1);
             if (settling == 0) return;
@@ -204,10 +209,15 @@ namespace Labyrinth.Motion
             var collar = Bend(pose.Neck - pose.Chest, neck - chest);
             var skull = Bend(pose.Head - pose.Neck, head - neck);
             var start = pose.Pelvis;
-            pose.Pelvis = Vector3.Lerp(pose.Pelvis, pelvis, sit);
+            // On waking the sailor can already be walking. Start the
+            // roll at the actual ladder and add the movement separately
+            // so the body never has to catch up in one final lurch.
+            var walk = bed.Stacked ? XYZ(input.Position - aisle) : default;
+            pose.Pelvis = Vector3.Lerp(pose.Pelvis - walk, pelvis, sit);
             float pass = 0;
             if (bed.Stacked)
             {
+                pose.Pelvis.X += walk.X * (1 - settling * settling);
                 float liftTo = start.Y + (pelvis.Y - start.Y) * lie;
                 float overhead = Harbor.Deck - ShipLayout.DeckThickness - .18f;
                 pose.Pelvis.Y = Min(liftTo, overhead - shoulders.Y - collar.Y - skull.Y);
@@ -234,6 +244,12 @@ namespace Labyrinth.Motion
                     shoulders = up * y + (flat.LengthSquared() < 1e-8f ? along : Vector3.Normalize(flat)) * reach;
                 }
             }
+            // Give the head the first quarter of the rise to clear the
+            // end board. Spread the distance walked along the aisle at
+            // a constant pace over the remaining three quarters.
+            float released = 1 - settling;
+            float travel = released > .25f ? walk.Z * ((released - .25f) / (.75f * released)) : 0;
+            pose.Pelvis.Z += travel;
             pose.Chest = pose.Pelvis + shoulders;
             pose.Neck = pose.Chest + collar;
             pose.Head = pose.Neck + skull;
@@ -246,9 +262,9 @@ namespace Labyrinth.Motion
                 // Keep the bent knees toward the aisle while the feet
                 // pass the end board, then roll them up under the deck.
                 var side = XYZ(bed.Headward.Right);
-                float aisle = Sign(Vector3.Dot(start - XYZ(bed.Bed), side));
-                pole += side * (aisle * pass * (1 + 2 * Ease((settling - .42f) / .24f)));
-                legroom = Min(legroom, bed.HalfLength + Vector3.Dot(pose.Pelvis - XYZ(bed.Bed), along));
+                float outward = Sign(Vector3.Dot(start - walk - XYZ(bed.Bed), side));
+                pole += side * (outward * pass * (1 + 2 * Ease((settling - .42f) / .24f)));
+                legroom = Min(legroom, bed.HalfLength + Vector3.Dot(pose.Pelvis - XYZ(bed.Bed), along) + travel);
             }
             pose.LeftFoot = FoldLeg(pose.LeftFoot, start, pose.Pelvis, -across, pole, forward, -1, rotate, legroom);
             pose.RightFoot = FoldLeg(pose.RightFoot, start, pose.Pelvis, across, pole, forward, 1, rotate, legroom);

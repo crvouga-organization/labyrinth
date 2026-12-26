@@ -18,7 +18,7 @@ namespace Labyrinth.Checks
             var settings = new Preferences { DeckMotion = 0 };
             float miss = 0, gap = float.MaxValue, step = 0, largest = 0;
             int confirmed = 0;
-            float frame = float.MaxValue, knees = float.MaxValue, heel = float.MaxValue;
+            float frame = float.MaxValue, knees = float.MaxValue, heel = float.MaxValue, departing = 0;
             for (int id = 0; id < Rules.Crew; id++)
             {
                 var outfit = Outfit.Crew(People, id);
@@ -146,10 +146,39 @@ namespace Labyrinth.Checks
                     Require(motion.Resting == 0, "a fall became a sleep");
                     sailor.Life = Condition.Awake;
                 }
+
+                // Run aft immediately on waking. The old pose lingered
+                // in the opening while the player moved three metres.
+                foreach (float z in new[] { 2.86f, 3.76f })
+                {
+                    motion = new BodyMotion(outfit);
+                    sailor.Life = Condition.Asleep;
+                    sailor.Moving = false;
+                    sailor.Position = harbor.Ship + new Point(side * .75f, z);
+                    sailor.Yaw = MathF.PI;
+                    floor = FootSupport.Ship(harbor, sailor.Position, sailor.Y);
+                    var input = BodyInput.Crew(sailor, default, floor, floor);
+                    input.RestAboard(harbor, sailor);
+                    var prior = Observe(input, true);
+                    sailor.Life = Condition.Awake;
+                    sailor.Moving = true;
+                    var walk = new Point(0, -4);
+                    for (int n = 0; n < 2 * Rules.Hz; ++n)
+                    {
+                        sailor.Position += walk * Rules.Seconds;
+                        floor = FootSupport.Ship(harbor, sailor.Position, sailor.Y);
+                        var eye = Observe(BodyInput.Crew(sailor, walk, floor, floor));
+                        departing = MathF.Max(departing, Vector3.Distance(prior, eye) * Rules.Hz);
+                        prior = eye;
+                    }
+                    Require(motion.Resting == 0, "walked down the aisle in bed");
+                }
             }
             Console.WriteLine($"Resting eyes {confirmed}, joint error {1000*miss:F3} mm, overhead {gap:F3} m, " +
                 $"largest step {step:F3} m, standing error {largest:F3} m");
             Console.WriteLine($"Aisle to pillow, headboard or rod {frame:F3} m, knees {knees:F3} m, guard {heel:F3} m");
+            Console.WriteLine($"Waking into a 4 m/s walk, peak eye speed {departing:F2} m/s");
+            Require(departing >= 3.99f && departing < 7.5f, "camera lurched leaving the berth");
             Require(frame > .065f && knees > 0 && heel > 0 && heel < .1f, "clipped a box berth");
             Require(miss < .0002f && largest > .54f && gap > .08f && step < .17f, "unsafe resting eye");
         }
