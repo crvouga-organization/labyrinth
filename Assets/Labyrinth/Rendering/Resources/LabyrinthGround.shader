@@ -138,6 +138,24 @@ Shader "Labyrinth/Ground"
                     o.rough = lerp(o.rough, b.z, near); o.shelter = lerp(o.shelter, b.w, near);
                 }
             }
+            // A full unit shades as a 5 cm step. The fringe grows to
+            // 22 mm in damp earth, thinner on rock. Only a cut in deep
+            // soil exposes the full bank beneath it.
+            float RootMat(float bare, float moist, float cut)
+            {
+                return lerp((.18 + .26 * moist) * (1 - .75 * bare), 1, cut);
+            }
+            float Relief(float mat, float sod, float rut, float wear, float moist)
+            {
+                return mat * sod - rut * wear * (.34 + .66 * moist);
+            }
+            // Rubble fans out from the same exposed slope. Loose grain
+            // disturbs its fringe, leaving intact soil and bare scree alone.
+            float Gravel(float scree, float grain)
+            {
+                float fringe = 4 * scree * (1 - scree);
+                return smoothstep(.125, .985, scree + .45 * fringe * grain);
+            }
             // A shallow road cut wears back to its bed first where
             // water can run downhill and wheels have broken the crust.
             float RoadCut(float bare, float steep, float wear, float rut, float patch)
@@ -223,7 +241,7 @@ Shader "Labyrinth/Ground"
 
                 // Shares, from the top of the pile down. The grain breaks every
                 // edge up, finer the closer one looks.
-                float crumb = away < 40 ? Patch(flat * 6.3 + 11) - .5 : 0;
+                float crumb = away < 40 ? (Patch(flat * 6.3 + 11) - .5) * smoothstep(40, 26, away) : 0;
                 float grain = ((fine - .5) * 1.1 + crumb * .8) * .9;
                 float turf = TurfShare(wear, tilled, litter, edge, slope, TurfLoss(bare, moist), spots);
                 float knot = 0;
@@ -232,17 +250,18 @@ Shader "Labyrinth/Ground"
                 // rock. The turf hangs over its edge in tussocks.
                 float deep = smoothstep(.62, .25, bare + .25 * (wide - .5));
                 float cut = smoothstep(.22, .36, slope + .10 * (mid - .5) + .10 * (fine - .5)) * deep * (marine ? 0 : 1);
-                float sod = Torn(turf, (1.5 + 2.2 * cut) * knot + .9 * crumb + .4 * (fine - .5));
+                float sod = Torn(turf, (1.5 + 2.2 * cut) * knot + .62 * crumb + .4 * (fine - .5));
                 // It ends in a low step, and the step shows its roots.
                 float close = smoothstep(24, 12, away);
                 // Measure the lip of a wheel print with the same gradient
                 // as the edge of the sod. Damp earth yields up to 5 cm.
-                float profile = sod - rut * wear * (.34 + .66 * moist);
+                float mat = RootMat(bare, moist, cut);
+                float profile = Relief(mat, sod, rut, wear, moist);
                 float2 rise = float2(ddx(profile), ddy(profile));
                 float square = dx.x * dy.z - dx.z * dy.x;
                 rise = float2(rise.x * dy.z - rise.y * dx.z, rise.y * dx.x - rise.x * dy.x) / (abs(square) < 1e-9 ? 1e-9 : square);
                 rise *= .05 * close / max(1, length(rise) * .05);
-                float roots = smoothstep(.28, .50, sod) * smoothstep(.92, .58, sod) * smoothstep(60, 20, away) * smoothstep(.10, .30, turf) * saturate(1 - 4 * litter);
+                float roots = mat * smoothstep(.28, .50, sod) * smoothstep(.92, .58, sod) * smoothstep(60, 20, away) * smoothstep(.10, .30, turf) * saturate(1 - 4 * litter);
                 rise *= saturate(1 - 3 * litter);
                 float cliff = smoothstep(.24, .42, slope + .20 * (bare - .4) + .12 * (mid - .5)) * (1 - deep * smoothstep(.74, .56, slope));
                 float brook = smoothstep(-.18, .10, under + .16 * (mid - .5)) * (marine ? 0 : 1);
@@ -300,7 +319,7 @@ Shader "Labyrinth/Ground"
                     tread -= left;   // excludes the rock and washed sand already laid down
                 }
                 if (litter > .05) Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
-                Rank(k, left, SKIN_GRAVEL, lerp(Eroded(scree * .9, grain), scree * .8, smoothstep(30, 120, away)));
+                Rank(k, left, SKIN_GRAVEL, lerp(Gravel(scree, grain), scree * .8, smoothstep(30, 120, away)));
                 Rank(k, left, SKIN_TURF, sod);
                 Rank(k, left, SKIN_SOIL, 1);
                 // On a steep place a scan seen from above would run down in

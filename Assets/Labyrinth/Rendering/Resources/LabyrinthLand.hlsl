@@ -75,11 +75,31 @@ float TurfShare(float wear, float tilled, float litter, float edge, float slope,
 
 // Sod does not end at a line. It breaks up into tussocks as wide as a knot,
 // with holes on the near side and loose clumps on the far side.
-float KnotAt(float2 p) { return Patch(p * 2.6 + 5.7) - .5; }
+// Ground, blades and distant tufts share the same metre coordinates.
+// Triangles avoid lining the roots up in rows. Each corner contributes
+// a gradient that fades to zero at the opposite edge.
+float KnotAt(float2 p)
+{
+    float2 q = p * 1.15 + 5.7;
+    float2 cell = float2(q.x - .57735027 * q.y, 1.15470054 * q.y);
+    float2 base = floor(cell), f = cell - base;
+    float side = step(1, f.x + f.y);
+    float3 x = f.x + .5 * f.y - float3(1, .5, 1.5 * side);
+    float3 z = .8660254 * (f.y - float3(0, 1, side));
+    float3 w = saturate(1 - (4.0 / 3.0) * (x * x + z * z));
+    float3 h = 4 * float3(Hash12(base + float2(1, 0)), Hash12(base + float2(0, 1)), Hash12(base + side));
+    // Fold one random turn per corner around a diamond.
+    float3 across = abs(h - 2) - 1, along = 1 - abs(abs(h - 1) - 2);
+    w *= w;
+    return 2.48 * dot(w * w, x * across + z * along);
+}
 float Torn(float turf, float knots)
 {
-    float x = turf - .5 + knots * saturate(turf * 6 - .6) * saturate((1 - turf) * 5);
-    return saturate(.5 + 2 * x);
+    // Fade out clumps before the blade and ground passes stop
+    // sampling them on bare soil and in unbroken grass.
+    float edge = saturate((turf - .1) / .87);
+    float x = turf - .5 + knots * (3.4 * edge * (1 - edge));
+    return smoothstep(-.46, .46, x);
 }
 
 // Sun-bleached on dry banks, deep green in the damp. 0 dry, 1 lush.

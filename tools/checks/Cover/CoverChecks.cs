@@ -49,6 +49,26 @@ namespace Labyrinth.Checks
         static void CheckRoadRoughness()
         {
             var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthGround.shader"));
+            // On a level road, hold wheel traffic and slope fixed. The
+            // damp bank carries a thicker fringe than bare stone. Only
+            // a deep cut can expose a lip as tall as a loaded wheel rut.
+            float Lip(float rock, float water, float cut = 0) => .05f * shader.Of("RootMat", rock, water, cut);
+            float wet = Lip(.05f, .9f), dry = Lip(.05f, .2f), bank = Lip(.9f, .9f);
+            Require(bank < dry && dry < wet && wet < .025f && Lip(.05f, .9f, 1) == .05f,
+                    "sod depth ignored exposed rock, soil water or the cut");
+            // Changing only the roots must leave the tyre contact
+            // as deep as it was on the bare shoulder.
+            float Relief(float roots, float rut, float use, float water) =>
+                .05f * shader.Of("Relief", roots, 1, rut, use, water);
+            float Rut(float roots) => Relief(roots, 0, 1, 1) - Relief(roots, 1, 1, 1);
+            Require(MathF.Abs(Rut(wet / .05f) - .05f) < 1e-6f && Rut(0) == .05f &&
+                    Relief(0, 1, 0, 1) == 0 && MathF.Abs(Relief(0, 1, 1, 0) + .017f) < 1e-6f,
+                    "changing the turf or traffic moved the wheel contact");
+            float Gravel(float scree, float grain) => shader.Of("Gravel", scree, grain);
+            Require(Gravel(0, .85f) == 0 && Gravel(1, -.85f) == 1 &&
+                    Gravel(.4f, 0) > .1f && Gravel(.7f, 0) < .9f &&
+                    Gravel(.5f, -.3f) < Gravel(.5f, .3f),
+                    "the foot of a scree slope became a hard ledge or gravel crossed intact soil");
             // Exposed soil and grade come from the same occupied triangle.
             // A sheltered, worn path over loam keeps all of its fine tread.
             float Cut(float bare, float steep, float wear, float rut, float patch = .5f) =>
@@ -104,6 +124,13 @@ namespace Labyrinth.Checks
         static void CheckSharedSums()
         {
             var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthLand.hlsl"));
+            // Blades and pigment both omit the clump outside the open
+            // transition. Crossing that boundary must not change the soil.
+            float Sod(float turf, float clump) => shader.Of("Torn", turf, clump);
+            Require(Sod(.03f, 2) == 0 && Sod(.97f, -2) == 1 &&
+                    Sod(.5f, -.4f) < .1f && Sod(.5f, .4f) > .9f &&
+                    MathF.Abs(Sod(.5f, 0) - .5f) < .0001f,
+                    "a clump left a step in the fully closed or trodden margin");
             CheckTrailByte(shader);
             float Width(float metres) => shader.Of("Wheel", metres / RoadBed.Span * 3, .5f, .5f);
             Require(Width(0) == 0 && Width(RunPlan.AxleHalf) == 1 && Width(1.1f) == 0 &&
