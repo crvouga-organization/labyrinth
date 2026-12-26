@@ -57,11 +57,22 @@ namespace Labyrinth.Contracts
                 yield return (Span(Hearth.Center, Hearth.Face, .843f, .497f, top), Floor + Hearth.Height);
                 yield return (Span(Tap, Counter.Face, .606f, .58f, Floor + Counter.Height + .684f), Floor + Counter.Height);
             }
+            if (Service.Forge.Length > 0)
+            {
+                yield return (Span(Service.Forge.Center, Service.Forge.Face, .497f, .54f, top), Floor + Service.Forge.Height);
+                yield return (Service.IronRack.On(Floor), Floor + ServiceBay.ToolFoot);
+            }
             yield return (Span(Window + Bench.Face * .08f, Bench.Face, WindowWidth, WallThickness, top), WindowHead);
             if (!Loft.Built) yield break;
             foreach (var part in Loft.Boards())
                 yield return (part, part.Top > Loft.Level ? Loft.Level : Loft.Level - InnLoft.Deck);
             yield return (Loft.Headboard, Loft.Level);
+            if (Loft.Berths == 2)
+            {
+                yield return (Loft.LinenChest, Loft.Level);
+                yield return (Loft.Ewer, Loft.LinenChest.Top);
+                yield return (Loft.Basin, Loft.LinenChest.Top);
+            }
             for (int i = 0; i <= Loft.Berths; i++) yield return (Loft.Divider(i), Loft.Level);
             foreach (var rail in Loft.Rails())
             {

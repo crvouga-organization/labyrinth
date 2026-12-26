@@ -32,12 +32,26 @@ namespace Labyrinth.Art
                 // anvil. This low bench is used to fit tools and rehang
                 // worn irons. Keep sparks away from the meal hopper.
                 V foot = p+u*.314f;
+                int steel = Mix(0x788087,0xb7ae99,wear);
                 Slab(foot+Y*.029f,u*.318f,Y*.058f,n*.236f,Iron,Metal);
                 Slab(foot+Y*.115f,u*.147f,Y*.136f,n*.128f,Pitch,Metal);
                 V head = foot+Y*.197f;
-                Slab(head,u*.393f,Y*.09f,n*.181f,Iron,Metal);
-                Slab(head+Y*.052f,u*.396f,Y*.015f,n*.184f,0x787164,Metal);
-                Spar(head-u*.184f,head-u*.377f+Y*.028f,.079f,.018f,Iron,Metal,6);
+                Slab(head,u*.393f,Y*.09f,n*.181f,0x63615a,Metal);
+                Slab(head+Y*.052f,u*.396f,Y*.015f,n*.184f,steel,Metal);
+                Batten(head+Y*.038f+n*.09f,u*.391f,Y*.016f,n*.012f,0xe2cf9f,steel,Metal);
+                Spar(head-u*.184f,head-u*.377f+Y*.028f,.079f,.018f,steel,Metal,6);
+                // The drift hole and the face opposite the horn wear
+                // bright where a tool has been worked against the block.
+                Slab(head+Y*.061f+u*.132f,u*.038f,Y*.004f,n*.034f,Pitch,Metal);
+                V lip = foot+Y*.056f;
+                foreach (int s in Sides)
+                {
+                    V bottom = lip+u*(s*.152f), topEdge = lip+Y*.114f+u*(s*.075f);
+                    V side = n*.067f;
+                    Panel(bottom-side,bottom+side,topEdge+side,topEdge-side,u*s,Iron,Metal,steel);
+                    foreach (int k in Sides)
+                        Tri(bottom+side*k,topEdge+side*k,lip+side*k+u*(s*.07f),n*k,Iron,Metal,steel);
+                }
                 Hammer(p-u*.405f+Y*.053f,n,u);
                 foreach (int s in Sides)
                 {
@@ -128,6 +142,21 @@ namespace Labyrinth.Art
             }
             if (ceiling-shoulder.Y > .001f)
                 Slab(shoulder+Y*((ceiling-shoulder.Y)*.5f),u*.497f,Y*(ceiling-shoulder.Y),n*.54f,rock,Matte);
+
+            var rack = bay.IronRack;
+            V front = At(rack.Face,0), rail = At(rack.Center,bay.Floor+1.417f);
+            Batten(rail-front*.052f,n*rack.Length,Y*.106f,front*.074f,Iron,Brass,Metal);
+            Axe(rail+n*.171f,n,front);
+            V head = rail-n*.214f+Y*.086f;
+            Slab(head,n*.272f,Y*.165f,front*.129f,0x676667,Metal);
+            foreach (int s in Sides)
+                Slab(head+n*(s*.142f),n*.019f,Y*.171f,front*.138f,0xb4ac95,Metal);
+            Beam(head+Y*.098f,head-Y*.721f+n*.063f,.058f,Oak);
+            foreach (float x in new[] { -.217f, .169f })
+            {
+                V pin = rail+n*x;
+                Slab(pin,n*.186f,Y*.037f,front*.156f,Teak);
+            }
         }
 
         void Hammer(V p, V along, V across)

@@ -81,8 +81,9 @@ The earlier fixed desk blocked a loaded caller. Test the changed wind in
 and disused hearth are against the dry wall opposite the moving wheel.
 Carry the brickwork above both jambs and flash the chimney at the
 centre of that same hearth. The blackened hearth remains cold while
-the mill grinds. The oil light moves from the window bench to the work
-in hand. The metalworker's tools and the medicines stay below it.
+the mill grinds. The 166 mm deep repair rack rests against its nearest
+cheek between 522 and 1,637 mm above the floor. The oil light moves
+from the window bench to the work in hand. The metalworker's tools and the medicines stay below it.
 
 The [cut signs](../../../Assets/Labyrinth/Art/ShopSigns.cs) carry the
 partner's cup, the builder's square, the herbalist's mortar or the
@@ -111,8 +112,14 @@ Here the gallery wraps inside the hall, behind the masonry flue. It takes
 2.48 m of rise over a 3.86 m run and needs 2.21 m above the landing.
 The fourteen visible steps share one continuous pitch for walking.
 Shorten the counter for the stair and move the cupboard onto the rear
-wall. Household surplus pays for the third guest pallet. The residents
-keep the beds downstairs. The authority offers voluntary rest on each
+wall. Household surplus pays for the third guest pallet. The same bay
+in a two-bed house takes a linen chest with its lid 566 mm from the
+boards. The ewer and basin stand separately on that lid. Change only
+the income and check their space becomes the third pallet while the
+first partition and landing stay put. On a walk to the two beds check
+for a clear ray over the empty end and blocked rays through both vessels.
+
+The residents keep the beds downstairs. The authority offers voluntary rest on each
 upper pallet or within 0.90 m of its foot. It checks the supporting
 floor, a clear reach to the linen and the other sleepers, including
 absent crewmates. A player keeps their standing contact at the access
@@ -125,8 +132,8 @@ screens between their pillows. Hang one bundle per traveller on the
 rear wall. Shorten the drops where the last partition meets it. Keep an
 open end towards the common aisle. A sight ray 710 mm above the gallery
 can pass between the uprights. The same ray meets timber when moved
-onto a post, down to the foot rail or up to the cap. The chamber and the taproom
-share the sound of conversation across this opening. Only the
+onto a post, down to the foot rail or up to the cap. The chamber and
+the taproom share the sound of conversation across this opening. Only the
 heavy deck muffles the sound between these two floors.
 
 A shielded lamp sits on the hall side of the middle hanger. The runner

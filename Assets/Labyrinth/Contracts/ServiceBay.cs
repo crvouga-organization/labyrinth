@@ -20,6 +20,13 @@ namespace Labyrinth.Contracts
         public Block Standing => new Block(Host, new Point(HostClearance, HostClearance), Floor + 1.8f);
         public Point StaffTurn => Turn + Facing * (Host - Turn).Dot(Facing);
 
+        // Hang the heavy tools on the solid cheek nearest the repair
+        // bench. Stay behind the bench end and clear of its operator.
+        public const float ToolFoot = .522f;
+        public Interior.Fitting IronRack => Forge.Length > 0
+            ? new Interior.Fitting(Forge.Center + Facing * (Forge.Length * .5f + .083f), Facing, .786f, .166f, 1.637f)
+            : default;
+
         public static bool TryGet(IIsland island, int home, out ServiceBay bay)
         {
             bay = default;

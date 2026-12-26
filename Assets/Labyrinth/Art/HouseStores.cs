@@ -117,32 +117,30 @@ namespace Labyrinth.Art
             Slab(shelf,half*2,Y*.064f,n*.192f,Oak);
             if (mill)
             {
-                // A broad axe and a square maul hang beside a pair of
-                // wet-ground spear points. Hang the steel by its eye.
-                V row = rail+n*.104f-Y*.087f;
-                Axe(row-u*.306f,u,n);
-                V head = row+u*.077f+Y*.037f;
-                Slab(head,u*.304f,Y*.166f,n*.134f,Iron,Metal);
-                foreach (int s in Sides)
-                    Slab(head+u*(s*.158f),u*.021f,Y*.172f,n*.144f,0x9e9785,Metal);
-                Beam(head+Y*.11f,head-Y*.708f+u*.097f,.059f,Oak);
+                // Mend mail on a wooden last. Hang a leather jerkin
+                // beside it where its seams are visible in the side light.
+                V row = rail+n*.091f-Y*.186f;
                 foreach (int s in Sides)
                 {
-                    V point = row+u*(.485f+s*.109f);
-                    V heel = point-Y*.319f;
-                    V tip = point+Y*.116f;
+                    V peg = row+half*(s*.481f);
+                    int hide = Market.For(island).LocalHides ? 0xb06136 : 0x9a7451;
+                    int coat = s < 0 ? hide : 0x8f9192, mat = s < 0 ? Cloth : Metal;
+                    Beam(peg-n*.108f,peg+n*.043f,.038f,Oak);
+                    V buckle = peg-Y*.098f+n*.011f;
+                    V belt = buckle-Y*.397f;
                     foreach (int t in Sides)
                     {
-                        V edge = heel+u*(t*.073f);
-                        Tri(heel+n*.027f,edge,tip,n,t > 0 ? Iron : 0x908c83,Metal,Linen);
-                        Tri(heel+n*.027f,edge,heel-Y*.075f,n,Iron,Metal);
+                        V shoulder = buckle+u*(t*.274f);
+                        V hem = belt+u*(t*.2f);
+                        Beam(peg,shoulder,.021f,Teak);
+                        Panel(buckle,shoulder,hem,belt,n,coat,mat,Tint(coat,.64f));
+                        Panel(belt,hem,hem-Y*.184f+u*(t*.049f),belt-Y*.184f,n,
+                              Tint(coat,.53f),mat,coat);
                     }
-                    Beam(heel-Y*.084f,heel-Y*.177f,.052f,Brass,Metal);
-                }
-                foreach (float x in new[] { -.306f, .077f, .485f })
-                {
-                    V lug = row+u*x-Y*.061f;
-                    Slab(lug-n*.051f,u*.22f,Y*.042f,n*.173f,Teak);
+                    V throat = buckle+n*.007f;
+                    Tri(throat-u*.077f,throat+u*.077f,throat-Y*.108f,n,Pitch,Cloth,Gold);
+                    Batten(belt+n*.016f,u*.419f,Y*.044f,n*.032f,Teak);
+                    Slab(belt+n*.032f,u*.067f,Y*.059f,n*.026f,Brass,Metal);
                 }
                 return;
             }

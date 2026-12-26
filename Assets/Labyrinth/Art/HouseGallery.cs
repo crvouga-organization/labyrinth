@@ -86,9 +86,9 @@ namespace Labyrinth.Art
                 V bottom = At(post.Center,loft.Level-.136f);
                 V head = At(post.Center,post.Top);
                 Beam(head-n*1.21f,head+n*1.21f,.15f,oak);
-                Beam(bottom,head,.12f,frame);
-                Beam(head-Y*.52f,head-n*.5f,.073f,oak);
-                Beam(head-Y*.52f,head+n*.5f,.073f,oak);
+                Housed(bottom,head,.12f,frame);
+                Housed(head-Y*.52f,head-n*.5f,.073f,oak);
+                Housed(head-Y*.52f,head+n*.5f,.073f,oak);
                 V strap = bottom+Y*.28f;
                 Slab(strap,u*.138f,Y*.058f,n*.138f,Pitch);
             }
@@ -130,8 +130,51 @@ namespace Labyrinth.Art
                     Panel(hem-edge,hem+edge,hem+edge+Y*.024f,hem-edge+Y*.024f,n*s,Linen,Cloth,Gold);
                 }
             }
+            if (loft.Berths == 2) WashSet(loft,u,n,boards,dye);
             TravellersRail(loft,u,n,frame,dye);
             StairJoinery(loft,frame,dye,boards);
+        }
+
+        void WashSet(InnLoft loft, V u, V n, int oak, int dye)
+        {
+            Block chest = loft.LinenChest;
+            V foot = At(chest.Center,loft.Level), top = At(chest.Center,chest.Top);
+            V half = u*Abs(chest.Half.Dot(loft.Across)), side = n*Abs(chest.Half.Dot(loft.Inward));
+            V lid = top-Y*.076f;
+            Slab((lid+foot)*.5f,half*1.97f,lid-foot,side*1.96f,Teak);
+            Slab((top+lid)*.5f,half*2,top-lid,side*2,oak);
+            Slab(top+half-Y*.154f,u*.041f,Y*.194f,n*.091f,Brass,Metal);
+            foreach (int s in Sides)
+            {
+                V high = top+half*(s*.837f)+Y*.003f;
+                V edge = high+side, band = u*.043f;
+                Panel(high-side-band,high-side+band,edge+band,edge-band,Y,Iron,Metal,Brass);
+                Panel(edge-band,edge+band,edge+band-Y*.536f,edge-band-Y*.536f,n,Iron,Metal,Brass);
+            }
+            // Fold a clean towel over the aisle end. The basin's lip
+            // and the neck of the ewer finish at their contact heights.
+            V towel = top+half+Y*.007f+u*.004f, back = towel-u*.518f;
+            V drop = towel-Y*.343f, width = side*.786f;
+            Panel(back-width,back+width,towel+width,towel-width,Y,Hemp,Cloth,Linen);
+            Panel(towel-width,towel+width,drop+width,drop-width,u,Linen,Cloth,Hemp);
+            Panel(drop-width,drop+width,drop+width-Y*.049f,drop-width-Y*.049f,u,dye,Cloth);
+            V bowl = At(loft.Basin.Center,chest.Top);
+            Turn(bowl,Metal,7,(0,.11f,Jade),(.109f,.19f,0x79a59b),(loft.Basin.Top-chest.Top,.164f,Linen),
+                 (.072f,.137f,0x416463));
+            V jug = At(loft.Ewer.Center,chest.Top);
+            Turn(jug,Metal,6,(0,.082f,Teak),(.179f,.131f,0x478982),(.273f,.05f,0x75b4a5),
+                 (loft.Ewer.Top-chest.Top,.065f,Hemp),(.361f,.051f,0x254d47));
+            V grip = jug+n*.169f+Y*.243f;
+            foreach (int s in Sides)
+            {
+                V a = jug+Y*(s > 0 ? .329f : .157f)+n*(s > 0 ? .044f : .104f);
+                V bend = grip+Y*(s*.041f);
+                Panel(a,bend,bend-Y*.022f,a-Y*.022f,u,Brass,Metal,Gold);
+                Panel(a,bend,bend-Y*.022f,a-Y*.022f,-u,Brass,Metal,Gold);
+            }
+            V low = grip-Y*.062f, handle = grip+Y*.041f;
+            foreach (int s in Sides)
+                Panel(low-n*.011f,low+n*.011f,handle+n*.011f,handle-n*.011f,u*s,Brass,Metal,Gold);
         }
 
         // The spare end wall carries one peg per pallet. With the third

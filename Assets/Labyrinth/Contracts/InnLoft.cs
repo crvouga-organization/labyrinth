@@ -73,6 +73,35 @@ namespace Labyrinth.Contracts
                         Level + .07f);
         }
 
+        // A landlord who cannot afford the third pallet keeps linen
+        // and a wash set in that same bay. Bound the breakable vessels
+        // separately so that a ray above the lid clears the empty end.
+        public Block LinenChest
+        {
+            get
+            {
+                if (Berths != 2) return default;
+                float z = Overlook + BedOffset + BedPitch * 2 + Interior.MatWidth * .5f;
+                return Span(-EdgeX + .281f, -EdgeX + 1.774f, z - .306f, z + .306f, Level + .566f);
+            }
+        }
+        public Block Ewer
+        {
+            get
+            {
+                Block chest = LinenChest;
+                return Berths == 2 ? new Block(chest.Center - Across * .469f, new Point(.131f, .131f), chest.Top + .381f) : default;
+            }
+        }
+        public Block Basin
+        {
+            get
+            {
+                Block chest = LinenChest;
+                return Berths == 2 ? new Block(chest.Center - Across * .091f, new Point(.19f, .19f), chest.Top + .128f) : default;
+            }
+        }
+
         // Roll the strip of rushes along the open ends of the beds,
         // short of the adjoining passage. It grows with the rooming list.
         public Block Runner

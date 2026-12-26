@@ -225,6 +225,13 @@ namespace Labyrinth.Checks
                                 lamps[0].Y < loft.Tie &&
                                 !loft.OnDeck(new Point(lamps[0].X, lamps[0].Z)),
                                 $"Gallery lantern in the aisle at {tag}");
+                        if (loft.Berths == 2)
+                        {
+                            foreach (var b in new[] { loft.LinenChest, loft.Ewer, loft.Basin })
+                                Require(Array.Exists(frame.Vertices, v =>
+                                    b.Contains(new Point(v.X, v.Z), .001f) && MathF.Abs(v.Y - b.Top) < .001f),
+                                    $"Wash set separated from its support at {b.Center} on {tag}");
+                        }
                         // The rear wall takes one peg per guest. The
                         // last screen can approach within a hand of it.
                         for (int j = 0; j < loft.Berths; j++)

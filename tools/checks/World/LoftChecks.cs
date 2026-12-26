@@ -32,6 +32,12 @@ namespace Labyrinth.Checks
                     other.Counter.Equals(room.Counter) && other.Loft.Divider(1).Equals(loft.Divider(1)) &&
                     !other.Loft.Headboard.Equals(loft.Headboard),
                     $"A change of income moved the stair or missed the last partition at {tag}");
+            var pair = loft.Berths == 2 ? loft : other.Loft;
+            var three = loft.Berths == 3 ? loft : other.Loft;
+            Require(three.LinenChest.Equals(default(Block)) &&
+                    three.Berth(2).Contains(pair.LinenChest.Center) &&
+                    pair.LinenChest.Contains(pair.Ewer.Center) && pair.LinenChest.Contains(pair.Basin.Center),
+                    $"Wash stand missed the last bay at {tag}");
             float eye = room.Floor + 1.56f, high = loft.Level + 1.56f;
             Point overRail = loft.At(-.48f, loft.Overlook - .71f);
             Require(!ground.Visible(loft.View, eye, loft.View, high) &&
@@ -61,6 +67,17 @@ namespace Labyrinth.Checks
                     $"Interrupted rail or blocked spindle gap at {tag}");
             Point pillow = loft.Divider(1).Center;
             Require(!Through(pillow, .43f) && Through(pillow, 1.21f), $"Missing bed partition at {tag}");
+
+            if (loft.Berths == 2)
+            {
+                var chest = loft.LinenChest;
+                float height = chest.Top - loft.Level;
+                Require(!Through(chest.Center, height - .04f) &&
+                        Through(chest.Center + loft.Across * .417f, height + .071f) &&
+                        !Through(loft.Basin.Center, height + .076f) &&
+                        !Through(loft.Ewer.Center, height + .218f) &&
+                        Through(loft.Ewer.Center, height + .406f), $"Wash set disconnected at {tag}");
+            }
 
             // Drive a loaded shoulder through both corners, across the
             // landing and back without vertical input or changing decks.
