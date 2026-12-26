@@ -133,6 +133,7 @@ namespace Labyrinth.Art
                 }
                 return;
             }
+            if (OutfittersShade(front,n,half,shift,eave,face)) return;
             if (role == MarketRole.Shopkeeper && face.Open)
             {
                 ClothShade(front,n,2*half-.381f,1.208f,Min(3.03f,eave-.057f),face.Paint);

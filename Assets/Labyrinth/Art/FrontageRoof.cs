@@ -67,12 +67,12 @@ namespace Labyrinth.Art
             }
             V end = summit-run*back, start = summit+run*front;
             Beam(end,start,.152f,face.Frame);
-            if (face.Cover == RoofCover.Thatch)
-            {
-                V low = RoofEdge(summit,heel+across*w);
-                StrawRidge(end,start,across,(summit.Y-low.Y)/V.Dot(across,low-summit),roof);
-            }
+            V eaves = RoofEdge(summit,heel+across*w);
+            float slope = (summit.Y-eaves.Y)/V.Dot(across,eaves-summit);
+            if (face.Cover == RoofCover.Thatch) StrawRidge(end,start,across,slope,roof);
             else RollCap(end-run*.048f,start+run*.048f,roof,face);
+            if (trade == Trade.Grain && room.Furnished && face.Job == MarketRole.Farmer)
+                GrainVent(end,start,across,slope,face,roof);
             if (trade != Trade.Grain)
             {
                 // Penetrate the long slope clear of both hip cuts. Flash

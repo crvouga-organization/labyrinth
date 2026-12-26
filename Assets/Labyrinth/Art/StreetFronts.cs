@@ -549,6 +549,11 @@ namespace Labyrinth.Art
             V u = V.Cross(Y,n);
             V rail = foot+Y*top+n*.14f;
             float half = Min(.91f,width*.471f);
+            if (face.Outfitter && face.Open && width > 1.47f)
+            {
+                TimberStock(foot,n,width,top,face);
+                return true;
+            }
             switch (face.Job)
             {
                 case MarketRole.Fisher:

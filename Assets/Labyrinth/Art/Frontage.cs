@@ -78,8 +78,11 @@ namespace Labyrinth.Art
                 return along < 0 ? -1 : 1;
             }
 
-            // Hips and shutters protect the weather face. Keep the pitch
-            // within the surveyed crown and the soffit above the passage.
+            // The shade and the clerestory meet at the same lintel.
+            public float Transom(float eave) =>
+                Shell == Trade.Market && eave > 3.84f ? Max(3.224f,eave-.826f) : eave;
+
+            // Hips and shutters protect the weather face.
             public bool Weather(V n) => V.Dot(n,Wind) < -.32f;
             public bool Crosswise(float width, float depth) => width > depth &&
                 (Shell == Trade.Fish || Shell == Trade.Market || Shell == Trade.Garden ||
@@ -242,7 +245,7 @@ namespace Labyrinth.Art
                 Batten(foot+n*.101f,u*(width+.215f),Y*.042f,n*.069f,face.Paint);
             }
             Light(shift,.934f);
-            if (face.Job != MarketRole.Shopkeeper) return;
+            if (face.Job != MarketRole.Shopkeeper && !face.Outfitter) return;
             foreach (int s in Sides)
             {
                 float start = Interior.HalfOpening+.162f;

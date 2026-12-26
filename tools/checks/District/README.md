@@ -127,6 +127,15 @@ absent crewmates. A player keeps their standing contact at the access
 point. The sleeping pose uses the actual mat and pillow. Both sides
 read the berth from the same confirmed position and life state.
 
+The full hardware counter pays for a loading shade. Four brackets
+support three sewn spans under the same high lights. The exposed edge
+projects 1.047 m, the sheltered edge 1.364 m. Sample the loaded passage
+under the whole shade before cutting its fall and valance. A short or low
+front keeps the smaller brackets. Change only the stores. The rear rack
+gains another course of timber and the shade stays put. A grain house
+with stores takes a longer ventilator, bedded at the same height and
+pitch. A thick reed coat raises its seat. These are static fittings.
+
 The joists project 204 mm. Seat the outer frame 112 mm out, over the
 joist ends, only where the inn has a real guest floor. The upper rooms
 and their six casements share the same spacing. Check the jambs and
@@ -273,6 +282,8 @@ informed the division of façades into bays. Historic England's
 informed the clear fall of the sack line under its winch. The
 [upper timberwork at Little Moreton Hall](https://historicengland.org.uk/listing/the-list/list-entry/1161988)
 informed the close framing and contrast around the gallery windows.
+The [Harwich shopfront study](https://historicengland.org.uk/content/docs/advice/bcd-2021-awnings-and-canopies/#page=3)
+informed the sewn strips of the shade above the hardware counter.
 [Dorsey et al.](https://graphics.stanford.edu/papers/flow/) informed the
 use of wetting and exposure to place and tint deposits.
 [Galin et al.](https://cs.purdue.edu/homes/bbenes/papers/Galin19CGF.pdf#page=9)

@@ -199,7 +199,7 @@ namespace Labyrinth.Art
                     Beam(post+Y*2.344f,post+Y*eave,.101f,Umber);
                 }
             }
-            float transom = plot.Use == Trade.Market && eave > 3.84f ? Max(3.224f,eave-.826f) : eave;
+            float transom = face.Transom(eave);
             if (header > 1.12f && !face.Stone)
             {
                 float level = 2.345f;

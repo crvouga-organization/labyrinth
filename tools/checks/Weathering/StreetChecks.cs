@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static Labyrinth.Checks.Program;
@@ -13,6 +14,7 @@ namespace Labyrinth.Checks
         // cannot satisfy the bearing check.
         static void RoofFittings()
         {
+            LoadingFaces();
             foreach (Trade trade in new[] { Trade.Inn,Trade.Mill })
             {
                 var site = new StreetLot(trade,false,full:true);
@@ -70,6 +72,74 @@ namespace Labyrinth.Checks
                 Require(!Same(first,leeward) && Same(first,Frame(true)),"storm left a wrong or unstable frontage");
                 if (!guest) DriveWall(site,art);
             }
+        }
+
+        // Move the wind across the loading face. The amount of wood in
+        // the lee bay follows actual stores, independently of shade reach.
+        static void LoadingFaces()
+        {
+            var site = new StreetLot(Trade.Market,false,full:true);
+            var art = new Workshop(site);
+            var home = site.Homes[0];
+            V foot = new V(0,home.Sill,home.Door.Z);
+            Workshop.Frontage Shop(bool wet, ushort stores)
+            {
+                site.PrevailingWind = wet ? -home.Outward : home.Outward;
+                var owner = new Residence(0,home.Door+home.Outward,home.Door,home.Outward,home.Bed,
+                    home.Sill,home.Floor,Trade.Market,home.Door+home.Outward*3,1,2,9,2,0,stores,5);
+                return new Workshop.Frontage(site,site.House,MarketRole.Merchant,false,
+                    0xeee0bf,0x372e21,.1f,owner,true);
+            }
+            Chunk Shade(Workshop.Frontage face)
+            {
+                Require(art.OutfittersShade(foot,-V.UnitZ,5.05f,0,4.49f,face),"lost hardware loading face");
+                Chunk mesh = art.Take();
+                CheckMesh(mesh);
+                Require(mesh.Vertices.Min(v => v.Y) > home.Sill+2.2f && mesh.Indices.Length <= 820*3 &&
+                        !Obstruction(mesh,home.Door,home.Outward,9,-.08f,1.46f,home.Sill+3.61f,home.Sill+4.21f),
+                        "canvas blocked the passage or high lights");
+                return mesh;
+            }
+            Chunk Stock(Workshop.Frontage face)
+            {
+                art.TimberStock(foot,-V.UnitZ,3.38f,2.21f,face);
+                var mesh = art.Take();
+                CheckMesh(mesh);
+                Require(mesh.Vertices.All(v => home.Door.Z-v.Z < .244f && v.Y > home.Sill+.47f) &&
+                        mesh.Indices.Length <= 298*3,$"timber crossed the carrying lane or budget ({mesh.Indices.Length/3})");
+                return mesh;
+            }
+            var exposed = Shop(true,1);
+            var dry = Shop(false,1);
+            var bare = Shop(false,0);
+            Chunk longShade = Shade(dry), shortShade = Shade(exposed);
+            Require(shortShade.Vertices.Min(v => v.Z) > longShade.Vertices.Min(v => v.Z)+.28f &&
+                    Same(Shade(bare),longShade) && Same(Stock(exposed),Stock(dry)) &&
+                    Stock(bare).Indices.Length < Stock(dry).Indices.Length &&
+                    !art.OutfittersShade(foot,-V.UnitZ,5.05f,0,2.61f,dry) &&
+                    !art.OutfittersShade(foot,-V.UnitZ,2.90f,0,4.49f,dry),
+                    "wrong wind, stock, or narrow shop fallback");
+
+            var field = new StreetLot(Trade.Grain,false);
+            Chunk Crop(ushort stores)
+            {
+                var h = field.Homes[0];
+                var farmer = new Residence(0,h.Door+h.Outward,h.Door,h.Outward,h.Bed,
+                    h.Sill,h.Floor,Trade.Grain,h.Door+h.Outward*3,1,2,9,2,0,stores,5);
+                var face = new Workshop.Frontage(field,field.House,MarketRole.Farmer,false,
+                    0xd9c691,0x995331,.1f,farmer);
+                art.GrainVent(new V(0,6,-2),new V(0,6,2),V.UnitX,.55f,face,0x675336);
+                var mesh = art.Take();
+                CheckMesh(mesh);
+                Require(mesh.Indices.Length <= 282*3,"grain ventilator budget");
+                return mesh;
+            }
+            var one = Crop(0);
+            var two = Crop(1);
+            Require(two.Vertices.Max(v => v.Z) > one.Vertices.Max(v => v.Z)+.34f &&
+                    two.Vertices.Max(v => v.Y) == one.Vertices.Max(v => v.Y) &&
+                    two.Vertices.Min(v => v.Y) == one.Vertices.Min(v => v.Y),
+                    "crop changed the pitch instead of the drying area");
         }
     }
 }
