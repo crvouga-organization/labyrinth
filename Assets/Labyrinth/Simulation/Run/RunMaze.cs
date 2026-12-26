@@ -33,6 +33,11 @@ namespace Labyrinth.Simulation
 
         partial void StepMaze()
         {
+            if (plan.Edition >= 3 && run.Awake && plan.Curse == Curse.Drowning)
+            {
+                var glass = this[BodyId.Tideglass];
+                ShadeFires(glass.Position, glass.Y + Harbor.CargoHalfHeight);
+            }
             StepBoards();
             StepRisers();
             StepTurning();
@@ -51,6 +56,19 @@ namespace Labyrinth.Simulation
                 if (Of(seat).Climb == 0) Brave(seat, bay);
             }
             SwingAxes();
+        }
+
+        // The Drowning glass smothers an exposed hearth while it is
+        // close. Keep distant fires and earned puzzle braziers alight.
+        void ShadeFires(Point at, float y)
+        {
+            foreach (int i in plan.Fires)
+            {
+                var fire = plan.Spots[i];
+                if (fire.Kind != SpotKind.Hearth) continue;
+                if (plan.ReachesEmbers(fire, at, y, Quench, run)) run.Spots[i] |= RunState.Doused;
+                else run.Spots[i] &= unchecked((byte)~RunState.Doused);
+            }
         }
 
         // ------------------------------------------------------------ solids

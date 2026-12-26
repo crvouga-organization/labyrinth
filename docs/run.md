@@ -140,8 +140,19 @@ rising walls, before the areas furnish the rest (`GrowPuzzles`, called from
 `GrowMaze`). An area builds nothing in a puzzle's court and lays no hazard
 there, but its walls, paving and light are the area's. The undercroft floods,
 so a puzzle stands there only if a ring could not have its lock otherwise.
-The fire that a puzzle lights keeps burning when the maze wakes and the other
-hearths go out.
+Solving a brazier keeps it alight. In current expeditions, lifting the
+Tideglass leaves the other hearths alone too, except where the Drowning
+glass can reach them. Each tick, measure from the centre of the actual
+glass to the flame 80 cm above its stand. Within nine metres in three
+dimensions, the same fitted walls, doors and furniture that screen heat
+also screen the glass. A low bowl across a partition can stay warm while
+the near one goes dark. The fire returns when the field moves away.
+The hearth's saved spot byte keeps this temporary state separate from
+the one-use warmth mark. The merchant, the light, the offer to warm up
+and the refuge all read the same flame. Earlier voyages keep their
+original timers. `./lab check run carts 7 8 9 14` holds the hour and
+stock fixed, moves the field to another storey, reloads while dark and
+checks a merchant's walk back after the flame returns.
 
 `Puzzle` is the plan and is derived. `PuzzleLive` is a few bytes in the run,
 checked on reading. `Puzzles.Use` and `Puzzles.Step` are the only code that

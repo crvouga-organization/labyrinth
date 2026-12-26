@@ -28,6 +28,10 @@ namespace Labyrinth.Simulation
         // A trial is about one thing, and days of play go by in it. Whatever
         // is not that thing keeps out: foes, harm, or both of them.
         internal void Calm() { for (int i = 0; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead; }
+
+        // Change the location of the local suppressor while holding the
+        // voyage, clock, merchant and supply fixed.
+        internal void DrownAt(Point at, float y) => ShadeFires(at, y);
         internal void Nurse(int seat) { run.Crew[seat].Health = run.Crew[seat].Most; run.Crew[seat].Fever = 0; }
         internal void Mend(int seat) { Calm(); Nurse(seat); }
 

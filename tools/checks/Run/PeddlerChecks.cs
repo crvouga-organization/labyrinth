@@ -171,17 +171,39 @@ namespace Labyrinth.Checks
                         plan.ByHearth(fire, cart.At(value), cart.Floor(cart.At(value)), game.Hunt),
                         $"{name} stopped at {value}, {steps[k]} plants, fire at {fire.At}");
 
-                // Same treasure state. Only the fire's remaining burn time
-                // differs. Both plans must hold the same pitch and stock.
+                // Carry the actual treasure up to the fire. Only the
+                // Drowning curse can put it out, even late in the day.
+                using var laden = Reload(night);
+                var pitch = cart.At(value);
+                laden.StandAt(0, pitch, cart.Floor(pitch), fire.At - pitch);
+                laden.Give(0);
+                Tick(laden);
+                laden.Hunt.AwakeTicks = (RunRules.OuterFires + 1) * Rules.Hz;
+                Tick(laden);
+                Require(laden.Hunt.Awake && laden.Hunt.Burning(cart.Fire) == (plan.Curse != Curse.Drowning),
+                    $"{name} lost the local effect of the {plan.Curse} glass");
+
+                // Move just the suppression field. Directly overhead on
+                // another storey must leave an otherwise identical fire lit.
                 using var live = Reload(night);
                 using var cold = Reload(night);
-                int outAt = Rules.Hz * (fire.Ring == Ring.Stone ? RunRules.InnerFires : RunRules.OuterFires);
-                live.Hunt.Awake = cold.Hunt.Awake = true;
-                live.Hunt.AwakeTicks = outAt - 160; cold.Hunt.AwakeTicks = outAt - 1;
+                cold.Hunt.Spots[cart.Fire] |= RunState.Warmed;
+                live.Hunt.Spots[cart.Fire] |= RunState.Warmed;
+                float coals = plan.EmberY(fire) + .8f;
+                live.DrownAt(fire.At, coals + 10);
+                cold.DrownAt(fire.At, coals);
+                using var spent = Reload(cold.Checkpoint());
                 for (int t = 0; t < 90; ++t) { Tick(live); Tick(cold); }
+                for (int t = 0; t < 90; ++t) Tick(spent);
                 Require(live.Hunt.Burning(cart.Fire) && !cold.Hunt.Burning(cart.Fire) && Peddler.Kneeling(live.Hunt.Spots[index]) &&
-                        Peddler.Home(cold.Hunt.Spots[index]) && live.Hunt.Coins == cold.Hunt.Coins,
+                        Peddler.Home(cold.Hunt.Spots[index]) && live.Hunt.Coins == cold.Hunt.Coins &&
+                        cold.Checkpoint().SequenceEqual(spent.Checkpoint()),
                         $"{name} did not leave the dying fire, lit {live.Hunt.Spots[index]}, cold {cold.Hunt.Spots[index]}");
+                cold.DrownAt(fire.At, coals + 10);
+                for (int t = 0; t < 125; ++t) Tick(cold);
+                Require(cold.Hunt.Burning(cart.Fire) && cold.Hunt.Has(cart.Fire, RunState.Warmed) &&
+                        Peddler.Kneeling(cold.Hunt.Spots[index]),
+                    $"{name} could not return after the glass left");
 
                 if (cart.Cart.PersonAt.Distance(cart.Coalside) < 1.85f) continue;
                 // The old address alone cannot answer while he is away.

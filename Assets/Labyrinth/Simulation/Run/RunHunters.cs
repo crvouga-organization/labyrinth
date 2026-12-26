@@ -294,8 +294,9 @@ namespace Labyrinth.Simulation
         // A lit fire keeps the maze out. Somewhere safe has to exist.
         bool Sheltered(Point p, float pad = 0)
         {
-            // No fire burns beside the Drowning Tideglass.
-            if (run.Awake && plan.Curse == Curse.Drowning && this[BodyId.Tideglass].Position.Distance(p) < Quench) return false;
+            // Current hearths test exposure at the bowl before anyone
+            // seeks shelter. Old expeditions tested the sailor instead.
+            if (run.LegacyAlarm && plan.Curse == Curse.Drowning && this[BodyId.Tideglass].Position.Distance(p) < Quench) return false;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];

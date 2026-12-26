@@ -138,7 +138,7 @@ namespace Labyrinth.Simulation
                 case SpotKind.Rune: return run.Knows(Mark.RunesOpen) ? RunHint.None : RunHint.Turn;
                 case SpotKind.Bell: return run.Knows(Mark.BellsOpen) || run.ChimePlay > 0 ? RunHint.None : RunHint.Ring;
                 case SpotKind.Chime: return run.Knows(Mark.BellsOpen) || run.ChimePlay > 0 ? RunHint.None : RunHint.Listen;
-                case SpotKind.Hearth: return run.Has(i, RunState.Warmed) ? RunHint.None : RunHint.Warm;
+                case SpotKind.Hearth: return run.Has(i, RunState.Warmed) || plan.Edition >= 3 && !run.Burning(i) ? RunHint.None : RunHint.Warm;
                 case SpotKind.Brazier: return run.Has(i, RunState.Warmed) || !Burning(i) ? RunHint.None : RunHint.Warm;
                 case SpotKind.Part: return Contracts.Puzzles.Usable(plan.Puzzles[s.Link], run.Puzzles[s.Link], s.Arg) ? RunHint.Work : RunHint.None;
                 case SpotKind.Shrine: return run.Knows(Mark.Blessed) ? RunHint.None : run.Coins < 3 ? RunHint.Broke : RunHint.Offer;

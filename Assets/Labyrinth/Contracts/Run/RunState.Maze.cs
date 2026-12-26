@@ -82,10 +82,19 @@ namespace Labyrinth.Contracts
             return false;
         }
 
-        // Once the treasure has moved the fires go out, the inner ones first.
-        // The one in the heart is lit by the end of the Warden, and stays.
-        public bool Burning(int spot) => plan.Edition < 2 || plan.Spots[spot].Ring == Ring.Heart ? plan.Edition < 2 || Knows(Mark.WardenDown) : !Awake ||
-            AwakeTicks < Rules.Hz * (plan.Spots[spot].Ring == Ring.Stone ? RunRules.InnerFires : plan.Spots[spot].Ring == Ring.Hedge ? RunRules.OuterFires : int.MaxValue / 64);
+        // Bit 7 belongs to the flame on hearth spots. The one-use
+        // warmth mark stays with the bowl when the flame returns.
+        public const byte Doused = 128;
+        public bool Burning(int spot)
+        {
+            if (plan.Edition < 2) return true;
+            var ring = plan.Spots[spot].Ring;
+            if (ring == Ring.Heart && !Knows(Mark.WardenDown)) return false;
+            if (plan.Edition >= 3) return !Has(spot, Doused);
+            if (!Awake || ring == Ring.Heart) return true;
+            int seconds = ring == Ring.Stone ? RunRules.InnerFires : ring == Ring.Hedge ? RunRules.OuterFires : int.MaxValue / 64;
+            return AwakeTicks < Rules.Hz * seconds;
+        }
 
         // Whether somebody here is getting their breath back.
         public bool Mending(int seat, Point at, bool moving, float? feet = null)
