@@ -10,12 +10,13 @@ namespace Labyrinth.Audio
     {
         readonly struct Address
         {
-            internal readonly Block Floor, Sill, Rushes, Pallet, Runner;
+            internal readonly Block Floor, Sill, Rushes, Pallet, Runner, Paving;
             internal readonly InnLoft Loft;
 
             internal Address(in Interior room)
             {
                 Floor = room.Boards;
+                Paving = room.Service.Forge.Length > 0 ? room.Service.Paving.On(room.Floor) : default;
                 Sill = room.Threshold;
                 Rushes = room.Rushes;
                 Pallet = room.Furnished ? room.Bedding : default;
@@ -72,7 +73,14 @@ namespace Labyrinth.Audio
                 if (room.Pallet.Contains(at) && Abs(bottom - room.Pallet.Top) < .048f)
                     transfer = .38f;
                 else if (Abs(bottom - room.Floor.Top) < .05f)
+                {
+                    if (room.Paving.Half.X > 0 && room.Paving.Contains(at))
+                    {
+                        sound = SoundContact.Step(at, bottom, Footing.Stone, pressure, 0, id);
+                        return true;
+                    }
                     transfer = room.Rushes.Contains(at) ? .61f : 1;
+                }
                 else if (room.Loft.Built)
                 {
                     ref readonly var loft = ref room.Loft;

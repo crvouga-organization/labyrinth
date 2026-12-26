@@ -237,6 +237,8 @@ namespace Labyrinth.Art
         // Fired is clay out of a kiln, for a tile that is not one flat panel.
         // See Finishes.cs.
         const int Shake = 8, Reed = 9, Slate = 10, Rubble = 11, Rope = 12, Fired = 13;
+        // A reflecting surface held in a basin has no river flow field.
+        const int StillWater = 14;
         // Earth, lime, tar and iron. The few paints are old and thin, the way
         // ochre, red oxide and verdigris look after some winters by the sea.
         const int Tar = 0x2b2a28, Iron = 0x3b3e41, Pine = 0x3f4d45, Jade = 0x5f7f70,

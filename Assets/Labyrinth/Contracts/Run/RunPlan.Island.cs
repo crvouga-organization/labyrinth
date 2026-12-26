@@ -113,7 +113,7 @@ namespace Labyrinth.Contracts
                     // outdoors. A closed lease has no one to lend a counter.
                     for (int id = 0; id < town.Homes.Count; ++id)
                     {
-                        if (town.Homes[id].Work != near || !ServiceBay.TryGet(island, id, out var bay)) continue;
+                        if (!ServiceBay.TryGet(island, id, out var bay) || bay.Seller != who) continue;
                         spots.Add(new Spot(SpotKind.Person, Ring.None, bay.Host, bay.Floor, bay.Facing,
                                            ServiceBay.HostClearance, (byte)who, checked((short)id)));
                         land.Keep(bay.Host, .52f);

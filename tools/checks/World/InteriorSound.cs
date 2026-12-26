@@ -47,6 +47,17 @@ namespace Labyrinth.Checks
                     Require(Board(woven, room.Floor).Energy < 1, $"Bare rushes at {tag}");
                 }
             }
+            if (room.Service.Forge.Length > 0)
+            {
+                var bay = room.Service;
+                var pave = bay.Paving;
+                Point edge = pave.Center + bay.Forge.Face * (pave.Length * .5f);
+                Require(steps.Step(bay.Host, room.Floor, 1, 41, out var smith) && smith.Surface == Footing.Stone &&
+                        steps.Step(edge - bay.Forge.Face * .02f, room.Floor, .83f, 42, out var last) &&
+                        last.Surface == Footing.Stone && last.Id == 42 && last.Energy == .83f &&
+                        Board(edge + bay.Forge.Face * .02f, room.Floor).Energy == 1 &&
+                        Board(bay.Caller, room.Floor).Energy == 1, $"Misplaced forge paving at {tag}");
+            }
             if (room.Loft.Built) CheckGallerySound(town, room.Loft, Board, tag);
             Through(outside, inside, eye, eye, true);
             Through(door + normal * 1.08f, door, eye, eye, true);

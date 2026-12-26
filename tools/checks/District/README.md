@@ -95,13 +95,33 @@ on both sides. Check both empty and full shelves in
 The herb desk sits 710 mm past the inside turn. On island 12, reversing
 wind put a bed behind the door leaf and moved that turn 390 mm inward.
 The earlier fixed desk blocked a loaded caller. Test the changed wind in
-`./lab check world --epochs --seed 12`. At a full mill the repair bench
-and disused hearth are against the dry wall opposite the moving wheel.
-Carry the brickwork above both jambs and flash the chimney at the
-centre of that same hearth. The blackened hearth remains cold while
-the mill grinds. The 166 mm deep repair rack rests against its nearest
-cheek between 522 and 1,637 mm above the floor. The oil light moves
-from the window bench to the work in hand. The metalworker's tools and the medicines stay below it.
+`./lab check world --epochs --seed 12`.
+
+An ironworker needs fuel and a clear workshop. The occupied forester's
+source must still yield timber. A recorded family needs 7.10 by 9.15 m
+or more, with bench and bed over 6.4 m from the door, a side window
+and no cooking range. Fit the first qualifying lease in resident order.
+Recheck the loaded routes, sight and standing places before admitting it.
+The family keeps its timber work, bed and daylight. The seller, sign,
+anvil, shielded rack and chimney belong to the new workshop. Keep mail
+and leather on the room side of the stone partition. The matching floor
+footprint supplies the sound of a boot landing on the hard paving.
+
+The [National Park Service smithy](https://www.nps.gov/places/blacksmith-shop-interior.htm)
+informed the hearth, hood and tools. The flue follows the hood through
+the roof. The 166 mm deep rack stands against its forward cheek, 522
+to 1,637 mm above the floor. Timber stands in for charcoal supply.
+There is no simulated fire or metal heating. A mill with the dry bay
+keeps a wet sharpening stone, with sales and repairs there if a separate
+lease cannot be fitted. The [Shepherd Wheel workshop](https://sheffieldmuseums.org.uk/visit-us/shepherd-wheel-workshop/)
+informed the wet grinding equipment. The local stone has its own hand
+crank and stays at rest. River power still drives the grain machinery.
+
+Run `./lab check world --epochs --seed 8 --market` to exhaust the supplying
+cell and check that the sale moves, while the bed, road and mill stay put.
+`./lab check journey --seed 8 --shops` buys at the working lease, restores
+the transaction and leaves through the door. Try 7 for the mill counter
+and 12 for an outdoor service.
 
 The [cut signs](../../../Assets/Labyrinth/Art/ShopSigns.cs) carry the
 partner's cup, the builder's square, the herbalist's mortar or the

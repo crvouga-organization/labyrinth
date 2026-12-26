@@ -145,6 +145,7 @@ namespace Labyrinth.Checks
                 Require(cost <= 3600 && batch.Vertices.Length <= 7400 && batch.LeafFlex.Length == 0,
                         $"Room budget exceeded at {tag} with {cost} triangles, {batch.Vertices.Length} vertices");
                 bool pillow = false, glass = false;
+                int wetCorners = 0;
                 foreach (ref readonly var vertex in batch.Vertices.AsSpan())
                 {
                     Point p = new Point(vertex.X, vertex.Z);
@@ -153,12 +154,23 @@ namespace Labyrinth.Checks
                     if (p.Distance(room.Pillow) < .001f && MathF.Abs(vertex.Y - room.PillowY) < .001f)
                         pillow = true;
                     if (vertex.Material == 5) glass = true;
+                    if (vertex.Material == Finishes.StillWater)
+                    {
+                        var corner = new DistrictCorner(vertex,null,0,false);
+                        var trough = room.Service.Grindstone;
+                        Require(trough.Length > 0 && trough.On(room.Floor).Contains(p) &&
+                                vertex.Y < room.Floor + trough.Height && vertex.NY > .99f &&
+                                corner.Material == 2 && corner.Detail == DistrictPanels.Rill && corner.Pigment == 0,
+                                $"Lost or luminous grindstone bath at {tag}");
+                        wetCorners++;
+                    }
                     float d = (p - home.Door).Dot(-home.Outward);
                     float x = MathF.Abs((p - home.Door).Dot(home.Outward.Right));
                     if (d > 0 && d < 1.9f && x < Interior.HalfOpening &&
                         vertex.Y > room.Floor + .025f && vertex.Y < room.Floor + 1.78f)
                         throw new InvalidOperationException($"Obstructed entrance at {p} for {tag}");
                 }
+                Require(wetCorners == (room.Service.Grindstone.Length > 0 ? 4 : 0), $"Missing bath surface at {tag}");
                 Require(glass && pillow && Same(batch, Fit(home)), $"Missing light, pillow, or unstable room at {tag}");
 
                 // Top edges on both sides of the serving run and every

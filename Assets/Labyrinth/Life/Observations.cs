@@ -75,7 +75,7 @@ namespace Labyrinth.Life
             Sill = residence.Sill;
             Floor = residence.Floor;
             bool fitted = !Interior.Issued(residence);
-            var room = fitted ? new Interior(residence, Walls) : default;
+            var room = fitted ? new Interior(residence, Walls, Market.For(island).ForgePlot) : default;
             Turn = fitted ? room.Turn : Bed;
             ServiceSide = room.Service.Fitted ? Math.Sign((room.Service.Aisle - Turn).Dot(Outward.Right)) : 0;
             Bedding = fitted ? room.Bedding : default;

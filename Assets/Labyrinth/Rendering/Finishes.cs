@@ -17,6 +17,7 @@ namespace Labyrinth.Rendering
         // Claddings a recipe can ask for by name, after the eight families the
         // shader lights. Any Art or Rendering recipe may use them.
         public const byte ShakeClad = 8, ReedClad = 9, SlateClad = 10, RubbleClad = 11, RopeClad = 12, FiredClad = 13;
+        public const byte StillWater = 14;
         // The cut of a slab of the old ways through the works. Whoever paved a
         // court later laid the floor over it: Displaced in LabyrinthDistrict.
         public const byte Trodden = 32;
@@ -31,6 +32,7 @@ namespace Labyrinth.Rendering
         {
             ShakeClad or ReedClad => 1,
             SlateClad or RubbleClad or FiredClad => 0,
+            StillWater => 2, // The same reflective basin surface as the stone courts.
             RopeClad => 3,
             _ => (byte)material
         };

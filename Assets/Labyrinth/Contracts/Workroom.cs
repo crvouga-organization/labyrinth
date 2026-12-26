@@ -59,7 +59,12 @@ namespace Labyrinth.Contracts
             if (Counter.Length == 0)
             {
                 if (Service.Fitted) yield return Service.Counter;
-                if (Service.Forge.Length > 0) yield return Service.Forge;
+                if (Service.Grindstone.Length > 0) yield return Service.Grindstone;
+                if (Service.Forge.Length > 0)
+                {
+                    yield return Service.Forge;
+                    yield return Service.Screen;
+                }
                 yield break;
             }
             yield return Counter;

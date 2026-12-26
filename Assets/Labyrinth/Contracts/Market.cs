@@ -30,6 +30,7 @@ namespace Labyrinth.Contracts
         public MarketRequest Request { get; }
         public bool LocalShafts { get; }
         public bool LocalHides { get; }
+        public int ForgePlot { get; } = -1;
 
         public static Market For(IIsland island) =>
             island is ILayeredIsland { Atlas: { Town: { }, Wildlife: { } } } ? charts.GetValue(island, mount) : issued;
@@ -88,7 +89,17 @@ namespace Labyrinth.Contracts
                     case MarketRole.Fisher: fish = Math.Max(fish, (int)source.Fish); break;
                     case MarketRole.Gardener: garden = Math.Max(garden, (int)source.Cultivation); break;
                     case MarketRole.Farmer: grain |= source.Cultivation > 0; break;
-                    case MarketRole.Forester: LocalShafts |= source.Timber > 0; break;
+                    case MarketRole.Forester:
+                        // Charcoal comes from a worked wood with timber left
+                        // in the same cell. An empty camp cannot fire a forge.
+                        if (source.Timber == 0) break;
+                        LocalShafts = true;
+                        if (ForgePlot < 0 && island is ISettlement port && workers.Count <= port.Homes.Count)
+                        {
+                            var lease = port.Homes[workers.Count - 1];
+                            if (ServiceBay.CanForge(lease, port)) ForgePlot = lease.Plot;
+                        }
+                        break;
                     case MarketRole.Hunter when source.Game > 0 && work.Parent > 0:
                         if (work.Parent > atlas.Wildlife.Map.Sites.Count)
                             throw new InvalidDataException("Hunting range without a colony.");
@@ -101,6 +112,7 @@ namespace Labyrinth.Contracts
             if (order == Cause.None)
             {
                 LocalShafts = LocalHides = false;
+                ForgePlot = -1;
                 return;
             }
             roles = workers.ToArray();

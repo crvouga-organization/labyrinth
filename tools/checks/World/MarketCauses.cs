@@ -11,7 +11,7 @@ namespace Labyrinth.Checks
     {
         // A second view of precisely the same island. Change one market
         // input without running the settlement search or touching its cache.
-        sealed class MarketHistory : IIsland, ILayeredIsland
+        sealed class MarketHistory : ISettlement, ILayeredIsland
         {
             readonly SurveyedIsland source;
             public ulong Seed => source.Seed;
@@ -25,6 +25,13 @@ namespace Labyrinth.Checks
             public IReadOnlyList<Stem> Trees => source.Trees;
             public IReadOnlyList<Point> Road => source.Road;
             public Surface Sample(Point at) => source.Sample(at);
+            ISettlement PortTown => (ISettlement)source;
+            public MillDrive Drive => PortTown.Drive;
+            public IReadOnlyList<Residence> Homes => PortTown.Homes;
+            public int Attendant => PortTown.Attendant;
+            public IReadOnlyList<Point> ToCounter => PortTown.ToCounter;
+            public Point FarmTrailhead => PortTown.FarmTrailhead;
+            public IReadOnlyList<Point> Grazing => PortTown.Grazing;
             public IslandAtlas Atlas { get; }
 
             internal MarketHistory(SurveyedIsland island, TownCell[] cells = null,
@@ -38,6 +45,55 @@ namespace Labyrinth.Checks
                 Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, a.Ruins, a.Regrowth,
                                         wildlife ?? a.Wildlife, town);
             }
+        }
+
+        static void CheckIronTrade(SurveyedIsland island, SiteRecord[] people)
+        {
+            var town = (ISettlement)island;
+            var index = Market.For(town);
+            int smith = -1, miller = -1;
+            for (int i = 0; i < town.Homes.Count; i++)
+            {
+                if (town.Homes[i].Work == Trade.Mill) miller = i;
+                if (!ServiceBay.TryGet(town, i, out var bay) || bay.Seller != Person.Smith) continue;
+                Require(smith == -1, $"Same smith in two houses on {island.Seed}");
+                smith = i;
+            }
+            if (miller < 0 || !Interior.TryGet(town, miller, out var mill) ||
+                mill.Service.Grindstone.Length == 0) return;
+
+            Require(smith >= 0 && mill.Service.Forge.Length == 0 &&
+                    mill.Service.StoneBearer.Height > mill.Service.Grindstone.Height &&
+                    ServiceBay.SpindleHeight - ServiceBay.WheelRadius < mill.Service.Grindstone.Height,
+                    $"Missing repair shop, dry stone or fire by the hopper on {island.Seed}");
+            if (index.ForgePlot < 0)
+            {
+                Require(smith == miller, "Local fuel unavailable but the grinding bench has no smith");
+                return;
+            }
+            Require(index.Role(smith) == MarketRole.Forester && index.LocalShafts &&
+                    town.Homes[smith].Plot == index.ForgePlot && smith != miller, "A forge without a timber lease");
+            var geography = island.Atlas.Town;
+            int timber = geography.Sites[people[smith].Parent - 1].Source;
+            // Remove just the usable wood from this workshop. Keep the
+            // forester, all the houses, the mill and the original roads.
+            var cells = geography.Cells.ToArray();
+            Require(cells[timber].Timber > 0, "The fire consumes an exhausted camp");
+            cells[timber].Timber = 0;
+            var bare = new MarketHistory(island, cells);
+            var next = Market.For(bare);
+            Require(Interior.TryGet(town, smith, out var hot) && hot.Service.Forge.Length > 0 &&
+                    hot.Service.Screen.Length > 0 && Interior.TryGet(bare, smith, out var quiet) &&
+                    quiet.Service.Forge.Length == 0 && hot.Bench.Equals(quiet.Bench) &&
+                    hot.Turn.Equals(quiet.Turn) && hot.Bed.Equals(quiet.Bed) &&
+                    Interior.TryGet(bare, miller, out var cold) &&
+                    mill.Service.Grindstone.Equals(cold.Service.Grindstone) && mill.Bed.Equals(cold.Bed) &&
+                    (next.ForgePlot >= 0 || cold.Service.Fitted && cold.Service.Seller == Person.Smith) &&
+                    next.Role(smith) == index.Role(smith) && next.Pack == index.Pack &&
+                    ReferenceEquals(island.Road, bare.Road) && bare.Drive.Center.Equals(town.Drive.Center),
+                    $"One lost wood supply moved the wrong household or lost its smith on {island.Seed}");
+            Console.WriteLine($"Ironwork {island.Seed}, plot {index.ForgePlot} from cell {timber}. " +
+                $"Without wood at that camp use plot {(next.ForgePlot < 0 ? town.Homes[miller].Plot : next.ForgePlot)}.");
         }
 
         static void MarketInputs(SurveyedIsland island, SiteRecord[] people)

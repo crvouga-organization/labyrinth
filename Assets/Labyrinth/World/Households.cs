@@ -48,7 +48,7 @@ namespace Labyrinth.World
                 plan.Homes.Add(new Residence(id, walk[0], door, outward, bed, sill, sill + 0.028f, plot.Use,
                     walk[walk.Count - 1], founded, (byte)residents, checked((ushort)Round(length)),
                     (ushort)income, (byte)shortfall, (ushort)stores, (ushort)trips));
-                SiteRejected.Unless(RoomSurvey.Clear(plan.Homes[id], plan.Plots, plan.Drive),
+                SiteRejected.Unless(Interior.Clear(plan.Homes[id], plan.Plots, plan.Drive),
                                     "Fittings block the sleeping place or a loaded return");
                 SiteRejected.Unless(walk.Count > 1 && length <= 200, "Work beyond a day's return journey");
                 town.Walk(walk, TownSurvey.Present, 0.8f + 0.14f * MathF.Sqrt(trips), trips / (trips + 5f));
@@ -72,7 +72,7 @@ namespace Labyrinth.World
             if (island.Atlas == null) return false;
             var survey = new RoomSurvey(island.Land, island.Frame, town.Plots, plot, h.Door, h.Outward, town.Drive.Center);
             if (!survey.Bed(h.Residents, h.Trips).Equals(h.Bed)) return false;
-            return RoomSurvey.Clear(h, town.Plots, town.Drive);
+            return Interior.Clear(h, town.Plots, town.Drive);
         }
 
         // Half the catch, grain and imports pay their producers. The rest

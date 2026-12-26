@@ -13,21 +13,21 @@ namespace Labyrinth.Art
             var top = bay.Counter;
             V n = At(top.Face,0), u = V.Cross(Y,n);
             V p = At(top.Center,bay.Floor+top.Height);
-            bool mill = bay.Work == Trade.Mill;
-            int wood = Mix(mill ? 0x714129 : 0xbc8456,Teak,.41f*wear);
+            bool smith = bay.Seller == Person.Smith;
+            int wood = Mix(smith ? 0x714129 : 0xbc8456,Teak,.41f*wear);
             Trestle(top,bay.Floor,frame,wood);
             V front = p+n*(top.Depth*.5f-.067f);
             V width = u*(top.Length*.5f-.074f);
-            int paint = mill ? Iron : Mix(dye,Jade,.52f);
+            int paint = smith ? Iron : Mix(dye,Jade,.52f);
             Batten(front-Y*.203f,2*width,Y*.226f,n*.064f,paint);
-            Batten(front-Y*.291f,2*width,Y*.022f,n*.073f,mill ? Pitch : Brass);
-            ShopMark(bay.Work,front-Y*.189f+n*.036f,n,.61f,wear);
+            Batten(front-Y*.291f,2*width,Y*.022f,n*.073f,smith ? Pitch : Brass);
+            ShopMark(bay.Seller,front-Y*.189f+n*.036f,n,.61f,wear);
             // Hold the light at the end where it catches the anvil or
             // the labels on the tonic bottles, clear of the seller's face.
             WorkLight(p+u*(top.Length*.5f-.107f)+n*.246f,u,-n);
-            if (mill)
+            if (smith)
             {
-                ColdHearth(bay,ceiling);
+                if (bay.Forge.Length > 0) SmithHearth(bay,ceiling);
                 // A shoulder and tapered horn project from a solid iron
                 // anvil. This low bench is used to fit tools and rehang
                 // worn irons. Keep sparks away from the meal hopper.
@@ -94,10 +94,17 @@ namespace Labyrinth.Art
             Spar(knot-u*.031f,knot+u*.023f,.048f,.041f,Hemp,Rope,5,false);
         }
 
-        // A recess under a smoke-blackened hood. The hearth is cold
-        // while flour is being ground, so it casts no false firelight.
-        void ColdHearth(ServiceBay bay, float ceiling)
+        // A smoke-blackened hood and a masonry cheek between the
+        // hearth and the household. No live fire is assumed at rest.
+        void SmithHearth(ServiceBay bay, float ceiling)
         {
+            Setts(bay);
+            var wall = bay.Screen;
+            V w = At(wall.Face,0);
+            V along = V.Cross(Y,w);
+            V basePoint = At(wall.Center,bay.Floor);
+            Slab(basePoint+Y*(wall.Height*.5f),along*wall.Length,Y*wall.Height,w*wall.Depth,0x74614f,Rubble);
+            Slab(basePoint+Y*(wall.Height-.052f),along*wall.Length,Y*.104f,w*wall.Depth,0xbba580,Matte);
             var fire = bay.Forge;
             V n = At(fire.Face,0), u = V.Cross(Y,n);
             V p = At(fire.Center,bay.Floor);

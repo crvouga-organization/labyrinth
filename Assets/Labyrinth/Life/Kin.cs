@@ -68,7 +68,7 @@ namespace Labyrinth.Life
                     var own = new Home(home, at);
                     return ground.Clear(at, home.Turn, Shoulder, home.Plot, own) && ground.Clear(home.Turn, at, Shoulder, home.Plot, own);
                 }
-                foreach (var (bed, headward) in Beds(lease, home, new Interior(lease, home.Walls), Open, shaft))
+                foreach (var (bed, headward) in Beds(lease, home, new Interior(lease, home.Walls, Market.For(island).ForgePlot), Open, shaft))
                     if (kin.Count < most)
                         kin.Add(new Relative(i, AgeOf(island.Seed, i, 1 + Place(kin, i)), new Home(home, bed), headward));
             }

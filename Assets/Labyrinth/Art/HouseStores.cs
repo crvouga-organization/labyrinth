@@ -44,13 +44,26 @@ namespace Labyrinth.Art
                               -face,dye,Cloth);
                 }
             }
-            V tail = centre+v*(radius*.678f), head = centre-v*(radius*.464f);
-            Beam(tail,head,.036f,Iron,Metal);
+            // A hook on a board lies flat against it. Draw the two
+            // bevels that meet along the spine. A hanging hook can
+            // also be seen from behind and keeps its full section.
+            void Shank(V a, V b, float width, int metal, bool tip)
+            {
+                if (!backed) { Beam(a,b,width,metal,Metal); return; }
+                V edge = V.Normalize(V.Cross(b-a,face))*(width*.5f);
+                V ridge = face*(width*.82f);
+                Panel(a-edge,b-edge,b+ridge,a+ridge,face-edge,Tint(metal,.74f),Metal,metal);
+                Panel(a+ridge,b+ridge,b+edge,a+edge,face+edge,metal,Metal,Tint(metal,1.14f));
+                if (tip) Tri(b-edge,b+edge,b+ridge,b-a,metal,Metal);
+            }
+            V basePoint = backed ? centre-axis+face*.001f : centre;
+            V tail = basePoint+v*(radius*.678f), head = basePoint-v*(radius*.464f);
+            Shank(head,tail,.036f,Iron,false);
             foreach (int s in Sides)
             {
-                V toe = centre+u*(s*radius*.465f)-v*(radius*.203f);
-                Beam(head,toe,.034f,Iron,Metal);
-                Beam(toe,toe+v*(radius*.247f)-u*(s*.023f),.026f,0xa7a58e,Metal);
+                V toe = basePoint+u*(s*radius*.465f)-v*(radius*.203f);
+                Shank(head,toe,.034f,Iron,false);
+                Shank(toe,toe+v*(radius*.247f)-u*(s*.023f),.026f,0xa7a58e,true);
             }
         }
 
@@ -67,9 +80,11 @@ namespace Labyrinth.Art
             Strand(fuse,fuse+u*.042f+Y*.093f,.016f,Hemp);
             Strand(fuse+u*.042f+Y*.093f,fuse+u*.093f+Y*.086f,.013f,Umber);
             V trap = top+u*.143f+n*.065f;
-            V Loop(int i) => trap+u*(.163f*Cos(i*Tau/10))+n*(.208f*Sin(i*Tau/10))+Y*.013f;
+            // The loose snare lies flat. Its two continuous edges meet
+            // at each bend and sit clear of the board's worn surface.
+            V Loop(int i, float r = 0) => trap+u*((.163f+r)*Cos(i*Tau/10))+n*((.208f+r)*Sin(i*Tau/10))+Y*.006f;
             for (int i = 0; i < 10; ++i)
-                Strand(Loop(i),Loop(i+1),.012f,Hemp);
+                Panel(Loop(i,-.012f),Loop(i+1,-.012f),Loop(i+1,.012f),Loop(i,.012f),Y,Teak,Rope,Hemp);
             Beam(Loop(1),Loop(1)+u*.201f-n*.029f,.031f,Teak);
             Slab(Loop(1)+u*.052f+n*.017f,u*.047f,Y*.036f,n*.087f,Brass,Metal);
             ClimbingLine(top-u*.425f+Y*.045f+n*.047f,u,n,Y,.239f,Red);
@@ -100,18 +115,25 @@ namespace Labyrinth.Art
             var bay = room.Service;
             V n = At(room.Outward,0), u = V.Cross(Y,n);
             if (V.Dot(u,At(bay.Host-room.Door,0)) < 0) u = -u;
-            bool mill = bay.Work == Trade.Mill, garden = bay.Work == Trade.Garden;
+            bool smith = bay.Seller == Person.Smith, garden = bay.Work == Trade.Garden;
             V back = At(room.Door-room.Outward*room.Depth,room.Floor)+n*.187f;
-            float start = mill ? 1.177f : 1.12f;
+            float start = smith ? 1.177f : 1.12f;
             // When the dresser sits on this wall, end the stock board
             // before the hot plate. Leave the pipe open to the ceiling.
             if (room.RangeSide != 0 && room.Cupboard.Face.Equals(room.Outward))
                 start = Max(start,V.Dot(At(room.RangeCenter,0)-back,u)+Interior.RangeWidth*.5f+.216f);
-            float end = room.HalfWidth-(mill ? 1.32f : .478f);
+            float end = room.HalfWidth-(smith ? 1.32f : .478f);
+            if (bay.Forge.Length > 0)
+            {
+                var shelfBoard = bay.JacketRack;
+                back = At(shelfBoard.Center,room.Floor)-n*(shelfBoard.Depth*.5f-.005f);
+                start = -.5f*(shelfBoard.Length-.092f);
+                end = -start;
+            }
             V centre = back+u*((start+end)*.5f);
             V rail = centre+Y*1.952f;
             V half = u*((end-start)*.5f);
-            int paint = Mix(frame,mill ? 0x874b2c : garden ? 0x3c6244 : 0x34594f,.67f);
+            int paint = Mix(frame,smith ? 0x874b2c : garden ? 0x3c6244 : 0x34594f,.67f);
             V basePoint = centre+Y*1.025f;
             Panel(basePoint-half,basePoint+half,rail+half,rail-half,n,Tint(paint,.55f),Wood,paint);
             Batten(rail,half*2,Y*.145f,n*.11f,Teak);
@@ -119,7 +141,7 @@ namespace Labyrinth.Art
                 Batten((basePoint+rail)*.5f+half*s,Y*1.016f,u*.092f,n*.116f,frame);
             V shelf = basePoint+n*.067f;
             Slab(shelf,half*2,Y*.064f,n*.192f,Oak);
-            if (mill)
+            if (smith)
             {
                 // Mend mail on a wooden last. Hang a leather jerkin
                 // beside it where its seams are visible in the side light.

@@ -16,6 +16,7 @@ namespace Labyrinth.Checks
             var town = (ISettlement)island;
             var sites = island.Atlas.Town.Sites;
             var records = sites.Where(s => s.Kind == Feature.Resident).ToArray();
+            CheckIronTrade(island, records);
             var ground = new Ground(town, !town.Port.Abandoned);
             var steps = new Audio.RoomSound(town);
             var frame = new MotionFrame { Boat = town.Port.Harbor.Berth };
@@ -68,7 +69,7 @@ namespace Labyrinth.Checks
                 {
                     var moved = new Residence(h.Plot, h.Approach, h.Door, h.Outward, otherBed, h.Sill, h.Floor,
                         h.Work, h.Workplace, h.Founded, h.Residents, h.WorkMetres, h.Income, h.Shortfall, h.Stores, h.Trips);
-                    Require(RoomSurvey.Clear(moved, town.Plots, town.Drive) && !Households.ValidBed(island, town, moved, plot) &&
+                    Require(Interior.Clear(moved, town.Plots, town.Drive) && !Households.ValidBed(island, town, moved, plot) &&
                             moved.Approach.Equals(home.Approach) && moved.Workplace.Equals(h.Workplace) &&
                             new Interior(moved, plot.Walls).Threshold.Equals(room.Threshold),
                             $"Wind failed to move only the interior of {tag}");
@@ -99,6 +100,14 @@ namespace Labyrinth.Checks
                 }
                 Point jamb = h.Door + u * .68f;
                 float eye = room.Floor + 1.56f;
+                if (room.Service.Grindstone.Length > 0)
+                {
+                    Point stone = room.Service.Spindle, n = room.Service.Grindstone.Face;
+                    float axis = room.Floor + ServiceBay.SpindleHeight;
+                    Require(!contacts.Clear(stone - n * .32f, axis, stone + n * .32f, axis) &&
+                            contacts.Clear(stone - n * .32f, eye, stone + n * .32f, eye),
+                            $"Wrong grindstone section at {tag}");
+                }
                 if (room.RangeSide != 0)
                 {
                     Point pipe = room.Flue, axis = room.Cupboard.Face, clear = axis.Right * (room.RangeSide * .145f);
@@ -193,7 +202,8 @@ namespace Labyrinth.Checks
                             contacts.Clear(bay.Turn, eye, bay.Host, eye) &&
                             !contacts.Clear(bay.Host, room.Floor + .60f, bay.Caller, room.Floor + .60f) &&
                             ground.Clear(bay.Host, bay.Host, ServiceBay.HostClearance, h.Plot, home) &&
-                            (h.Work == Trade.Mill) == (bay.Forge.Length > 0),
+                            (h.Work == Trade.Mill) == (bay.Grindstone.Length > 0) &&
+                            (Market.For(island).ForgePlot == h.Plot) == (bay.Forge.Length > 0),
                             $"Shop closed or misplaced at {tag}");
                     To(bay.Aisle);
                     To(bay.Caller);

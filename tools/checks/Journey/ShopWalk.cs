@@ -32,14 +32,20 @@ namespace Labyrinth.Tests.Journey
                 if (spot.Kind != SpotKind.Person || spot.Arg > (byte)Person.Keeper) continue;
                 Person who = (Person)spot.Arg;
                 stage = $"Visit {who} at {spot.At}";
-                if (!spot.InShop) { ++outdoors; continue; }
-                Check(ServiceBay.TryGet(Site, spot.Link, out var bay) && spot.At.Equals(bay.Host) && spot.Y == bay.Floor &&
-                    spot.PersonAt.Equals(bay.Host), "host and service lease disagree");
-                Route(bay.Approach, map: street);
-                Go(bay.Turn);
-                Go(bay.Aisle);
-                Go(bay.Caller);
-                Face(bay.Host);
+                ServiceBay bay = default;
+                Point origin = Here;
+                if (spot.InShop)
+                {
+                    Check(ServiceBay.TryGet(Site, spot.Link, out bay) && bay.Seller == who &&
+                        spot.At.Equals(bay.Host) && spot.Y == bay.Floor &&
+                        spot.PersonAt.Equals(bay.Host), "host and service lease disagree");
+                    Route(bay.Approach, map: street);
+                    Go(bay.Turn);
+                    Go(bay.Aisle);
+                    Go(bay.Caller);
+                }
+                else Route(spot.At + spot.Facing * (spot.Solid + .75f), map: street);
+                Face(spot.At);
                 Wait(5);
                 var v = game.Hunt.Crew[0];
                 Check(v.Hint == RunHint.Talk && v.HintArg == i, $"at counter with hint {v.Hint} {v.HintArg}");
@@ -59,22 +65,31 @@ namespace Labyrinth.Tests.Journey
                     Check(game.Hunt.Coins == before - spent && game.Hunt.Crew[0].Weapon == blade,
                         "the purchase changed across a reload");
                 }
-                Go(bay.Aisle);
-                Go(bay.Turn);
-                Go(bay.Approach);
+                if (spot.InShop)
+                {
+                    Go(bay.Aisle);
+                    Go(bay.Turn);
+                    Go(bay.Approach);
+                    ++indoors;
+                    Console.WriteLine($"Service {Site.Seed} {who} at home {spot.Link} through {bay.Approach}, " +
+                                      $"counter {bay.Caller.Distance(spot.At):F2} m, paid {spent}, walked back out.");
+                }
+                else
+                {
+                    Route(origin, map: street);
+                    ++outdoors;
+                    Console.WriteLine($"Service {Site.Seed} {who} at outdoor pitch {spot.At}, paid {spent}, walked away.");
+                }
                 Wait(4);
                 Check(game.Hunt.Crew[0].Speaker == -1, "the conversation followed the buyer outside");
-                ++indoors;
-                Console.WriteLine($"Service {Site.Seed} {who} at home {spot.Link} through {bay.Approach}, " +
-                                  $"counter {bay.Caller.Distance(spot.At):F2} m, paid {spent}, walked back out.");
             }
             Check(indoors + outdoors == 4, "missing trade");
             int available = 0;
             if (Site is ISettlement town)
             {
-                var leases = new System.Collections.Generic.HashSet<Trade>();
+                var leases = new System.Collections.Generic.HashSet<Person>();
                 for (int i = 0; i < town.Homes.Count; ++i)
-                    if (ServiceBay.TryGet(Site, i, out var bay)) leases.Add(bay.Work);
+                    if (ServiceBay.TryGet(Site, i, out var bay)) leases.Add(bay.Seller);
                 available = leases.Count;
             }
             Check(indoors == available, $"only {indoors} of {available} service counters in use");

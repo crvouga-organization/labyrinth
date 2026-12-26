@@ -37,7 +37,7 @@ namespace Labyrinth.Contracts
             if (!(island is ISettlement town) || (uint)residentId >= town.Homes.Count) return false;
             var home = town.Homes[residentId];
             if (Issued(home)) return false;
-            room = new Interior(home, town.Plots[home.Plot].Walls);
+            room = new Interior(home, town.Plots[home.Plot].Walls, Market.For(island).ForgePlot);
             return true;
         }
 
@@ -92,7 +92,7 @@ namespace Labyrinth.Contracts
         public static bool Issued(in Residence home) =>
             home.Bed.Distance(home.Door - home.Outward * 2) < .001f;
 
-        public Interior(in Residence home, in Block walls)
+        public Interior(in Residence home, in Block walls, int forgePlot = -1)
         {
             Bed = home.Bed;
             Floor = home.Floor;
@@ -137,7 +137,7 @@ namespace Labyrinth.Contracts
                                    home.Residents > 1 ? 1.66f : 1.32f, .52f, .734f);
             RangeSide = 0;
             Service = default;
-            Service = new ServiceBay(home, this, side);
+            Service = new ServiceBay(home, this, side, forgePlot);
             RangeSide = FitRange(home.Work);
         }
     }

@@ -59,10 +59,13 @@ namespace Labyrinth.Contracts
                 yield return (Span(Hearth.Center, Hearth.Face, .843f, .497f, top), Floor + Hearth.Height);
                 yield return (Span(Tap, Counter.Face, .606f, .58f, Floor + Counter.Height + .684f), Floor + Counter.Height);
             }
+            if (Service.Grindstone.Length > 0)
+                yield return (Service.StoneBearer.On(Floor), Floor + Service.Grindstone.Height);
             if (Service.Forge.Length > 0)
             {
                 yield return (Span(Service.Forge.Center, Service.Forge.Face, .497f, .54f, top), Floor + Service.Forge.Height);
                 yield return (Service.IronRack.On(Floor), Floor + ServiceBay.ToolFoot);
+                yield return (Service.JacketRack.On(Floor), Floor + ServiceBay.ShelfFoot);
             }
             yield return (Span(Window + Bench.Face * .08f, Bench.Face, WindowWidth, WallThickness, top), WindowHead);
             if (!Loft.Built) yield break;
