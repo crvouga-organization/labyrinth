@@ -157,7 +157,7 @@ namespace Labyrinth.Motion
         internal Point? Thwart;
         internal float BenchHeight;
         internal BenchReach Touch;
-        internal Vector3? PullLeft, PullRight;
+        internal Boatman.Hold? PullLeft, PullRight;
         internal float Lean;
         public DiningPlace Dining;         // measured bench, or height zero on a loose stool
         public SpearMotion Spear;

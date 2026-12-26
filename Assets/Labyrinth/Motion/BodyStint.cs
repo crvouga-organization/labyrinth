@@ -39,7 +39,7 @@ namespace Labyrinth.Motion
         Stint doing;
         Point setBack, benchShift;
         float benchHeight;
-        Vector3? leftOar, rightOar;
+        Boatman.Hold? leftOar, rightOar;
         BenchReach touch;
 
         public static void AtWorkbench(ref BodyInput input, in HouseBench bench, bool working, float cycle)
@@ -91,7 +91,12 @@ namespace Labyrinth.Motion
             float gap = aft ? q.Z-Tender.Stern : Tender.Toe-q.Z;
             if (gap < .26f || gap > .48f || MathF.Abs(q.X) < .327f || MathF.Abs(q.X) > .635f ||
                 facing.Dot(boat.Forward)*(aft ? 1 : -1) < .91f) return;
-            input.Thwart = boat.World(aft ? new Point(side*.596f,Tender.Stern-.163f) :
+            // The hips stay square on the plank while the head follows
+            // the sailor's gaze. Turning the whole body can foul the
+            // returning oar with the waist of a coat of mail.
+            if (input.Gaze.Squared < .0001f) input.Gaze = facing;
+            input.Yaw = boat.Yaw + (aft ? 0 : MathF.PI);
+            input.Thwart = boat.World(aft ? new Point(side*.493f,Tender.Stern-.064f) :
                 new Point(side*.703f,Tender.Toe+.161f));
             input.Stint = Stint.Sit;
         }
@@ -198,10 +203,10 @@ namespace Labyrinth.Motion
         {
             if (seated == 0) return;
             // A palm on each thigh, or both forearms leant on them.
-            bool leant = habit is 0 or 3;
+            bool leant = !leftOar.HasValue && (habit is 0 or 3);
             var lap = Vector3.Lerp(foot.Hip, foot.Knee, leant ? .92f : .60f) + Vector3.UnitY * (.052f * shape.Height) +
                       forward * (leant ? .05f * shape.Height : 0) - across * (leant ? .03f * shape.Height : 0);
-            lap = (side < 0 ? leftOar : rightOar) ?? lap;
+            if ((side < 0 ? leftOar : rightOar) is Boatman.Hold oar) lap = oar.From(lap);
             if (touch.Side == side)
             {
                 // Rest at the rail opposite the safe grip. Reaching from a
