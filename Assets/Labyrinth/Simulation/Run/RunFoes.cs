@@ -164,6 +164,21 @@ namespace Labyrinth.Simulation
                 if (f.Kind == FoeKind.Porter) { if (plan.Edition < 2) Follow(ref f); else Attend(ref f, i); continue; }
                 if (!f.Woken && !Watched(f.At, RunRules.NearFoes))
                 {
+                    if (Colony(f))
+                    {
+                        // A retreat past the sensing range cannot move an
+                        // animal back across the whole court in one tick.
+                        if (f.State != FoeState.Rest)
+                        {
+                            f.Target = -1;
+                            var card = Foes.Card(f.Kind);
+                            if (f.At.Distance(f.Anchor) > 2 * card.Radius &&
+                                Pace(ref f, f.Home < 0 ? f.Anchor : Waypoint(f.At, f.Anchor), card.Pace * .5f))
+                                f.State = FoeState.Prowl;
+                            else Enter(ref f, FoeState.Rest, 0);
+                        }
+                        continue;
+                    }
                     if (f.State != Home(f.Kind)) { f.At = f.Anchor; f.Target = -1; Nest(i); }
                     // A boss mends however far away they went to rest.
                     if (plan.Edition > 1 && Foes.Boss(f.Kind) && run.Ticks % 45 == 0 && f.Health < Whole(f, i)) f.Health++;
@@ -301,7 +316,7 @@ namespace Labyrinth.Simulation
                 float y = Floor(to);
                 if (MathF.Abs(y - f.Y) > .7f || !contacts.Clear(to, y + knee, to + hair, y + knee, girth) ||
                     i >= 16 && !contacts.Clear(f.At, f.Y + 1.5f, to, y + 1.5f)) continue; // no wall is thin enough to be crossed in less
-                if (mate > 0 && AcrossMate(f, f.At + way * step, mate, card.Radius)) continue;
+                if (BlockedByCompanion(f, f.At + way * step, mate, card.Radius)) continue;
                 f.At += way * step;
                 f.Y = Floor(f.At);
                 Face(ref f, to, 9);
@@ -315,7 +330,7 @@ namespace Labyrinth.Simulation
             float knee = f.Y + MathF.Min(.7f, card.Height * .6f);
             Point probe = f.At + way * (step + shoulders), at = f.At + way * step;
             float y = Floor(at);
-            if (mate > 0 && AcrossMate(f, at, mate, card.Radius)) return false;
+            if (BlockedByCompanion(f, at, mate, card.Radius)) return false;
             if (f.Kind == FoeKind.Porter && plan.Edition > 1 && CrowdsCrew(f, at, y, card.Radius)) return false;
             var bed = Island.Sample(at);
             // Deep water stops them. A bridge over it does not.
@@ -416,6 +431,55 @@ namespace Labyrinth.Simulation
             return this[id].Lift < 1.6f;
         }
 
+        bool Colony(in Foe f) => f.Kind == FoeKind.Rat && plan.Edition >= 3;
+
+        // The first nose at the gap keeps it. Feet, the body during a
+        // lunge, and the line of a bite all pass the same live neighbours.
+        // AcrossMate ignores a zero offset, including the mover itself.
+        bool BlockedByCompanion(in Foe f, Point to, int mate, float radius)
+        {
+            if (mate > 0) return AcrossMate(f, to, mate, radius);
+            if (!Colony(f)) return false;
+            float near = radius + Foes.Card(FoeKind.Rat).Radius + f.At.Distance(to);
+            for (int i = 1; i < run.FoeCount; i++)
+            {
+                ref readonly var other = ref run.Foes[i];
+                if (other.Kind == FoeKind.Rat && other.Alive && (other.At - f.At).Squared <= near * near &&
+                    AcrossMate(f, to, i, radius)) return true;
+            }
+            return false;
+        }
+
+        // A nearby animal can feel the flank ahead before planting its
+        // front feet. Keep to its open side. The normal toe and body tests
+        // still decide whether the next step fits, including at a wall.
+        bool SlipPast(in Foe f, int index, Point prey, in FoeCard card, out Point goal)
+        {
+            goal = default;
+            Point forward = (prey - f.At).Unit, across = forward.Right;
+            float span = 2 * card.Radius;
+            float nearest = MathF.Min(card.Reach + span, prey.Distance(f.At));
+            int front = -1;
+            for (int i = 1; i < run.FoeCount; i++)
+            {
+                ref readonly var other = ref run.Foes[i];
+                if (i == index || other.Kind != FoeKind.Rat || !other.Alive) continue;
+                Point d = other.At - f.At;
+                float along = d.Dot(forward);
+                if (along < 0 || along >= nearest || MathF.Abs(d.Dot(across)) >= span ||
+                    MathF.Abs(other.Y - f.Y) > card.Height ||
+                    !contacts.Clear(f.At, f.Y + card.Height * .5f, other.At, other.Y + card.Height * .5f)) continue;
+                front = i;
+                nearest = along;
+            }
+            if (front < 0) return false;
+            Point shoulder = run.Foes[front].At;
+            float side = (f.At - shoulder).Dot(across);
+            float sign = side == 0 ? (index < front ? -1 : 1) : MathF.Sign(side);
+            goal = shoulder + across * (sign * 1.35f * span);
+            return true;
+        }
+
         // Everything that hits with its body: it sees, closes, winds up,
         // strikes along the line it chose and is slow to recover.
         void Stalk(ref Foe f, int index, int mate = 0)
@@ -433,7 +497,7 @@ namespace Labyrinth.Simulation
                 return;
             }
             if (f.Target >= 0 && !Quarry(f.Target)) { f.Target = -1; if (f.State == FoeState.Chase) Enter(ref f, FoeState.Prowl, 0); }
-            if (nesting && f.State is (FoeState.Notice or FoeState.Chase) &&
+            if ((nesting || Colony(f) && !f.Woken) && f.State is (FoeState.Notice or FoeState.Chase) &&
                 (f.Target < 0 || !Sees(f, f.Target, card.Sight)))
             {
                 f.Target = -1;
@@ -471,6 +535,11 @@ namespace Labyrinth.Simulation
                     bool clear = Sees(f, f.Target, 60);
                     if (clear) f.Timer = 180;
                     if (f.Kind == FoeKind.Acolyte) { Sling(ref f, index, prey, gap, clear, pace); break; }
+                    if (Colony(f) && clear && SlipPast(f, index, prey, card, out var flank))
+                    {
+                        Pace(ref f, flank, pace);
+                        break;
+                    }
                     if (mate > 0 && clear && gap < card.Reach + 2 * card.Radius &&
                         AcrossMate(f, prey, mate, card.Radius))
                     {
@@ -548,7 +617,7 @@ namespace Labyrinth.Simulation
                 float gap = d.Length;
                 if ((f.Hits & 1 << seat) != 0 || !p.Active || gap > reach || MathF.Abs(p.Y - f.Y) > 2.2f ||
                     gap > .5f && d.Dot(Point.Forward(f.Yaw)) < arc * gap) continue;
-                if (mate > 0 && AcrossMate(f, p.Position, mate, 0)) continue;
+                if (BlockedByCompanion(f, p.Position, mate, 0)) continue;
                 if (gap > .5f && !contacts.Clear(f.At, f.Y + MathF.Min(1.2f, Foes.Card(f.Kind).Height * .7f), p.Position, p.Y + 1.1f)) continue;
                 if (Hurt(seat, harm, (byte)f.Kind, f.At)) f.Hits |= (byte)(1 << seat);
             }

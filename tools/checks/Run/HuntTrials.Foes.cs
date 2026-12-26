@@ -148,6 +148,67 @@ namespace Labyrinth.Checks.Run
             return (Lost(false), Lost(true), strayed);
         }
 
+        // A leading body keeps its ground. The following two must get room
+        // beside it by walking there, before a mouth can reach the boot.
+        internal float Colony()
+        {
+            using var scene = Stage(FoeKind.Rat);
+            int first = scene.Foe, second = Friend(scene, FoeKind.Rat, scene.It.At + scene.Ahead);
+            int last = second - 1;
+            scene.Run.Foes[last] = scene.Run.Foes[second];
+            scene.Run.Minds[last] = default;
+            ref var rear = ref scene.Run.Foes[last];
+            rear.At = rear.Anchor = scene.It.At + scene.Ahead * 2;
+            rear.Y = chart.First.Sample(rear.At).Y;
+            for (int i = last; i <= second; i++)
+            {
+                ref var f = ref scene.Run.Foes[i];
+                f.State = FoeState.Chase;
+                f.Timer = 180;
+                f.Target = 0;
+                f.Yaw = scene.It.Yaw;
+            }
+            var start = scene.Game.Checkpoint();
+            float nearest = float.PositiveInfinity;
+            const int stop = 18, witness = 29, end = Rules.Hz * 5;
+            foreach (bool interrupt in new[] { false, true })
+            {
+                using var g = Mount(start);
+                byte[] saved = null;
+                Point fixedAt = default;
+                int strikes = 0, hit = 0;
+                for (int t = 0; t < end; t++)
+                {
+                    if (interrupt && t == stop)
+                    {
+                        ref var lead = ref g.Hunt.Foes[first];
+                        fixedAt = lead.At;
+                        lead.State = FoeState.Stunned;
+                        lead.Timer = 30;
+                    }
+                    if (t == witness) saved = g.Checkpoint();
+                    Tick(g);
+                    if (interrupt && t >= stop && t < stop + 29 && !g.Hunt.Foes[first].At.Equals(fixedAt))
+                        throw new InvalidOperationException("A follower pushed through the stunned rat");
+                    for (int i = last; i <= first; i++)
+                    {
+                        ref var f = ref g.Hunt.Foes[i];
+                        if (f.State == FoeState.Strike) strikes |= 1 << (i - last);
+                        if (f.Hits != 0) hit |= 1 << (i - last);
+                        for (int j = i + 1; j <= first; j++)
+                            nearest = MathF.Min(nearest, f.At.Distance(g.Hunt.Foes[j].At));
+                    }
+                }
+                if (strikes != 7 || hit == 0)
+                    throw new InvalidOperationException($"Rats stalled or never reached a boot. Interrupt {interrupt}, strikes {strikes}, hit {hit}.");
+                using var restored = Mount(saved);
+                for (int t = witness; t < end; t++) Tick(restored);
+                if (!restored.Checkpoint().AsSpan().SequenceEqual(g.Checkpoint()))
+                    throw new InvalidOperationException("The colony changed its approach on reload");
+            }
+            return nearest;
+        }
+
         // Give both members of a pair the same quarry, one directly
         // behind the other, and let them choose their own approach.
         internal float SideBySide()
@@ -533,6 +594,8 @@ namespace Labyrinth.Checks
         static void CheckHabits(HuntTrials trials)
         {
             trials.Company();
+            float nearest = trials.Colony();
+            Require(nearest >= 2 * Foes.Card(FoeKind.Rat).Radius, $"Cellar rats overlapped at {nearest:F4} m");
             float apart = trials.SideBySide();
             Require(apart >= 2 * Foes.Card(FoeKind.Tethered).Radius, $"Tethered passed through each other at {apart:F3} m");
             foreach (var (kind, least) in new[] { (FoeKind.Pilferer, 1), (FoeKind.Tethered, 3), (FoeKind.Listener, 3), (FoeKind.Lurker, 2),
