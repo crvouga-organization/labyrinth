@@ -123,6 +123,27 @@ cell and check that the sale moves, while the bed, road and mill stay put.
 the transaction and leaves through the door. Try 7 for the mill counter
 and 12 for an outdoor service.
 
+On 13 the smith and healer share their doors with returning residents.
+The release check follows an actual departing customer and compares
+against the same customer staying at the counter. An approaching neighbour
+who can see the conflict backs out to the approach, waits to one side
+and tests both legs before re-entering. Reload on the side step. The
+approach, wait and return are bends in the ordinary saved path. Outside
+the jambs both feet must clear the street, including nearby buildings.
+
+The approach to the inn on 21 exposed a different conflict. A cellar
+rat once followed a customer over twenty metres from its stores into
+the taproom. [Animal Diversity Web](https://animaldiversity.org/accounts/Rattus_norvegicus/)
+informed the association with water, nest cover and local foraging.
+The three striking distances for nest defence and fourth for pursuit
+are gameplay choices. Measure them from the saved burrow. A concealed
+visitor or one passing beyond the boundary loses the pursuit, even with
+a singing relic. A lunge already committed still completes. Rats called
+up with the treasure and hunters in the courts keep their own behaviour.
+Run `./lab check run` for the isolated intrusion, withdrawal, bite and
+mid-chase restore. Repeat `./lab check journey --seed 21 --shops` for
+the ordinary straight walk, merchant exchange and exit.
+
 The [cut signs](../../../Assets/Labyrinth/Art/ShopSigns.cs) carry the
 partner's cup, the builder's square, the herbalist's mortar or the
 ironworker's anvil. Match the device above the door to one panel facing

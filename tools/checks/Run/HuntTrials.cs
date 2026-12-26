@@ -105,6 +105,40 @@ namespace Labyrinth.Checks.Run
             return g;
         }
 
+        // A wild colony defends a much smaller place than the summoned
+        // animal in the blow trial. Walk into it, save during the pursuit,
+        // and try both waiting and leaving along the same clear stretch.
+        internal (bool Safe, bool Bitten, float Home, bool Repeated) GuardStores()
+        {
+            using var g = Meet(FoeKind.Rat, out int index, out Point ahead);
+            ref Foe rat = ref g.Hunt.Foes[index];
+            rat.Woken = false;
+            rat.State = FoeState.Rest;
+            rat.Target = -1;
+            rat.Timer = 0;
+            int health = g.Hunt.Crew[0].Health;
+            for (int i = 0; i < 2 * Rules.Hz; i++) Tick(g);
+            bool safe = rat.State == FoeState.Rest && rat.At.Equals(rat.Anchor);
+            for (int i = 0; i < 3 * Rules.Hz && rat.State != FoeState.Chase; i++) Tick(g, ahead, ahead);
+            if (rat.State != FoeState.Chase) throw new InvalidOperationException("A visible intrusion went unanswered");
+            var crossing = g.Checkpoint();
+            byte[] Finish(Expedition visit, bool retreat)
+            {
+                for (int t = 0; t < 4 * Rules.Hz; t++)
+                {
+                    Point d = game[0].Position - visit[0].Position;
+                    Tick(visit, retreat && d.Length > .15f ? d.Unit : default);
+                }
+                return visit.Checkpoint();
+            }
+            using var back = Mount(crossing);
+            using var still = Mount(crossing);
+            bool repeated = Finish(g, true).AsSpan().SequenceEqual(Finish(back, true));
+            Finish(still, false);
+            return (safe && g.Hunt.Crew[0].Health == health, still.Hunt.Crew[0].Health < health,
+                rat.At.Distance(rat.Anchor), repeated);
+        }
+
         bool Room(Point p)
         {
             foreach (var w in chart.First.Walls) if (w.Contains(p, .6f)) return false;

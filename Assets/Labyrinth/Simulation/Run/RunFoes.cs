@@ -193,19 +193,35 @@ namespace Labyrinth.Simulation
             StepPerils();
         }
 
+        // A colony in the open defends the stores around its nest. A
+        // summoned rat and the ones hunting in the courts have no such
+        // refuge. The anchor is the actual starting place, in the save.
+        bool Nesting(in Foe f) => plan.Edition > 1 && f.Kind == FoeKind.Rat && f.Home == -1 && !f.Woken;
+
+        static bool NearNest(in Foe f, Point at)
+        {
+            // Let a rat already committed to a chase follow one more
+            // striking distance before giving up the pursuit.
+            float reach = Foes.Card(f.Kind).Reach;
+            return at.Distance(f.Anchor) <= reach * (f.State == FoeState.Chase ? 4 : 3);
+        }
+
         bool Sees(in Foe f, int seat, float range)
         {
             Sailor p = crew[seat];
             if (!Quarry(seat) || Harbor.OnBoat(p.Position, Phase) || Harbor.OnShip(p.Position)) return false;
             Point d = p.Position - f.At;
             float gap = d.Length;
+            bool nesting = Nesting(f);
+            if (nesting && !NearNest(f, p.Position)) return false;
             Vital v = Of(seat);
             if (plan.Edition > 1 && (range = Veil(f, seat, range)) <= 0) return false;
             if (v.Lit && Clock >= Rules.Dusk) range *= 1.3f;
             if (HeldBy(seat) && plan.Curse == Curse.Burning) range *= 2;
             // The Hunter hears the singing relic through the route between
             // the courts. A sound alone never gives it a clear strike.
-            if ((plan.Edition < 2 || f.Kind != FoeKind.Hunter) && HeldBy(seat) && plan.Curse == Curse.Singing && gap < 42) return true;
+            if (!nesting && (plan.Edition < 2 || f.Kind != FoeKind.Hunter) &&
+                HeldBy(seat) && plan.Curse == Curse.Singing && gap < 42) return true;
             if (p.Moving && crew.Intent(seat).Walk.Length <= 1 && gap > 3) range *= .85f;
             if (gap > 3.5f && d.Dot(Point.Forward(f.Yaw)) < -.1f * gap) range *= .45f;
             range = MathF.Min(range, 60);
@@ -404,7 +420,8 @@ namespace Labyrinth.Simulation
             var card = Foes.Card(f.Kind);
             float pace = card.Pace * RunRules.FoePace(run.Threat);
             bool night = Clock >= Rules.Dusk || run.Awake || plan.Edition > 1 && (plan.Card.Cold || run.Since(Dawn.Hounds));
-            if (plan.Edition > 1 && Stray(ref f, index, pace)) return;
+            bool nesting = Nesting(f);
+            if (plan.Edition > 1 && (!nesting || NearNest(f, run.BirdAt)) && Stray(ref f, index, pace)) return;
             if (f.Kind == FoeKind.Hound && !night && f.State == FoeState.Rest && !Watched(f.At, 4)) return;
             if (f.Kind == FoeKind.Sentinel && (f.State == FoeState.Chase || f.State == FoeState.Windup) && Pinned(f))
             {
@@ -413,6 +430,12 @@ namespace Labyrinth.Simulation
                 return;
             }
             if (f.Target >= 0 && !Quarry(f.Target)) { f.Target = -1; if (f.State == FoeState.Chase) Enter(ref f, FoeState.Prowl, 0); }
+            if (nesting && f.State is (FoeState.Notice or FoeState.Chase) &&
+                (f.Target < 0 || !Sees(f, f.Target, card.Sight)))
+            {
+                f.Target = -1;
+                Enter(ref f, FoeState.Prowl, 0);
+            }
             switch (f.State)
             {
                 case FoeState.Rest:
@@ -430,7 +453,8 @@ namespace Labyrinth.Simulation
                     }
                     if (f.Woken && Quarry(out Point quarry)) Pace(ref f, Waypoint(f.At, quarry), pace * .72f);
                     else if (Beat(f, index, out Point post)) { f.State = FoeState.Prowl; Pace(ref f, Waypoint(f.At, post), pace * .45f); }
-                    else if (f.At.Distance(f.Anchor) > 1.5f) Pace(ref f, Waypoint(f.At, f.Anchor), pace * .5f);
+                    else if (f.At.Distance(f.Anchor) > (nesting ? card.Radius : 1.5f))
+                        Pace(ref f, nesting ? f.Anchor : Waypoint(f.At, f.Anchor), pace * .5f);
                     else f.State = FoeState.Rest;
                     break;
                 case FoeState.Notice:
@@ -455,7 +479,8 @@ namespace Labyrinth.Simulation
                     Pace(ref f, clear && gap < 12 ? prey : Waypoint(f.At, prey), pace);
                     break;
                 case FoeState.Windup:
-                    if (f.Target >= 0 && f.Timer > card.Windup / 3) Face(ref f, crew[f.Target].Position, 4);
+                    if (f.Target >= 0 && f.Timer > card.Windup / 3 && (!nesting || Sees(f, f.Target, card.Sight)))
+                        Face(ref f, crew[f.Target].Position, 4);
                     if (f.Timer > 0) break;
                     if (f.Kind == FoeKind.Acolyte) { Loose(ref f); Enter(ref f, FoeState.Recover, card.Recover); }
                     else Enter(ref f, FoeState.Strike, card.Strike);

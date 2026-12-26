@@ -98,6 +98,10 @@ namespace Labyrinth.Checks
         static void CheckBlows(Chart chart)
         {
             using var trials = new HuntTrials(chart);
+            var den = trials.GuardStores();
+            Require(den.Safe && den.Bitten && den.Repeated && den.Home <= Foes.Card(FoeKind.Rat).Radius,
+                $"Rat colony, unhurt on retreat {den.Safe}, bitten if still {den.Bitten}, " +
+                $"returned to {den.Home:F3} m, repeated after reload {den.Repeated}");
             foreach (var kind in new[] { FoeKind.Briar, FoeKind.Moth, FoeKind.Rat, FoeKind.Sentinel, FoeKind.Acolyte, FoeKind.Hound, FoeKind.Rival })
             {
                 var r = trials.Try(kind);
