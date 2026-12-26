@@ -229,40 +229,6 @@ namespace Labyrinth.World
             return true;
         }
 
-        // Translate the boat, including the outside of its turn, into
-        // short strips relative to the pier toe. The trajectory is identical
-        // in every harbour. Check a conservative rectangle around the hull
-        // and allow 56 cm of water under the keel for chop and a full load.
-        static class Fairway
-        {
-            internal static readonly List<(float Along, float Across, float Length, float Half)> Strips = Trace();
-
-            static List<(float, float, float, float)> Trace()
-            {
-                var strips = new List<(float, float, float, float)>();
-                var h = new Harbor(default, Harbor.WorkingBays, davits: true);
-                float head = float.MinValue, foot = float.MaxValue;
-                float left = float.MaxValue, right = float.MinValue;
-                for (int tick = Tender.Clear; tick <= h.Crossing; tick++)
-                {
-                    var pose = h.Passage(tick);
-                    var d = pose.Center - h.Toe;
-                    float x = MathF.Abs(pose.Forward.X), z = MathF.Abs(pose.Forward.Z);
-                    float along = Tender.HalfLength * z + Tender.HalfBeam * x;
-                    float across = Tender.HalfLength * x + Tender.HalfBeam * z;
-                    head = MathF.Max(head, d.Z + along);
-                    foot = MathF.Min(foot, d.Z - along);
-                    left = MathF.Min(left, d.X - across);
-                    right = MathF.Max(right, d.X + across);
-                    if (tick < h.Crossing && head - foot < 2 * Tender.HalfLength + 4) continue;
-                    strips.Add((head, (right + left) * .5f, head - foot, (right - left) * .5f + .02f));
-                    head = float.MinValue; foot = float.MaxValue;
-                    left = float.MaxValue; right = float.MinValue;
-                }
-                return strips;
-            }
-        }
-
         // Water height is linear over a survey facet. On its intersection
         // with a rotated pier the highest stage must be at a pier corner, an
         // enclosed survey vertex, or a crossing of a side and a facet edge.

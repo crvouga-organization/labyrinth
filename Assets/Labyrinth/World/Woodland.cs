@@ -9,13 +9,14 @@ namespace Labyrinth.World
     {
         internal const int MaxTrees = 8192;
 
-        // The launch runs bow to stern on this axis. Include the pier,
-        // the full swept beam and the widest station of the moored ship.
+        // Clear the crown rather than just the trunk. Early launches
+        // followed the ship's axis. Side davits shift the whole turn.
         static bool ClearWater(Harbor harbor, Point p, float radius)
         {
             if (p.Z > harbor.Landing.Z + radius || p.Z < harbor.Ship.Z - Harbor.ShipHalfLength - radius)
                 return true;
             if (harbor.OnPier(p, radius)) return false;
+            if (harbor.Davits) return !PlantSupport.BlocksBerth(harbor, p, radius);
             float half = p.Z >= harbor.Berth.Z + Harbor.BoatHalfLength + radius ? Harbor.PierHalfWidth :
                          p.Z > harbor.Ship.Z + Harbor.ShipHalfLength + radius ? Harbor.BoatHalfWidth :
                          Harbor.Beam(0);

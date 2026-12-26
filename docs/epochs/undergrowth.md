@@ -46,6 +46,13 @@ rendered ground triangle. Quiet-water leaves use the interpolated stage.
 The resting surface excludes live wave motion. Art does not add stems to
 the chart, change food yields, move collision or close a doorway.
 
+Near a working pier, the [sounded strips](../../Assets/Labyrinth/Contracts/Fairway.cs)
+also reserve the outside of the launch's turn for both crossings. Each
+strip encloses the projected half-length and half-beam of the changing
+boat pose. The ship, side boarding gap and timber frontage have their own
+footprints. Use the full radius of a crown or moving leaf when checking
+these margins. Centreline launches keep their original clearances.
+
 Fit details at creation or loading time. A moving camera must never
 reseed a community. Keep stems and wood opaque. Group the flexible tips
 in shared foliage batches with the existing [crossed leaf masks](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-7-rendering-countless-blades-waving-grass).

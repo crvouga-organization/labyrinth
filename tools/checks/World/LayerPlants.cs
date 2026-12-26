@@ -310,9 +310,11 @@ namespace Labyrinth.Checks
                                MathF.Abs(s.Water - Harbor.Sea) < .01f, i, "Unsupported tidal root");
                     }
                     float radius = Trunk(i).Radius;
-                    if (p.Distance(harbor.Landing) >= 85) continue;
+                    if (p.Z > harbor.Landing.Z + radius || p.Z < harbor.Ship.Z - Harbor.ShipHalfLength - radius ||
+                        MathF.Abs(p.X - harbor.Landing.X) > MathF.Abs(Tender.Offset) +
+                        harbor.LaunchHalfLength + harbor.LaunchHalfWidth + radius) continue;
                     Verify(!harbor.OnShip(p) && !harbor.OnPier(p), i, "Blocked mooring");
-                    for (int j = 0; j <= Harbor.Journey; j++)
+                    for (int j = 0; j < 2 * harbor.Crossing; j++)
                         Verify(!harbor.OnBoat(p, j, -radius, -radius), i, "Blocked launch");
                 }
                 foreach (var site in land.Sites)
@@ -330,11 +332,39 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Exercise both directions and the rotated extremities between
+        // ticks even when a particular island has no mangroves near port.
+        static void CheckLaunchCanopy()
+        {
+            for (int bays = Harbor.WorkingBays; bays <= Harbor.MaxBays; bays++)
+            {
+                var h = new Harbor(new Point(516.75f, -473.15f), bays, davits: true);
+                var old = new Harbor(h.Landing, bays);
+                var first = h.Passage(0);
+                var rim = first.World(new Point(-Tender.HalfBeam - .3f, 0));
+                Require(!PlantSupport.BlocksBerth(old, first.Center, 0) &&
+                        PlantSupport.BlocksBerth(h, first.Center, 0) &&
+                        !PlantSupport.BlocksBerth(h, rim, 0) && PlantSupport.BlocksBerth(h, rim, .35f) &&
+                        !Fairway.Swept(h, h.Landing, 0), "Changing the launch did not move the shore clearance");
+                for (int j = 0; j <= 4 * h.Crossing; j++)
+                {
+                    var pose = h.Passage(j * .5f);
+                    for (int end = -1; end <= 1; end += 2)
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var tip = pose.World(new Point(side * Tender.HalfBeam, end * Tender.HalfLength));
+                        Require(Fairway.Swept(h, tip, 0), "Launch corner outside the sounded fairway");
+                    }
+                }
+            }
+        }
+
         // Matched quadrats in otherwise deep water isolate one variable.
         // A retained pocket 12 m from an adult can establish where identical
         // soil 96 m away lacks a parent. All elevations here are above sea.
         static void CheckPlantBeds()
         {
+            CheckLaunchCanopy();
             const int adult = Count / 2, edge = adult + 3, isolated = adult + 24, wall = adult + 48;
             const int nurse = adult + 72, cove = adult + 36;
             const int strand = adult + 96, bar = adult - 120;

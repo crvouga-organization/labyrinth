@@ -19,6 +19,18 @@ namespace Labyrinth.Contracts
                    local.Z >= 0 && local.Z <= ApronDepth + margin;
         }
 
+        // Include the outside of the launch's turn, the schooner's
+        // widest station and the short gangway between the two hulls.
+        public static bool BlocksBerth(in Harbor harbor, Point at, float margin)
+        {
+            Point ship = at - harbor.Ship;
+            if (Abs(ship.Z) <= Harbor.ShipHalfLength + margin && Abs(ship.X) <= Harbor.Beam(0) + margin)
+                return true;
+            if (harbor.Davits && ship.X <= margin && ship.X >= Tender.Offset + Tender.HalfBeam - margin &&
+                Abs(ship.Z - Tender.Station) <= Tender.Gap + margin) return true;
+            return Fairway.Swept(harbor, at, margin);
+        }
+
         public static float GateDistance(IIsland island, Point p)
         {
             static float Threshold(Point at, Portal gate)
@@ -99,11 +111,7 @@ namespace Labyrinth.Contracts
                 at.Distance(port.Well) < Wellhead.Apron+reach || at.Distance(port.Market) < 1.58f+reach ||
                 at.Distance(port.Counter) < .65f+reach || at.Distance(port.Seller) < .65f+reach ||
                 at.Distance(port.Beacon) < 2.2f+reach) return false;
-            if (Abs(at.X-harbor.Landing.X) <= Harbor.BoatHalfWidth+reach &&
-                at.Z <= harbor.Berth.Z+Harbor.BoatHalfLength+reach &&
-                at.Z >= harbor.Boat(0).Z-Harbor.BoatHalfLength-reach) return false;
-            Point ship = at-harbor.Ship;
-            if (Abs(ship.Z) <= Harbor.ShipHalfLength+reach && Abs(ship.X) <= Harbor.Beam(0)+reach) return false;
+            if (BlocksBerth(harbor, at, reach)) return false;
             return !AtDoor(island,at,reach);
         }
     }
