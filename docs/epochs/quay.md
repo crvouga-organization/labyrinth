@@ -159,3 +159,48 @@ The full strip check at f205373b kept all 41 landing IDs. It allowed
 its fish stage. On 17 the fishing side switched once the deeper cargo
 approach stopped adding value. The clearance now includes the same
 under-keel margin as the tender, 1.00 m from still sea to bed.
+
+## The keeper’s way up
+
+The approach sounding, the berth and both ends of the anchored schooner
+constrain the headland. The base stays at the height that cleared those
+rays. The founding crew cuts a bed out to the 2.18 m foundation radius.
+After the shop opens, carrying lamp oil gives the keeper a reason to wear
+a narrow path to the west door. This is historical traffic at year 16.
+It does not recruit another resident or prescribe a live delivery.
+
+On the first survey of 54 islands, the soft edge of a later house terrace
+moved part of the bearing on 29 and 18446744073709551615. One corner sat
+63 cm above the store. Restoring the fixed footprint after the last
+terrace left all 54 beds seated. The terrain outside the foot still
+carries the terrace. An older saved store without a level bearing keeps
+its original bank and hatch. A legacy chart without side davits also
+retains the old store, even if its ground happens to be flat.
+
+The [Old Point Loma watch room](https://www.nps.gov/places/old-point-loma-lighthouse-watch-room-and-lantern-room.htm)
+informed the lookout below the optics. Four turns rise 11.16 m. Each
+turn has 18 timber treads on metal seats, and a curved wall rail. The
+landing has a guard across the drop. The narrow arched lights pierce
+the shaft. Broad watch windows face the actual anchorage. The lens
+and outside maintenance gallery stay above the occupied room.
+
+`LightStation` supplies the radial edges and rise to the carpenter,
+the support mesh, the walking drive and the footstep mix. The treads
+look stepped and bear weight on a continuous ramp through the nosings.
+The contact mesh uses two radial bands. The portable solver follows
+the analytic pitch at the foot. The upper glass admits daylight but
+the closed wall still stops throws and muffles sound. Boots on the
+lower pavement strike stone. Sound through the stair, hand reach
+and the carried spear use the solid tread wedges. The rail at the
+wall and individual iron brackets share the wall contact.
+
+Run `./lab check world --epochs --seed 7` to compare the actual mesh,
+headroom, material, occlusion, landing guard and a slow ascent with
+restores on each turn. Then use `./lab check journey --seed 7 --light`
+and the Edit Mode test `ClimbTheLightAndReturnToTheLanding` for the
+complete crossing and climb. At walking speed the first oil stand
+caught the boot on the way up, and an unsupported descent left the
+stair on tread 70. Moving the stand under a higher tread and following
+the pitch both ways gave a maximum vertical change of 7.5 cm per tick
+on 7, 8, 29 and the maximum seed in the portable walk. Each walk
+includes five checkpoint reloads. The measurements above are portable.

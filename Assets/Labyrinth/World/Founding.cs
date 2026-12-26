@@ -255,6 +255,9 @@ namespace Labyrinth.World
 
             Point beacon = Daymark(town, harbor);
             town.Light = beacon;
+            // Keep the lantern at the height proved from the water.
+            float bed = plan.Sample(beacon).Y;
+            plan.Level(beacon, QuayFitting.LightHalf, bed, 2.4f);
             town.Record(Feature.Beacon, beacon, 11, Cause.Navigation, town.Shoal, QuayFitting.FoundationRadius, QuayFitting.Pinnacle,
                         harbor.Ship - beacon);
             town.Stamp(beacon, beacon, 11, QuayFitting.FoundationRadius, 1);
@@ -272,12 +275,20 @@ namespace Labyrinth.World
             var keeper = new Calling(Livelihood.Innkeeper, market, town.Cell(market), 15);
             Plot inn = Build(town, keeper, token);
             Journey(inn.Door, market, 15, 0.65f);
+            // Once there are stores ashore the keeper collects lamp oil
+            // there. Let that small foot traffic follow the main streets.
+            var oil = Travel.FoundingWalk(town, shop.Door, beacon - East * 3, token);
+            oil.Add(beacon - East * LightStation.DoorAxis);
+            town.Walk(oil, 16, .89f, .22f);
 
             plan.Plots.Clear();
             plan.Plots.AddRange(new[] { mill, inn, quay, shop, farmstead, garden });
             town.Jobs.Clear();
             town.Jobs.AddRange(new[] { miller, keeper, fisher, trader, farmer, grower });
             TownEconomy.Grow(town, token);
+            // A later terrace may meet the masonry, but its sloping
+            // verge cannot displace the established lighthouse footing.
+            plan.Level(beacon, QuayFitting.LightHalf, bed, .5f);
         }
 
         internal static Port Counter(TownSurvey town, Point market, Point exit, Supplier supplier, byte price, byte stock)

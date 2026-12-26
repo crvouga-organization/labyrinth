@@ -88,6 +88,7 @@ namespace Labyrinth.Player
         readonly List<Solid> parts = new List<Solid>();
         readonly List<Solid> nearby = new List<Solid>(64);
         readonly IIsland island;
+        readonly QuayFitting light;
         readonly IslandRelief relief;
         readonly Farmstead farm;
         readonly Wellhead well;
@@ -204,7 +205,8 @@ namespace Labyrinth.Player
             Install(new Solid(top - bearing * (thickness * .5f),
                 new Vector3(ShipLayout.Outer - ShipLayout.Inner, thickness, ShipLayout.Run / Cos(pitch)) * .5f,
                 pitch: pitch));
-            Quay(QuayFitting.Light(island));
+            light = QuayFitting.Light(island);
+            Quay(light);
             Quay(QuayFitting.Cask(island.Port.Landing));
             for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
             token.ThrowIfCancellationRequested();
@@ -242,7 +244,7 @@ namespace Labyrinth.Player
         // without disturbing the live spear sweep borrowed for a frame.
         public bool InSight(Point eye, float eyeY, Point at, float y)
         {
-            if ((at - eye).Squared > 4 * Range * Range) return false;
+            if ((at - eye).Squared > 4 * Range * Range || light.Stairs(eye, eyeY, at, y, 0)) return false;
             Point half = (at + eye) * .5f;
             if (!fixedParts.TryGetValue((Cell(half.X), Cell(half.Z)), out var cell)) return true;
             Vector3 from = At(eye, eyeY), to = At(at, y);
@@ -365,6 +367,7 @@ namespace Labyrinth.Player
 
         public bool AtElbow(Vector3 elbow, float radius)
         {
+            if (light.Stairs(Plan(elbow), elbow.Y, Plan(elbow), elbow.Y, radius)) return true;
             for (int i = 0; i < nearby.Count; ++i)
                 if (nearby[i].Crosses(elbow, elbow, radius, 0)) return true;
             return false;
@@ -381,6 +384,7 @@ namespace Labyrinth.Player
         {
             var start = hand - axis * .081f;
             var tip = hand + axis * Outfitter.SpearLength;
+            if (light.Stairs(Plan(start), start.Y, Plan(tip), tip.Y, .057f + reserve)) return true;
             var pad = new Point(1, 1) * (.09f + reserve);
             var lo = Plan(Vector3.Min(start, tip)) - pad;
             var hi = Plan(Vector3.Max(start, tip)) + pad;

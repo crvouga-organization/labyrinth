@@ -25,10 +25,12 @@ namespace Labyrinth.Audio
         }
 
         readonly Address[] rooms;
+        readonly QuayFitting light;
         readonly int count;
 
         public RoomSound(IIsland island)
         {
+            light = QuayFitting.Light(island);
             rooms = new Address[island.Plots.Count];
             foreach (var plot in island.Plots)
                 if (Interior.Shell(island, plot, out var room)) rooms[count++] = new Address(room);
@@ -37,6 +39,15 @@ namespace Labyrinth.Audio
         public bool Step(Point at, float bottom, float pressure, ulong id, out SoundContact sound)
         {
             sound = default;
+            if (light.Winding && (at - light.Center).Squared <= LightStation.Rim * LightStation.Rim)
+            {
+                float height = bottom - light.Datum;
+                float bearing = LightStation.Bearing(at - light.Center, height);
+                if (Abs(height - bearing) > LightStation.Rise + .015f) return false;
+                var material = bearing > LightStation.Floor + .001f ? Footing.Timber : Footing.Stone;
+                sound = SoundContact.Step(at, bottom, material, pressure, 0, id);
+                return true;
+            }
             for (int i = 0; i < count; i++)
             {
                 ref readonly var room = ref rooms[i];

@@ -12,6 +12,7 @@ namespace Labyrinth.Contracts
         enum Kind : byte { Cask, Tower, Pile, Spar, Lamp }
         readonly Kind kind;
         readonly float heel, head;
+        public readonly bool Winding;
 
         public const float FoundationDepth = 5, FoundationRadius = 2.18f, Plinth = .62f;
         public const float Foot = .12f, Knee = .35f, Shoulder = .51f;
@@ -23,15 +24,17 @@ namespace Labyrinth.Contracts
         public static readonly float CaskRadius = HoopRadius(.47f);
         public static readonly Point LightHalf = new Point(FoundationRadius, FoundationRadius);
 
-        QuayFitting(Point center, float datum, Kind shape, float bottom = 0, float top = 0)
+        QuayFitting(Point center, float datum, Kind shape, float bottom = 0, float top = 0, bool winding = false)
         {
             Center = center; Datum = datum; kind = shape; heel = bottom; head = top;
+            Winding = winding;
         }
 
         public static QuayFitting Light(IIsland island)
         {
             Point p = island.Port.Beacon;
-            return new QuayFitting(p, island.Sample(p).Y, Kind.Tower);
+            float y = island.Sample(p).Y;
+            return new QuayFitting(p, y, Kind.Tower, winding: LightStation.Seated(island,p,y));
         }
 
         public static QuayFitting Cask(Point landing) =>
@@ -83,14 +86,26 @@ namespace Labyrinth.Contracts
             Kind.Lamp => .215f * LampSize,
             _ => HeelRadius
         };
-        public int Count => kind == Kind.Tower ? LightStation.Lower + 6 : kind == Kind.Spar ? 3 : kind == Kind.Pile ? 2 : 1;
+        const int Gallery = LightStation.Lower + 6;
+        public int Count => kind == Kind.Tower ? Gallery + (Winding ? LightStation.Upper + LightStation.Posts : 0) :
+            kind == Kind.Spar ? 3 : kind == Kind.Pile ? 2 : 1;
         // Only the pile head spans the walking level. The buried toe,
         // rising spar and glass still intercept flight and sloping rays.
         public bool WalkingSection(int index) =>
             kind == Kind.Pile || kind == Kind.Spar ? index == 1 : kind != Kind.Lamp &&
             (kind != Kind.Tower || index < LightStation.Lower);
-        public Point SectionCenter(int index) => kind == Kind.Tower && index < LightStation.Lower
-            ? Center + LightStation.Offset(index) : Center;
+        public Point SectionCenter(int index)
+        {
+            if (kind != Kind.Tower) return Center;
+            if (Winding)
+            {
+                if (index == LightStation.Bench) return Center + LightStation.Oil;
+                if (index >= Gallery + LightStation.Upper)
+                    return Center + LightStation.Post(index - Gallery - LightStation.Upper);
+                if (index >= Gallery) return Center + LightStation.SleeveAxis(index - Gallery);
+            }
+            return index < LightStation.Lower ? Center + LightStation.Offset(index) : Center;
+        }
         public int FootSections => kind == Kind.Tower ? LightStation.Lower : Count;
 
         // Conservative circular envelopes around the closed sections.
@@ -114,6 +129,18 @@ namespace Labyrinth.Contracts
                 return (LightStation.Cheek, Datum - FoundationDepth, Datum + LightStation.Soffit);
             if (index == LightStation.Bench)
                 return (LightStation.BenchRadius, Datum - FoundationDepth, Datum + LightStation.BenchHeight);
+            if (Winding)
+            {
+                if (index >= Gallery + LightStation.Upper)
+                    return (LightStation.PostRadius, Datum + LightStation.Watch, Datum + LightStation.Watch + LightStation.Hand);
+                if (index >= Gallery)
+                    return (LightStation.Thick, Datum + LightStation.Soffit, Datum + LightStation.Crown);
+                // A suspended spindle leaves the store accessible below.
+                if (index == LightStation.Lower)
+                    return (LightStation.Core, Datum + 1.995f, Datum + LightStation.Watch);
+                if (index == LightStation.Lower + 1)
+                    return (LightStation.Core, Datum + LightStation.Watch, Datum + LightStation.Crown);
+            }
             return (index - LightStation.Lower) switch
             {
                 0 => (ShaftRadius(LightStation.Soffit), Datum + LightStation.Soffit, Datum + 7),
@@ -138,7 +165,17 @@ namespace Labyrinth.Contracts
                 var s = Section(i);
                 if (Crosses(SectionCenter(i), s.Radius, s.Bottom, s.Top, a, from, b, to, pad, height)) return true;
             }
-            return false;
+            return height <= 2 * pad + .0001f && Stairs(a, from + pad, b, to + pad, pad);
+        }
+
+        // Point heights in this test are at the centre of the swept shaft.
+        public bool Stairs(Point a, float from, Point b, float to, float pad)
+        {
+            if (!Winding) return false;
+            float r = LightStation.Rim + pad;
+            if (Center.X < MathF.Min(a.X, b.X) - r || Center.X > MathF.Max(a.X, b.X) + r ||
+                Center.Z < MathF.Min(a.Z, b.Z) - r || Center.Z > MathF.Max(a.Z, b.Z) + r) return false;
+            return LightStation.Screens(a - Center, from - Datum, b - Center, to - Datum, pad);
         }
 
         public static bool Crosses(Point center, float radius, float bottom, float top,

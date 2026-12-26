@@ -8,6 +8,14 @@ namespace Labyrinth.Tests.Journey
     public sealed class ShipVisitTests
     {
         [Test]
+        public void ClimbTheLightAndReturnToTheLanding()
+        {
+            var chart = Surveyor.Create(7, null, CancellationToken.None);
+            TestContext.WriteLine(JourneyDriver.VisitLight(chart,
+                life => new UnityContacts(world => life.Village.Attach(world))));
+        }
+
+        [Test]
         public void WalkBothDecksRestoreOnTheStairsAndTakeTheLaunch()
         {
             var chart = Surveyor.Create(7, null, CancellationToken.None);

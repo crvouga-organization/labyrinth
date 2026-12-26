@@ -16,6 +16,7 @@ namespace Labyrinth.Simulation
                 Slab(box.Center, box.Half, box.Top, box.Top - bottom, Support.Other);
             QuayContacts.Bind(island, start, deferred, part =>
             {
+                if (part.Winding) TowerGeometry(part);
                 for (int i = 0; i < part.Count; ++i)
                 {
                     var s = part.Section(i);

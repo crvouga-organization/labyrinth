@@ -28,31 +28,14 @@ namespace Labyrinth.Checks
             var wet = Build(1);
             CheckMesh(dry);
             CheckMesh(wet);
-            // Probe the triangles themselves, independently of the survey
-            // cylinders. A leftover base cap or door leaf also fails here.
-            bool Stone(V a, V b)
-            {
-                for (int i = 0; i < dry.Indices.Length; i += 3)
-                {
-                    V Corner(int j) => At(dry.Vertices[dry.Indices[i+j]]) - p;
-                    V x = Corner(0), y = Corner(1), z = Corner(2);
-                    V axis = V.Cross(y-x,z-x);
-                    float from = V.Dot(a-x,axis), to = V.Dot(b-x,axis);
-                    if (from*to >= 0) continue;
-                    V hit = a+(b-a)*(from/(from-to));
-                    if (V.Dot(V.Cross(y-x,hit-x),axis) >= 0 && V.Dot(V.Cross(z-y,hit-y),axis) >= 0 &&
-                        V.Dot(V.Cross(x-z,hit-z),axis) >= 0) return true;
-                }
-                return false;
-            }
             foreach (float h in new[] { .09f, .56f, 1.6f, 1.76f })
             foreach (float side in new[] { -.31f, 0, .31f })
             {
                 var at = new V(0,h,side);
-                Require(!Stone(at,at-V.UnitX*3) && Stone(at,at+V.UnitX*3),
+                Require(!Stone(dry,p,at,at-V.UnitX*3) && Stone(dry,p,at,at+V.UnitX*3),
                         "The painted light store disagrees with its walking passage");
             }
-            Require(Stone(new V(.17f,1.6f,.09f),new V(.17f,3.4f,.09f)), "Missing service hatch");
+            Require(Stone(dry,p,new V(.17f,1.6f,.09f),new V(.17f,3.4f,.09f)), "Missing service hatch");
             var marks = DistrictPanels.Fit(dry);
             Require(dry.Indices.AsSpan().SequenceEqual(wet.Indices) &&
                     marks.AsSpan().SequenceEqual(DistrictPanels.Fit(wet)), "rising damp moved the tower");
@@ -103,6 +86,57 @@ namespace Labyrinth.Checks
             Require(runs == 2 && V.Distance(lights[0].Center,p+V.UnitY*16.8f) < .001f &&
                     lights[0].Range > 13 && lights[1].Range < 5 && lights[1].Center.Y < p.Y + 2.3f,
                     "gallery prism and entry light lost their independent reach");
+        }
+
+        // Probe the triangles themselves, independently of the survey
+        // cylinders. A leftover base cap or door leaf also fails here.
+        static bool Stone(Chunk dry, V p, V a, V b)
+        {
+            for (int i = 0; i < dry.Indices.Length; i += 3)
+            {
+                V Corner(int j) => At(dry.Vertices[dry.Indices[i+j]]) - p;
+                V x = Corner(0), y = Corner(1), z = Corner(2);
+                V axis = V.Cross(y-x,z-x);
+                float from = V.Dot(a-x,axis), to = V.Dot(b-x,axis);
+                if (from*to >= 0) continue;
+                V hit = a+(b-a)*(from/(from-to));
+                if (V.Dot(V.Cross(y-x,hit-x),axis) >= 0 && V.Dot(V.Cross(z-y,hit-y),axis) >= 0 &&
+                    V.Dot(V.Cross(x-z,hit-z),axis) >= 0) return true;
+            }
+            return false;
+        }
+
+        internal static void WatchRoom(IIsland site, QuayFitting light)
+        {
+            V origin = new V(light.Center.X, light.Datum, light.Center.Z);
+            var workshop = new Workshop(site);
+            workshop.Lighthouse(origin, site.Sample(light.Center));
+            Chunk tower = workshop.Take();
+            CheckMesh(tower);
+            Require(tower.Indices.Length <= 3 * 10000, $"Light {site.Seed} over 10k triangles");
+            Console.WriteLine($"Tower {site.Seed} mesh {tower.Indices.Length / 3} triangles.");
+            bool Hit(V a, V b) => Stone(tower, origin, a, b);
+            for (int i = 0; i < LightStation.Steps + LightStation.Landing; ++i)
+            {
+                Point r = LightStation.Radial(i + .5f) * LightStation.Pace;
+                V step = new V(r.X, LightStation.Nosing(i), r.Z);
+                Require(Hit(step - V.UnitY * .12f, step + V.UnitY * .03f) &&
+                        !Hit(step + V.UnitY * .03f, step + V.UnitY * 1.76f),
+                        $"Step {i} has no boarding or no headroom on {site.Seed}");
+            }
+            var anchorage = (site.Port.Harbor.Ship - light.Center).Unit;
+            Point from = LightStation.Radial(LightStation.Steps + 2) * LightStation.Pace;
+            V eye = new V(from.X, LightStation.Watch + 1.6f, from.Z);
+            V ahead = new V(anchorage.X, 0, anchorage.Z);
+            bool window = false;
+            for (int i = -4; i <= 4; i++)
+            {
+                V glass = ahead * 2.6f + V.Cross(V.UnitY, ahead) * (i * .11f);
+                V sill = V.UnitY * (LightStation.Watch + 1.54f);
+                if (!Hit(sill + ahead * .65f, sill + glass)) window = true;
+            }
+            Require(window, $"Watch room faces away from the anchorage on {site.Seed}");
+            Require(Hit(eye, eye + V.UnitY * 1.5f), "No ceiling below the light");
         }
 
         static void PileSeat(Yard yard)

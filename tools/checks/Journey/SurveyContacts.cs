@@ -22,6 +22,7 @@ namespace Labyrinth.Checks.Journey
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
         readonly List<QuayFitting> quay = new List<QuayFitting>();
+        QuayFitting tower;
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
         readonly DeferredSolids deferred = new DeferredSolids();
@@ -130,7 +131,12 @@ namespace Labyrinth.Checks.Journey
                 headers.Add(wall, low);
             }
             quay.Clear();
-            QuayContacts.Bind(site, start, deferred, quay.Add, flatEnds: true);
+            tower = default;
+            QuayContacts.Bind(site, start, deferred, part =>
+            {
+                quay.Add(part);
+                if (part.Winding) tower = part;
+            }, flatEnds: true);
             Add(new Block(works.Chest, chestHalf, site.Sample(works.Chest).Y + Chest.Rim));
             for (int i = 0; i < guides.Length; i++)
             {
@@ -484,6 +490,11 @@ namespace Labyrinth.Checks.Journey
                 return Harbor.Deck;
             }
             if (harbor.OnPier(p)) { surface = Support.Pier; return Harbor.Deck; }
+            if (tower.Winding && (p - tower.Center).Squared <= LightStation.Rim * LightStation.Rim)
+            {
+                surface = Support.Ground;
+                return tower.Datum + LightStation.Bearing(p - tower.Center, y - tower.Datum);
+            }
             Block bridge = site.Port.Bridge;
             if (bridge.Contains(p)) { surface = Support.Bridge; return bridge.Top; }
             if (Inside(p - works.Pan, Mechanics.PanHalf, Mechanics.PanHalf))

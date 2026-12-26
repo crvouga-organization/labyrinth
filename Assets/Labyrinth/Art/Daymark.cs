@@ -21,6 +21,7 @@ namespace Labyrinth.Art
             const float batter = QuayFitting.Batter;
             float Radius(float y) => QuayFitting.ShaftRadius(y);
             float FaceAt(float y) => Radius(y) * Cos(PI / sides);
+            bool stair = LightStation.Seated(island, island.Port.Beacon, p.Y);
             Point fetch = harbor.Ship - island.Port.Beacon;
             V sea = fetch.Length > .01f ? At(fetch.Unit,0) : -Z;
             float damp = Rules.Clamp(bank.Moisture*.47f+bank.Flood*.69f,0,1);
@@ -30,9 +31,18 @@ namespace Labyrinth.Art
             {
                 V axis = Rad(i*Tau/sides);
                 V right = i == sides-1 ? Rad(-PI / sides) : Rad((i+.5f)*Tau/sides);
+                bool window = stair && V.Dot(sea,axis) > .35f;
+                bool arch = stair && i % (sides / 4) == 0;
+                if (stair) WatchWall(p, left, right, axis, window, arch, sea);
                 if (!LightStation.Opening(i)) StoreWall(p,left,right,axis,i);
                 for (int k = LightStation.Opening(i) ? 1 : 0; k < band.Length-1; k++)
                 {
+                    if (k == 4 && window) continue;
+                    if (arch && k > 0 && k < 4)
+                    {
+                        StairLight(p, left, right, axis, band[k], band[k+1], LightLevel(k-1));
+                        continue;
+                    }
                     int Edge(V radial, int j, bool high)
                     {
                         float salt = .5f+.5f*V.Dot(radial,sea);
@@ -93,23 +103,25 @@ namespace Labyrinth.Art
                 if (i%3 != 0) continue;
                 for (int j = 0; j < 3; j++)
                 {
-                    float y = 4.01f+j*3.63f;
-                    TowerLight(p+u*FaceAt(y)+Y*y,u,v);
+                    float y = stair ? LightLevel(j) : 4.01f+j*3.63f;
+                    TowerLight(p+u*FaceAt(y)+Y*y,u,v,stair);
                 }
             }
             foreach (float h in new[] { 15.47f,16.056f }) Hoop(p+Y*h,X,Z,1.994f,.036f,Iron,Metal,24);
-            TowerEntry(p);
+            TowerEntry(p, stair);
+            if (stair) TowerStair(p);
         }
 
-        void TowerLight(V q, V n, V u)
+        void TowerLight(V q, V n, V u, bool clear)
         {
             // Recess the glazing behind the arched reveal. Wind-driven rain
             // runs down the jambs to the sloping stone, clear of the paint.
             const float pane = .19f, outer = .32f, spring = .35f, sill = -.545f;
             const int frame = 0xb5a38a, reveal = 0x655142;
             V At(float x, float y, float z) => q+u*x+Y*y+n*z;
-            Panel(At(-pane,sill,.035f),At(pane,sill,.035f),At(pane,spring,.035f),At(-pane,spring,.035f),
-                  n,0x182632,Matte,0x5a7b91);
+            if (!clear)
+                Panel(At(-pane,sill,.035f),At(pane,sill,.035f),At(pane,spring,.035f),At(-pane,spring,.035f),
+                      n,0x182632,Matte,0x5a7b91);
             foreach (int s in Sides)
             {
                 float a = s*pane, b = s*outer;
@@ -174,7 +186,7 @@ namespace Labyrinth.Art
             Panel(L(.54f,bore),R(.54f,bore),R(head,bore),L(head,bore),-axis,0xb8a48a,Matte,0x84735d);
         }
 
-        void TowerEntry(V p)
+        void TowerEntry(V p, bool stair)
         {
             const float head = LightStation.Soffit;
             V door = p-X*LightStation.DoorAxis;
@@ -202,22 +214,24 @@ namespace Labyrinth.Art
             Beam(lamp+X*.074f,lamp+X*.802f-Y*.326f,.047f,Iron,Metal);
             Lantern(lamp,.94f);
 
-            // The keeper draws oil below a shuttered lifting hatch. Two
-            // strap hinges carry the leaf, with a recessed ring opposite.
-            V ceiling = p+Y*head;
-            Spar(ceiling,ceiling+Y*.072f,1.76f,1.76f,Umber,Wood,16);
-            for (int j = -3; j <= 3; j++)
-                Box(ceiling+Z*(j*.168f)-Y*.019f,1.37f,.041f,.162f,j%2 == 0 ? Oak : Teak);
-            foreach (int s in Sides)
+            if (!stair)
             {
-                V hinge = ceiling+Z*(s*.421f)-Y*.06f;
-                Box(hinge+X*.12f,1.06f,.042f,.089f,Iron,Metal);
-                Spar(hinge+X*.63f-Z*.115f,hinge+X*.63f+Z*.115f,.042f,.042f,Brass,Metal);
+                // The keeper draws oil below a shuttered lifting hatch. Two
+                // strap hinges carry the leaf, with a recessed ring opposite.
+                V ceiling = p+Y*head;
+                Spar(ceiling,ceiling+Y*.072f,1.76f,1.76f,Umber,Wood,16);
+                for (int j = -3; j <= 3; j++)
+                    Box(ceiling+Z*(j*.168f)-Y*.019f,1.37f,.041f,.162f,j%2 == 0 ? Oak : Teak);
+                foreach (int s in Sides)
+                {
+                    V hinge = ceiling+Z*(s*.421f)-Y*.06f;
+                    Box(hinge+X*.12f,1.06f,.042f,.089f,Iron,Metal);
+                    Spar(hinge+X*.63f-Z*.115f,hinge+X*.63f+Z*.115f,.042f,.042f,Brass,Metal);
+                }
+                Box(ceiling-X*.52f-Y*.052f,.21f,.032f,.09f,Iron,Metal);
+                Hoop(ceiling-X*.52f-Y*.12f,X,Y,.091f,.015f,Iron,Metal,12);
             }
-            Box(ceiling-X*.52f-Y*.052f,.21f,.032f,.09f,Iron,Metal);
-            Hoop(ceiling-X*.52f-Y*.12f,X,Y,.091f,.015f,Iron,Metal,12);
-
-            V foot = p+X*LightStation.BenchAxis;
+            V foot = p + (stair ? At(LightStation.Oil,0) : X*LightStation.BenchAxis);
             V shelf = foot+Y*(LightStation.BenchHeight-.43f);
             float bed = Min(p.Y-.31f,StoneBed(Horizontal(foot))-.43f);
             Spar(foot+Y*(bed-p.Y),shelf,.34f,.34f,Pine,Wood,12);
@@ -226,7 +240,7 @@ namespace Labyrinth.Art
             Spar(shelf-Y*.058f,shelf,LightStation.BenchRadius,LightStation.BenchRadius,Oak,Wood,16);
             foreach (int s in Sides)
             {
-                V can = shelf-X*.085f+Z*(s*.144f);
+                V can = stair ? shelf-Z*.077f+X*(s*.144f) : shelf-X*.085f+Z*(s*.144f);
                 float neck = s < 0 ? .263f : .184f;
                 Turn(can,Metal,10,(0,.116f,Iron),(.031f,.122f,Brass),(neck,.116f,s < 0 ? Copper : Jade),
                      (neck+.04f,.058f,Brass),(neck+.112f,.05f,Iron));

@@ -80,6 +80,8 @@ namespace Labyrinth.Checks
                 Require(!contacts.Clear(north, eyeLevel, room, eyeLevel), "Remount erased the light store");
             }
             Require(keeper.Position.Distance(outside) < .002f, "Lost the way out of the light");
+            Require(tower.Winding || !port.Harbor.Davits, $"Light foundations lost on {island.Seed}");
+            if (tower.Winding) TowerWalk(island, tower, frame, contacts, report);
 
             // A pre-contact chart could put a sailor right in the masonry.
             // Let them walk out, then check that the wall screens sight again.

@@ -132,6 +132,21 @@ namespace Labyrinth.Simulation
                     ? rise * Rules.Hz : b.Vertical;
             }
             if (!b.On(Support.Ground | Support.Bridge) || v.Squared < 0.0001f) return b.Vertical;
+            Point turn = b.Position - island.Port.Beacon;
+            if (turn.Squared <= LightStation.Rim * LightStation.Rim)
+            {
+                var light = QuayFitting.Light(island);
+                if (light.Winding)
+                {
+                    float feet = b.Y - light.Datum;
+                    float tread = LightStation.Bearing(turn, feet);
+                    float rise = LightStation.Bearing(turn + v * Rules.Seconds, feet) - tread;
+                    // Follow the pitch both ways. Crossing a vertical
+                    // edge cannot carry a boot onto a different turn.
+                    return MathF.Abs(feet - tread) <= .14f && MathF.Abs(rise) <= .16f
+                        ? rise * Rules.Hz : b.Vertical;
+                }
+            }
             var relief = IslandRelief.For(island);
             bool timber = relief.OnTimber(b.Position, out float top) && b.Y >= top - .22f;
             if (!b.On(Support.Ground) && !timber) return b.Vertical;
