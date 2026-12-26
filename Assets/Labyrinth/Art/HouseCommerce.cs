@@ -152,12 +152,13 @@ namespace Labyrinth.Art
             }
             Beam(centre-u*.345f-Y*.143f,centre+u*.345f-Y*.143f,.053f,Teak);
             V jug = centre-n*.021f;
-            Turn(jug,Matte,9,(0,.061f,Umber),(.034f,.069f,0x427478),(.125f,.101f,0x72a496),
+            Vessel(jug,Fired,9,(0,.061f,Umber),(.034f,.069f,0x427478),(.125f,.101f,0x72a496),
                  (.18f,.093f,0x447276),(.194f,.087f,Linen),(.242f,.045f,0x8fbea8),
-                 (.275f,.044f,0x427478),(.289f,.059f,0xe2aa61),(.295f,.049f,0x643723));
+                 (.275f,.044f,0x427478),(.289f,.059f,0xe2aa61),(.295f,.049f,0xbd8c42),
+                 (.253f,.037f,0x315253));
             V ear = jug+n*.132f+Y*.205f;
-            Beam(ear,jug+n*.045f+Y*.261f,.021f,0x5f938b,Matte);
-            Beam(ear,jug+n*.087f+Y*.137f,.023f,0x5f938b,Matte);
+            Beam(ear,jug+n*.045f+Y*.261f,.021f,0x5f938b,Fired);
+            Beam(ear,jug+n*.087f+Y*.137f,.023f,0x5f938b,Fired);
         }
 
         // Tableware follows the port's staple. The kitchen, not the
@@ -180,7 +181,7 @@ namespace Labyrinth.Art
             else
             {
                 float rim = staple == MarketPack.DriedFish ? .179f : .148f;
-                Turn(at,Matte,10,(0,.111f,Teak),(.077f,rim,0xb36242),(.101f,rim,0x743827),
+                Turn(at,Fired,10,(0,.111f,Teak),(.077f,rim,0xb36242),(.101f,rim,0x743827),
                      (.117f,rim+.006f,0xffce87),(.161f,.069f,0xbb7956),(.174f,.043f,0x884231));
                 foreach (int s in Sides)
                     Beam(at+u*(rim*s)+Y*.067f,at+u*((rim+.074f)*s)+Y*.088f,.047f,Teak,Wood,.029f);
@@ -225,7 +226,7 @@ namespace Labyrinth.Art
 
         internal void PlaceAtTable(V p, V across, V toward)
         {
-            Vessel(p,Matte,9,(0,.081f,Teak),(.048f,.129f,0x538785),(.063f,.136f,0xe9b466),
+            Vessel(p,Fired,9,(0,.081f,Teak),(.048f,.129f,0x538785),(.063f,.136f,0xe9b466),
                  (.054f,.119f,0xffce87),(.019f,.066f,0x679692));
             V spoon = p + across*.178f - toward*.093f + Y*.011f;
             Beam(spoon,spoon+toward*.184f+across*.029f,.017f,Oak,Wood,.014f);

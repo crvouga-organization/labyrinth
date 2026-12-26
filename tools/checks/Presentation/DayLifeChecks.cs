@@ -257,6 +257,7 @@ namespace Labyrinth.Checks
             TenderPassengers();
             CheckFaces();
             SplittingBench();
+            CheckBeakers();
             foreach (var (pose, job, stint) in new[]
                      {
                          (DayLife.Sleeping, Job.Sleep, Stint.None), (DayLife.Greeting, Job.Greet, Stint.None), (DayLife.Startled, Job.Startled, Stint.None),

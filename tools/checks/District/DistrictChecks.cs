@@ -69,6 +69,9 @@ namespace Labyrinth.Checks
             shop.PlaceAtTable(V.Zero, V.UnitX, V.UnitZ);
             var dishes = shop.Take();
             CheckMesh(dishes);
+            Require(dishes.Vertices.All(v => v.Material == 1 || v.Material == Rendering.Finishes.FiredClad) &&
+                    dishes.Vertices.Any(v => v.Material == Rendering.Finishes.FiredClad),
+                    "The glazed bowl or its wooden spoon borrowed wall stone");
             var edges = new HashSet<(V, V)>();
             // Weld the spoon handle's independently cut faces to 0.01 mm.
             V Corner(int i)

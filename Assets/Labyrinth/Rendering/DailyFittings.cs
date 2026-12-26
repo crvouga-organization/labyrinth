@@ -136,18 +136,23 @@ namespace Labyrinth.Rendering
                     // and the same bow comes to the palm on either side.
                     const float h = TableSetting.HalfCup;
                     const uint glaze = 0x507d82, lip = 0xe0b370;
-                    f.Rod(-Y*h, Y*.029f, .035f, .044f, glaze, Matte, 10, true, false);
-                    f.Rod(Y*.029f, Y*(h-.008f), .044f, .042f, glaze, Matte, 10, false, false);
-                    f.Rod(Y*(h-.008f), Y*h, .042f, .044f, lip, Matte, 10, false, false);
-                    f.Rod(Y*h, Y*.051f, .044f, .038f, lip, Matte, 10, false, false);
-                    f.Rod(Y*.051f, Y*.005f, .038f, .036f, 0x283e38, Matte, 10, false, false);
-                    float surface = kind == Chattel.Water ? .048f : .005f;
-                    f.Rod(Y*(surface-.001f), Y*surface, .038f, .038f,
-                          kind == Chattel.Water ? 0xaac6bdU : 0x22302bU, Matte, 10, false);
+                    // One continuous wall from the foot through the rolled
+                    // lip and back down into the cup. Preserve the interior
+                    // when the last drink is gone.
+                    f.Turned(Vector3.Zero,10,glaze,Fired,(0,-h),(.035f,-h),(.044f,.029f),(.042f,h-.008f));
+                    f.Turned(Vector3.Zero,10,lip,Fired,(.042f,h-.008f),(.044f,h),(.038f,h),(.038f,.051f));
+                    const float bottom = .009f-h;
+                    f.Turned(Vector3.Zero,10,0x315253,Fired,(.038f,.051f),(.033f,bottom),(0,bottom));
+                    if (kind == Chattel.Water)
+                    {
+                        const float surface = .048f;
+                        const float rim = .033f+.005f*(surface-bottom)/(.051f-bottom);
+                        f.Turned(Vector3.Zero,10,0xaac6bd,Finishes.StillWater,(rim,surface),(0,surface));
+                    }
                     Vector3 grip = X*TableSetting.Handle;
-                    f.Rod(X*.039f+Y*.031f, grip+Y*.025f, .008f, .008f, glaze, Matte, 6);
-                    f.Rod(grip+Y*.025f, grip-Y*.021f, .008f, .008f, glaze, Matte, 6);
-                    f.Rod(grip-Y*.021f, X*.038f-Y*.029f, .008f, .008f, glaze, Matte, 6);
+                    f.Rod(X*.039f+Y*.031f, grip+Y*.025f, .008f, .008f, glaze, Fired, 6);
+                    f.Rod(grip+Y*.025f, grip-Y*.021f, .008f, .008f, glaze, Fired, 6);
+                    f.Rod(grip-Y*.021f, X*.038f-Y*.029f, .008f, .008f, glaze, Fired, 6);
                     break;
                 }
                 case Chattel.Mug:

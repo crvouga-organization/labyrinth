@@ -10,6 +10,33 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // An empty cup must be hollow, and filling it can only add the
+        // surface of the water. The last sip exposes the same ceramic.
+        static void CheckBeakers()
+        {
+            var empty = Fittings.Daily(Chattel.Beaker);
+            var full = Fittings.Daily(Chattel.Water);
+            int dry = 0, water = 0, lining = 0;
+            foreach (var v in full.Vertices)
+            {
+                if (v.Material == Finishes.StillWater)
+                {
+                    Require(v.Normal.Y > .999f && v.Position.Y > .04f && v.Position.Y < TableSetting.HalfCup,
+                            "Water escaped the lip of the drinking cup");
+                    ++water;
+                    continue;
+                }
+                var other = empty.Vertices[dry++];
+                Require(v.Material == Finishes.FiredClad && v.Position == other.Position &&
+                        v.Normal == other.Normal && v.Material == other.Material && v.Color == other.Color,
+                        "The cup changed shape or finish between sips");
+                if (v.Position.Y < -.03f && Vector3.Dot(v.Normal,new Vector3(v.Position.X,0,v.Position.Z)) < -.02f)
+                    ++lining;
+            }
+            Require(water > 0 && dry == empty.Vertices.Count && lining >= 6,
+                    "Missing water or exposed back of a cup");
+        }
+
         // Walk up facing along the board, turn, sit, share a drink and
         // turn out. Only the yard drinkers bring their own furniture.
         internal static void CheckDining(IIsland island, DiningPlace place, float floor)

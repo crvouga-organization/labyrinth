@@ -207,7 +207,7 @@ namespace Labyrinth.Art
             {
                 V pot = p+u*(i*.352f)-n*(i == 0 ? .139f : .072f);
                 V root = pot+Y*.202f;
-                Vessel(pot,Matte,7,(0,.089f,Copper),(.174f,.138f,0xd46736),(.184f,.153f,0xffad59),
+                Vessel(pot,Fired,7,(0,.089f,Copper),(.174f,.138f,0xd46736),(.184f,.153f,0xffad59),
                      (.216f,.152f,Copper),(.203f,.129f,0x402715));
                 // Stagger the leaf pairs. Young leaves still cup upwards.
                 float height = i == 0 ? .446f : .318f;
