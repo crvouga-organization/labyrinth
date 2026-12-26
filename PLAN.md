@@ -105,3 +105,7 @@ The Codex account driving the child agents hit its usage limit and eleven child 
 | Independent labyrinth review (04) | 6a477884 | Not relaunched. Rerun after the patches above land |
 
 Integrated check at 3ea3cd0e: contracts, assemblies, ingredients, portable and the seed 7 overnight replay passed locally and the five PR checks succeeded. Unity Edit/Play Mode, `--sweep`, `./lab content --rebuild` and M5 frame times were not run in this handoff. Next: rerun the independent labyrinth review against this head.
+
+## Follow-up handoff (2026-12-26)
+
+The provider-limit resume is settled. Landed on `overhaul-followups`: the cave recovery check reads the decoded fruit-bed flag. Held or open, with evidence paths in NOTES.md: the day-long herd jam, the street chord patch, the wildlife spear guard candidate, the hunter reach decision, the island 3 meadow pocket on main, weak approach views on 71, 141 and 69, and the water clue. Unity Edit/Play Mode, `--sweep`, `./lab content --rebuild` and M5 frame times were not run in this handoff.
