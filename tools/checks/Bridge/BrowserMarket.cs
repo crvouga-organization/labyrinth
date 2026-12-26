@@ -17,6 +17,18 @@ namespace Labyrinth.Checks
                 Spot spot = plan.Spots[i];
                 if (spot.Kind != SpotKind.Person || spot.Arg != (byte)Person.Smith) continue;
                 var map = Passages.Country(site, plan, .6f, false);
+                if (spot.InShop)
+                {
+                    if (!ServiceBay.TryGet(site, spot.Link, out var bay))
+                        throw new InvalidDataException("The smith has lost the lease");
+                    var door = map.Route(site.Port.Landing, bay.Approach);
+                    door.Insert(0, site.Port.Landing);
+                    door.AddRange(new[] { bay.Turn, bay.Aisle, bay.Caller });
+                    var exit = new List<Point> { bay.Aisle, bay.Turn, bay.Approach };
+                    exit.AddRange(map.Route(bay.Approach, site.Port.Exit));
+                    return new { path = door.ConvertAll(At), seller = At(spot.At), spot = i,
+                        street = exit.ConvertAll(At), indoor = true };
+                }
                 // One metre off the stall leaves room for a shoulder and
                 // stopping error within the 1.75 m interaction band.
                 Point stance = spot.At + spot.Facing * (spot.Solid + 1);

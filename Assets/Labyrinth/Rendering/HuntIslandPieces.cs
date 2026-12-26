@@ -59,7 +59,7 @@ namespace Labyrinth.Rendering
                         break;
                     case SpotKind.Person:
                         var who = (Person)arg;
-                        if (who > Person.Keeper) break;
+                        if (who > Person.Keeper || spot.InShop) break;
                         Put("Dressing " + arg, () => Fittings.Dressing(plan.Theme, arg, Fall(island, spot)));
                         // Boarded up by somebody leaving, or by everybody at once.
                         Put("Shutters", Fittings.Shuttered, run => run.Awake || !run.Present(index));

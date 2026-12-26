@@ -48,8 +48,11 @@ export async function walk(page, peer, target, tolerance = 0.58, backwards = fal
 
 export async function visitMarket(page, peer, snap, watch) {
   const hunt = peer.first.huntMarket != null;
-  const { path, seller, spot } = hunt ? peer.first.huntCourse : peer.first.course;
-  for (const target of path) await walk(page, peer, target, hunt && target === path.at(-1) ? .19 : .58);
+  const { path, seller, spot, indoor } = hunt ? peer.first.huntCourse : peer.first.course;
+  for (const [i, target] of path.entries()) {
+    const near = indoor && i >= path.length - 4;
+    await walk(page, peer, target, near || (hunt && i === path.length - 1) ? .17 : .58);
+  }
   await face(page, peer, seller, -0.23);
   const turned = peer.last.ack;
   await peer.until("provisions", s => s.ack > turned + 16 && (hunt
@@ -92,7 +95,8 @@ export async function visitMarket(page, peer, snap, watch) {
 export async function visitRuins(page, peer, snap) {
   const { country, inside, court, ballast, pan, gate } = peer.first.course;
   const street = peer.first.huntCourse?.street ?? peer.first.course.street;
-  for (const target of street) await walk(page, peer, target);
+  for (const [i, target] of street.entries())
+    await walk(page, peer, target, peer.first.huntCourse?.indoor && i < 3 ? .17 : .58);
   await face(page, peer, country[0]);
   await snap("outskirts");
   const lengths = country.map((target, i) => distance(i ? country[i - 1] : peer.last, target));

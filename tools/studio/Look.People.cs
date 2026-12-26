@@ -96,8 +96,10 @@ internal static partial class Shot {
   }
   // Whoever a run adds waits at a stall or a landing.
   static void Waiting(Being b, Spot spot, float dt) {
-    var who = (Person)spot.Arg; var at = b.At = spot.At + spot.Facing * (who <= Person.Keeper ? -.12f : 0) + spot.Facing.Right * (who is Person.Peddler or Person.Quint ? -.25f : 0);
-    Footing(at, spot.Y, spot.Facing.Yaw, out var left, out var right);
+    var at = b.At = spot.PersonAt;
+    FootSupport left, right;
+    if (spot.InShop) left = right = new FootSupport(at, spot.Y);
+    else Footing(at, spot.Y, spot.Facing.Yaw, out left, out right);
     b.Pose = b.Motion.Step(new BodyInput(at, spot.Y, spot.Facing.Yaw, default, left, right) { Life = Condition.Awake, Gaze = spot.Facing * 4 }, dt);
   }
 

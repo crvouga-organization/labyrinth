@@ -70,7 +70,7 @@ namespace Labyrinth.Player
                 if (spot.Kind != SpotKind.Person || (spot.At - frame.Eye).Squared > Near * Near) continue;
                 var who = (Person)spot.Arg;
                 if (!run.Present(i)) continue;
-                Point at = spot.At + spot.Facing * (who <= Person.Keeper ? -.12f : 0) + spot.Facing.Right * (who is Person.Peddler or Person.Quint ? -.25f : 0);
+                Point at = spot.PersonAt;
                 bool speaking = false;
                 Point gaze = spot.Facing * 4;
                 float close = 7 * 7;
@@ -89,7 +89,7 @@ namespace Labyrinth.Player
                     float d = gaze.Yaw - spot.Facing.Yaw;
                     turn = Rules.Clamp(MathF.Atan2(MathF.Sin(d), MathF.Cos(d)), -.6f, .6f);
                 }
-                var support = FootSupport.Ground(island, at);
+                var support = spot.InShop ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
                 float t = (float)(frame.Seconds % 1000);
                 var input = new BodyInput(at, spot.Y, spot.Facing.Yaw + turn, default, support, support)
                 {

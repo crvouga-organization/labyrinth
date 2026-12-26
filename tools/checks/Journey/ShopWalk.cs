@@ -1,0 +1,104 @@
+using System;
+using System.Security.Cryptography;
+using Labyrinth.Checks.Journey;
+using Labyrinth.Contracts;
+using Labyrinth.Simulation;
+using Labyrinth.World;
+
+namespace Labyrinth.Tests.Journey
+{
+    internal sealed partial class JourneyDriver
+    {
+        // Walk the same door, turn and counter that were fitted around the
+        // household. The pathfinder is only allowed to choose the street.
+        internal static void VisitShops(Chart chart)
+        {
+            var digest = SHA256.HashData(chart.Encode());
+            using var walk = new JourneyDriver(chart, digest, _ => new SurveyContacts(), null, hunt: true);
+            walk.Join(0);
+            walk.Join(1);
+            walk.SailAshore();
+            walk.CheckServices();
+        }
+
+        void CheckServices()
+        {
+            var plan = game.HuntPlan;
+            int indoors = 0, outdoors = 0;
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                var spot = plan.Spots[i];
+                if (spot.Kind != SpotKind.Person || spot.Arg > (byte)Person.Keeper) continue;
+                Person who = (Person)spot.Arg;
+                stage = $"Visit {who} at {spot.At}";
+                if (!spot.InShop) { ++outdoors; continue; }
+                Check(ServiceBay.TryGet(Site, spot.Link, out var bay) && spot.At.Equals(bay.Host) && spot.Y == bay.Floor &&
+                    spot.PersonAt.Equals(bay.Host), "host and service lease disagree");
+                Route(bay.Approach, map: Passages.Country(Site, plan, .6f, false));
+                Go(bay.Turn);
+                Go(bay.Aisle);
+                Go(bay.Caller);
+                Face(bay.Host);
+                Wait(5);
+                var v = game.Hunt.Crew[0];
+                Check(v.Hint == RunHint.Talk && v.HintArg == i, $"at counter with hint {v.Hint} {v.HintArg}");
+                Step(Input(0, verb: Verb.Use));
+                Wait(4);
+                Check(v.Speaker == i && v.Page != Talk.None, "could not open the menu");
+                int spent = 0;
+                if (who == Person.Smith && v.Page == Talk.Smith)
+                {
+                    int before = game.Hunt.Coins;
+                    ChooseService(c => c.Next == Talk.SmithArms && c.Cost == 0);
+                    spent = ChooseService(c => Wares.IsWeapon(c.Give) && c.Give != v.Weapon &&
+                                               c.Cost > 0 && game.Hunt.Price(c) <= before);
+                    Check(game.Hunt.Coins == before - spent && spent > 0, "wrong total at the smith");
+                    var blade = v.Weapon;
+                    Reload();
+                    Check(game.Hunt.Coins == before - spent && game.Hunt.Crew[0].Weapon == blade,
+                        "the purchase changed across a reload");
+                }
+                Go(bay.Aisle);
+                Go(bay.Turn);
+                Go(bay.Approach);
+                Wait(4);
+                Check(game.Hunt.Crew[0].Speaker == -1, "the conversation followed the buyer outside");
+                ++indoors;
+                Console.WriteLine($"Service {Site.Seed} {who} at home {spot.Link} through {bay.Approach}, " +
+                                  $"counter {bay.Caller.Distance(spot.At):F2} m, paid {spent}, walked back out.");
+            }
+            Check(indoors + outdoors == 4, "missing trade");
+            int available = 0;
+            if (Site is ISettlement town)
+            {
+                var leases = new System.Collections.Generic.HashSet<Trade>();
+                for (int i = 0; i < town.Homes.Count; ++i)
+                    if (ServiceBay.TryGet(Site, i, out var bay)) leases.Add(bay.Work);
+                available = leases.Count;
+            }
+            Check(indoors == available, $"only {indoors} of {available} service counters in use");
+            Console.WriteLine($"Shops {Site.Seed} {indoors} indoors and {outdoors} outdoor pitches");
+        }
+
+        int ChooseService(Func<Choice, bool> want)
+        {
+            var run = game.Hunt;
+            Talk page = run.Crew[0].Page;
+            for (byte slot = 0; slot < 4; ++slot)
+            {
+                int index = run.Reply(page, slot);
+                if (index < 0) break;
+                var choice = game.HuntPlan.Read(page).Choices[index];
+                if (!want(choice)) continue;
+                int price = run.Price(choice);
+                Step(Input(0, slot: slot));
+                Wait(3);
+                Check(run.Crew[0].Hint == RunHint.Choose, "could not select the offer");
+                Step(Input(0, verb: Verb.Use, slot: slot));
+                Wait(4);
+                return price;
+            }
+            throw new InvalidOperationException($"No affordable offer on {page}");
+        }
+    }
+}

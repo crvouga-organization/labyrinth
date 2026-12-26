@@ -26,7 +26,7 @@ namespace Labyrinth.Rendering
                         Seat(island, spot.At, .3f, out float foot);
                         Put(laid, "barrel-b", new V(spot.At.X, Max(foot, spot.Y - .2f), spot.At.Z), spot.Facing.Yaw, .88f);
                     }
-                    else if (spot.Kind == SpotKind.Person) Pitch(laid, island, spot, (Person)spot.Arg);
+                    else if (spot.Kind == SpotKind.Person && !spot.InShop) Pitch(laid, island, spot, (Person)spot.Arg);
             for (int i = 0; i < island.Plots.Count; i++) Doorstep(laid, island, plan, i);
             return laid;
         }

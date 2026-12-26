@@ -23,7 +23,7 @@ namespace Labyrinth.Contracts
         public readonly Point At, Facing;
         public readonly float Y, Solid;
         public readonly byte Arg;
-        public readonly short Link;    // the far end of a climb, or the puzzle it belongs to
+        public readonly short Link;    // far climb end, puzzle id or home serving a customer
         public readonly byte Coins;
         public readonly Lot A, B, C;
         public Spot(SpotKind kind, Ring ring, Point at, float y, Point facing, float solid, byte arg = 0,
@@ -32,6 +32,10 @@ namespace Labyrinth.Contracts
             Kind = kind; Ring = ring; At = at; Y = y; Facing = facing; Solid = solid; Arg = arg; Link = link;
             Coins = coins; A = a; B = b; C = c;
         }
+        public bool InShop => Kind == SpotKind.Person && Ring == Ring.None && Arg <= (byte)Person.Keeper && Link >= 0;
+        public Point PersonAt => InShop ? At :
+            At + Facing * (Arg <= (byte)Person.Keeper ? -.12f : 0) +
+            Facing.Right * ((Person)Arg is Person.Peddler or Person.Quint ? -.25f : 0);
         public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
         public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
             SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or

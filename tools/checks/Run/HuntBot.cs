@@ -405,6 +405,7 @@ namespace Labyrinth.Checks.Run
 
         void Go(Point target, float near = .15f, Func<bool> until = null)
         {
+            LeaveShop();
             Thaw();
             for (int attempt = 0; attempt < 14; attempt++)
             {
@@ -870,9 +871,26 @@ namespace Labyrinth.Checks.Run
 
         // ------------------------------------------------------------ hands
 
+        ServiceBay visiting;
+
         bool Approach(int i, float extra = .75f)
         {
             Spot s = plan.Spots[i];
+            if (s.InShop)
+            {
+                if (!ServiceBay.TryGet(site, s.Link, out var shop)) throw new Blocked("lost shop lease");
+                if (!visiting.Host.Equals(shop.Host))
+                {
+                    LeaveShop();
+                    Go(shop.Approach);
+                    Straight(shop.Turn);
+                    Straight(shop.Aisle);
+                    visiting = shop;
+                }
+                Straight(shop.Caller);
+                Face(shop.Host);
+                return Me.HintArg == i;
+            }
             Point side = s.Facing.Squared > .1f ? s.Facing : (Here - s.At).Unit;
             float off = s.Solid + extra;
             foreach (Point d in new[] { side, side.Right, -side.Right, (Here - s.At).Unit, -side })
@@ -935,7 +953,24 @@ namespace Labyrinth.Checks.Run
 
         bool Turnto(Talk page) => Reply(c => c.Next == page && c.Cost == 0 && c.Take == Ware.None);
         bool Buy(Ware ware) => Me.Fits(ware) && Reply(c => c.Give == ware && c.Cost > 0);
-        void Leave() { for (int i = 0; i < 4 && Me.Speaker >= 0; i++) { Point back = -Point.Forward(Self.Yaw); for (int k = 0; k < 24 && Me.Speaker >= 0; k++) if (!Defend()) Tick(back); } }
+        void LeaveShop()
+        {
+            if (!visiting.Fitted) return;
+            Straight(visiting.Aisle);
+            Straight(visiting.Turn);
+            Straight(visiting.Approach);
+            visiting = default;
+        }
+
+        void Leave()
+        {
+            LeaveShop();
+            for (int i = 0; i < 4 && Me.Speaker >= 0; i++)
+            {
+                Point back = -Point.Forward(Self.Yaw);
+                for (int k = 0; k < 24 && Me.Speaker >= 0; k++) if (!Defend()) Tick(back);
+            }
+        }
         void Read(int i)
         {
             if (i < 0 || !Approach(i, 1f) || Me.Hint != RunHint.Read) return;

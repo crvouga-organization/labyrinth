@@ -107,7 +107,20 @@ namespace Labyrinth.Contracts
             {
                 Point want = port.Center;
                 foreach (var plot in island.Plots) if (plot.Use == near) { want = plot.Door; break; }
-                if (WorkingPort && island is ISettlement town && Frontage(land, town, who, want, room)) return;
+                if (WorkingPort && island is ISettlement town)
+                {
+                    // Reserve the household's worktop before seeking space
+                    // outdoors. A closed lease has no one to lend a counter.
+                    for (int id = 0; id < town.Homes.Count; ++id)
+                    {
+                        if (town.Homes[id].Work != near || !ServiceBay.TryGet(island, id, out var bay)) continue;
+                        spots.Add(new Spot(SpotKind.Person, Ring.None, bay.Host, bay.Floor, bay.Facing,
+                                           ServiceBay.HostClearance, (byte)who, checked((short)id)));
+                        land.Keep(bay.Host, .52f);
+                        return;
+                    }
+                    if (Frontage(land, town, who, want, room)) return;
+                }
                 float best = float.MaxValue;
                 Point at = default;
                 Point[] path = null;

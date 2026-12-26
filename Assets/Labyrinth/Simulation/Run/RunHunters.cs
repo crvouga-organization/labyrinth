@@ -90,7 +90,7 @@ namespace Labyrinth.Simulation
         {
             Spot s = plan.Spots[v.Speaker];
             float reach = s.Solid + 2.4f;
-            return (s.At - p.Position).Squared < reach * reach && MathF.Abs(s.Y - p.Y) < 2;
+            return (s.At - p.Position).Squared < reach * reach && MathF.Abs(s.Y - p.Y) < 2 && AcrossCounter(p, s);
         }
 
         // Pace, momentum and knocks, before the contact solve.

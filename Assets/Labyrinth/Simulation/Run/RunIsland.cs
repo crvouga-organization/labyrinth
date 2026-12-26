@@ -69,7 +69,10 @@ namespace Labyrinth.Simulation
         bool ByForge(Point p)
         {
             foreach (var s in plan.Spots)
-                if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Smith) return s.At.Distance(p) < 4.5f;
+                // The mill keeps cold irons beside the flour. Only an
+                // open-air smith still works over an exposed coal fire.
+                if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Smith)
+                    return !s.InShop && s.At.Distance(p) < 4.5f;
             return false;
         }
 

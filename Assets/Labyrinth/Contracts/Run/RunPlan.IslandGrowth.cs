@@ -251,7 +251,9 @@ namespace Labyrinth.Contracts
                 signs[i] = i == liar ? Sign.All & ~(Sign)(1 << which) : dice.Chance(45) ? (Sign)(1 << which) : Sign.None;
             }
             Point inn = island.Port.Center;
-            foreach (var s in spots) if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Keeper) inn = s.At;
+            foreach (var s in spots)
+                if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Keeper)
+                    inn = s.InShop && ServiceBay.TryGet(island, s.Link, out var bay) ? bay.Approach : s.At;
             for (int i = 0; i < 3; i++)
             {
                 // Wait where returning sailors can walk over from the inn
