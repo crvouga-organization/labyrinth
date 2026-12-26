@@ -171,11 +171,22 @@ For a [rendered tree](../../Assets/Labyrinth/Rendering/Nature/Trees/Forest.cs)
 fit the envelope of its three baked levels to the measured height and
 spread. The workshop leaves 1% above the highest tip and 2% beyond the
 longest lateral branch. The turn carries that horizontal scale relative to
-height. The variation value carries both its original byte and a fractional
+height. The variation value carries both a leaf tone byte and a fractional
 correction to the nominal butt. The corrections taper out into the limbs.
 Real flares, leaning branches and moving foliage still extend beyond the
 circular contact at the foot. Faraway views use the same envelope on the
 rotating plate. Issued charts keep their original uniform scale.
+
+Resolve [leaf tone](../../Assets/Labyrinth/Rendering/Nature/Trees/Forest.cs)
+once at mount. A younger tree uses the light below the canopy. Mature
+leaves see the surveyed sun softened by the neighbouring crowns. The
+greater of soil moisture and damp retained by old works offsets the
+bleaching effect of heat, salt and dry wind. These are artistic colour
+weights. The near mesh and distant plate use the same byte. In a plate
+the low bit of each corner coordinate still locates the corner. Seven
+bits above the horizontal coordinate and one above the vertical carry
+the tone. Bearing still selects the two views to blend as the player
+turns. Earlier recipes use the individual tree's original colour draw.
 
 ## Falsifiable checks
 

@@ -37,7 +37,7 @@ internal static partial class Shot {
     foreach (int _ in stock.Prepare(wanted)) { double now = clock.Elapsed.TotalMilliseconds; spans.Add(now - last); last = now; }
     var spent = Own() - start; spans.Sort();
     Console.WriteLine($"  forest: stock in {spans.Count} steps, {clock.ElapsedMilliseconds} ms, processor {spent.TotalMilliseconds:F0} ms; step p50 {spans[spans.Count / 2]:F1} p95 {spans[spans.Count * 95 / 100]:F1} p99 {spans[spans.Count * 99 / 100]:F1} worst {spans[^1]:F1} ms");
-    clock.Restart(); var trees = Trees = new Forest(woods, stock, p => S.Sample(p).Y); Picker = new ForestPicker(trees); Console.WriteLine($"  forest: {woods.Count} trees set out in {clock.ElapsedMilliseconds} ms");
+    clock.Restart(); var trees = Trees = new Forest(S, woods, stock); Picker = new ForestPicker(trees); Console.WriteLine($"  forest: {woods.Count} trees set out in {clock.ElapsedMilliseconds} ms");
     foreach (int i in wanted) { var b = stock[i]; Console.WriteLine($"    {b.Habit.Kind,-6} {i % TreeSpecies.Forms} {b.Habit.Height,5:F1} m wide {b.Wide:F1}  {string.Join(" / ", b.Triangles)} triangles, {string.Join(" / ", b.Cards.Select(c => c.ToString("F0")))} m2 of card, {b.Levels.Sum(l => l.Corners.Count * TreeCorner.Bytes + l.Faces.Count * 2) / 1024} KB"); }
     pack.Layout("tree", TreeCorner.Bytes, "\"position\":[4,\"SHORT\",true,0],\"normal\":[4,\"BYTE\",true,8],\"facts\":[4,\"UNSIGNED_BYTE\",true,12],\"uv\":[2,\"UNSIGNED_SHORT\",true,16]");
     pack.Layout("plate", PlateCorner.Bytes, "\"position\":[4,\"FLOAT\",false,0],\"facts\":[4,\"UNSIGNED_BYTE\",true,16],\"more\":[2,\"UNSIGNED_SHORT\",true,20]");

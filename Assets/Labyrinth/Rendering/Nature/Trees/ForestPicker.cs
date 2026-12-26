@@ -55,7 +55,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < n; i++)
             {
                 var t = woods[i]; var b = forest.Of(t);
-                var fit = new Forest.Fit(t, b, woods.RegionalFlora);
+                var fit = forest.Fitted(i, b);
                 float a = t.Turn * (6.2831853f / 255);
                 where[i] = new V4(t.At.X, forest.Heights[i], t.At.Z, fit.Size);
                 turned[i] = new V4(MathF.Sin(a) * fit.Across, MathF.Cos(a) * fit.Across, 0, fit.Draw);

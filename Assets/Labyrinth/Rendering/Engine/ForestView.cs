@@ -36,7 +36,7 @@ namespace Labyrinth.Rendering
         {
             shelf = TreeShelf.For(library);
             foreach (bool _ in shelf.Need(woods)) { }
-            forest = new Forest(woods, shelf.Stock, p => island.Sample(p).Y);
+            forest = new Forest(island, woods, shelf.Stock);
             picker = new ForestPicker(forest);
             for (int i = 0; i < blocks.Length; i++) blocks[i] = new MaterialPropertyBlock();
             trees = DistrictView.MakeMaterial("LabyrinthTree");

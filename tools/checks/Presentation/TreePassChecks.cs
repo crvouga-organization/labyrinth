@@ -47,9 +47,21 @@ namespace Labyrinth.Checks
                 Trunk Olive(float width) => new Trunk(default, 4.2f, .16f, width, Timber.Holm, 4, 123,
                                                        (byte)draw, 80, false, true);
                 var tree = Olive(2.5f);
-                var fit = new Forest.Fit(tree, build, true);
-                var narrow = new Forest.Fit(Olive(2), build, true);
-                var issued = new Forest.Fit(tree, build, false);
+                var exposed = new LandCell { SoilCm = 35, Wind = 178, Sun = 200, Temperature10 = 222, Moisture = 63 };
+                var damp = new RuinCell { Damp = 180 };
+                var wet = exposed;
+                wet.Moisture = damp.Damp;
+                byte dry = Forest.LeafTone(tree, exposed, default, default);
+                byte green = Forest.LeafTone(tree, exposed, damp, default);
+                Require(dry > green && Forest.LeafTone(tree, wet, default, default) == green,
+                        "Rain and retained moisture disagree on the colour of the same olive");
+                var turned = new Trunk(tree.At, tree.Height, tree.Radius, tree.Crown, tree.Kind, tree.Species,
+                    51, tree.Draw, tree.Closed, tree.Young, tree.Surveyed);
+                Require(Forest.LeafTone(turned, exposed, default, default) == dry,
+                        "Turning an olive changed its leaf colour");
+                var fit = new Forest.Fit(tree, build, true, (byte)draw);
+                var narrow = new Forest.Fit(Olive(2), build, true, (byte)draw);
+                var issued = new Forest.Fit(tree, build, false, (byte)draw);
                 Require(issued.Size == tree.Height / habit.Height && issued.Across == 1 && issued.Draw == draw / 255f,
                         "An issued tree changed shape");
                 Require(fit.Size == narrow.Size && fit.Across > narrow.Across &&
@@ -81,6 +93,19 @@ namespace Labyrinth.Checks
                 ref readonly var t = ref trees[i];
                 var plate = plates[4 * i];
                 var build = forest.Of(t);
+                var fit = forest.Fitted(i, build);
+                int tone = fit.Draw < 0 ? (int)(-fit.Draw * .01f * 100 * 256) : (int)MathF.Round(fit.Draw * 255);
+                for (int k = 0; k < 4; k++)
+                {
+                    // Mirror the normalized byte decode in the far vertex program.
+                    var v = plates[4 * i + k];
+                    float side = MathF.Round((v.Side / 255f) * 255);
+                    float rise = MathF.Round((v.Rise / 255f) * 255);
+                    float x = MathF.Floor(side * .5f), y = MathF.Floor(rise * .5f);
+                    Require(x + 128 * y == tone && v.Draw == t.Turn &&
+                            side - 2 * x == (k & 1) && rise - 2 * y == k >> 1,
+                        "A tree changed colour, bearing or corner at the far handover");
+                }
                 if (!trees.RegionalFlora || t.Kind == Timber.Snag)
                 {
                     Require(plate.Size == t.Height / build.Habit.Height, "Rescaled an issued tree or snag");

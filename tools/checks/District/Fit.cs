@@ -98,7 +98,7 @@ namespace Labyrinth.Checks
         {
             var stock = new TreeStock(run => library.Load("trees").Runs[run]);
             var woods = Woods.For(island);
-            var forest = new Forest(woods,stock,ground);
+            var forest = new Forest(island,woods,stock,ground);
             var feet = new System.Collections.Generic.Dictionary<int,float>();
             float worst = float.MinValue;
             string where = "";
@@ -113,7 +113,7 @@ namespace Labyrinth.Checks
                     var build = stock[kind];
                     feet.Add(kind,foot = build.Levels.Max(level => level.Corners.Min(c => c.Position.Y)));
                 }
-                var fit = new Forest.Fit(tree, stock[kind], woods.RegionalFlora);
+                var fit = forest.Fitted(i, stock[kind]);
                 float bed = BedHeight(terrain,new V(tree.At.X,0,tree.At.Z)), over = forest.Heights[i]+foot*fit.Size-bed;
                 if (over > worst) (worst,where) = (over,$"{tree.Kind} at {tree.At}, ground {ground(tree.At):F2} m, drawn {bed:F2} m");
                 count++;

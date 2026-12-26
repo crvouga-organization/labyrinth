@@ -23,7 +23,7 @@ Shader "Labyrinth/FarTree"
         struct PlateVertex
         {
             float4 position : POSITION;  // root and scale
-            float4 facts : COLOR;        // side, rise, build, draw
+            float4 facts : COLOR;        // corner and leaf colour, build, bearing
             float2 more : TEXCOORD0;     // half width and top of the build, shares of 32 m
         };
         struct PlateVaryings
@@ -31,7 +31,7 @@ Shader "Labyrinth/FarTree"
             float4 clip : SV_POSITION;
             float3 world : TEXCOORD0;
             float4 uv : TEXCOORD1;       // the two nearest views
-            float4 extra : TEXCOORD2;    // blend, how far it is open, height above the root, draw
+            float4 extra : TEXCOORD2;    // blend, how far it is open, height above the root, leaf tone
             float3 ray : TEXCOORD3;      // the plate's right
             half2 stand : TEXCOORD4;     // share of the tree's height, how closed the wood is about it
             half4 air : TEXCOORD5;       // light the air adds, share of the tree it leaves
@@ -42,6 +42,12 @@ Shader "Labyrinth/FarTree"
         {
             PlateVaryings o;
             float4 raw = round(facts * 255);
+            // The two low bits still locate a corner. The other bits
+            // carry the same crown tint as the close tree, independently
+            // of the angle that selects its two nearest views.
+            float2 dye = floor(raw.xy * .5);
+            raw.xy -= 2 * dye;
+            float tone = dot(dye, float2(1, 128)) / 255;
             float3 plan = float3(span.x * 32, -.3, span.y * 32);
             float2 way = normalize(to.xz + float2(1e-4, 0));
             float3 right = float3(-way.y, 0, way.x);
@@ -59,7 +65,7 @@ Shader "Labyrinth/FarTree"
             float a = raw.z * 8 + frac(first / 8) * 8, b = raw.z * 8 + frac((first + 1) / 8) * 8;
             float2 at = float2(raw.x, raw.y) * (127.0 / 128) + .5 / 128;
             o.uv = float4((float2(fmod(a + .01, 16), floor((a + .01) / 16)) + float2(-.01, 0) + at) / 16, (float2(fmod(b + .01, 16), floor((b + .01) / 16)) + float2(-.01, 0) + at) / 16);
-            o.extra = float4(blend, share > 1 ? share - 1 : share, tall * position.w, draw);
+            o.extra = float4(blend, share > 1 ? share - 1 : share, tall * position.w, tone);
             o.ray = right;
             o.stand = half2(tall / max(1, plan.z), SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, position.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r);
             o.air = 0; o.mirror = 0;
