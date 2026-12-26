@@ -22,6 +22,7 @@ namespace Labyrinth.Checks
         static void CheckAudio(string[] args)
         {
             CheckMechanicalContacts();
+            CheckLaunchSound();
             CheckAcousticRoute();
             CheckSampledAudio(args);
             var scene = new AcousticScene(default, 0, 0);

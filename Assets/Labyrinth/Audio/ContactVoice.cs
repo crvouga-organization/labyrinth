@@ -267,6 +267,28 @@ namespace Labyrinth.Audio
                     seconds = 6; scrape = 1.4f; grit = 0.5f; friction = 0.05f;
                     attack = 1 / (0.25f * rate);
                     break;
+                case Cue.Sheave:
+                    // The dry pawl comes first, with a quieter rasp of hemp
+                    // against the groove and the hollow answer of the block.
+                    a = new Mode(rate, 179 * tuning, .051f, .32f);
+                    b = new Mode(rate, 391 * tuning, .040f, .23f);
+                    c = new Mode(rate, 871 * tuning, .034f, .15f, .021f);
+                    d = new Mode(rate, 1938 * tuning, .023f, .081f);
+                    seconds = .34f; scrape = .078f; grit = .39f; friction = .52f;
+                    break;
+                case Cue.Oar:
+                    // A cupped blade catches a low pocket of air. As it
+                    // feathers back out only the thin tail of water remains.
+                    bool leaving = hit.Tone != 0;
+                    a = new Mode(rate, 91 * tuning, .085f, leaving ? .038f : .31f);
+                    b = new Mode(rate, 173 * tuning, .047f, leaving ? .065f : .19f);
+                    c = new Mode(rate, 691 * tuning, .059f, .057f, .021f);
+                    d = new Mode(rate, 1349 * tuning, .027f, .037f, .049f);
+                    seconds = leaving ? .52f : .75f; scrape = leaving ? .18f : .13f;
+                    grit = leaving ? .33f : .67f; friction = leaving ? .32f : .13f;
+                    sparkle = leaving ? .49f : .28f;
+                    attack = 1 / ((leaving ? .013f : .0045f) * rate);
+                    break;
                 case Cue.Beast:
                     pitch = (hit.Tone switch { 0 => 1080f, 1 => 505f, 2 => 292f, _ => 610f }) * (0.93f + 0.14f * Unit(identity, 0x95));
                     seconds = hit.Tone switch { 0 => 0.92f, 1 => 0.34f, 2 => 0.19f, _ => 0.3f };

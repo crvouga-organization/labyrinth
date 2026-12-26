@@ -30,6 +30,7 @@ namespace Labyrinth.Player
         readonly Footing[] sole = new Footing[Rules.Crew];
         readonly bool[] soleKnown = new bool[Rules.Crew];
         WheelSound paddles;
+        LaunchSound launch;
         BearingSound bearings;
         TransferSound transfer;
         AcousticScene scene;
@@ -261,6 +262,9 @@ namespace Labyrinth.Player
             }
             if (paddles.Observe(view.Tick, wheel.Center, wheel.Axle, wheel.Axis, wheel.Radius, wheel.Immersion,
                 wheel.Paddles, wheel.Angle(f.Seconds), wheel.Entry, out var contact)) Emit(contact);
+            Span<SoundContact> boat = stackalloc SoundContact[LaunchSound.Capacity];
+            int heard = launch.Observe(harbor, view.Tick, view.Phase, boat);
+            for (int i = 0; i < heard; ++i) Emit(boat[i]);
         }
 
         void Hunt(in ViewFrame f, IReadOnlyList<PlayContact> contacts, float dt)
