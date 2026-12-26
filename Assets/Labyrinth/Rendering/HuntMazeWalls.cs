@@ -15,7 +15,7 @@ namespace Labyrinth.Rendering
             float ground = m.Ground(m.Bay.At);
             if (m.Area == AreaKind.Heart && m.Plan.Arena.Distance(m.Bay.At) < 3) Crown(m);
             foreach (var rib in m.Plan.Vaults)
-                if (rib.Bay == index) Arch(m.F, m.Put(rib.At, rib.Spring), rib);
+                if (rib.Bay == index) Arch(m, rib);
             for (int d = 0; d < 4; d++)
             {
                 Point way = Maze.Ways[d], foot = m.Bay.At + way * 5.34f;

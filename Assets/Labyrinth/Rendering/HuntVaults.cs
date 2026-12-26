@@ -8,8 +8,10 @@ namespace Labyrinth.Rendering
     {
         // Local origin on the spring line. The two moulded ends belong to
         // each stone. Recess the joints at the face, leave full beds inside.
-        static void Arch(Fittings f, Vector3 origin, VaultRib rib)
+        static void Arch(Mason m, VaultRib rib)
         {
+            var f = m.F;
+            Vector3 origin = m.Put(rib.At, rib.Spring);
             Vector3 x = new Vector3(rib.Across.X, 0, rib.Across.Z);
             Vector3 z = Vector3.Cross(x, Y);
             uint rock = MazeStone.Fresh(rib.Rock);
@@ -27,11 +29,29 @@ namespace Labyrinth.Rendering
             {
                 void Course(float y, float height, float nose, float width, uint color)
                 {
+                    // The survey measures the aisle. In the king's hall the
+                    // full six metres must also clear the projecting course
+                    // at the wall, where the ground can be markedly higher.
+                    const float bevel = .009f;
                     if (rib.Spring - rib.Floor < 6.62f) nose = Min(nose, .087f);
+                    else if (m.Area == AreaKind.Heart)
+                    {
+                        var outwards = rib.Across * s;
+                        var toe = rib.At + outwards * (radius - nose);
+                        float limit = rib.Spring + y - height * .5f - 6;
+                        bool high = m.Ground(toe) > limit;
+                        for (int end = -1; end <= 1 && !high; end += 2)
+                        {
+                            var along = outwards.Right * end;
+                            high = m.Ground(toe + along * (width * .5f - bevel)) > limit ||
+                                   m.Ground(toe + along * (width * .5f) + outwards * bevel) > limit;
+                        }
+                        if (high) nose = Min(nose, .087f);
+                    }
                     float longSide = depth + nose;
                     var at = origin + x * (s * (radius + (depth - nose) / 2)) + Y * y;
                     bool flat = x.X != 0;
-                    f.Block(at, flat ? longSide : width, height, flat ? width : longSide, color, Matte);
+                    f.Block(at, flat ? longSide : width, height, flat ? width : longSide, color, Matte, bevel);
                 }
                 Course(-.47f, .22f, .14f, 1.46f, stain);
                 Course(-.29f, .14f, .24f, 1.64f, rock);
