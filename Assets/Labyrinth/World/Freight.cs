@@ -10,6 +10,30 @@ namespace Labyrinth.World
     {
         internal sealed partial class Field
         {
+            // A diagonal can lose a shoulder between dry nodes. Check
+            // both sides of the chosen path at quarter-metre intervals.
+            // Retry in the same bank and price field, requiring an exact
+            // sweep on edges touching each failed link from then on.
+            internal List<Point> Haul(Point start, Point end, CancellationToken token)
+            {
+                while (true)
+                {
+                    Search(start, end, token);
+                    if (cost[destination] == 0) break; // A fitted bench joins two fields.
+                    bool ready = true;
+                    for (int i = destination; previous[i] >= 0; i = previous[i])
+                    {
+                        int j = previous[i];
+                        if (Loaded(PointAt(j), PointAt(i))) continue;
+                        state[i] = state[j] = 3;
+                        ready = false;
+                    }
+                    if (ready) break;
+                    Array.Clear(cost, 0, count);
+                }
+                return To(end, "Loaded approach");
+            }
+
             // A disconnected freight field can have a dry contour path
             // with one shoulder too high and the other too low. Try one
             // short bench between genuinely reached banks. Never fill a
@@ -109,6 +133,10 @@ namespace Labyrinth.World
                 return true;
             }
 
+            Surface Bearing(Point p) =>
+                town.Crossing && bridge.Contains(p) ?
+                    new Surface(bridge.Top, Harbor.Sea, 0, 0, 0, 0, 0, default) : Levels(p);
+
             bool Loaded(Point a, Point b)
             {
                 int n = (int)MathF.Ceiling(a.Distance(b) * 4);
@@ -118,7 +146,7 @@ namespace Labyrinth.World
                 for (int k = 0; k <= n; k++)
                 {
                     Point p = a + stride * k;
-                    Surface s = Levels(p), l = Levels(p - across), r = Levels(p + across);
+                    Surface s = Bearing(p), l = Bearing(p - across), r = Bearing(p + across);
                     if (s.Depth > 0 || l.Depth > 0 || r.Depth > 0 ||
                         MathF.Abs(s.Y - l.Y) > 0.51f || MathF.Abs(s.Y - r.Y) > 0.51f) return false;
                     float rise = stride.Length * 0.58f + 0.045f;

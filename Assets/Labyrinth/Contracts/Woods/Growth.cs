@@ -149,6 +149,16 @@ namespace Labyrinth.Contracts
             }
         }
 
+        // Wall top in metres and original bed in centimetres. Stone
+        // travels half as far again as the standing height in metres.
+        public static float RubbleReach(float top, int bedCm)
+        {
+            int high = Math.Max(0, (int)Math.Round((double)top * 100) - bedCm);
+            return Math.Min(1600, high) * .015f;
+        }
+
+        public const byte ClearingThreshold = 24;
+
         static Open Clearings(IIsland island, IslandAtlas atlas)
         {
             var open = new Open(island.Frame);
@@ -167,9 +177,9 @@ namespace Labyrinth.Contracts
                 // Stone that came down lies half as far again as the wall stood high,
                 // and little takes root in it.
                 var (x, z) = open.Cm(wall.Center);
-                int high = house || (uint)x >= Span * 200 || (uint)z >= Span * 200 ? 0
-                    : Math.Max(0, (int)Math.Round((double)wall.Top * 100) - atlas.Land[Cell(x, z)].BedCm);
-                open.Keep(wall, 3.4f + Math.Min(1600, high) * .015f);
+                float rubble = house || (uint)x >= Span * 200 || (uint)z >= Span * 200 ? 0
+                    : RubbleReach(wall.Top, atlas.Land[Cell(x, z)].BedCm);
+                open.Keep(wall, 3.4f + rubble);
             }
             var port = island.Port;
             var harbor = port.Harbor;
@@ -309,9 +319,9 @@ namespace Labyrinth.Contracts
                 if (atlas.Ancients[i].Zone is Precinct.Court or Precinct.Gallery or Precinct.Gate or Precinct.Cistern or
                     Precinct.Sanctuary or Precinct.Terrace) continue;
                 int px = i % Side * SurveyGrid.Step * 100, pz = i / Side * SurveyGrid.Step * 100;
-                // Feet keep the way itself open, and nobody fells what stands
-                // beside it so far from the village.
-                if (town.Clearing > 24 && (town.Traffic * 14 / 10 < town.Clearing ||
+                // A tread can stay open under trees. The clearing beside
+                // a woodland ride is recorded separately from foot traffic.
+                if (town.Clearing > ClearingThreshold && (town.Traffic * 14 / 10 < town.Clearing ||
                     px >= Span * 200 || pz >= Span * 200 || verge != null && !verge.Shut(px, pz))) continue;
                 if (nursery != null)
                 {

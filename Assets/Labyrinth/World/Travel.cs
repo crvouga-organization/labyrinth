@@ -8,7 +8,7 @@ namespace Labyrinth.World
 {
     internal static partial class Travel
     {
-        internal const float Load = Rules.FreightRadius;
+        internal const float Load = Rules.FreightRadius, RoadRadius = 2.45f;
         internal const int RoadLimit = 1024, StreetLimit = 256;
 
         // Only the pile heads and the cask occupy the walking
@@ -94,12 +94,12 @@ namespace Labyrinth.World
             var maximum = new Point(MathF.Max(end.X, port.Exit.X), MathF.Max(end.Z, port.Exit.Z));
             var room = new Point(180, 180);
             var country = new Field(plan, minimum - room, maximum + room, 2, Load, town, town.Routes.Country);
-            country.Search(port.Exit, end, token);
-            var inland = country.To(end, "Loaded approach");
+            var inland = country.Haul(port.Exit, end, token);
             for (int i = 1; i < inland.Count; i++) plan.Road.Add(inland[i]);
             plan.Road.Add(portal.Center);
             SiteRejected.Unless(plan.Road.Count <= RoadLimit, "Road exceeds chart budget");
-            town.Walk(plan.Road, TownSurvey.Present, 2.45f, port.Abandoned ? 0.32f : 0.98f);
+            town.Walk(plan.Road, TownSurvey.Present, RoadRadius, port.Abandoned ? 0.32f : 0.98f);
+            town.WoodlandRide(inland);
             SiteRejected.Unless(town.FirstCrossing > 0, "No household or supply journey needed the span");
         }
 
@@ -214,6 +214,7 @@ namespace Labyrinth.World
             readonly int[] delta, previous, cost;
             readonly byte[] state;
             readonly float[] height, effort;
+            readonly Point[] grades;
             Point source;
             int destination = -1;
             Dictionary<Point, int> destinations;
@@ -250,6 +251,7 @@ namespace Labyrinth.World
                     }
                 }
                 cells.Prepare(count);
+                if (step == 2 && Freight) grades = cells.Grades();
                 state = cells.State;
                 height = cells.Height;
                 effort = cells.Effort;
@@ -358,6 +360,7 @@ namespace Labyrinth.World
                 {
                     if (MathF.Abs(p.Z - bridge.Center.Z) > bridge.Half.Z - radius) return false;
                     height[i] = bridge.Top;
+                    if (grades != null) grades[i] = default;
                     effort[i] = 1;
                     state[i] = Freight ? (byte)2 : (byte)3;
                     return true;
@@ -371,16 +374,20 @@ namespace Labyrinth.World
                     MathF.Abs(ground.Y - bridge.Top) > 0.28f) return false;
                 if (Freight)
                 {
+                    Point rise = default;
                     foreach (var axis in Axes)
                     {
                         var q = p + axis * radius;
                         if (bridge.Contains(q)) continue;
                         var s = Levels(q);
                         if (s.Depth > 0 || MathF.Abs(s.Y - ground.Y) > radius * 0.6f) return false;
+                        if (grades != null) rise += axis * (s.Y - ground.Y);
                     }
+                    if (grades != null) grades[i] = rise * (.5f / radius);
                 }
                 height[i] = ground.Y;
                 effort[i] = town.Access(p, ground.Wear);
+                if (grades != null) effort[i] += town.CountryCost(p, ground.Wear);
                 if (!Rules.Finite(effort[i])) return false;
                 state[i] = !Freight && ground.Water > ground.Y - 0.4f ? (byte)3 : (byte)2;
                 return true;
@@ -486,10 +493,23 @@ namespace Labyrinth.World
                         if (Centered(i) != Centered(n)) length = PointAt(i).Distance(PointAt(n));
                         float rise = MathF.Abs(height[i] - height[n]);
                         if (rise > (Freight ? 0.43f : 0.62f) * length) continue;
-                        int total = current + Round(1000 * (length * effort[n] + 3.8f * rise * rise / length + 0.64f * rise));
+                        // The centre grade already charges the climb.
+                        // Add only the slope across the load. A bend also
+                        // needs room to swing its tail around the corner.
+                        float extra = 0;
+                        if (grades != null)
+                        {
+                            Point q = PointAt(i), along = (PointAt(n) - q).Unit;
+                            float cross = grades[n].Dot(along.Right);
+                            extra = 3.8f * length * cross * cross;
+                            if (previous[i] >= 0 && i - previous[i] != n - i)
+                                extra += radius * (1 - (q - PointAt(previous[i])).Unit.Dot(along));
+                        }
+                        int total = current + Round(1000 * (length * effort[n] + 3.8f * rise * rise / length + 0.64f * rise + extra));
                         if (known != 0 && total >= known) continue;
                         if (rails.Crosses(PointAt(i), PointAt(n), RailRoom)) continue;
-                        if ((state[n] == 3 || state[i] == 3) && !Footing(PointAt(i), PointAt(n))) continue;
+                        if ((state[n] == 3 || state[i] == 3) &&
+                            !(Freight ? Loaded(PointAt(i), PointAt(n)) : Footing(PointAt(i), PointAt(n)))) continue;
                         previous[n] = i;
                         cost[n] = total;
                         int lower = destination < 0 ? 0 : (int)(PointAt(n).Distance(target) * 999);

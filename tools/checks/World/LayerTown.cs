@@ -181,6 +181,7 @@ namespace Labyrinth.Checks
                 roads++;
             }
             Require(roads == island.Road.Count - 1, "Missing road segments");
+            WoodlandRide(island);
             int fell = ForestUse(island);
             int exposed = ExposedPort(island);
             string jobs = string.Join(",", records.Select(s => (Livelihood)s.Subtype).Distinct());

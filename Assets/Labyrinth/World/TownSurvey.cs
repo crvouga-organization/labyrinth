@@ -179,7 +179,7 @@ namespace Labyrinth.World
             // leave no better option, at the cost of future timber.
             if (SeedTree is Point root)
             {
-                const float space = 2.45f + RootMargin;
+                const float space = Travel.RoadRadius + RootMargin;
                 effort += 0.5f * MathF.Max(0, space * space - (root - p).Squared);
             }
             return 1 + (1 - open) * (effort + Danger(s, a, r));
