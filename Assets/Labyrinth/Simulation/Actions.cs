@@ -40,7 +40,14 @@ namespace Labyrinth.Simulation
         bool AtBerth(int seat)
         {
             var p = crew[seat];
-            if (!this[(BodyId)seat].On(Support.Ship) || !ShipBerth.Beside(Harbor, p, out var bed)) return false;
+            var feet = this[(BodyId)seat];
+            if (feet.On(Support.Other) && GuestBed.Beside(Island, p, out var guest))
+            {
+                for (int i = 0; i < Rules.Crew; ++i)
+                    if (i != seat && guest.TakenBy(Island, crew[i])) return false;
+                return contacts.Clear(p.Position, p.Y + 1.35f, guest.Lip, guest.MatY + .055f, .025f);
+            }
+            if (!feet.On(Support.Ship) || !ShipBerth.Beside(Harbor, p, out var bed)) return false;
             for (int i = 0; i < Rules.Crew; ++i)
             {
                 if (i == seat || !crew[i].Occupied || crew[i].Life != Condition.Asleep) continue;

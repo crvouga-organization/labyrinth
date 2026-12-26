@@ -159,7 +159,18 @@ namespace Labyrinth.Motion
         public void RestAboard(Harbor harbor, in Sailor sailor)
         {
             if (sailor.Life != Condition.Asleep || !ShipBerth.Beside(harbor, sailor, out var berth)) return;
-            Bed = BedSupport.Aboard(berth);
+            Settle(BedSupport.Aboard(berth));
+        }
+
+        public void RestAtInn(IIsland island, in Sailor sailor)
+        {
+            if (sailor.Life != Condition.Asleep || !GuestBed.Beside(island, sailor, out var bed)) return;
+            Settle(new BedSupport(bed.Center, bed.Headward, bed.MatY, bed.Pillow, bed.PillowY));
+        }
+
+        void Settle(BedSupport bed)
+        {
+            Bed = bed;
             Velocity = default;
             Spear = default;
             Lantern = false;

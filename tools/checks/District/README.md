@@ -66,8 +66,20 @@ Here the gallery wraps inside the hall, behind the masonry flue. It takes
 2.48 m of rise over a 3.86 m run and needs 2.21 m above the landing.
 The fourteen visible steps share one continuous pitch for walking.
 Shorten the counter for the stair and move the cupboard onto the rear
-wall. Household surplus pays for the third pallet. These are empty guest
-places, with no extra residents added to the charter.
+wall. Household surplus pays for the third guest pallet. The residents
+keep the beds downstairs. The authority offers voluntary rest on each
+upper pallet or within 0.90 m of its foot. It checks the supporting
+floor, a clear reach to the linen and the other sleepers, including
+absent crewmates. A player keeps their standing contact at the access
+point. The sleeping pose uses the actual mat and pillow. Both sides
+read the berth from the same confirmed position and life state.
+
+Run `./lab check journey --seed 7 --inn` in a populated port. Two sailors
+cross on the launch and climb from the taproom in both voyage and hunt.
+Request one pallet twice on the same tick, then change just the first
+command. Check the confirmed guest prompt, free lodging, the crew’s
+clothing on the mat, disconnect, reload, renewed claim and dawn. The
+other player can keep watch. An abandoned port has no public bed.
 
 In `world --epochs` a 315 mm shoulder radius has to make both turns
 and reach each upper bed in both directions. Lowering only the eaves

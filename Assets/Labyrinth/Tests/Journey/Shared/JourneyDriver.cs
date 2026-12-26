@@ -45,13 +45,13 @@ namespace Labyrinth.Tests.Journey
         Point Here => game[0].Position;
 
         JourneyDriver(Chart chart, byte[] digest, Func<VillageLife, IVoyageContacts> contacts,
-                      JourneyObserver observer, byte[] saved = null)
+                      JourneyObserver observer, byte[] saved = null, bool hunt = false)
         {
             this.chart = chart;
             this.digest = digest;
             this.contacts = contacts;
             this.observer = observer;
-            Load(saved);
+            Load(saved, hunt);
         }
 
         internal static JourneyReport[] Run(Chart chart, Func<VillageLife, IVoyageContacts> contacts,
@@ -81,11 +81,11 @@ namespace Labyrinth.Tests.Journey
             return new[] { first, second };
         }
 
-        void Load(byte[] saved)
+        void Load(byte[] saved, bool hunt = false)
         {
             life = new VillageLife();
             game = saved == null
-                ? new Expedition(chart.First, chart.Second, contacts(life), life, chartDigest: digest)
+                ? new Expedition(chart.First, chart.Second, contacts(life), life, chartDigest: digest, hunt: hunt)
                 : Expedition.Restore(saved, chart.First, chart.Second, contacts(life), life, chartDigest: digest);
         }
 

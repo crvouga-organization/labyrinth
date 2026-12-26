@@ -226,6 +226,8 @@ namespace Labyrinth.Player
             string maze = MazeStatus(view);
             if (maze.Length > 0) return maze;
             if (view.HuntPlan.Edition > 1 && IslandStatus(view, v) is var island && island.Length > 0) return island;
+            string lodging = Prompts.BedStatus(view);
+            if (lodging.Length > 0) return lodging;
             if (v.Fever > 0) return "Fever   /   A tonic or a fire will break it";
             if (v.Oil == 0) return "The lantern is dry";
             return v.Oil < 30 * Rules.Hz && v.Lit ? "The lantern is nearly dry" : "";

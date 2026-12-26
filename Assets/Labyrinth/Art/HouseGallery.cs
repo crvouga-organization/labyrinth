@@ -94,8 +94,8 @@ namespace Labyrinth.Art
             V across = At(loft.Across,0), n = At(loft.Inward,0);
             for (int i = 0; i < loft.Berths; ++i)
             {
-                Block mat = loft.Berth(i);
-                V p = At(mat.Center,mat.Top);
+                var mat = new GuestBed(loft,i);
+                V p = At(mat.Center,mat.MatY);
                 V edge = n*(Interior.MatWidth*.5f), end = across*(Interior.MatLength*.5f);
                 int quilt = Mix(dye,0x933d2a,.22f*i);
                 Slab(p-Y*.035f,end*2,Y*.07f,edge*2,Hemp,Cloth);
@@ -108,8 +108,8 @@ namespace Labyrinth.Art
                     V left = shoulder+edge*s, right = foot+edge*s;
                     Panel(left,right,right-Y*.078f,left-Y*.084f,n*s,quilt,Cloth,Tint(quilt,.57f));
                 }
-                V head = p-end*.736f+Y*.045f;
-                Slab(head,across*.373f,Y*.087f,n*.662f,Linen,Cloth);
+                V head = At(mat.Pillow,mat.PillowY);
+                Slab(head-Y*.0425f,across*Interior.PillowLength,Y*.085f,n*Interior.PillowWidth,Linen,Cloth);
             }
         }
 

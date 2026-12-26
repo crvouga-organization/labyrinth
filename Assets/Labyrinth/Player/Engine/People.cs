@@ -38,7 +38,7 @@ namespace Labyrinth.Player
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw);
                 }
                 Point local = input.Position - frame.Current.Island.Port.Harbor.Ship;
-                bool sheltered = ShipLayout.InCabin(local) ||
+                bool sheltered = input.Bed.Active || ShipLayout.InCabin(local) ||
                     input.Bottom < Harbor.Deck - .20f && ShipLayout.Inside(local, input.Bottom) && !ShipLayout.InHatch(local) ||
                     LaunchLayout.InShade(input.Position - frame.Boat);
                 input.Wind = sheltered ? default : frame.Wind;
@@ -122,6 +122,7 @@ namespace Labyrinth.Player
                 }
                 input.WalkCycle = frame.CrewCycle(i);
                 input.RestAboard(harbor, sailor);
+                input.RestAtInn(current.Island, sailor);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
