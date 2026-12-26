@@ -95,6 +95,18 @@ namespace Labyrinth.Contracts
         static readonly byte[] burns = { 66, 48, 29, 12 }; // in units of four ticks
         public static int Burn(int size) => burns[size];
 
+        // All bowls lose one measure on the same beat. Someone who feeds a
+        // wick just before that beat has less time even on the first pour.
+        // Once the catch is home the bowls stay full and Timer is its stroke.
+        public const int OilBeat = 4, Kindling = 14; // ticks per measure, ignition level in percent
+        public static float Fuel(Puzzle p, PuzzleLive live, int part) => live.Solved ? 1 :
+            Math.Max(0, live.Cells[part] * OilBeat - live.Timer) / (float)(Burn(p.Fact(part)) * OilBeat);
+
+        // Metres above the plinth's bed. A cork carries the wick, so its
+        // flame follows the oil until the float comes to rest on the bottom.
+        public const float OilBottom = .891f, OilDepth = .112f, WickLift = .089f;
+        public static float Wick(float fuel) => OilBottom + OilDepth * fuel + WickLift;
+
         // --------------------------------------------------------------- scales
         public const int ScaleStones = 5, ScaleSpill = 3;
         public static int Laid(Puzzle p, PuzzleLive live)
@@ -370,7 +382,7 @@ namespace Labyrinth.Contracts
             // A clock runs only while there is something to count.
             int most = p.Kind switch
             {
-                PuzzleKind.Lamps => 3, PuzzleKind.Basin => Slosh, PuzzleKind.Clock => Toll, PuzzleKind.Heads => Refusal, PuzzleKind.Watchers => Outcry,
+                PuzzleKind.Lamps => OilBeat - 1, PuzzleKind.Basin => Slosh, PuzzleKind.Clock => Toll, PuzzleKind.Heads => Refusal, PuzzleKind.Watchers => Outcry,
                 PuzzleKind.Path => live.Mood == 1 ? p.Key.Length * PathBeat + 12 : 0, PuzzleKind.Drum => live.Mood == 1 ? 2 * DrumPeriod(p) : 0,
                 PuzzleKind.Organ => live.Mood != 0 ? Pipes * OrganBeat : 0, PuzzleKind.Echo => live.Step > 0 ? Hush : 0, _ => 0
             };
@@ -538,7 +550,7 @@ namespace Labyrinth.Contracts
             {
                 case PuzzleKind.Lamps:
                 {
-                    live.Timer = (short)(live.Timer + 1 & 3);
+                    live.Timer = (short)((live.Timer + 1) % OilBeat);
                     if (live.Timer != 0) break;
                     bool died = false, left = false;
                     for (int i = 0; i < 4; i++)

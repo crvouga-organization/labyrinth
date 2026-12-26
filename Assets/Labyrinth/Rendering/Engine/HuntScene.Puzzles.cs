@@ -154,9 +154,16 @@ namespace Labyrinth.Rendering
         }
 
         bool puzzlesShown;
-        public void Pull(in PlayContact e)
+        public void Strike(RunState before, in PlayContact e, double seconds)
         {
-            foreach (var stage in courts) if (stage.Pull(plan, e)) break;
+            if (e.Kind == ContactKind.Burst)
+            {
+                int kind = PuzzleAir.Projectile(plan, before.Missiles, e);
+                if (kind != 0) Burst(kind, e.At, e.Y, seconds, kind == 1 ? .5f : kind == 4 ? 3.2f : 2.4f);
+            }
+            else if (e.Kind == ContactKind.Hit) Burst(3, e.At, e.Y, seconds, .4f);
+            else if (e.Kind == ContactKind.Click)
+                foreach (var stage in courts) if (stage.Pull(plan, e)) break;
         }
 
         partial void ShowPuzzles(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt)

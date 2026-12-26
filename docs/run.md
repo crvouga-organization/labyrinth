@@ -95,7 +95,7 @@ on the way in, and on most islands on another beside the harbour road.
 
 | Kind | What it asks | What a wrong try does |
 | --- | --- | --- |
-| Lamps | Light four bowls so that all burn together. Each holds less oil than the last. | They go out |
+| Lamps | Keep all four wicks alight together. The stems with more rings hold more oil. | Refill a low bowl before its flame dies |
 | Scales | Lay notched stones against a king of known weight | He throws them back |
 | Basin | Fill to a mark with three wheels that move different amounts | It empties |
 | Path | Watch a light cross sixteen stones, then walk the same way | The floor goes dark |
@@ -122,6 +122,12 @@ the bars says which puzzle and in which direction. The others fill a coffer,
 light a fire to rest by, let down a ladder between two courts, or light stones
 along the way to the next lock. When the maze wakes all bars go down, so that
 nobody is shut in with the treasure.
+
+The four oil lamps share a beat every four ticks. A bowl holds up to 8.8,
+6.4, 3.87 or 1.6 seconds of oil. Lighting or refilling one leaves the next
+beat where it was. The oil level, floating wick, flame and prompt follow the
+remaining ticks. At the last drop the wick seats with a click. Once the gate
+catches the four lamps stay alight, even on return.
 
 In a court of heads, the eye shutters and the metal tongue move while a
 visitor listens. The chime comes from that mouth. Each seal repeats beside

@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     {
         Flame, Beam, Pan, King, Stone, Water, Valve, Tile, Embers, Lever, Lantern, Figure, Shadow, Standing,
         Drumskin, Pad, Mirror, Ray, Eye, Straight, Bend, WetStraight, WetBend, Collar, Glow, Bellows, Star, Hand, Moon, Chain,
-        Watcher, Thread, Crystal, Knock, Stele, Leaf, Bell, Lid, Head, Cap, Riser, Float, DrawLine, Tongue, Lids
+        Watcher, Thread, Crystal, Knock, Stele, Leaf, Bell, Lid, Head, Cap, Riser, Float, DrawLine, Tongue, Lids, Wick, Oil
     }
 
     // One court. It is built once from the plan, then posed each frame from
@@ -169,6 +169,15 @@ namespace Labyrinth.Rendering
             return Matrix4x4.CreateRotationY(-yaw) * Lie(q.X, q.Z, 0, lift);
         }
 
+        // The contact lies on the measured floor, including the bowls
+        // between grid samples. Use it for the cup, its fuel and its light.
+        Matrix4x4 Bowl(RunPlan plan, int i, float lift = 0)
+        {
+            var s = plan.Spots[p.First + i];
+            Point q = p.Local(s.At);
+            return Matrix4x4.CreateTranslation(q.X, s.Y - floor + lift, q.Z);
+        }
+
         static float Turned(int part) => -part * PI / 2;
 
         // ------------------------------------------------------------ still
@@ -181,7 +190,17 @@ namespace Labyrinth.Rendering
             switch (p.Kind)
             {
                 case PuzzleKind.Lamps:
-                    for (int i = 0; i < 4; i++) { Point q = Part(plan, i); Put(Fittings.OilBowl(p.Fact(i)), Stand(q.X, q.Z)); }
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var foot = plan.Spots[p.First + i];
+                        float bottom = -.06f;
+                        for (int k = 0; k < 16; k++)
+                        {
+                            Point edge = foot.At + Point.Forward(k * PI / 8) * foot.Solid;
+                            bottom = Min(bottom, island.Sample(edge).Y - foot.Y - .045f);
+                        }
+                        Put(Fittings.OilBowl(p.Fact(i), bottom), Bowl(plan, i));
+                    }
                     Put(Fittings.Paving(1.1f, 9), Lie(0, 0));
                     break;
                 case PuzzleKind.Scales: Put(Fittings.ScalePost(), Stand(0, -2.3f)); break;
@@ -361,7 +380,7 @@ namespace Labyrinth.Rendering
             var list = new List<(PuzzleMesh, int)> { (PuzzleMesh.Stele, (int)p.Kind) };
             switch (p.Kind)
             {
-                case PuzzleKind.Lamps: list.AddRange(Of(PuzzleMesh.Flame)); break;
+                case PuzzleKind.Lamps: list.AddRange(Of(PuzzleMesh.Wick, PuzzleMesh.Oil)); break;
                 case PuzzleKind.Scales:
                     list.AddRange(Of(PuzzleMesh.Beam, PuzzleMesh.Pan, PuzzleMesh.King));
                     for (int i = 0; i < Puzzles.ScaleStones; i++) list.Add((PuzzleMesh.Stone, p.Fact(i)));
@@ -422,10 +441,11 @@ namespace Labyrinth.Rendering
                 case PuzzleKind.Lamps:
                     for (int i = 0; i < 4; i++)
                     {
-                        if (live.Cells[i] == 0 && !live.Solved) continue;
-                        Point q = Part(plan, i);
-                        float left = live.Solved ? 1 : live.Cells[i] / (float)Puzzles.Burn(p.Fact(i)), roar = Surge(.12f * i, .3f, 2.2f);
-                        Stay(AirKind.Fire, Stand(q.X, q.Z, 0, 1.02f), (.9f - .16f * p.Fact(i)) * (1 + .55f * roar), .4f + .8f * left + .8f * roar, i);
+                        float left = Puzzles.Fuel(p, live, i);
+                        if (left <= 0) continue;
+                        float roar = Surge(.12f * i, .3f, 2.2f);
+                        float width = (.9f - .16f * p.Fact(i)) * (.36f + .64f * Sqrt(left) + .55f * roar);
+                        Stay(AirKind.Fire, Bowl(plan, i, Puzzles.Wick(left)), width, .26f + .86f * left + .8f * roar, i);
                     }
                     break;
                 case PuzzleKind.Basin:
@@ -495,10 +515,11 @@ namespace Labyrinth.Rendering
                 case PuzzleKind.Lamps:
                     for (int i = 0; i < 4; i++)
                     {
-                        if (live.Cells[i] == 0 && !live.Solved) continue;
-                        Point q = Part(plan, i);
-                        float wide = .9f - .16f * p.Fact(i);
-                        Put(PuzzleMesh.Flame, Size(wide, .9f, wide) * Stand(q.X, q.Z, i, 1.02f));
+                        float left = Puzzles.Fuel(p, live, i);
+                        Put(PuzzleMesh.Wick, Bowl(plan, i, Puzzles.Wick(left)));
+                        if (left <= 0) continue;
+                        float bore = Fittings.Bore(p.Fact(i));
+                        Put(PuzzleMesh.Oil, Size(bore, 1, bore) * Bowl(plan, i, Puzzles.Wick(left) - Puzzles.WickLift));
                     }
                     break;
                 case PuzzleKind.Scales:
@@ -777,6 +798,8 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             switch (mesh)
             {
+                case PuzzleMesh.Wick: f.FloatingWick(); break;
+                case PuzzleMesh.Oil: f.FuelSurface(); break;
                 case PuzzleMesh.Flame: f.Coals(-Y * .06f, .30f, 13, true, 5); break; // what burns over them is air
                 case PuzzleMesh.Beam:
                     f.Block(default, 2.62f, .11f, .12f, Bronze, Metal, .03f);
@@ -1106,23 +1129,60 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------ one of each
 
-        public static Fittings OilBowl(int size)
+        // Equal depth in every lamp. Match the area of the cylinder to its
+        // burn time, allowing for the cork by treating it as a surface float.
+        internal static float Bore(int size) => .287f * Sqrt(Puzzles.Burn(size) / (float)Puzzles.Burn(0));
+
+        public static Fittings OilBowl(int size, float bottom)
         {
             var f = new Fittings();
-            float r = .36f - .055f * size;
-            f.Masonry(Y * .06f, .56f, .24f, .56f, Footing, .05f);
-            f.Rod(Y * .15f, Y * .74f, .14f, .1f, Dressed, Matte, 10);
-            f.Rod(Y * .74f, Y * .8f, .15f, .15f, Bronze, Metal, 12);
-            // A hollow bowl with coals in it, dead until somebody lights it.
-            f.Turned(default, 16, Bronze, Metal, (0, .79f), (r * .45f, .8f), (r * .78f, .90f), (r, 1), (r * 1.03f, 1.03f), (r * .96f, 1.03f));
-            f.Turned(default, 16, Soot, Metal, (r * .96f, 1.03f), (r * .88f, .97f), (r * .60f, .925f), (0, .91f));
-            float wide = .9f - .16f * size;
-            f.Coals(Y * .945f, .29f * wide, 13, false, 5);
-            // Rings on the stem say how much it holds, for whoever looks closely.
-            // They are round: a flat one would take all the light of the fire
-            // above on its top, and none on its edge.
-            for (int i = 0; i < 4 - size; i++) f.Band(.315f + .09f * i, .131f - .006f * i, .019f, Bright, 16);
+            float r = Bore(size), rim = r + .066f;
+            f.Masonry(Y * ((bottom + .18f) / 2), .56f, .18f - bottom, .56f, Footing, .05f);
+            f.Turned(default, 12, Dressed, Carved, (.19f,.16f), (.19f,.23f), (.135f,.26f), (.098f,.68f),
+                (.146f,.716f), (.16f,.75f), (.16f,.78f), (.10f,.78f));
+            f.Rod(Y * .755f, Y * .814f, .155f, .13f, Bronze, Metal, 12);
+            f.Turned(default, 20, 0x426264, Fired, (0,.79f), (.118f,.80f), (r + .029f,.918f),
+                (rim - .022f,1.009f), (rim,1.012f));
+            // Rolled bronze lip around a vertical oil well. The dark lining is
+            // gradually uncovered as oil is drawn into the flame.
+            f.Turned(default, 20, Bright, Metal, (rim - .016f,1.004f), (rim,1.012f), (rim,1.039f),
+                (rim - .009f,1.046f), (r + .009f,1.046f), (r,1.035f), (r,1.012f));
+            f.Turned(default, 20, 0x392521, Fired, (r,1.012f), (r,Puzzles.OilBottom), (0,Puzzles.OilBottom));
+            f.Hoop(Y * .916f, r + .028f, .009f, Bronze, Metal, 20);
+            // The same count can be read from above, or across the court.
+            int rings = 4 - size;
+            for (int i = 0; i < rings; i++)
+            {
+                float h = .324f + .092f * i;
+                f.Band(h, .128f - .008f * i, .019f, Bright, 16);
+                for (int j = 0; j < 4; j++)
+                {
+                    float a = j * PI / 2 + (i - (rings - 1) * .5f) * .16f;
+                    var pin = new Vector3(Sin(a), 0, Cos(a)) * (r + .033f);
+                    f.Rod(pin + Y * 1.043f, pin + Y * 1.052f, .022f, .020f, Soot, Fired, 8);
+                    f.Rod(pin + Y * 1.051f, pin + Y * 1.057f, .013f, .011f, Wax, Fired, 8);
+                }
+            }
             return f;
+        }
+
+        void FloatingWick()
+        {
+            // Origin is the point from which fire and sound rise. The foot of
+            // the cork comes to rest against the floor of an empty lamp.
+            Vector3 cork = -Y * Puzzles.WickLift;
+            Turned(cork, 12, Crumb, Wood, (0,0), (.065f,0), (.072f,.009f), (.072f,.019f), (.062f,.027f), (.024f,.027f));
+            Turned(cork, 12, Gold, Metal, (.048f,.022f), (.048f,.034f), (.029f,.041f), (.022f,.059f), (.013f,.059f));
+            Rod(cork + Y * .054f, Y * -.016f, .015f, .012f, Wax, Fired, 7);
+            Rod(Y * -.018f, default, .013f, .011f, Soot, Fired, 7);
+        }
+
+        void FuelSurface()
+        {
+            // A very shallow meniscus catches light at the rim. The well and
+            // cork hide the edges of this disc, even at the last drop.
+            Turned(default, 20, 0x9a510f, Metal, (1,.006f), (.95f,.001f), (.83f,0), (.17f,0));
+            Turned(default, 20, 0xd78012, Metal, (.17f,0), (0,.002f));
         }
 
         void Crowned(float tall)

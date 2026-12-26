@@ -130,11 +130,92 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Work against every phase of the four-tick clock. Feeding the bowl
+        // must not postpone a beat, even if the visitor saves just before it.
+        static void CheckWicks(IIsland island, RunPlan plan, int index)
+        {
+            var p = plan.Puzzles[index];
+            var stage = new PuzzleStage(plan, index, island);
+            if (p.Lamps.Length > 0) stage.Milestones(island);
+            var parts = new List<(PuzzleMesh Mesh, int Kind, Matrix At)>();
+            var air = new List<(AirKind Kind, Matrix At, float Size, float Age, float Strength)>();
+            var cue = new List<PuzzleCue>();
+            void Frame(PuzzleLive live, int i, float fuel)
+            {
+                parts.Clear();
+                air.Clear();
+                stage.Settle(live);
+                stage.Pose(plan, live, 0, 0, parts);
+                stage.Airs(plan, live, 0, air);
+                var foot = plan.Spots[p.First + i];
+                bool Here(Matrix m) => new Point(m.M41, m.M43).Distance(foot.At) < .001f;
+                Matrix tip = parts.Single(x => x.Mesh == PuzzleMesh.Wick && Here(x.At)).At;
+                Require(MathF.Abs(tip.M42 - foot.Y - Puzzles.Wick(fuel)) < .001f &&
+                    MathF.Abs(Puzzles.Fuel(p, live, i) - fuel) < .00001f, "wick leaves its oil");
+                bool lit = fuel > 0;
+                Require(air.Count(x => x.Kind == AirKind.Fire && Here(x.At)) == (lit ? 1 : 0) &&
+                    parts.Count(x => x.Mesh == PuzzleMesh.Oil && Here(x.At)) == (lit ? 1 : 0), "flame outlasts the oil");
+                if (!lit) return;
+                Matrix oil = parts.Single(x => x.Mesh == PuzzleMesh.Oil && Here(x.At)).At;
+                var fire = air.Single(x => x.Kind == AirKind.Fire && Here(x.At));
+                Require(MathF.Abs(oil.M42 + Puzzles.WickLift - tip.M42) < .001f &&
+                    MathF.Abs(fire.At.M42 - tip.M42) < .001f, "lamp fire floats above its wick");
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                var live = new PuzzleLive(p) { Timer = (short)i };
+                int capacity = Puzzles.Burn(p.Fact(i)) * 4;
+                var foot = plan.Spots[p.First + i];
+                // Check the bottom corners actually drawn on the downhill
+                // side. A centred point on the ground alone cannot seat it.
+                int buried = 0;
+                foreach (var corner in stage.Still.Vertices)
+                {
+                    var v = corner.Position + stage.Origin;
+                    Point atFoot = new Point(v.X, v.Z);
+                    if (v.Y > foot.Y - .04f || atFoot.Distance(foot.At) > foot.Solid) continue;
+                    Require(v.Y < island.Sample(atFoot).Y, "the lamp plinth hangs above the slope");
+                    buried++;
+                }
+                Require(buried > 0, "no footing below the bowl");
+                var at = foot.At + Point.Forward(0) * .5f;
+                var spark = new PlayContact(4, 0, ContactKind.Burst, i, foot.At, foot.Y + Puzzles.Wick(1), .14f);
+                var salt = new PlayContact(4, 1, ContactKind.Burst, i, at, foot.Y + 1, .85f);
+                var crossing = new[] { new Missile { Kind = 3, Owner = (sbyte)i, At = at, Y = salt.Y } };
+                Require(PuzzleAir.Projectile(plan, Array.Empty<Missile>(), spark) == 0 &&
+                    PuzzleAir.Projectile(plan, crossing, spark) == 0 && PuzzleAir.Projectile(plan, crossing, salt) == 3,
+                    "lighting the lamp borrowed the neighbouring salt burst");
+                float area = Court.Bore(p.Fact(i)) / Court.Bore(0);
+                Require(MathF.Abs(area * area * Puzzles.Burn(0) * 4 - capacity) < .001f, "measures disagree");
+                Frame(live, i, 0);
+                Puzzles.Use(p, live, i, cue);
+                for (int left = capacity - i; left > 0; left--)
+                {
+                    if (left == capacity - i || left == capacity / 2 || left == 1)
+                        Frame(live, i, left / (float)capacity);
+                    cue.Clear();
+                    Puzzles.Step(p, live, capacity - left, default, cue);
+                    Require((live.Cells[i] == 0) == (left == 1), "lamp ran out at the wrong beat");
+                }
+                Frame(live, i, 0);
+                Require(cue.Any(c => c.Sound == PuzzleSound.Click && c.Part == i), "snuffed wick made no sound");
+                Puzzles.Use(p, live, i, cue);
+                Puzzles.Step(p, live, capacity, default, cue);
+                Puzzles.Use(p, live, i, cue);
+                Frame(live, i, (capacity - 1f) / capacity);
+                for (int j = 0; j < 4; j++) Puzzles.Use(p, live, j, cue);
+                Require(live.Solved, "four burning lamps left the door shut");
+                live.Timer = PuzzleLive.Settling;
+                Frame(live, i, 1);
+            }
+        }
+
         static void CheckCourtDetails(IIsland island, RunPlan plan)
         {
             for (int i = 0; i < plan.Puzzles.Count; i++)
                 if (plan.Puzzles[i].Kind == PuzzleKind.Basin) CheckFloat(island, plan, i);
                 else if (plan.Puzzles[i].Kind == PuzzleKind.Heads) CheckHeads(island, plan, i);
+                else if (plan.Puzzles[i].Kind == PuzzleKind.Lamps) CheckWicks(island, plan, i);
             Point entry = plan.Maze.Bays[plan.Maze.Entry].At;
             float floor = island.Sample(entry).Y;
             Require(!Court.LintelClear(island, entry, Maze.Ways[0], 1.5f, floor + 2) &&

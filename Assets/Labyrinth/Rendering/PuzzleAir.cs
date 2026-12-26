@@ -21,6 +21,35 @@ namespace Labyrinth.Rendering
         // What hangs there: at 1 dust is pollen, and steam is smoke.
         public static float Dye(AirKind kind) => kind is AirKind.Pollen or AirKind.Smoke ? 1 : 0;
 
+        // Lighting a wick and breaking a jar both sound a burst. A lamp
+        // already has its own living fire. Test the actual hand, the place
+        // and the range of a first pour before looking for a lost missile.
+        public static int Projectile(RunPlan plan, Missile[] before, in PlayContact hit)
+        {
+            if ((uint)hit.Source < Rules.Crew && Abs(hit.Loudness * 100 - Puzzles.Kindling) < .1f)
+            {
+                for (int index = 0; index < plan.Puzzles.Count; index++)
+                {
+                    var p = plan.Puzzles[index];
+                    if (p.Kind != PuzzleKind.Lamps) continue;
+                    for (int i = 0; i < p.Parts; i++)
+                    {
+                        var bowl = plan.Spots[p.First + i];
+                        if (!bowl.At.Equals(hit.At)) continue;
+                        float spent = (Puzzles.OilBeat - 1f) / (Puzzles.Burn(p.Fact(i)) * Puzzles.OilBeat);
+                        float rise = hit.Y - bowl.Y;
+                        if (rise >= Puzzles.Wick(1 - spent) - .001f && rise <= Puzzles.Wick(1) + .001f) return 0;
+                    }
+                }
+            }
+            // A missile can be gone by now. The previous view still has it.
+            int kind = 1;
+            float near = 9;
+            foreach (var m in before)
+                if (m.Kind != 0 && (m.At - hit.At).Squared < near) { near = (m.At - hit.At).Squared; kind = m.Kind; }
+            return kind;
+        }
+
         // What a blow or a thrown jar leaves for a moment: which air, how wide,
         // how tall for its width and how strong. With no strength left it is over.
         public static (AirKind Kind, float Size, float Tall, float Strength) Burst(int thrown, float reach, float since)

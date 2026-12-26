@@ -54,9 +54,14 @@ namespace Labyrinth.Simulation
                 switch (cue.Sound)
                 {
                     case PuzzleSound.Move: Tell(VoyageEventKind.Moving, at, y + .8f, seat); break;
-                    case PuzzleSound.Click: Tell(VoyageEventKind.Clicked, at, y + .8f, seat); break;
+                    case PuzzleSound.Click:
+                        Tell(VoyageEventKind.Clicked, at, y + (p.Kind == PuzzleKind.Lamps ? Puzzles.Wick(0) : .8f), seat);
+                        break;
                     case PuzzleSound.Tone: Tell(VoyageEventKind.Chimed, at, y + 1, seat, cue.Tone); break;
-                    case PuzzleSound.Fire: Tell(VoyageEventKind.Burst, at, y + 1, seat, 1, 14); break;
+                    case PuzzleSound.Fire:
+                        float surface = Puzzles.Fuel(p, run.Puzzles[index], cue.Part);
+                        Tell(VoyageEventKind.Burst, at, y + Puzzles.Wick(surface), seat, 1, Puzzles.Kindling);
+                        break;
                     case PuzzleSound.Water: Tell(VoyageEventKind.Splash, at, y + .5f, seat, value: 3); break;
                     case PuzzleSound.Wrong:
                         // Costs a visitor, never the puzzle.

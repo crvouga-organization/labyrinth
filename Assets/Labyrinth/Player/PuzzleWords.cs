@@ -37,7 +37,7 @@ namespace Labyrinth.Player
         {
             switch (p.Kind)
             {
-                case PuzzleKind.Lamps: return "Four bowls, and never the same measure of oil in two of them. The least of them starves first. What is shut here opens when all four burn together.";
+                case PuzzleKind.Lamps: return "Four bowls of oil. The more rings on the stem, the longer the wick will burn. Feed a sinking wick before it dies. What is shut here opens when all four burn together.";
                 case PuzzleKind.Scales: return $"The king in the far pan weighs {Number(p.Fact(Puzzles.ScaleStones))}{(p.Fact(Puzzles.ScaleStones) > 12 ? "" : " stones")}. Lay his weight against him, no more and no less. Each stone is notched with its own weight. Too many, and he throws them all back.";
                 case PuzzleKind.Basin: return "Bring the water to the bronze mark. Each wheel has notches for the hands of water it moves, and an arrow for which way. A cistern that runs over empties itself.";
                 case PuzzleKind.Path: return "Pull the lever and watch the light cross the floor. Then walk where it walked, stone by stone, from the near side to the far. The other stones wake things.";
@@ -102,7 +102,10 @@ namespace Labyrinth.Player
         {
             switch (p.Kind)
             {
-                case PuzzleKind.Lamps: return (live.Cells[part] > 0 ? "Feed the bowl again" : "Light the bowl") + "   /   It holds " + measures[p.Fact(part)];
+                case PuzzleKind.Lamps:
+                    float left = Puzzles.Fuel(p, live, part);
+                    string action = left <= 0 ? "Fill and light the bowl" : left < .25f ? "Feed the failing wick" : "Feed the bowl again";
+                    return action + "   /   It holds " + measures[p.Fact(part)];
                 case PuzzleKind.Scales: return ((live.Mask & 1 << part) != 0 ? "Take back the stone" : "Lay down the stone") + "   /   It has " + Number(p.Fact(part)) + (p.Fact(part) == 1 ? " notch" : " notches");
                 case PuzzleKind.Basin:
                 {

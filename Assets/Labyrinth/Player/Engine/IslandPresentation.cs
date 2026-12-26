@@ -290,21 +290,7 @@ namespace Labyrinth.Player
         {
             var view = f.Current;
             var before = f.Previous.Hunt ?? view.Hunt;
-            for (int i = 0; i < contacts.Count; i++)
-            {
-                var e = contacts[i];
-                if (e.Kind == ContactKind.Burst)
-                {
-                    // The missile is gone by now. The last view still has it.
-                    int kind = 1;
-                    float near = 9;
-                    foreach (var m in before.Missiles)
-                        if (m.Kind != 0 && (m.At - e.At).Squared < near) { near = (m.At - e.At).Squared; kind = m.Kind; }
-                    district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : kind == 4 ? 3.2f : 2.4f);
-                }
-                else if (e.Kind == ContactKind.Hit) district.Hunt.Burst(3, e.At, e.Y, f.Seconds, .4f);
-                else if (e.Kind == ContactKind.Click) district.Hunt.Pull(e);
-            }
+            for (int i = 0; i < contacts.Count; i++) district.Hunt.Strike(before, contacts[i], f.Seconds);
             district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z),
                 district.Contacts, harbor, view.Phase, f.Launch, f.Ride);
             folk.Show(f, dt, district.Contacts, contacts, district.Hunt);
