@@ -150,6 +150,9 @@ namespace Labyrinth.Player
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
             animals.Show(f, district.Contacts, rooting);
+            if (sound != null && animals.Flights != null)
+                for (int i = 0; i < animals.Flights.Count; i++)
+                    Emit(FlightVoice.Sound(animals.Flights[i]));
             if (sound != null)
                 for (int i = 0; i < animals.Cries; i++)
                 {

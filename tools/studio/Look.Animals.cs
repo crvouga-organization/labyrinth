@@ -126,7 +126,7 @@ internal static partial class Shot {
     var horizontal = new Point(direction.X, direction.Z);
     wild.Show(new Point(news.Eye.X, news.Eye.Z), news.Eye.Y, horizontal.Yaw,
       MathF.Atan2(direction.Y, horizontal.Length), news.Clock, (float)news.Seconds, diagonal,
-      surface: Swimmers.On(S, news.Wind, news.Rain), feet: feet, bees: fauna.Field.Bees?.Visitors);
+      surface: Swimmers.On(S, news.Wind, news.Rain), feet: feet, bees: fauna.Field.Bees?.Visitors, flight: fauna.Field.Flights?.Observe);
     if (feet.Count > 0) Stands(cam, Math.Max(picture, 0), field => field.Walkers(feet));
     if (wild.IndexCount == 0) return;
     var corners = new WildCorner[wild.Count];

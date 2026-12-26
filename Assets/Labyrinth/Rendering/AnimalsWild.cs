@@ -25,6 +25,7 @@ namespace Labyrinth.Rendering
         readonly IIsland island;
         readonly Waters waters;
         readonly ulong seed;
+        float lastFlight = float.NegativeInfinity;
         readonly Func<Point, float> ground;
         public int Count => haunts.Count;
 
@@ -62,9 +63,11 @@ namespace Labyrinth.Rendering
             }
         }
 
-        public void Show(AnimalNews news, in WildPassage passage, AnimalSheet sheet)
+        public void Show(AnimalNews news, in WildPassage passage, AnimalSheet sheet, FlightCalls flights = null)
         {
             float s = (float)(news.Seconds % 3600);
+            float prior = lastFlight;
+            lastFlight = flights == null ? float.NegativeInfinity : (float)news.Seconds;
             for (int i = 0; i < haunts.Count; i++)
             {
                 var h = haunts[i];
@@ -75,7 +78,12 @@ namespace Labyrinth.Rendering
                     if (!passage.Observe(r, k, news.Clock, out int member, out var pose)) continue;
                     if (supports != null) pose = supports.Place(r, pose);
                     ulong own = Rules.Stream(seed, ((ulong)r.Index << 12) + (ulong)member);
+                    bool near = flights != null && pose.Support == WildSupport.Air &&
+                        h.Kind is AnimalKind.Gull or AnimalKind.Heron &&
+                        (pose.At - new Point(news.Eye.X, news.Eye.Z)).Squared < 24 * 24;
+                    if (near) pose = flights.Attend(r.Species, pose);
                     var sight = See(h.Kind, pose, h.Size, h.Tint, Rules.Unit(own, 1), s);
+                    if (near) flights.Sheet(r, member, pose, prior, (float)news.Seconds, ref sight.Mood);
                     // On the land, and not on a floor that carries it, it lies as the land does.
                     if (h.Kind == AnimalKind.Goat && sight.Mood.Rest > 0 && Abs(ground(pose.At) - pose.Y) < .1f)
                         sight.At.Y = AnimalHerd.Settle(ground, pose.At, sight.Yaw, sight.Size, sight.Mood.Rest, sight.At.Y, ref sight.Mood);
@@ -107,6 +115,8 @@ namespace Labyrinth.Rendering
             mood.Call = go > 0 ? 0 : Max(0, Sin(s * 1.9f + mood.Own * 40) * 3 - 2.2f);
             return .055f * leap;
         }
+
+        internal static float Beats(Creature form) => form == Creature.Waterbird ? 2.1f : 2.7f;
 
         static AnimalSight See(AnimalKind kind, in WildPose p, float size, uint tint, float own, float s)
         {
@@ -147,9 +157,14 @@ namespace Labyrinth.Rendering
                 default:
                     float open = air ? (p.Action is WildAction.Outward or WildAction.Return ? Rules.Ease(Rules.Clamp(p.Speed / 2.2f, 0, 1)) : still) * p.WingRoom : 0;
                     mood.Fly = open; mood.Climb = open * Rules.Clamp(Atan(p.Slope), -.6f, .7f); mood.Go = air ? 0 : go;
-                    mood.Beat = s * (kind == AnimalKind.Heron ? 2.1f : 2.7f) + own;
+                    mood.Beat = s * Beats(kind == AnimalKind.Heron ? Creature.Waterbird : Creature.Gull) + own;
                     mood.Power = Rules.Clamp(.35f + .5f * Sin(s * .8f + own * 30) + 1.4f * p.Slope + (p.Speed < 3 ? .5f : 0), 0, 1);
-                    if (air) { mood.Rest = 0; mood.Feed = 0; }
+                    if (air)
+                    {
+                        mood.Rest = 0; mood.Feed = 0;
+                        mood.Power += p.Alert * (1 - mood.Power);
+                        mood.Bank -= .28f * p.Alert * p.Glance;
+                    }
                     break;
             }
             return new AnimalSight { Kind = kind, At = at, Yaw = yaw, Size = size, Tint = tint, Own = own, Mood = mood };

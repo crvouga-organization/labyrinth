@@ -30,6 +30,7 @@ namespace Labyrinth.Rendering
         readonly Yard yard;
         readonly Swarms swarms;
         public readonly ApiaryFlight Bees;
+        public readonly FlightCalls Flights;
         readonly AnimalCry[] cries = new AnimalCry[24];
         readonly ulong seed;
         ulong tick = ulong.MaxValue;
@@ -44,6 +45,7 @@ namespace Labyrinth.Rendering
         {
             seed = Rules.Stream(island.Seed, 0xbea57);
             Places = new AnimalPlaces(island, plan, token);
+            if (routes != null) Flights = new FlightCalls(island, News, Places.Quay, routes);
             if (routes != null) wild = new AnimalWild(island, routes, supports, seed);
             float Ground(Point p) => System.MathF.Max(Harbor.Sea, island.Sample(p).Y);
             herd = new AnimalHerd(island.Seed, Ground);
@@ -70,6 +72,7 @@ namespace Labyrinth.Rendering
         public void Step()
         {
             Bees?.Observe(News);
+            Flights?.Clear();
             Cries = 0;
             if (News.Tick == tick) return;
             tick = News.Tick;
@@ -111,7 +114,7 @@ namespace Labyrinth.Rendering
         public void Show(IReadOnlyList<ActorPose> before, IReadOnlyList<ActorPose> after, in WildPassage passage, AnimalSheet sheet)
         {
             if (after != null) herd.Show(before, after, News.Alpha, (float)(News.Seconds % 3600), sheet);
-            wild?.Show(News, passage, sheet);
+            wild?.Show(News, passage, sheet, Flights);
             gulls.Show(News, sheet); crows.Show(News, sheet); herons.Show(News, sheet); yard.Show(News, sheet); swarms.Show(News, sheet);
         }
 

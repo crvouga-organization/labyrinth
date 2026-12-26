@@ -142,14 +142,16 @@ namespace Labyrinth.Art
         // Stable angular size bands give nearby animals priority at the
         // vertex budget without sorting a crowd or reshuffling its coat
         // buffer every time two members pass one another.
+        public delegate WildPose FlightObservation(WildRange route, int member, in WildPose pose, float prior, float now);
+
         public void Show(Point eye, float y, float yaw, float pitch, float clock, float seconds,
                          float diagonalCosine = 0, in WildPassage passage = default,
                          in WildSurface surface = default, WildFeet feet = null,
                          Action<Point, float, ulong> rooting = null,
-                         IReadOnlyList<(int Member, WildPose Pose)> bees = null)
+                         IReadOnlyList<(int Member, WildPose Pose)> bees = null, FlightObservation flight = null)
         {
             float previousSound = heardAt;
-            heardAt = rooting == null ? float.NegativeInfinity : seconds;
+            heardAt = rooting == null && flight == null ? float.NegativeInfinity : seconds;
             if (feet != null) feet.Count = 0;
             int last = Bodies;
             Count = IndexCount = Bodies = Detailed = Omitted = 0;
@@ -172,6 +174,10 @@ namespace Labyrinth.Art
                 {
                     if (!passage.Observe(r, j, clock, out int member, out var p)) continue;
                     if (supports != null) p = supports.Place(r, p);
+                    // A nearby bird is audible behind the listener too.
+                    if (flight != null && p.Support == WildSupport.Air &&
+                        WildRange.HasWingBones(r.Species.Form) && (p.At - eye).Squared < 24 * 24)
+                        p = flight(r, member, p, previousSound, seconds);
                     Offer(f, p, member);
                 }
             }

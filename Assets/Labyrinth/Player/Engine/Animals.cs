@@ -79,6 +79,7 @@ namespace Labyrinth.Player
         }
 
         // What they said since the last observation, for the ear.
+        public FlightCalls Flights => field.Flights;
         public int Cries => field.Cries;
         public AnimalCry Cry(int i) => field.Cry(i);
         // Crickets or birds, as many as there would be, unless a foe is by.
@@ -121,7 +122,7 @@ namespace Labyrinth.Player
 
         public void Show(in ViewFrame frame, ContactShade shade, Action<Point, float, ulong> rooting)
         {
-            wildlife?.Show(frame, rooting, field.Bees);
+            wildlife?.Show(frame, rooting, field.Bees, field.Flights);
             var before = frame.Previous.Actors;
             var after = frame.Current.Actors;
             view.Open();

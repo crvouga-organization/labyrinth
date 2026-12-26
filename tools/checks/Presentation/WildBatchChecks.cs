@@ -31,6 +31,7 @@ namespace Labyrinth.Checks
         static void CheckWildBatch()
         {
             CheckTidalSupport();
+            CheckFlyby();
             CheckRidley();
             var island = new TrailIsland(GuideForm(Creature.Deer), population: 23);
             CheckDistance(island.Frame);
