@@ -143,6 +143,7 @@ namespace Labyrinth.Motion
         public HandWork Work;
         public Stint Stint;                // what a resident is busy with where they stand or sit
         public BedSupport Bed;
+        public DiningPlace Dining;         // measured bench, or height zero on a loose stool
         public SpearMotion Spear;
         public bool Lantern;               // a lit one is carried
         public Condition Life;
@@ -221,7 +222,8 @@ namespace Labyrinth.Motion
         public Stint Doing;                 // the tool in hand, which can outlast the wish by a moment
         public BodyTool Tool;
         public LanternPose Lantern;
-        public float Seated;                // 1 down on a stool
+        public float Seated;                // 1 resting on a seat
+        public bool OnBench;                // the hall already supplies the seat
         internal Vector3 Tumble, TumbleAbout; // the whole body turned, axis times radians, and the point it turns about
         public float Recline;
         public float HipYaw, ChestYaw, HeadYaw, HeadPitch, EyeYaw, EyePitch, Blink, Mouth, Effort, Grip;

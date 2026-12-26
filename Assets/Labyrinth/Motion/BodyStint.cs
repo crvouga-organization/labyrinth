@@ -22,7 +22,8 @@ namespace Labyrinth.Motion
         const float Perched = .300f;        // hips of somebody on one
         float seated, busy;
         Stint doing;
-        Point setBack;
+        Point setBack, benchShift;
+        float benchHeight;
 
         // Rest on a side bench by backing right up to it and turning
         // inward. The next step or use of the hands ends this balance
@@ -56,6 +57,17 @@ namespace Labyrinth.Motion
         {
             bool free = input.Life == Condition.Awake && speed < .05f && input.LoadKg == 0 && !input.Handles.Active;
             bool sits = free && Sits(input.Stint), acts = free && input.Stint != Stint.None;
+            // Keep the timber under the hips through the entire rise.
+            if (sits && input.Dining.Height > 0)
+            {
+                benchShift = input.Dining.Seat - input.Position + input.Dining.Facing * (.085f * shape.Height);
+                benchHeight = input.Dining.Height;
+            }
+            else if (cut || seated == 0)
+            {
+                benchShift = default;
+                benchHeight = 0;
+            }
             // Change tools only once the last one is out of the hands.
             if (cut) { seated = sits ? 1 : 0; busy = acts ? 1 : 0; doing = acts ? input.Stint : Stint.None; return; }
             if (busy == 0) doing = acts ? input.Stint : Stint.None;

@@ -11,7 +11,7 @@ namespace Labyrinth.Contracts
         public Point ServiceTurn => Door + Outward * (Host - Door).Dot(Outward);
 
         public Fitting DiningBench(int side) =>
-            new Fitting(Table.Center + Table.Face * (side * .83f), Table.Face,
+            new Fitting(Table.Center + Table.Face * (side * (Loft.Built && side < 0 ? 1.28f : .83f)), Table.Face,
                         Table.Length - .08f, .364f, .461f);
 
         // In a public hall screen the bolster from callers. The open

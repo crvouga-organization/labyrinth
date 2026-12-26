@@ -180,6 +180,9 @@ namespace Labyrinth.Motion
             if (seated > 0)
             {
                 Point ahead = Point.Forward(hipYaw) * (shape.Height * Ease(seated));
+                Point shift = benchShift * Ease(seated);
+                l += shift;
+                r += shift;
                 l += ahead * (stance > 0 ? .17f : .22f) - ahead.Right * .03f; r += ahead * (stance > 0 ? .23f : .16f) + ahead.Right * .03f;
             }
             if (!ready)
@@ -363,7 +366,7 @@ namespace Labyrinth.Motion
             // Sit back on the heels as the knees bend to gather, keeping
             // the working shoulders over the support between the feet.
             if (work > 0) offset -= ahead * (h * stoop * work);
-            Point center = input.Position + offset;
+            Point center = input.Position + offset + benchShift * sat;
             float rise = (left.Rise + right.Rise) / h;
             // Straighten the supporting knee at rest. Let the waist take up
             // the difference so that the eye and grip heights stay stable.
@@ -373,7 +376,8 @@ namespace Labyrinth.Motion
                                                0.018f * Clamp(input.Fatigue, 0, 1) - stoop * work +
                                                0.013f * walking * over * (1 - grip) - 0.018f * lame - 0.03f * input.Blow.Length);
             hips += (input.Bottom + Knelt * h - hips) * knelt;
-            float perch = shape.Crew.Height > 0 ? LaunchLayout.SeatHeight + (Perched - Stool) * h : Perched * h;
+            float seat = benchHeight > 0 ? benchHeight : shape.Crew.Height > 0 ? LaunchLayout.SeatHeight : Stool * h;
+            float perch = seat + (Perched - Stool) * h;
             hips += (input.Bottom + perch - hips) * sat;
             // The hip goes forward with its leg, and the ribs against it.
             float legSwing = Clamp((right.At - left.At).Dot(ahead) / h, -0.48f, 0.48f);
@@ -428,7 +432,7 @@ namespace Labyrinth.Motion
                           - 0.078f * exertion - 0.065f * Clamp(input.Fatigue, 0, 1) - .09f * hurt - .30f * knelt
                           + .05f * Beat(0).Y - .5f * input.Blow.Dot(ahead),
                 EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion, Grip = grip, RailForward = railForward,
-                Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1), Face = feeling, Doing = busy > 0 ? doing : Stint.None, Seated = seated
+                Blink = Blink(input.Rain), Mouth = Clamp(input.Speaking, 0, 1), Face = feeling, Doing = busy > 0 ? doing : Stint.None, Seated = seated, OnBench = benchHeight > 0
             };
             float support = 1 + exertion * 0.25f;
             float rightShare = left.Swing ? 1 : right.Swing ? 0 :

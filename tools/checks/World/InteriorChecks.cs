@@ -213,6 +213,24 @@ namespace Labyrinth.Checks
                     To(room.Host);
                     To(room.ServiceTurn);
                     To(room.Turn);
+                    if (room.Loft.Built)
+                        for (int seat = 0; seat < DiningPlace.Count; ++seat)
+                        {
+                            var place = new DiningPlace(room, seat);
+                            CheckDining(island, place, room.Floor);
+                            To(place.DoorTurn);
+                            To(place.Aisle);
+                            To(place.End);
+                            To(place.At);
+                            Require(DiningPlace.AtTable(island, place.At, room.Floor, out var found) &&
+                                    found.Seat.Equals(place.Seat) &&
+                                    room.DiningBench(-1).On(room.Floor).Contains(place.Seat),
+                                    $"No bench at {place.At} on {tag}");
+                            To(place.End);
+                            To(place.Aisle);
+                            To(place.DoorTurn);
+                            To(room.Turn);
+                        }
                 }
                 To(h.Bed);
                 Require(sailor.Y == room.MatY, $"Sailor missed pallet on {tag}");
