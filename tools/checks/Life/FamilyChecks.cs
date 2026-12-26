@@ -80,6 +80,7 @@ namespace Labyrinth.Checks
 
             var partners = Conversations(town, village, woods);
             int talking = 0;
+            bool answered = false;
             var crew = new Sailor[Rules.Crew];
             Village replay = null, doorway = null;
             int first = -1, second = -1, meeting = 0;
@@ -101,6 +102,7 @@ namespace Labyrinth.Checks
                 clock.Restart(); Tick(village, (ulong)t, at);
                 double took = clock.Elapsed.TotalMilliseconds; whole += took;
                 if (replay != null) Tick(replay, (ulong)t, at);
+                if (!answered && partners.Count != 0) answered = StreetCall(map, village, partners);
                 var now = village.Residents;
                 if (doorway != null)
                 {
@@ -201,6 +203,8 @@ namespace Labyrinth.Checks
             Require(instep < abreast * .25f || abreast < 20 * Rules.Hz, "neighbours march in step");
             Require(replay.Save().AsSpan().SequenceEqual(village.Save()), "a household forgets its afternoon on reload");
             Require(closest > .5f, $"two people stand in each other, {closest:F2} m");
+            if (talking > 60 * Rules.Hz && !answered)
+                Console.WriteLine($"No audible return from an open stance on {map.Seed}");
             Console.WriteLine($"Conversations on {map.Seed}: {partners.Count / 2} places, " +
                               $"{talking / (float)Rules.Hz:F1} s talking face to face");
             int early = Enumerable.Range(heads, count - heads).Count(i => !out_[i]);

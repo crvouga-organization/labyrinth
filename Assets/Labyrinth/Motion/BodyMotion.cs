@@ -25,7 +25,7 @@ namespace Labyrinth.Motion
         float workTime, work, stoop;
         bool drawing;
         float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, basket, balance;
-        float walking, speaking, ease, restShift, breathing;
+        float walking, speaking, listening, ease, restShift, breathing;
         double elapsed;
 
         public float Height => shape.Height;
@@ -53,7 +53,7 @@ namespace Labyrinth.Motion
             cycle = null;
             favorRight = Unit(shape.Identity, 0x46) < 0.5f;
             elapsed = Unit(shape.Identity, 0x47) * 17;
-            compression = balance = walking = speaking = 0;
+            compression = balance = walking = speaking = listening = 0;
             leftReach = rightReach = default;
             railForward = reachLean = default;
             reachDrop = railTime = 0;
@@ -281,7 +281,7 @@ namespace Labyrinth.Motion
             if (!Finite(dt) || dt < 0 || !input.Position.Finite || !input.Velocity.Finite ||
                 !input.Gaze.Finite || !input.Wind.Finite || !Finite(input.Bottom) || !Finite(input.Yaw) ||
                 !Finite(input.Pitch) || !Finite(input.LoadKg) || !Finite(input.Rain) ||
-                !Finite(input.Fatigue) || !Finite(input.Speaking) || !Finite(input.Cheer) || !Finite(input.Alarm) ||
+                !Finite(input.Fatigue) || !Finite(input.Speaking) || !Finite(input.Acknowledging) || !Finite(input.Cheer) || !Finite(input.Alarm) ||
                 input.WalkCycle is float phase && !(phase >= 0 && phase < 1))
                 throw new ArgumentException("Invalid body observation");
             if (dt > 0.25f || (ready && lastPosition.Distance(input.Position) > shape.Height))
@@ -311,6 +311,7 @@ namespace Labyrinth.Motion
             }
             walking += (moving - walking) * Follow(moving > walking ? 14 : 6, dt);
             speaking += (Clamp(input.Speaking, 0, 1) - speaking) * Follow(11, dt);
+            listening += (Clamp(input.Acknowledging, 0, 1) - listening) * Follow(19, dt);
             breathing = MathF.Sin((float)(elapsed * breathRate));
             hurt += (Clamp(input.Hurt, 0, 1) - hurt) * Follow(3, dt);
             if (input.Kneel > 0) kneelAt = input.Kneel;
@@ -340,7 +341,7 @@ namespace Labyrinth.Motion
                 }
                 else if (input.Cheer > 0) pitch = MathF.Atan2(1.4f - eyes, input.Gaze.Length);
             }
-            headPitch += (pitch * 0.72f + glance.Y * 0.32f - 0.039f * speaking - headPitch) * Follow(9, dt);
+            headPitch += (pitch * 0.72f + glance.Y * 0.32f - 0.039f * speaking - .086f * listening - headPitch) * Follow(9, dt);
             eyePitch += (pitch + glance.Y + correction.Y - eyePitch) * Follow(34, dt);
             exertion += (load - exertion) * Follow(7, dt);
             basket = Clamp(basket + (laden ? 4 : -3) * dt, 0, 1);
@@ -843,12 +844,22 @@ namespace Labyrinth.Motion
                 hand = Vector3.Lerp(hand, point, drawing ? work : Ease(workTime * 1.55f));
                 hand.Y = height;
             }
-            if (near && speaking > 0)
+            // Free the leading wrist a little before taking the floor.
+            // A listener can nod without beginning a syllable.
+            if (near && (speaking > 0 || listening > 0))
             {
                 var beat = Beat(side);
                 var gesture = pose.Chest + (across * (0.144f + .045f * beat.X) + forward * (0.205f + .022f * beat.Y) -
                               up * (0.118f + 0.026f * breathing - .05f * beat.Y)) * h;
-                hand = Vector3.Lerp(hand, gesture, speaking * (1 - grip));
+                float emphasis = speaking;
+                if (listening > 0)
+                {
+                    // A hanging hand starts much farther from the chest
+                    // than one at the belt. Lead with at most a palm width.
+                    float gap = MathF.Max(.001f, Vector3.Distance(hand, gesture));
+                    emphasis = MathF.Max(speaking, listening * MathF.Min(.24f, .047f * h / gap));
+                }
+                hand = Vector3.Lerp(hand, gesture, emphasis * (1 - grip));
             }
             // Hold what hurts with the hand that has no weapon in it.
             if (side < 0 && hurt > .35f)

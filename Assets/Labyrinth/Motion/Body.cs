@@ -147,6 +147,7 @@ namespace Labyrinth.Motion
     {
         public Point Position, Velocity, Gaze, Wind; // m/s relative to support, gaze direction, m/s
         public float Bottom, Yaw, Pitch, LoadKg, Rain, Fatigue, Speaking;
+        public float Acknowledging;       // 0 at rest, 1 at the bottom of a listening nod
         public float Hurt;                 // 0 whole, 1 hardly standing
         public float Cheer, Alarm;         // -1 glum to 1 glad, 0 calm to 1 startled
         public Point Blow;                 // the way a hit throws the body, 1 as it lands and then dying away

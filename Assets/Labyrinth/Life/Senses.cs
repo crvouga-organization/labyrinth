@@ -115,12 +115,20 @@ namespace Labyrinth.Life
             if (settlement != null)
                 for (int i = 0; i < settlement.Homes.Count; ++i)
                     if ((settlement.Homes[i].Approach - r.Position).Squared < .90f) return;
+            // A neighbour we are talking with is not a new passer-by.
+            // Let them greet someone else when we see them turn away.
+            int opposite = -1;
+            if (m.Haunt >= 0 && haunts[m.Haunt].Kind == Pastime.Talk && Waiting(r, haunts[m.Haunt].At))
+            {
+                opposite = Companion(r, haunts[m.Haunt]);
+                if (opposite >= 0 && before[opposite].Job == Job.Greet && !Attends(before[opposite], r)) return;
+            }
             bool busy = r.Job == Job.Tend || r.LoadKg > 0;
             float best = MathF.Min(3.75f, 2.1f + 0.15f * r.Curiosity);
             int partner = -1;
             for (int i = 0; i < before.Length + visitors.Length; i++)
             {
-                if (i == r.Id) continue;
+                if (i == r.Id || i == opposite) continue;
                 bool crew = i >= before.Length;
                 int seat = i - before.Length;
                 if (crew ? !visitors[seat].Active :

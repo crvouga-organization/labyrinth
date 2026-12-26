@@ -77,6 +77,48 @@ namespace Labyrinth.Checks
             Require(worst < 0.12f && pitchRange < 0.2f, "gaze drift");
         }
 
+        // Play the measured pause as a familiar listener, and at the
+        // identical pace with no question. An acknowledgement is not speech.
+        static void CheckListening(IIsland map, int id, float height, Point at, Point other, int delay)
+        {
+            float low = 1, high = 0, reach = 0;
+            foreach (int hz in new[] { 30, 60, 120 })
+            {
+                float yaw = (other - at).Yaw, drop = 0, gesture = 0;
+                var shape = BodyShape.Resident(Rules.Stream(map.Seed, (ulong)id), height);
+                var calm = new BodyMotion(shape);
+                var ready = new BodyMotion(shape);
+                ActorPose Phase(int tick) => new ActorPose(id, ActorKind.Resident, new PropPose(at, 0, yaw),
+                    default, other, phase: tick > 0 && tick < delay ? tick / (float)delay : 0, pose: DayLife.Greeting);
+                int n = hz / Rules.Hz;
+                for (int i = -hz; i <= delay * n + hz; ++i)
+                {
+                    int tick = i / n;
+                    var input = new BodyInput(at, 0, yaw, default, default, default) { Gaze = other - at };
+                    var prior = input;
+                    DayLife.Observe(map, Phase(0), ref prior);
+                    DayLife.Observe(map, Phase(tick + 1), ref input, Phase(tick), (i % n) / (float)n);
+                    var a = calm.Step(prior, 1f / hz);
+                    var b = ready.Step(input, 1f / hz);
+                    float dip = a.HeadPitch - b.HeadPitch;
+                    float shift = MathF.Max(Vector3.Distance(a.LeftArm.Hand, b.LeftArm.Hand),
+                                            Vector3.Distance(a.RightArm.Hand, b.RightArm.Hand));
+                    drop = MathF.Max(drop, dip);
+                    gesture = MathF.Max(gesture, shift);
+                    Require(dip >= -.0001f && a.Mouth == 0 && b.Mouth == 0 && a.Blink == b.Blink &&
+                            a.LeftFoot.Sole == b.LeftFoot.Sole && a.RightFoot.Sole == b.RightFoot.Sole,
+                            "listening changed the feet, blink or voice");
+                    if (i == delay * n + hz) Require(dip < .0001f && shift < .0001f, "a nod persisted after the answer");
+                }
+                low = MathF.Min(low, drop);
+                high = MathF.Max(high, drop);
+                reach = MathF.Max(reach, gesture);
+                Require(drop > .035f && drop < .086f && gesture > .015f && gesture < .115f,
+                        $"unreadable or exaggerated nod {drop:F4} rad and {gesture:F4} m at {hz} Hz");
+            }
+            Console.WriteLine($"Listening at 30/60/120 Hz, nod {low:F3}–{high:F3} rad, wrist lead {reach:F3} m");
+        }
+
         static void CheckGreeting()
         {
             var source = new Point(42, 31);
@@ -122,7 +164,15 @@ namespace Labyrinth.Checks
             var pose = new VoiceObservation();
             Require(pose.Observe(view, person, 1.1, contacts) == 0, "answered another actor's call");
             contacts[0] = greeting;
-            Require(pose.Observe(view, person, 1.1, contacts) == 0.55f, "missed the resident's greeting");
+            var speech = sound.Speech;
+            Require(speech.Speaker == 1 && sailor.Speech.Speaker == 0 && speech.How == HumanCall.Delivery.Greeting &&
+                    speech.Seconds is >= .57f and <= .76f, "lost the first resident or changed a sailor's voice");
+            var answer = VoiceObservation.Sound(view, new PlayContact(view.Tick, 794, ContactKind.Voice, 0, source, 1.4f, .26f));
+            var warning = VoiceObservation.Sound(view, new PlayContact(view.Tick, 795, ContactKind.Voice, 0, source, 1.4f, .82f));
+            Require(answer.Speech.How == HumanCall.Delivery.Answer && answer.Speech.Seconds < speech.Seconds &&
+                    warning.Speech.How == HumanCall.Delivery.Warning && warning.Speech.Speaker == speech.Speaker &&
+                    warning.Tone == sound.Tone && answer.Tone == sound.Tone, "speaker lost their individual answer or alarm");
+            Require(pose.Observe(view, person, 1.1, contacts) > .1f, "missed the resident's greeting");
             var checkpoint = pose;
             var silent = Array.Empty<PlayContact>();
             var replying = new BodyMotion(BodyShape.Resident(7, 1.69f));
@@ -133,7 +183,7 @@ namespace Labyrinth.Checks
                 float t = i / 60f;
                 float mouth = pose.Observe(view, person, 1.1 + t, silent);
                 Require(mouth == checkpoint.Observe(view, person, 1.1 + t, contacts) &&
-                        MathF.Abs(mouth - 0.55f * CallShape.At(0.1f + t)) < 0.00001f,
+                        MathF.Abs(mouth - (.52f + .48f * greeting.Loudness) * speech.Mouth(.1f + t)) < .00001f,
                         "repeat packet or checkpoint changed the greeting");
                 var travel = Point.Forward(0);
                 var at = source + travel * t;

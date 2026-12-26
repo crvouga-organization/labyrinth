@@ -30,6 +30,7 @@ namespace Labyrinth.Player
                     (c.Tick-last.Tick)*Rules.Seconds : float.MaxValue;
                 phrase = new HumanCall(c.Source, c.Loudness, c.Sequence, since, phrase);
             }
+            else phrase = HumanCall.Neighbour(c.Source, c.Loudness, c.Sequence);
             last = c;
         }
 
@@ -66,6 +67,7 @@ namespace Labyrinth.Player
                 else if (person.Kind == ActorKind.Resident && ContactSource.Actor(view, person, call))
                 {
                     crew = false;
+                    speech = HumanCall.Neighbour(person.Id, call.Loudness, call.Sequence);
                     if (person.Appearance is ResidentAppearance who)
                         tone = CallShape.Tone(ResidentAppearance.VoiceOf(who.Face, who.Age));
                 }
@@ -73,7 +75,7 @@ namespace Labyrinth.Player
             }
             // Look.Crew uses the same permanent face identity on each island.
             if (crew && cue == Cue.Call) tone = CallShape.Tone(ResidentAppearance.VoiceOf((ulong)call.Source));
-            return new SoundContact(cue, call.At, call.Y, call.Loudness, call.Sequence, tone: tone);
+            return new SoundContact(cue, call.At, call.Y, call.Loudness, call.Sequence, tone: tone, speech: speech);
         }
 
         public float Observe(PlaySnapshot view, in ActorPose resident, double seconds,
@@ -101,7 +103,10 @@ namespace Labyrinth.Player
             }
             if (last.Kind != ContactKind.Voice || last.Source != source) return 0;
             float elapsed = (float)(seconds - last.Tick / (double)Rules.Hz);
-            return last.Loudness * (local ? CallShape.At(elapsed) : phrase.Mouth(elapsed));
+            // Even a quiet neighbour forms the vowels. Keep pressure in the
+            // mixer, with enough jaw travel to read a soft answer up close.
+            float open = local ? .52f + .48f * last.Loudness : last.Loudness;
+            return open * phrase.Mouth(elapsed);
         }
     }
 }

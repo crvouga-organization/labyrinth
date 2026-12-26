@@ -440,6 +440,12 @@ namespace Labyrinth.Life
             m.Fatigue = r.Moving ? Math.Min(65535, m.Fatigue + 1 + r.LoadKg / 5) : Math.Max(0, m.Fatigue - 3);
             r.Fatigue = Rules.Clamp(m.Fatigue / 18000f, 0, 1);
             Pass(ref r, m);
+            if (r.Job != Job.Greet || m.Glance > 0) m.LastSeen = 0;
+            // The idle family's phase tracks a familiar neighbour's
+            // question. A walking greeting keeps its own footfall phase.
+            if (r.Job == Job.Greet && !r.Moving)
+                r.Motion.Phase = m.LastSeen > 0 && m.Partner == m.Familiar && Tick >= m.LastSeen
+                    ? MathF.Min(.999f, (Tick - m.LastSeen) / (float)AnswerDelay(r)) : 0;
             r.Metres += r.Position.Distance(before[r.Id].Position);
         }
 
@@ -573,19 +579,86 @@ namespace Labyrinth.Life
             Assign(ref r, m, Errand.Pastime, r.Home.Approach);
         }
 
-        // Two people talk when both are there. The first to come waits and looks about.
+        // A conversation needs the other end of this particular meeting
+        // place. Someone passing, carrying goods or already turning away
+        // cannot take the other side of a question.
+        static bool Waiting(in Resident r, Point at) =>
+            r.Errand == Errand.Pastime && r.LoadKg == 0 && !r.Moving &&
+            r.Job is Job.Greet or Job.Rest && r.Destination.Equals(at) && r.Position.Distance(at) < .12f;
+
+        int Companion(in Resident r, in Haunt haunt)
+        {
+            for (int i = households; i < before.Length; ++i)
+            {
+                ref readonly var p = ref before[i];
+                if (i == r.Id || !Waiting(p, haunt.Facing)) continue;
+                if (ground.Visible(r.Position, r.Y + .86f * r.Identity.Height, p.Position,
+                                   p.Y + .86f * p.Identity.Height)) return i;
+            }
+            return -1;
+        }
+
+        static bool Attends(in Resident a, in Resident b)
+        {
+            Point to = b.Position - a.Position;
+            return a.Gaze.Distance(b.Position) < .34f && Point.Forward(a.Yaw).Dot(to) > .82f * to.Length;
+        }
+
+        static ulong AnswerDelay(in Resident r) => (ulong)MathF.Round(Hz * (.74f + .15f * r.Patience));
+
+        static void Attend(Mind m, in Resident other, ulong until)
+        {
+            m.Partner = other.Id;
+            m.Attention = other.Position;
+            m.Cooldown = until;
+        }
+
         void Converse(ref Resident r, Mind m, in Haunt haunt)
         {
-            bool answered = false;
-            for (int i = households; i < before.Length && !answered; i++)
+            int id = Companion(r, haunt);
+            if (id < 0)
             {
-                ref readonly var other = ref before[i];
-                if (i == r.Id || other.Moving || other.Position.Distance(haunt.Facing) >= .35f) continue;
-                answered = ground.Visible(r.Position, r.Y + .86f * r.Identity.Height, other.Position,
-                                          other.Y + .86f * other.Identity.Height);
+                m.LastSeen = 0;
+                Pause(ref r, m, Job.Rest, haunt.Facing);
+                return;
             }
-            Pause(ref r, m, answered ? Job.Greet : Job.Rest, haunt.Facing);
-            if (answered) Chatter(r, m, .34f);
+
+            ref readonly var neighbour = ref before[id];
+            Pause(ref r, m, Job.Greet, neighbour.Position);
+            if (!Attends(r, neighbour) || !Attends(neighbour, r))
+            {
+                m.LastSeen = 0;
+                return;
+            }
+
+            // For a family member LastSeen records when a neighbour spoke
+            // to them here. Keep the tick across a save. The speaker's
+            // 0.57–0.76 s phrase leaves a short gap before an answer.
+            if (m.LastSeen > 0)
+            {
+                ulong delay = AnswerDelay(r);
+                if (m.Partner != id || Tick < m.LastSeen || Tick - m.LastSeen > delay) m.LastSeen = 0;
+                else if (Tick - m.LastSeen == delay)
+                {
+                    m.LastSeen = 0;
+                    m.Familiar = id;
+                    Sound(Source.Resident, r.Id, LifeCue.Greet, r.Position, r.Y + .86f * r.Identity.Height, .26f);
+                }
+                return;
+            }
+
+            // The other resident may already have turned to a new
+            // stimulus since this tick's shared observation.
+            Mind other = minds[id];
+            if (other.Glance > 0 || other.LastSeen > 0 || m.Familiar == id && Tick < m.Cooldown ||
+                Rules.Stream(m.Random, Tick) % (ulong)(6 * Hz) != 0) return;
+            float breath = m.Familiar == id ? .34f : .42f;
+            Sound(Source.Resident, r.Id, LifeCue.Greet, r.Position, r.Y + .86f * r.Identity.Height, breath);
+            ulong pause = Tick + (ulong)MathF.Round(Hz * (2.3f + r.Patience));
+            m.Familiar = id;
+            Attend(m, neighbour, pause);
+            Attend(other, r, pause);
+            other.LastSeen = Tick;
         }
 
         void Chatter(in Resident r, Mind m, float strength)

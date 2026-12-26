@@ -195,6 +195,26 @@ the street's candidate list nor a listener is saved as new state. The first
 harbours retain their original gathering order for old checkpoint indexes.
 The eight samples around each stance approximate the space for a step.
 
+At a pair of these places `Kin.Converse` listens for an opening. Both
+people must have stopped within 12 cm of their own place, facing one
+another with a clear view between their faces. A glance, a hail, a load or
+a departure can cut the exchange short. The speaker's opening lasts
+0.57–0.76 seconds. A listener's patience sets a 25–28 tick delay (0.83–0.93 seconds)
+from that onset before a quieter answer. The intention is a short gap
+between turns, informed by [Stivers et al. on conversational
+timing](https://doi.org/10.1073/pnas.0903616106). The exact timings are
+ours. The two people can still overlap a conversation elsewhere.
+
+For a relative, who never pursues treasure, `LastSeen` records the tick
+of the opening, `Partner` its source and `Familiar` whom they last spoke
+to. Interruption clears the pending answer. A relative who knows the
+speaker nods while waiting. Their stationary greeting phase runs from
+zero toward one over the delay. `DayLife` blends the phase and `BodyMotion`
+uses it to dip the head and free one wrist. The jaw waits for the actual
+voice contact. The voice and lips both read the resident's pitch, contact
+strength and phrase through `VoiceObservation`. The gait and occupied
+hands keep their own contacts.
+
 Only a voyage with a hunt invites them, through `IVoyageFamilies`. A save from before keeps the village it had. The section then has revision 3 and adds the haunt of each of the kin. Approximations: ages, partners and grandparents are drawn from the seed, a mended net is never finished, and a line in the water catches nothing for the household's stock.
 
 ## Observations and replay
@@ -220,7 +240,10 @@ Append `--profile` to the survey or index command to time the offscreen village 
 The family watch measures the rise at both ends of every conversation,
 adds a delivery across one pair and verifies that only that verge becomes
 unavailable. It reports time when both participants actually stand at their
-chosen places greeting each other.
+chosen places greeting each other. At the first exchange with room for a
+witness it compares a quiet visit, a hail from that spot, departure and a
+reload mid-question. It also checks the silent nod against stillness at
+30, 60 and 120 Hz and reports visits that broke off before a reply.
 
 ## Methods and limits
 

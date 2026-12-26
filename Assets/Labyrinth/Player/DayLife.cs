@@ -59,6 +59,17 @@ namespace Labyrinth.Player
                 return;
             }
             if (actor.Velocity.Squared > 0) return;
+            if (actor.Pose == Greeting && actor.LoadKg == 0 && island is ISettlement locals &&
+                actor.Id >= locals.Homes.Count)
+            {
+                // Only a returning listener can be preparing an answer.
+                // Never run a gesture backwards on interruption or reset.
+                float heard = actor.Phase;
+                if (previous.Id == actor.Id && previous.Pose == Greeting && previous.Velocity.Squared == 0 &&
+                    previous.Phase < heard) heard = previous.Phase + alpha * (heard - previous.Phase);
+                input.Acknowledging = Rules.Ease((heard - .18f) / .25f) * (1 - Rules.Ease((heard - .43f) / .32f));
+                input.Cheer = .36f + .48f * input.Speaking + .16f * input.Acknowledging;
+            }
             if (actor.LoadKg > 0)
             {
                 if (island != null && actor.Pose == Tending)
