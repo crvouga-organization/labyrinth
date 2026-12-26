@@ -249,26 +249,29 @@ namespace Labyrinth.Art
 
         void Coil(V floor, float r)
         {
-            // Lay five turns on the deck. The three strands revolve once
-            // every 29 cm along the rope, independently of the coil radius.
-            // Equal arc steps keep the outer lay as round as the eye.
-            const int steps = 208, sides = 9;
-            const float width = .252f, turns = 5;
+            // A heavy warp makes five turns. A painter or fall uses
+            // narrower line and fewer turns so there is still an eye.
+            // Share nine corners between three strands and limit steps
+            // by the length of their lay, including on the small boat.
+            const int sides = 9;
+            int turns = (int)Round(5*Sqrt(r/.34f));
+            float width = r*.7412f, lay = width/turns/.0504f;
             float inner = r-width, length = (inner+r)*.5f*Tau*turns;
+            int steps = (int)Ceiling(Max(26*turns,length/(.0398f*lay)));
             int first = vertices.Count;
             for (int i = 0; i <= steps; i++)
             {
                 float t = i/(float)steps, radius = Sqrt(inner*inner+t*(r*r-inner*inner));
                 float a = Tau*turns*(radius-inner)/width;
                 V radial = X*Cos(a)+Z*Sin(a);
-                V center = floor+Y*.0245f+radial*radius;
+                V center = floor+Y*(.0245f*lay)+radial*radius;
                 for (int j = 0; j < sides; j++)
                 {
                     float b = Tau*j/sides;
-                    float strand = 3*(b-Tau*t*length/.29f);
+                    float strand = 3*(b-Tau*t*length/(.29f*lay));
                     V normal = radial*Cos(b)-Y*Sin(b);
                     V tangent = -radial*Sin(b)-Y*Cos(b);
-                    V p = center+normal*(.0228f+.0018f*Cos(strand));
+                    V p = center+normal*((.0228f+.0018f*Cos(strand))*lay);
                     V n = V.Normalize(normal+tangent*(.36f*Sin(strand)));
                     float tone = (.83f+.14f*Cos(strand))*(.8f+.25f*n.Y);
                     Add(p,n,Tint(0xcba977,tone),Cloth);

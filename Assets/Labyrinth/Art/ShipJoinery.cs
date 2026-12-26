@@ -37,8 +37,13 @@ namespace Labyrinth.Art
                 V head = bunk+Y*ShipBerth.Bolster-Z*(half.Z-ShipBerth.Inset);
                 // Rounded cotton bolster with end bindings.
                 Spar(head-X*.317f,head+X*.317f,ShipBerth.Radius,ShipBerth.Radius,Linen,Cloth,12);
+                // Flat cotton binding follows the bolster panels. A
+                // full torus hid most of its faces inside the cushion.
                 foreach (int side in Sides)
-                    Hoop(head+X*(side*.263f),Y,Z,.125f,.008f,Hemp,Cloth,12);
+                {
+                    V band = head+X*(side*.263f);
+                    Spar(band-X*.009f,band+X*.009f,ShipBerth.Radius+.004f,ShipBerth.Radius+.004f,Hemp,Cloth,12,false);
+                }
                 int dye = count == 1 ? 0x84352b : (inward == 1) == (tier == 1) ? 0x386777 : 0x965039;
                 V cloth = bunk+Y*ShipBerth.Cover;
                 float wide = half.X-.053f, foot = half.Z-.12f;
@@ -108,8 +113,8 @@ namespace Labyrinth.Art
         // cushion in place and a brass hasp on the inboard face.
         void SeaChest(V p, Point half, float high)
         {
-            V forward = p.X > 0 ? -X : X;
-            int dye = p.X > 0 ? 0x496f77 : 0x874736;
+            V forward = p.X > harbor.Ship.X ? -X : X;
+            int dye = p.X > harbor.Ship.X ? 0x496f77 : 0x874736;
             V top = p+Y*high;
             Box(p+Y*.177f,2*half.X-.025f,.354f,2*half.Z-.035f,Pine);
             foreach (int s in Sides)
