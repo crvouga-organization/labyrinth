@@ -96,6 +96,9 @@ namespace Labyrinth.Player
         readonly float rim;
         Point origin, travel;
         float ahead, feet;
+        WeaponFit fit = WeaponFit.Of(Ware.Spear);
+        Buildings built;
+        RunState run;
 
         void Install(Solid part)
         {
@@ -281,6 +284,9 @@ namespace Labyrinth.Player
 
             var a = frame.Previous;
             var b = frame.Current;
+            run = b.Hunt;
+            built = run == null ? null : b.HuntPlan?.Built;
+            fit = WeaponFit.Of(seat < 0 || run == null ? Ware.Spear : run.Crew[seat].Weapon);
             feet = bottom;
             ahead = b.Run == a.Run && b.Tick > a.Tick ? .18f * Rules.Hz / (b.Tick - a.Tick) : 0;
             travel = Travel(before, current);
@@ -387,6 +393,7 @@ namespace Labyrinth.Player
         public bool AtElbow(Vector3 elbow, float radius)
         {
             if (light.Stairs(Plan(elbow), elbow.Y, Plan(elbow), elbow.Y, radius)) return true;
+            if (built != null && built.Crosses(Plan(elbow), elbow.Y, Plan(elbow), elbow.Y, run, run.Ticks, radius)) return true;
             for (int i = 0; i < nearby.Count; ++i)
                 if (nearby[i].Crosses(elbow, elbow, radius, 0)) return true;
             return false;
@@ -401,16 +408,25 @@ namespace Labyrinth.Player
 
         public bool Blocked(Vector3 hand, Vector3 axis, float reserve)
         {
-            var start = hand - axis * .081f;
-            var tip = hand + axis * Outfitter.SpearLength;
-            if (light.Stairs(Plan(start), start.Y, Plan(tip), tip.Y, .057f + reserve)) return true;
-            var pad = new Point(1, 1) * (.09f + reserve);
+            var start = hand - axis * fit.Butt;
+            var tip = hand + axis * fit.Tip;
+            if (fit.Neck == 0) return Blocked(hand, start, tip, fit.Radius, reserve);
+            // A broad bit can touch a jamb while the haft still clears.
+            // Keep the two spans separate in a narrow window or doorway.
+            var neck = hand + axis * fit.Neck;
+            return Blocked(hand, start, neck, .09f, reserve) || Blocked(hand, neck, tip, fit.Radius, reserve);
+        }
+
+        bool Blocked(Vector3 hand, Vector3 start, Vector3 tip, float width, float reserve)
+        {
+            if (light.Stairs(Plan(start), start.Y, Plan(tip), tip.Y, width + reserve)) return true;
+            var pad = new Point(1, 1) * (Max(.09f, width) + reserve);
             var lo = Plan(Vector3.Min(start, tip)) - pad;
             var hi = Plan(Vector3.Max(start, tip)) + pad;
             for (int i = 0; i < nearby.Count; ++i)
             {
                 var part = nearby[i];
-                if (part.Overlaps(lo, hi) && (part.Crosses(start, tip, .057f, reserve) ||
+                if (part.Overlaps(lo, hi) && (part.Crosses(start, tip, width, reserve) ||
                     part.Crosses(hand, hand, .09f, Min(.04f, reserve)))) return true;
                 if (reserve > 0)
                 {
@@ -422,13 +438,14 @@ namespace Labyrinth.Player
                         var d = relative * (step / (float)samples);
                         if (!part.Overlaps(lo + d, hi + d)) continue;
                         var shift = At(d, 0);
-                        if (part.Crosses(start + shift, tip + shift, .057f, reserve)) return true;
+                        if (part.Crosses(start + shift, tip + shift, width, reserve)) return true;
                     }
                 }
             }
-            float radius = .057f + Min(reserve, .05f);
+            float radius = width + Min(reserve, .05f);
             Point a = Plan(start), b = Plan(tip);
-            if (well.Blocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
+            if (built != null && built.Crosses(a, start.Y, b, tip.Y, run, run.Ticks, radius) ||
+                well.Blocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
                 farm.Roof(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
                 relief.TimberBlocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
                 relief.Watch != null && relief.Watch.Screens(a, start.Y, b, tip.Y, radius)) return true;

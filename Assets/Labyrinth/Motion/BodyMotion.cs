@@ -503,7 +503,7 @@ namespace Labyrinth.Motion
                         + up * (-0.28f + 0.29f * pitch + 0.045f * bob);
             if (armed && input.Spear.Swinging)
             {
-                SwingArm(ref pose, input.Spear, shoulder, forward, across, pitch, bob, blend, free, dt, cut);
+                SwingArm(ref pose, input, shoulder, forward, across, pitch, bob, blend, free, dt, cut);
                 return;
             }
             var aim = input.Spear.Aim(shoulder, forward, reach, out float distance);
@@ -532,16 +532,27 @@ namespace Labyrinth.Motion
         // Three stations for a one-handed cut: held ready by the hip, drawn
         // back over the shoulder, and through past the opposite knee. The fist
         // and the head of the weapon travel on arcs between them.
-        void SwingArm(ref BodyPose pose, in SpearMotion swing, Vector3 shoulder, Vector3 forward, Vector3 across, float pitch,
+        void SwingArm(ref BodyPose pose, in BodyInput input, Vector3 shoulder, Vector3 forward, Vector3 across, float pitch,
                       float bob, float blend, in ArmPose free, float dt, bool cut)
         {
             var up = Vector3.UnitY;
+            var swing = input.Spear;
             float reach = shape.Crew.ArmReach, back = swing.Wound, through = swing.Drive;
             Vector3 Hand(float side, float high, float ahead) => (across * side + up * (high + .3f * pitch) + forward * ahead) * reach;
             Vector3 Curve(Vector3 a, Vector3 b, Vector3 c, float t) => a * ((1 - t) * (1 - t)) + b * (2 * t * (1 - t)) + c * (t * t);
-            Vector3 ready = Hand(.06f, -.42f + .04f * bob, .56f - .06f * bob), wound = Hand(.24f, .34f, .1f), past = Hand(-.42f, -.5f, .62f);
-            Vector3 pointed = up * .74f + forward * .62f - across * .1f, cocked = up * .7f - forward * .62f + across * .3f,
-                    followed = forward * .62f - up * .52f - across * .6f;
+            // Keep a relaxed bend in the elbow. A taller sailor can carry
+            // the tool lower against the ribs. Raise the fist with the line
+            // of sight, turning the wrist with it rather than hiding the face.
+            float level = (1.313f - .77f * shape.Height) / reach;
+            float lift = MathF.Sin(pitch), advance = MathF.Cos(pitch);
+            var ready = (across * .18f + up * (level + lift * .83f + .032f * bob)
+                + forward * (.835f * advance - .034f * bob)) * reach;
+            var wound = Hand(.24f, .34f, .1f);
+            var past = Hand(-.42f, -.5f, .62f);
+            float edge = .575f + pitch * .82f + .021f * bob;
+            var pointed = up * MathF.Sin(edge) + forward * MathF.Cos(edge) + across * .26f;
+            var cocked = up * .7f - forward * .62f + across * .3f;
+            var followed = forward * .62f - up * .52f - across * .6f;
             // Rest to wound to through, and back to rest while it recovers.
             Vector3 hand, axis;
             if (through <= 0)
@@ -561,16 +572,13 @@ namespace Labyrinth.Motion
             }
             hand = Vector3.Lerp(free.Hand, shoulder + hand, blend);
             axis = Vector3.Normalize(axis);
-            if (swing.Space != null && swing.Space.Blocked(hand, axis, 0))
-            {
-                // Too close to a wall for the arc. Keep the head up.
-                axis = Vector3.Normalize(axis * .25f + up);
-            }
+            Guard(input, shoulder, forward, true, cut, dt, blend, through, ref hand, ref axis);
             var pole = Vector3.Lerp(free.Elbow - free.Shoulder, across * (.62f + .4f * back) - up * (1 - .7f * back) - forward * .4f, blend);
+            pole -= across * (.39f * spearLift * blend * (1 - through));
             var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
+            elbow = Bend(swing.Space, shoulder, elbow, hand, across, blend, through, cut, dt);
             pose.RightArm = new ArmPose(shoulder, elbow, hand, 0);
             pose.SpearAxis = axis;
-            spearLift = elbowTurn = 0;
         }
 
         // Solve the complete contact before blending it. Leaving the last

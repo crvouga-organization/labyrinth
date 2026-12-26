@@ -115,6 +115,54 @@ namespace Labyrinth.Checks
             Require(At(ship,.68f,1.25f,-6.33f), "launch took the cabin jamb with it");
         }
 
+        // Hold the building, point of view and sailor fixed and change
+        // only the tool in the hand. The fit belongs to the current seat.
+        static void CheckHutGuard(IIsland island, RunPlan plan, SpearSpace walls)
+        {
+            var h = plan.Hut;
+            var view = OnDeck(island, 21);
+            view.HuntPlan = plan;
+            view.Hunt = new RunState(plan);
+            ref var p = ref ((Sailor[])view.Crew)[0];
+            p.Position = h.At(1.55f, 1);
+            p.Y = h.Deck;
+            p.Yaw = h.Front.Yaw;
+            p.Pitch = 0;
+            var look = new Controls();
+            var prefs = new Preferences();
+            var axis = BodyMotion.XYZ(h.Front);
+            bool Blocked(Ware ware, float back, float x = 1.55f)
+            {
+                view.Hunt.Crew[0].Weapon = ware;
+                var frame = new ViewFrame(view, view, 1, look, prefs);
+                var space = walls.Around(frame, 0, view.Crew[0].Position);
+                var hand = BodyMotion.XYZ(h.At(x, WoodlandHut.Depth - back), h.Deck + 1.35f);
+                return space.Blocked(hand, axis, 0);
+            }
+            Require(Blocked(Ware.Spear, 1.05f) && !Blocked(Ware.Axe, 1.05f) &&
+                    Blocked(Ware.Axe, .68f) && !Blocked(Ware.Knife, .68f) &&
+                    !Blocked(Ware.Axe, .68f, 0), "guard confused a tool's length, solid wall and open door");
+
+            var actor = new BodyMotion(Outfit.Crew(People, 0, Ware.None));
+            var hands = new HuntHands();
+            float first = 0, last = 0;
+            for (int i = 0; i < 180; ++i)
+            {
+                p.Position = h.At(1.55f, .68f + Min(i, 90) * .014f);
+                var frame = new ViewFrame(view, view, 1, look, prefs);
+                var space = walls.Around(frame, 0, p.Position);
+                var floor = new FootSupport(p.Position, p.Y);
+                var input = BodyInput.Crew(p, default, floor, floor);
+                input.Spear = hands.Observe(view, 0, 1, space);
+                var pose = actor.Step(input, 1f / 60);
+                last = pose.SpearAxis.Y;
+                if (i == 0) first = last;
+                Require(!space.Blocked(pose.RightArm.Hand, pose.SpearAxis, 0),
+                        $"boarding axe crossed the fitted front wall on step {i}");
+            }
+            Require(first < .75f && last > .9f, $"no change of guard at the jamb {first:F2} to {last:F2}");
+        }
+
         static void CheckSpearSpace()
         {
             CheckShipGuard(false);

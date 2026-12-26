@@ -20,6 +20,7 @@ namespace Labyrinth.Checks
             var cast = new HuntCast(plan, People);
             while (cast.Step()) { }
             var walls = new SpearSpace(w);
+            CheckHutGuard(w, plan, walls);
             var crew = new Sailor[Rules.Crew];
             var state = new RunState(plan);
             var view = new PlaySnapshot { Island = w, Crew = crew, Hunt = state };
