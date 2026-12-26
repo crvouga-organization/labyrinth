@@ -243,14 +243,26 @@ decoder on the controller.
   explanation. Movie runs read the screencast directly, so the Web player
   never needs to resize for a cropped capture. These routes need FFmpeg.
   See the [flight guide](../../docs/epochs/flight.md) for marks and checks.
-- `voyage` continues through the second mechanism, chest, loaded shortcut,
-  home crossing and physical stow. Each player must remain connected.
+- On a classic chart, `voyage` continues through the second mechanism,
+  chest, loaded shortcut, home crossing and physical stow. Each player
+  must remain connected. On a Hunt, the current smith visit and the
+  classic route diverge. Check the actual last stage before comparing
+  timings. A purchase alone cannot prove the new puzzles or the return.
   The final two observations compare every crew member's trophies and
   credit to their balance immediately before stow. Checks include a
   six-second quiet tail. Chart planning never moves the player.
 - `--crew 4` starts three independent browser guests on the Linux controller.
-  During a voyage they walk to the rails to leave the aisle clear. The
-  captain's browser alone renders on the Air.
+  During a voyage, guests in the way step aside until the return from the
+  launch to the cradle has space for the load and their own radius. A
+  guest already beside the anchor can stay there. The captain's browser
+  alone renders on the Air.
+- When a voyage stops, keep `failure-stages.json`, `failure-actions.json`
+  and `failure-frames.json` together in the private gallery. The first
+  records completed marks, the second retains up to 900 public observations
+  including positions, health and a fall's cause where available, and the
+  last holds the frame intervals including startup. A partial walk can
+  identify an expensive view but cannot establish sustained round-trip
+  performance.
 - The default `timing` mode records draw-bearing callbacks with no readback.
   `detail` wraps WebGL calls and collects separate CPU callback spans,
   available non-disjoint GPU query results and triangle counts. The spans
