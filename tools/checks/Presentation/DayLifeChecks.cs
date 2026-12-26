@@ -94,6 +94,7 @@ namespace Labyrinth.Checks
             {
                 var cut = Outfit.Crew(People,seat);
                 var motion = new BodyMotion(cut);
+                var rig = new FigureRig(People,cut.Body);
                 bool stern = seat >= 2;
                 var spot = new Point(seat%2 == 0 ? -.42f : .42f,stern ? -.81f : .74f);
                 for (int phase = 0; phase < 2*harbor.Crossing; ++phase)
@@ -110,6 +111,8 @@ namespace Labyrinth.Checks
                     float gap = stern ? Tender.Stern-p.Z : MathF.Min(p.Z-Tender.Toe,MathF.Abs(p.X)-Tender.Landing);
                     margin = MathF.Min(gap,margin);
                     lift = MathF.Max(lift,MathF.Max(MathF.Abs(body.LeftFoot.Sole.Y-pose.Sole),MathF.Abs(body.RightFoot.Sole.Y-pose.Sole)));
+                    if (phase%41 == 0)
+                        lift = MathF.Max(lift,MathF.Abs(BootDistance(cut,rig,body,floor)));
                     Require(body.Seated == 1 && body.Pelvis.Y > pose.Sole+Tender.Seat &&
                         body.Pelvis.Y < pose.Sole+Tender.Seat+.132f, "cutter seat lost traveller "+seat+" at "+phase);
                     var aisle = new BodyInput(pose.Center,pose.Sole,pose.Yaw,default,floor,floor);

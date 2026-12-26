@@ -59,7 +59,12 @@ namespace Labyrinth.Rendering
             var face = new Point(forward.X, forward.Z).Unit;
             var center = sole + forward * .054f;
             var slope = new Point(-normal.X / normal.Y, -normal.Z / normal.Y);
-            Stamp(center, face, slope, .061f, .136f, .174f, .49f + .43f * Rules.Clamp(pressure, 0, 1));
+            // One stationary boot carries half the weight. Keep the
+            // shade full directly under the leather, then soften beyond
+            // the heel and toe. A departing heel unloads before it rises.
+            // Allow half a cell for the bilinear sample across an edge.
+            Stamp(center, face, slope, .054f + Cell * .5f, .128f + Cell * .5f,
+                  .139f, .49f + .50f * Rules.Clamp(2 * pressure, 0, 1), box: true);
         }
 
         public void Animal(ActorKind kind, in PropPose body, float slope)

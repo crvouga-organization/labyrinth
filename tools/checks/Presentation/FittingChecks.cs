@@ -42,6 +42,10 @@ namespace Labyrinth.Checks
             map.Foot(heel, f, up, 1);
             Require(dark == Read(p), "plant changed with the view");
             map.Begin(eye);
+            map.Foot(heel, f, up, .5f);
+            Require(Read(p - f*(cell*2)) > .85f && Read(p + f*(cell*2)) > .85f,
+                    "a standing boot has a gap below the heel or toe");
+            map.Begin(eye);
             map.Foot(heel, f, up, 0);
             Require(Read(p) < dark * .6f, "load did not affect the contact");
             map.Begin(eye);

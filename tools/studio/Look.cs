@@ -30,8 +30,19 @@ internal static partial class Shot {
     }
     // attributes: as WebGL names them: components, type, normalized, offset. "\"position\":[4,\"UNSIGNED_SHORT\",true,0]"
     public void Layout(string name, int stride, string attributes) => layouts.Add($"\"{name}\":{{\"stride\":{stride},{attributes}}}");
-    public void Camera(string name, IEnumerable<(float[] View, float[] Frame, byte[] Levels)> frames) =>
-      cams.Add($"{{\"name\":\"{name}\",\"frames\":[{string.Join(",", frames.Select(f => $"{{\"view\":{Put(f.View)},\"frame\":{Put(f.Frame)},\"levels\":{Put(f.Levels)}}}"))}]}}");
+    // Store just the rows under a bearing surface. In particular a
+    // shot from shore with no feet nearby adds nothing to the scene.
+    string ContactField(ContactShade field) {
+      if (!field.Occupied) return "";
+      int first = Array.FindIndex(field.Rgba, b => b != 0), last = Array.FindLastIndex(field.Rgba, b => b != 0);
+      if (first < 0) return "";
+      int stride = 4 * ContactShade.Size;
+      int start = first / stride * stride, count = (last / stride + 1) * stride - start;
+      V p = field.Origin;
+      return $",\"contacts\":[{p.X},{p.Y},{p.Z},{1 / ContactShade.Span},{Put(field.Rgba.AsSpan(start, count))},{start},{count}]";
+    }
+    public void Camera(string name, IEnumerable<(float[] View, float[] Frame, byte[] Levels, ContactShade Feet)> frames) =>
+      cams.Add($"{{\"name\":\"{name}\",\"frames\":[{string.Join(",", frames.Select(f => $"{{\"view\":{Put(f.View)},\"frame\":{Put(f.Frame)},\"levels\":{Put(f.Levels)}{ContactField(f.Feet)}}}"))}]}}");
     public void Finish() { w.Dispose(); File.WriteAllText(Path.Combine(dir, "scene.json"), $"{{\"textures\":[{string.Join(",\n", textures)}],\n\"meshes\":[{string.Join(",\n", meshes)}],\n\"cams\":[{string.Join(",\n", cams)}],\"extra\":{Extra},\"layouts\":{{{string.Join(",", layouts)}}}}}"); }
   }
   // The game reads its scans with the same anisotropy. 8 costs 2 ms more on the Mac and moves the picture by a quarter of a step.
@@ -192,6 +203,7 @@ internal static partial class Shot {
     AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAirs(pack, lamps); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
     float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
+    pack.Texture("_Contacts","2d","rgba8",ContactShade.Size,ContactShade.Size,1,new byte[4 * ContactShade.Size * ContactShade.Size],"clamp",generate: false);
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
       V eye = Spot(c[1], c[2]), look = Spot(c[3], c[4]); float day = c.Length > 5 ? float.Parse(c[5]) : .25f, rain = c.Length > 6 && float.TryParse(c[6], out float wet) ? wet : 0;
@@ -208,13 +220,13 @@ internal static partial class Shot {
         var at = Along(ease, x => x.Eye); var gaze = Along(ease, x => x.Look);
         if (H.Davits) DeckCamera(c,k/rate,facts,ref at,ref gaze);
         for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
-        var (seen, facts1) = Frame(at, gaze, day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
+        var (seen, facts1, feet) = Frame(at, gaze, day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
         // What the hills hide is left out as in the game: 128 is gone, 64 throws its shadow only, 32 throws none.
         var land = Land; land.Look(new V(1e9f)); land.Look(at); var sun = new V(facts1[0], facts1[1], facts1[2]);
         var marked = new byte[shown.Length]; for (int i = 0; i < marked.Length; i++) marked[i] = (byte)(shown[i] | (!land.Hides(surfaces[i].Low, surfaces[i].High) ? 0 : land.Shades(surfaces[i].Low, surfaces[i].High, sun, 170) ? 64 : 128)
           | (surfaces[i].Land && !land.Drops(surfaces[i].Low, surfaces[i].High, sun, Skyline.Unseen(Levels.Metres(at, surfaces[i].Low, surfaces[i].High))) ? 32 : 0));
         if (k == 0) Console.WriteLine($"  hills hide {marked.Count(m => m > 63)} of {marked.Length} surfaces from {c[0]}, {marked.Count(m => m > 63 && m < 128)} still throw a shadow; so do {marked.Where((m, i) => surfaces[i].Land && (m & 32) == 0).Count()} of {surfaces.Count(x => x.Land)} pieces of land");
-        return (seen, facts1, marked);
+        return (seen, facts1, marked, feet);
       }));
     }
     SeeForest(pack); pack.Finish(); Lap("written");
@@ -251,7 +263,7 @@ internal static partial class Shot {
   static readonly Dictionary<(int Cam, int Picture), List<Action<ContactShade>>> Standing = new();
   static void Stands(int cam, int picture, Action<ContactShade> who) { if (!Standing.TryGetValue((cam, picture), out var all)) Standing[(cam, picture)] = all = new(); all.Add(who); }
   static readonly LampPick Pick = new LampPick();
-  static (float[], float[]) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
+  static (float[], float[], ContactShade) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
     var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float low = Environment.GetEnvironmentVariable("FRONT") is string front ? float.Parse(front) : FrameFacts.Front(S.Seed, clock / Rules.Hz, rain); facts.Pass(rain, low);   // the front the game has at this hour of the first day
     float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain, low);
@@ -286,6 +298,6 @@ internal static partial class Shot {
     foreach (var (at, power, range) in Warm) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / (range * range), power, power * .448f, power * .119f, 1 });
     foreach (var at in own) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
     foreach (int i in touching) { var x = lamps[i]; float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, share[i] }); }
-    return (data.ToArray(), Floats(facts.Values));
+    return (data.ToArray(), Floats(facts.Values), contacts);
   }
 }}

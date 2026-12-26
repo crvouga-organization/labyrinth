@@ -44,6 +44,7 @@ async function program(name, from, edit = x => x) {
 const targets = { '2d': gl.TEXTURE_2D, array: gl.TEXTURE_2D_ARRAY, '3d': gl.TEXTURE_3D }
 function texture(t) {
   const target = targets[t.kind], id = gl.createTexture()
+  if (t.name === '_Contacts') { contactSide = t.w; contactPixels = new Uint8Array(t.w * t.h * 4) }
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, id)
   const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1],
     rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], rg16h: [gl.RG16F, gl.RG, gl.HALF_FLOAT, 4], rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
@@ -299,10 +300,29 @@ function fitMoving(m) {
   gl.bindBuffer(gl.ARRAY_BUFFER, m.vb)
   gl.bufferSubData(gl.ARRAY_BUFFER, 0, b)
 }
+// UnityPerMaterial follows the mill and Tideglass terms with the contact
+// map. A vacant frame clears that slot, including after a camera change.
+const contactOrigin = new Float32Array(4)
+let contactPixels, contactSide
+function contactField(map) {
+  const texture = textures._Contacts
+  if (!texture) return
+  if (map) {
+    const [, , , , offset, start, count] = map
+    contactOrigin.set(map.slice(0, 4))
+    contactPixels.fill(0)
+    contactPixels.set(new Uint8Array(bin, offset, count), start)
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, texture.id)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, contactSide, contactSide, gl.RGBA, gl.UNSIGNED_BYTE, contactPixels)
+  } else contactOrigin.fill(0)
+  gl.bindBuffer(gl.UNIFORM_BUFFER, extraBuffer)
+  gl.bufferSubData(gl.UNIFORM_BUFFER, 8 * 4, contactOrigin)
+}
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
   now = { cam, frame: Math.min(index, c.frames.length - 1), pass: 0 }
+  contactField(F.contacts)
   for (const mesh of meshes) if (mesh.motion) fitMoving(mesh)
   view.set(new Float32Array(bin, F.view, 72))
   view.fill(0, 72)

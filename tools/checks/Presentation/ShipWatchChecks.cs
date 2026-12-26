@@ -8,13 +8,37 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // Read the lowest skinned leather with the same bones used by
+        // the scene and by Studio. An ankle above a floor tells us little
+        // about a swinging toe or the soles on a pitched thwart.
+        static float BootDistance(Outfit cut, FigureRig rig, in BodyPose pose, in FootSupport floor)
+        {
+            rig.Solve(pose);
+            float left = float.MaxValue, right = float.MaxValue;
+            foreach (ref readonly var v in cut.Levels[0].Corners.AsSpan())
+            {
+                var joint = (Joint)(v.Bones&255);
+                if (joint != Joint.FootL && joint != Joint.FootR && joint != Joint.ToeL && joint != Joint.ToeR) continue;
+                Dressed.Skin(rig,v,out var p,out _);
+                p += rig.Origin;
+                float gap = p.Y-floor.Height(new Point(p.X,p.Z));
+                if (joint == Joint.FootL || joint == Joint.ToeL) left = MathF.Min(left,gap);
+                else right = MathF.Min(right,gap);
+            }
+            // One boot swings in a step, both must bear while seated.
+            return pose.Seated == 1 ? MathF.Max(MathF.Abs(left),MathF.Abs(right)) : MathF.Min(left,right);
+        }
+
         static void CheckShipWatch(Harbor harbor)
         {
             var people = new Sailor[Rules.Crew];
             for (int i = 0; i < people.Length; i++)
                 people[i] = new Sailor { Online = true, Life = Condition.Awake, Y = Harbor.Deck, Position = harbor.Seat(i) };
             var watch = new ShipWatch(harbor);
-            var motion = new BodyMotion(ShipWatch.Dress(People));
+            var cut = ShipWatch.Dress(People);
+            var rig = new FigureRig(People,cut.Body);
+            var motion = new BodyMotion(cut);
+            float under = 0, above = 0;
             var held = harbor.Passage(0);
             const float dt = 1f/60;
             float grip = 0, shift = 0, log = 0, rope = 0, room = float.MaxValue;
@@ -29,6 +53,12 @@ namespace Labyrinth.Checks
                 var body = motion.Step(input,dt);
                 Point at = input.Position-harbor.Ship;
                 float y = input.Bottom;
+                if (turns % 13 == 0 && turns < 60*180 &&
+                    (at.X < ShipLayout.Inner-.35f || at.Z > ShipLayout.Head+.44f || at.Z < ShipLayout.Toe-.44f))
+                {
+                    var d = BootDistance(cut,rig,body,input.Left);
+                    under = MathF.Min(under,d); above = MathF.Max(above,d);
+                }
                 if (turns > 0)
                 {
                     float moved = MathF.Sqrt((at-here).Squared + (y-high)*(y-high));
@@ -79,6 +109,8 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Watch travel {shift*1000:F1} mm/frame, brake, chart and lashing errors {grip*1000:F1}/{log*1000:F1}/{rope*1000:F1} mm, {stairs} stair samples, nearest crew {room:F3} m");
             Require(crossed == (rounds & ~(1<<(int)Duty.Lookout)) && grip < .008f && rope < .01f && log < .01f && room > .62f,
                 "lost the brake, chart or lashing, or went through a waiting crew");
+            Console.WriteLine($"Watch boot separation {under*1000:F1} to {above*1000:F1} mm walking and standing.");
+            Require(under > -.023f && above < .025f,"watch above or below the deck");
             CheckWatchObstruction(harbor);
             CheckWatchDelivery(harbor);
             CheckSeaChests(harbor);
@@ -99,7 +131,10 @@ namespace Labyrinth.Checks
                 BodyMotion.AtMess(ref moving,harbor,true);
                 BodyMotion.AtMess(ref input,harbor,true);
                 Require(input.Stint == Stint.Sit && moving.Stint == Stint.None,"seat missed the feet or took a moving player");
-                var body = new BodyMotion(Outfit.Crew(People,i)).Step(input,Rules.Seconds);
+                var cut = Outfit.Crew(People,i);
+                var body = new BodyMotion(cut).Step(input,Rules.Seconds);
+                Require(MathF.Abs(BootDistance(cut,new FigureRig(People,cut.Body),body,input.Left)) < .01f,
+                    "mess boots off the boards");
                 var chest = ShipLayout.SeaChest(side);
                 Require(body.Seated == 1 && body.OnBench && body.Pelvis.Y > ShipLayout.Floor+.41f &&
                     body.Pelvis.Y < ShipLayout.Floor+.543f &&
