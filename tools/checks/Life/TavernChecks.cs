@@ -61,6 +61,19 @@ namespace Labyrinth.Checks
                               $"nearest {nearest:F2} m");
         }
 
+        // The busiest kitchen serves the town. Only a fitted hall admits
+        // patrons and deliveries beyond the door.
+        static int ServingInn(ISettlement town, out Interior room)
+        {
+            room = default;
+            if (town == null || town.Port.Abandoned) return -1;
+            int host = -1;
+            for (int i = 0; i < town.Homes.Count; i++)
+                if (town.Homes[i].Work == Trade.Inn &&
+                    (host < 0 || town.Homes[i].Trips > town.Homes[host].Trips)) host = i;
+            return host >= 0 && Interior.TryGet(town, host, out room) && room.Loft.Built ? host : -1;
+        }
+
         static void TavernDays(string[] surveys)
         {
             int service = 0, places = 0, deliveries = 0;
@@ -68,11 +81,8 @@ namespace Labyrinth.Checks
             {
                 var town = (ISettlement)(File.Exists(spec) ? Surveyor.Read(File.ReadAllBytes(spec)).First :
                     Surveyor.Survey(Rules.ParseSeed(spec), 1, null, default));
-                int host = -1;
-                for (int i = 0; i < town.Homes.Count; i++)
-                    if (town.Homes[i].Work == Trade.Inn &&
-                        (host < 0 || town.Homes[i].Trips > town.Homes[host].Trips)) host = i;
-                if (host < 0 || town.Port.Abandoned || !Interior.TryGet(town, host, out var room) || !room.Loft.Built)
+                int host = ServingInn(town, out var room);
+                if (host < 0)
                 {
                     Console.WriteLine($"Taproom {town.Seed} no operating hall");
                     continue;

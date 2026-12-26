@@ -25,6 +25,20 @@ namespace Labyrinth.Checks
             int count = village.Residents.Length;
             var market = Market.For(map);
             var previous = village.Residents.ToArray();
+            int inn = ServingInn(map as ISettlement, out _);
+            const float parcelRadius = .3149f;
+
+            bool ClearDelivery(Point from, Point to, Errand errand)
+            {
+                if (!ground.Blocked(from, to, parcelRadius)) return true;
+                // Public routes reserve the whole lot. Check a delivery to
+                // the serving kitchen through its actual door, with the
+                // jambs, counter, furniture and change of level in place.
+                if (inn < 0 || errand != Errand.Inn) return false;
+                Home door = village.Residents[inn].Home;
+                return !ground.Blocked(from, to, parcelRadius, owner: door.Plot) &&
+                       ground.Clear(from, to, parcelRadius, door.Plot, door);
+            }
             var water = new WellWatch(map, ground, village);
             var bed = new int[count];
             var worked = new bool[count];
@@ -188,12 +202,12 @@ namespace Labyrinth.Checks
                         if (map is ISettlement lodging) CheckRestObservation(lodging, r);
                     }
                     if (r.LoadKg > 0 && old.LoadKg == 0)
-                        Require(!ground.Blocked(r.Position, r.Position, 0.3149f),
+                        Require(ClearDelivery(r.Position, r.Position, r.Errand),
                                 $"basket overlapped a solid on pickup at tick {tick}, resident {r.Id}");
                     if (r.LoadKg > 0 && r.Moving)
                     {
                         loaded++;
-                        Require(!ground.Blocked(old.Position, r.Position, 0.3149f) && r.Pressure > 1,
+                        Require(ClearDelivery(old.Position, r.Position, old.Errand) && r.Pressure > 1,
                                 $"parcel clipped a solid on tick {tick}, resident {r.Id}");
                         if (r.Position.Distance(p.Counter) < 13 &&
                             ground.Visible(p.Counter, customer.Y + 1.5f, r.Position, r.Y + 1.2f)) visible++;
