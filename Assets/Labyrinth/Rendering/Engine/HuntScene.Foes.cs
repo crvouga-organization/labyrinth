@@ -150,6 +150,8 @@ namespace Labyrinth.Rendering
             return puppet;
         }
 
+        public N3? Torso(int index) => index > 0 && index < actors.Length ? actors[index]?.Torso : null;
+
         void ShowFoes(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt, ContactShade contacts)
         {
             // An older run's Hunter is still one of the island's animals.

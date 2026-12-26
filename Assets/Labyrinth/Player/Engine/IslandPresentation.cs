@@ -301,7 +301,7 @@ namespace Labyrinth.Player
             }
             district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z),
                 district.Contacts, harbor, view.Phase, f.Launch, f.Ride);
-            folk.Show(f, dt, district.Contacts, contacts);
+            folk.Show(f, dt, district.Contacts, contacts, district.Hunt);
             bool burning = view.Hunt.Awake && !view.Won && view.HuntPlan.Curse == Curse.Burning;
             district.Hunt.Shine(burning, f.Cargo.At, f.Cargo.Bottom);
             Solve(view);

@@ -9,7 +9,7 @@ namespace Labyrinth.Player
     internal static class HuntCompanion
     {
         public static void Observe(ref BodyInput input, RunState run, int index, MateKind kind,
-                                   float alpha, ISpearSpace space)
+                                   float alpha, ISpearSpace space, Vector3? torso = null)
         {
             ref var f = ref run.Foes[index];
             ref var focus = ref run.Minds[index];
@@ -47,6 +47,8 @@ namespace Labyrinth.Player
                     ref var target = ref run.Foes[focus.Step];
                     float high = target.Y + Foes.Card(target.Kind).AimHeight;
                     aim = new Vector3(focus.Aim.X, high, focus.Aim.Z);
+                    if (torso.HasValue && (focus.Aim - target.At).Squared < .01f)
+                        aim = Vector3.Lerp(aim.Value, torso.Value, drive);
                 }
                 input.Spear = new SpearMotion(true, drive, aim, space, wound);
             }

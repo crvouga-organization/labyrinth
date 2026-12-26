@@ -116,7 +116,7 @@ namespace Labyrinth.Rendering
                 mixed = 0;
             }
             if (foe.Timer > began) began = foe.Timer;
-            if (foe.Health < health && foe.Alive) jolt = Foes.Boss(kind) ? .3f : 1;
+            if (foe.Health < health && foe.Alive) jolt = 1;
             health = foe.Health;
 
             var step = at - last;
@@ -177,8 +177,11 @@ namespace Labyrinth.Rendering
                     to.Size = Vector3.Lerp(from[i].Size, to.Size, share);
                 }
             }
+            // On contact the weapon is still against the body. Take
+            // 50 ms to recoil and the next 150 ms to settle again.
+            float back = Rules.Ease((1 - jolt) * 4) * Rules.Ease(jolt / .75f);
+            if (Foes.Boss(kind)) back *= Rules.Ease(.3f);
             jolt = Max(0, jolt - dt * 5);
-            float back = Rules.Ease(jolt);
             Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
             At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back + Behind(kind));
             return true;
@@ -189,12 +192,16 @@ namespace Labyrinth.Rendering
         // it is drawn that much further back. "foes --reel" holds it to that.
         internal static float Behind(FoeKind kind) => kind switch { FoeKind.Hunter => .55f, FoeKind.Hound => .3f, _ => 0 };
 
-        float Stretch() => kind switch
-        {
-            FoeKind.Hound or FoeKind.Hunter or FoeKind.Rat => Rig.Stretch(pace, true),
-            FoeKind.Pilferer or FoeKind.Listener or FoeKind.Tethered or FoeKind.Crier or FoeKind.Doorward or FoeKind.Sentinel or FoeKind.Warden or FoeKind.BlindKing => Rig.Stretch(pace, false),
-            _ => 1
-        };
+        bool Upright => kind is FoeKind.Pilferer or FoeKind.Listener or FoeKind.Tethered or FoeKind.Crier or
+            FoeKind.Doorward or FoeKind.Sentinel or FoeKind.Warden or FoeKind.BlindKing;
+
+        float Stretch() => Upright ? Rig.Stretch(pace, false) :
+            kind is FoeKind.Hound or FoeKind.Hunter or FoeKind.Rat ? Rig.Stretch(pace, true) : 1;
+
+        // Follow the middle of the rib cage even when it leans away
+        // from the vertical line through the feet.
+        public Vector3? Torso => known && Upright ? Vector3.Lerp(Joint(Man.Chest),
+            (Joint(Man.ArmL) + Joint(Man.ArmR)) * .5f, .5f) : (Vector3?)null;
 
         // Where one of its joints is now, in the world.
         public Vector3 Joint(int joint) => At + Vector3.Transform(Bones[joint].At, Turn);

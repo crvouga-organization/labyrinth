@@ -135,6 +135,24 @@ namespace Labyrinth.Checks
                     for (int t = card.Strike; t > 0; t--) Tick(FoeState.Strike, t);
                     for (int t = card.Recover; t > 0; t--) Tick(FoeState.Recover, t);
                     for (int t = 20; t > 0; t--) Tick(FoeState.Stunned, t);
+                    if (kind == FoeKind.Tethered)
+                    {
+                        // Nobody can spring away from the blow before it lands.
+                        was = foe;
+                        foe.Health--;
+                        for (int n = 0; n <= 12; n++)
+                        {
+                            actor.Show(2, was, foe, default, 0, 1, 4 + n / 60f, 1 / 60f, null);
+                            float movement = n == 3 ? .07f : 0;
+                            if (n == 0 || n == 3 || n == 12)
+                                Expect(MathF.Abs(actor.At.Z + movement) < .0001f, $"recoil {actor.At.Z:F4} m at {n}/60 s");
+                            Vector3 middle = (actor.Joint(Man.ArmL) + actor.Joint(Man.ArmR)) * .5f;
+                            Expect(actor.Torso is Vector3 hit && Vector3.Distance(hit, (actor.Joint(Man.Chest) + middle) * .5f) < .001f,
+                                "torso left the shoulders during recoil");
+                        }
+                        actor.Forget();
+                        Expect(!actor.Torso.HasValue, "target retained after disappearance");
+                    }
                 }
                 Console.WriteLine($"{card.Name,-22} {triangles,6} triangles, {far.Indices.Length / 3,5} far off, {effort,4:F0} ms, {f.Joints.Length,2} joints, a tell of {tell:F2} m, {sunk:F2} m into the floor at {where} by joint {part}, {(boss ? "" : $"{jump:F2} m a frame at most, into {leap}")}{(feet == null ? "" : $", feet slide in {slide * 100:F0} of 100 steps")}");
                 Expect(slide <= .12f, $"{kind} skates");

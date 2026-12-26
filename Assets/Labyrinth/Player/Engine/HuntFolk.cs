@@ -78,7 +78,7 @@ namespace Labyrinth.Player
             shade.Foot(pose.RightFoot.Sole, pose.RightFoot.Forward, pose.RightFoot.Normal, pose.RightFoot.Pressure);
         }
 
-        public void Show(in ViewFrame frame, float dt, ContactShade shade, IReadOnlyList<PlayContact> contacts)
+        public void Show(in ViewFrame frame, float dt, ContactShade shade, IReadOnlyList<PlayContact> contacts, HuntScene scene)
         {
             var view = frame.Current;
             var run = view.Hunt;
@@ -133,7 +133,7 @@ namespace Labyrinth.Player
                 if (f.Alive && kind > MateKind.Bram)
                 {
                     var space = kind == MateKind.Issa ? walls.AroundCompanion(frame, i, at, y) : null;
-                    HuntCompanion.Observe(ref input, run, i, kind, frame.Alpha, space);
+                    HuntCompanion.Observe(ref input, run, i, kind, frame.Alpha, space, scene.Torso(run.Minds[i].Step));
                     var who = Mates.Card(kind).Who;
                     if (who != Person.Count) input.Speaking = voices[(int)who].Observe(view, who, frame.Seconds, contacts);
                 }
