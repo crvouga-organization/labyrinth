@@ -74,6 +74,7 @@ namespace Labyrinth.Audio
         Noise noise;
         SoundContact contact;
         GuardianVoice guardian;
+        HumanVoice human;
         int age, frames, cursor;
         float rattle, grit, dry, friction, envelope, pressure, pitch;
         float filtered, left, right, targetL, targetR, shade, targetShade, delay, targetDelay;
@@ -137,6 +138,12 @@ namespace Labyrinth.Audio
             {
                 guardian = new GuardianVoice(rate, hit, identity);
                 frames = guardian.Frames;
+                return;
+            }
+            if (hit.Speech.Speaker != 0)
+            {
+                human = new HumanVoice(rate, hit, identity);
+                frames = human.Frames;
                 return;
             }
             noise = new Noise(Stream(identity, 0x8a));
@@ -433,15 +440,17 @@ namespace Labyrinth.Audio
 
         // Let a finished note ring. Interrupt a sounding syllable with
         // its usual 10 ms release, without cutting the waveform mid-cycle.
-        internal void ReleaseGuardian(GuardianKind kind)
+        internal void Release(in SoundContact next)
         {
-            if (contact.Guardian == kind && guardian.Articulating(age))
+            if (next.Guardian != GuardianKind.None && contact.Guardian == next.Guardian && guardian.Articulating(age) ||
+                next.Speech.Speaker != 0 && contact.Speech.Speaker == next.Speech.Speaker)
                 frames = Math.Min(frames, age + rate / 100);
         }
 
         float Synthesize()
         {
             if (contact.Guardian != GuardianKind.None) return guardian.Next(age, frames);
+            if (contact.Speech.Speaker != 0) return human.Next(age, frames-age);
             float n = noise.Next();
             dry += friction * (n - dry);
             rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));
