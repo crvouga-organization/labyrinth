@@ -44,7 +44,11 @@ namespace Labyrinth.Rendering
             readonly bool east, boards;
 
             Point Out(float a, float b) => middle + (east ? new Point(a, b) : new Point(b, a));
-            float Ground(float a, float b) => island.Sample(Out(a, b)).Y;
+            float Ground(float a, float b)
+            {
+                var at = Out(a, b);
+                return island is IIslandLevels levels ? levels.Elevation(at, out _) : island.Sample(at).Y;
+            }
 
             // Null where the ground itself is the floor.
             public static Terrace Of(IIsland island, AreaKind area, Point middle, ulong seed) => area switch
@@ -78,18 +82,73 @@ namespace Labyrinth.Rendering
                 }
             }
 
-            // Two stones instead of one wherever one would have to rock.
-            void Cut(float a0, float a1, float b0, float b1, ulong key)
+            // The difference between a flat flag and the ground is linear
+            // until one of their triangles ends. Test the crossings of those
+            // edges, including the flag's own diagonal. A regular grid can
+            // miss the sharpest part of even a short piece.
+            readonly List<Vector3> seams = new List<Vector3>(16);
+            (float low, float high) Rock(FloorFlag flat)
             {
-                var flat = new FloorFlag(a0, a1, b0, b1, Ground(a0, b0), Ground(a1, b0), Ground(a1, b1), Ground(a0, b1), key);
                 float low = 0, high = 0;
-                const int n = 10;
+                float a = flat.A0, b = flat.B0, wide = flat.A1 - a, deep = flat.B1 - b;
+                var corner = Out(a, b);
+                seams.Clear();
+                seams.Add(new Vector3(1, 0, 0)); seams.Add(new Vector3(1, 0, 1));
+                seams.Add(new Vector3(0, 1, 0)); seams.Add(new Vector3(0, 1, 1));
+                seams.Add(new Vector3(1, -1, 0));
+
+                // Lines in coordinates across a unit flag. x*u + y*v = z.
+                void Grid(Point normal, float pitch, float origin = 0)
+                {
+                    float start = origin + normal.Dot(corner);
+                    float x = wide * (east ? normal.X : normal.Z), y = deep * (east ? normal.Z : normal.X);
+                    float first = start + Min(0, x) + Min(0, y), last = start + Max(0, x) + Max(0, y);
+                    for (float at = Ceiling(first / pitch) * pitch; at < last; at += pitch)
+                        seams.Add(new Vector3(x, y, at - start));
+                }
+
+                // Half-metre foundations include the metre marks of the
+                // graded surface. The older relief is north up and a
+                // channel can turn the diagonal of its survey cell.
+                Grid(new Point(1, 0), Foundations.Cell); Grid(new Point(0, 1), Foundations.Cell);
+                Grid(new Point(1, -1), 1);
+                var north = island.Frame.North;
+                var from = island.Frame.Origin;
+                Grid(north.Right, SurveyGrid.Step, from.X);
+                Grid(north, SurveyGrid.Step, from.Z);
+                Grid(north.Right - north, SurveyGrid.Step, from.X - from.Z);
+                Grid(north.Right + north, SurveyGrid.Step, from.X + from.Z);
+                for (int i = 5; i < seams.Count; i++)
+                for (int j = 0; j < i; j++)
+                {
+                    var p = Vector3.Cross(seams[i], seams[j]);
+                    if (p.Z == 0) continue;
+                    float u = p.X / -p.Z, v = p.Y / -p.Z;
+                    if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+                    float x = a + wide * u, z = b + deep * v, over = Ground(x, z) - flat.Top(x, z);
+                    low = Min(low, over); high = Max(high, over);
+                }
+                // The graded bearing under a machine or the chest can also
+                // curve between facets. Keep probes on the edges and
+                // inside both halves of the actual, inset flag.
+                const int n = 6;
                 for (int i = 0; i <= n; i++)
                 for (int j = 0; j <= n; j++)
                 {
-                    float a = a0 + (a1 - a0) * i / n, b = b0 + (b1 - b0) * j / n, over = Ground(a, b) - flat.Top(a, b);
+                    float x = a + wide * i / n, z = b + deep * j / n;
+                    float over = Ground(x, z) - flat.Top(x, z);
                     low = Min(low, over); high = Max(high, over);
                 }
+                return (low, high);
+            }
+
+            // Two stones instead of one wherever one would have to rock.
+            void Cut(float a0, float a1, float b0, float b1, ulong key)
+            {
+                float gap = boards ? 0 : .007f;
+                float x0 = a0 + gap, x1 = a1 - gap, z0 = b0 + gap, z1 = b1 - gap;
+                var flat = new FloorFlag(x0, x1, z0, z1, Ground(x0, z0), Ground(x1, z0), Ground(x1, z1), Ground(x0, z1), key);
+                var (low, high) = Rock(flat);
                 float bend = high - low, size = Max(a1 - a0, b1 - b0);
                 if (bend > Bend && size >= 2 * Least || bend > Sharp && size >= 2 * Small || boards && bend > .030f && size >= Small)
                 {
@@ -112,7 +171,7 @@ namespace Labyrinth.Rendering
                 else if (luck < .11f) { near = bed; far = bed + Min(room, .030f); }    // tilted one way
                 else if (luck < .15f) { near = bed + Min(room, .030f); far = bed; }    // or the other
                 else left = Min(room - lip, .006f) * Rules.Unit(key, 6);
-                flags.Add(new FloorFlag(a0, a1, b0, b1, flat.H00 + near, flat.H10 + far, flat.H11 + far + left, flat.H01 + near + left, key));
+                flags.Add(new FloorFlag(x0, x1, z0, z1, flat.H00 + near, flat.H10 + far, flat.H11 + far + left, flat.H01 + near + left, key));
             }
 
             float Over(float a, float b)
@@ -133,7 +192,7 @@ namespace Labyrinth.Rendering
                 uint other = boards ? 0x5a3f2b : Dye(stone, 0x55564e, .35f);
                 // Boards are pushed together, and the shader draws the joint. The
                 // ground must not show under the least step between two of them.
-                float gap = boards ? 0 : .007f, seen = boards ? .0005f : .016f;
+                float seen = boards ? .0005f : .016f;
                 byte kind = boards ? Wood : Matte;
                 Vector3 On(float a, float b, float y) { var p = Out(a, b); return new Vector3(p.X, y, p.Z) - origin; }
                 foreach (var g in flags)
@@ -142,9 +201,14 @@ namespace Labyrinth.Rendering
                     float trodden = Rules.Clamp(1.25f - .3f * Abs((g.B0 + g.B1) / 2), 0, 1);
                     uint tone = Dye(Dye(stone, other, Rules.Unit(g.Key, 7)), boards ? 0xa08a6cu : 0xa89f8cu, .26f * trodden);
                     byte panel = boards ? (byte)((uint)(g.Key & 3) << 6 | DistrictPanels.Timber) : Courses((int)(g.Key & 3)), saw = boards ? (byte)(g.Key >> 2 & 7) : (byte)0;
-                    float a0 = g.A0 + gap, a1 = g.A1 - gap, b0 = g.B0 + gap, b1 = g.B1 - gap;
+                    float a0 = g.A0, a1 = g.A1, b0 = g.B0, b1 = g.B1;
                     paving?.Add((Out(a0, b0), Out(a1, b1)));
-                    f.Flat(On(a0, b0, g.H00), On(a1, b0, g.H10), On(a1, b1, g.H11), On(a0, b1, g.H01), tone, kind, panel, saw);
+                    // Reverse winding across the hill, keeping H00 to H11
+                    // as the diagonal used for both support and marks.
+                    var first = On(a0, b0, g.H00); var next = On(a1, b0, g.H10);
+                    var last = On(a1, b1, g.H11); var back = On(a0, b1, g.H01);
+                    if (east) f.Face(first, back, last, tone, kind, next, panel, saw);
+                    else f.Face(first, next, last, tone, kind, back, panel, saw);
                     // An edge shows only where its neighbour lies lower.
                     void Edge(float a, float b, float a2, float b2, float outA, float outB)
                     {

@@ -314,13 +314,33 @@ namespace Labyrinth.Checks
             Require(rocks[(int)AreaKind.Halls] is Lithology.Limestone or Lithology.Sandstone or Lithology.Tuff, $"seed {island.Seed} sawed {rocks[(int)AreaKind.Halls]} for its halls");
 
             // Boots stand on the ground and not on the drawing of a floor.
-            float proud = 0, sunk = 0;
+            float proud = 0, sunk = 0, offset = 0;
             int paved = 0;
             for (int i = 0; i < plan.Maze.Bays.Count; i++)
             {
                 var floor = Labyrinth.Rendering.Fittings.Levelled(plan, island, i);
                 if (floor == null) continue;
                 paved++;
+                // Measure the actual top faces too. Moving a joint inward
+                // or turning a board may change its height or diagonal.
+                var flags = new Fittings();
+                floor.Lay(flags, default, null, 0);
+                for (int k = 0; k < flags.Indices.Count; k += 3)
+                {
+                    var a = flags.Vertices[flags.Indices[k]];
+                    if (a.Normal.Y <= 0) continue;
+                    var b = flags.Vertices[flags.Indices[k + 1]];
+                    var c = flags.Vertices[flags.Indices[k + 2]];
+                    var mid = (a.Position + b.Position + c.Position) / 3;
+                    offset = MathF.Max(offset, MathF.Abs(floor.Over(new Point(mid.X, mid.Z)) - mid.Y));
+                }
+                foreach (var v in flags.Vertices)
+                {
+                    if (v.Normal.Y <= 0) continue;
+                    var p = v.Position;
+                    float over = p.Y - island.Sample(new Point(p.X, p.Z)).Y;
+                    proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
+                }
                 for (float x = -5.4f; x <= 5.4f; x += .137f)
                 for (float z = -5.4f; z <= 5.4f; z += .137f)
                 {
@@ -329,6 +349,7 @@ namespace Labyrinth.Checks
                     proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
                 }
             }
+            Require(offset < .0005f, $"seed {island.Seed} moves a mark {offset * 1000:F2} mm off its flag");
             Require(proud <= .0405f && sunk >= -.02f, $"seed {island.Seed} draws the flags of {paved} courts up to {proud * 100:F1} cm over the ground and {-sunk * 100:F1} cm under it");
 
             // Up to six metres over the ground nothing in his court stands
