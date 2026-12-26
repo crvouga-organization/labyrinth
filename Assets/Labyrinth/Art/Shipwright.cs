@@ -23,14 +23,18 @@ namespace Labyrinth.Art
         internal void Schooner()
         {
             V hull = At(harbor.Ship, Harbor.Deck);
-            Vessel(hull, false);
-            Rig(hull+Pennants.Fore, Pennants.ForeHeight, Red, 6.42f);
-            Rig(hull+Pennants.Main, Pennants.MainHeight, Jade, -8.49f);
-            Cord(hull+new V(0,11.58f,.33f), hull+new V(0,13.78f,-5.27f), .29f, .024f);
+            if (harbor.Davits) CoastalSchooner(hull);
+            else
+            {
+                Vessel(hull, false);
+                Rig(hull+Pennants.Fore, Pennants.ForeHeight, Red, 6.42f);
+                Rig(hull+Pennants.Main, Pennants.MainHeight, Jade, -8.49f);
+                Cord(hull+new V(0,11.58f,.33f), hull+new V(0,13.78f,-5.27f), .29f, .024f);
+            }
             Cradle(At(harbor.Cradle, Harbor.Deck));
             Gallery(hull + At(Ship.Trophies, 0));
             Cabin(hull);
-            HaulLine(hull);
+            if (!harbor.Davits) HaulLine(hull);
             V stores = hull-X*2.31f-Z*1.85f;
             Cask(stores-Z*1.02f, .94f);
             Cask(stores, 1.04f);
@@ -46,7 +50,7 @@ namespace Labyrinth.Art
             // Bell pull on the outer cheek, within reach of the recall station.
             // It is a ship's bell, not the harbour's. The rail carries it below
             // the eye, so nobody on deck has it between them and the shore.
-            Bell(hull+new V(1.6f,0,9.43f), X, .62f, .99f);
+            if (!harbor.Davits) Bell(hull+new V(1.6f,0,9.43f), X, .62f, .99f);
             Lantern(hull+new V(-1.62f,1.02f,9.42f), .88f);
             Beam(hull+new V(-1.62f,.37f,9.42f), hull+new V(-1.62f,1.05f,9.42f), .14f,Pine);
         }

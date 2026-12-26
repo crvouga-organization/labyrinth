@@ -1,0 +1,105 @@
+using System;
+using System.IO;
+using System.Linq;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Baking
+{
+    internal static class SchoonerChecks
+    {
+        // Test the finished ship independently of the station table. A
+        // shroud can cross the opening with both of its ends outside.
+        internal static void Verify(Chunk hull)
+        {
+            const float bow = Harbor.ShipHalfLength;
+            var vertices = hull.Vertices;
+            void Require(bool pass, string what)
+            {
+                if (!pass) throw new InvalidDataException("Schooner " + what);
+            }
+            Require(hull.Group == 0 && vertices.Length < 65536, "mesh budget");
+            Require(MathF.Abs(vertices.Min(p => p.Y)-Harbor.Sea+ShipLayout.Draught) < .002f, "draught");
+            // The narrow stemhead projects above its foot. Ignore the
+            // bowsprit and bobstay when measuring the timber below it.
+            var stem = vertices.Where(p => p.Material == 1 && p.Z > bow+1 &&
+                p.Y < Harbor.Deck+.9f && p.Y > Harbor.Deck+.7f).ToArray();
+            Require(stem.Length > 0 && stem.All(p => MathF.Abs(p.X) < .2f), "stemhead");
+            float foot = vertices.Where(p => p.Material == 1 && p.Y < Harbor.Sea+.01f).Max(p => p.Z);
+            Require(stem.Max(p => p.Z) > foot+.65f, "stem rake");
+            Require(vertices.Any(p => p.Z > bow+3.8f && p.Material == 1 && p.Y > Harbor.Deck+1.6f), "bowsprit");
+            Require(vertices.Any(p => p.Z < -bow-.65f && p.Y < Harbor.Sea-.7f), "rudder");
+            foreach (var step in new[] { ShipLayout.Foremast, ShipLayout.Mainmast })
+            {
+                float height = step.Z > 0 ? Pennants.ForeHeight : Pennants.MainHeight;
+                V truck = new V(step.X,Harbor.Deck,step.Z) + Pennants.Rake(height);
+                Require(vertices.Any(p => p.Material == 2 && V.DistanceSquared(Position(p),truck) < .014f), "truck");
+                Require(vertices.Any(p => p.Material == 3 && p.Z < step.Z-1 && p.Z > step.Z-3 &&
+                    p.Y > Harbor.Deck+2.7f && p.Y < Harbor.Deck+4), "furled sail");
+            }
+            // No cloth spread above the lowered gaff except the masthead pennants.
+            Require(!vertices.Any(p => p.Material == 3 && p.Y > Harbor.Deck+4.3f &&
+                p.Y < Harbor.Deck+Pennants.ForeHeight-1), "sail aloft");
+
+            const float port = -ShipLayout.HalfDeck;
+            Clear(new V(port-.07f,Harbor.Deck+.008f,Tender.Station-Tender.Gap+.001f),
+                new V(port+.23f,Harbor.Deck+2.15f,Tender.Station+Tender.Gap-.001f));
+            Clear(new V(port,Harbor.Deck+.008f,Tender.Station-.5f),
+                new V(-1.04f,Harbor.Deck+2.15f,Tender.Station+.5f));
+
+            // Bound every occupied tender pose until the entire boat has
+            // passed the bowsprit. Include the raised steps and a standing
+            // carrier even at the narrow ends of the open boat.
+            var harbour = new Harbor(default,Harbor.WorkingBays,davits:true);
+            float reach = vertices.Max(p => p.Z);
+            float alongside = float.NegativeInfinity, turning = float.NegativeInfinity;
+            for (int t = 0; t <= 2*harbour.Crossing; t++)
+            {
+                var pose = harbour.Passage(t);
+                Point delta = pose.Center-harbour.Ship;
+                float sin = MathF.Abs(pose.Forward.X), cos = MathF.Abs(pose.Forward.Z);
+                float stern = delta.Z-cos*Tender.HalfLength-sin*Tender.HalfBeam;
+                float starboard = delta.X+sin*Tender.HalfLength+cos*Tender.HalfBeam;
+                if (stern <= bow) alongside = MathF.Max(alongside,starboard);
+                else if (stern <= reach) turning = MathF.Max(turning,starboard);
+            }
+            Require(float.IsFinite(alongside) && float.IsFinite(turning), "missing tender transit");
+            V low = new V(Tender.Offset-Tender.HalfBeam-.42f,Harbor.Deck-Tender.Drop-Tender.Depth,
+                Tender.Station-Tender.HalfLength-.12f);
+            Clear(low,new V(alongside+.025f,Harbor.Deck+3.9f,reach));
+            low.Z = bow;
+            Clear(low,new V(turning+.025f,Harbor.Deck+3.9f,reach));
+
+            void Clear(V lo, V hi)
+            {
+                var faces = hull.Indices;
+                for (int i = 0; i < faces.Length; i += 3)
+                {
+                    V a = Position(vertices[faces[i]]), b = Position(vertices[faces[i+1]]),
+                      c = Position(vertices[faces[i+2]]);
+                    if (Intersects(a,b,c,(lo+hi)*.5f,(hi-lo)*.5f))
+                        throw new InvalidDataException($"Schooner boarding obstruction {a} {b} {c}");
+                }
+            }
+        }
+
+        static V Position(Vertex p) => new V(p.X,p.Y,p.Z);
+
+        // Separating axes for a triangle and an axis-aligned box.
+        static bool Intersects(V a, V b, V c, V centre, V half)
+        {
+            a -= centre; b -= centre; c -= centre;
+            bool Outside(V n)
+            {
+                float span = V.Dot(V.Abs(n),half);
+                float x = V.Dot(a,n), y = V.Dot(b,n), z = V.Dot(c,n);
+                return MathF.Min(x,MathF.Min(y,z)) > span || MathF.Max(x,MathF.Max(y,z)) < -span;
+            }
+            bool Separate(V edge) => Outside(V.Cross(edge,V.UnitX)) ||
+                Outside(V.Cross(edge,V.UnitY)) || Outside(V.Cross(edge,V.UnitZ));
+            return !(Outside(V.UnitX) || Outside(V.UnitY) || Outside(V.UnitZ) ||
+                Outside(V.Cross(b-a,c-a)) || Separate(b-a) || Separate(c-b) || Separate(a-c));
+        }
+    }
+}
