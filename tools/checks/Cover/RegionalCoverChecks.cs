@@ -1,0 +1,135 @@
+using System;
+using Labyrinth.Art;
+using Labyrinth.Contracts;
+using Labyrinth.Rendering;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // Follow every strip back to a rooted rod. At a fork the tips
+        // must share both their centreline and their phase in the wind.
+        static void CheckSprays(PlantKind kind, PlantCorner[] corners)
+        {
+            V Centre(int i) => (CoverPlants.Place(corners[i])+CoverPlants.Place(corners[i+1]))*.5f;
+            int rooted = 0, forks = 0;
+            for (int i = 0; i < corners.Length; i += 2)
+            {
+                if (i > 0 && corners[i].V > corners[i-2].V) continue;
+                V foot = Centre(i);
+                if (MathF.Abs(foot.Y) < .001f) { rooted++; continue; }
+                int j = 0;
+                while (j < i && (V.Distance(foot,Centre(j)) > .001f || corners[i].Phase != corners[j].Phase)) j += 2;
+                Require(j < i, $"A {kind} spray hangs free at {foot}");
+                forks++;
+            }
+            Require(rooted > 0 && forks > 0, $"No rooted branches on {kind}");
+        }
+
+        // Neighbouring controls in one north-up chart. Leave space for
+        // interpolation around each node, including the bank's diagonal.
+        sealed class CoverBeds : ILayeredIsland
+        {
+            public IslandAtlas Atlas { get; }
+            public Geography Frame => new Geography(default, new Point(0, 1));
+            public readonly int Forest, Cool, Dark, Gale, Cut, Trail, Bank, Estuary, Dune, Shingle, Dry;
+
+            public CoverBeds()
+            {
+                var land = new LandCell[SurveyGrid.Count];
+                var plants = new PlantCell[SurveyGrid.Count];
+                var town = new TownCell[SurveyGrid.Count];
+                var wildlife = new AnimalCell[SurveyGrid.Count];
+                int next = SurveyGrid.Index(default);
+                int Bed(bool shade = true)
+                {
+                    int i = next;
+                    next += 4;
+                    land[i] = new LandCell
+                    {
+                        SoilCm = 42, Moisture = 208, Wind = 38, Sun = 175,
+                        Temperature10 = 264, Fertility = 175
+                    };
+                    plants[i].Cover = 199;
+                    plants[i].Light = 170;
+                    plants[i].Litter = shade ? (byte)212 : (byte)0;
+                    return i;
+                }
+
+                Forest = Bed();
+                Cool = Bed(); land[Cool].Temperature10 = 137;
+                Dark = Bed(); plants[Dark].Light = 64;
+                Gale = Bed(); land[Gale].Wind = 234;
+                Cut = Bed(); town[Cut].Clearing = 248;
+                Trail = Bed(); wildlife[Trail].Trail = 236;
+                Bank = Bed(false); land[Bank].Form = Landform.Channel;
+                Estuary = Bed(false); land[Estuary] = land[Bank]; land[Estuary].Salt = 145;
+                Dune = Bed(false); land[Dune].Form = Landform.Beach; land[Dune].Salt = 153;
+                land[Dune].SoilCm = 9; land[Dune].Moisture = 85;
+                Dry = Bed(false); land[Dry].Moisture = 65;
+                Shingle = Bed(false); land[Shingle] = land[Dry]; land[Shingle].SoilCm = 3;
+                var growth = new LayerMap<PlantCell>(plants);
+                var fauna = new AnimalMap(new LayerMap<AnimalCell>(wildlife), Array.Empty<Colony>());
+                Atlas = new IslandAtlas(new LayerMap<LandCell>(land), growth, fauna,
+                    new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count]),
+                    new LayerMap<RuinCell>(new RuinCell[SurveyGrid.Count]), growth, fauna,
+                    new LayerMap<TownCell>(town), regionalFlora: true);
+            }
+
+            public CoverSpot Read(int i, in Surface soil, bool pasture = false)
+            {
+                Point p = Frame.ToWorld(SurveyGrid.At(i));
+                var bed = new GroundFacts(this,p,soil.Y,1);
+                var spot = new CoverSpot
+                {
+                    Height = soil.Y, Bed = bed, Room = 1, Lane = 9,
+                    Moisture = bed.Moisture/255f, Sand = bed.Sand/255f, Litter = bed.Litter/255f
+                };
+                RegionalCover.Grow(ref spot,p,soil,false,pasture);
+                return spot;
+            }
+        }
+
+        static void CheckRegionalCover()
+        {
+            var beds = new CoverBeds();
+            static Surface Soil(float water, float speed = 0, float y = 0) =>
+                new Surface(y,water,.8f,.68f,0,.8f,0,new Point(speed,0));
+            var dry = Soil(Harbor.Sea);
+            var warm = beds.Read(beds.Forest,dry);
+            var cool = beds.Read(beds.Cool,dry);
+            var windy = beds.Read(beds.Gale,dry);
+            PlantKind Kind(CoverSpot s) => RegionalCover.Colony(s,dry,.75f,.02f,out _,out _);
+            Require(Kind(warm) == PlantKind.Broadleaf && Kind(cool) == PlantKind.Buckler &&
+                    Kind(windy) == PlantKind.Fern && Kind(beds.Read(beds.Dark,dry)) == PlantKind.Laurel &&
+                    warm.Moisture == cool.Moisture &&
+                    warm.Litter == windy.Litter && windy.Tall < warm.Tall,
+                    "Heat or exposure failed to change the forest floor independently");
+            var cleared = beds.Read(beds.Cut,dry);
+            var trail = beds.Read(beds.Trail,dry);
+            Require(cleared.Litter < .1f && Kind(cleared) == PlantKind.Count &&
+                    trail.Tall < .3f*warm.Tall && trail.Litter == warm.Litter &&
+                    beds.Read(beds.Forest,dry,true).Tall < .3f*warm.Tall,
+                    "Timber felling, animal traffic or pasture left the same thicket");
+            var still = Soil(.09f,.08f);
+            var pool = beds.Read(beds.Bank,still);
+            var swift = beds.Read(beds.Bank,Soil(.09f,.89f));
+            var salt = beds.Read(beds.Estuary,still);
+            Require(pool.Reed > .8f && swift.Reed == 0 && salt.Reed == 0 &&
+                    pool.Height == swift.Height && pool.Moisture == salt.Moisture &&
+                    Kind(beds.Read(beds.Bank,dry)) == PlantKind.Willow &&
+                    RegionalCover.Colony(pool,still,.75f,.02f,out _,out _) == PlantKind.Reed,
+                    "Rushes failed to follow the slack fresh side of a bank");
+            var dune = beds.Read(beds.Dune,Soil(Harbor.Sea,0,Harbor.Sea+1.6f));
+            var wash = beds.Read(beds.Dune,Soil(Harbor.Sea,0,Harbor.Sea+.5f));
+            Require(dune.Dune > .8f && wash.Dune == 0 && Kind(dune) == PlantKind.Thrift,
+                    "A dune lost its flowers or rooted in the swash");
+            var shale = beds.Read(beds.Shingle,dry);
+            var loam = beds.Read(beds.Dry,dry);
+            Require(RegionalCover.Gravel(shale,.43f) > 4*RegionalCover.Gravel(loam,.43f) &&
+                    shale.Tall < loam.Tall && Kind(beds.Read(beds.Forest,dry)) == Kind(warm),
+                    "Thin soil concealed its stone or changed an independent forest");
+        }
+    }
+}

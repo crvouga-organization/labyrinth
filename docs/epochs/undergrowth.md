@@ -52,6 +52,33 @@ in shared foliage batches with the existing [crossed leaf masks](https://develop
 The masks approximate groups of blades, and the treatment of light
 assumes that the recorded stand represents the growing season.
 
+## Ground seen from the boat and on foot
+
+On a regional chart [ground samples](../../Assets/Labyrinth/Art/GroundFacts.cs)
+follow the triangle of the surveyed bank for soil depth in centimetres,
+temperature in °C, salt, sun, exposure and the share of bank or broken
+rock. Between 4 m survey nodes blend the renewed cover and light, retained
+dampness, grazing pressure, trails, traffic and clearance. A clearing loses
+its litter. The crowns left standing in this run still cast shade.
+
+The [ground cover](../../Assets/Labyrinth/Rendering/Nature/RegionalCover.cs)
+uses these fractions together with the fitted surface, water depth in
+metres and current in metres per second. A strong flow scours rushes from
+its bed. The damp shoulder can still carry sedges and willow. Thrift and
+saltberry occupy the sand above the strand line. Pebbles accumulate on
+shallow soils and scree. A shaded, warm stand favours glossy undergrowth.
+Higher wind or less light changes the surviving shoots. Animal pressure
+and clearing shorten grass where land has actually been used. No camera
+or guest supplies these facts.
+
+The little plants between measured colonies suggest the growth that a
+4 m quadrat can hold. They supply no extra food or colliders. Surveyed
+pollination contacts retain their own stem. A narrow paving joint may
+carry the stem while its runners occupy soil beside it. Each shrub spray
+starts on the ground or at a fork in a supporting stem and sways in phase
+with that stem. These are approximations of groups of leaves. The brush
+and grass textures reuse the existing painted pages and map channels.
+
 ## Verification
 
 Hold geography and the seed fixed. Remove the support for a vine and
@@ -61,6 +88,14 @@ its species, roots and fitted geometry. Build adjoining tiles in opposite
 orders and again on their own. Compare the owned observations and fitted
 contacts, including a root exactly on an edge. Measure the busiest field
 separately from the mean.
+
+Run `./lab check cover --seed 7` for the two banks and the controlled
+quadrat comparisons. Change temperature, shade, exposure, a traffic
+source, the speed of a brook, its salinity or the soil thickness one at a
+time. Check the independent resources, every shrub fork, occupied floors
+and the actual roots that the scatter draws. Run
+`./lab check world --epochs --seed 18446744073709551615 --meadow`
+to check the trefoil at the paving joint.
 
 ## Mounted contacts
 

@@ -11,6 +11,7 @@ namespace Labyrinth.Rendering
     // and soil share one edge.
     internal struct CoverSpot
     {
+        public GroundFacts Bed;
         public float Height, Wear, Sand, Litter, Moisture;
         public float Room;      // 0 on floors, in fields and under walls
         public float Tall;      // from cropped turf to standing hay
@@ -26,6 +27,8 @@ namespace Labyrinth.Rendering
         const int Tile = 8;
         readonly IIsland island;
         readonly ILayeredIsland layered;
+        readonly Woods woods;
+        public bool Regional => woods != null;
         readonly Maze maze;
         readonly RunPlan plan;
         readonly Harbor harbor;
@@ -53,7 +56,9 @@ namespace Labyrinth.Rendering
             Mark(port.Bridge, .2f);
             Mark(port.Well, Wellhead.Apron); Mark(port.Beacon, 2.2f); Mark(port.Market, 1.6f); Mark(port.Wheel, 1.4f);
             foreach (var rock in relief.Rocks) Mark(rock.Center, rock.Radius * .8f);
-            foreach (var tree in Woods.For(island, plan).Trunks) Mark(tree.At, tree.Radius * 1.2f);
+            var stand = Woods.For(island, plan);
+            if (layered?.Atlas?.RegionalFlora == true) woods = stand;
+            foreach (var tree in stand.Trunks) Mark(tree.At, tree.Radius * 1.2f);
             Pave(island);
             if (plan != null) SetDown();
             for (int i = 1; i < island.Road.Count; i++)
@@ -192,7 +197,7 @@ namespace Labyrinth.Rendering
             var spot = new CoverSpot { Height = s.Y, Lane = 9 };
             float above = s.Y - Harbor.Sea, depth = s.Water - s.Y;
             if (above < -.6f || depth > 1.2f) return spot;
-            var facts = new GroundFacts(layered, p, s.Y, 1);
+            var facts = spot.Bed = new GroundFacts(layered, p, s.Y, 1, woods);
             spot.Sand = facts.Sand / 255f; spot.Litter = facts.Litter / 255f; spot.Moisture = facts.Moisture / 255f;
             float lane = spot.Lane = Lane(p);
             spot.Wear = Rules.Ease(Max(s.Wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
@@ -201,17 +206,24 @@ namespace Labyrinth.Rendering
             float grain = Rules.Ease(Farmstead.Sown(island.Farm, p) * 3) * (.70f + .30f * s.Fertility) * (1 - Rules.Ease(spot.Wear * 2));
             if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || grain <= 0 && Farmstead.Cultivated(island.Farm, p, .3f) ||
                              relief.OnTimber(p, out _) || relief.Cut(p, out _))) room = 0;
-            if (Farmstead.Browsed(island, p, 0)) room *= .5f;
+            bool browsed = Farmstead.Browsed(island, p, 0);
+            if (browsed) room *= .5f;
             bool ruin = maze != null && maze.Contains(p);
             // In the old works weeds push up between the flags and low grass
             // takes the soil beside them. It hides nothing that bites.
             if (ruin) room *= Soil(p);
             float fresh = s.Water > Harbor.Sea + .06f ? 1 : 0;
             if (depth > .02f && fresh == 0) room = 0;
+            spot.Room = Min(1, room);
+            if (depth <= .02f) spot.Grain = grain;
+            if (Regional)
+            {
+                RegionalCover.Grow(ref spot, p, s, ruin, browsed);
+                return spot;
+            }
             // Beasts crop a lawn between tussocks that they leave alone.
             float mown = ruin ? .72f : Mown(p) * (1 - .82f * Rules.Ease((.6f * LandMottle.Patch(p.X * .43f + 5, p.Z * .43f + 5) + .4f * LandMottle.Patch(p.X * 1.31f, p.Z * 1.31f) - .50f) * 6));
             float open = 1 - spot.Litter;
-            spot.Room = Min(1, room);
             spot.Tall = Rules.Clamp((.22f + .55f * s.Fertility + .45f * open) * (1 - .86f * mown) *
                                     (1 - Rules.Ease(spot.Wear * 2.6f)) * Rules.Ease((lane - 1.2f) * .55f), 0, 1);
             // Marram holds the back of the beach, above the storm waves.
@@ -221,7 +233,6 @@ namespace Labyrinth.Rendering
             float bank = fresh * Rules.Ease((depth + .34f) * 5) * Rules.Ease((.42f - depth) * 5);
             spot.Reed = ruin ? 0 : bank * Rules.Ease(1.1f - s.Flow.Length * 1.8f) * (1 - .8f * mown);
             if (depth > .02f) spot.Room *= spot.Reed;
-            else spot.Grain = grain;
             return spot;
         }
     }

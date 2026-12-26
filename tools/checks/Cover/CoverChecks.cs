@@ -27,6 +27,7 @@ namespace Labyrinth.Checks
                     default: throw new ArgumentException("Use cover [--seed ID] [--count N] [--charts DIRECTORY]");
                 }
             CheckPlantMeshes();
+            CheckRegionalCover();
             CheckSharedSums();
             CheckMeshesEnd();
             for (int n = 0; n < count; n++)
@@ -126,6 +127,7 @@ namespace Labyrinth.Checks
                     float tall = corners.Max(c => c.Y) / 32767f * PlantCorner.Metres;
                     Require(corners.Min(c => c.Y) > -.12f / PlantCorner.Metres * 32767, $"{kind} {level} grows downwards");
                     Require(MathF.Abs(tall / card.Height - 1) < .35f && card.Radius < 1.6f, $"{kind} {level} is {tall:F2} m tall, close to {card.Height:F2} m");
+                    if (kind is >= PlantKind.Broadleaf and <= PlantKind.Berry) CheckSprays(kind,corners);
                 }
                 Require(before <= 48, $"{kind} costs {before} triangles from afar");
             }
@@ -178,7 +180,10 @@ namespace Labyrinth.Checks
                 var p = new Point(t.At.X, t.At.Z);
                 if (!t.Planted || t.Visited) continue;
                 var kind = (PlantKind)(t.Part - Scans.Count);
-                Require(!CoverScatter.Brackish(p, survey.At(p), kind), $"a {kind} stands in the sea at {p.X:F0},{p.Z:F0} on {island.Seed}");
+                var bed = survey.At(p);
+                Require(!CoverScatter.Brackish(p, bed, kind), $"a {kind} stands in the sea at {p.X:F0},{p.Z:F0} on {island.Seed}");
+                if (survey.Regional && kind != PlantKind.Wrack)
+                    Require(bed.Room > .25f, $"a {kind} grows through a clearance at {p} on {island.Seed}");
             }
             int green = CheckCourts(plan, survey);
             CheckFloors(island, plan);

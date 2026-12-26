@@ -10,6 +10,10 @@ namespace Labyrinth.Art
     public readonly struct GroundFacts
     {
         public readonly byte Sand, Litter, Moisture;
+        // The same triangle supplies soil and its vegetation. Fractions
+        // except root depth in cm and local temperature in degrees Celsius.
+        public readonly float SoilCm, HeatC, Salt, Wind, Sun, Bank, Rubble;
+        public readonly float Cover, Light, Cleared, Browsed;
 
         static byte Fraction(float x) => (byte)(Rules.Clamp(x,0,1)*255+.5f);
 
@@ -18,12 +22,13 @@ namespace Labyrinth.Art
             Rules.Ease((24-bed.Soil)*.045f+.32f*bed.Area(Landform.Cliff | Landform.Canyon | Landform.Ravine)+
                        (1-up.Y)*1.14f+.42f*(patch-.5f));
 
-        public GroundFacts(ILayeredIsland chart, Point world, float height, float rise)
+        public GroundFacts(ILayeredIsland chart, Point world, float height, float rise, Woods woods = null)
         {
             this = default;
             var atlas = chart?.Atlas;
             if (atlas?.Land == null) return;
-            if (!LandSurface.Sample(atlas.Land,chart.Frame.ToGeographic(world),out var s)) { Sand = 255; return; }
+            Point g = chart.Frame.ToGeographic(world);
+            if (!LandSurface.Sample(atlas.Land,g,out var s)) { Sand = 255; return; }
             float above = height-Harbor.Sea;
             float beach = s.Area(Landform.Beach);
             // Waves leave sand in any gentle corner of the shore.
@@ -33,16 +38,42 @@ namespace Labyrinth.Art
             Moisture = Fraction((s.A.Moisture*s.U+s.B.Moisture*s.V+s.C.Moisture*s.W)/255);
             var plants = atlas.Regrowth ?? atlas.Plants;
             if (plants == null) return;
-            Point g = chart.Frame.ToGeographic(world);
             float x = g.X/SurveyGrid.Step+SurveyGrid.Half, z = g.Z/SurveyGrid.Step+SurveyGrid.Half;
             int i = (int)Rules.Clamp(Floor(x),0,SurveyGrid.Side-2), j = (int)Rules.Clamp(Floor(z),0,SurveyGrid.Side-2);
             float u = Rules.Clamp(x-i,0,1), v = Rules.Clamp(z-j,0,1);
             int a = j*SurveyGrid.Side+i;
             float fallen = ((plants[a].Litter*(1-u)+plants[a+1].Litter*u)*(1-v)+
                 (plants[a+SurveyGrid.Side].Litter*(1-u)+plants[a+SurveyGrid.Side+1].Litter*u)*v)/255;
+            if (atlas.RegionalFlora)
+            {
+                // Interpolate occupation and vegetation over the same four
+                // nodes as the leaves they disturb. Streambanks follow the
+                // diagonal of the actual channel, like sand and moisture.
+                int b = a+1, c = a+SurveyGrid.Side, d = c+1;
+                float Blend(float sw, float se, float nw, float ne) =>
+                    ((sw*(1-u)+se*u)*(1-v)+(nw*(1-u)+ne*u)*v)/255;
+                var ruins = atlas.Ruins;
+                Moisture = (byte)Max(Moisture,Fraction(Blend(ruins[a].Damp,ruins[b].Damp,ruins[c].Damp,ruins[d].Damp)));
+                var town = atlas.Town;
+                static float Cut(TownCell t) => Max(t.Clearing,Max(t.Cultivation,t.Traffic));
+                Cleared = Blend(Cut(town[a]),Cut(town[b]),Cut(town[c]),Cut(town[d]));
+                fallen *= 1-Cleared;
+                var wild = atlas.Wildlife.Map;
+                static float Browse(AnimalCell t) => Max(t.Trail,.55f*t.Grazers);
+                Browsed = Blend(Browse(wild[a]),Browse(wild[b]),Browse(wild[c]),Browse(wild[d]));
+                Cover = Blend(plants[a].Cover,plants[b].Cover,plants[c].Cover,plants[d].Cover);
+                Light = Blend(plants[a].Light,plants[b].Light,plants[c].Light,plants[d].Light);
+                SoilCm = s.Soil;
+                Wind = s.Wind;
+                Sun = s.Sun;
+                HeatC = (s.A.Temperature10*s.U+s.B.Temperature10*s.V+s.C.Temperature10*s.W)*.1f;
+                Salt = (s.A.Salt*s.U+s.B.Salt*s.V+s.C.Salt*s.W)/255;
+                Bank = inland;
+                Rubble = s.Area(Landform.Talus | Landform.Cliff | Landform.Ravine);
+            }
             // Leaves lie where the crowns that dropped them stand. A lone
             // tree lets enough light in from the side to keep its grass.
-            float crowns = chart is IIsland island ? Woods.For(island).Canopy(world) : plants[a].Canopy/255f;
+            float crowns = chart is IIsland island ? (woods ?? Woods.For(island)).Canopy(world) : plants[a].Canopy/255f;
             Litter = Fraction(Max(fallen,.94f*Rules.Ease(crowns*1.45f-.45f)));
         }
     }

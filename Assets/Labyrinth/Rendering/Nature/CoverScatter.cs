@@ -336,6 +336,7 @@ namespace Labyrinth.Rendering
                 Point p = root + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (k * .45f);
                 var spot = survey.At(p);
                 float size = Rules.Clamp(high * (.7f + .45f * Rules.Unit(id, 3)) / CoverPlants.At(kind).Height, .4f, 1.4f);
+                if (survey.Regional && spot.Room <= .25f) continue;
                 if (spot.Wear > .3f || spot.Lane < 2 || Brackish(p, spot, kind) || Hides(p, kind, size) || !Seat(p, .2f, 1, out var at)) continue;
                 Put(bed, at, 2 * PI * Rules.Unit(id, 2), size, Strewn.Of(kind));
             }
@@ -409,6 +410,18 @@ namespace Labyrinth.Rendering
             float depth = ground.Water - ground.Y;
             var at = default(V);
             uint pick = (uint)(key >> 32);
+            if (survey.Regional && (maze == null || !maze.Contains(p)))
+            {
+                // Geographic coordinates keep a colony on its bank when
+                // another stretch of coast is chosen for the harbour.
+                float patch = LandMottle.Patch(geo.X * .16f, geo.Z * .16f);
+                var kind = RegionalCover.Colony(spot, ground, patch, Rules.Unit(key, 41), out float high, out int shoots);
+                if (kind != PlantKind.Count && Plant(bed, p, key, kind, high))
+                {
+                    if (shoots > 1) Stand(bed, p, key, kind, shoots, high, 1);
+                    return;
+                }
+            }
             if (fresh && depth > -.35f && depth < .8f)
             {
                 // Bed and banks of a brook.
@@ -438,11 +451,11 @@ namespace Labyrinth.Rendering
             }
             if (above < .2f) return;
             if (spot.Sand > .02f && above < 1.2f && spot.Wear < .35f && HighWater(p, out var line, out var shore)) { Drift(bed, line, shore, key); return; }
-            if (Undergrown(bed, p, key, spot)) return;
-            // Kicked aside on the road, weathered out of thin soil, or turned
-            // up by nothing in particular in the meadow.
+            if (!survey.Regional && Undergrown(bed, p, key, spot)) return;
+            // Kicked aside on the road or weathered out of thin soil.
             float slope = .5f * (Abs(survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0))) + Abs(survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1))));
-            float chance = spot.Lane > 1.25f && spot.Lane < 2.4f ? .16f : spot.Lane < 1.25f ? .015f : .012f + .38f * Rules.Ease((slope - .28f) * 3) + .05f * spot.Litter;
+            float chance = survey.Regional ? RegionalCover.Gravel(spot, slope) :
+                spot.Lane > 1.25f && spot.Lane < 2.4f ? .16f : spot.Lane < 1.25f ? .015f : .012f + .38f * Rules.Ease((slope - .28f) * 3) + .05f * spot.Litter;
             if (draw < chance && Seat(p, .1f, 1.6f, out at)) Pebble(bed, at, key, spot.Lane < 2.4f ? .7f : 1);
         }
 
