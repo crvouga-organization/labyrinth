@@ -139,6 +139,37 @@ through `journey --sweep --shard 4/4` on the same revision. Each part covers
 whole pairs, including reloads at transfer. The contract test verifies that
 concatenating every part covers exactly the same cases in order.
 
+## Hired companions and pursuit
+
+Run `./lab check foes --trials` for the guard and the linked pursuit.
+Use `./lab check hunt --seed 8 --count 1 --crew 4 --player careful --log`
+for a full party, or add `--charts DIR` to follow the same saved shore.
+
+A companion still outside the stonework follows distance along the
+surveyed road when the leader enters a bay. Crossing each long segment
+4.25 m past its start must keep the next step ahead. The old nearest
+corner rule could turn a follower around forever on an 18 m leg.
+[Reynolds on path following and avoidance](https://www.red3d.com/cwr/steer/gdc99/)
+informed the projection and choice of an open side. The measured
+doorway and the existing contact probes decide which steps can fit.
+
+The simulation saves the watched foe slot and last observed horizontal
+position in the companion’s existing mind. A wind-up commits to that
+opponent. The leader’s seat remains the travel goal. Issa’s height
+sets her shoulder and arm reach, and her spear extends 1.45 m beyond
+the grip. The authority and the drawn thrust aim at the same torso
+height. Interpose a sailor, hide the target, then try the same late
+arrival without the interruption. Check the newcomer stays unharmed,
+the point reaches the original target and a reload one tick before
+contact gives identical bytes.
+
+A linked pair pursuing the same sailor must keep two body radii
+between their centres. Stop the front one for 24 ticks, restore ten
+ticks into the stop and compare the finish. Both must still be able to
+strike. Separately, let the second reach a fallen partner, then deny
+that rescue by bringing both down. Keep the chase, the bystander’s
+decision and the actual injuries in the review, including failed runs.
+
 ## Shipped pages and session diagnostics
 
 ```sh
