@@ -21,7 +21,7 @@ internal static partial class Shot {
         return (looks, low, high, of);
       }).ToArray();
       foreach (var c in cams) {
-        V eye = Spot(c[1], c[2]), way = V.Normalize(Spot(c[3], c[4]) - eye), right = V.Normalize(V.Cross(V.UnitY, way)), up = V.Cross(way, right); float tall = MathF.Tan(1.05f / 2), wide = tall * Aspect;
+        V eye = Spot(c[1], c[2]), way = V.Normalize(Spot(c[3], c[4]) - eye), right = V.Normalize(V.Cross(V.UnitY, way)), up = V.Cross(way, right); float tall = HalfField, wide = tall * Aspect;
         bool Ahead(V low, V high) { int l = 0, r = 0, b = 0, t = 0, n = 0; for (int i = 0; i < 8; i++) { V p = new V((i & 1) == 0 ? low.X : high.X, (i & 2) == 0 ? low.Y : high.Y, (i & 4) == 0 ? low.Z : high.Z) - eye; float z = V.Dot(p, way), x = V.Dot(p, right), y = V.Dot(p, up); if (z < 0) n++; if (x < -wide * z) l++; if (x > wide * z) r++; if (y < -tall * z) b++; if (y > tall * z) t++; } return l < 8 && r < 8 && b < 8 && t < 8 && n < 8; }
         int seen = 0, ahead = 0, draws = 0; var sum = new int[5]; var cast = 0;
         foreach (var b in blocks) {

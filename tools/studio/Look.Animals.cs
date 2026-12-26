@@ -150,11 +150,11 @@ internal static partial class Shot {
       float day = cams[cam].Length > 5 ? float.Parse(cams[cam][5]) : .25f, rain = cams[cam].Length > 6 ? float.Parse(cams[cam][6]) : 0;
       string clip = cams[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); float rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate));
-      var (eye, look) = Views[cam]; var lens = System.Numerics.Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000); var stops = Stops(cams[cam], eye, look);
+      var (eye, look) = Views[cam]; var lens = Lens(Aspect); var stops = Stops(cams[cam], eye, look);
       // Each picture has its own sheet, but one list of meshes serves the whole
       // clip, so whoever is seen at any time in it keeps a row throughout.
       var sheets = new List<AnimalSheet>(); fauna.Among(cam, 0); fauna.Settle(eye, day, rain, start);
-      float half = MathF.Tan(1.05f * .5f), diagonal = .95f / MathF.Sqrt(1 + half * half * (1 + Aspect * Aspect));
+      float half = HalfField, diagonal = .95f / MathF.Sqrt(1 + half * half * (1 + Aspect * Aspect));
       for (int k = 0; k < pictures; k++) {
         float along = pictures > 1 ? k / (pictures - 1f) : 0; along *= along * (3 - 2 * along);
         eye = Along(stops, along, x => x.Eye); look = Along(stops, along, x => x.Look);
@@ -265,7 +265,7 @@ internal static partial class Shot {
     Console.WriteLine("crabs   " + string.Join("  ", f.Places.Burrows.Select(b => On(b.Sand) + " > " + On(b.Water)))); Console.WriteLine("shoals  " + string.Join("  ", f.Places.Shoals.Select(s => On(s.At) + $" r {s.Radius:F1}")));
     foreach (var g in routes.Ranges.Where(r => r.HomeStatus == TrailEnd.Resource && AnimalWild.Knows(r.Species, out AnimalKind k)).GroupBy(r => r.Species.Name)) Console.WriteLine($"{g.Key,-22}" + string.Join("  ", g.OrderBy(r => S.Frame.ToWorld(r.Site.At).Distance(S.Port.Center)).Take(6).Select(r => { r.ObserveSlot(.3f * Rules.Day, 0, out _, out var p); return On(p.At); })));
     // What a frame costs on this machine, once it is warm.
-    var sheet = new AnimalSheet(); var eye = new V(l.X, 3, l.Z); var view = System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, new V(S.Port.Center.X, 3, S.Port.Center.Z), V.UnitY) * System.Numerics.Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, 1.6f, .08f, 6000);
+    var sheet = new AnimalSheet(); var eye = new V(l.X, 3, l.Z); var view = System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, new V(S.Port.Center.X, 3, S.Port.Center.Z), V.UnitY) * Lens(1.6f);
     var news = f.News; news.Eye = eye; news.Wind = new Point(5, -2); news.Alpha = 1; double best = 1e9, worst = 0; long before = 0;
     for (int k = 0; k < 1200; k++) {
       if (k == 600) before = GC.GetAllocatedBytesForCurrentThread(); long from = System.Diagnostics.Stopwatch.GetTimestamp();

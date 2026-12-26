@@ -223,7 +223,7 @@ namespace Labyrinth.Checks
         // Farther never means finer, and a level holds on at its edge.
         static void CheckLevelRule()
         {
-            float focus = Levels.Focus(1.17f, 1664);
+            float focus = Levels.Focus(FrameFacts.VerticalFov, 1664);
             int now = 0;
             for (float m = 0; m < 400; m += .5f) { int next = Levels.At(m, focus, now); Require(next >= now, "a step away came nearer"); now = next; }
             Require(now == Levels.Errors.Length, "the far level never shows");

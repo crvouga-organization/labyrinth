@@ -6,6 +6,7 @@ using Labyrinth.Art;
 using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
 using Labyrinth.Player;
+using Labyrinth.Rendering;
 using Labyrinth.Session;
 using Labyrinth.Simulation;
 using Labyrinth.Tests.Journey;
@@ -139,7 +140,7 @@ namespace Labyrinth.Checks
         {
             var batch = new WildBatch(island.Frame, routes);
             int seen = 0, total = 0;
-            float vertical = Tan(1.17f / 2), horizontal = vertical * 16 / 9;
+            float vertical = Tan(FrameFacts.VerticalFov / 2), horizontal = vertical * 16 / 9;
             float cone = .95f / Sqrt(1 + vertical * vertical + horizontal * horizontal);
             for (int offset = 6; offset <= 18; offset += 4)
             for (int t = 12; t <= 24; t += 2)
@@ -189,7 +190,7 @@ namespace Labyrinth.Checks
                 float ahead = delta.Dot(forward), dy = p.Level - view.Height;
                 float depth = ahead * Cos(view.Pitch) + dy * Sin(view.Pitch);
                 float x = delta.Dot(forward.Right), y = dy * Cos(view.Pitch) - ahead * Sin(view.Pitch);
-                float half = depth * Tan(1.17f / 2);
+                float half = depth * Tan(FrameFacts.VerticalFov / 2);
                 Require(depth > .052f && depth < 1650 && Abs(x) < .001f * half &&
                     Abs(y) < .001f * half, "Subject left the lens");
                 var soil = island.Sample(view.Eye);

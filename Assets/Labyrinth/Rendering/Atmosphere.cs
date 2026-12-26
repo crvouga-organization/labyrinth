@@ -83,6 +83,10 @@ namespace Labyrinth.Rendering
     // for offline pictures. LabyrinthFrame.hlsl declares the same names.
     internal sealed class FrameFacts
     {
+        // The extents of the walking camera. Radians, then metres.
+        // Frustum, projected coverage and distance cuts share this lens.
+        public const float VerticalFov = 1.17f, NearClip = .052f, FarClip = 6000;
+
         // Keep the sea outside the hull in both the drawn sheet and
         // the air seen from below. A wave remains a wave beside the ship.
         Point ship;

@@ -73,7 +73,7 @@ internal static partial class Shot {
             float across = MathF.Sqrt(p[4] * p[4] + p[5] * p[5]);
             // Mean area scale for cards facing forward, sideways and up.
             float area = p[3] * p[3] * (2 * across + across * across) / 3;
-            layers[d.Level] += .5 * Trees.Stock[d.Build].Cards[d.Level] * area / Math.Max(9, V.DistanceSquared(new V(p[0], p[1] + 8 * p[3], p[2]), eye)) / (4 * MathF.Pow(MathF.Tan(1.05f / 2), 2) * Aspect);
+            layers[d.Level] += .5 * Trees.Stock[d.Build].Cards[d.Level] * area / Math.Max(9, V.DistanceSquared(new V(p[0], p[1] + 8 * p[3], p[2]), eye)) / (4 * MathF.Pow(HalfField, 2) * Aspect);
           }
         }
         if (cam.Count == 1) Console.WriteLine($"  forest seen from {eye.X:F0},{eye.Z:F0}: {Picker.Draws.Count} draws, triangles near {sums[0] / 1000:F0}k middle {sums[1] / 1000:F0}k far {sums[2] / 1000:F0}k, casting {sums[3] / 1000:F0}k + {sums[4] / 1000:F0}k + {sums[5] / 1000:F0}k, cards over the picture {layers[0]:F1} + {layers[1]:F1} + {layers[2]:F1}");

@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     // methods run on the main thread. Player retains camera position and look.
     public sealed class DistrictView : IDisposable
     {
-        public const float VerticalFov = 1.17f;
+        public const float VerticalFov = FrameFacts.VerticalFov;
         const float NearShadow = .088f, MiddleShadow = .282f;     // shares of the shadow distance
         static readonly int GlassDimensions = Shader.PropertyToID("_Tideglass");
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
@@ -130,8 +130,8 @@ namespace Labyrinth.Rendering
         public void Open()
         {
             camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
-            camera.nearClipPlane = 0.052f;
-            camera.farClipPlane = Mathf.Max(savedFar, 6000);
+            camera.nearClipPlane = FrameFacts.NearClip;
+            camera.farClipPlane = Mathf.Max(savedFar, FrameFacts.FarClip);
             camera.clearFlags = CameraClearFlags.Skybox;
             RenderSettings.skybox = nature.Sky;
             RenderSettings.sun = key;

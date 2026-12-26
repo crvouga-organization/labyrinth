@@ -93,7 +93,7 @@ internal static partial class Shot {
   }
   // The sea as the game draws it: for each camera the parts before it that no wall hides.
   static void AddSea(Pack pack) {
-    SeaGrid.Build(out var points, out var faces, out var starts); var sight = new WaterSight(S); float high = MathF.Tan(1.05f / 2), wide = high * Aspect; var drawn = new int[Views.Length];
+    SeaGrid.Build(out var points, out var faces, out var starts); var sight = new WaterSight(S); float high = HalfField, wide = high * Aspect; var drawn = new int[Views.Length];
     var seen = Views.Select((view, cam) => { int parts = 0; var stops = Stops(Plans[cam], view.Eye, view.Look); int steps = stops.Count == 1 ? 1 : 240;
       var (pictures,rate) = Film(cam);
       bool travelling = H.Davits && Plans[cam].Any(x => x.StartsWith("follow="));

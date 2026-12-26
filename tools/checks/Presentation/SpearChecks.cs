@@ -62,7 +62,7 @@ namespace Labyrinth.Checks
                 var eye = BodyMotion.XYZ(p.Position, p.Y + 1.60f);
                 var tip = pose.RightArm.Hand + pose.SpearAxis * end - eye;
                 float depth = Vector3.Dot(tip, BodyMotion.XYZ(ahead));
-                float span = depth * MathF.Tan(1.17f / 2);
+                float span = depth * MathF.Tan(FrameFacts.VerticalFov / 2);
                 float x = Vector3.Dot(tip, BodyMotion.XYZ(ahead.Right)) / (span * 1.6f);
                 float y = tip.Y / span;
                 minEdge = Math.Min(minEdge, x);
@@ -259,7 +259,7 @@ namespace Labyrinth.Checks
                     var grip = pose.RightArm.Hand - Vector3.UnitY * 1.6f;
                     var wrist = new Forearm(pose, true);
                     var right = Vector3.Cross(wrist.PalmUp, wrist.PalmForward);
-                    float half = grip.Z * MathF.Tan(1.17f / 2);
+                    float half = grip.Z * MathF.Tan(FrameFacts.VerticalFov / 2);
                     Require(half > 0 && grip.Y < -.22f * half && grip.Y > -.98f * half &&
                             grip.X > 0 && grip.X < half * 1.6f, $"seat {seat} lost the axe grip at {grip}");
                     lowest = Math.Max(lowest, .5f - .5f * grip.Y / half);
@@ -268,7 +268,7 @@ namespace Labyrinth.Checks
                         var p = v.Position;
                         if (p.Z < WeaponFit.Of(Ware.Axe).Neck) continue;
                         var tip = grip + right * p.X + wrist.PalmUp * p.Y + wrist.PalmForward * p.Z;
-                        float edge = tip.X / (tip.Z * MathF.Tan(1.17f / 2) * 1.78f);
+                        float edge = tip.X / (tip.Z * MathF.Tan(FrameFacts.VerticalFov / 2) * 1.78f);
                         Require(tip.Z > 0 && edge > .12f && edge < .93f,
                                 $"axe obscures the path or leaves the picture for seat {seat}");
                         closest = Math.Min(closest, edge);

@@ -6,6 +6,10 @@ namespace Studio {
 // Packs a scene for look/view.js: textures, meshes, and what every camera
 // sees of the light, the weather and the sea. It decides nothing itself.
 internal static partial class Shot {
+  static float HalfField => MathF.Tan(FrameFacts.VerticalFov * .5f);
+  static M Lens(float aspect) => M.CreatePerspectiveFieldOfViewLeftHanded(
+      FrameFacts.VerticalFov, aspect, FrameFacts.NearClip, FrameFacts.FarClip);
+
   sealed class Pack {
     readonly BinaryWriter w; readonly List<string> textures = new List<string>(), meshes = new List<string>(), cams = new List<string>(); readonly string dir; public string Extra = "[]"; readonly List<string> layouts = new List<string>();
     public Pack(string dir) { this.dir = dir; Directory.CreateDirectory(dir); w = new BinaryWriter(File.Create(Path.Combine(dir, "scene.bin"))); }
@@ -209,7 +213,7 @@ internal static partial class Shot {
     AddTrophies(pack,rows);
     AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAirs(pack, lamps); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
     Lap("meshes"); Console.WriteLine($"  {surfaces.Count} surfaces, triangles by level {string.Join(" ", saved)}, {extra / 1e6:F1} MB more, cut and reduced in {reduction.ElapsedMilliseconds} ms");
-    float focus = Levels.Focus(1.17f, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
+    float focus = Levels.Focus(FrameFacts.VerticalFov, int.Parse((Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split('x')[1])); int[] shown = new int[surfaces.Count];
     pack.Texture("_Contacts","2d","rgba8",ContactShade.Size,ContactShade.Size,1,new byte[4 * ContactShade.Size * ContactShade.Size],"clamp",generate: false);
     pack.Extra = "[" + string.Join(",", new[] { wheel.Axle - wheel.Radius + wheel.Immersion, wheel.Immersion, wheel.Radius, wheel.Axle, 1 / .66f, .238f, .27f, .0282f, 0, 0, 0, 0 }.Select(x => x.ToString("R", CultureInfo.InvariantCulture))) + "]";
     foreach (var c in cams) {
@@ -294,7 +298,7 @@ internal static partial class Shot {
     var contacts = new ContactShade(); contacts.Begin(eye); if (Standing.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var bodies)) foreach (var who in bodies) who(contacts);
     facts.Standing(contacts);
     V ahead = V.Normalize(look - eye), key = new V(facts.Values[0].X, facts.Values[0].Y, facts.Values[0].Z);
-    var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * M.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000);
+    var view = M.CreateLookAtLeftHanded(eye, look, V.UnitY) * Lens(Aspect);
     float[] reach = { 15, 48, 170 }; int map = SceneQuality.At(SceneQuality.Default).ShadowSide(key.Y, 0); var casts = new M[3];
     for (int k = 0; k < 3; k++) {
       float d = reach[k], radius = d * .80f; V centre = eye + ahead * d * .55f;
