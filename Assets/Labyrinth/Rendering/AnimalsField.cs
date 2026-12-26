@@ -29,6 +29,7 @@ namespace Labyrinth.Rendering
         readonly Flock gulls, crows, herons;
         readonly Yard yard;
         readonly Swarms swarms;
+        public readonly ApiaryFlight Bees;
         readonly AnimalCry[] cries = new AnimalCry[24];
         readonly ulong seed;
         ulong tick = ulong.MaxValue;
@@ -51,6 +52,8 @@ namespace Labyrinth.Rendering
             herons = new Flock(AnimalKind.Heron, Places.Waders, 6, 2, 26, 9, new Flock.Nerve(11, 16), Rules.Stream(seed, 5), Ground);
             yard = new Yard(Places, Rules.Stream(seed, 3));
             swarms = new Swarms(Places, lamps, Rules.Stream(seed, 4));
+            var apiary = Apiary.For(island, plan);
+            if (apiary != null && apiary.Flights.Count != 0) Bees = new ApiaryFlight(apiary, seed);
         }
 
         // Where the lamps of an island hang.
@@ -66,6 +69,7 @@ namespace Labyrinth.Rendering
         // Fill in News first: the time, the weather, the eye and whoever is about.
         public void Step()
         {
+            Bees?.Observe(News);
             Cries = 0;
             if (News.Tick == tick) return;
             tick = News.Tick;

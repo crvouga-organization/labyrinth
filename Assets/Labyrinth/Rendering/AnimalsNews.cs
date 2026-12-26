@@ -15,6 +15,7 @@ namespace Labyrinth.Rendering
     {
         public const int Most = 224;
         public ulong Tick;
+        internal RunState Hunt { get; private set; }
         public double Seconds;
         public float Alpha, Clock, Rain, Night;     // Night from 0 in daylight to 1 in the dark
         public Point Wind;
@@ -64,7 +65,7 @@ namespace Labyrinth.Rendering
         internal readonly Basket[] Baskets = new Basket[Most];
         internal int Loaded { get; private set; }
 
-        public void Clear() => Loaded = Count = 0;
+        public void Clear() { Loaded = Count = 0; Hunt = null; }
 
         public void Resident(IIsland island, in ActorPose actor, bool tideglass = false)
         {
@@ -89,6 +90,7 @@ namespace Labyrinth.Rendering
         // that lies in wait does: it breathes, it smells, and nothing sings by it.
         public void Add(RunState run, Maze maze)
         {
+            Hunt = run;
             if (run == null) return;
             bool moved = Tick != foeTick;
             for (int i = 0; i < run.FoeCount; i++)

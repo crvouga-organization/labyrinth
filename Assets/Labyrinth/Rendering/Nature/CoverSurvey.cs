@@ -86,6 +86,7 @@ namespace Labyrinth.Rendering
         readonly FieldMargin field;
         readonly Maze maze;
         readonly RunPlan plan;
+        internal Apiary Hives => Apiary.For(island, plan);
         readonly RoadBed road;
         readonly GroundSpace space;
         readonly Dictionary<long, List<(Point A, Point B, float Half)>> paved = new Dictionary<long, List<(Point, Point, float)>>();

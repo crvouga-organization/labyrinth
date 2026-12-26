@@ -41,6 +41,7 @@ namespace Labyrinth.Checks
                 var chart = saved != null && File.Exists(saved) ? Surveyor.Read(File.ReadAllBytes(saved), seed) : Surveyor.Create(seed, null, CancellationToken.None);
                 CheckCover(chart.First, 0, stream);
                 CheckCover(chart.Second, 1, stream);
+                if (stream) CheckHoneyShelf(chart);
                 DistrictChecks.CheckPollination(chart.First);
                 DistrictChecks.CheckPollination(chart.Second);
             }
@@ -203,6 +204,7 @@ namespace Labyrinth.Checks
         static void CheckCover(IIsland island, int page, bool stream)
         {
             var plan = RunPlan.For(island, 0);
+            CheckApiary(island, plan);
             var stones = Stones.For(island, plan);
             Require(stones == Stones.For(island, plan), "a run laid its rocks twice");
             foreach (var body in stones.Bodies)

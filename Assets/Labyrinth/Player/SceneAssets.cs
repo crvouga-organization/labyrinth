@@ -84,8 +84,9 @@ namespace Labyrinth.Player
             // Picking must use the exact journeys already being drawn. A
             // first click should never rebuild the island's wildlife routes.
             Inspector = new AtlasWildlife(routes, supports);
-            if (routes.Ranges.Count != 0)
-                Wildlife = new WildBatch(Island.Frame, routes, token, supports, species => AnimalWild.Knows(species, out _));
+            var yard = Apiary.For(Island, Plan);
+            if (routes.Ranges.Count != 0 || yard?.Flights.Count > 0)
+                Wildlife = new WildBatch(Island.Frame, routes, token, supports, species => AnimalWild.Knows(species, out _), yard);
             foreach (var _ in AnimalSheet.Prepare()) token.ThrowIfCancellationRequested();
             Animals = new AnimalField(Island, Plan, routes, supports, AnimalField.Lamps(chunks), token);
             Guardians = GuardianActor.Prepare(Island, token, chunks);

@@ -109,15 +109,21 @@ namespace Labyrinth.Player
             news.Add(view.Hunt, field.Places.Maze);
         }
 
+        public ApiaryFlight Bees => field.Bees;
+
+        public void Observe(in ViewFrame frame)
+        {
+            Tell(frame);
+            field.Step();
+        }
+
         public void PressWildlife(ContactShade shade) => wildlife?.Press(shade);
 
         public void Show(in ViewFrame frame, ContactShade shade, Action<Point, float, ulong> rooting)
         {
-            wildlife?.Show(frame, rooting);
+            wildlife?.Show(frame, rooting, field.Bees);
             var before = frame.Previous.Actors;
             var after = frame.Current.Actors;
-            Tell(frame);
-            field.Step();
             view.Open();
             field.Show(before, after, frame.Passage, view.Sheet);
             view.Draw(shade);

@@ -146,6 +146,7 @@ namespace Labyrinth.Player
             if (f.Ballast.Visible) district.ShowBallast(f.Ballast.At, f.Ballast.Bottom, f.Ballast.Yaw);
             if (f.Barrel.Visible) district.ShowBarrel(f.Barrel.At, f.Barrel.Bottom, f.Barrel.Yaw);
             district.ShowTrophies(b.EarlierVoyages);
+            animals.Observe(f);
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
             animals.Show(f, district.Contacts, rooting);
@@ -223,6 +224,11 @@ namespace Labyrinth.Player
             scene = AcousticScene.Observe(Island, f.Eye, f.Height, f.Yaw, f.Wind, f.Rain,
                 view.Grip != Grip.Free || view.Won, shelter,
                 HuntWords.Around(view, f.Eye), HuntWords.Surge(view), animals.Song, animals.Dark);
+            if (animals.Bees is { Wings: > 0 } hive)
+            {
+                var at = hive.Loudest;
+                scene = scene.WithWings(new Point(at.X, at.Z), at.Y, hive.Wings);
+            }
             sound.SetScene(scene);
             var works = Island.Works;
             for (int i = 0; i < contacts.Count; ++i)

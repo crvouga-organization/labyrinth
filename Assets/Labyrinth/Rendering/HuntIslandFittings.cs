@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
+using Apiary = Labyrinth.Art.Apiary;
 using static System.MathF;
 
 namespace Labyrinth.Rendering
@@ -158,21 +159,7 @@ namespace Labyrinth.Rendering
                     f.Rod(new Vector3(.02f, 4.1f, .64f), new Vector3(.02f, 4.09f, .7f), .012f, .002f, Bronze, Matte, 4);
                     break;
                 case PlaceKind.Hives:
-                    foreach (int s in Sides) f.Block(new Vector3(s * .6f, .17f, 0), .1f, .34f, .44f, Oak, Wood);
-                    f.Block(new Vector3(0, .37f, 0), 1.7f, .06f, .56f, Cedar, Wood, .02f);
-                    for (int k = 0; k < 3; k++)
-                    {
-                        float x = -.55f + k * .55f, tall = .5f + .06f * (k % 2);
-                        const int coils = 7;
-                        for (int i = 0; i < coils; i++)
-                        {
-                            float t = i / (float)coils, r = .235f * Sqrt(1 - t * t * .92f);
-                            f.Lump(new Vector3(x, .43f + tall * t, 0), new Vector3(r, .05f, r), i % 2 == 0 ? Straw : 0xb09250u, Weave, 12, 4, .04f, (ulong)(k * 9 + i));
-                        }
-                        f.Lump(new Vector3(x, .45f, .225f), new Vector3(.05f, .035f, .02f), Char, Matte, 7, 4);
-                        f.Lump(new Vector3(x, .43f + tall, 0), new Vector3(.05f, .05f, .05f), Straw, Weave, 7, 4);
-                    }
-                    for (int i = 0; i < 6; i++) f.Lump(new Vector3(-.7f + i * .29f, .9f + .13f * (i * 5 % 4), .3f + .07f * (i % 3)), new Vector3(.013f, .01f, .018f), 0x2c2212, Matte, 5, 3);
+                    f.Skeps();
                     break;
                 case PlaceKind.Kiln:
                     f.Lump(new Vector3(0, .06f, -.15f), new Vector3(1.3f, 1.35f, 1.15f), Peat, Matte, 16, 8, .1f, 8);
@@ -849,6 +836,89 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // The woven courses rise from a slatted stand. Leave the mouth
+        // open down to the board where the foragers actually set down.
+        void Skeps()
+        {
+            foreach (int side in Sides)
+            {
+                foreach (int end in Sides)
+                {
+                    Vector3 leg = X * (end * .655f) + Z * (side * .188f);
+                    Block(leg + Y * .17f, .083f, .34f, .08f, Oak, Wood);
+                    Rod(leg + Y * .13f, leg + Y * .335f - X * (end * .26f), .027f, .031f, Oak, Wood, 4);
+                }
+                Block(Y * .324f + Z * (side * .188f), 1.56f, .078f, .065f, Cedar, Wood);
+            }
+            for (int i = -1; i <= 1; ++i)
+                Block(Y * .38f + Z * (i * .186f), 1.68f, .054f, .181f, Ash, Wood, .009f);
+
+            const int coils = 10, sides = 16;
+            for (int k = 0; k < Apiary.Skeps; ++k)
+            {
+                float x = Apiary.Side(k), tall = .50f + (k == 1 ? .084f : k == 2 ? .024f : 0);
+                Vector3 foot = X * x + Y * .407f;
+                float Radius(float t) => Apiary.Mouth * Sqrt(1 - t * t * t * .96f);
+                Vector3 Course(float angle, float reach, float up)
+                {
+                    // Hand-bound coils draw in at the willow laths.
+                    float rise = (1 - Cos(angle)) * (.0028f * Sin(3 * angle + k + 13 * up));
+                    return Out(angle, reach + .003f * Sin(angle * 5 - k + up * 9), up + rise);
+                }
+                float high = 0, radius = Apiary.Mouth;
+                for (int i = 0; i < coils; ++i)
+                {
+                    float t = (i + 1f) / coils, level = tall * t, next = Radius(t);
+                    float ridge = .5f * (high + level), proud = .5f * (next + radius) + .009f;
+                    for (int j = 0; j < sides; ++j)
+                    {
+                        if (i < 2 && j == 0) continue;
+                        float a = (j - .5f) * 2 * PI / sides, b = a + 2 * PI / sides;
+                        uint straw = (i * 7 + j * 3 + k) % 5 == 0 ? 0xc99b5f : k == 1 ? 0xd8b268u : Straw;
+                        Vector3 lo = foot + Course(a, radius, high), bottom = foot + Course(b, radius, high);
+                        Vector3 mid = foot + Course(a, proud, ridge), turn = foot + Course(b, proud, ridge);
+                        Face(lo, bottom, turn, k == 1 ? 0xb4874bu : 0xb58951u, Weave, mid);
+                        Face(mid, turn, foot + Course(b, next, level), straw, Weave, foot + Course(a, next, level));
+                    }
+                    high = level; radius = next;
+                }
+
+                // Willow bindings, a loop securing the last turn and a
+                // recessed, dark comb behind the opening.
+                for (int j = 1; j < 8; ++j)
+                {
+                    float turn = j * PI * .25f + .033f * (k - 1);
+                    for (int i = 0; i < 5; ++i)
+                    {
+                        float t = i * .2f, end = t + .2f;
+                        Rod(foot + Out(turn, Radius(t) + .012f, tall * t),
+                            foot + Out(turn + .027f, Radius(end) + .012f, tall * end),
+                            .009f, .008f, 0x78512f, Weave, 4, false, false);
+                        turn += .027f;
+                    }
+                }
+                Vector3 crown = foot + Y * tall;
+                Lump(crown, new Vector3(.064f, .023f, .064f), Straw, Weave, 8, 3);
+                Vector3 loop = crown - X * .057f;
+                for (int j = 1; j <= 6; ++j)
+                {
+                    float angle = PI * j / 6;
+                    Vector3 next = crown - X * (.057f * Cos(angle)) + Y * (.085f * Sin(angle));
+                    Rod(loop, next, .012f, .012f, Rope, Weave, 5, false, false);
+                    loop = next;
+                }
+                Block(foot + Y * .053f + Z * (Apiary.Mouth - .055f), .15f, .11f, .03f, 0x261a13, Matte);
+                const float board = Apiary.Board - .407f;
+                Block(X * x + Y * (Apiary.Board - board * .5f) + Z * (Apiary.Lip - .116f),
+                    .178f, board, .232f, k == 0 ? Sea : k == 1 ? Cedar : Moss, Wood, .005f);
+                foreach (int side in Sides)
+                {
+                    Vector3 nail = X * (x + side * .061f) + Z * (Apiary.Lip - .13f);
+                    Rod(nail + Y * Apiary.Board, nail + Y * (Apiary.Board + .004f), .008f, .008f, Iron, Metal, 6);
+                }
+            }
+        }
+
         // A two-tier sorting stand. Its feet follow the slope with the
         // rest of the landmark. The loose goods use the actual inventory.
         public Fittings Provisions(in Spot s)
@@ -940,7 +1010,12 @@ namespace Labyrinth.Rendering
                 case Ware.Smokepot: Jar(default, .19f, 0x4b5458, 0xb9b6a8); Rod(Y * .2f, new Vector3(.03f, .27f, 0), .006f, .006f, Rope, Wood, 4); return true;
                 case Ware.Songbird: Add(Songbird(), default); return true;
                 case Ware.Whetstone: Block(Y * .03f, .2f, .055f, .08f, 0x8d938f, Matte, .012f); return true;
-                case Ware.Honey: Jar(default, .17f, 0xd8942e, Straw); return true;
+                case Ware.Honey:
+                    Jar(default, .17f, 0xbc6624, Straw);
+                    Turned(default, 12, 0x652f18, Fired, (.068f, .054f), (.070f, .066f), (.069f, .068f));
+                    Turned(default, 12, 0xf1bf6c, Fired, (.072f, .093f), (.074f, .102f), (.072f, .104f));
+                    Band(.157f, .044f, .004f, Rope, 12);
+                    return true;
                 case Ware.Broth: Jar(default, .22f, 0x6b4a30, Dark); Band(.1f, .085f, .008f, Rope, 12); return true;
                 case Ware.Rum: Rod(default, Y * .16f, .05f, .055f, 0x3f5a48, Metal, 9); Rod(Y * .16f, Y * .27f, .05f, .018f, 0x3f5a48, Metal, 9); Rod(Y * .27f, Y * .3f, .016f, .016f, Straw, Wood, 6); return true;
                 case Ware.Chart: Rod(new Vector3(-.17f, .035f, 0), new Vector3(.17f, .035f, 0), .032f, .032f, 0xe2d4a4, Weave, 9); Rod(new Vector3(-.01f, .035f, 0), new Vector3(.015f, .035f, 0), .036f, .036f, Wine, Weave, 9); return true;

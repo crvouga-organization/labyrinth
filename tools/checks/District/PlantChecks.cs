@@ -394,6 +394,8 @@ namespace Labyrinth.Checks
                     lowered = MathF.Max(lowered,surveyed.Y-blossom.Y);
             }
             var plan = RunPlan.For(island,0);
+            if (Apiary.For(island,plan) is Apiary yard)
+                foreach (var trip in yard.Flights) contacts[trip.Flower] = trip.Head;
             var survey = new CoverSurvey(island,plan);
             var scatter = new CoverScatter(island,survey,Stones.For(island,plan));
             var sorted = Enumerable.Range(0,3*Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();

@@ -107,7 +107,15 @@ namespace Labyrinth.Rendering
             {
                 if (FieldGuide.Animal(home.Species).Activity != Behaviour.Pollinate || feeding.Contains(home.Food) ||
                     !PlantSupport.VisibleFlower(island, layered.Atlas, home.Food, out var flower)) continue;
-                feeding.Add(home.Food);
+                Visit(flower);
+            }
+            var yard = survey.Hives;
+            if (yard != null)
+                foreach (var trip in yard.Flights) Visit(trip.Head);
+
+            void Visit(in SiteRecord flower)
+            {
+                if (!feeding.Add(flower.Source)) return;
                 int tile = SurveyGrid.Owner(flower.At);
                 if (!visited.TryGetValue(tile, out var list)) visited.Add(tile, list = new List<SiteRecord>());
                 list.Add(flower);

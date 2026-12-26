@@ -58,7 +58,7 @@ internal static partial class Shot {
       Run ??= ThisRun();
       var routes = WildlifeRoutes.For(S);
       Field = new AnimalField(S, Run, routes, WildSeats, AnimalField.Lamps(chunks));
-      Wild = new WildBatch(S.Frame, routes, supports: WildSeats, elsewhere: species => AnimalWild.Knows(species, out _));
+      Wild = new WildBatch(S.Frame, routes, supports: WildSeats, elsewhere: species => AnimalWild.Knows(species, out _), yard: Apiary.For(S, Run));
       about = file == null ? Array.Empty<(Presence, Point, Point)>() : File.ReadAllLines(file).Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(f => f.Length > 1 && f[0] is "crew" or "foe").Select(f => (f[0] == "foe" ? Presence.Foe : Presence.Crew, Anchor(f[1]), f.Length > 3 ? Point.Forward(float.Parse(f[3]) * MathF.PI / 180) * float.Parse(f[2]) : default)).ToArray();
     }
     // The state of things so many seconds into a clip that begins at this hour.
@@ -110,6 +110,7 @@ internal static partial class Shot {
       }
       Field.News.Seconds = start + (double)t;
       Field.News.Eye = eye;
+      Field.Bees?.Observe(Field.News);
       Field.Show(animals, animals, new WildPassage(nobody, nobody, 1), sheet);
     }
   }
@@ -125,7 +126,7 @@ internal static partial class Shot {
     var horizontal = new Point(direction.X, direction.Z);
     wild.Show(new Point(news.Eye.X, news.Eye.Z), news.Eye.Y, horizontal.Yaw,
       MathF.Atan2(direction.Y, horizontal.Length), news.Clock, (float)news.Seconds, diagonal,
-      surface: Swimmers.On(S, news.Wind, news.Rain), feet: feet);
+      surface: Swimmers.On(S, news.Wind, news.Rain), feet: feet, bees: fauna.Field.Bees?.Visitors);
     if (feet.Count > 0) Stands(cam, Math.Max(picture, 0), field => field.Walkers(feet));
     if (wild.IndexCount == 0) return;
     var corners = new WildCorner[wild.Count];
