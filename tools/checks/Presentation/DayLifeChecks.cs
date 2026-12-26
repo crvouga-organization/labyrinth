@@ -126,6 +126,93 @@ namespace Labyrinth.Checks
             CheckRowing();
         }
 
+        static void SplittingBench()
+        {
+            float worst = 0, released = 1;
+            var held = new DayLife.Held[DayLife.Most];
+            foreach (int side in new[] { -1, 1 })
+            foreach (float height in new[] { 1.49f, 1.7f, 1.92f })
+            foreach (float gap in new[] { -.12f, 0, .12f })
+            {
+                var harbor = new Harbor(new Point(270, -390), Harbor.WorkingBays, new Wharf(side, true), true);
+                var house = harbor.Wharf.House(harbor, 0);
+                var face = new Point(side, 0);
+                var at = house.Bench - face * (1.33f + gap);
+                var foot = new FootSupport(at, Harbor.Deck);
+                var who = new ResidentAppearance(47, 7, 35, height, .4f, Trade.Fish);
+                var shape = BodyShape.Resident(who.Face, height);
+                var motion = new BodyMotion(shape);
+                const float dt = 1f / 60;
+                const int last = 130; // shortest service with a kilogram of catch
+                float free = 0;
+                Vector3 left = default, right = default;
+                for (int i = -30; i <= last; i++)
+                {
+                    float phase = Rules.Clamp(i / (float)last, 0, 1);
+                    float yaw = face.Yaw + MathF.Max(0, 2.4f - .06f * Math.Max(i, 0));
+                    var job = (byte)(i < 0 || i == last ? Job.Walk : Job.Tend);
+                    var a = new ActorPose(2, ActorKind.Resident, new PropPose(at, Harbor.Deck, yaw), default,
+                                          house.Bench, 1, phase, pose: job, appearance: who);
+                    var input = new BodyInput(at, Harbor.Deck, yaw, default, foot, foot) { LoadKg = 1, Gaze = house.Bench - at };
+                    DayLife.AtSlab(harbor, MarketRole.Fisher, a, ref input);
+                    var pose = motion.Step(input, dt);
+                    Require(DayLife.Have(pose, input, height, held) == 1 && held[0].What == (i < 0 ? Chattel.Basket : Chattel.Catch),
+                            "lost catch during service");
+                    var rim = held[0].At;
+                    float Palm(ArmPose arm, int sign) => Vector3.Distance(arm.Hand,
+                        Vector3.Transform(new Vector3(sign * WickerBasket.Palm, 0, 0), rim));
+                    float l = Palm(pose.LeftArm, -1), r = Palm(pose.RightArm, 1);
+                    float edge = (house.Bench.X - rim.Translation.X) * side;
+                    float bottom = rim.Translation.Y - WickerBasket.Depth * (height / WickerBasket.Bearer);
+                    if (i >= 0)
+                        Require(Vector3.Distance(pose.LeftArm.Hand, left) < .085f &&
+                                Vector3.Distance(pose.RightArm.Hand, right) < .085f, "palm jumped over the board");
+                    left = pose.LeftArm.Hand; right = pose.RightArm.Hand;
+                    if (edge < .66f) Require(bottom >= house.Part(9).Box.Top - .001f, "basket cut the table");
+                    if (phase >= .44f && phase <= .72f)
+                    {
+                        var seen = new AnimalNews.Basket(a, harbor);
+                        Require(edge < .45f && MathF.Abs(bottom - house.Part(9).Box.Top) < .001f &&
+                                new Point(rim.Translation.X, rim.Translation.Z).Distance(seen.Rim) < .001f &&
+                                MathF.Abs(rim.Translation.Y - seen.Y) < .001f &&
+                                Point.Forward(pose.ChestYaw).Dot(face) > .999f, "catch off its bearing");
+                        worst = MathF.Max(worst, MathF.Min(l, r));
+                        free = MathF.Max(free, MathF.Max(l, r));
+                        if (i == last / 2)
+                        {
+                            var restored = new BodyMotion(shape).Step(input, dt);
+                            Require(restored.BasketRim is Vector3 grip && Vector3.Distance(grip, rim.Translation) < .001f,
+                                    "restore lifted the catch");
+                        }
+                    }
+                    else worst = MathF.Max(worst, MathF.Max(l, r));
+                    if (i == last) Require(!pose.BasketRim.HasValue, "wicker left on the table");
+                }
+                // The same fisher can bring meal from the opposite store.
+                // An ordinary carrier and a visit with empty hands must
+                // leave their baskets covered or put them away altogether.
+                void Visit(MarketRole role, Point gaze, int load, Chattel? expected)
+                {
+                    var actor = new ActorPose(2, ActorKind.Resident, new PropPose(at, Harbor.Deck, face.Yaw),
+                                              default, gaze, load, .5f, pose: (byte)Job.Tend, appearance: who);
+                    var input = new BodyInput(at, Harbor.Deck, face.Yaw, default, foot, foot) { LoadKg = load };
+                    DayLife.AtSlab(harbor, role, actor, ref input);
+                    var body = motion.Step(input, dt);
+                    int n = DayLife.Have(body, input, height, held);
+                    Require(expected.HasValue ? n == 1 && held[0].What == expected : n == 0,
+                            "claimed a catch without seeing it opened");
+                }
+                Visit(MarketRole.Fisher, house.Bench, 0, null);
+                Visit(MarketRole.Sailor, house.Bench, 1, Chattel.Basket);
+                Visit(MarketRole.Fisher, harbor.Wharf.House(harbor, 1).Bench, 1, Chattel.Basket);
+                Visit(MarketRole.Fisher, house.Bench, 1, Chattel.Catch);
+                Visit(MarketRole.Fisher, house.Bench, 0, null);
+                released = MathF.Min(released, free);
+            }
+            Require(worst < .005f && released > .12f, "both hands lost the rim or neither sorted the catch");
+            Console.WriteLine($"Fish house, worst grip error {1000 * worst:F2} mm, free hand {1000 * released:F1} mm");
+        }
+
         static void CheckBasketGrip(BodyShape shape, DayLife.Held[] held)
         {
             float h = shape.Height;
@@ -169,6 +256,7 @@ namespace Labyrinth.Checks
             Passengers();
             TenderPassengers();
             CheckFaces();
+            SplittingBench();
             foreach (var (pose, job, stint) in new[]
                      {
                          (DayLife.Sleeping, Job.Sleep, Stint.None), (DayLife.Greeting, Job.Greet, Stint.None), (DayLife.Startled, Job.Startled, Stint.None),

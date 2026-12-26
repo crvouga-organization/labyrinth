@@ -426,6 +426,8 @@ namespace Labyrinth.Checks
                         "no overlapping baskets at the fish house");
                 var again = Reload(town, live);
                 var served = new HashSet<int>();
+                var progress = new float[live.Residents.Length];
+                Array.Fill(progress, -1f);
                 int ticks = 0;
                 while (ticks < 45 * Rules.Hz && queue.Any(r => live.Residents[r.Id].Destination.Equals(stance)))
                 {
@@ -442,13 +444,19 @@ namespace Labyrinth.Checks
                         var r = live.Residents[first.Id];
                         Require(r.Load == Goods.Fish && r.LoadKg == first.LoadKg && r.Deliveries == first.Deliveries,
                                 "lost or sold a basket in the queue");
+                        if (r.Job == Job.Tend && served.Contains(r.Id))
+                        {
+                            Require(r.Phase > progress[r.Id] && r.Phase < 1, "handling cycle wrapped mid-basket");
+                            progress[r.Id] = r.Phase;
+                        }
                         foreach (var next in queue)
                             if (next.Id > r.Id)
                                 Require(r.Position.Distance(live.Residents[next.Id].Position) >= .689f,
                                         "two loaded fishers walked through each other");
                     }
                 }
-                Require(queue.All(r => served.Contains(r.Id) && !live.Residents[r.Id].Destination.Equals(stance)) &&
+                Require(queue.All(r => served.Contains(r.Id) && progress[r.Id] > .95f &&
+                        !live.Residents[r.Id].Destination.Equals(stance)) &&
                         live.Save().AsSpan().SequenceEqual(again.Save()), $"queue stuck after {seconds}s at the table");
                 Console.WriteLine($"  visitor {seconds}s, {queue.Length} fishers split {queue.Sum(r => r.LoadKg)}kg in {ticks} ticks, replayed");
             }

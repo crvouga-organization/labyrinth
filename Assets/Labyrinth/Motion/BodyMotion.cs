@@ -296,6 +296,7 @@ namespace Labyrinth.Motion
             float holding = input.Handles.Active ? 1 : 0;
             bool laden = shape.Crew.Height == 0 && !input.Handles.Active && !input.Handles.OnRail && input.LoadKg > 0;
             bool cut = !ready;
+            SetBasket(input, laden, dt, cut);
             bool attending = Attend(input, dt, cut);
             float h = shape.Height, speed = input.Velocity.Length;
             float moving = Ease(speed / 0.93f);
@@ -397,6 +398,7 @@ namespace Labyrinth.Motion
             // The hip goes forward with its leg, and the ribs against it.
             float legSwing = Clamp((right.At - left.At).Dot(ahead) / h, -0.48f, 0.48f);
             float basin = hipYaw - .30f * legSwing * walking * (1 - .6f * grip);
+            if (setDown > 0) LeanToBoard(input.Position, ref center, ref basin);
             Point split = Point.Forward(basin).Right * (shape.Hips * 0.5f);
             // Lower the pelvis over a bank instead of lengthening a shin or
             // sweeping a planted boot through the surface.
@@ -416,6 +418,7 @@ namespace Labyrinth.Motion
                                   sat * (doing == Stint.Mend ? .105f : habit is 0 or 3 ? .125f : .035f) + .055f * swept)
                        + side * (.045f * Bad * lame) + input.Blow * .15f + Momentum(input.Velocity, dt) * (1 - grip);
             if (touch.Amount > 0) ReachBoard(ref bend, ref extension, center, torsoYaw);
+            if (setDown > 0) BearOnBoard(input.Position, ref bend, ref extension, ref torsoYaw);
             if (input.PullLeft.HasValue)
             {
                 // Hinge from the hips. Shorten the vertical projection as
@@ -451,7 +454,7 @@ namespace Labyrinth.Motion
             {
                 Pelvis = pelvis, HipYaw = basin, List = .045f * balance * walking, Trail = Billow(input, legSwing, dt), Chest = chest, ChestYaw = torsoYaw,
                 Neck = neck, Head = head, HeadYaw = headYaw,
-                HeadPitch = headPitch - ease * (inclination * 2 - 0.012f * breathing) - Ease(busy) * (doing == Stint.Mend ? .42f : doing == Stint.Sweep ? .30f : doing == Stint.Drink ? -.20f * Sip : 0)
+                HeadPitch = headPitch - .33f * setDown - ease * (inclination * 2 - 0.012f * breathing) - Ease(busy) * (doing == Stint.Mend ? .42f : doing == Stint.Sweep ? .30f : doing == Stint.Drink ? -.20f * Sip : 0)
                           - 0.078f * exertion - 0.065f * Clamp(input.Fatigue, 0, 1) - .09f * hurt - .30f * knelt
                           + .05f * Beat(0).Y - .5f * input.Blow.Dot(ahead),
                 EyeYaw = eyeYaw, EyePitch = eyePitch, Effort = exertion, Grip = grip, RailForward = railForward,
@@ -462,6 +465,8 @@ namespace Labyrinth.Motion
                 Clamp(0.5f + balance * 0.48f + restShift * 0.26f, 0.02f, 0.98f);
             pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
+            pose.Catch = catchSeen;
+            if (setDown > 0) pose.BasketRim = RestBasket(pose);
             pose.Tool = input.Dining.Height > 0 ? Beaker(input, pose) : Tool(input, chest);
             if (lantern > 0) steady += (chest - XYZ(input.Position) - steady) * (cut || !hung ? 1 : Follow(3, dt));
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
@@ -833,6 +838,12 @@ namespace Labyrinth.Motion
                 // just inside it, however light the contents. Effort
                 // still changes the stride and the weight on the hips.
                 var rim = pose.Chest + (across * (WickerBasket.Palm / WickerBasket.Bearer) + forward * .211f - up * .169f) * h;
+                if (pose.BasketRim is Vector3 supported)
+                {
+                    rim = supported + across * (h * WickerBasket.Palm / WickerBasket.Bearer);
+                    if (side == leadingHand)
+                        rim += (-across * .13f + up * (.28f * (1 - sorting) + .038f) - forward * .04f) * sorting;
+                }
                 hand = Vector3.Lerp(hand, rim, Ease(basket));
             }
             else if (exertion > 0 && !handles.Active && shape.Crew.Height > 0)

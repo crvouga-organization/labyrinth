@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
 using Labyrinth.Rendering;
@@ -11,7 +12,7 @@ namespace Labyrinth.Player
     internal static class DayLife
     {
         // Resident poses in ActorPose, checked against Life.Job.
-        internal const byte Sleeping = 0, Resting = 1, Tending = 3, Greeting = 4, Startled = 5, Mending = 6, Sweeping = 7, Sitting = 8, Drinking = 9, Angling = 10;
+        internal const byte Sleeping = 0, Resting = 1, Tending = WickerBasket.Tending, Greeting = 4, Startled = 5, Mending = 6, Sweeping = 7, Sitting = 8, Drinking = 9, Angling = 10;
         internal const int Most = 2;
 
         internal readonly struct Held
@@ -21,13 +22,28 @@ namespace Labyrinth.Player
             public Held(Chattel what, Matrix4x4 at) { What = what; At = at; }
         }
 
+        internal static void AtSlab(Harbor harbor, MarketRole role, in ActorPose actor, ref BodyInput input,
+                                    in ActorPose previous = default, float alpha = 1)
+        {
+            if (role != MarketRole.Fisher || !WickerBasket.Splitting(harbor, actor, out var bench)) return;
+            input.FishBoard = WickerBasket.Rest(actor.Body.At, bench);
+            input.Sorting = previous.Id == actor.Id && WickerBasket.Splitting(harbor, previous, out _)
+                ? previous.Phase + alpha * (actor.Phase - previous.Phase) : actor.Phase;
+        }
+
         public static void Observe(IIsland island, in ActorPose actor, ref BodyInput input,
                                    in ActorPose previous = default, float alpha = 1)
         {
             if (actor.Kind != ActorKind.Resident) return;
             input.Cheer = actor.Pose switch { Greeting => 1, Drinking => .6f, Sitting => .3f, _ => 0 };
             input.Alarm = actor.Pose == Startled ? 1 : 0;
-            if (actor.Velocity.Squared > 0 || actor.LoadKg > 0) return;
+            if (actor.Velocity.Squared > 0) return;
+            if (actor.LoadKg > 0)
+            {
+                if (island != null && actor.Pose == Tending)
+                    AtSlab(island.Port.Harbor, Market.For(island).Role(actor.Id), actor, ref input, previous, alpha);
+                return;
+            }
             if ((actor.Pose == Tending || actor.Pose == Resting || actor.Pose == Greeting) && island is ISettlement homes &&
                 (uint)actor.Id < homes.Homes.Count && homes.Plots[homes.Homes[actor.Id].Plot].Walls.Contains(actor.Body.At) &&
                 Interior.TryGet(island, actor.Id, out var room) && room.Furnished &&
@@ -88,7 +104,7 @@ namespace Labyrinth.Player
         public static int Have(in BodyPose pose, in BodyInput input, float height, Span<Held> into)
         {
             int n = 0;
-            float size = height / 1.72f;
+            float size = height / WickerBasket.Bearer;
             var up = Vector3.UnitY;
             Vector3 Ahead(float yaw) { var p = Point.Forward(yaw); return new Vector3(p.X, 0, p.Z); }
             Matrix4x4 Frame(Vector3 at, Vector3 y, Vector3 z, float scale)
@@ -120,7 +136,8 @@ namespace Labyrinth.Player
             }
             if (input.LoadKg > 0 && !input.Handles.Active)
             {
-                into[n++] = new Held(Chattel.Basket, Frame((pose.LeftArm.Hand + pose.RightArm.Hand) * .5f, up, Ahead(pose.ChestYaw), size));
+                var rim = pose.BasketRim ?? (pose.LeftArm.Hand + pose.RightArm.Hand) * .5f;
+                into[n++] = new Held(pose.Catch ? Chattel.Catch : Chattel.Basket, Frame(rim, up, Ahead(pose.ChestYaw), size));
                 return n;
             }
             var forward = Ahead(pose.HipYaw);

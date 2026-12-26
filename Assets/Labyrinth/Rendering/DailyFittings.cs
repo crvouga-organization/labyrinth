@@ -6,7 +6,7 @@ using static System.MathF;
 namespace Labyrinth.Rendering
 {
     // What people have about them on an ordinary day. Metres, for somebody 1.72 m tall.
-    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Beaker, Water, Count }
+    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Beaker, Water, Catch, Count }
 
     internal sealed partial class Fittings
     {
@@ -41,11 +41,12 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 6; ++i)
                         f.Rod(Z*(.063f+i*.013f),Z*(.075f+i*.013f),.053f,.052f,i%2 == 0 ? straw : linen,Weave,10,false,false);
                     break;
+                case Chattel.Catch:
                 case Chattel.Basket:
                 {
                     // Held before the belly by both rims. The origin is midway between the hands.
                     const int around = 12;
-                    float[] high = { -.17f, -.165f, -.09f, 0 }, wide = { .02f, .135f, .165f, WickerBasket.Radius };
+                    float[] high = { -WickerBasket.Depth, -.165f, -.09f, 0 }, wide = { .02f, .135f, .165f, WickerBasket.Radius };
                     Vector3 On(int i, int j) => new Vector3(Sin(2 * PI * i / around) * wide[j] * WickerBasket.Bow, high[j], Cos(2 * PI * i / around) * wide[j] * .9f);
                     for (int i = 0; i < around; i++)
                         for (int j = 0; j < 3; j++)
@@ -55,6 +56,30 @@ namespace Labyrinth.Rendering
                         }
                     for (int i = 0; i < around; i++) f.Rod(On(i, 3), On(i + 1, 3), .014f, .014f, withy, Weave, 5, false, false);
                     f.Lump(-Y * .045f, new Vector3(.17f, .055f, .135f), linen, Weave, 9, 5, .3f, 7);
+                    if (kind == Chattel.Catch)
+                    {
+                        // Little silver fish lie head to tail on the cloth.
+                        // Their tails follow the same fork as the larger fish
+                        // on the cutting board, clear of both handholds.
+                        for (int i = -1; i <= 1; i += 2)
+                        {
+                            Vector3 along = X * i;
+                            Vector3 at = Z * (i * .055f) + Y * .019f + along * .024f;
+                            f.Lump(at, new Vector3(.126f, .033f, .047f), 0xb4d2cb, Matte, 8, 5, .08f, 3);
+                            f.Rod(at - along*.10f + Y*.021f, at + along*.076f + Y*.018f,
+                                  .008f,.021f,0x22515b,Matte,6);
+                            Vector3 tail = at - along * .091f;
+                            for (int j = -1; j <= 1; j += 2)
+                            {
+                                Vector3 tip = tail - along*.078f + Z*(.039f*j) + Y*.031f;
+                                f.Rod(tail, tip, .014f,.003f,0x426b77,Matte,5);
+                            }
+                            Vector3 eye = at + along*.086f + Y*.023f;
+                            f.Lump(eye, new Vector3(.012f,.008f,.012f),0xdea561,Matte,6,3);
+                            f.Lump(eye + Y*.005f, new Vector3(.007f),0x142223,Matte,6,3);
+                        }
+                        break;
+                    }
                     f.Lump(new Vector3(.05f, -.005f, .02f), new Vector3(.07f, .04f, .06f), clay, Matte, 7, 5, .2f, 9, soft: true);
                     f.Lump(new Vector3(-.06f, 0, -.02f), new Vector3(.06f, .04f, .06f), straw, Weave, 7, 5, .2f, 11);
                     break;

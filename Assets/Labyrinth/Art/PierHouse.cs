@@ -304,10 +304,11 @@ namespace Labyrinth.Art
                     Cask(salt+X*(1.137f*i),.77f);
                 Cask(store-X*.46f,1.04f);
                 Crate(store+X*.446f,.832f);
-                Box(table+Z*.46f+Y*.027f,.831f,.054f,1.13f,0x65422f);
+                // Leave the centre plank clear for the incoming wicker.
+                Box(table+Z*.90f+Y*.027f,.831f,.054f,1.13f,0x65422f);
                 if (!supplied) return;
                 for (int i = -1; i <= 1; i++)
-                    Fish(table+Z*(.09f+i*.296f)+sea*(.35f*i)+Y*.106f,Z,Y,.64f);
+                    Fish(table+Z*(.9f+i*.34f)+sea*(-.32f+.04f*i)+Y*.106f,sea,Y,.64f);
                 for (int i = 0; i < 5; i++)
                     Fish(table+Z*(-1.49f+i*.184f)+sea*.328f+Y*.05f,-sea,Y,.571f);
                 // Suspended from the tie over the salt tubs.

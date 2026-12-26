@@ -43,7 +43,7 @@ namespace Labyrinth.Rendering
             internal readonly int Fisher;
             internal readonly Point Rim, Velocity;
             internal readonly float Y, Width;
-            internal Basket(in ActorPose actor)
+            internal Basket(in ActorPose actor, Harbor harbor)
             {
                 Fisher = actor.Id; Velocity = actor.Velocity;
                 float height = actor.Appearance?.Height ?? 1.7f;
@@ -51,6 +51,12 @@ namespace Labyrinth.Rendering
                 // Keep it available when the body is outside the view.
                 Rim = actor.Body.At + Point.Forward(actor.Body.Yaw) * (WickerBasket.Forward * height);
                 Y = actor.Body.Bottom + WickerBasket.High * height;
+                if (WickerBasket.Splitting(harbor, actor, out var bench))
+                {
+                    float held = WickerBasket.SetDown(actor.Phase);
+                    Rim += (WickerBasket.Rest(actor.Body.At, bench) - Rim) * held;
+                    Y += (WickerBasket.RimY(height) - Y) * held + WickerBasket.Lift(held);
+                }
                 Width = 2 * WickerBasket.HalfWidth * (height / WickerBasket.Bearer);
             }
         }
@@ -69,7 +75,7 @@ namespace Labyrinth.Rendering
             var harbor = island.Port.Harbor;
             if (harbor.Wharf.Count > 0 && harbor.OnPier(body.At) &&
                 Market.For(island).Role(actor.Id) == MarketRole.Fisher)
-                Baskets[Loaded++] = new Basket(actor);
+                Baskets[Loaded++] = new Basket(actor, harbor);
         }
 
         public void Add(Presence who, Point at, float y, float pace, bool abroad = false)

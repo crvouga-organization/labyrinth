@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static Labyrinth.Contracts.Rules;
 
@@ -36,6 +37,54 @@ namespace Labyrinth.Motion
     // so a child gets a lower stool and a shorter broom.
     public sealed partial class BodyMotion
     {
+        // A fish basket comes to rest on the plank. While it has a
+        // bearing independent of the fingers one hand can sort the catch.
+        Point board;
+        float setDown, sorting;
+        bool catchSeen;
+
+        void SetBasket(in BodyInput input, bool laden, float dt, bool cut)
+        {
+            bool active = laden && input.FishBoard.HasValue;
+            if (active) board = input.FishBoard.Value;
+            // A visitor can also see a fisher carrying flour. Keep the
+            // cloth on until the catch is actually opened at the table.
+            catchSeen = active || (catchSeen && laden && !cut);
+            float amount = active ? WickerBasket.SetDown(input.Sorting) : 0;
+            // Reload directly onto the bearing. During an interruption the
+            // arms have to travel back, including a return to the same job.
+            float FollowContact(float before, float after, float rate) => !laden || cut
+                ? after : before + Clamp(after - before, -rate * dt, rate * dt);
+            setDown = FollowContact(setDown, amount, 3.5f);
+            float sort = active && setDown >= .999f ? Ease((input.Sorting - .44f) / .105f) *
+                         Ease((.72f - input.Sorting) / .105f) : 0;
+            sorting = FollowContact(sorting, sort, 7.5f);
+        }
+
+        void LeanToBoard(Point at, ref Point center, ref float yaw)
+        {
+            var face = (board - at).Unit;
+            float lead = Clamp(board.Distance(at) - .446f * shape.Height, .09f, .167f);
+            center += (at + face * lead - center) * setDown;
+            yaw += Delta(face.Yaw - yaw) * setDown;
+        }
+
+        void BearOnBoard(Point at, ref Point bend, ref float extension, ref float yaw)
+        {
+            var face = (board - at).Unit;
+            float reach = Clamp(board.Distance(at) / shape.Height - .400f, .157f, .218f);
+            bend += (face * reach - bend) * setDown;
+            extension += (.278f - MathF.Sqrt(.278f * .278f - reach * reach) - extension) * setDown;
+            yaw += Delta(face.Yaw - yaw) * setDown;
+        }
+
+        Vector3 RestBasket(in BodyPose pose)
+        {
+            var hand = pose.Chest + (XYZ(Point.Forward(pose.ChestYaw)) * .211f - Vector3.UnitY * .169f) * shape.Height;
+            var rim = XYZ(board, WickerBasket.RimY(shape.Height));
+            return Vector3.Lerp(hand, rim, setDown) + Vector3.UnitY * WickerBasket.Lift(setDown);
+        }
+
         internal const float Stool = .245f; // from the ground to the top of a seat
         const float Perched = .300f;        // hips of somebody on one
         float seated, busy;

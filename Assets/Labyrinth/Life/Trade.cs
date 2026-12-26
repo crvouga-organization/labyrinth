@@ -107,6 +107,10 @@ namespace Labyrinth.Life
             Sound(Source.Wheel, 0, LifeCue.Grind, wheel, current.Water, MathF.Min(1, drive), kg);
         }
 
+        const int HandlingSeconds = 2;
+        static int HandlingTicks(in Resident r, Mind m, int seconds) =>
+            seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
+
         void Service(ref Resident r, Mind m)
         {
             Errand here = r.Errand;
@@ -121,10 +125,10 @@ namespace Labyrinth.Life
                 // Only empty hands can begin the full shift behind the bar.
                 int seconds = shift || casting ? ShiftSeconds(r, m.Site) :
                     r.LoadKg == 0 && hall != null && r.Destination.Equals(hall.Room.Host) ? 18 + Math.Min(24, households) :
-                    here == Errand.Quay ? 6 : 2;
+                    here == Errand.Quay ? 6 : HandlingSeconds;
                 m.Random = Rules.Stream(m.Random, 392);
                 m.Work = here == Errand.Well ? DrawTicks(r, m) :
-                         seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
+                         HandlingTicks(r, m, seconds);
                 if (fishing && !casting) m.Work = Hz + 1; // check the lines at the landing
                 if (here == Errand.Serve)
                 {
@@ -150,6 +154,10 @@ namespace Labyrinth.Life
             // enough time for the final handling before a collection.
             bool breathe = shift && m.Work > 2 * Hz && m.Work <= (2 + r.Patience) * Hz;
             Pause(ref r, m, breathe ? Job.Rest : Job.Tend, face);
+            // The catch is set down, sorted and lifted during this one
+            // service. Keep its phase tied to the saved work remaining.
+            if (table && house.Fish)
+                r.Motion.Phase = Rules.Clamp(1 - m.Work / (float)HandlingTicks(r, m, HandlingSeconds), 0, 1);
             if (here == Errand.Serve)
             {
                 if (m.Work > 1) m.Work--;
