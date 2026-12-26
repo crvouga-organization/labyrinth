@@ -72,15 +72,21 @@ namespace Labyrinth.Simulation
             Sailor me = seats[seat];
             if (!me.Active || Sailing) return false;
             var launch = Harbor.Passage(Phase);
-            if (launch.Davits && Phase == 0)
+            if (launch.Davits)
                 foreach (var other in seats)
                 {
-                    if (!other.Active || MathF.Abs(other.Y-launch.Sole) > .32f) continue;
+                    if (!other.Active || MathF.Abs(other.Y-launch.Floor(other.Position)) > .32f) continue;
                     Point q = launch.Local(other.Position);
-                    if (MathF.Abs(q.Z) < Tender.Gap+Mechanics.SailorRadius &&
-                        q.X > Tender.Hinge-.5f*Tender.Gate-Mechanics.SailorRadius-.004f &&
-                        q.X < Tender.HalfBeam+Mechanics.SailorRadius)
-                        return false;
+                    const float r = Mechanics.SailorRadius;
+                    if (Phase == 0)
+                    {
+                        if (MathF.Abs(q.Z) < Tender.Gap+r && q.X > Tender.Hinge-.5f*Tender.Gate-r-.004f &&
+                            q.X < Tender.HalfBeam+r) return false;
+                    }
+                    // A boot straddling either end of the breast hook
+                    // prevents the brow from running down its guides.
+                    else if (MathF.Abs(q.X) < Tender.Landing+r && q.Z > Tender.Head-r &&
+                             q.Z < Tender.HalfLength+r) return false;
                 }
             if (launch.Contains(me.Position, .42f, .95f))
                 return MathF.Abs(me.Y - launch.Floor(me.Position)) <= .32f;

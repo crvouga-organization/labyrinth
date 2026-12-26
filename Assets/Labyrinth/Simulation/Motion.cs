@@ -46,6 +46,7 @@ namespace Labyrinth.Simulation
                     v = AroundWalkers(id, b, v);
                     v = AroundGuardians(id, b, v);
                     v = AroundRun(id, b, v);
+                    if (b.On(Support.Boat) && frame.Launch.Davits) v = AtBrow(b.Position,v);
                     if (!swimming) rise = WalkingRise(b, v);
                 }
                 frame.Bodies[seat] = new BodyDrive(b, Mass(id), Mechanics.SailorRadius, Mechanics.SailorHeight, v, rise);
@@ -83,6 +84,24 @@ namespace Labyrinth.Simulation
 
         Point Drift(Body b) => b.On(Support.Boat) ? frame.Launch.DriftTo(frame.LaunchTo, b.Position) : Ride(b);
 
+        // Where the descending plank meets the fixed breast hook the
+        // round toe loses clearance progressively. Project only the
+        // forward component, in the moving hull's own frame. A heel on
+        // the upper ledge can still step down or leave at the pier.
+        Point AtBrow(Point feet, Point velocity)
+        {
+            var next = frame.LaunchTo;
+            if (next.HeadY >= Tender.Drop && next.Tick <= Tender.Passage) return velocity;
+            float here = frame.Launch.Local(feet).Z;
+            if (here < Tender.Toe || here >= Tender.Head) return velocity;
+            const float radius = Mechanics.SailorRadius;
+            float clear = MathF.Max(0,radius-(Tender.Drop-next.HeadY));
+            float edge = Tender.Head-MathF.Sqrt(radius*radius-clear*clear)-.003f;
+            float wish = next.Local(feet+velocity*Rules.Seconds).Z;
+            float correction = wish-MathF.Max(edge,here-.04f);
+            return correction > 0 ? velocity-next.Forward*(correction*Rules.Hz) : velocity;
+        }
+
         static Point Towards(Point d, float response, float max) =>
             d.Unit * MathF.Min(d.Length * response, max);
 
@@ -93,7 +112,8 @@ namespace Labyrinth.Simulation
             if (b.On(Support.Boat) && frame.Launch.Davits)
             {
                 Point target = b.Position + v * Rules.Seconds;
-                return (frame.LaunchTo.Floor(target) - frame.Launch.Floor(b.Position)) * Rules.Hz;
+                float rise = frame.LaunchTo.Floor(target)-frame.Launch.Floor(b.Position);
+                return MathF.Abs(rise) <= .22f ? rise*Rules.Hz : b.Vertical;
             }
             return WalkingRise(Island, b, v);
         }

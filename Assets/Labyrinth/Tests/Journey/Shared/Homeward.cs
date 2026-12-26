@@ -186,6 +186,32 @@ namespace Labyrinth.Tests.Journey
             Go(Harbor.Berth);
             Check(game.HeldBy(0) && !game.Won && game.Seat(0).Body.On(Support.Boat),
                 "return launch contact");
+            if (Harbor.Davits && !report.Cooperative)
+            {
+                // A returning carrier can order home while the other
+                // player is still standing at the heel of the brow.
+                using var trial = Fork();
+                trial.stage = "Loaded brow";
+                trial.Join(1);
+                trial.Go(Harbor.Berth+new Point(-.014f,2.54f),1);
+                trial.Check(trial.game.Hint(0).Action != UseAction.Home,"lowered the plank under an arriving passenger");
+                trial.Step(trial.Input(0,verb:Verb.Use));
+                trial.Check(trial.game.Phase == Harbor.Crossing && trial.game.HeldBy(0),"lowered the brow through a boot");
+                trial.Go(Harbor.Berth+new Point(.014f,1.086f),1);
+                Point rider = trial.game[1].Position-Harbor.Berth;
+                trial.Use(UseAction.Home);
+                do
+                {
+                    var pose = Harbor.Passage(trial.game.Phase);
+                    var feet = trial.game[1];
+                    trial.Check(trial.game.HeldBy(0) && !trial.game.Won &&
+                        feet.Position.Distance(pose.World(rider)) < .12f &&
+                        System.MathF.Abs(feet.Y-pose.Floor(feet.Position)) < .1f,
+                        $"rider on loaded brow at {pose.Tick}, {pose.Local(feet.Position)}, y {feet.Y-pose.Sole:F3}");
+                    trial.Step();
+                }
+                while (trial.game.Phase > 0);
+            }
             Use(UseAction.Home);
             Wait(Rules.Hz - 1);
             Check(game.Phase > Harbor.Crossing && !game.Won, "wrong homeward phase");

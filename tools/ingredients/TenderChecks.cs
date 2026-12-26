@@ -55,6 +55,10 @@ namespace Labyrinth.Baking
                 }
             }
 
+            // A passenger pressing against the fixed breast hook must
+            // be able to step aft again after the yoke takes the weight.
+            Require(Tender.BowEye-.5f*Tender.YokeDepth > Tender.Head+.045f &&
+                Tender.BowEye < Tender.HalfLength-.075f, "front yoke over passenger space");
             // Move only the pier toe. The stowed boat and davit foot go with
             // the anchorage. The physical route, cadence and fixed point on
             // shore are invariant under the longitudinal translation.

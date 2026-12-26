@@ -99,11 +99,11 @@ namespace Labyrinth.Checks
             var home = harbor.Boat(0);
             if (davits)
             {
-                Require(!At(home,Tender.Hinge,.32f,0) && At(home,0,Tender.Ring,Tender.Span),"guard lost the port gate or yoke");
+                Require(!At(home,Tender.Hinge,.32f,0) && At(home,0,Tender.Ring,Tender.BowEye),"guard lost the port gate or yoke");
                 view.Phase = harbor.Crossing;
                 var pier = harbor.Boat(view.Phase);
                 Require(At(pier,Tender.Hinge,.32f-Tender.Drop,0) && At(pier,0,-.20f,2.46f) &&
-                    !At(home,0,Tender.Ring,Tender.Span) && At(home,0,2.53f,Tender.Span),
+                    !At(home,0,Tender.Ring,Tender.BowEye) && At(home,0,2.53f,Tender.BowEye),
                     "guard missed the closed shutter, sloping brow or retracted forward bridle");
                 return;
             }

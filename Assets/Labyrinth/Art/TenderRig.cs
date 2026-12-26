@@ -20,7 +20,7 @@ namespace Labyrinth.Art
         public V Normal(V n) => V.Normalize(V.Transform(n/Scale,Turn));
         internal static readonly V Drum = new V(Tender.Foot-.168f,1.137f,0);
         internal const float EyeX = .619f, EyeY = .839f, Hinge = EyeY+.148f, Bottom = .428f;
-        internal static V Eye(int side, int end) => new V(side*EyeX,EyeY,end*Tender.Span);
+        internal static V Eye(int side, int end) => new V(side*EyeX,EyeY,Tender.Eye(end));
         public static string Name(TenderPart part) => part.ToString().ToLowerInvariant();
 
         public static TenderRig Frame(TenderPart part, Harbor harbor, in BoatPose pose, in Ride ride)

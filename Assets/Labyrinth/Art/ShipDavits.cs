@@ -14,9 +14,9 @@ namespace Labyrinth.Art
             V deck = At(harbor.Ship,Harbor.Deck);
             foreach (int end in Sides)
             {
-                V step = deck+new V(Tender.Foot,0,Tender.Station+end*Tender.Span);
+                V step = deck+new V(Tender.Foot,0,Tender.Station+Tender.Eye(end));
                 V head = deck+At(Tender.Block(end),Tender.Strand);
-                V drum = deck+TenderRig.Drum+Z*(Tender.Station+end*Tender.Span);
+                V drum = deck+TenderRig.Drum+Z*(Tender.Station+Tender.Eye(end));
                 Box(step+Y*.117f,.359f,.234f,.467f,Pitch);
                 Box(step+Y*.215f,.387f,.042f,.485f,Brass,Metal);
                 V heel = step+Y*2.715f-X*.086f;
@@ -52,7 +52,7 @@ namespace Labyrinth.Art
                 V strap = step+Y*2.31f-X*.084f;
                 Cord(strap,step+Z*end*.895f+Y*.842f,.027f,.019f,Pitch);
                 Box(step+Z*end*.895f+Y*.851f,.169f,.204f,.118f,Iron,Metal);
-                Coil(step+Z*end*.521f+X*.328f+Y*.012f,.185f);
+                if (end < 0) Coil(step-Z*.521f+X*.328f+Y*.012f,.185f);
             }
             V brake = deck+At(Tender.Brake,Tender.BrakePivot);
             Box(brake-X*.071f,.204f,.113f,.473f,Iron,Metal);
@@ -109,22 +109,22 @@ namespace Labyrinth.Art
                     }
                     break;
                 case TenderPart.Drums:
-                    foreach (int end in Sides) FallDrum(Z*(end*Tender.Span));
+                    foreach (int end in Sides) FallDrum(Z*(Tender.Eye(end)));
                     break;
                 case TenderPart.Falls:
                     foreach (int end in Sides)
                     foreach (float x in new[] {-.154f,-.014f,.014f,.154f})
                     {
-                        V foot = new V(x,0,end*Tender.Span+.027f);
+                        V foot = new V(x,0,Tender.Eye(end)+.027f);
                         Spar(foot,foot+Y,.014f,.014f,Hemp,Rope,6,false);
                     }
                     break;
                 case TenderPart.Yokes:
-                    foreach (int end in Sides) Bridle(Z*(end*Tender.Span));
+                    foreach (int end in Sides) Bridle(Z*(Tender.Eye(end)));
                     break;
                 case TenderPart.Port:
                 case TenderPart.Starboard:
-                    foreach (int end in Sides) Jaw(Z*(end*Tender.Span),part == TenderPart.Port ? -1 : 1);
+                    foreach (int end in Sides) Jaw(Z*(Tender.Eye(end)),part == TenderPart.Port ? -1 : 1);
                     break;
                 default: throw new ArgumentOutOfRangeException(nameof(part));
             }

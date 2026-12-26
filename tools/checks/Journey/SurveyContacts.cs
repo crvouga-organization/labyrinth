@@ -190,8 +190,10 @@ namespace Labyrinth.Checks.Journey
                         var fit = craft.Fit(harbor,gear);
                         if (GearBlocks(fit,a,y,b,yTo,pad,height)) return true;
                     }
+                    bool lowered = source.HeadY == Tender.Drop && craft.HeadY == Tender.Drop &&
+                                   y >= source.Floor(a)-.06f;
                     if (TenderBlocks(source.Local(a),y-source.Sole,craft.Local(b),yTo-craft.Sole,pad,height,
-                                     sightFrom.HasValue)) return true;
+                                     sightFrom.HasValue,lowered)) return true;
                 }
                 else if (LaunchBlocks(a-source.Center,y,b-boat,yTo,pad,height)) return true;
             }
@@ -414,13 +416,14 @@ namespace Labyrinth.Checks.Journey
                 Cut(p.Y,q.Y,.5f*fit.Height + MathF.Abs(ca*cb)*halfY+(MathF.Abs(sa)+MathF.Abs(sb))*pad);
         }
 
-        static bool TenderBlocks(Point a, float ay, Point b, float by, float pad, float height, bool ray)
+        static bool TenderBlocks(Point a, float ay, Point b, float by, float pad, float height, bool ray, bool lowered)
         {
             for (int i = 0; i < Tender.Boards.Count; ++i)
             {
                 var part = Tender.Boards[i];
                 if (!ray && part.Kind == ShipLayout.Part.Deck &&
-                    (part.Top < Tender.Drop || MathF.Max(ay,by) > Tender.Drop-.24f)) continue;
+                    (part.Top < Tender.Drop || lowered || MathF.Max(ay,by) > Tender.Drop-.24f ||
+                     a.Z < Tender.Head && b.Z <= a.Z+.0001f)) continue;
                 if (MathF.Min(ay,by) >= part.Top || MathF.Max(ay,by)+height <= part.Bottom) continue;
                 float enter = 0, exit = 1;
                 if (ay != by)
@@ -595,7 +598,19 @@ namespace Labyrinth.Checks.Journey
                     relief.HitsEdge(q, b.Y, site.Sample(q).Y, d.Radius, d.Height) ||
                     relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius,
                                    MathF.Max(0, d.Height - .22f), step: true))
-                    q = yielding && i < Rules.Crew && Free(b.Position, b.Y, b.Y + d.Height, d.Radius, out Point freed) ? freed : b.Position;
+                {
+                    // A stopped rider still shares the moving boat's drift.
+                    // Recheck that path against any independent obstruction.
+                    Point carry = b.Position + motion.Launch.DriftTo(craft,b.Position);
+                    if (craft.Davits && i < Rules.Crew && b.On(Support.Boat) &&
+                        !Blocked(b.Position,carry,b.Y,b.Y+d.Height,d.Radius,false,boatFrom:motion.Launch))
+                    {
+                        q = carry;
+                        vertical = (craft.Floor(q)-motion.Launch.Floor(b.Position))*Rules.Hz-Mechanics.Gravity*Rules.Seconds;
+                        y = b.Y+vertical*Rules.Seconds;
+                    }
+                    else q = yielding && i < Rules.Crew && Free(b.Position, b.Y, b.Y + d.Height, d.Radius, out Point freed) ? freed : b.Position;
+                }
                 if (i < Rules.Crew) Push(b.Position, ref q, ref stone);
                 bool rim = false;
                 if (id == BodyId.Tideglass)
@@ -743,7 +758,10 @@ namespace Labyrinth.Checks.Journey
                         floor = Floor(id, q, b.Y, out surface);
                     }
                     if (floor - b.Y > 0.22f)
-                        throw new InvalidDataException($"Unsupported step for {id} at {q}: {floor - b.Y} m");
+                        throw new InvalidDataException($"Unsupported step for {id} at {q}: {floor - b.Y} m, " +
+                            $"{b.Support} to {surface}, phase {motion.Launch.Tick} to {craft.Tick}, " +
+                            $"local {motion.Launch.Local(b.Position)} to {craft.Local(q)}, " +
+                            $"sole {b.Y-motion.Launch.Sole:F3} to {floor-craft.Sole:F3}");
                     y = floor;
                     vertical = 0;
                     report.Bear(id, surface, 1, d.Kg * Mechanics.Gravity * Rules.Seconds);

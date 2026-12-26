@@ -9,9 +9,9 @@ namespace Labyrinth.Art
         // Narrow hung transom, hollow entry and a high, raked forefoot.
         // A clinker lap projects past the seam of the strake below it.
         static readonly float[] Moulds = {
-            -Tender.HalfLength,-2.766f,-2.584f,-2.337f,Tender.LockZ,-Tender.Span,
+            -Tender.HalfLength,-2.766f,-2.584f,-2.337f,Tender.LockZ,Tender.SternEye,
             -1.42f,Tender.Stern,-Tender.Gap,-.414f,0,.414f,Tender.Gap,Tender.Toe,
-            1.42f,1.74f,Tender.Span,2.287f,2.482f,Tender.Head,2.778f,Tender.HalfLength
+            1.42f,1.74f,-Tender.SternEye,2.287f,2.482f,Tender.Head,Tender.BowEye,Tender.HalfLength
         };
         const int Fleck = 0xe4d2a8, Boot = 0x933e29, Blue = 0x273638, Ash = 0xc69c64;
         static readonly (float h, float b, int paint)[] Laps = {
@@ -127,9 +127,10 @@ namespace Labyrinth.Art
                     V foot = eye-Y*.077f;
                     // Through-bolts carry the boat's weight to a doubled
                     // frame. The open eye remains aboard when released.
-                    V knee = new V(s*.569f,.071f,end*Tender.Span);
+                    V knee = end < 0 ? new V(s*.569f,.071f,Tender.SternEye) :
+                        new V(s*(Tender.Landing-.009f),.587f,Tender.Head);
                     Beam(knee,foot-Y*.024f,.079f,Teak,Wood,.068f);
-                    V rub = Lap(end*Tender.Span,s,Laps.Length-1);
+                    V rub = Lap(end < 0 ? Tender.SternEye : Tender.Head,s,Laps.Length-1);
                     Beam(rub-n*.046f-Y*.128f,foot-Y*.065f,.068f,Oak);
                     Box(foot-Y*.022f,.095f,.046f,.152f,Iron,Metal);
                     Hoop(eye,Z,Y,.071f,.018f,Brass,Metal,14);

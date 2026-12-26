@@ -250,6 +250,7 @@ namespace Labyrinth.Tests.Journey
             Join(2); Join(3);
             for (int i = 0; i < Rules.Crew; ++i) Board(i,i == Rules.Crew-1);
             Order(2,UseAction.Ashore);
+            float forward = 0;
             for (int t = 1; t < 2*Harbor.Crossing; t++)
             {
                 Check(game.Phase == t,"lost travel on the loaded crossing");
@@ -257,14 +258,39 @@ namespace Labyrinth.Tests.Journey
                 for (int id = 0; id < Rules.Crew; ++id)
                 {
                     var p = game[id];
-                    Check(game.Seat(id).Body.On(Support.Boat) && MathF.Abs(p.Y-craft.Sole) < .096f &&
-                        craft.Local(p.Position).Distance(Place(id)) < .103f,
-                        $"lost passenger {id} at {t}, local {craft.Local(p.Position)}");
+                    Point local = craft.Local(p.Position);
+                    bool pressing = id == 3 && t > Harbor.Crossing;
+                    Check(game.Seat(id).Body.On(Support.Boat) && MathF.Abs(p.Y-craft.Floor(p.Position)) < .096f &&
+                        (pressing ? MathF.Abs(local.X) < .08f && local.Z > 2.04f && local.Z < 2.56f :
+                                    local.Distance(Place(id)) < .103f),$"lost passenger {id} at {t}, local {local}");
+                    if (pressing)
+                    {
+                        int elapsed = t-Harbor.Crossing;
+                        forward = MathF.Max(forward,local.Z);
+                        if (elapsed > 80) Check(local.Z <= 2.34f,"trapped against the breast hook");
+                    }
                 }
-                if (t == Harbor.Crossing) Order(3,UseAction.Home);
+                if (t == Harbor.Crossing)
+                {
+                    // Seed 7 with four hunters stopped the last passenger
+                    // here as the loaded captain called home. Delay the
+                    // call, then walk toward the stem as it starts to fall.
+                    MoveTo(3,Harbor.Berth);
+                    MoveTo(3,Harbor.Berth+new Point(-.01f,2.54f));
+                    Check(game.Hint(2).Action != UseAction.Home,"cast off over a late passenger");
+                    Advance(2,Input(2,verb:Verb.Use));
+                    Check(game.Phase == Harbor.Crossing,"cut loose under a boarding foot");
+                    MoveTo(3,Harbor.Berth+new Point(-.01f,2.17f));
+                    Order(2,UseAction.Home);
+                }
+                else if (t > Harbor.Crossing && t < Harbor.Crossing+22)
+                {
+                    float gap = 2.444f-craft.Local(game[3].Position).Z;
+                    Advance(3,Approach(3,new Point(0,gap*3.2f),new Point(0,1)));
+                }
                 else Advance();
             }
-            Check(game.Phase == 0,"four did not regain the ship");
+            Check(game.Phase == 0 && forward > 2.415f,"four did not regain the ship through the closing brow");
 
             // Clear three riders back onto the ship. The keeper answers
             // the recall only after the last passenger has stepped off.
@@ -279,8 +305,17 @@ namespace Labyrinth.Tests.Journey
                 Leave(id);
             }
             MoveTo(1,Harbor.Ship+new Point(-1.58f,.187f));
+            MoveTo(0,boat+new Point(0,.623f));
+            MoveTo(0,boat+new Point(.014f,1.086f));
+            Point foot = game[0].Position-boat;
             Order(0,UseAction.Ashore);
-            for (int t = 1; t < Harbor.Crossing; ++t) Advance();
+            for (int t = 1; t < Harbor.Crossing; ++t)
+            {
+                var pose = Harbor.Passage(t);
+                Check(game[0].Position.Distance(pose.World(foot)) < .1f && MathF.Abs(game[0].Y-pose.Floor(game[0].Position)) < .10f,
+                    $"unladen passenger left brow at {t}, {pose.Local(game[0].Position)}");
+                Advance();
+            }
             Check(game.Phase == Harbor.Crossing && game.Hint(1).Action != UseAction.Recall,
                 "recalled a boat over a passenger's objection");
             MoveTo(0,Harbor.Berth+new Point(0,.621f));

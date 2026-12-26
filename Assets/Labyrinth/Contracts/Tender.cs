@@ -9,10 +9,14 @@ namespace Labyrinth.Contracts
     public static partial class Tender
     {
         public const float HalfLength = 2.88f, HalfBeam = 1.04f, Depth = .27f;
-        public const float Offset = -4.46f, Station = .64f, Span = 2.016f;
+        public const float Offset = -4.46f, Station = .64f;
         public const float Gap = .84f, Foot = -3.01f;
         public const float Drop = .91f;
         public const float Toe = 1.106f, Head = 2.639f, Landing = .578f;
+        // The after purchase must clear the rowing pins. The forward
+        // purchase bears on the solid stem, beyond the travelling brow.
+        public const float SternEye = -2.016f, BowEye = Head+.108f;
+        public static float Eye(int end) => end > 0 ? BowEye : SternEye;
         public const float Ramp = Drop / (Head - Toe);
         public static readonly float BrowLength = Sqrt((Head-Toe)*(Head-Toe)+Drop*Drop);
         public const float Hinge = 1.018f, HingeY = -.037f, Gate = .448f, GateThickness = .036f;
@@ -20,7 +24,7 @@ namespace Labyrinth.Contracts
         public const float Haul = 3.8f;
         public const float DrumRadius = .135f;
         public const int Purchase = 4;
-        public static readonly Point Brake = new Point(Foot+.093f,Station-Span);
+        public static readonly Point Brake = new Point(Foot+.093f,Station+SternEye);
         public const float BrakePivot = .941f, HandleRise = .354f, HandleHalf = .287f;
         public const int Lower = 3 * Rules.Hz, Released = Lower + Rules.Hz / 2;
         public const int Clear = Released + 39, Passage = 30 * Rules.Hz;
@@ -34,7 +38,7 @@ namespace Labyrinth.Contracts
             if (z < -.892f) return HalfBeam - .619f * Rules.Ease((-z-.892f)/(HalfLength-.892f));
             return HalfBeam - (HalfBeam-Landing)*Rules.Ease((z-Toe)/(Head-Toe));
         }
-        public static Point Block(int end) => new Point(Offset, Station + end*Span);
+        public static Point Block(int end) => new Point(Offset, Station + Eye(end));
         public const float Stringer = .085f, Capping = .482f;
         public const float Seat = .387f, Stern = -1.176f;
 
@@ -94,7 +98,7 @@ namespace Labyrinth.Contracts
             Point center = way == 1 ? to : from + new Point((offing-Offset)*across-offing,run);
             // The pinned head runs up its two guides. The free heel
             // rolls forward by 25 cm as the brow comes up to the pier.
-            float level = Drop*Rules.Ease((Haul-(to.Z-center.Z))/(Haul-.42f));
+            float level = Drop*Rules.Ease((Haul-(to.Z-center.Z))/Haul);
             return new BoatPose(center, Harbor.Deck-Drop*paid, Atan(tangent), paid, parted, gathered, true,level,phase,offing);
         }
     }
