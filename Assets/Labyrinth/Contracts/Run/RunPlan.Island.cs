@@ -237,6 +237,7 @@ namespace Labyrinth.Contracts
                     Hut = WoodlandHut.Fit(island, land, hut, Nearest(hut), out var walk);
                     trails[trails.Count - 1] = walk;
                     land.Keep(hut, WoodlandHut.Pad);
+                    Hut.Index = spots.Count;
                     spots.Add(new Spot(SpotKind.Hut, Ring.None, hut, Hut.Deck, Hut.Front, 0));
                     spots.Add(new Spot(SpotKind.Person, Ring.None, Hut.Host, Hut.Deck, Hut.Front, .4f, (byte)Person.Sedge,
                         (short)(spots.Count - 1)));

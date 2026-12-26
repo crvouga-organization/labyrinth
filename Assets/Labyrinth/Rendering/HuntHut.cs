@@ -239,17 +239,17 @@ namespace Labyrinth.Rendering
             Block(table - .556f * X + .019f * Y, .51f, .038f, .365f, Heart, Wood);
             Block(table - .556f * X + .041f * Y, .49f, .012f, .34f, Wine, Weave);
             Add(Songbird(), table - .556f * X + .047f * Y, .72f);
-            Handbell(table + X * .676f + .077f * Z, 1);
+            Handbell(table + X * H.BellSide + H.BellFront * Z, 1);
             Handbell(table + X * .854f - .096f * Z, .84f);
-            var bowl = table + X * .068f - Z * .047f;
+            var bowl = table + X * H.BowlSide + Z * H.BowlFront;
             Turned(bowl, 12, 0x954d34, Fired, (0, 0), (.083f, 0), (.131f, .079f),
                 (.134f, .106f), (.115f, .106f), (.103f, .071f), (.055f, .021f), (0, .021f));
             Lump(bowl + .094f * Y, new Vector3(.109f, .044f, .11f), 0xe1d6ba, Matte, 11, 6, .22f, seed);
-            Rod(bowl + .11f * Y + .04f * X, bowl + .227f * Y + .168f * X, .013f, .018f, Cedar, Wood, 6);
+            Rod(bowl + .11f * Y + .04f * X, bowl + H.PestleY * Y + H.PestleSide * X + H.PestleFront * Z, .013f, .018f, Cedar, Wood, 6);
 
             // The old joke about missing spoons belongs to the rack. One
             // hook is empty. The little shelf above them carries her stores.
-            Vector3 rack = new Vector3(H.Rack, 0, -H.Depth + .31f);
+            Vector3 rack = new Vector3(H.Rack, 0, H.RackFront);
             foreach (int s in Sides) Block(rack + X * (.542f * s) + Y * .975f, .067f, 1.95f, .41f, Heart, Wood);
             for (int j = 0; j < 9; j++) Block(rack + X * ((j - 4) * .124f) + Y * .96f - Z * .168f, .125f, 1.82f, .04f, stain, Wood);
             foreach (float y in new[] { .13f, .65f, 1.033f, 1.89f })
@@ -257,10 +257,10 @@ namespace Labyrinth.Rendering
             Block(rack + Y * 1.674f - Z * .072f, 1.03f, .083f, .1f, Oak, Wood);
             for (int j = 0; j < 5; j++)
             {
-                var hook = rack + new Vector3(.19f * (j - 2), 1.665f, .069f);
+                var hook = rack + new Vector3(H.Hook(j), 1.665f, .069f);
                 Rod(hook - Z * .106f, hook, .015f, .014f, Brass, Metal, 6);
                 if (j == 2) continue;
-                Vector3 cup = hook - new Vector3(.041f * Sin(j * 3.46f), .26f + .06f * Sin(j * 6.99f), .036f);
+                var cup = new Vector3(H.Rack + H.SpoonSide(j), H.SpoonY(j), H.SpoonFront);
                 Rod(hook + Y * .029f - Z * .034f, cup, .011f, .018f, Ash, Wood, 7);
                 Lump(cup, new Vector3(.047f, .067f, .015f), Ash, Wood, 7, 5, .052f, (ulong)j);
                 Lump(cup + .009f * Z, new Vector3(.035f, .051f, .007f), Heart, Wood, 7, 5, .031f, (ulong)j);
@@ -292,6 +292,7 @@ namespace Labyrinth.Rendering
             }
             Block(cot + Y * .267f, .94f, .075f, 1.96f, Oak, Wood);
             Bedding(cot + .294f * Y, new Vector3(.492f, (H.Quilt - .294f) / 1.22f, .932f), 0x834137);
+            Lump(cot + H.Bolster * Z + (H.HeadY - .058f) * Y, new Vector3(.41f, .058f, .16f), Canvas, Weave, 12, 6, .03f, seed);
 
             // Twine and bunches cut from the hedge hang from a peg rail
             // behind the counter. Clear both the caller and Sedge's head.

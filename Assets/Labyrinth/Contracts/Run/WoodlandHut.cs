@@ -13,7 +13,22 @@ namespace Labyrinth.Contracts
         public const float Tread = .48f, Reach = 1.07f, Rise = .165f, Pad = 4.12f;
         public const float Counter = -.52f, Bench = .91f, Trade = 1.17f, Board = 1.09f, Lip = .29f;
         public const float Cot = -2, Pillow = -.91f, Quilt = .54f, Rack = -.64f;
+        public const float BellSide = .676f, BellFront = .077f, BowlSide = .068f, BowlFront = -.047f;
+        public const float Bolster = .716f, HeadY = Quilt + .055f;
+        public const float PestleSide = .151f, PestleFront = -.145f, PestleY = .227f;
+        public const float RackFront = -Depth + .31f;
+        public static float Hook(int i) => .19f * (i - 2);
+        public static float SpoonSide(int i) => Hook(i) - .041f * Sin(i * 3.46f);
+        public static float SpoonY(int i) => 1.665f - .26f - .06f * Sin(i * 6.99f);
+        public const float SpoonFront = RackFront + .069f + .036f;
         public readonly Point Center, Front;
+        public int Index { get; internal set; } = -1;
+        public Point Bell => At(Trade + BellSide, Counter + BellFront);
+        public Point Bowl => At(Trade + BowlSide, Counter + BowlFront);
+        public Point Pestle => Bowl + Front.Right * PestleSide + Front * PestleFront;
+        public Point Spoon(int i) => At(Rack + SpoonSide(i), SpoonFront);
+        public Point Bed => At(Cot, Pillow);
+        public Point Roll => Bed + Front * Bolster;
         public readonly float Deck, Base;
         public readonly int Steps;
         public Point Host => At(Trade, Counter - .91f);
@@ -117,7 +132,7 @@ namespace Labyrinth.Contracts
             }
             Solid(BuiltKind.Table, Trade, Counter, Board, Lip, Deck, Deck + Bench);
             Solid(BuiltKind.Bed, Cot, Pillow, .54f, 1.03f, Deck, Deck + Quilt);
-            Solid(BuiltKind.Shelf, Rack, -Depth + .31f, .58f, .21f, Deck, Deck + 1.95f);
+            Solid(BuiltKind.Shelf, Rack, RackFront, .58f, .21f, Deck, Deck + 1.95f);
         }
     }
 }
