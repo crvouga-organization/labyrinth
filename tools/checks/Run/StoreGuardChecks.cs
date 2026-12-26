@@ -1,4 +1,5 @@
 using System;
+using Labyrinth.Audio;
 using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
@@ -129,19 +130,25 @@ namespace Labyrinth.Checks
                 Require(r.Bird > 0 && quiet.Hunt.Bird == 0 && r.BirdAt.Distance(ear) < 1, "No songbird by the caller");
                 Require(alert.Hunt.Foes[head].At.Distance(b) > .01f && alert.Hunt.Minds[head].Clock == 0,
                     $"A standing dog waited to rise at {b}, now at {alert.Hunt.Foes[head].At}");
+                CheckSongEdge(song, island, head, reload, step);
                 CheckRising(song, island, head, reload, step);
                 float nearest = float.MaxValue;
                 Point x0 = default, y0 = default;
                 for (int i = 0; i < 5 * Rules.Hz; ++i)
                 {
                     step(song); step(quiet);
+                    CheckNote(song, r.Bird % 40 == 0);
                     var one = r.Foes[tail];
                     var two = r.Foes[head];
                     nearest = MathF.Min(nearest, one.At.Distance(two.At));
                     if (i == 4 * Rules.Hz) { x0 = one.At; y0 = two.At; }
                 }
                 using var again = reload(song.Checkpoint());
-                for (int i = 0; i < Rules.Hz; ++i) { step(song); step(again); step(quiet); }
+                for (int i = 0; i < Rules.Hz; ++i)
+                {
+                    step(song); step(again); step(quiet);
+                    CheckNote(again, r.Bird % 40 == 0);
+                }
                 string report = $"Two hounds at {r.BirdAt}, least separation {nearest:F3}, final {r.Foes[tail].At} and {r.Foes[head].At}";
                 Require(song.Checkpoint().AsSpan().SequenceEqual(again.Checkpoint()) &&
                     nearest >= span - .001f && quiet.Hunt.Foes[tail].At.Equals(a) && quiet.Hunt.Foes[head].At.Equals(b) &&
@@ -160,6 +167,75 @@ namespace Labyrinth.Checks
                 return;
             }
             Console.WriteLine($"No clear 14 m approach to try the songbird on {island.Seed}");
+        }
+
+        static VoyageEvent CheckNote(Expedition game, bool due)
+        {
+            int count = 0;
+            VoyageEvent note = default;
+            foreach (ref readonly var e in game.Events)
+                if (e.Kind == VoyageEventKind.Chimed && e.At.Equals(game.Hunt.BirdAt))
+                {
+                    note = e;
+                    ++count;
+                }
+            Require(count == (due ? 1 : 0) && (!due || note.Target == 1 && note.Y == game.Hunt.BirdY + .2f && note.Value == 45),
+                $"Songbird at {game.Hunt.BirdAt}, {count} notes with {game.Hunt.Bird} ticks left");
+            return note;
+        }
+
+        static void CheckSongEdge(Expedition song, IIsland land, int id, Func<byte[], Expedition> reload, Action<Expedition> step)
+        {
+            var note = CheckNote(song, true);
+            int clicks = 0;
+            foreach (ref readonly var e in song.Events)
+                if (e.Kind == VoyageEventKind.Used && e.Target == (int)Ware.Songbird && e.Tick == note.Tick &&
+                    e.At.Equals(song[0].Position)) clicks++;
+            Require(clicks == 1, "The toy at arm’s length did not sound as its key was turned");
+
+            // Move just one sleeper across the edge of earshot.
+            var card = Foes.Card(FoeKind.Hound);
+            var stones = Stones.For(land, song.HuntPlan);
+            byte[] saved = song.Checkpoint();
+            for (int k = 0; k < 32; ++k)
+            {
+                Point ray = Point.Forward(k * MathF.PI / 16);
+                Point a = note.At + ray * 31.9f, b = note.At + ray * 32.1f;
+                bool Ground(Point at)
+                {
+                    var bed = land.Sample(at);
+                    return bed.Depth < .02f && !song.HuntPlan.Built.Inside(at, bed.Y, bed.Y + card.Height, card.Radius,
+                        song.Hunt, song.Hunt.Ticks) && !stones.Blocked(at, bed.Y, card.Radius);
+                }
+                if (!Ground(a) || !Ground(b)) continue;
+                bool Woke(Point at)
+                {
+                    using var copy = reload(saved);
+                    var r = copy.Hunt;
+                    r.Foes[id] = new Foe { Kind = FoeKind.Hound, Health = card.Health, State = FoeState.Rest,
+                        At = at, Y = land.Sample(at).Y, Anchor = at, Home = -1, Target = -1 };
+                    r.Minds[id] = default;
+                    step(copy);
+                    return FoeActor.Heard(r.Foes[id], r.Minds[id], r).HasValue;
+                }
+                Require(Woke(a) && !Woke(b), "Hounds lost the edge of earshot");
+
+                // Same strength and tone as the player’s Chime contact.
+                var scene = new AcousticScene(a, land.Sample(a).Y + 1.6f, (note.At - a).Yaw);
+                var hit = new SoundContact(Cue.Chime, note.At, note.Y, .5f + note.Value / 200, note.Sequence,
+                    tone: (byte)note.Target).Screened(land, scene);
+                var mix = new SoundMix(MixRate, land.Seed);
+                mix.SetScene(scene);
+                var stereo = new float[MixRate / 2];
+                var onset = new int[1];
+                int arrival = (int)Math.Round(hit.Distance(scene) * MixRate / 343.0);
+                Require(mix.Schedule(hit, 0) && mix.InsertContacts(stereo, 0, onset) == 1 &&
+                    Math.Abs(onset[0] - arrival) <= 1 && Array.Exists(stereo, s => MathF.Abs(s) > .0001f),
+                    $"A listener at {a} missed the first note at {note.At}");
+                Console.WriteLine($"Songbird heard at {a}, {hit.Distance(scene):F2} m, onset at sample {onset[0]}");
+                return;
+            }
+            Console.WriteLine($"No pair of dry feet at the edge of earshot on {land.Seed}");
         }
 
         static void CheckRising(Expedition start, IIsland land, int id, Func<byte[], Expedition> reload, Action<Expedition> step)

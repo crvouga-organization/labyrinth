@@ -13,6 +13,9 @@ namespace Labyrinth.Simulation
 
         ThemeCard Theme => plan.Card;
 
+        // The first tooth slips as the spring is released at the toy.
+        void BirdNote() => Tell(VoyageEventKind.Chimed, run.BirdAt, run.BirdY + .2f, target: 1, value: 45);
+
         partial void StepIsland()
         {
             for (int seat = 0; seat < Rules.Crew; seat++)
@@ -25,7 +28,7 @@ namespace Labyrinth.Simulation
                 AskToll(seat);
             }
             for (int i = 0; i < run.Clouds.Length; i++) if (run.Clouds[i].Life > 0) run.Clouds[i].Life--;
-            if (run.Bird > 0 && --run.Bird % 40 == 0) Tell(VoyageEventKind.Chimed, run.BirdAt, run.BirdY + .2f, target: 1, value: 45);
+            if (run.Bird > 0 && --run.Bird % 40 == 0) BirdNote();
             Trip();
             BearCurse();
             if (plan.Edition < 3 && Clock == Rules.Dusk) SendWalkers();

@@ -310,6 +310,13 @@ follows the sound while its feet wait. Stop the song or move it out
 of earshot before the animal stands and check that the route is
 cancelled. An animal already on its feet can move immediately.
 
+Wind the key once on that same tick. Check for one click at the hand
+and the first note 20 cm above the placed toy. Subsequent notes use
+the remaining spring time, including after reload. Move a resting
+hound across the horizontal 32 m hearing boundary. For a human
+listener at the inner position the ordinary mix still uses the full
+slant distance, sound screening and 343 m/s travel time.
+
 Their feet and bites share the same swept body clearance as the rats. The first can stop within 1.2 m of
 the sound. A second can stand one body width further back
 when it can see the first up close. Check the minimum gap, the final
