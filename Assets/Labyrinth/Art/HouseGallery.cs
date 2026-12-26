@@ -159,10 +159,10 @@ namespace Labyrinth.Art
             Panel(towel-width,towel+width,drop+width,drop-width,u,Linen,Cloth,Hemp);
             Panel(drop-width,drop+width,drop+width-Y*.049f,drop-width-Y*.049f,u,dye,Cloth);
             V bowl = At(loft.Basin.Center,chest.Top);
-            Turn(bowl,Metal,7,(0,.11f,Jade),(.109f,.19f,0x79a59b),(loft.Basin.Top-chest.Top,.164f,Linen),
+            Vessel(bowl,Metal,7,(0,.11f,Jade),(.109f,.19f,0x79a59b),(loft.Basin.Top-chest.Top,.164f,Linen),
                  (.072f,.137f,0x416463));
             V jug = At(loft.Ewer.Center,chest.Top);
-            Turn(jug,Metal,6,(0,.082f,Teak),(.179f,.131f,0x478982),(.273f,.05f,0x75b4a5),
+            Vessel(jug,Metal,6,(0,.082f,Teak),(.179f,.131f,0x478982),(.273f,.05f,0x75b4a5),
                  (loft.Ewer.Top-chest.Top,.065f,Hemp),(.361f,.051f,0x254d47));
             V grip = jug+n*.169f+Y*.243f;
             foreach (int s in Sides)

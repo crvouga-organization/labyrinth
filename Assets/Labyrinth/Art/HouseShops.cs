@@ -80,7 +80,7 @@ namespace Labyrinth.Art
                 Tri(mark-u*.016f-Y*.014f,mark+u*.016f-Y*.014f,mark+Y*.021f,n,i == 0 ? Red : Pine,Cloth);
             }
             V bowl = p-u*.031f;
-            Turn(bowl,Matte,8,(0,.081f,Umber),(.124f,.154f,0xb8a486),(.133f,.122f,Hemp),(.054f,.084f,Pine));
+            Vessel(bowl,Matte,8,(0,.081f,Umber),(.124f,.154f,0xb8a486),(.133f,.122f,Hemp),(.054f,.084f,Pine));
             Spar(bowl+Y*.082f,bowl+Y*.276f-u*.149f,.03f,.045f,0xa69683,Matte,6);
             V knot = p-u*.437f+Y*.041f;
             for (int i = -3; i <= 3; i++)

@@ -61,6 +61,37 @@ namespace Labyrinth.Checks
             }
         }
 
+        // A one-sided mesh has to turn inwards at the lip. The only
+        // open edges of the place setting belong on the table itself.
+        static void CheckSetting(IIsland island)
+        {
+            var shop = new Workshop(island);
+            shop.PlaceAtTable(V.Zero, V.UnitX, V.UnitZ);
+            var dishes = shop.Take();
+            CheckMesh(dishes);
+            var edges = new HashSet<(V, V)>();
+            // Weld the spoon handle's independently cut faces to 0.01 mm.
+            V Corner(int i)
+            {
+                V p = At(dishes.Vertices[dishes.Indices[i]]) * 100000f;
+                return new V(MathF.Round(p.X), MathF.Round(p.Y), MathF.Round(p.Z));
+            }
+            void Edge(V a, V b)
+            {
+                if (!edges.Remove((b, a)))
+                    Require(edges.Add((a, b)), "Doubled or reversed lip in the table setting");
+            }
+            for (int i = 0; i < dishes.Indices.Length; i += 3)
+            {
+                V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
+                Edge(a, b);
+                Edge(b, c);
+                Edge(c, a);
+            }
+            Require(edges.All(e => e.Item1.Y == 0 && e.Item2.Y == 0),
+                    "Light through the side of the bowl or spoon");
+        }
+
         // Same wall, course spacing and high cross-section. Slide a single
         // return off the joint without moving the listener or opening.
         internal static void UpperCourses()
@@ -161,6 +192,7 @@ namespace Labyrinth.Checks
             Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
+            CheckSetting(island);
             CheckGroundFolds(chunks);
             Planted(island,chunks[3],library,p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);

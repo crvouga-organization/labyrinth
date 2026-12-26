@@ -97,7 +97,7 @@ namespace Labyrinth.Art
                     {
                         Tankard(place+broad*(s*.67f),-n*s,u);
                         V dish = place-broad*(s*.637f);
-                        Turn(dish,Wood,6,(0,.089f,Teak),(.044f,.145f,Oak),(.015f,.089f,Umber));
+                        Vessel(dish,Wood,6,(0,.089f,Teak),(.044f,.145f,Oak),(.015f,.089f,Umber));
                     }
                 }
                 else
@@ -189,13 +189,47 @@ namespace Labyrinth.Art
             Turn(at+Y*lift,Wood,7,(0,.018f,Teak),(.028f,.031f,Oak),(.042f,.025f,Teak));
         }
 
-        void PlaceAtTable(V p, V across, V toward)
+        // Follow the same meridian up the outside, across the lip,
+        // then down the inside. Reversing the axis at the lip would
+        // also rotate the facets of an odd-sided bowl by half a turn.
+        void Vessel(V p, int mat, int sides, params (float h, float r, int color)[] profile) =>
+            Vessel(p,mat,sides,false,profile);
+
+        void Vessel(V p, int mat, int sides, bool hanging, params (float h, float r, int color)[] profile)
         {
-            Turn(p,Matte,9,(0,.081f,Teak),(.048f,.129f,0x538785),(.063f,.136f,0xe9b466),
+            var foot = profile[0];
+            var baseInside = profile[profile.Length - 1];
+            V centre = p + Y*baseInside.h;
+            V from = Z;
+            for (int i = 1; i <= sides; ++i)
+            {
+                V to = i == sides ? Z : Rad(i*Tau/sides);
+                for (int j = 1; j < profile.Length; ++j)
+                {
+                    var a = profile[j-1];
+                    var b = profile[j];
+                    V start = p + Y*a.h, end = p + Y*b.h;
+                    V outside = (from+to)*(b.h-a.h) + Y*(a.r-b.r);
+                    Panel(start+from*a.r,start+to*a.r,end+to*b.r,end+from*b.r,
+                          outside,a.color,mat,b.color);
+                }
+                Tri(centre+from*baseInside.r,centre+to*baseInside.r,centre,Y,baseInside.color,mat);
+                if (hanging)
+                {
+                    V baseOutside = p + Y*foot.h;
+                    Tri(baseOutside+from*foot.r,baseOutside+to*foot.r,baseOutside,-Y,foot.color,mat);
+                }
+                from = to;
+            }
+        }
+
+        internal void PlaceAtTable(V p, V across, V toward)
+        {
+            Vessel(p,Matte,9,(0,.081f,Teak),(.048f,.129f,0x538785),(.063f,.136f,0xe9b466),
                  (.054f,.119f,0xffce87),(.019f,.066f,0x679692));
             V spoon = p + across*.178f - toward*.093f + Y*.011f;
             Beam(spoon,spoon+toward*.184f+across*.029f,.017f,Oak,Wood,.014f);
-            Turn(spoon-Y*.011f,Wood,7,(0,.019f,Teak),(.023f,.034f,Oak),(.012f,.021f,Umber));
+            Vessel(spoon-Y*.011f,Wood,7,(0,.019f,Teak),(.023f,.034f,Oak),(.012f,.021f,Umber));
         }
 
         // Housed trestle ends keep the floor clear of splayed legs.
@@ -246,7 +280,7 @@ namespace Labyrinth.Art
 
         void Tankard(V p, V u, V n)
         {
-            Turn(p,Wood,6,(0,.074f,Umber),(.154f,.083f,Teak),(.141f,.073f,Pitch));
+            Vessel(p,Wood,6,(0,.074f,Umber),(.154f,.083f,Teak),(.141f,.073f,Pitch));
             V rim = p+u*.069f+Y*.133f;
             V end = rim+u*.071f;
             foreach (int s in Sides)
@@ -313,7 +347,18 @@ namespace Labyrinth.Art
             V o = At(fire.Center,room.Floor);
             V n = At(fire.Face,0), u = V.Cross(Y,n);
             V span = u*(fire.Length*.5f), edge = n*(fire.Depth*.5f);
-            Slab(o+Y*.113f,span*2,Y*.226f,edge*2,0x68584c,Rubble);
+            Slab(o+Y*.096f,span*2,Y*.192f,edge*2,0x68584c,Rubble);
+            // Fired hearthstones under the split billets. Let the ash
+            // reach the toe of the stones, out of the draught of the flue.
+            Slab(o+Y*.209f,span*2,Y*.034f,edge*2,0x7c4932,Fired);
+            V centre = o+n*.132f+Y*.227f;
+            V Ash(int i)
+            {
+                float t = i*Tau/11, r = (i & 1) == 0 ? .95f : .83f;
+                return centre + u*(Cos(t)*.605f*r) + n*(Sin(t)*.397f*r);
+            }
+            for (int i = 0; i < 11; i++)
+                Tri(Ash(i), Ash((i+1)%11), centre + Y*.009f,Y,i%3 == 1 ? 0x9c8b77 : 0x766459,Fired,Pitch);
             Slab(o-edge*.77f+Y*.731f,span*2,Y*1.14f,edge*.46f,0x35231d,Rubble);
             foreach (int s in Sides)
             {
@@ -323,6 +368,9 @@ namespace Labyrinth.Art
             }
             V mantle = o+Y*1.358f;
             Slab(mantle,span*2,Y*.175f,edge*1.943f,0x92705c,Rubble);
+            V ledge = mantle+Y*.088f;
+            Panel(ledge-span-edge*.97f,ledge+span-edge*.97f,ledge+span+edge*.97f,
+                  ledge-span+edge*.97f,Y,0xa37b58,Fired,0xc79977);
             V upper = At(fire.Center,room.Floor+fire.Height);
             V stack = At(fire.Center,room.Sill+eave);
             foreach (int s in Sides)
@@ -336,13 +384,20 @@ namespace Labyrinth.Art
             V spit = o+n*.21f+Y*1.046f;
             Beam(spit-u*.61f,spit+u*.61f,.057f,Iron,Metal);
             V pot = spit-Y*.563f;
-            Strand(pot+Y*.21f,spit,.012f,Iron);
-            Turn(pot,Metal,9,(0,.149f,Pitch),(.225f,.271f,Copper),(.298f,.216f,Brass),(.257f,.182f,Pitch));
+            // Rest the iron bail on the spit and pin it into the rolled
+            // lip on either side. Leave the middle clear for a ladle.
+            foreach (int s in Sides)
+                Spar(spit,pot+u*(s*.211f)+Y*.291f,.014f,.018f,Iron,Metal,4,false);
+            Vessel(pot,Metal,9,hanging:true,(0,.149f,Pitch),(.225f,.271f,Copper),(.298f,.216f,Brass),(.257f,.182f,Pitch));
             foreach (int s in Sides)
             {
-                V a = o+Y*(s > 0 ? .378f : .284f)+n*.15f;
-                V tilt = u*.452f+n*(.171f*s);
-                Spar(a-tilt,a+tilt,.061f,.061f,0x3b2821,Wood,5);
+                // Their flats carry one another and leave an air gap
+                // below the iron pot. Only the middle has charred.
+                V a = centre+Y*(s > 0 ? .177f : .064f);
+                V tilt = u*.448f+n*(.174f*s);
+                Beam(a-tilt*.44f,a+tilt*.44f,.113f,0x281e1b,Fired);
+                foreach (int end in Sides)
+                    Beam(a+tilt*end,a+tilt*(end*.44f),.113f,0x69412a,Wood);
             }
         }
     }

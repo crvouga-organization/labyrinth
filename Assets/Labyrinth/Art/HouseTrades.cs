@@ -77,9 +77,9 @@ namespace Labyrinth.Art
             {
                 V hook = scale+u*(s*.372f)+n*.047f;
                 V dish = hook-Y*.386f;
-                Turn(dish,Metal,8,(0,.083f,Brass),(.072f,.166f,Gold),(.064f,.149f,Brass),(.016f,.018f,Copper));
+                Vessel(dish,Metal,9,hanging:true,(0,.083f,Brass),(.072f,.166f,Gold),(.064f,.149f,Brass),(.016f,.018f,Copper));
                 for (int i = 0; i < 3; ++i)
-                    Strand(hook,dish+Rad(i*Tau/3)*.147f+Y*.065f,.006f,Gold);
+                    Strand(hook,dish+Rad(i*Tau/3)*.154f+Y*.066f,.006f,Gold);
             }
             // The shop keeps its book open. A trader binds the accounts
             // and keeps the cloth in rolls small enough to carry aboard.
@@ -122,7 +122,7 @@ namespace Labyrinth.Art
         void Serve(V p, V u, V n)
         {
             V pot = p-u*.429f-n*.061f;
-            Turn(pot,Metal,10,(0,.187f,Pitch),(.24f,.277f,Copper),(.293f,.232f,Brass),
+            Vessel(pot,Metal,10,(0,.187f,Pitch),(.24f,.277f,Copper),(.293f,.232f,Brass),
                  (.302f,.247f,Gold),(.284f,.214f,Brass),(.14f,.125f,Pitch));
             foreach (int s in Sides)
             {
@@ -134,7 +134,7 @@ namespace Labyrinth.Art
             for (int i = 0; i < 3; i++)
             {
                 V foot = p+u*(.232f*i-.103f)+n*.201f;
-                Turn(foot,Wood,7,(0,.071f,Umber),(.142f,.081f,Teak),(.16f,.082f,Hemp),(.151f,.067f,Pitch));
+                Vessel(foot,Wood,7,(0,.071f,Umber),(.142f,.081f,Teak),(.16f,.082f,Hemp),(.151f,.067f,Pitch));
                 Hoop(foot+u*.081f+Y*.081f,u,Y,.041f,.011f,Brass,Metal,6);
             }
         }
