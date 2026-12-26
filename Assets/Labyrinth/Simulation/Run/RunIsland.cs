@@ -198,26 +198,60 @@ namespace Labyrinth.Simulation
             return false;
         }
 
+        // Once the hind paws bear weight, turn the shoulders toward
+        // the first usable step. Push off over one more beat.
+        float PushOff(ref Foe f, ref Mind mind, Point way)
+        {
+            if (mind.Clock <= 0) return 1;
+            if (mind.Clock == Foes.HoundRise)
+            {
+                Point lead = Lead(f.At, way);
+                Point d = lead - f.At;
+                if (d.Squared > .01f && Point.Forward(f.Yaw).Dot(d.Unit) < .98f)
+                {
+                    Face(ref f, lead, 7);
+                    return 0;
+                }
+            }
+            mind.Clock--;
+            return 1 - mind.Clock / (float)Foes.HoundRise;
+        }
+
         // Something other than a hunter has this one's attention.
         bool Stray(ref Foe f, int index, float pace, int mate)
         {
+            // Only a sleeping hound needs time to get to its feet.
+            // A new target, an interruption or a lost sound cancels it.
+            bool hound = plan.Edition >= 3 && f.Kind == FoeKind.Hound;
+            ref var mind = ref run.Minds[index];
+            if (hound && f.State != FoeState.Prowl) mind.Clock = 0;
             if (f.State is not (FoeState.Rest or FoeState.Prowl or FoeState.Notice or FoeState.Chase)) return false;
             if (run.Bird > 0 && f.Kind != FoeKind.Sentinel && !Foes.Boss(f.Kind) && f.At.Distance(run.BirdAt) < 32 &&
                 (f.Target < 0 || crew[f.Target].Position.Distance(f.At) > 5))
             {
                 f.Target = -1;
+                if (hound)
+                {
+                    mind.Aim = run.BirdAt;
+                    if (f.State == FoeState.Rest) mind.Clock = 2 * Foes.HoundRise;
+                }
                 if (f.State != FoeState.Prowl) Enter(ref f, FoeState.Prowl, 0);
-                if (plan.Edition >= 3 && f.Kind == FoeKind.Hound) run.Minds[index].Aim = run.BirdAt;
+                if (hound && mind.Clock > Foes.HoundRise) { mind.Clock--; return true; }
                 if (!AtSong(f, index))
                 {
                     Point way = Waypoint(f.At, run.BirdAt);
-                    if (plan.Edition >= 3 && f.Kind == FoeKind.Hound &&
-                        SlipPast(f, index, way, Foes.Card(f.Kind), out var flank)) way = flank;
+                    if (hound)
+                    {
+                        if (SlipPast(f, index, way, Foes.Card(f.Kind), out var flank)) way = flank;
+                        pace *= PushOff(ref f, ref mind, way);
+                        if (pace <= 0) return true;
+                    }
                     Pace(ref f, way, pace * .85f, mate: mate);
                 }
-                else if (plan.Edition >= 3 && f.Kind == FoeKind.Hound) Face(ref f, run.BirdAt, 7);
+                else if (hound) { mind.Clock = 0; Face(ref f, run.BirdAt, 7); }
                 return true;
             }
+            if (hound) mind.Clock = 0;
             if (plan.Edition >= 3 || f.Home != Walker || f.State > FoeState.Prowl || (run.Ticks + index) % 5 == 0) return false;
             // Up and down the same road they always took.
             float beat = .5f + .5f * MathF.Sin(run.Ticks * .0011f + index * 1.9f);

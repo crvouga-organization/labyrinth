@@ -121,10 +121,15 @@ namespace Labyrinth.Checks
                 var hunter = r.Crew[0];
                 hunter.Stow(Ware.Songbird, 1);
                 using var quiet = reload(song.Checkpoint());
+                using var alert = reload(song.Checkpoint());
+                alert.Hunt.Foes[head].State = FoeState.Prowl;
                 var p = song[0];
-                song.Step(new[] { new Command(p.Ack + 1, default, p.Yaw, -.24f, Verb.Consume, (byte)hunter.Find(Ware.Songbird)) });
-                step(quiet);
+                var use = new[] { new Command(p.Ack + 1, default, p.Yaw, -.24f, Verb.Consume, (byte)hunter.Find(Ware.Songbird)) };
+                song.Step(use); alert.Step(use); step(quiet);
                 Require(r.Bird > 0 && quiet.Hunt.Bird == 0 && r.BirdAt.Distance(ear) < 1, "No songbird by the caller");
+                Require(alert.Hunt.Foes[head].At.Distance(b) > .01f && alert.Hunt.Minds[head].Clock == 0,
+                    $"A standing dog waited to rise at {b}, now at {alert.Hunt.Foes[head].At}");
+                CheckRising(song, island, head, reload, step);
                 float nearest = float.MaxValue;
                 Point x0 = default, y0 = default;
                 for (int i = 0; i < 5 * Rules.Hz; ++i)
@@ -155,6 +160,53 @@ namespace Labyrinth.Checks
                 return;
             }
             Console.WriteLine($"No clear 14 m approach to try the songbird on {island.Seed}");
+        }
+
+        static void CheckRising(Expedition start, IIsland land, int id, Func<byte[], Expedition> reload, Action<Expedition> step)
+        {
+            using var waking = reload(start.Checkpoint());
+            var r = waking.Hunt;
+            ref var dog = ref r.Foes[id];
+            var at = dog.At;
+            float turn = dog.Yaw;
+            var actor = new FoeActor();
+            var rest = dog;
+            rest.State = FoeState.Rest;
+            actor.Show(id, rest, rest, default, rest.Y, 1, 0, Rules.Seconds, null, true, land);
+            float curled = actor.Bones[Cat.Chest].At.Y;
+            byte[] halfway = null;
+            for (int i = 1; i <= Foes.HoundRise; ++i)
+            {
+                var before = dog;
+                if (i > 1) step(waking);
+                var aim = FoeActor.Heard(dog, r.Minds[id], r);
+                Require(aim.HasValue && dog.At.Equals(at) && dog.Yaw == turn && r.Minds[id].Clock == 2 * Foes.HoundRise - i,
+                    $"Moved before rising at {at}, beat {i}, now {dog.At}, clock {r.Minds[id].Clock}");
+                actor.Show(id, before, dog, r.Minds[id], dog.Y, 1, i * Rules.Seconds, Rules.Seconds, aim, true, land);
+                if (i != Foes.HoundRise / 2) continue;
+                halfway = waking.Checkpoint();
+                using var spent = reload(halfway);
+                using var distant = reload(halfway);
+                var joined = new FoeActor();
+                joined.Show(id, dog, dog, spent.Hunt.Minds[id], dog.Y, 1, i * Rules.Seconds, Rules.Seconds, aim, true, land);
+                Require(MathF.Abs(joined.Bones[Cat.Chest].At.Y - actor.Bones[Cat.Chest].At.Y) < .001f,
+                    "A restored sleeper skipped the rise");
+                // End the spring early in one copy. Move only the source
+                // beyond earshot in the other, keeping the caller still.
+                spent.Hunt.Bird = 1;
+                distant.Hunt.BirdAt = at + new Point(40, 0);
+                step(spent); step(distant);
+                foreach (var off in new[] { spent.Hunt, distant.Hunt })
+                    Require(off.Foes[id].At.Equals(at) && off.Minds[id].Clock == 0 &&
+                        FoeActor.Heard(off.Foes[id], off.Minds[id], off) == null, "Kept following an absent song");
+            }
+            Require(actor.Bones[Cat.Chest].At.Y > curled + .25f, "The shoulders stayed down through the rise");
+            using var again = reload(halfway);
+            for (int i = Foes.HoundRise / 2; i < Foes.HoundRise; ++i) step(again);
+            for (int k = 0; k < Rules.Hz; ++k) { step(again); step(waking); }
+            Require(dog.At.Distance(at) > .05f && again.Checkpoint().AsSpan().SequenceEqual(waking.Checkpoint()),
+                $"The waking route stalled or changed on reload at {dog.At}");
+            Console.WriteLine($"Hound rose in {Foes.HoundRise} ticks at {at}, left {dog.At.Distance(at):F2} m in the next second");
         }
 
         static void CheckGuardSight(Expedition game, IIsland island, SurveyContacts contact)

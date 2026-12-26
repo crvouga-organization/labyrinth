@@ -303,8 +303,14 @@ an empty-handed return too.
 
 For the songbird, compare the same six seconds on a clear road with
 and without using the pocket item. Keep both hounds in the world and
-reload while they listen. Their feet and bites share the same swept
-body clearance as the rats. The first can stop within 1.2 m of
+reload while they listen. On an edition 3 plan the same clock in
+the hound’s saved mind gives the sleeper 0.3 s to rise and another
+0.3 s to push off after it faces the first usable step. Its head
+follows the sound while its feet wait. Stop the song or move it out
+of earshot before the animal stands and check that the route is
+cancelled. An animal already on its feet can move immediately.
+
+Their feet and bites share the same swept body clearance as the rats. The first can stop within 1.2 m of
 the sound. A second can stand one body width further back
 when it can see the first up close. Check the minimum gap, the final
 bearing, stillness and the saved position each heard. The fixture

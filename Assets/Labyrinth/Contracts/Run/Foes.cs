@@ -54,6 +54,9 @@ namespace Labyrinth.Contracts
 
     public static class Foes
     {
+        // Time from a hound lying down to all four feet bearing weight, in ticks.
+        public const int HoundRise = 3 * Rules.Hz / 10;
+
         static readonly FoeCard[] cards =
         {
             new FoeCard("briar", "It shivers, then springs.", 5, 2, 2.1f, 7, 3.1f, 3.4f, 17, 7, 34, .55f, 1.0f, 1),

@@ -180,7 +180,20 @@ namespace Labyrinth.Rendering
                     stance.Rise = Rules.Clamp(Atan2(d.Y - card.Height * .85f, flat), -.7f, .7f);
                 }
             }
-            if (mixed < 1) mixed = Min(1, mixed + dt / Blend(state));
+            // The clock is also present on a late join during a rise.
+            if (kind == FoeKind.Hound && state == FoeState.Prowl && mind.Clock > Foes.HoundRise)
+            {
+                float elapsed = 2 * Foes.HoundRise - mind.Clock - (1 - alpha) * Max(1, ticksBetween);
+                mixed = Rules.Clamp(elapsed / Foes.HoundRise, 0, 1);
+                if (fresh)
+                {
+                    var curled = stance;
+                    curled.State = FoeState.Rest;
+                    curled.Seconds -= elapsed * Rules.Seconds;
+                    FoesMotion.Pose(Flesh, curled, from);
+                }
+            }
+            else if (mixed < 1) mixed = Min(1, mixed + dt / Blend(state));
 
             Vector3 prior = At;
             Quaternion heading = Turn;
