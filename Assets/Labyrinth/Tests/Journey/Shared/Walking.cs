@@ -114,7 +114,9 @@ namespace Labyrinth.Tests.Journey
 
         void Go(Point target, int seat = 0, Point? face = null, Action witness = null, float pitch = -0.08f)
         {
+            const float arrival = .045f;
             Point origin = game[seat].Position;
+            Point side = (target - origin).Unit.Right;
             float distance = origin.Distance(target);
             int budget = Rules.Hz * (2 + (int)MathF.Ceiling(distance));
             // Turn a load round on the spot before setting off behind.
@@ -127,7 +129,7 @@ namespace Labyrinth.Tests.Journey
             for (int i = 0; i < budget; i++)
             {
                 Point d = target - game[seat].Position;
-                if (d.Length < 0.045f) return;
+                if (d.Length < arrival) return;
                 bool crowded = HeldUp(seat);
                 if (crowded) pressure = i;
                 if (d.Length < best - .02f) { best = d.Length; stalled = 0; }
@@ -157,7 +159,13 @@ namespace Labyrinth.Tests.Journey
                     }
                 }
                 Point motion = d.Unit * MathF.Min(1, d.Length * 7.45f);
-                if (waiting > 0 || backing > 0)
+                // A crossing shoulder can leave us inside a doorway.
+                // Once the crowd clears, first step sideways to regain
+                // the surveyed line so we don't march into the jamb.
+                float drift = d.Dot(side);
+                if (pressure >= 0 && !crowded && MathF.Abs(drift) > 2 * arrival)
+                    motion = side * Rules.Clamp(drift * 7.45f, -1, 1);
+                else if (waiting > 0 || backing > 0)
                 {
                     if (waiting > 0) { waiting--; motion = default; }
                     else
