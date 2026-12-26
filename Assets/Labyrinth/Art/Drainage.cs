@@ -8,7 +8,7 @@ namespace Labyrinth.Art
     {
         // The nose of the tile turns up at the corners. Bring the underside
         // of the roof back down to the wall plate at the actual pitch.
-        void Eaves(V ridge, V heel, V end, V run, float depth, bool collect)
+        void Eaves(V ridge, V heel, V end, V run, float depth, float catchment)
         {
             V n = end-heel;
             n.Y = 0;
@@ -33,13 +33,14 @@ namespace Labyrinth.Art
                 // Tail of a sawn rafter, housed into the wall plate.
                 Beam(support-n*.063f,edge+at-Y*.053f,.092f,Teak,Wood,.127f);
             }
-            if (collect) Gutter(heel,end,n,run,depth);
+            if (catchment > 0 && Gutter(heel,end,n,run,depth) is V mouth)
+                RainShoe(mouth,n,catchment);
         }
 
         // Fall one in 120 toward whichever end can shed the water lower.
         // A shoe at that corner discharges onto the existing ground. All
         // fixings and pipework stay against the corner post.
-        internal void Gutter(V heel, V end, V n, V run, float depth)
+        internal V? Gutter(V heel, V end, V n, V run, float depth)
         {
             V outer = heel+n*.138f;
             float reach = depth-.213f;
@@ -55,7 +56,7 @@ namespace Labyrinth.Art
             V pull = (run+Y/120)*span;
             V a = centre-pull, b = centre+pull;
             V bed = centre-(run+Y/120)*reach-Y*.083f;
-            if (bed.Y < low+.912f) return;
+            if (bed.Y < low+.912f) return null;
             const int zinc = 0x5b6056, tin = 0x908671;
             V last = -n*.082f;
             for (int i = 1; i <= 5; i++)
@@ -95,6 +96,7 @@ namespace Labyrinth.Art
                 Spar(band-Y*.024f,band+Y*.024f,.038f,.038f,0x765237,Metal,7,false);
                 Slab(band-n*.056f,run*.045f,Y*.038f,n*.084f,Iron,Metal);
             }
+            return mouth;
         }
     }
 }

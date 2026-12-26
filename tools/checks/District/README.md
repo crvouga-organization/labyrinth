@@ -127,6 +127,15 @@ absent crewmates. A player keeps their standing contact at the access
 point. The sleeping pose uses the actual mat and pillow. Both sides
 read the berth from the same confirmed position and life state.
 
+A collector drains the projected trapezoid between the eave and the
+ridge. Fit a grooved stone to the lower outlet once the ground mesh is
+available. Measure its shoulders on the actual triangles. Turn the cut
+downhill, shortening it against a rise or a steep bank. Its rim is bedded
+16 mm, its crown stands 29 mm above grade, and a heavier catchment widens
+the stone without shifting the discharge. Rain darkens the groove. The
+surface below it remains the walking and sound contact. The cut shows
+wear from past rain, without simulating moving water.
+
 The full hardware counter pays for a loading shade. Four brackets
 support three sewn spans under the same high lights. The exposed edge
 projects 1.047 m, the sheltered edge 1.364 m. Sample the loaded passage

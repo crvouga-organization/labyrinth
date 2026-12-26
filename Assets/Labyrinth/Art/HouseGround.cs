@@ -91,6 +91,63 @@ namespace Labyrinth.Art
             }
         }
 
+        // Discharge onto the bearing triangles under the lower outlet.
+        // Projected roof area in square metres sizes the cut stone. Swing
+        // the groove down the bank. A wall that drains against a rise gets
+        // only a splash pad. The visible crown is below a 3 cm tread.
+        internal void RainShoe(V mouth, V n, float area)
+        {
+            if (!townGrid.HasValue) return;
+            var grid = townGrid.Value;
+            var point = new Point(mouth.X,mouth.Z);
+            if (!grid.Bearing(point,out V start,out V up,out float depth) || up.Y < .77f || depth > 0) return;
+            V u = V.Cross(Y,n);
+            float load = Rules.Ease((area-8)/43);
+            float run = .426f+.337f*load;
+            float half = .152f+.064f*load;
+            V end = start+n*run;
+            float bend = Rules.Clamp((HouseBed(end-u*.27f)-HouseBed(end+u*.27f))*1.36f,-.27f,.27f);
+            V toe = end+u*bend;
+            float fall = start.Y-HouseBed(toe);
+            if (fall < -.025f || fall > run*.57f)
+            {
+                run = .239f;
+                bend = 0;
+            }
+
+            Surface site = island.Sample(point);
+            float wet = Rules.Ease((island.Climate.RainMm-36)/183)*island.Climate.Humidity;
+            int stone = Mix(0xb3a180,0x766c5e,.54f*site.Moisture+.25f*wet);
+            int damp = Mix(Tint(stone,.77f),0x383c2c,.35f+.45f*wet);
+            // Bed the ends and sides below grade. The channel dips
+            // between a pair of raised, rounded shoulders.
+            System.ReadOnlySpan<float> section = stackalloc float[] { -1,-.73f,-.34f,.34f,.73f,1 };
+            System.ReadOnlySpan<float> crown = stackalloc float[] { -.016f,.029f,.008f,.008f,.029f,-.016f };
+            System.Span<V> row = stackalloc V[6];
+            for (int j = 0; j <= 5; j++)
+            {
+                float t = j*.2f;
+                V path = start+n*((run+.057f)*t-.057f)+u*(bend*t*t);
+                float width = half*(.88f+.12f*Sin(t*PI));
+                V last = default, tail = default;
+                for (int i = 0; i < section.Length; i++)
+                {
+                    V at = path+u*(width*section[i]);
+                    at.Y = HouseBed(at)+(j == 0 || j == 5 ? -.016f : crown[i]);
+                    if (i > 0 && j > 0)
+                    {
+                        int colour = i == 3 ? damp : i == 2 || i == 4 ? stone : Tint(stone,.79f);
+                        int edge = Tint(colour,.81f+.038f*j);
+                        Tri(last,row[i],at,Y,edge,Matte,colour);
+                        Tri(last,at,tail,Y,edge,Matte,colour);
+                    }
+                    if (j > 0) last = row[i];
+                    row[i] = at;
+                    tail = at;
+                }
+            }
+        }
+
         // Broken edging where splash leaves a bare patch along the base.
         // Sink the rim into the actual triangles. Keep the crown no higher
         // than a little exposed gravel, and leave the sill route clear.

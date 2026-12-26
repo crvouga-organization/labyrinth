@@ -30,9 +30,12 @@ namespace Labyrinth.Checks
                     MathF.Abs(support.Vertices.Max(v => v.Y)-shoe.Y-.3795f) < .0001f,
                     "the timber shoe missed the sloping bank or the post");
             V heel = new V(67.31f,6,40.72f);
+            V mouth = default;
             Chunk Rain(V at, V run)
             {
-                art.Gutter(at,at+V.UnitZ*.423f,V.UnitZ,run,2.7f);
+                var lip = art.Gutter(at,at+V.UnitZ*.423f,V.UnitZ,run,2.7f);
+                Require(lip.HasValue,"rain left the surveyed outlet");
+                mouth = lip.Value;
                 return art.Take();
             }
             var drain = Rain(heel,V.UnitX);
@@ -49,6 +52,31 @@ namespace Labyrinth.Checks
                     MathF.Abs(outlet.Y-raised.Vertices.Min(v => v.Y)) < .0001f &&
                     MathF.Abs(raised.Vertices.Max(v => v.Y)-drain.Vertices.Max(v => v.Y)-.53f) < .0001f,
                     "raising the gutter pulled the shoe away from the ground");
+            // The upper cover can grow without moving the outlet or
+            // stretching its stone shoe clear of the sloping triangle.
+            Chunk Discharge(float area)
+            {
+                art.RainShoe(mouth,V.UnitZ,area);
+                var apron = art.Take();
+                CheckMesh(apron);
+                float lowest = 0, highest = 0;
+                foreach (V corner in apron.Vertices.Select(v => At(v)).Distinct())
+                {
+                    float height = corner.Y-BedHeight(bank,corner);
+                    lowest = MathF.Min(lowest,height);
+                    highest = MathF.Max(highest,height);
+                }
+                Require(apron.Indices.Length <= 50*3 && lowest > -.018f && lowest < -.014f &&
+                        highest > .027f && highest < .031f,"unseated or projecting splash apron");
+                return apron;
+            }
+            var small = Discharge(9);
+            var broad = Discharge(49);
+            float Width(Chunk c) => c.Vertices.Max(v => v.X)-c.Vertices.Min(v => v.X);
+            Require(Width(broad) > Width(small)+.07f &&
+                    MathF.Abs(small.Vertices.Min(v => v.Z)-broad.Vertices.Min(v => v.Z)) < .001f &&
+                    MathF.Abs(mouth.X-toe.X) < .001f && MathF.Abs(mouth.Z-toe.Z) < .001f,
+                    "a heavier roof moved the discharge instead of widening its stone");
             var stockHouse = stock.Load("houses");
             int triangles = new[] { "casement","left-leaf","right-leaf" }
                 .Sum(part => stockHouse.Model(part).Geometry.Indices.Length/3);

@@ -352,7 +352,8 @@ namespace Labyrinth.Art
             // Match the exposed end grain to the underside. House the
             // lower edge of each pan inside the rolled lip of the next.
             Covering(a,b,l,r,down,face.Cover,tile,key);
-            Eaves(ridge,heel,end,run,depth,collect);
+            float catchment = (full+(back+front)*.5f)*V.Dot(end-ridge,down);
+            Eaves(ridge,heel,end,run,depth,collect ? catchment : 0);
         }
 
         // Thin boards set over a backing need only their face, drip and
