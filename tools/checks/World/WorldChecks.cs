@@ -113,7 +113,7 @@ namespace Labyrinth.Checks
             var failures = new List<ulong>();
             var missed = new List<ulong>();
             var costs = new List<long>();
-            int largest = 0, homes = 0, boats = 0, positive = 0;
+            int largest = 0, homes = 0, boats = 0, rightBank = 0;
             double longest = 0;
             ulong worst = 0;
             int rejects = -1;
@@ -153,7 +153,12 @@ namespace Labyrinth.Checks
                         Turning(town);
                         homes += town.Homes.Count;
                         if (town.Attendant < 0) boats++;
-                        if (town.Drive.Flow.Z > 0) positive++;
+                        // Look downstream from the paddles. The boat frame can
+                        // turn the whole coastline without changing the bank.
+                        Point mill = island.Plots[0].Walls.Center - town.Drive.Center;
+                        float across = mill.Dot(town.Drive.Flow.Unit.Right);
+                        Require(MathF.Abs(across) > town.Drive.HalfSpan, $"Mill over the wheel on {island.Seed}");
+                        if (across > 0) rightBank++;
                         var w = island.Works;
                         var travel = Proof.Verify(island, CancellationToken.None);
                         int halfMetreArea = Walks.District(island);
@@ -195,7 +200,7 @@ namespace Labyrinth.Checks
             }
             Require(costs.Count > 0, "No successful charts");
             Overlap(masks);
-            Console.WriteLine($"{homes} occupied homes, {boats} visiting crews, wheels +Z/-Z {positive}/{masks.Count - positive}.");
+            Console.WriteLine($"{homes} occupied homes, {boats} visiting crews, mills on left/right bank {masks.Count - rightBank}/{rightBank}.");
             if (args.Contains("--sight"))
                 Console.WriteLine($"Walking-height study {missed.Count}/{masks.Count} missed. " + string.Join(", ", missed));
             costs.Sort();
