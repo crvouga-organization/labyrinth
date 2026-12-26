@@ -19,6 +19,14 @@ namespace Labyrinth.Player
             var m = run.Minds[index];
             Point ahead = Point.Forward(body.Yaw);
             motion.Ground(island, body.Position, ahead, out body.Left, out body.Right);
+            // The freight road crosses on planks. A trailing boot can
+            // still be on the bank as the other one finds the deck.
+            Block deck = island.Port.Bridge;
+            if (body.Bottom + motion.Height > deck.Top)
+            {
+                if (deck.Contains(body.Left.At)) body.Left = new FootSupport(body.Left.At, deck.Top);
+                if (deck.Contains(body.Right.At)) body.Right = new FootSupport(body.Right.At, deck.Top);
+            }
             if (!f.Alive) return;
             if (m.Clock > 0)
                 body.WalkCycle = Walking.Blend(before > 0 ? Walking.Unpack((byte)before) : .25f,

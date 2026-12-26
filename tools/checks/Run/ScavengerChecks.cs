@@ -72,7 +72,7 @@ namespace Labyrinth.Checks
             ref var f = ref run.Foes[index];
             ref var m = ref run.Minds[index];
             var glass = game[BodyId.Tideglass].Position;
-            int store = -1, plants = 0, lifts = 0;
+            int store = -1, plants = 0, lifts = 0, planks = 0;
             float reach = 0, step = 0, palm = 0, metres = 0, sole = 0;
             var last = default(BodyPose);
             byte[] before = null, held = null;
@@ -110,8 +110,14 @@ namespace Labyrinth.Checks
                     }
                     if (now.LeftFoot.Landed || now.RightFoot.Landed) plants++;
                     foreach (var boot in new[] { now.LeftFoot, now.RightFoot })
-                        if (boot.Pressure > .9f)
-                            sole = MathF.Max(sole, MathF.Abs(boot.Sole.Y - island.Sample(new Point(boot.Sole.X, boot.Sole.Z)).Y));
+                    {
+                        if (boot.Pressure <= .9f) continue;
+                        var at = new Point(boot.Sole.X, boot.Sole.Z);
+                        bool crossing = island.Port.Bridge.Contains(at);
+                        if (crossing) ++planks;
+                        float y = crossing ? island.Port.Bridge.Top : island.Sample(at).Y;
+                        sole = MathF.Max(sole, MathF.Abs(boot.Sole.Y - y));
+                    }
                     last = now;
                 }
                 if (m.Laden && !prior.Laden)
@@ -124,18 +130,20 @@ namespace Labyrinth.Checks
                 }
             }
             string result = $"Stores {island.Seed} {way.Paths.Count} spurs, {game.Tick} ticks, {metres:F1} m, {plants} plants, " +
-                            $"lifted {lifts} at {store}, step {step:F3}, sole {sole:F3}, palm {palm:F3}, reach {reach:F3} m";
+                            $"{planks} readings on the bridge, lifted {lifts} at {store}, " +
+                            $"step {step:F3}, sole {sole:F3}, palm {palm:F3}, reach {reach:F3} m";
             Console.WriteLine(result);
             Require(m.Phase == Scavenger.Rest && f.At.Distance(way.Turns[0].At) < .03f && !m.Laden &&
                     lifts <= 1 && game[BodyId.Tideglass].Position.Equals(glass) && game.Grip == Grip.Free,
                     $"{result}, last at {f.At} heading for {way.Turns[m.Step].At}");
+            Require(step < .11f && sole < .025f, result);
             if (held == null) return;
             var source = plan.Spots[store];
             var good = source.A;
             var home = f.At;
             var pile = run.Piles.Single(p => p.Ware == good.Ware && p.At.Distance(home) < .6f);
             Require(pile.Count == good.Count && MathF.Abs(pile.Y - island.Sample(pile.At).Y) < .015f &&
-                    plants > 0 && step < .11f && sole < .025f && palm < .02f && reach < .012f, result);
+                    plants > 0 && palm < .02f && reach < .012f, result);
 
             // Same watcher at the same distance behind the next lift. A
             // call can warn before either player has touched the parcel.
