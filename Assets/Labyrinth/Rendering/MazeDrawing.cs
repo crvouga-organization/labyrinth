@@ -18,6 +18,17 @@ namespace Labyrinth.Rendering
 
         public MazeDrawing(RunPlan plan, IIsland island) { this.plan = plan; this.island = island; }
 
+        // The same fitted flags that hold back the grass. A bare joint
+        // of a few millimetres still supports a boot on either side.
+        public static AreaKind Paved(RunPlan plan, Point point)
+        {
+            if (plan == null || plan.Edition < 2) return AreaKind.None;
+            int bay = plan.Maze.Find(point);
+            if (bay < 0) return AreaKind.None;
+            var area = plan.AreaOf(bay);
+            return area != AreaKind.None && Fittings.Laid(plan, bay, point) ? area : AreaKind.None;
+        }
+
         // The courts weigh more than all that grows on them. Whoever hands in
         // where to cut them never has both in memory.
         public IEnumerable<object> Steps(DistrictModels cut = null)

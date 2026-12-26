@@ -184,6 +184,7 @@ namespace Labyrinth.Checks
                 Require(!Woods.For(island, plan).Meets(body.At, body.At, body.Radius + .3f, out _), "a rock and a tree close a gap");
             }
 
+            CheckOutdoorSteps(island, plan);
             if (stream) CheckCoverStream(island, plan, stones);
 
             // Everywhere a player may look: the port, the road and the shore.

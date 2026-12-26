@@ -70,12 +70,45 @@ namespace Labyrinth.Art
         // The material receives this value on its fitted vertices. Blades
         // sample it every half metre. Slope is 1 minus the upward normal
         // component. Skip noise when its full range gives the same answer.
-        public float Rock(ulong seed, Point p, float slope)
+        public float Rock(ulong seed, Point p, float slope) => Rock(stripping, seed, p, slope);
+
+        static float Rock(float stripping, ulong seed, Point p, float slope)
         {
             float low = stripping + slope*1.14f;
             if (low <= -.21f) return 0;
             if (low >= 1.21f) return 1;
             return Bare(stripping, slope, Colony(seed,p,.044f));
+        }
+
+        static byte SandAt(in LandSurface s, float height, float rise, out float inland)
+        {
+            float above = height-Harbor.Sea;
+            float beach = s.Area(Landform.Beach);
+            // Waves leave sand in any gentle corner of the shore.
+            float drift = Rules.Ease((1.15f-above)*.9f)*Rules.Ease((rise-.90f)*14);
+            inland = s.Area(Landform.Lake | Landform.Pond | Landform.Marsh | Landform.Channel);
+            return Fraction(Max(Rules.Ease(beach*1.7f),.8f*drift*(1-inland)));
+        }
+
+        // A sole needs the rock under its patch of sand, without looking
+        // up crowns or living cover. Take the same two-metre gradient as
+        // the fitted ground. Dry soil can be trampled as hard as stone.
+        public static float Underfoot(IIsland island, Point p, float height)
+        {
+            if (island is not ILayeredIsland chart || chart.Atlas?.Land == null ||
+                !LandSurface.Sample(chart.Atlas.Land, chart.Frame.ToGeographic(p), out var bed)) return 0;
+            float strip = Thin(bed);
+            if (strip <= -1.35f) return 0;
+            float y = Gradient(island, p).Y;
+            float rock = Rock(strip, island.Seed, p, 1-y);
+            return rock * (1-SandAt(bed, height, y, out _)/255f);
+        }
+
+        internal static V Gradient(IIsland island, Point p)
+        {
+            float Level(Point at) => island is IIslandLevels levels ? levels.Elevation(at,out _) : island.Sample(at).Y;
+            Point east = new Point(1,0), north = new Point(0,1);
+            return V.Normalize(new V(Level(p-east)-Level(p+east),2,Level(p-north)-Level(p+north)));
         }
 
         public GroundFacts(ILayeredIsland chart, Point world, float height, float rise, Woods woods = null)
@@ -86,12 +119,7 @@ namespace Labyrinth.Art
             Point g = chart.Frame.ToGeographic(world);
             if (!LandSurface.Sample(atlas.Land,g,out var s)) { Sand = 255; return; }
             stripping = Thin(s);
-            float above = height-Harbor.Sea;
-            float beach = s.Area(Landform.Beach);
-            // Waves leave sand in any gentle corner of the shore.
-            float drift = Rules.Ease((1.15f-above)*.9f)*Rules.Ease((rise-.90f)*14);
-            float inland = s.Area(Landform.Lake | Landform.Pond | Landform.Marsh | Landform.Channel);
-            Sand = Fraction(Max(Rules.Ease(beach*1.7f),.8f*drift*(1-inland)));
+            Sand = SandAt(s,height,rise,out var inland);
             Moisture = Fraction((s.A.Moisture*s.U+s.B.Moisture*s.V+s.C.Moisture*s.W)/255);
             var plants = atlas.Regrowth ?? atlas.Plants;
             if (plants == null) return;

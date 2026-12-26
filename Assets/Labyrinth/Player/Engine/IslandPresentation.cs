@@ -27,13 +27,10 @@ namespace Labyrinth.Player
         WheelMount wheel;
         readonly Harbor harbor;
         readonly GateSound[] gates = new GateSound[4];
-        readonly Footing[] sole = new Footing[Rules.Crew];
-        readonly bool[] soleKnown = new bool[Rules.Crew];
         WheelSound paddles;
         LaunchSound launch;
         BearingSound bearings;
-        RoomSound rooms;
-        readonly TimberLookout lookout;
+        OutdoorSteps steps;
         TransferSound transfer;
         AcousticScene scene;
         readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
@@ -48,7 +45,6 @@ namespace Labyrinth.Player
                                   Func<Chunk, IEnumerable<Vector3>> repeat = null)
         {
             Island = start.Island;
-            lookout = start.Plan?.Lookout;
             Inspector = start.Inspector;
             Run = start.Run;
             harbor = Island.Port.Harbor;
@@ -112,7 +108,7 @@ namespace Labyrinth.Player
                 float length = Foundations.RunnerLength(w.Pan.Distance(w.Ballast));
                 bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
                     Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
-                rooms = new RoomSound(Island);
+                steps = new OutdoorSteps(Island, start.Plan);
                 sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
             }
             district.Open();
@@ -228,9 +224,7 @@ namespace Labyrinth.Player
                 var e = contacts[i];
                 if (e.Kind == ContactKind.Foot || e.Kind == ContactKind.Splash)
                 {
-                    bool splash = e.Kind == ContactKind.Splash;
-                    float pressure = splash ? e.Loudness : MathF.Min(e.Loudness, 0.72f);
-                    Step(e.At, e.Y, view.Phase, pressure, e.Sequence, splash, e.Source);
+                    Emit(steps.Strike(view, e, scene.Rain, bearings));
                     continue;
                 }
                 if (e.Kind == ContactKind.Secure && !view.Won) continue;
@@ -387,48 +381,6 @@ namespace Labyrinth.Player
             // No latch is inferred from the height of the leaf.
             if (gates[index].Observe(tick, portal, lift, false, out var hit, out var splash)) Emit(hit);
             if (splash.Energy > 0) Emit(splash);
-        }
-
-        void Step(Point at, float y, int phase, float pressure, ulong id, bool splash, int source)
-        {
-            if (!splash && rooms.Step(at, y, pressure, id, out var indoor))
-            {
-                if ((uint)source < (uint)Rules.Crew)
-                {
-                    sole[source] = indoor.Surface;
-                    soleKnown[source] = true;
-                }
-                Emit(indoor);
-                return;
-            }
-            var ground = Island.Sample(at);
-            bool deck = harbor.OnShip(at)
-                ? MathF.Abs(y - ShipLayout.Bearing(at - harbor.Ship, y)) < .32f
-                : harbor.OnBoat(at,phase) && MathF.Abs(y - harbor.BoatStanding(at,phase)) < .32f ||
-                  harbor.OnPier(at) && MathF.Abs(y-Harbor.Deck) < .32f;
-            // Grass and stone need a clear sole. A worn edge used to flip the
-            // timbre on every plant and stack two samples into a crunch.
-            bool wood = IslandRelief.For(Island).OnTimber(at, out float top) && top > ground.Y &&
-                        MathF.Abs(y - top) < .08f;
-            bool planks = !splash && (lookout?.OnTimber(at, y) == true || ground.Water <= y + .025f && bearings.Timber(at, y));
-            Footing raw = deck || wood || planks || Island.Port.Bridge.Contains(at) ? Footing.Timber :
-                splash || ground.Water > y + 0.025f ? Footing.Water :
-                ground.Wear > 0.82f ? Footing.Stone : ground.Cover > 0.28f ? Footing.Grass : Footing.Earth;
-            bool decisive = raw == Footing.Timber || raw == Footing.Water ||
-                (raw == Footing.Stone && ground.Wear > 0.9f) ||
-                (raw == Footing.Grass && ground.Cover > 0.62f) ||
-                (raw == Footing.Earth && ground.Cover < 0.18f && ground.Wear < 0.45f);
-            Footing footing = raw;
-            if (!splash && (uint)source < (uint)Rules.Crew)
-            {
-                if (!soleKnown[source] || decisive || raw == sole[source])
-                {
-                    sole[source] = raw;
-                    soleKnown[source] = true;
-                }
-                footing = sole[source];
-            }
-            Emit(SoundContact.Step(at, y, footing, pressure, deck ? scene.Rain : ground.Moisture, id));
         }
 
         void Emit(SoundContact contact) => sound.Emit(contact.Screened(Island, scene));

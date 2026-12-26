@@ -100,11 +100,7 @@ namespace Labyrinth.Art
 
         float Level(Point p) => island is IIslandLevels levels ? levels.Elevation(p,out _) : island.Sample(p).Y;
 
-        V Gradient(Point p)
-        {
-            Point east = new Point(1,0), north = new Point(0,1);
-            return V.Normalize(new V(Level(p-east)-Level(p+east),2,Level(p-north)-Level(p+north)));
-        }
+        V Gradient(Point p) => GroundFacts.Gradient(island,p);
 
         // A two-metre lattice supports the trees. At a threshold or under a
         // movable load, match the contact mesh down to its half-metre diagonal.
