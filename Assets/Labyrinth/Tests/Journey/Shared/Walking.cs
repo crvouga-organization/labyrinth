@@ -139,7 +139,11 @@ namespace Labyrinth.Tests.Journey
                         backing = Rules.Hz + Rules.Hz / 2;
                         stalled = 0;
                     }
-                    else if (detours < 8 && AnimalAhead(seat, d, seen = Animals(seat)))
+                    // A second of pressure ends before a resting animal
+                    // even gets up. Keep walking through its ordinary
+                    // response, then look for a detour if still blocked.
+                    else if (stalled >= WildEncounter.Most &&
+                             detours < 8 && AnimalAhead(seat, d, seen = Animals(seat)))
                     {
                         detours++;
                         report.AnimalDetours++;
