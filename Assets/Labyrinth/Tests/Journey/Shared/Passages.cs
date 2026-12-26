@@ -246,13 +246,16 @@ namespace Labyrinth.Tests.Journey
 
         // The whole island for a run, with its furniture and any wall that
         // has come down. Bounds follow the places a run can send somebody.
-        internal static Passages Country(IIsland site, RunPlan plan, float pad, bool fallen, int bars = 0)
+        internal static Passages Country(IIsland site, RunPlan plan, float pad, bool fallen, int bars = 0,
+                                         Point? from = null, Point? target = null)
         {
             Point low = site.Port.Landing, high = low;
             void Reach(Point p) { low = Min(low, p); high = Max(high, p); }
             foreach (var spot in plan.Spots) Reach(spot.At);
             foreach (var bay in plan.Maze.Bays) Reach(bay.At);
             foreach (var p in site.Road) Reach(p);
+            if (from.HasValue) Reach(from.Value);
+            if (target.HasValue) Reach(target.Value);
             Point margin = new Point(14, 14), size = high - low + margin * 2;
             float step = size.X * size.Z * 4 < 1900000 ? .5f : MathF.Sqrt(size.X * size.Z / 1900000);
             var map = new Passages(site, low - margin, high + margin, step, pad, true, pad > 1);
@@ -430,13 +433,20 @@ namespace Labyrinth.Tests.Journey
         }
 
         Point At(int i) => origin + new Point(i % width, i / width) * spacing;
-        int Cell(Point p)
+        int Index(Point p)
         {
             Point q = (p - origin) * (1 / spacing);
             int x = (int)MathF.Round(q.X), z = (int)MathF.Round(q.Z);
-            if ((uint)x >= width || (uint)z >= barriers.Length / width)
-                throw new InvalidDataException($"Outside walking survey at {p}");
-            return z * width + x;
+            return (uint)x >= width || (uint)z >= barriers.Length / width ? -1 : z * width + x;
+        }
+
+        internal bool Covers(Point p) => Index(p) >= 0;
+
+        int Cell(Point p)
+        {
+            int i = Index(p);
+            if (i < 0) throw new InvalidDataException($"Outside walking survey at {p}");
+            return i;
         }
 
         bool Reached(Point p) => previous[Cell(p)] >= 0;

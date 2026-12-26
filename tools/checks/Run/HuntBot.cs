@@ -335,10 +335,14 @@ namespace Labyrinth.Checks.Run
 
         // ------------------------------------------------------------ walking
 
-        Passages Map(float pad)
+        Passages Map(float pad, Point? target = null)
         {
             var key = (pad, Run.Awake, Bars());
             if (!maps.TryGetValue(key, out var map)) maps[key] = map = Passages.Country(site, plan, pad, Run.Awake, key.Item3);
+            // A keeper's door or a return from it may be outside all
+            // errands. Only expand the survey for this particular leg.
+            if (target.HasValue && (!map.Covers(Here) || !map.Covers(target.Value)))
+                return Passages.Country(site, plan, pad, Run.Awake, key.Item3, from: Here, target: target);
             return map;
         }
 
@@ -348,7 +352,7 @@ namespace Labyrinth.Checks.Run
             var seen = Creatures();
             for (int pass = 0; pass < 2; pass++)
                 foreach (float pad in Loaded ? new[] { 1.25f, .9f, .55f } : new[] { .6f, .42f })
-                    try { return Map(pad).Route(game, target, seat, Loaded ? 2.3f : Open, pass == 0 ? seen : null); }
+                    try { return Map(pad, target).Route(game, target, seat, Loaded ? 2.3f : Open, pass == 0 ? seen : null); }
                     catch (InvalidDataException e) { last = e; }
             throw new Blocked(last.Message);
         }
