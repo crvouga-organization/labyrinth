@@ -91,7 +91,7 @@ namespace Labyrinth.Checks
                 Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, ruins,
                                         a.Regrowth, a.Wildlife, a.Town,
                                         a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
-                Relief = new IslandRelief(Atlas, Frame);
+                Relief = new IslandRelief(Atlas, Frame, Sample);
             }
             public ulong Seed => source.Seed;
             public Geography Frame => source.Frame;

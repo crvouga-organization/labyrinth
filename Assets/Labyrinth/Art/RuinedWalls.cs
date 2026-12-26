@@ -46,6 +46,9 @@ namespace Labyrinth.Art
                     case Feature.Mechanism:
                         mechanisms = true;
                         break;
+                    case Feature.Watchtower when IslandRelief.For(island).Watch is GateWatch watch:
+                        SignalTower(watch, s, atlas);
+                        break;
                     case Feature.Shrine:
                     case Feature.Watchtower:
                         Monument(new HistoricalSlab(s, island.Frame), s, atlas);

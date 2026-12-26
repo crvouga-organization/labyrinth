@@ -42,6 +42,8 @@ namespace Labyrinth.Simulation
                     Point turn = b.Position - Island.Port.Beacon;
                     if (turn.Squared <= LightStation.Rim * LightStation.Rim && QuayFitting.Light(Island).Winding)
                         v = StairVelocity(turn, v);
+                    var watch = IslandRelief.For(Island).Watch;
+                    if (watch != null && watch.Inside(b.Position)) v = StairVelocity(b.Position - watch.Center, v);
                     v = TenderStep.Walk(frame.Launch, b, v);
                     v += Drift(b) * Rules.Hz;
                     bool swimming = Float(b, ref v, ref rise, false);
@@ -108,9 +110,9 @@ namespace Labyrinth.Simulation
         internal static Point StairVelocity(Point offset, Point velocity)
         {
             float radius2 = offset.Squared;
-            if (radius2 <= LightStation.Core * LightStation.Core || radius2 > LightStation.Rim * LightStation.Rim) return velocity;
+            if (radius2 <= WindingStair.Core * WindingStair.Core || radius2 > WindingStair.Rim * WindingStair.Rim) return velocity;
             float sweep = MathF.Abs(velocity.Dot(offset.Right));
-            float limit = 4 * LightStation.StepArc * radius2;
+            float limit = 4 * WindingStair.StepArc * radius2;
             return sweep > limit ? velocity * (limit / sweep) : velocity;
         }
 
@@ -162,6 +164,13 @@ namespace Labyrinth.Simulation
                 }
             }
             var relief = IslandRelief.For(island);
+            var watch = relief.Watch;
+            if (watch != null && watch.Inside(b.Position))
+            {
+                float tread = watch.Bearing(b.Position, b.Y);
+                float rise = watch.Bearing(b.Position + v * Rules.Seconds, b.Y) - tread;
+                return MathF.Abs(b.Y - tread) <= .14f && MathF.Abs(rise) <= .16f ? rise * Rules.Hz : b.Vertical;
+            }
             bool timber = relief.OnTimber(b.Position, out float top) && b.Y >= top - .22f;
             if (!b.On(Support.Ground) && !timber) return b.Vertical;
             Point q = b.Position + v * Rules.Seconds;

@@ -119,14 +119,50 @@ owners. Neither the observer nor the route feeds the fit.
   bearing faces stop at the measured opening, leaving the leaf's
   existing 10 mm running clearance. The fixed wall carries the guides.
   The mechanism owns the lifting tackle and moving parts.
-* Preserve the blind lookout and the relief cut into the offering stone.
-  The rim, recess and shaft share their edges. The outer ring of a cornice
-  starts at the shaft. Avoid embedding a second slab in the same volume.
+* Keep the relief cut into the offering stone. The rim, recess and shaft
+  share their edges. The outer ring of a cornice starts at the shaft.
+  Avoid embedding a second slab in the same volume.
 * Damp, flood level, shade, salt, wind, age, roots and local fracture
   affect the foot and exposed arrises. Sheets of rain collect below a
   damaged cap and end at a surviving roof. This is a fixed stain. Live
   rain, contact, play and the fitting of climbers still use their existing
   owners.
+
+## The gate watch
+
+The old army chooses a view of the pass and surveys the height needed to
+see over the bank. Its patrol road ends outside the square footing. At
+mount, `GateWatch` keeps those coordinates, the grade and the sampled
+outlook. The nearest surviving road end chooses the entrance. At an
+exact corner favour the clockwise wall. Trace the last two turns of
+flagstones from the surviving track to the sill and exclude growth from
+that strip and the plinth. Ground beyond the cleared edge keeps the
+original survey. Neither the expedition nor its camera enters the choice.
+
+The room starts 60 mm above the finished grade. Wind around a 397 mm
+radius stone newel at 18 treads per turn, with at most 190 mm rise per
+tread. Stop 890 mm below the surveyed rim. Cut each light above a real
+tread and leave room below the landing. Never cut into the door. The
+plinth, wall pieces, slit positions, stair and guard supply the Workshop,
+physical contact, sight, carried gear, footfalls and plant clearance.
+The walker follows the continuous pitch through the nosings. Sight uses
+the individual stone wedges. Small ironwork, pegs and the timber facing
+remain within the wall allowance. The apple can rest in the room or on
+the flat landing if the full fruit fits. Its two resting levels use the
+same distinction as a bridge. The stem of the lighthouse still uses its
+own base, orientation and height.
+
+[English Heritage on Pike Hill](https://www.english-heritage.org.uk/visit/places/pike-hill-signal-tower-hadrians-wall/history/)
+informed the need for a line of sight. The [Colchester Castle survey](https://colchesterheritage.co.uk/api/LibraryLinkWebServiceProxy/FetchResource/2701/full_2701.pdf#page=110)
+informed the relationship of the treads, central newel and enclosing wall.
+The dimensions above come from the game's plinth and walking envelope.
+
+Rotate a finite piece of patrol road through a quarter turn and require
+the entrance and landing to follow it. The surveyed hill, view, lift and
+tread count must stay fixed. Probe both edges of every opening through
+the mesh, independently of the contact pieces. Walk the stair in both
+directions and restore midway and on the landing. The wider run includes
+the taller watch on 8115 and diagonal approaches on 13 and 104.
 
 ## Tests and review
 

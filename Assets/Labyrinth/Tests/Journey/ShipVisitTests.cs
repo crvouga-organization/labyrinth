@@ -16,6 +16,14 @@ namespace Labyrinth.Tests.Journey
         }
 
         [Test]
+        public void ClimbTheGateWatchAndReturnToTheRoad()
+        {
+            var chart = Surveyor.Create(7, null, CancellationToken.None);
+            TestContext.WriteLine(JourneyDriver.VisitWatch(chart,
+                life => new UnityContacts(world => life.Village.Attach(world))));
+        }
+
+        [Test]
         public void WalkBothDecksRestoreOnTheStairsAndTakeTheLaunch()
         {
             var chart = Surveyor.Create(7, null, CancellationToken.None);

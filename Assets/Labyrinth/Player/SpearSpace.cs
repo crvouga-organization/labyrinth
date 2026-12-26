@@ -149,6 +149,7 @@ namespace Labyrinth.Player
             relief = IslandRelief.For(island);
             foreach (var part in relief.Masonry)
             {
+                if (part.Watch != null) continue;
                 float h = (part.Top - part.Bottom) * .5f;
                 Install(new Solid(At(part.Center, part.Top - h), At(part.Half, h), part.Along.Yaw - PI / 2));
             }
@@ -244,7 +245,8 @@ namespace Labyrinth.Player
         // without disturbing the live spear sweep borrowed for a frame.
         public bool InSight(Point eye, float eyeY, Point at, float y)
         {
-            if ((at - eye).Squared > 4 * Range * Range || light.Stairs(eye, eyeY, at, y, 0)) return false;
+            if ((at - eye).Squared > 4 * Range * Range || light.Stairs(eye, eyeY, at, y, 0) ||
+                relief.Watch != null && relief.Watch.Screens(eye, eyeY, at, y, 0)) return false;
             Point half = (at + eye) * .5f;
             if (!fixedParts.TryGetValue((Cell(half.X), Cell(half.Z)), out var cell)) return true;
             Vector3 from = At(eye, eyeY), to = At(at, y);
@@ -411,7 +413,8 @@ namespace Labyrinth.Player
             Point a = Plan(start), b = Plan(tip);
             if (well.Blocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
                 farm.Roof(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
-                relief.TimberBlocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2)) return true;
+                relief.TimberBlocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
+                relief.Watch != null && relief.Watch.Screens(a, start.Y, b, tip.Y, radius)) return true;
             // A low point can meet a rising bank before reaching the wall.
             // Use the occupied ground, including open cuts below the bank.
             return tip.Y < feet + 1.45f &&

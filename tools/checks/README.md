@@ -51,6 +51,7 @@ behavior, hosted connectivity, device performance or audiovisual quality.
 ```sh
 dotnet "$checks" journey --seed 7 --ship
 dotnet "$checks" journey --seed 7 --light
+dotnet "$checks" journey --seed 7 --watch
 dotnet "$checks" journey --seed 7 --actions --replay
 dotnet "$checks" world --seed 7 --study --sight --recorded
 dotnet "$checks" world --seed 7 --mount --sight
@@ -61,8 +62,13 @@ The ship walk starts in the issued berth, visits the cabin, hold and
 forecastle with a second sailor still aboard, then takes the launch ashore.
 It reloads inside, on the stair pitch and underway. Use `--ship` to run
 only that walk. Use `--light` to land from the ship, walk in through the oil
-store, reload on the spiral stair and return to the quay. Repeat with
-`ShipVisitTests` for Unity Physics.
+store, reload on the spiral stair and return to the quay. Use `--watch`
+to follow the road inland, walk into the stone gate watch, climb to the
+landing, descend and walk back to the fork. Repeat with `ShipVisitTests`
+for Unity Physics. The gate watch and lighthouse share the stair calculation.
+Use `world --epochs --stone-art --seed 7 --count 1` for the changed patrol
+road, both wall reveals, body and sight clearance, floor and landing,
+plant cover and stone footfalls.
 
 On a side launch, `--ship` also checks the 0.31 m rounded boot against
 the moving brow box at 1 cm intervals. The cap on walking pace at the

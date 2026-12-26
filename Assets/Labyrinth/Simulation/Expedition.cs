@@ -124,6 +124,19 @@ namespace Labyrinth.Simulation
                     return true;
                 }
             }
+            var tower = relief.Watch;
+            if (tower != null && tower.Inside(at))
+            {
+                // As at a bridge, the stored choice distinguishes the two
+                // flat surfaces. A point on a flight has no stable seat.
+                alternate = feet.HasValue ? feet.Value >= tower.Deck - .22f : alternateFruitBed;
+                y = alternate ? tower.Deck : tower.Floor;
+                if (!feet.HasValue) return true;
+                if (alternate && !tower.OnLanding(at, Mechanics.FruitRadius)) return false;
+                if (!alternate && feet.Value > tower.Floor + .22f) return false;
+                return !tower.Screens(at, y + Mechanics.FruitRadius + .001f,
+                    at, y + Mechanics.FruitRadius + .001f, Mechanics.FruitRadius);
+            }
             if (!relief.Cut(at, out var cave))
             {
                 if (!feet.HasValue && !alternateFruitBed) return true;

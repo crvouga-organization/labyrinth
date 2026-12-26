@@ -26,11 +26,13 @@ namespace Labyrinth.Audio
 
         readonly Address[] rooms;
         readonly QuayFitting light;
+        readonly GateWatch watch;
         readonly int count;
 
         public RoomSound(IIsland island)
         {
             light = QuayFitting.Light(island);
+            watch = IslandRelief.For(island).Watch;
             rooms = new Address[island.Plots.Count];
             foreach (var plot in island.Plots)
                 if (Interior.Shell(island, plot, out var room)) rooms[count++] = new Address(room);
@@ -39,6 +41,11 @@ namespace Labyrinth.Audio
         public bool Step(Point at, float bottom, float pressure, ulong id, out SoundContact sound)
         {
             sound = default;
+            if (watch != null && watch.Inside(at) && Abs(bottom - watch.Bearing(at, bottom)) < .15f)
+            {
+                sound = SoundContact.Step(at, bottom, Footing.Stone, pressure, 0, id);
+                return true;
+            }
             if (light.Winding && (at - light.Center).Squared <= LightStation.Rim * LightStation.Rim)
             {
                 float height = bottom - light.Datum;

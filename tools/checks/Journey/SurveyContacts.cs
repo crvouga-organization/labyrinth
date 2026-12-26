@@ -296,7 +296,7 @@ namespace Labyrinth.Checks.Journey
         internal static bool SweepsSlab(HistoricalSlab slab, Point a, float ay, Point b, float by, float radius)
         {
             if (!slab.Blocks(a, ay - radius, b, by - radius, radius, 2 * radius)) return false;
-            if (radius == 0) return true;
+            if (radius == 0 || slab.Watch != null) return true;
 
             Point p = a - slab.Center, q = b - slab.Center;
             var start = new Vector3(p.Dot(slab.Along), ay, p.Dot(slab.Along.Right));
@@ -541,7 +541,7 @@ namespace Labyrinth.Checks.Journey
             for (int j = 0; j < relief.Masonry.Count; j++)
             {
                 var slab = relief.Masonry[j];
-                if (slab.Contains(p) && y >= slab.Top - .22f && slab.Top > floor)
+                if (slab.Watch == null && slab.Contains(p) && y >= slab.Top - .22f && slab.Top > floor)
                 {
                     surface = slab.Kind == Feature.Bridge ? Support.Bridge : Support.Other;
                     floor = slab.Top;

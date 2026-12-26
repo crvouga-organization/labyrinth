@@ -143,7 +143,7 @@ namespace Labyrinth.Checks
 
             // The first surface looking inward must be the only skin.
             // Count a hit on a shared triangle edge just once.
-            float Setback(Point p, float y, Point n, out float material, float limit = .4f)
+            float Setback(Point p, float y, Point n, out float material, float limit = .4f, bool passage = false)
             {
                 float hit = float.NaN;
                 material = -1;
@@ -168,6 +168,11 @@ namespace Labyrinth.Checks
                         throw new InvalidOperationException($"Double face on {island.Seed} at {p}, {y}, {hit} and {depth} m");
                     hit = depth;
                     material = a.Material;
+                }
+                if (passage)
+                {
+                    Require(float.IsNaN(hit), $"Blocked opening on {island.Seed} at {p}, {y}, depth {hit} m");
+                    return hit;
                 }
                 if (float.IsNaN(hit)) throw new InvalidOperationException($"Open face on {island.Seed} at {p}, {y}");
                 return hit;
@@ -507,15 +512,27 @@ namespace Labyrinth.Checks
                     Point p = pier.Center + n * pier.Half.X;
                     if (site.Kind == Feature.Watchtower)
                     {
-                        // The blind slit ends in the same stone as before.
-                        // Recover its half-width independently at both sides.
-                        float y = pier.Top - .92f;
-                        foreach (int sign in Both)
+                        // Recover each opening from the triangles themselves.
+                        // Probe the reveal from both ends. Outward rays stop
+                        // short of the added mouldings around the outside.
+                        var watch = island.Relief.Watch;
+                        void Reveal(Point normal, float width, float y)
                         {
-                            float inside = Setback(p + n.Right * (.275f * sign), y, n, out float mat, Span);
-                            float edge = Setback(p + n.Right * (.285f * sign), y, n, out _);
-                            Require(mat == 0 && Abs(inside - .492f) < .001f && edge < .24f, "Blocked lookout");
+                            Point left = watch.Center + normal * watch.Half;
+                            Point right = watch.Center + normal * GateWatch.Bore;
+                            foreach (int sign in Both)
+                            {
+                                Point inner = normal.Right * ((width - .012f) * sign);
+                                Point outer = normal.Right * ((width + .012f) * sign);
+                                Setback(left + inner, y, normal, out _, watch.Half - GateWatch.Bore, true);
+                                Setback(right + inner, y, -normal, out _, watch.Half - GateWatch.Bore, true);
+                                Require(Setback(right + outer, y, -normal, out _, .09f) < .002f,
+                                    $"Missing watch reveal on {island.Seed} beside {right}");
+                            }
                         }
+                        Reveal(watch.Door, GateWatch.Jamb, watch.Floor + GateWatch.Lintel * .51f);
+                        foreach (var opening in watch.Openings)
+                            Reveal(opening.Normal, GateWatch.Arrow, opening.Foot + GateWatch.Light * .43f);
                     }
                     else
                     {

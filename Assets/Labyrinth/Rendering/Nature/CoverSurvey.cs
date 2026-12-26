@@ -60,6 +60,20 @@ namespace Labyrinth.Rendering
             Mark(port.Bridge, .2f);
             Mark(port.Well, Wellhead.Apron); Mark(port.Beacon, 2.2f); Mark(port.Market, 1.6f); Mark(port.Wheel, 1.4f);
             foreach (var rock in relief.Rocks) Mark(rock.Center, rock.Radius * .8f);
+            // Freestanding plinths do not appear in the maze wall index.
+            // Clear only the measured foundation and the last worn steps.
+            foreach (var slab in relief.Masonry)
+                if (slab.Pier) Mark(new Block(slab.Center, slab.Half, slab.Top), .11f);
+            if (relief.Watch is GateWatch watch)
+            {
+                void Tread(Point a, Point b)
+                {
+                    int count = 1 + (int)(a.Distance(b) / .25f);
+                    for (int i = 0; i <= count; i++) Mark(a + (b - a) * (i / (float)count), GateWatch.Jamb);
+                }
+                Tread(watch.SillAt, watch.Entry);
+                Tread(watch.Entry, watch.RoadEnd);
+            }
             var stand = Woods.For(island, plan);
             if (layered?.Atlas?.RegionalFlora == true) woods = stand;
             shoulder = Regional ? RegionalCover.Shoulder : 3;
