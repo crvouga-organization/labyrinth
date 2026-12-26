@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static Labyrinth.Contracts.Rules;
 
@@ -23,7 +24,7 @@ namespace Labyrinth.Motion
         Vector3 leftWork, rightWork;
         float workTime, work, stoop;
         bool drawing;
-        float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, balance;
+        float hipYaw, shoulderYaw, headYaw, eyeYaw, headPitch, eyePitch, exertion, grip, basket, balance;
         float walking, speaking, ease, restShift, breathing;
         double elapsed;
 
@@ -291,6 +292,7 @@ namespace Labyrinth.Motion
             float attention = Clamp(Delta(targetYaw - input.Yaw), -1.25f, 1.25f);
             float load = Clamp(input.LoadKg / Harbor.CargoKg, 0, 1.3f);
             float holding = input.Handles.Active ? 1 : 0;
+            bool laden = shape.Crew.Height == 0 && !input.Handles.Active && !input.Handles.OnRail && input.LoadKg > 0;
             bool cut = !ready;
             bool attending = Attend(input, dt, cut);
             float h = shape.Height, speed = input.Velocity.Length;
@@ -298,7 +300,7 @@ namespace Labyrinth.Motion
             if (!ready)
             {
                 hipYaw = shoulderYaw = headYaw = eyeYaw = Delta(input.Yaw);
-                exertion = load; grip = holding;
+                exertion = load; grip = holding; basket = laden ? 1 : 0;
                 walking = moving;
                 headPitch = eyePitch = 0;
                 Settled(input);
@@ -327,6 +329,7 @@ namespace Labyrinth.Motion
             headPitch += (pitch * 0.72f + glance.Y * 0.32f - 0.039f * speaking - headPitch) * Follow(9, dt);
             eyePitch += (pitch + glance.Y + correction.Y - eyePitch) * Follow(34, dt);
             exertion += (load - exertion) * Follow(7, dt);
+            basket = Clamp(basket + (laden ? 4 : -3) * dt, 0, 1);
             // The room supplies the clock up to contact. On cancellation or
             // release unwind from that position without following the object.
             if (shape.Crew.Height > 0 && (input.Handles.OnRail || railTime > 0 && !input.Handles.Active))
@@ -798,7 +801,15 @@ namespace Labyrinth.Motion
             }
             Lounge(side < 0 ? pose.LeftFoot : pose.RightFoot, side, pose, across, forward, ref hand);
             Handle(side, pose, across, forward, ref hand);
-            if (exertion > 0 && !handles.Active)
+            if (basket > 0 && !handles.Active && !handles.OnRail)
+            {
+                // The wicker rim scales with the bearer. The palms close
+                // just inside it, however light the contents. Effort
+                // still changes the stride and the weight on the hips.
+                var rim = pose.Chest + (across * (WickerBasket.Palm / WickerBasket.Bearer) + forward * .211f - up * .169f) * h;
+                hand = Vector3.Lerp(hand, rim, Ease(basket));
+            }
+            else if (exertion > 0 && !handles.Active && shape.Crew.Height > 0)
             {
                 var carried = pose.Chest + (across * 0.097f + forward * 0.202f - up * 0.169f) * h;
                 hand = Vector3.Lerp(hand, carried, Ease(exertion * 2));

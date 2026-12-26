@@ -1,4 +1,5 @@
 using System.Numerics;
+using Labyrinth.Art;
 using static System.MathF;
 
 namespace Labyrinth.Rendering
@@ -43,8 +44,8 @@ namespace Labyrinth.Rendering
                 {
                     // Held before the belly by both rims. The origin is midway between the hands.
                     const int around = 12;
-                    float[] high = { -.17f, -.165f, -.09f, 0 }, wide = { .02f, .135f, .165f, .185f };
-                    Vector3 On(int i, int j) => new Vector3(Sin(2 * PI * i / around) * wide[j] * 1.12f, high[j], Cos(2 * PI * i / around) * wide[j] * .9f);
+                    float[] high = { -.17f, -.165f, -.09f, 0 }, wide = { .02f, .135f, .165f, WickerBasket.Radius };
+                    Vector3 On(int i, int j) => new Vector3(Sin(2 * PI * i / around) * wide[j] * WickerBasket.Bow, high[j], Cos(2 * PI * i / around) * wide[j] * .9f);
                     for (int i = 0; i < around; i++)
                         for (int j = 0; j < 3; j++)
                         {

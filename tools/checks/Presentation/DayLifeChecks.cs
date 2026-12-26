@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
 using Labyrinth.Motion;
@@ -125,6 +126,42 @@ namespace Labyrinth.Checks
             CheckRowing();
         }
 
+        static void CheckBasketGrip(BodyShape shape, DayLife.Held[] held)
+        {
+            float h = shape.Height;
+            foreach (float speed in new[] { 0, .7f, 1.2f })
+            foreach (float kg in new[] { 1, 4, 8, 12 })
+            {
+                var motion = new BodyMotion(shape);
+                for (int i = 0; i < 90; ++i)
+                {
+                    var at = new Point(0, speed * i / 60);
+                    var foot = new FootSupport(at, Harbor.Deck);
+                    var input = new BodyInput(at, Harbor.Deck, 0, new Point(0, speed), foot, foot)
+                        { LoadKg = i >= 5 && i < 75 ? kg : 0 };
+                    var pose = motion.Step(input, 1 / 60f);
+                    int count = DayLife.Have(pose, input, h, held);
+                    if (input.LoadKg == 0) { Require(count == 0, "an empty hand kept its basket"); continue; }
+                    Require(count == 1 && held[0].What == Chattel.Basket, "a load without a basket");
+                    if (i < 40) continue;
+                    Require(MathF.Abs(pose.Effort - kg / Harbor.CargoKg) < .02f, "basket weight lost at the shoulder");
+                    var basket = held[0].At;
+                    var seen = new Vector3(at.X, Harbor.Deck + WickerBasket.High * h, at.Z + WickerBasket.Forward * h);
+                    Require(Vector3.Distance(seen, basket.Translation) < h * .06f &&
+                        basket.Translation.Z > at.Z + h * .17f, "the visible rim and its wearer disagree");
+                    Palm(pose.LeftArm, -1);
+                    Palm(pose.RightArm, 1);
+                    void Palm(ArmPose arm, int side)
+                    {
+                        var edge = Vector3.Transform(new Vector3(side * WickerBasket.HalfWidth, 0, 0), basket);
+                        Require(Vector3.Distance(edge, arm.Hand) < .012f &&
+                            Vector3.Distance(arm.Hand, arm.Shoulder) < shape.Arm + shape.Forearm + .001f,
+                            "a hand misses the wicker or stretches through the rim");
+                    }
+                }
+            }
+        }
+
         // Sitting, sweeping and angling at every height from a child of six up:
         // where the hips rest, that the boots stay down and that hands hold on.
         static void CheckDayLife()
@@ -209,12 +246,7 @@ namespace Labyrinth.Checks
                     }
                     if (stint == Stint.Drink) { Require(sip < .12f, $"nobody of {height:F2} m drinks: the mug stays {sip * height:F2} m away"); nearest = MathF.Min(nearest, sip); }
                 }
-                // A load is carried in something.
-                var laden = new BodyMotion(shape);
-                var pack = new BodyInput(default, 0, 0, default, new FootSupport(default, 0), new FootSupport(default, 0)) { LoadKg = 6 };
-                BodyPose carried = default;
-                for (int i = 0; i < 60; i++) carried = laden.Step(pack, 1 / 60f);
-                Require(DayLife.Have(carried, pack, height, held) == 1 && held[0].What == Chattel.Basket, "a load without a basket");
+                CheckBasketGrip(shape, held);
             }
             Console.WriteLine($"Day life shows {(int)Chattel.Count} objects in {triangles} triangles, boots within {worstBoot * 1000:F1} mm of the ground, " +
                               $"hands within {worstGrip * 100:F1}% of a height of what they hold, never faster than {worstPace:F1} m/s, mug to {nearest * 100:F0}% of a height from the head");
