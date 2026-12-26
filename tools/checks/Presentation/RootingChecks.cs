@@ -12,6 +12,7 @@ namespace Labyrinth.Checks
     {
         static void CheckRooting()
         {
+            CheckWaking();
             var bank = new TrailIsland(GuideForm(Creature.Boar), population: 1, topsoil: 64);
             var range = new WildlifeRoutes(bank).Ranges[0];
             var steps = new OutdoorSteps(bank, null);

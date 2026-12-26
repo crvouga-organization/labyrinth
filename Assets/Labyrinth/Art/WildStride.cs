@@ -321,7 +321,15 @@ namespace Labyrinth.Art
             float doze = boar ? rest * (1 - pose.Alert) : 0;
             down += .012f * doze;
             float bodyPitch = .044f * jump + WildMuzzle.Lean * eat - rest * .036f;
-            bones[Body] = Hinge(hip, bodyPitch, sway * .017f, -.031f * sway) *
+            // A brief call from a walker leaves a bearing while the sleeper
+            // lifts its head. Never turn further than the neck has risen.
+            float arc = WildPose.LookLimit * pose.Alert;
+            float turnTo = Rules.Clamp(pose.Glance, -arc, arc);
+            float brace = boar && !swimming ? rest * Rules.Ease(pose.Alert) : 0;
+            // A startled boar props its chest on flexed forelegs, keeping
+            // the rump and hooves supported while it listens.
+            bodyPitch -= .093f * brace;
+            bones[Body] = Hinge(hip, bodyPitch, sway * .017f + .107f * brace * turnTo, -.031f * sway) *
                           M.CreateTranslation(.014f * sway, -down, 0);
             float pitch = .045f * pulse - .208f * pose.Buoyancy;
             pitch += rest * (.164f + .061f * Sin(.53f * time));
@@ -331,16 +339,18 @@ namespace Labyrinth.Art
             // Carry attention in the neck first as the jaw comes free.
             float alert = pose.Alert * (1 - eat);
             float look = ((scan * Sin(time * 1.27f) + .043f * sway) * (1 - pose.Alert) +
-                          pose.Glance) * (1 - eat);
+                          turnTo) * (1 - eat);
             if (doze > 0)
             {
                 float breathe = Sin(.92f * time);
                 pitch += doze * (.218f + .011f * breathe - pitch);
                 nod += doze * (.104f + .006f * breathe - nod);
-                look += doze * (Rules.Clamp(-1.84f * pose.CrossSlope, -.22f, .22f) - .96f * look);
+                // Only the idle scan settles into the bank. The turn
+                // toward a sound is already limited by the head lift.
+                look += doze * (Rules.Clamp(-1.84f * pose.CrossSlope, -.22f, .22f) - .96f * (look - turnTo));
             }
-            pitch -= .147f * alert;
-            nod -= .062f * alert;
+            pitch -= .147f * alert + .16f * brace;
+            nod -= .062f * alert + .049f * brace;
             bones[Neck] = Hinge(collar, pitch, look * .42f) * bones[Body];
             bones[Head] = Hinge(jaw, nod, look * .58f, -.037f * sway) * bones[Neck];
             if (boar && pose.Action == WildAction.Feed && pose.Support == WildSupport.Ground && eat > 0)

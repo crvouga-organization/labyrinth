@@ -347,6 +347,14 @@ namespace Labyrinth.Audio
                     attack = 1 / ((leaving ? .013f : .0045f) * rate);
                     break;
                 case Cue.Beast:
+                    if (hit.Tone == SoundContact.Bristle)
+                    {
+                        pitch = 112 * tuning;
+                        seconds = .32f; scrape = .14f; friction = .24f;
+                        attack = 1 / (.009f * rate);
+                        amount = .51f * hit.Energy;
+                        break;
+                    }
                     pitch = (hit.Tone switch { 0 => 1080f, 1 => 505f, 2 => 292f, _ => 610f }) * (0.93f + 0.14f * Unit(identity, 0x95));
                     seconds = hit.Tone switch { 0 => 0.92f, 1 => 0.34f, 2 => 0.19f, _ => 0.3f };
                     scrape = seconds; grit = hit.Tone == 2 ? 0.16f : 0.05f; friction = 0.42f;
@@ -435,6 +443,19 @@ namespace Labyrinth.Audio
         // overtones, and as much gravel as each of them has.
         float Throat()
         {
+            // Brief, low folds of the throat over an unvoiced rush
+            // through the snout. Ease the pitch down as the air runs out.
+            if (contact.Tone == SoundContact.Bristle)
+            {
+                float left = 1 - age / (float)frames;
+                float push = Ease((1 - left) * 11) * Ease(left * 1.65f);
+                pressure += 2 * MathF.PI / rate * pitch * (.78f + .45f * left + .30f * dry);
+                if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
+                float pulse = MathF.Sin(pressure), edge = MathF.Cos(pressure);
+                float air = dry * (.82f + .54f * left);
+                float throat = pulse * (.49f + edge * (.66f + .92f * edge));
+                return push * (.53f * throat + air * (.62f + .27f * pulse));
+            }
             int calls = contact.Tone is 0 or 3 ? 2 : 1;
             float t = age / (float)frames * calls, u = t - (int)t;
             float bend = contact.Tone switch

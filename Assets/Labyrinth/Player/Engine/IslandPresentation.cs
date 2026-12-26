@@ -31,6 +31,7 @@ namespace Labyrinth.Player
         LaunchSound launch;
         BearingSound bearings;
         OutdoorSteps steps;
+        BoarVoice waking;
         Action<Point, float, ulong> rooting;
         TransferSound transfer;
         AcousticScene scene;
@@ -110,6 +111,7 @@ namespace Labyrinth.Player
                 bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
                     Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
                 steps = new OutdoorSteps(Island, start.Plan);
+                if (start.Wildlife != null) waking = new BoarVoice(start.Wildlife, Emit);
                 rooting = (at, height, id) =>
                 {
                     if (steps.Root(at, height, id, out var contact)) Emit(contact);
@@ -233,6 +235,7 @@ namespace Labyrinth.Player
                 scene = scene.WithWings(new Point(at.X, at.Z), at.Y, hive.Wings);
             }
             sound.SetScene(scene);
+            waking?.Observe(f.Previous.Tick, f.Previous.Encounters, view.Tick, view.Clock, view.Encounters);
             var works = Island.Works;
             for (int i = 0; i < contacts.Count; ++i)
             {

@@ -126,6 +126,19 @@ namespace Labyrinth.Simulation
             }
         }
 
+        // A call can last just one tick. When waking from rest, remember
+        // its bearing throughout the head lift. A second call or a moving
+        // source still turns the neck at the ordinary tracking rate.
+        internal static int AttendTurn(in WildEncounter old, Creature kind, bool resting,
+                                       int heard, bool sensed, int hold)
+        {
+            if (resting && sensed && hold == WildRecords.Memory && old.Lift == 0 && old.Turn == 0 &&
+                kind is Creature.Boar or Creature.Deer or Creature.Hare or Creature.Fox or
+                    Creature.Cat or Creature.Wolf or Creature.Otter or Creature.Weasel)
+                return heard;
+            return Towards(old.Turn, sensed ? heard : hold > 0 ? old.Turn : 0, 3);
+        }
+
         static int Towards(int old, int target, int step) => old < target ? Math.Min(old + step, target) :
                                                            Math.Max(old - step, target);
 
@@ -148,8 +161,8 @@ namespace Labyrinth.Simulation
 
                 bool alert = pressure.Strength > 0 || pressure.Hold > 0;
                 int lift = Towards(old.Lift, alert ? 31 : 0, alert ? 4 : 2);
-                int turn = Towards(old.Turn, pressure.Strength > 0 ? pressure.Turn :
-                                   pressure.Hold > 0 ? old.Turn : 0, 3);
+                int turn = AttendTurn(old, v.Route.Species.Form, v.Pose.Action == WildAction.Rest,
+                                      pressure.Turn, pressure.Strength > 0, pressure.Hold);
                 // A disturbed visitor takes up the lost time gradually.
                 // Keep the jaw planted and complete the measured turn
                 // before changing direction on the return.

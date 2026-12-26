@@ -55,6 +55,40 @@ namespace Labyrinth.Checks
             Require(down.Equals(body.Bristle(skin)) && skin[up.Snout].At.Y == nose,
                     "replaying the same rest retained the alert");
 
+            // Keep the bed and all four feet under the same animal.
+            // A held bearing is a target. The neck can only turn as it
+            // rises, even if the sound itself lasted one tick.
+            foreach (float slope in new[] { -.21f, 0, .23f })
+            {
+                var bed = new WildPose(default, 0, new Point(0, 1), slope, 0, 0,
+                    WildAction.Rest, WildSupport.Ground, 1, crossSlope: -.6f * slope);
+                body.Pose(bed, 1, 0, skin);
+                var floor = new System.Numerics.Vector3[4];
+                for (int i = 0; i < 4; ++i) floor[i] = skin[body.PadTip(i)].At;
+                var baseNose = skin[up.Snout].At;
+                float chest = body.Bristle(skin).Withers;
+                foreach (int side in new[] { -1, 1 })
+                {
+                    var last = baseNose;
+                    float max = 0;
+                    for (int i = 1; i <= 8; ++i)
+                    {
+                        var head = bed.WithAttention(Min(1, 4 * i / 31f), side * WildPose.LookLimit, 0);
+                        body.Pose(head, 1, 0, skin);
+                        var current = skin[up.Snout].At;
+                        max = Max(max, (last - current).Length());
+                        last = current;
+                        for (int j = 0; j < 4; ++j)
+                            Require((floor[j] - skin[body.PadTip(j)].At).Length() < .0005f,
+                                    "alert hooves slipped on the sleeping slope");
+                    }
+                    float rise = body.Bristle(skin).Withers - chest;
+                    float sweep = side * (last.X - baseNose.X);
+                    Require(rise > .012f * length && sweep > .1f * length && max < .09f * length,
+                            "a sleeper stayed flat or snapped its snout toward a brief call");
+                }
+            }
+
             float Sweep(WildAction action)
             {
                 float lo = 1, hi = -1;

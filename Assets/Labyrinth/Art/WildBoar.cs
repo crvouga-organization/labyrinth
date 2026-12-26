@@ -60,6 +60,9 @@ namespace Labyrinth.Art
         const float BoarSnout = .488f; // half width, in units of cheek radius
         V Snout(V origin) => origin + V.Transform(bind[lip].At, bones[Head]) * Species.Length;
 
+        internal V WakeSnout(in WildPose pose, int member, float seconds) =>
+            Snout(Articulate(pose, seconds, member));
+
         // A low pass across the litter. Sample the same lip used to
         // set jaw height once per stroke, even behind the listener.
         // Do not replay contacts on first sight or after a long pause.
@@ -92,6 +95,33 @@ namespace Labyrinth.Art
             M turn = M.CreateTranslation(-center) * M.CreateFromAxisAngle(axis, yaw) * M.CreateTranslation(center);
             bones[Neck] *= turn;
             bones[Head] *= turn;
+        }
+    }
+
+    public sealed partial class WildBatch
+    {
+        // Routed flocks remain in atlas order, with some species drawn
+        // elsewhere. Read only the confirmed sleeper that just stirred.
+        public bool WakingBoar(in WildEncounter e, int clock, float seconds, out V nose)
+        {
+            nose = default;
+            int lo = 0, hi = all.Length;
+            while (lo < hi)
+            {
+                int m = (lo + hi) / 2;
+                if (all[m].Route.Index < e.Range) lo = m + 1;
+                else hi = m;
+            }
+            if (lo == all.Length) return false;
+            var r = all[lo].Route;
+            if (r.Index != e.Range || r.Species.Form != Creature.Boar || e.Slot >= r.Slots ||
+                !r.ObserveSlot(WildEncounter.Clock(clock, e.Delay), e.Slot, out int member, out var p)) return false;
+            p = e.Adjust(p);
+            if (p.Action != WildAction.Rest || p.Support != WildSupport.Ground ||
+                p.Speed > 0 || p.Effort < .8f) return false;
+            if (supports != null) p = supports.Place(r, p);
+            nose = all[lo].Near.WakeSnout(p, member, seconds);
+            return true;
         }
     }
 }

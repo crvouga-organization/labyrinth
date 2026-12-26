@@ -9,7 +9,7 @@ namespace Labyrinth.Audio
         Foot, Wheel, Bell, Call, Bird, Mechanism, Latch, Lift, Discovery, Bank, Thrust,
         // Runs, synthesized. A blow, a throat, a small bell, fire, snapped iron, the maze stirring.
         Hit, Growl, Chime, Burst, Break, Wake,
-        // An animal that has seen something. Tone says which: gull, crow, dog, hen.
+        // An animal responding to its surroundings. Tone identifies the throat.
         Beast, Sheave, Oar, Rooting, Blade, Wing
     }
 
@@ -150,6 +150,10 @@ namespace Labyrinth.Audio
                                         float moisture, ulong id) =>
             new SoundContact(Cue.Foot, at, y, pressure, id, surface, moisture);
 
+        internal const byte Bristle = 4;
+        public static SoundContact Grunt(Point at, float y, ulong id) =>
+            new SoundContact(Cue.Beast, at, y, .88f, id, tone: Bristle);
+
         internal const byte Scratching = 4, Chattering = 5;
         public static SoundContact Rat(Point at, float y, bool coiled, float loudness, ulong id) =>
             new SoundContact(Cue.Growl, at, y, .68f + .65f * loudness, id,
@@ -168,7 +172,8 @@ namespace Labyrinth.Audio
                 Cue.Bell => 38, Cue.Mechanism => 16, Cue.Bank => 18, Cue.Latch => 15,
                 Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f,
                 Cue.Growl => 13, Cue.Chime => 24, Cue.Burst => 20, Cue.Wake => 90,
-                Cue.Beast => Tone == 3 ? 6 : 19, Cue.Sheave => 9, Cue.Oar => 8, Cue.Rooting => 3,
+                Cue.Beast => Tone == 3 ? 6 : Tone == Bristle ? 9 : 19,
+                Cue.Sheave => 9, Cue.Oar => 8, Cue.Rooting => 3,
                 Cue.Blade => 8, Cue.Wing => 2.6f, _ => 7
             };
             float d = distance / radius;
