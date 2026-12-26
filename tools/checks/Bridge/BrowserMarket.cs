@@ -16,7 +16,7 @@ namespace Labyrinth.Checks
             {
                 Spot spot = plan.Spots[i];
                 if (spot.Kind != SpotKind.Person || spot.Arg != (byte)Person.Smith) continue;
-                var map = Passages.Country(site, plan, .6f, false);
+                var map = Passages.Street(site, plan);
                 if (spot.InShop)
                 {
                     if (!ServiceBay.TryGet(site, spot.Link, out var bay))

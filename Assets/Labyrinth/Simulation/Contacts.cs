@@ -211,7 +211,7 @@ namespace Labyrinth.Simulation
             if (id >= BodyId.Count || !Rules.Finite(upwardNormal) || !Rules.Finite(impulseNs) ||
                 (int)surface >= 1024 || ((int)surface & ((int)surface - 1)) != 0)
                 throw new InvalidOperationException("Invalid supporting contact");
-            if (upwardNormal > 0.85f && impulseNs > 0)
+            if (upwardNormal > Foundations.SupportNormal && impulseNs > 0)
             {
                 support[(int)id] |= surface;
                 impulse[(int)id] = MathF.Max(impulse[(int)id], impulseNs);

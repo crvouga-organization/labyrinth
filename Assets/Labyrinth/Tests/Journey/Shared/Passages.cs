@@ -8,7 +8,7 @@ namespace Labyrinth.Tests.Journey
 {
     // The walker only knows the published site. In particular no construction
     // graph, generation verifier or preferred side of a door enters the test.
-    internal sealed class Passages
+    internal sealed partial class Passages
     {
         const byte Stone = 16, Temporary = 32, All = 63;
         const byte Entrance = 1, Lock = 2, Shortcut = 4, Sluice = 8;
@@ -256,26 +256,31 @@ namespace Labyrinth.Tests.Journey
             Point margin = new Point(14, 14), size = high - low + margin * 2;
             float step = size.X * size.Z * 4 < 1900000 ? .5f : MathF.Sqrt(size.X * size.Z / 1900000);
             var map = new Passages(site, low - margin, high + margin, step, pad, true, pad > 1);
-            map.Stalls(plan);
+            map.RunContacts(plan, fallen, bars);
+            return map;
+        }
+
+        void RunContacts(RunPlan plan, bool fallen = false, int bars = 0)
+        {
+            Stalls(plan);
             // What the run built between the walls. A floor overhead is no
             // obstacle, and a low step is.
             foreach (var box in plan.Built.All)
             {
                 if (box.Kind == BuiltKind.Riser && !fallen) continue;
-                map.Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
+                Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
                     box.Bottom < y + Mechanics.SailorHeight && box.TopAt(p - box.At) > y + Buildings.Step * .8f);
             }
             // The surveyed stems are on every map already.
             foreach (var trunk in plan.Woods.Trunks)
                 if (!trunk.Surveyed)
-                    map.Cover(trunk.At, new Point(trunk.Radius, trunk.Radius), Stone, (p, y) => p.Distance(trunk.At) < trunk.Radius + pad);
+                    Cover(trunk.At, new Point(trunk.Radius, trunk.Radius), Stone, (p, y) => p.Distance(trunk.At) < trunk.Radius + clearance);
             foreach (var stone in Stones.For(site, plan).Bodies)
-                map.Cover(stone.At, new Point(stone.Radius, stone.Radius), Stone, (p, y) => p.Distance(stone.At) < stone.Radius + pad);
-            void Wall(Fall fall) => map.Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
+                Cover(stone.At, new Point(stone.Radius, stone.Radius), Stone, (p, y) => p.Distance(stone.At) < stone.Radius + clearance);
+            void Wall(Fall fall) => Cover(fall.At, new Point(MathF.Abs(fall.Normal.X), MathF.Abs(fall.Normal.Z)) * Fall.Thick +
                 new Point(MathF.Abs(fall.Normal.Z), MathF.Abs(fall.Normal.X)) * Fall.Half, Stone);
             if (fallen) foreach (var fall in plan.Falls) Wall(fall);
             for (int i = 0; i < plan.Bars.Count; i++) if ((bars & 1 << i) != 0) Wall(plan.Bars[i].Wall);
-            return map;
         }
 
         // From somewhere in the bay to the landing, round the hulls and the piles.

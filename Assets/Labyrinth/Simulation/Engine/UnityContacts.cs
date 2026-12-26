@@ -210,7 +210,7 @@ namespace Labyrinth.Simulation
                 // Unity normals point from B to A. Reject brushes on the side of a pan,
                 // touches with no reaction and contacts on the underside of a deck.
                 float normal = contact.Normal.y;
-                if (math.abs(normal) <= 0.85f || (normal > 0 ? !isA : !isB)) continue;
+                if (math.abs(normal) <= Foundations.SupportNormal || (normal > 0 ? !isA : !isB)) continue;
                 Entity lower = normal > 0 ? contact.EntityB : contact.EntityA;
                 if (!bearings.TryGetValue(lower, out Support surface)) surface = Support.Other;
                 var details = contact.CalculateDetails(ref world);

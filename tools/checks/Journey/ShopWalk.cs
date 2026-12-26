@@ -24,6 +24,7 @@ namespace Labyrinth.Tests.Journey
         void CheckServices()
         {
             var plan = game.HuntPlan;
+            var street = Passages.Street(Site, plan);
             int indoors = 0, outdoors = 0;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
@@ -34,7 +35,7 @@ namespace Labyrinth.Tests.Journey
                 if (!spot.InShop) { ++outdoors; continue; }
                 Check(ServiceBay.TryGet(Site, spot.Link, out var bay) && spot.At.Equals(bay.Host) && spot.Y == bay.Floor &&
                     spot.PersonAt.Equals(bay.Host), "host and service lease disagree");
-                Route(bay.Approach, map: Passages.Country(Site, plan, .6f, false));
+                Route(bay.Approach, map: street);
                 Go(bay.Turn);
                 Go(bay.Aisle);
                 Go(bay.Caller);
