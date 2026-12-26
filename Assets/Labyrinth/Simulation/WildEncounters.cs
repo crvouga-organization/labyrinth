@@ -47,6 +47,25 @@ namespace Labyrinth.Simulation
         bool Present(BodyId id, in Body b) => b.Active && !b.On(Support.Ship | Support.Boat) &&
             (id < BodyId.Tideglass || id == BodyId.Tideglass && Lid > 0 && !Won);
 
+        static bool Skittish(WildRange range) => range.Species.HuntedBy != 0 &&
+            range.Species.Form is Creature.Hare or Creature.Goat or Creature.Deer;
+        static float Notice(WildRange range) => 2.4f + 2.5f * range.Species.Length;
+
+        // Only an occupied trail near a grazer can matter. Check the
+        // envelope before asking who is sleeping at this hour.
+        bool Passing(Point low, Point high, float radius)
+        {
+            if (life is IVoyagePedestrians town)
+                foreach (ref readonly var person in town.Residents)
+                {
+                    Point p = person.Position;
+                    if (person.InBed || p.X + radius < low.X || p.X - radius > high.X ||
+                        p.Z + radius < low.Z || p.Z - radius > high.Z) continue;
+                    return true;
+                }
+            return false;
+        }
+
         // One broad phase before the contact solve. Sorted range/slot
         // order also fixes the order of simultaneous meetings on replay.
         void FindWalkers(int oldClock)
@@ -67,20 +86,23 @@ namespace Labyrinth.Simulation
                     near = true;
                     break;
                 }
+                bool passing = Skittish(range) && Passing(range.Minimum, range.Maximum, Notice(range));
                 bool pending = k < changed && changes[k].Range == range.Index;
-                if (!near && !pending) continue;
+                if (!near && !pending && !passing) continue;
                 bool late = false;
                 for (int i = k; i < changed && changes[i].Range == range.Index; ++i)
                     if (changes[i].Delay != 0) { late = true; break; }
                 for (int j = 0; j < range.Slots; ++j)
                 {
                     bool active = k < changed && changes[k].Range == range.Index && changes[k].Slot == j;
-                    if (!near && !active && !late) continue;
+                    if (!near && !active && !late && !passing) continue;
                     var state = active ? changes[k++] : new WildEncounter(range.Index, j);
                     float time = WildEncounter.Clock(oldClock, state.Delay);
                     bool seen = range.ObserveSlot(time, j, out _, out var pose);
                     if (!seen && !active && !range.ObserveSlot(Clock, j, out _, out _)) continue;
-                    if (!active && !late && !NearCrew(pose.At, radius)) continue;
+                    if (!active && !late && !(near && NearCrew(pose.At, radius)) &&
+                        !(passing && seen && pose.Action == WildAction.Rest &&
+                          Passing(pose.At, pose.At, Notice(range)))) continue;
                     visits.Add(new Visit(range, state, state.Place(pose), seen));
                 }
             }

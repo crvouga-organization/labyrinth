@@ -49,6 +49,45 @@ namespace Labyrinth.Simulation
             return false;
         }
 
+        internal void Disturbances(int range, int[] ticks, int now)
+        {
+            foreach (int j in nudged)
+            {
+                var visit = visits[j];
+                if (visit.Route.Index == range) ticks[visit.Old.Slot] = now;
+            }
+        }
+
+        // Inspect the survey and actual bodies. Looking only at visits
+        // would miss a sleeper that was never considered for a nudge.
+        internal float GrazingRoom(WildRange herd)
+        {
+            float gap = 4;
+            if (!Skittish(herd) || life is not IVoyagePedestrians town) return gap;
+            foreach (ref readonly var person in town.Residents)
+            {
+                var at = person.Position;
+                if (person.InBed || at.X < herd.Minimum.X - 8 || at.X > herd.Maximum.X + 8 ||
+                    at.Z < herd.Minimum.Z - 8 || at.Z > herd.Maximum.Z + 8) continue;
+                int k = 0;
+                while (k < changed && changes[k].Range < herd.Index) k++;
+                for (int i = 0; i < herd.Slots; ++i)
+                {
+                    var state = k < changed && changes[k].Range == herd.Index && changes[k].Slot == i
+                        ? changes[k++] : new WildEncounter(herd.Index, i);
+                    if (!herd.ObserveSlot(WildEncounter.Clock(Clock, state.Delay), i, out _, out var lane) ||
+                        lane.Action != WildAction.Rest) continue;
+                    var pose = state.Place(lane);
+                    if ((pose.At - at).Squared > 16) continue;
+                    var body = new WildSpace(herd.Species, pose);
+                    if (!body.Overlaps(person.Y, Mechanics.SailorHeight)) continue;
+                    float room = body.Offset(at).Length - body.Radius - Labyrinth.Life.StreetPassage.Radius(person);
+                    if (room < gap && contacts.Clear(pose.At, pose.Y + .15f, at, person.Y + .88f)) gap = room;
+                }
+            }
+            return gap;
+        }
+
         // Each animal near somebody: where it is, how far it is out of patience,
         // and what keeps it from each step it could take out of their way.
         internal string Herded(int seat, Point way)

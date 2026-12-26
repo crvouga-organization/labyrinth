@@ -38,7 +38,7 @@ namespace Labyrinth.Simulation
             var forward = v.Pose.Forward;
             float z = d.Dot(forward);
             float distance = d.Length;
-            float sight = 2.4f + 2.5f * length;
+            float sight = Notice(v.Route);
             bool grazer = v.Route.Species.Form is Creature.Goat or Creature.Deer or Creature.Hare;
             bool sees = distance < sight && z >= (grazer ? -.94f : -.49f) * distance;
             float eye = v.Pose.Y + Max(.09f, (v.Space.Top - v.Pose.Y) * .73f);
