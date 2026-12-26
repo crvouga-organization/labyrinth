@@ -17,7 +17,7 @@ namespace Labyrinth.Motion
 
         Vector3 trail, trailRate;
         Point pace, shift;
-        float compression;
+        float compression, stanceHeight;
         float hurt, kneeling, kneelAt;
         float down;             // 1 lying, and on the way there and back
         bool stood;
@@ -37,7 +37,7 @@ namespace Labyrinth.Motion
         void Settled(in BodyInput input)
         {
             pace = input.Velocity;
-            compression = 0;
+            compression = stanceHeight = 0;
             hurt = Clamp(input.Hurt, 0, 1);
             // Whoever gets up comes by way of one knee.
             kneeling = input.Kneel > 0 || down > 0 ? 1 : 0;
@@ -132,11 +132,17 @@ namespace Labyrinth.Motion
             hips = MathF.Max(hips, low);
             if (pacing)
             {
+                // A turn can leave one knee bent below the other. A
+                // restart can lift that boot, but the new leg must still
+                // bear the weight through the rise from that stance.
+                if (cycle.HasValue && stanceHeight > 0)
+                    compression = MathF.Max(compression, unweighted - input.Bottom - stanceHeight);
                 // Weight leaves a trailing boot before the supporting
                 // knee has time to straighten. Recover at one height/s.
                 compression = MathF.Max(compression - dt * h, cycle.HasValue ? unweighted - hips : 0);
                 hips = MathF.Min(hips, unweighted - compression);
             }
+            stanceHeight = cycle.HasValue ? 0 : hips - input.Bottom;
             return hips;
         }
 

@@ -15,6 +15,7 @@ namespace Labyrinth.Checks
             CheckAnimalSkins();
             CheckFastTravel();
             CheckSideStep();
+            CheckPivotRise();
             CheckHuntBody();
             CheckLantern();
             CheckRestingPosture();
@@ -235,6 +236,55 @@ namespace Labyrinth.Checks
                               $"hand gesture {gestures / 24:F3} m");
             Require(relaxed >= 9 && maxBend <= 24 && high <= 0.009f && across > 0.03f && across < 0.067f &&
                     pressure / 24 > 0.2f && gestures / 24 > 0.1f, "rigid or bouncing idle");
+        }
+
+        // The last boot to settle below a bend can hold the hips down.
+        // Test the first rise over the ground as that boot leaves it.
+        static void CheckPivotRise()
+        {
+            float peak = 0;
+            int trials = 0;
+            foreach (var id in new ulong[] { 3, 8, 24, 61 })
+            foreach (int sign in new[] { -1, 1 })
+            foreach (float pitch in new[] { -.26f, -.12f, .12f, .26f })
+            foreach (int approach in new[] { 24, 28, 35, 42, 51, 65 })
+            foreach (int pause in new[] { 2, 4, 6, 10 })
+            {
+                var shape = BodyShape.For(id);
+                var motion = new BodyMotion(shape);
+                var slope = new Point(.14f * sign, pitch);
+                var diagonal = Point.Forward(MathF.PI / 4 * sign);
+                Point at = default;
+                byte phase = 0;
+                float height = 0;
+                for (int tick = -approach - pause; tick <= 0; ++tick)
+                {
+                    float yaw = diagonal.Yaw * Rules.Clamp((-tick - 1) / (float)pause, 0, 1);
+                    var walk = tick == 0 ? Point.Forward(0) : diagonal;
+                    float speed = tick == 0 ? 1.64f : tick >= -pause ? 0 : MathF.Min(1.64f, .14f - .067f * (tick + pause));
+                    float step = Walking.StepLength(shape.Height, speed, 0, 0, slope.Dot(walk));
+                    float start = phase == 0 ? .25f : Walking.Unpack(phase);
+                    phase = speed == 0 ? (byte)0 : Walking.Pack((start + speed * Rules.Seconds / (2 * step)) % 1);
+                    for (int half = 1; half <= 2; ++half)
+                    {
+                        at += walk * (speed / 60);
+                        var ground = new FootSupport(at, slope.Dot(at), slope);
+                        var input = new BodyInput(at, ground.Y, yaw, walk * speed, ground, ground);
+                        if (speed > 0) input.WalkCycle = Walking.Blend(start, Walking.Unpack(phase), half * .5f);
+                        float next = motion.Step(input, 1f / 60).Pelvis.Y - ground.Y;
+                        if (tick == 0 && half == 1)
+                        {
+                            float rise = next - height;
+                            Require(rise <= shape.Height / 60 + .0001f,
+                                $"Instant rise {rise:F4} m starting body {id} on {slope}, {approach} ticks, {pause} still");
+                            peak = MathF.Max(peak, rise);
+                            ++trials;
+                        }
+                        height = next;
+                    }
+                }
+            }
+            Console.WriteLine($"Restart after {trials} turns on a bank, peak rise {peak * 1000:F1} mm at 60 Hz");
         }
 
         // A buyer comes to a stop, steps across the door, then reverses.
