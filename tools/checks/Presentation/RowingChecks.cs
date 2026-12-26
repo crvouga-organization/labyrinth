@@ -21,12 +21,14 @@ namespace Labyrinth.Checks
             var lastGrip = new Vector3[2]; var lastBlade = new Vector3[2];
             int misses = 0, travel = 0, sweep = 0, strokes = 0;
             bool immersed = false;
+            var keeper = new Boatman.Watch();
             for (int tick = 0; tick <= 2*harbor.Crossing; tick++)
             {
                 var pose = harbor.Passage(tick);
                 var ride = TestRide(tick);
-                var input = Boatman.Pose(pose,ride);
+                var input = keeper.Attend(harbor,pose,ride,Array.Empty<Sailor>(),-1,default,false,Rules.Seconds);
                 var body = motion.Step(input,Rules.Seconds);
+                keeper.Eyes(pose,rig.Eyes(body));
                 if (tick%13 == 0) lift = MathF.Max(lift,MathF.Abs(BootDistance(cut,rig,body,input.Left)));
                 Require(body.Seated == 1,"keeper left the rowing thwart at "+tick);
                 var ribs = pose.Local(new Point(body.Chest.X,body.Chest.Z));
@@ -82,6 +84,120 @@ namespace Labyrinth.Checks
             Require(lift < .02f,"boatman's boots lost the sole");
             CheckAftSeats(harbor);
             CheckShipWatch(harbor);
+            CheckBoatWatch(harbor);
+        }
+
+        // One moving boot through the open bow. Give it a real load,
+        // leave the load in the cradle, or start with a seated passenger.
+        static void CheckBoatWatch(Harbor harbor)
+        {
+            var pier = harbor.Passage(Tender.Passage);
+            var held = harbor.Passage(0);
+            var riders = new Sailor[1];
+            var watch = new ShipWatch(harbor);
+            var afloat = new Boatman.Watch();
+            var seated = afloat;
+            var loaded = afloat;
+            var light = afloat;
+            var below = afloat;
+            var far = afloat;
+            var restored = afloat;
+            var passenger = new BodyMotion(Outfit.Crew(People,0,Ware.None));
+            var cut = Boatman.Dress(People);
+            var rig = new FigureRig(People,cut.Body);
+            var motion = new BodyMotion(cut);
+            float turn = 0, difference = 0, returned = 0, speed = 0, last = 0;
+            for (int i = 0; i < 120; ++i)
+            {
+                var crew = Array.Empty<Sailor>();
+                float z = MathF.Max(Tender.Toe-.38f,Tender.Head+.42f-.066f*i);
+                Point at = pier.World(new Point(.39f,z));
+                riders[0] = new Sailor { Online = true, Position = at, Y = MathF.Min(Harbor.Deck,pier.Floor(at)), Moving = i < 37 };
+                var glass = new PropPose(at-pier.Forward*.46f,riders[0].Y+.59f);
+                var a = afloat.Attend(harbor,pier,default,crew,-1,default,false,Rules.Seconds);
+                var b = light.Attend(harbor,pier,default,riders,-1,default,false,Rules.Seconds);
+                var c = loaded.Attend(harbor,pier,default,riders,0,glass,false,Rules.Seconds);
+                var remote = new PropPose(harbor.Cradle,Harbor.Deck+Harbor.Lip);
+                var d = far.Attend(harbor,pier,default,riders,0,remote,false,Rules.Seconds);
+                Require(b.Gaze.Equals(d.Gaze) && b.Pitch == d.Pitch,"load seen through the hull");
+                if (i < 3 || i > 54) Require(a.Gaze.Equals(c.Gaze) && a.Pitch == c.Pitch,"looked before a step or stared after it");
+                if (i == 6)
+                {
+                    var resumed = restored.Attend(harbor,pier,default,riders,0,glass,false,Rules.Seconds);
+                    Require(a.Gaze.Equals(resumed.Gaze),"a checkpoint invented a loaded arrival");
+                }
+                riders[0].Y -= .65f;
+                var wet = below.Attend(harbor,pier,default,riders,0,glass,false,Rules.Seconds);
+                Require(a.Gaze.Equals(wet.Gaze),"a swimmer stepped on the sole");
+                riders[0].Moving = false;
+                riders[0].Position = pier.World(new Point(.4f,Tender.Toe-.38f));
+                riders[0].Y = pier.Sole;
+                riders[0].Yaw = MathF.PI;
+                var sole = FootSupport.Boat(pier,default,riders[0].Position);
+                var seat = BodyInput.Crew(riders[0],default,sole,sole);
+                passenger.Bench(ref seat,pier,default,true);
+                Require(passenger.Step(seat,Rules.Seconds).Seated == 1,"passenger missed the fore thwart");
+                var still = seated.Attend(harbor,pier,default,riders,-1,default,false,Rules.Seconds);
+                Require(a.Gaze.Equals(still.Gaze),"a seated passenger replayed an arrival");
+                var pose = motion.Step(c,Rules.Seconds);
+                Require(pose.Seated == 1,"glance lifted the keeper off his thwart");
+                difference = MathF.Max(difference,b.Gaze.Distance(c.Gaze));
+                turn = MathF.Max(turn,a.Gaze.Distance(c.Gaze));
+                var hand = watch.Attend(pier,crew,default,0,Rules.Seconds);
+                Require(watch.Doing == ShipWatch.Duty.StandBy && !watch.AtBrake && !hand.Handles.Active,
+                    "tending an unloaded brake");
+            }
+            Require(turn > .3f && turn < .72f && difference > .3f,"lost the small response to a loaded footfall");
+            for (int i = Tender.Passage; i <= 2*harbor.Crossing; ++i)
+            {
+                var hull = harbor.Passage(i);
+                var hand = watch.Attend(hull,Array.Empty<Sailor>(),default,0,Rules.Seconds);
+                var tackle = hull.Fit(harbor,Tender.Gear.SternYoke);
+                float off = hull.World(new Point(0,Tender.SternEye)).Distance(tackle.At);
+                if (off > tackle.Half.X)
+                    Require(!watch.AtBrake,"hauling a distant boat through the air");
+                if (hull.Gathered < 1) Require(watch.AtBrake && hand.Handles.Active,"missed the returning load");
+            }
+
+            // Meet the first boarder at the side, then interrupt the
+            // glance as the purchases take up. Look through the real eyes.
+            var keeper = new Boatman.Watch();
+            var galley = new ShipWatch(harbor);
+            motion.Reset();
+            bool answered = false;
+            for (int i = -45; i < Tender.UnderWay; ++i)
+            {
+                var hull = i < 0 ? held : harbor.Passage(i);
+                float x = MathF.Max(.71f,Tender.HalfBeam-(i+8)*.06f);
+                riders[0] = new Sailor { Online = true, Position = hull.World(new Point(x,0)), Y = hull.Sole, Moving = x > .71f };
+                galley.Attend(hull,riders,default,0,Rules.Seconds);
+                var input = keeper.Attend(harbor,hull,default,riders,-1,default,galley.AtBrake,Rules.Seconds);
+                var body = motion.Step(input,Rules.Seconds);
+                var eyes = rig.Eyes(body);
+                keeper.Eyes(hull,eyes);
+                if (i >= -15) speed = MathF.Max(speed,MathF.Abs(MathF.Atan2(MathF.Sin(body.HeadYaw-last),MathF.Cos(body.HeadYaw-last))));
+                last = body.HeadYaw;
+                if (i == -1) answered = input.Pitch > .1f;
+                if (i == -15)
+                {
+                    var bar = hull.Fit(harbor,Tender.Gear.BrakeBar);
+                    var line = BodyMotion.XYZ(bar.At,bar.Y)-eyes;
+                    var gaze = Point.Forward(body.EyeYaw)*MathF.Cos(body.EyePitch);
+                    float aim = Vector3.Dot(Vector3.Normalize(line),BodyMotion.XYZ(gaze,MathF.Sin(body.EyePitch)));
+                    Require(aim > .985f && MathF.Min(eyes.Y,bar.Y) > Harbor.Deck+.94f,
+                        "keeper missed a working hand across the rail "+aim);
+                }
+                if (i == Tender.Lower)
+                {
+                    var gear = TenderRig.Frame(TenderPart.Starboard,harbor,hull,default);
+                    var line = gear.Position(new Vector3(0,0,Tender.SternEye))-eyes;
+                    var gaze = Point.Forward(body.EyeYaw)*MathF.Cos(body.EyePitch);
+                    returned = Vector3.Dot(Vector3.Normalize(line),BodyMotion.XYZ(gaze,MathF.Sin(body.EyePitch)));
+                }
+                if (i < Tender.Clear) Require(galley.AtBrake,"left a working brake");
+            }
+            Require(answered && returned > .99f && speed < .16f,$"lost the stern hook, glance {answered}, sight {returned}, turn {speed} rad/tick");
+            Console.WriteLine($"Keeper sees the stern hook ({returned:F3}), turns at most {speed:F3} rad/tick after boarding");
         }
 
         static Ride TestRide(int tick) => new Ride(.053f*MathF.Sin(tick*.103f),

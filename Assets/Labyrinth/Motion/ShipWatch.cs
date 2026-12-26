@@ -12,7 +12,7 @@ namespace Labyrinth.Motion
     // them moving off camera, at the speed of the observed world.
     public struct ShipWatch
     {
-        public enum Duty : byte { Brake, Lookout, Stores, Log, OffWatch, Passage, Yield, Mess }
+        public enum Duty : byte { Brake, Lookout, Stores, Log, OffWatch, Passage, Yield, Mess, StandBy }
         enum Place : byte { Cross, Gate, Brake, PortWalk, Bow, Hatch, Door, Cabin, Desk, Foot, Alley, Bin, Bunks, Port, Starboard, Meet, Turn, Left, Right, PortMess, StarboardMess }
 
         // Walking bearings are in metres from the weather deck. The
@@ -68,6 +68,7 @@ namespace Labyrinth.Motion
         bool logged;
         byte meal;
         public Duty Doing { get; private set; }
+        public bool AtBrake { get; private set; }
         public static Outfit Dress(Figure figure) => Outfit.Watch(figure,BodyShape.Resident(0x7361696c7472696dul,1.74f));
 
         public ShipWatch(Harbor port)
@@ -92,6 +93,16 @@ namespace Labyrinth.Motion
         float Feet(Point p) => Flight ? Harbor.Deck-Rules.Clamp((Ship.Head-p.Z)*Ship.Grade,0,Ship.Drop) :
             from >= Place.Foot ? Ship.Floor : Harbor.Deck;
         static bool Cot(Place p) => p == Place.Port || p == Place.Starboard;
+
+        // The hoist is slack once its hooks are clear. On the way
+        // back the hand needs the bar as the eye enters the yoke.
+        bool OnFall(in BoatPose boat)
+        {
+            if (boat.Gathered < 1) return true;
+            if (boat.Tick <= Tender.Passage) return false;
+            Point stern = boat.World(new Point(0,Tender.SternEye));
+            return stern.Distance(harbor.Ship + Tender.Block(-1)) < Tender.YokeHalf;
+        }
 
         // A returning boat and a new entry in the book interrupt routine
         // inspections. Never take a cot someone is using or approaching.
@@ -270,7 +281,8 @@ namespace Labyrinth.Motion
                         Doing = Duty.OffWatch; face = new Point(goal == Place.Port ? -1 : 1,0);
                         break;
                     default:
-                        Doing = Duty.Brake; face = new Point(-1,0);
+                        Doing = OnFall(boat) ? Duty.Brake : Duty.StandBy;
+                        face = new Point(-1,0);
                         break;
                 }
             }
@@ -280,10 +292,18 @@ namespace Labyrinth.Motion
             Point at = harbor.Ship+here;
             var boots = FootSupport.Ship(harbor,at,Feet(here));
             var input = new BodyInput(at,boots.Y,yaw,speed,boots,boots);
+            AtBrake = false;
             if (!arrived || Abs(turn) > .24f) return input;
             switch (Doing)
             {
+                case Duty.StandBy:
+                    // The unloaded bar sits on its pawl. Follow the
+                    // returning boat before taking the strain.
+                    input.Gaze = boat.Center-at;
+                    input.Pitch = Atan2(boat.Sole-Harbor.Deck-1.57f,input.Gaze.Length);
+                    break;
                 case Duty.Brake:
+                    AtBrake = true;
                     var lever = boat.Fit(harbor,Tender.Gear.BrakeBar);
                     Point across = new Point(0,.213f);
                     input.Handles = new Handholds(BodyMotion.XYZ(lever.At-across,lever.Y),
