@@ -246,15 +246,22 @@ namespace Labyrinth.Art
                 float a = (j-.5f)*Tau/8;
                 return rim+toward*(.042f*Cos(a))+across*(.028f*Sin(a));
             }
+            V root = rim+toward*.038f-Y*.008f;
             for (int j = 0; j < 8; j++)
             {
-                V left = Lip(j), right = Lip(j+1);
+                V left = Lip(j), right = Lip((j+1)%8);
                 Tri(left,right,basePoint+Y*.005f,Y,Oak,Wood,Umber);
-                Tri(left,right,basePoint,-Y,Teak,Wood,Umber);
+                // The first rim edge continues onto the top of the handle.
+                // Wrap the underside around its triangular cross section.
+                if (j == 0)
+                {
+                    Tri(left,root,basePoint,-Y,Teak,Wood,Umber);
+                    Tri(root,right,basePoint,-Y,Teak,Wood,Umber);
+                }
+                else Tri(left,right,basePoint,-Y,Teak,Wood,Umber);
             }
             V end = basePoint+toward*.184f+across*.029f+Y*.009f, edge = across*.013f;
             Panel(Lip(0),Lip(1),end+edge,end-edge,Y,Oak,Wood,Teak);
-            V root = rim+toward*.038f-Y*.008f;
             Panel(Lip(0),root,end-Y*.009f,end-edge,-across,Teak,Wood);
             Panel(root,Lip(1),end+edge,end-Y*.009f,across,Teak,Wood);
             Tri(end-edge,end+edge,end-Y*.009f,toward,Oak,Wood,Teak);

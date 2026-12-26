@@ -154,6 +154,9 @@ with six upper lights, the same counter, four settings and all guest beds.
 Filling a shelf adds 28 triangles per sack. Its shoulders draw in to the
 tie above four packed corners. The carpenter seats both ends of a brace
 inside the bearing pieces so there are no visible end caps at the joint.
-The last overfull study on 8 fell from 4,522 to 3,528 triangles with
-the shelves full. The two light levels, store delta and unobstructed
+The last overfull study on 8 fell from 4,522 to 3,532 triangles with
+the shelves full. Each carved spoon shares the scoop's forward rim with
+the handle. Two underside faces meet its keel there. The first pass
+left a three-sided hole under that joint, caught by the district edge
+check on the mounted table setting. The two light levels, store delta and unobstructed
 service places are tested separately from the size of the batch.
