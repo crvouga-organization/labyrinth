@@ -47,8 +47,15 @@ namespace Labyrinth.Tests.Journey
                 "lost passenger in transit");
             Join(1);
             Check(game.Seat(1).Body.On(Support.Boat), "rejoined passenger lost the launch");
-            if (Harbor.Davits) Go(Harbor.Berth + new Point(0,1.28f));
+            LeaveTender(0);
             Go(Harbor.Landing);
+        }
+
+        // The bankside cleats straddle the gangplank. First step out of
+        // either seat into its centre, then walk up the pier at will.
+        void LeaveTender(int seat)
+        {
+            if (Harbor.Davits) Go(Harbor.Berth + new Point(0,1.28f),seat);
         }
 
         void VisitPort()
@@ -102,6 +109,7 @@ namespace Labyrinth.Tests.Journey
             Route(port.Exit, map: map);
             if (report.Cooperative)
             {
+                LeaveTender(1);
                 Go(Harbor.Landing, 1);
                 Point toward = (port.Landing - port.Exit).Unit;
                 Route(port.Exit + toward * 2, 1, map);

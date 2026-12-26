@@ -101,6 +101,7 @@ namespace Labyrinth.Tests.Journey
             stage = "Handoff";
             Point down = new Point(0, -1);
             Point meeting = Harbor.Landing + down * (Harbor.PierLength * 0.5f);
+            LeaveTender(1);
             Go(meeting + down * 0.84f, 1);
             Go(meeting - down * 0.84f);
             Face(game[1].Position, -0.24f);
