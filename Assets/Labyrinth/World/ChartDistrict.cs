@@ -124,7 +124,7 @@ namespace Labyrinth.World
             return side == 0 ? default : new Wharf(Math.Sign(side), Math.Abs(side) == 2);
         }
 
-        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground, bool ports, bool wharves)
+        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground, bool ports, bool wharves, bool davits)
         {
             var frame = new Geography(PointAt(r, Terrain.Extent), PointAt(r, 1));
             int offers = Count(r, 1, Terrain.Length * 128);
@@ -137,10 +137,10 @@ namespace Labyrinth.World
                                 r.ReadByte(), r.ReadByte(), r.ReadByte() switch
                                 {
                                     0 => false, 1 => true, _ => throw new InvalidDataException("Bad occupancy flag")
-                                }, wharves ? r.ReadByte() : Harbor.IssuedBays, wharves ? ReadWharf(r) : default);
+                                }, wharves ? r.ReadByte() : Harbor.IssuedBays, wharves ? ReadWharf(r) : default, davits);
             Check(!wharves || port.Harbor.Bays >= Harbor.WorkingBays, "Incomplete wharf");
             var site = new Offer(frame, port.Landing, port.Wheel, port.Bridge, id, score,
-                                 fish, shelter, power, gap, port.Harbor.Bays);
+                                 fish, shelter, power, gap, port.Harbor.Bays, davits);
             // Keep the builder's choice of bank. Proof checks the actual
             // footings and aisle after restoring the water and occupation.
             var rejected = new List<string>();

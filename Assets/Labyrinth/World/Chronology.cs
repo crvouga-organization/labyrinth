@@ -80,7 +80,8 @@ namespace Labyrinth.World
                                     "Later earthwork undermined a fallen trunk");
                                 town = Quarry.Open(plan, land, ancients, town);
                                 plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth,
-                                                             wildlife, town, beddedRock: true, regionalFlora: true);
+                                                             wildlife, town, beddedRock: true, regionalFlora: true,
+                                                             standHistory: Coast.SideLaunch);
                                 var island = new SettledIsland(plan);
                                 Phase("Checking doors, loads and waterways");
                                 Stands.Require(island);

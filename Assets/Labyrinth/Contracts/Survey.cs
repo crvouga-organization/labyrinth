@@ -51,13 +51,13 @@ namespace Labyrinth.Contracts
 
         public Port(Point center, Point landing, Point beacon, Point wheel, Point well, Point market,
                     Point exit, Block bridge, Point counter, Point seller, Supplier supplier, byte price, byte stock, bool abandoned,
-                    int bays = Harbor.IssuedBays, Wharf wharf = default)
+                    int bays = Harbor.IssuedBays, Wharf wharf = default, bool davits = false)
         {
             if (!center.Finite || !landing.Finite || !beacon.Finite || !wheel.Finite || !well.Finite ||
                 !market.Finite || !exit.Finite || !counter.Finite || !seller.Finite || supplier > Supplier.TradingBoat ||
                 price < 1 || price > 5 || stock == 0)
                 throw new ArgumentException("Invalid port");
-            Center = center; Harbor = new Harbor(landing, bays, wharf); Beacon = beacon; Wheel = wheel; Well = well;
+            Center = center; Harbor = new Harbor(landing, bays, wharf, davits); Beacon = beacon; Wheel = wheel; Well = well;
             Market = market; Exit = exit; Bridge = bridge; Counter = counter; Seller = seller; Supplier = supplier;
             Price = price; Stock = stock; Abandoned = abandoned;
         }

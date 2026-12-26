@@ -135,7 +135,7 @@ namespace Labyrinth.Checks
             var wheel = island.Natural(s.Wheel);
             var low = season.Sample(island.Frame, s.Wheel);
             float reduced = s.Power * low.Flow.Length / wheel.Flow.Length;
-            var site = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, s.Shelter, reduced, s.Gap, s.Harbor.Bays);
+            var site = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, s.Shelter, reduced, s.Gap, s.Harbor.Bays, s.Harbor.Davits);
             // A bad harvest happens after the old road was cut. Hold its
             // bearing, the established soil and the existing jobs' resource
             // sites constant. Replay the same founding rules as the worker.

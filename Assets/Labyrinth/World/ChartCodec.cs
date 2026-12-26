@@ -42,8 +42,9 @@ namespace Labyrinth.World
         static readonly byte[] RiverPorts = Encoding.ASCII.GetBytes(
             "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-2;river-ports-1");
 
-        static readonly byte[] Wharves = Encoding.ASCII.GetBytes(
-            "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-2;river-ports-1;wharves-1");
+        const string Quays = "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-2;river-ports-1;wharves-1";
+        static readonly byte[] Wharves = Encoding.ASCII.GetBytes(Quays);
+        static readonly byte[] SideDavits = Encoding.ASCII.GetBytes(Quays + ";davits-1;stands-1");
 
         // Issued charts keep their precise banks and applicable checks.
         static readonly byte[] StoneCourts = Convert.FromBase64String(
@@ -84,7 +85,10 @@ namespace Labyrinth.World
                 Check(first.Atlas.RegionalFlora == second.Atlas.RegionalFlora, "Mismatched recruitment rules");
                 bool extended = first.Port.Harbor.Bays != Harbor.IssuedBays;
                 Check(extended == (second.Port.Harbor.Bays != Harbor.IssuedBays), "Mismatched pier recipes");
-                recipe = extended ? Wharves : first.Atlas.RegionalFlora ? RiverPorts : BeddedBanks;
+                bool davits = first.Port.Harbor.Davits;
+                Check(davits == first.Atlas.StandHistory && davits == second.Atlas.StandHistory, "Mismatched stand history");
+                Check(davits == second.Port.Harbor.Davits && (!davits || extended), "Mismatched launch fittings");
+                recipe = davits ? SideDavits : extended ? Wharves : first.Atlas.RegionalFlora ? RiverPorts : BeddedBanks;
             }
             else if (layered)
                 recipe = first.Land.ChannelBanks
@@ -159,7 +163,8 @@ namespace Labyrinth.World
                 Check((!expectedSeed.HasValue || expectedSeed.Value == first) && second == Rules.Successor(first),
                       "Unexpected landfall order");
                 bool Match(byte[] recipe) => Equal(bytes, (int)stream.Position, sha.ComputeHash(recipe));
-                bool wharves = Match(Wharves);
+                bool davits = Match(SideDavits);
+                bool wharves = davits || Match(Wharves);
                 bool ports = wharves || Match(RiverPorts);
                 bool bedded = ports || Match(BeddedBanks);
                 bool both = bedded || Match(JointedBanks);
@@ -191,9 +196,9 @@ namespace Labyrinth.World
                 {
                     Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered));
                     Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
-                    var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use, ports, wharves));
+                    var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use, ports, wharves, davits));
                     if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes,
-                        r => ReadAtlas(r, land, jointed, channels, bedded, ports));
+                        r => ReadAtlas(r, land, jointed, channels, bedded, ports, davits));
                     // The receiver graph selects the bank triangles. Wait for it
                     // before checking any clearance above the mounted surface.
                     foreach (var wall in plan.Walls)

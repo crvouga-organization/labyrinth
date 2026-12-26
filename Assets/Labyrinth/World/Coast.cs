@@ -16,9 +16,10 @@ namespace Labyrinth.World
         internal readonly int Id, Score;
         internal readonly float Fisheries, Shelter, Power, Gap;
         internal Offer(Geography frame, Point landing, Point wheel, Block bridge,
-                       int id, int score, float fisheries, float shelter, float power, float gap, int bays = Harbor.IssuedBays)
+                       int id, int score, float fisheries, float shelter, float power, float gap,
+                       int bays = Harbor.IssuedBays, bool davits = false)
         {
-            Frame = frame; Harbor = new Harbor(landing, bays); Wheel = wheel; Bridge = bridge;
+            Frame = frame; Harbor = new Harbor(landing, bays, davits: davits); Wheel = wheel; Bridge = bridge;
             Id = id; Score = score; Fisheries = fisheries; Shelter = shelter; Power = power; Gap = gap;
         }
     }
@@ -27,6 +28,7 @@ namespace Labyrinth.World
     // Proposals come from every deck-height contour segment on the survey.
     internal static class Coast
     {
+        internal const bool SideLaunch = false;
         internal const int Half = 52, Inland = 80;
         const int WheelHalf = 36, WheelFar = 62;
         static readonly float WheelRange = MathF.Sqrt(WheelHalf * WheelHalf + WheelFar * WheelFar) + Terrain.Step;
@@ -104,7 +106,7 @@ namespace Labyrinth.World
                                       heading.Dot(toward) * 5 - heart.Length * 0.033f;
                         int id = (i * 4 + k) * 32 + h;
                         offers.Add(new Offer(frame, landing, wheel, bridge, id, Round(score * 100),
-                                             fisheries, protection, power, gap, bays));
+                                             fisheries, protection, power, gap, bays, SideLaunch));
                     }
                 }
             }
@@ -172,7 +174,7 @@ namespace Labyrinth.World
         {
             for (int bays = Harbor.WorkingBays; bays <= Harbor.MaxBays; bays++)
             {
-                var h = new Harbor(default, bays);
+                var h = new Harbor(default, bays, davits: SideLaunch);
                 float inside = h.PierLength - 2 * Harbor.Bay;
                 if (land.Sample(p - forward * inside).Y > Harbor.Sea - .55f && bays < Harbor.MaxBays)
                     continue;
@@ -191,10 +193,14 @@ namespace Labyrinth.World
             // Do the sweep in local coordinates both when first ranked
             // and on reload. Translating a float through a distant origin
             // must not change the last sounding or beam at a station.
-            float center = -new Harbor(default, harbor.Bays).Ship.Z;
+            var local = new Harbor(default, harbor.Bays, davits: harbor.Davits);
+            float center = -local.Ship.Z;
             float bow = center - Harbor.ShipHalfLength;
             float stern = center + Harbor.ShipHalfLength;
-            for (float m = harbor.PierLength; m <= stern + step; m += step)
+            // An issued fore launch was aligned to the pier. The new boat's
+            // swept area has its own soundings, including the port-side drop.
+            float first = harbor.Davits ? bow : harbor.PierLength;
+            for (float m = first; m <= stern + step; m += step)
             {
                 float station = MathF.Min(m, stern);
                 bool ship = station >= bow;
@@ -208,17 +214,68 @@ namespace Labyrinth.World
                         return false;
                 }
             }
+            if (harbor.Davits && step <= .5f)
+            {
+                Point toe = p - forward * harbor.PierLength;
+                foreach (var sweep in Fairway.Strips)
+                {
+                    Point head = toe + forward * sweep.Along + forward.Right * sweep.Across;
+                    if (!StripClear(land, head, forward, sweep.Length, sweep.Half, true)) return false;
+                }
+            }
             return true;
+        }
+
+        // Translate the boat, including the outside of its turn, into
+        // short strips relative to the pier toe. The trajectory is identical
+        // in every harbour. Check a conservative rectangle around the hull
+        // and allow 56 cm of water under the keel for chop and a full load.
+        static class Fairway
+        {
+            internal static readonly List<(float Along, float Across, float Length, float Half)> Strips = Trace();
+
+            static List<(float, float, float, float)> Trace()
+            {
+                var strips = new List<(float, float, float, float)>();
+                var h = new Harbor(default, Harbor.WorkingBays, davits: true);
+                float head = float.MinValue, foot = float.MaxValue;
+                float left = float.MaxValue, right = float.MinValue;
+                for (int tick = Tender.Clear; tick <= h.Crossing; tick++)
+                {
+                    var pose = h.Passage(tick);
+                    var d = pose.Center - h.Toe;
+                    float x = MathF.Abs(pose.Forward.X), z = MathF.Abs(pose.Forward.Z);
+                    float along = Tender.HalfLength * z + Tender.HalfBeam * x;
+                    float across = Tender.HalfLength * x + Tender.HalfBeam * z;
+                    head = MathF.Max(head, d.Z + along);
+                    foot = MathF.Min(foot, d.Z - along);
+                    left = MathF.Min(left, d.X - across);
+                    right = MathF.Max(right, d.X + across);
+                    if (tick < h.Crossing && head - foot < 2 * Tender.HalfLength + 4) continue;
+                    strips.Add((head, (right + left) * .5f, head - foot, (right - left) * .5f + .02f));
+                    head = float.MinValue; foot = float.MaxValue;
+                    left = float.MaxValue; right = float.MinValue;
+                }
+                return strips;
+            }
         }
 
         // Water height is linear over a survey facet. On its intersection
         // with a rotated pier the highest stage must be at a pier corner, an
         // enclosed survey vertex, or a crossing of a side and a facet edge.
         internal static bool PierClear(Terrain land, Point landing, Point forward,
-                                       float length = Harbor.IssuedLength)
+                                       float length = Harbor.IssuedLength) =>
+            StripClear(land, landing, forward, length, Harbor.PierHalfWidth, false);
+
+        static bool StripClear(Terrain land, Point landing, Point forward, float length, float half, bool afloat)
         {
-            const float limit = Harbor.Deck - .18f; // 17 cm timber depth and 1 cm allowance
-            const float half = Harbor.PierHalfWidth;
+            const float pier = Harbor.Deck - .18f; // 17 cm timber depth and 1 cm allowance
+            const float bed = Harbor.Deck - Tender.Drop - Tender.Depth - .56f;
+            bool Clear(Point v)
+            {
+                var s = land.Sample(v, true);
+                return afloat ? s.Y <= bed : s.Water <= pier;
+            }
             Point toe = landing - forward * length;
             Point side = forward.Right * half;
             if (!Edge(landing - side, landing + side) || !Edge(toe + side, toe - side) ||
@@ -234,13 +291,13 @@ namespace Labyrinth.World
                 Point v = new Point(x * Terrain.Step, z * Terrain.Step);
                 Point d = v - mid;
                 if (MathF.Abs(d.Dot(forward)) <= length * .5f && MathF.Abs(d.Dot(forward.Right)) <= half &&
-                    land.Sample(v, true).Water > limit) return false;
+                    !Clear(v)) return false;
             }
             return true;
 
             bool Edge(Point a, Point b)
             {
-                if (land.Sample(a, true).Water > limit) return false;
+                if (!Clear(a)) return false;
                 return Crossings(a.X, b.X) && Crossings(a.Z, b.Z) &&
                        Crossings(a.X - a.Z, b.X - b.Z) && Crossings(a.X + a.Z, b.X + b.Z);
 
@@ -251,7 +308,7 @@ namespace Labyrinth.World
                     for (int m = start * Terrain.Step; m < max; m += Terrain.Step)
                     {
                         Point v = a + (b - a) * ((m - first) / (last - first));
-                        if (land.Sample(v, true).Water > limit) return false;
+                        if (!Clear(v)) return false;
                     }
                     return true;
                 }

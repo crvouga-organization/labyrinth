@@ -218,14 +218,17 @@ namespace Labyrinth.Contracts
         // The recruitment rule also determines collidable trunks between
         // the survey stems. Retain the rule of the issued chart on reload.
         public bool RegionalFlora { get; }
+        public bool StandHistory { get; }
         readonly bool[] quarried;
         public bool Exposed(int landSite) => !quarried[landSite];
         public IslandAtlas(LayerMap<LandCell> land, LayerMap<PlantCell> plants, AnimalMap animals,
                            LayerMap<AncientCell> ancients, LayerMap<RuinCell> ruins,
                            LayerMap<PlantCell> regrowth, AnimalMap wildlife, LayerMap<TownCell> town,
-                           bool jointedRock = true, bool beddedRock = false, bool regionalFlora = false)
+                           bool jointedRock = true, bool beddedRock = false, bool regionalFlora = false,
+                           bool standHistory = false)
         {
             RegionalFlora = regionalFlora;
+            StandHistory = standHistory;
             JointedRock = jointedRock;
             BeddedRock = jointedRock && beddedRock;
             Land = land; Plants = plants; Animals = animals; Ancients = ancients;

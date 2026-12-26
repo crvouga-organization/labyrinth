@@ -80,7 +80,7 @@ namespace Labyrinth.World
             {
                 int value = Landfall.Score(s, land, regrowth, wildlife, ruins);
                 choices.Add(new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, value,
-                                      s.Fisheries, s.Shelter, s.Power, s.Gap, s.Harbor.Bays));
+                                      s.Fisheries, s.Shelter, s.Power, s.Gap, s.Harbor.Bays, s.Harbor.Davits));
             }
             return Coast.DistinctBanks(choices);
         }

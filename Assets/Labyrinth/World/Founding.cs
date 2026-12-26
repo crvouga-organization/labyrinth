@@ -177,7 +177,7 @@ namespace Labyrinth.World
             town.Record(Feature.Landing, pier, 1, Cause.Shelter, town.Cell(harbor.Berth),
                         Harbor.PierHalfWidth, Harbor.Deck - Harbor.Sea, -North, support: Harbor.Deck);
             town.Record(Feature.Fishery, harbor.Berth, 1, Cause.Fishing, town.Catch,
-                        Harbor.BoatHalfWidth, Harbor.Deck - Harbor.Sea, -North, support: Harbor.Sea);
+                        harbor.LaunchHalfWidth, Harbor.Deck - Harbor.Sea, -North, support: Harbor.Sea);
             town.Stamp(pier, pier + North, 1, Harbor.PierHalfWidth, 1, 0.5f);
             town.Bank = Travel.Bank(town, token);
             var well = Water(town, out byte depth);
@@ -259,7 +259,7 @@ namespace Labyrinth.World
             Point counter = vacant ? site.Landing + North * 3 : market - North * 1.25f;
             return new Port(market + (town.Well - market).Unit * 2.5f, site.Landing, town.Light.Value,
                 site.Wheel, town.Well, market, exit, town.Bridge, counter, counter + East * 1.35f,
-                supplier, price, stock, vacant, site.Harbor.Bays, town.Wharf);
+                supplier, price, stock, vacant, site.Harbor.Bays, town.Wharf, site.Harbor.Davits);
         }
 
         static void Grounds(TownSurvey town)
