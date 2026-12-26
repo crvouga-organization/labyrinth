@@ -23,14 +23,24 @@ namespace Labyrinth.Audio
             return vowel == Vowel.Round ? Vowel.Front : Vowel.Round;
         }
 
+        // A standing neighbour speaks in a softer register than a warning.
+        // The quiet answer has its own contour. This identity belongs to
+        // the voice mixer only. Source zero is the first resident, while
+        // voice zero denotes a sound with no individual articulation.
+        public static HumanCall Neighbour(int id, float breath, ulong visit) =>
+            new HumanCall(id + 1, visit, float.MaxValue, default,
+                breath > .57f ? Delivery.Warning : breath < .31f ? Delivery.Answer : Delivery.Greeting);
+
+        // RunHut sends .34 on waking. RunHands and companions speak at
+        // .45–.55, warnings, danger and betrayal carry .60–.70.
         public HumanCall(int source, float breath, ulong visit, float since = float.MaxValue, HumanCall previous = default)
+            : this(source, visit, since, previous, breath < .4f ? Delivery.Rousing : breath > .57f ? Delivery.Warning :
+                since < 2 ? Delivery.Answer : Delivery.Greeting) { }
+
+        HumanCall(int source, ulong visit, float since, HumanCall previous, Delivery how)
         {
             Speaker = checked((byte)source);
-            // The source reports pressure before attenuation. RunHut sends .34
-            // on waking, RunHands and companions .45–.55 in conversation.
-            // Warnings, danger and betrayal carry .60–.70 even at a distance.
-            How = breath < .4f ? Delivery.Rousing : breath > .57f ? Delivery.Warning :
-                since < 2 ? Delivery.Answer : Delivery.Greeting;
+            How = how;
             // Avoid the same response shape twice in succession.
             vowel = (Vowel)(Stream(visit, 53) & 3);
             if (How == Delivery.Answer && previous.vowel == vowel) vowel = (Vowel)(((int)vowel + 1) % 4);
