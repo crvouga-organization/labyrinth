@@ -24,7 +24,7 @@ namespace Labyrinth.Tests.Journey
                 {
                     Go(Harbor.Ship + new Point(-1.00f, 2.16f), passenger);
                     Go(Harbor.Ship + new Point(-1.02f, .64f), passenger);
-                    Go(Harbor.Ship + new Point(-4.64f, .64f), passenger);
+                    Go(Harbor.Boat(0), passenger);
                     Go(Harbor.Boat(0) + (passenger == 0 ? new Point(-.40f,.74f) : new Point(.39f,-.81f)),passenger);
                 }
             }
@@ -55,7 +55,9 @@ namespace Labyrinth.Tests.Journey
         // either seat into its centre, then walk up the pier at will.
         void LeaveTender(int seat)
         {
-            if (Harbor.Davits) Go(Harbor.Berth + new Point(0,1.28f),seat);
+            if (!Harbor.Davits) return;
+            Go(Harbor.Berth + new Point(0,.621f),seat);
+            Go(Harbor.Berth + new Point(0,1.28f),seat);
         }
 
         void VisitPort()

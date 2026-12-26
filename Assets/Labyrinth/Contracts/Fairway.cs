@@ -14,25 +14,44 @@ namespace Labyrinth.Contracts
         static IReadOnlyList<(float, float, float, float)> Trace()
         {
             var strips = new List<(float, float, float, float)>();
-            var h = new Harbor(default, Harbor.WorkingBays, davits: true);
-            float head = float.MinValue, foot = float.MaxValue;
-            float left = float.MaxValue, right = float.MinValue;
-            for (int tick = Tender.Clear; tick <= h.Crossing; tick++)
+            var h = new Harbor(default, Harbor.WorkingBays, davits:true);
+            // Sample the entire stroke, including the outward shove,
+            // in bands across the channel. A trailed blade at the stern
+            // must not force a six metre berth at the head of the pier.
+            const float band = 2;
+            int n = 2+(int)MathF.Ceiling((h.Toe.Z-h.Ship.Z+Tender.HalfLength)/band);
+            var left = new float[n]; var right = new float[n];
+            for (int i = 0; i < n; ++i) { left[i] = float.MaxValue; right[i] = float.MinValue; }
+            float tail = 0;
+            void Cover(Point a, Point b, float r)
             {
-                var pose = h.Passage(tick);
-                var d = pose.Center - h.Toe;
-                float x = MathF.Abs(pose.Forward.X), z = MathF.Abs(pose.Forward.Z);
-                float along = Tender.HalfLength * z + Tender.HalfBeam * x;
-                float across = Tender.HalfLength * x + Tender.HalfBeam * z;
-                head = MathF.Max(head, d.Z + along);
-                foot = MathF.Min(foot, d.Z - along);
-                left = MathF.Min(left, d.X - across);
-                right = MathF.Max(right, d.X + across);
-                if (tick < h.Crossing && head - foot < 2 * Tender.HalfLength + 4) continue;
-                strips.Add((head, (right + left) * .5f, head - foot, (right - left) * .5f + .02f));
-                head = float.MinValue; foot = float.MaxValue;
-                left = float.MaxValue; right = float.MinValue;
+                float far = MathF.Min(a.Z,b.Z)-r, near = MathF.Max(a.Z,b.Z)+r;
+                tail = MathF.Min(far,tail);
+                for (int k = Math.Max(0,(int)(-near/band)); k <= (int)(-far/band); k++)
+                {
+                    left[k] = MathF.Min(left[k],MathF.Min(a.X,b.X)-r);
+                    right[k] = MathF.Max(right[k],MathF.Max(a.X,b.X)+r);
+                }
             }
+            for (int tick = 0; tick <= 4*h.Crossing; ++tick)
+            {
+                var pose = h.Passage(tick*.5f);
+                var d = pose.Center-h.Toe;
+                float x = MathF.Abs(pose.Forward.X), z = MathF.Abs(pose.Forward.Z);
+                var extents = new Point(Tender.HalfLength*x+Tender.HalfBeam*z, Tender.HalfLength*z+Tender.HalfBeam*x);
+                Cover(d-extents,d+extents,0);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var oar = Tender.Oar(pose,side);
+                    var pin = pose.World(oar.Pin)-h.Toe;
+                    Cover(pin,pose.World(oar.Handle)-h.Toe,.05f);
+                    Cover(pin,pose.World(oar.Blade)-h.Toe,.142f);
+                }
+            }
+            for (int i = n-1; i >= 0; --i)
+                if (right[i] >= left[i])
+                    strips.Add((-i*band,(right[i]+left[i])*.5f,MathF.Min(band,-tail-i*band),
+                        (right[i]-left[i])*.5f+.02f));
             return strips.AsReadOnly();
         }
 

@@ -24,31 +24,25 @@ namespace Labyrinth.Motion
         Stint doing;
         Point setBack, benchShift;
         float benchHeight;
-        Vector3? tiller;
+        Vector3? leftOar, rightOar;
 
-        // A stowed spear or free hand can work the tiller. Everyone
-        // else can sit alongside or opposite the side gate. The person
-        // retains control of their heading and can stand on the next step.
+        // Sit facing the other thwart, boots still on the sole. The
+        // middle of the after thwart belongs to the boat keeper. The
+        // middle of the fore one is open for the landing plank.
         public void Bench(ref BodyInput input, in BoatPose boat, in Ride ride, bool available)
         {
             if (!boat.Davits) { Bench(ref input,boat.Center,available); return; }
             if (!available || !FreeToSit(input)) return;
             Point q = boat.Local(input.Position), facing = Point.Forward(input.Yaw);
             if (MathF.Abs(input.Bottom-boat.Sole-ride.Lift(q)) > .22f) return;
-            float gap = q.Z-Tender.Stern;
-            if (gap >= .265f && gap <= .465f && MathF.Abs(q.X) < .654f && facing.Dot(boat.Forward) > .91f)
-            {
-                input.Thwart = boat.World(new Point(q.X,Tender.Stern-.148f));
-                if (Tender.Coxswain(q))
-                {
-                    var grip = Tender.Handle(boat.Helm);
-                    input.Helm = XYZ(boat.World(grip),boat.Sole+Tender.GripY+ride.Lift(grip));
-                }
-            }
-            else if (q.X > -.609f && q.X < -.409f && q.Z > -.813f && q.Z < .645f &&
-                facing.Dot(boat.Forward.Right) > .91f)
-                input.Thwart = boat.World(new Point(-.984f,q.Z));
-            if (input.Thwart.HasValue) input.Stint = Stint.Sit;
+            int side = q.X < 0 ? -1 : 1;
+            bool aft = q.Z < 0;
+            float gap = aft ? q.Z-Tender.Stern : Tender.Toe-q.Z;
+            if (gap < .26f || gap > .48f || MathF.Abs(q.X) < .327f || MathF.Abs(q.X) > .635f ||
+                facing.Dot(boat.Forward)*(aft ? 1 : -1) < .91f) return;
+            input.Thwart = boat.World(aft ? new Point(side*.596f,Tender.Stern-.163f) :
+                new Point(side*.703f,Tender.Toe+.161f));
+            input.Stint = Stint.Sit;
         }
 
         static bool FreeToSit(in BodyInput input) =>
@@ -87,7 +81,7 @@ namespace Labyrinth.Motion
             bool free = input.Life == Condition.Awake && speed < .05f && input.LoadKg == 0 && !input.Handles.Active;
             bool sits = free && Sits(input.Stint), acts = free && input.Stint != Stint.None;
             // Keep the timber under the hips through the entire rise.
-            tiller = input.Helm;
+            leftOar = input.PullLeft; rightOar = input.PullRight;
             if (sits && input.Thwart.HasValue)
             {
                 benchShift = input.Thwart.Value-input.Position+Point.Forward(input.Yaw)*(.085f*shape.Height);
@@ -131,7 +125,7 @@ namespace Labyrinth.Motion
             bool leant = habit is 0 or 3;
             var lap = Vector3.Lerp(foot.Hip, foot.Knee, leant ? .92f : .60f) + Vector3.UnitY * (.052f * shape.Height) +
                       forward * (leant ? .05f * shape.Height : 0) - across * (leant ? .03f * shape.Height : 0);
-            if (side < 0 && tiller.HasValue) lap = tiller.Value;
+            lap = (side < 0 ? leftOar : rightOar) ?? lap;
             hand = Vector3.Lerp(hand, lap, Ease(seated));
         }
 

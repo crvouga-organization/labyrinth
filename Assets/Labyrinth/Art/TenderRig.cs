@@ -7,7 +7,7 @@ namespace Labyrinth.Art
 {
     // Ordered to double as the small table of ingredient names. A mounting
     // is local to the current observation, never stored in the ingredient.
-    public enum TenderPart : byte { None, Cutter, Shutter, Brow, Screw, Helm, Falls, Yokes, Port, Starboard, Drums }
+    public enum TenderPart : byte { None, Cutter, Shutter, Upper, Brow, PortOar, StarboardOar, Falls, Yokes, Port, Starboard, Drums }
 
     // All pieces are rigid apart from the vertical runs of hemp. One scale
     // changes all four legs of each purchase, keeping both sheaves in contact.
@@ -18,10 +18,8 @@ namespace Labyrinth.Art
         public TenderRig(V at, Q turn, V scale) { At = at; Turn = turn; Scale = scale; }
         public V Position(V p) => At + V.Transform(p*Scale,Turn);
         public V Normal(V n) => V.Normalize(V.Transform(n/Scale,Turn));
-        public static readonly V Hub = new V(0,-.086f,Tender.ShaftZ);
-        internal static readonly V Stock = new V(0,0,Tender.Stock);
         internal static readonly V Drum = new V(Tender.Foot-.168f,1.137f,0);
-        internal const float EyeX = .837f, EyeY = .894f, Hinge = EyeY+.148f, Bottom = .428f;
+        internal const float EyeX = .619f, EyeY = .839f, Hinge = EyeY+.148f, Bottom = .428f;
         internal static V Eye(int side, int end) => new V(side*EyeX,EyeY,end*Tender.Span);
         public static string Name(TenderPart part) => part.ToString().ToLowerInvariant();
 
@@ -32,19 +30,21 @@ namespace Labyrinth.Art
             TenderRig InBoat(V offset, Q local) => new TenderRig(center+V.Transform(offset,turn),turn*local,V.One);
             Point davits = harbor.Ship + Tender.FallLine;
             V cross = new V(davits.X,pose.RingY,davits.Z);
-            float run = pose.Center.Z-davits.Z;
             switch (part)
             {
                 case TenderPart.Shutter:
                     return InBoat(new V(Tender.Hinge,Tender.HingeY,0),Q.CreateFromAxisAngle(V.UnitZ,pose.GateAngle));
+                case TenderPart.Upper:
+                    return InBoat(new V(pose.JointX,pose.JointY,0),Q.CreateFromAxisAngle(V.UnitZ,pose.UpperAngle));
                 case TenderPart.Brow:
                     return InBoat(new V(0,pose.HeadY,Tender.Head),Q.CreateFromAxisAngle(V.UnitX,pose.BrowAngle));
-                case TenderPart.Screw:
-                    // Screw pitch in metres. Stopped under the davits and
-                    // against the pier. The same travel winds astern on recall.
-                    return InBoat(Hub,Q.CreateFromAxisAngle(V.UnitZ,run*(2*PI/Tender.ScrewPitch)));
-                case TenderPart.Helm:
-                    return InBoat(Stock,Q.CreateFromAxisAngle(V.UnitY,pose.Helm));
+                case TenderPart.PortOar:
+                case TenderPart.StarboardOar:
+                    var oar = Tender.Oar(pose, part == TenderPart.PortOar ? -1 : 1);
+                    var at = new V(oar.Pin.X,oar.PinY,oar.Pin.Z);
+                    V v = new V(oar.Blade.X,oar.BladeY,oar.Blade.Z)-at;
+                    return InBoat(at,Q.CreateFromYawPitchRoll(Atan2(v.X,v.Z),Asin(-v.Y/Tender.Outboard),
+                        oar.Side*oar.Feather*PI*.5f));
                 case TenderPart.Falls:
                     float bottom = pose.RingY+Bottom;
                     return new TenderRig(cross+V.UnitY*Bottom,Q.Identity,new V(1,Harbor.Deck+Tender.Strand-bottom,1));

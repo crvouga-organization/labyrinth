@@ -20,6 +20,7 @@ namespace Labyrinth.Player
 
         public readonly IngredientLibrary Library;
         public readonly Figure Figure;
+        public readonly Outfit BoatKeeper;
         readonly Outfit[] crew = new Outfit[Rules.Crew * Sets];
         const int Sets = 3;     // in their own clothes, in a jerkin and in mail
         public readonly ContactTimbres Timbres;
@@ -31,6 +32,7 @@ namespace Labyrinth.Player
         {
             Library = library;
             Figure = figure;
+            BoatKeeper = Boatman.Dress(figure).Packed();
             for (int i = 0; i < crew.Length; ++i)
                 crew[i] = Outfit.Crew(figure, i / Sets, (i % Sets) switch { 1 => Ware.Jerkin, 2 => Ware.Mail, _ => Ware.None }).Packed();
             var timbres = library.Load("timbres");

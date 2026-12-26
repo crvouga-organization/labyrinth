@@ -75,9 +75,11 @@ namespace Labyrinth.Simulation
             if (launch.Davits && Phase == 0)
                 foreach (var other in seats)
                 {
-                    if (!other.Online || !launch.Contains(other.Position)) continue;
+                    if (!other.Active || MathF.Abs(other.Y-launch.Sole) > .32f) continue;
                     Point q = launch.Local(other.Position);
-                    if (MathF.Abs(q.Z) < Tender.Gap && q.X > Tender.Hinge - Tender.Gate - .045f)
+                    if (MathF.Abs(q.Z) < Tender.Gap+Mechanics.SailorRadius &&
+                        q.X > Tender.Hinge-.5f*Tender.Gate-Mechanics.SailorRadius-.004f &&
+                        q.X < Tender.HalfBeam+Mechanics.SailorRadius)
                         return false;
                 }
             if (launch.Contains(me.Position, .42f, .95f))

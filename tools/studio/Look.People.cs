@@ -51,6 +51,10 @@ internal static partial class Shot {
   static void Passenger(Being b, int cam, float time, float dt) {
     var start = H.Passage(Phase);
     var (craft,ride) = TenderAt(Plans[cam],MathF.Max(0,time));
+    if (b.Doing == "pull") {
+      var pull = Boatman.Pose(craft,ride); b.At = pull.Position; b.Last = pull; b.Pose = b.Motion.Step(pull,dt);
+      return;
+    }
     var local = start.Local(b.Start);
     b.At = craft.World(local);
     var boots = FootSupport.Boat(craft,ride,b.At);
@@ -98,7 +102,7 @@ internal static partial class Shot {
   }
 
   static partial void AddPeople(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
-    if (Environment.GetEnvironmentVariable("NOLIFE") == "1" && Environment.GetEnvironmentVariable("FOLK") == null && Environment.GetEnvironmentVariable("FOES") == null) return;
+    if (!H.Davits && Environment.GetEnvironmentVariable("NOLIFE") == "1" && Environment.GetEnvironmentVariable("FOLK") == null && Environment.GetEnvironmentVariable("FOES") == null) return;
     const int wide = Figure.Bones * 3 + 1, warm = 90; const float dt = .5f / Rules.Hz;
     pack.Layout("person", Marshal.SizeOf<FigureCorner>(), "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"colour\":[4,\"UNSIGNED_BYTE\",true,16],\"weave\":[2,\"FLOAT\",false,20],\"bones\":[4,\"UNSIGNED_BYTE\",true,28],\"weights\":[4,\"UNSIGNED_BYTE\",true,32],\"kind\":[4,\"UNSIGNED_BYTE\",true,36]");
     var extras = Environment.GetEnvironmentVariable("FOLK"); var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -113,6 +117,7 @@ internal static partial class Shot {
       if (!Wanted(cam)) continue;
       string clip = Plans[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); float rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras); added.AddRange(Beside(cam));
+      if (H.Davits) { var keeper = Dress(Boatman.Dress(Bodies),"boatman"); keeper.Doing = "pull"; added.Add(keeper); }
       int from = (int)(day * Rules.Day); if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
       foreach (var b in residents) { b.Motion = new BodyMotion(b.Wears); b.Before = default; }
       var (eye, look) = Views[cam]; if (H.Davits) DeckCamera(Plans[cam],0,null,ref eye,ref look);
@@ -124,7 +129,7 @@ internal static partial class Shot {
             for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt);
             foreach (var (b, spot) in stalls) Waiting(b, spot, dt);
             foreach (var b in added) {
-              if (H.Davits && b.Doing == "aboard") Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
+              if (H.Davits && (b.Doing == "aboard" || b.Doing == "pull")) Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
               else Extra(b, (stepped + half * .5f) / Rules.Hz, dt);
             }
           }

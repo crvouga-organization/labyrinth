@@ -86,10 +86,11 @@ namespace Labyrinth.Art
             switch (part)
             {
                 case TenderPart.Cutter: ShipTender(); break;
-                case TenderPart.Shutter: Washboard(); break;
+                case TenderPart.Shutter: Washboard(false); break;
+                case TenderPart.Upper: Washboard(true); break;
                 case TenderPart.Brow: LandingBrow(); break;
-                case TenderPart.Helm: HelmStock(); break;
-                case TenderPart.Screw: Propeller(); break;
+                case TenderPart.PortOar:
+                case TenderPart.StarboardOar: AshOar(); break;
                 case TenderPart.Drums:
                     foreach (int end in Sides) FallDrum(Z*(end*Tender.Span));
                     break;
@@ -162,45 +163,52 @@ namespace Labyrinth.Art
             }
         }
 
-        void Washboard()
+        void Washboard(bool upper)
         {
-            for (int i = 0; i < 5; i++)
-                Box(-X*(Tender.Gate/5*(i+.5f)),Tender.Gate/5-.002f,Tender.GateThickness,Tender.Gap*2-.014f,i == 4 ? Blue : Fleck);
+            const float width = Tender.Gate*.5f;
+            for (int i = 0; i < 2; i++)
+                Box(-X*(width*.5f*(i+.5f)),width*.5f-.002f,Tender.GateThickness,Tender.Gap*2-.014f,
+                    i == 1 && upper ? Blue : 0x344241);
             foreach (int s in Sides)
             {
                 V lockBar = Z*(s*.64f);
-                Box(lockBar-X*.289f+Y*.029f,.567f,.017f,.055f,Iron,Metal);
-                Spar(lockBar-Z*.086f,lockBar+Z*.086f,.031f,.031f,Brass,Metal);
-                Spar(lockBar-X*.523f,lockBar-X*.523f+Y*.047f,.028f,.022f,Brass,Metal);
+                Box(lockBar-X*.11f+Y*.022f,.211f,.012f,.047f,Iron,Metal);
+                Spar(lockBar-Z*.072f,lockBar+Z*.072f,.022f,.022f,Brass,Metal);
+                Spar(lockBar-X*.165f,lockBar-X*.165f+Y*.035f,.019f,.015f,Brass,Metal);
             }
-            Box(-X*(Tender.Gate-.01f),.022f,.069f,Tender.Gap*2-.009f,Teak);
+            Box(-X*(width-.01f),.022f,.044f,Tender.Gap*2-.009f,upper ? Ash : Teak);
+            if (upper) Box(-X*(width-.039f)+Y*.019f,.025f,.007f,Tender.Gap*2-.009f,Gold);
         }
 
-        void Propeller()
+        // Carved spoon, tapered loom, leather button and rounded grip.
+        // Its pivot is the throat of the rowlock, local +Z toward the blade.
+        void AshOar()
         {
-            Spar(-Z*.062f,Z*.053f,.041f,.057f,Brass,Metal);
-            for (int i = 0; i < 3; i++)
+            const float hand = -Tender.Inboard-.081f, neck = Tender.Outboard-Tender.BladeLength;
+            Spar(Z*hand,Z*(hand+.178f),.023f,.022f,Ash,Wood,10);
+            Spar(Z*(hand+.178f),-Z*.107f,.024f,.041f,0xc89e66,Wood,9);
+            Spar(-Z*.117f,Z*.099f,.045f,.045f,Pitch,Cloth,10);
+            Spar(-Z*.077f,-Z*.049f,.061f,.061f,Copper,Metal,11);
+            Spar(Z*.089f,Z*neck,.04f,.023f,0xb58c56,Wood,9);
+            Spar(Z*(neck-.212f),Z*(neck-.158f),.029f,.028f,Blue,Wood,9);
+            Spar(Z*(neck-.154f),Z*(neck-.128f),.028f,.028f,Ash,Wood,9);
+            float[] spans = { .028f,.061f,.086f,.093f,.094f,.074f };
+            for (int i = 1; i < spans.Length; ++i)
             {
-                float a = Tau*i/3;
-                V u = X*Cos(a)+Y*Sin(a), v = X*Sin(a)-Y*Cos(a);
-                Slab(u*.089f,u*.118f,v*.064f+Z*.036f,Z*.013f,Gold,Metal);
+                float a = (i-1)/5f, b = i/5f;
+                V p = Z*(neck+a*Tender.BladeLength) + X*(.026f*a*a);
+                V q = Z*(neck+b*Tender.BladeLength) + X*(.026f*b*b);
+                int paint = i == 5 ? Blue : i == 4 ? 0xd5ad64 : Oak;
+                foreach (int s in Sides)
+                {
+                    V edge = Y*s;
+                    V x = p+edge*spans[i-1], y = q+edge*spans[i];
+                    Panel(p+X*.021f,x+X*.006f,y+X*.006f,q+X*.018f,X,paint,Wood);
+                    Panel(p-X*.016f,x-X*.006f,y-X*.006f,q-X*.013f,-X,paint,Wood);
+                    Panel(x-X*.006f,x+X*.006f,y+X*.006f,y-X*.006f,edge,Pitch,Wood);
+                    if (i == 5) Panel(q-X*.013f,q+X*.018f,y+X*.006f,y-X*.006f,Z,Copper,Metal);
+                }
             }
-        }
-
-        void HelmStock()
-        {
-            Spar(-Y*.221f,Y*.774f,.031f,.031f,Iron,Metal);
-            Box(-Y*.047f-Z*.044f,.041f,.318f,.125f,Teak);
-            foreach (float y in new[] {-.154f,.015f,.685f,.747f})
-                Spar(Y*y,Y*(y+.051f),.05f,.05f,Brass,Metal,9);
-            V end = Y*Tender.GripY+Z*Tender.Tiller;
-            Spar(Y*.764f,end-Z*.195f,.048f,.029f,Teak);
-            Spar(end-Z*.225f,end-Z*.168f,.032f,.032f,Brass,Metal);
-            Spar(end-Z*.17f,end,.031f,.028f,Ash);
-            Spar(end-Z*.021f,end+Z*.013f,.031f,.031f,Brass,Metal);
-            Hoop(Y*.717f,X,Z,.172f,.014f,Brass,Metal);
-            foreach (int s in Sides)
-                Beam(Y*.717f,Y*.717f+X*(s*.17f),.029f,Brass,Metal);
         }
     }
 }

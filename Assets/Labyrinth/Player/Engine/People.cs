@@ -69,6 +69,7 @@ namespace Labyrinth.Player
         readonly Harbor harbor;
         readonly PlayerAssets game;
         readonly IReadOnlyDictionary<int, Outfit> residentOutfits;
+        readonly Person boatKeeper;
         readonly Person[] crew = new Person[Rules.Crew];
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
@@ -85,6 +86,7 @@ namespace Labyrinth.Player
             this.surface = surface;
             this.camera = camera;
             this.spearMesh = spearMesh;
+            if (harbor.Davits) boatKeeper = new Person(game.BoatKeeper,crowd,surface);
             this.chattels = chattels;
             solid = new RenderParams(surface)
             {
@@ -95,6 +97,8 @@ namespace Labyrinth.Player
         public void Show(in ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt, ContactShade shade)
         {
             var current = frame.Current;
+            if (boatKeeper != null)
+                boatKeeper.Show(Boatman.Pose(frame.Launch,frame.Ride),null,false,frame,dt,shade);
             for (int i = 0; i < crew.Length; i++)
             {
                 Sailor sailor = frame.SailorAt(i, out Point velocity);
@@ -242,6 +246,7 @@ namespace Labyrinth.Player
 
         public void Dispose()
         {
+            boatKeeper?.View.Dispose();
             foreach (var person in crew) person?.View.Dispose();
             foreach (var person in residents.Values) person.View.Dispose();
         }

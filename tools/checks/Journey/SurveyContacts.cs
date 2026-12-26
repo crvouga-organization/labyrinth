@@ -186,7 +186,7 @@ namespace Labyrinth.Checks.Journey
                     for (var gear = Tender.Gear.Brow; gear <= Tender.Gear.SternYoke; ++gear)
                     {
                         if (gear == Tender.Gear.Brow && !sightFrom.HasValue) continue;
-                        if (gear == Tender.Gear.GateBoard && craft.Shut == 0 && !sightFrom.HasValue) continue;
+                        if ((gear == Tender.Gear.GateBoard || gear == Tender.Gear.UpperGate) && craft.Shut == 0 && !sightFrom.HasValue) continue;
                         var fit = craft.Fit(harbor,gear);
                         if (GearBlocks(fit,a,y,b,yTo,pad,height)) return true;
                     }
@@ -409,9 +409,9 @@ namespace Labyrinth.Checks.Journey
                 return (cb*x+sb*h,cb*h-sb*x,ca*z-sa*y);
             }
             var p = Local(a,ay); var q = Local(b,by);
-            return Cut(p.X,q.X,fit.Half.X + cb*pad+MathF.Abs(sb)*halfY) &&
+            return Cut(p.X,q.X,fit.Half.X + MathF.Abs(cb)*pad+MathF.Abs(sb)*halfY) &&
                 Cut(p.Z,q.Z,fit.Half.Z + ca*pad+MathF.Abs(sa)*halfY) &&
-                Cut(p.Y,q.Y,.5f*fit.Height + ca*cb*halfY+(MathF.Abs(sa)+MathF.Abs(sb))*pad);
+                Cut(p.Y,q.Y,.5f*fit.Height + MathF.Abs(ca*cb)*halfY+(MathF.Abs(sa)+MathF.Abs(sb))*pad);
         }
 
         static bool TenderBlocks(Point a, float ay, Point b, float by, float pad, float height, bool ray)

@@ -400,6 +400,13 @@ namespace Labyrinth.Motion
                                   0.024f * Clamp(input.Fatigue, 0, 1) + stoop * work + .042f * hurt + .10f * knelt +
                                   sat * (doing == Stint.Mend ? .105f : habit is 0 or 3 ? .125f : .035f) + .055f * swept)
                        + side * (.045f * Bad * lame) + input.Blow * .15f + Momentum(input.Velocity, dt) * (1 - grip);
+            if (input.PullLeft.HasValue)
+            {
+                // Hinge from the hips. Shorten the vertical projection as
+                // the boat keeper reaches for the catch or lays back.
+                bend = ahead*input.Lean;
+                extension += .278f-MathF.Sqrt(.278f*.278f-bend.Squared);
+            }
             if (work > 0) bend -= (bend + offset * (1 / h)) * (0.82f * work);
             var chest = pelvis + XYZ(bend, 0.278f - extension + breath - 0.017f * exertion) * h;
             if (railTime > 0) RailPosture(input, dt, ref torsoYaw, ref pelvis, ref chest, ref bend);
