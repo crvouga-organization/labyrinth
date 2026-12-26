@@ -75,7 +75,7 @@ namespace Labyrinth.World
                 Unless(Settlement.Footprint(i.Frame, pad.Center, pad.Half, at =>
                 {
                     var bed = i.Sample(at);
-                    return MathF.Max(bed.Water, bed.Y) < Harbor.Deck - .17f;
+                    return MathF.Max(bed.Water, bed.Y) < Harbor.Deck - .17f && Harbor.Deck - bed.Y <= 14.01f;
                 }), "Wet or buried wharf");
                 // Straight through the doorway with room for both hands.
                 // Reserve a complete turning circle inside, before the bench.

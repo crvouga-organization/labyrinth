@@ -153,6 +153,8 @@ namespace Labyrinth.Checks
                     source.Atlas.BeddedRock == mounted.Atlas.BeddedRock, "Lost rock surface recipe");
             Require(source.Atlas.RegionalFlora == mounted.Atlas.RegionalFlora &&
                     source.Port.Harbor.Bays == mounted.Port.Harbor.Bays &&
+                    source.Port.Harbor.Wharf.FishSide == mounted.Port.Harbor.Wharf.FishSide &&
+                    source.Port.Harbor.Wharf.Store == mounted.Port.Harbor.Wharf.Store &&
                     source.Port.Harbor.Ship.Equals(mounted.Port.Harbor.Ship), "Lost settlement survey");
             var first = source.Atlas.Land;
             var guest = mounted.Atlas.Land;

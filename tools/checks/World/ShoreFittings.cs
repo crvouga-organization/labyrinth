@@ -46,6 +46,7 @@ namespace Labyrinth.Checks
             using var contacts = new SurveyContacts();
             contacts.Bind(island, frame);
             var report = new ContactReport();
+            CheckPierHouses(island, ground, frame, contacts, report);
             const float pad = Mechanics.SailorRadius;
 
             // Measured directly from the roadstead. At 1.8 m/s an
