@@ -699,8 +699,9 @@ namespace Labyrinth.Player
             var view = flight == null ? frame : flight.Observe(frame, focus && presented && ui.Playing);
             if (crowd != null) view = crowd.Show(view);
 #else
-            ref readonly var view = ref frame;
+            ref var view = ref frame;
 #endif
+            district.PrepareCrew(ref view, voyage.Contacts, elapsed);
             lens.transform.SetPositionAndRotation(new Vector3(view.Eye.X, view.Height, view.Eye.Z),
                 Quaternion.Euler(-view.Pitch * Mathf.Rad2Deg, view.Yaw * Mathf.Rad2Deg, view.Roll * Mathf.Rad2Deg));
             district.Show(view, voyage.Contacts, elapsed);

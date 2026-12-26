@@ -28,10 +28,8 @@ namespace Labyrinth.Player
                 View = new BodyView(outfit, crowd, tools, spear);
             }
 
-            public BodyPose Show(BodyInput input, Camera eye, bool carrying, in ViewFrame frame, float dt,
-                             ContactShade shade)
+            public BodyPose Solve(BodyInput input, bool carrying, in ViewFrame frame, float dt)
             {
-                var viewer = new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z);
                 if (carrying && frame.Cargo.Visible)
                 {
                     input.LoadKg = Harbor.CargoKg;
@@ -43,16 +41,20 @@ namespace Labyrinth.Player
                     !frame.Launch.Davits && LaunchLayout.InShade(input.Position - frame.Boat);
                 input.Wind = sheltered ? default : frame.Wind;
                 input.Rain = sheltered ? 0 : frame.Rain;
-                View.FirstPerson(eye != null);
-                BodyPose pose = Motion.Step(input, dt);
                 Drench.Observe(frame.Current.Island, input.Position, input.Bottom, dt, frame.Launch);
                 View.Wet(Drench.Line, Drench.Amount);
+                return Motion.Step(input, dt);
+            }
+
+            public void Draw(in BodyPose pose, Camera eye, in ViewFrame frame, ContactShade shade)
+            {
+                var viewer = new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z);
+                View.FirstPerson(eye != null);
                 View.Show(pose, viewer, eye);
                 void Foot(in FootPose boot) => shade.Foot(boot.Sole, boot.Forward, boot.Normal, boot.Pressure);
                 Foot(pose.LeftFoot);
                 Foot(pose.RightFoot);
                 Seen = true;
-                return pose;
             }
         }
 
@@ -73,6 +75,7 @@ namespace Labyrinth.Player
         ShipWatch watch;
         double watchSeconds = double.NaN;
         readonly Person[] crew = new Person[Rules.Crew];
+        readonly BodyPose[] aboard = new BodyPose[Rules.Crew];
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
 
@@ -101,17 +104,11 @@ namespace Labyrinth.Player
             };
         }
 
-        public void Show(in ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt, ContactShade shade)
+        // A single solve feeds the camera and the visible body. The lens
+        // must be in place before projecting the first-person sleeves.
+        public void PrepareCrew(ref ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt)
         {
             var current = frame.Current;
-            if (boatKeeper != null)
-            {
-                boatKeeper.Show(Boatman.Pose(frame.Launch,frame.Ride),null,false,frame,dt,shade);
-                float elapsed = double.IsNaN(watchSeconds) ? 0 : (float)(frame.Seconds-watchSeconds);
-                watchSeconds = frame.Seconds;
-                var hand = watch.Attend(frame.Launch,current.Crew,frame.Cargo,frame.Clock,elapsed);
-                watchHand.Show(hand,null,false,frame,dt,shade);
-            }
             for (int i = 0; i < crew.Length; i++)
             {
                 Sailor sailor = frame.SailorAt(i, out Point velocity);
@@ -147,11 +144,32 @@ namespace Labyrinth.Player
                 bool free = !sailor.Moving && current.ReachingSeat != i && current.BarrelHolder != i && current.Holder != i;
                 person.Motion.Bench(ref input,frame.Launch,frame.Ride,free);
                 BodyMotion.AtMess(ref input,harbor,free);
-                var stance = person.Show(input, i == frame.EyeSeat ? camera : null,
-                                         current.Grip == Grip.Player && current.Holder == i, frame, dt, shade);
+                ref var stance = ref aboard[i];
+                stance = person.Solve(input, current.Grip == Grip.Player && current.Holder == i, frame, dt);
                 if (hunt != null && current.Hunt != null)
                     hunt.Lantern(i, input.Lantern && stance.Lantern.Carried, sailor.Position, sailor.Y, stance.Lantern.Place, frame.Seconds);
             }
+            int eye = frame.EyeSeat;
+            if (eye < 0 || crew[eye] == null) return;
+            float rest = crew[eye].Motion.Resting;
+            if (rest > 0) frame = new ViewFrame(frame, rest, crew[eye].View.Eyes(aboard[eye]));
+        }
+
+        public void Show(in ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt, ContactShade shade)
+        {
+            var current = frame.Current;
+            if (boatKeeper != null)
+            {
+                var row = boatKeeper.Solve(Boatman.Pose(frame.Launch,frame.Ride),false,frame,dt);
+                boatKeeper.Draw(row,null,frame,shade);
+                float elapsed = double.IsNaN(watchSeconds) ? 0 : (float)(frame.Seconds-watchSeconds);
+                watchSeconds = frame.Seconds;
+                var hand = watch.Attend(frame.Launch,current.Crew,frame.Cargo,frame.Clock,elapsed);
+                var look = watchHand.Solve(hand,false,frame,dt);
+                watchHand.Draw(look,null,frame,shade);
+            }
+            for (int i = 0; i < crew.Length; i++)
+                crew[i]?.Draw(aboard[i], i == frame.EyeSeat ? camera : null, frame, shade);
 
             // Merge two already ID-ordered lists without allocating a per-frame map.
             var before = frame.Previous.Actors;
@@ -195,7 +213,8 @@ namespace Labyrinth.Player
                 else
                     input.Work = WorkObservation.Observe(current.Island, actor,
                         prior < before.Count ? before[prior] : default, frame.Alpha);
-                var shown = person.Show(input, null, carrying, frame, passed, shade);
+                var shown = person.Solve(input, carrying, frame, passed);
+                person.Draw(shown, null, frame, shade);
                 if (carrying || pose.At.Distance(frame.Eye) > Told) continue;
                 int things = DayLife.Have(shown, input, person.Motion.Height, held);
                 for (int k = 0; k < things; k++)

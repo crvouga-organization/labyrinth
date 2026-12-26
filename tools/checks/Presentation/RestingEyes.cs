@@ -1,0 +1,126 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+using Labyrinth.Motion;
+using Labyrinth.Player;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        // A standing camera follows the feet. Once on a thwart, chest
+        // or mattress, compare it to both independently skinned eyes.
+        static void RestingEyes()
+        {
+            var site = new Roadstead();
+            var harbor = site.Port.Harbor;
+            var look = new Controls();
+            var settings = new Preferences { DeckMotion = 0 };
+            float miss = 0, gap = float.MaxValue, step = 0, largest = 0;
+            int confirmed = 0;
+            for (int id = 0; id < Rules.Crew; id++)
+            {
+                var outfit = Outfit.Crew(People, id);
+                var face = new FigureRig(People, outfit.Body);
+                var view = OnDeck(site, 0);
+                view.Seat = id;
+                var motion = new BodyMotion(outfit);
+                var sailor = new Sailor { Online = true, Occupied = true, Pitch = -.26f };
+                Vector3 Observe(BodyInput input, bool settled = false)
+                {
+                    view.Tick++;
+                    ((Sailor[])view.Crew)[id] = sailor;
+                    look.Orient(sailor);
+                    var standing = new ViewFrame(view, view, 1, look, settings);
+                    var pose = motion.Step(input, Rules.Seconds);
+                    var lens = new ViewFrame(standing, motion.Resting, face.Eyes(pose));
+                    var eye = new Vector3(lens.Eye.X, lens.Height, lens.Eye.Z);
+                    Require(lens.Yaw == standing.Yaw && lens.Pitch == standing.Pitch && lens.Roll == standing.Roll &&
+                        lens.EyeSeat == id && lens.Launch.Center.Equals(standing.Launch.Center) &&
+                        lens.Current == view, "rest took control of aim or moved the boat");
+                    if (motion.Resting == 0)
+                        Require(lens.Eye.Equals(standing.Eye) && lens.Height == standing.Height, "standing eye changed");
+                    if (!settled) return eye;
+                    Require(motion.Resting == 1, "did not reach a resting eye");
+                    face.Solve(pose);
+                    Vector3 JointAt(Joint bone) => face.Carry((int)bone, outfit.Body.Marks[(int)bone]);
+                    var centre = (JointAt(Joint.EyeL) + JointAt(Joint.EyeR)) * .5f;
+                    miss = MathF.Max(miss, Vector3.Distance(centre, eye));
+                    largest = MathF.Max(largest, MathF.Abs(standing.Height - lens.Height));
+                    ++confirmed;
+                    return eye;
+                }
+
+                bool aft = id >= 2;
+                var local = new Point(id%2 == 0 ? -.42f : .42f, aft ? -.81f : .74f);
+                for (int tick = 0; tick < 2*harbor.Crossing; tick++)
+                {
+                    view.Phase = tick;
+                    var boat = harbor.Passage(tick);
+                    sailor.Position = boat.World(local);
+                    sailor.Y = boat.Sole;
+                    sailor.Yaw = boat.Yaw + (aft ? 0 : MathF.PI);
+                    var feet = FootSupport.Boat(boat, default, sailor.Position);
+                    var input = BodyInput.Crew(sailor, default, feet, feet);
+                    bool loaded = id == 0 && tick >= harbor.Crossing;
+                    if (loaded) input.LoadKg = Harbor.CargoKg;
+                    motion.Bench(ref input, boat, default, !loaded);
+                    Observe(input, !loaded && tick%37 == 0);
+                    if (loaded && tick > harbor.Crossing + Rules.Hz)
+                        Require(motion.Resting == 0, "laden carrier stayed on the thwart");
+                }
+                view.Phase = 0;
+                int side = id%2 == 0 ? -1 : 1;
+                sailor.Position = harbor.Ship + ShipLayout.MessPlace(side);
+                sailor.Y = ShipLayout.Floor;
+                sailor.Yaw = -side * MathF.PI / 2;
+                var floor = FootSupport.Ship(harbor, sailor.Position, sailor.Y);
+                var mess = BodyInput.Crew(sailor, default, floor, floor);
+                BodyMotion.AtMess(ref mess, harbor, true);
+                motion = new BodyMotion(outfit);
+                var across = Observe(mess, true);
+                Require(across.Y > ShipLayout.Floor + .95f && across.Y < ShipLayout.Floor + 1.4f,
+                    "looked over the mess from the aisle");
+
+                foreach (var at in new[] { new Point(.34f,-7.62f), new Point(-.75f,2.86f), new Point(-.75f,3.76f),
+                                            new Point(.75f,2.86f), new Point(.75f,3.76f) })
+                {
+                    sailor.Position = harbor.Ship + at;
+                    sailor.Y = at.Z < 0 ? Harbor.Deck : ShipLayout.Floor;
+                    floor = FootSupport.Ship(harbor, sailor.Position, sailor.Y);
+                    motion = new BodyMotion(outfit);
+                    var prior = Observe(BodyInput.Crew(sailor, default, floor, floor));
+                    Require(ShipBerth.Beside(harbor, sailor, out var berth), "missing berth");
+                    for (int t = 0; t <= Rules.Hz*5; ++t)
+                    {
+                        sailor.Life = t < Rules.Hz*3 ? Condition.Asleep : Condition.Awake;
+                        var input = BodyInput.Crew(sailor, default, floor, floor);
+                        input.RestAboard(harbor, sailor);
+                        var eye = Observe(input, t == 3*Rules.Hz-1);
+                        step = MathF.Max(step, Vector3.Distance(prior,eye));
+                        bool lower = (berth.Number == 1 || berth.Number == 3) &&
+                            MathF.Abs(eye.X-berth.Center.X) < berth.Half.X+.15f;
+                        float top = lower ? ShipLayout.Floor + ShipBerth.Frame + ShipBerth.Tier - .071f :
+                            at.Z < 0 ? Harbor.Deck + ShipLayout.Ceiling : Harbor.Deck - ShipLayout.DeckThickness;
+                        gap = MathF.Min(gap, top - eye.Y);
+                        if (t == 3*Rules.Hz-1)
+                        {
+                            motion = new BodyMotion(outfit);
+                            Require(Vector3.Distance(eye, Observe(input, true)) < .001f,
+                                "rejoining a bunk changed the eye");
+                        }
+                        prior = eye;
+                    }
+                    Require(motion.Resting == 0, "eyes stayed on the pillow after waking");
+                    sailor.Life = Condition.Down;
+                    Observe(BodyInput.Crew(sailor, default, floor, floor));
+                    Require(motion.Resting == 0, "a fall became a sleep");
+                    sailor.Life = Condition.Awake;
+                }
+            }
+            Console.WriteLine($"Resting eyes {confirmed}, joint error {1000*miss:F3} mm, overhead {gap:F3} m, " +
+                $"largest step {step:F3} m, standing error {largest:F3} m");
+            Require(miss < .0002f && largest > .54f && gap > .08f && step < .17f, "unsafe resting eye");
+        }
+    }
+}

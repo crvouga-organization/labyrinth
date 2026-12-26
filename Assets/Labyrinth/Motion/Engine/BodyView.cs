@@ -113,6 +113,8 @@ namespace Labyrinth.Motion
             Cast();
         }
 
+        public N3 Eyes(in BodyPose pose) => rig.Eyes(pose);
+
         // A shadow has no nose and no fingers. Three maps a frame of the near mesh cost more than the picture of it does.
         void Cast()
         {

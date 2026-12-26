@@ -127,6 +127,9 @@ namespace Labyrinth.Player
             return new SceneCount(renderers.Count, shown, district.LampCount, f.Current.Actors.Count);
         }
 
+        public void PrepareCrew(ref ViewFrame frame, IReadOnlyList<PlayContact> contacts, float dt) =>
+            people.PrepareCrew(ref frame, contacts, dt);
+
         public void Show(in ViewFrame f, IReadOnlyList<PlayContact> contacts, float dt)
         {
             var a = f.Previous;

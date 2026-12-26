@@ -21,7 +21,7 @@ namespace Labyrinth.Motion
         readonly Quaternion[] turn = new Quaternion[Figure.Bones];
         readonly Curled leftFist = new Curled(Held), rightFist = new Curled(Held), hook = new Curled(0);
         Vector3 leftElbow, rightElbow, leftShoulder, rightShoulder;
-        readonly Vector3 hips, shoulders, skull;
+        readonly Vector3 hips, shoulders, skull, eyes;
         readonly Side left, right;
         readonly int crown;
 
@@ -80,9 +80,17 @@ namespace Labyrinth.Motion
             hips.X = shoulders.X = 0;
             shoulders.Z = hips.Z + .004f * h;
             skull = new Vector3(0, rest[crown].Y - .074f * h, hips.Z + BodyMotion.HeadRest.Z * h);
+            eyes = (rest[(int)Joint.EyeL] + rest[(int)Joint.EyeR]) * .5f - skull;
             left = new Side(rest, false, h, figure, person.LeftSole);
             right = new Side(rest, true, h, figure, person.RightSole);
         }
+
+        static Quaternion Head(in BodyPose pose) =>
+            Then(About(Vector3.UnitX, -pose.HeadPitch), About(Vector3.UnitY, pose.HeadYaw));
+
+        // Midpoint of the two eye joints, in metres. Available before
+        // visibility, sleeve projection or a second solve of the whole rig.
+        public Vector3 Eyes(in BodyPose pose) => pose.Head + Vector3.Transform(eyes, Head(pose));
 
         // Facing exactly `forward` squared up to `up`, both in the game's left-handed world.
         internal static Quaternion Frame(Vector3 forward, Vector3 up)
@@ -181,7 +189,7 @@ namespace Labyrinth.Motion
             Put((int)Joint.Waist, Quaternion.Slerp(basin, torso, .5f), middle,
                 Vector3.Lerp(Carry((int)Joint.Pelvis, middle), Carry((int)Joint.Chest, middle), .45f));
 
-            var head = Then(About(Vector3.UnitX, -pose.HeadPitch), About(Vector3.UnitY, pose.HeadYaw));
+            var head = Head(pose);
             var nape = rest[(int)Joint.Neck];
             Put((int)Joint.Neck, Quaternion.Slerp(torso, head, .42f), nape, Carry((int)Joint.Chest, nape));
             Put((int)Joint.Head, head, skull, pose.Head);

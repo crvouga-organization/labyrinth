@@ -101,6 +101,17 @@ namespace Labyrinth.Player
             Barrel = Lifted(Interpolate(previous.Barrel, current.Barrel, alpha));
         }
 
+        // The deck, seat and bunk have already moved the body. Keep the
+        // player's aim and level horizon through the turn onto a pillow.
+        // Follow the eyes fully by mid-settle, before a lower bunk slides
+        // under the board above it. Walking keeps the steady standing eye.
+        internal ViewFrame(in ViewFrame upright, float weight, System.Numerics.Vector3 eyes)
+        {
+            this = upright;
+            Eye += (new Point(eyes.X, eyes.Z) - Eye) * weight;
+            Height += (eyes.Y - Height) * weight;
+        }
+
 #if !UNITY_5_3_OR_NEWER || (LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR)
         // Preserve both borrowed snapshots, interpolation, clock and contacts.
         // Only presentation observes this eye. No crew member wears the lens.

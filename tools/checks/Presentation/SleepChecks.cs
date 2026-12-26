@@ -221,6 +221,7 @@ namespace Labyrinth.Checks
         static void CheckSleep()
         {
             ShipSleep();
+            RestingEyes();
             const int residents = 36;
             var fit = new SleepClearance();
             float down = 0, rise = 0, stretch = 0, breath = 1;

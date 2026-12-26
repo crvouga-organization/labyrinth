@@ -130,6 +130,10 @@ namespace Labyrinth.Motion
         BedSupport bed;
         float settling, turnAngle;
 
+        // Share only a supported rest with the camera. A fall also
+        // reclines the body, but has its own spectator and recovery rules.
+        public float Resting => ready && down == 0 ? Ease(2 * Max(seated, settling)) : 0;
+
         public BodyMotion(Outfit outfit) : this(outfit.Shape, outfit.Night.Bedding) => girth = outfit.Body.Girth;
 
         internal BodyMotion(BodyShape shape, SleepFit padding) : this(shape)
