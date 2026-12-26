@@ -121,7 +121,12 @@ namespace Labyrinth.Tests.Journey
             }
             Use(UseAction.Pass, 1);
             Check(game.HeldBy(0) && !game.HeldBy(1), "return handoff");
-            Go(Harbor.Berth + new Point(0.9f, -0.5f), 1);
+            if (Harbor.Davits)
+            {
+                Go(Harbor.Toe + new Point(0,.69f),1);
+                Go(Harbor.Berth,1);
+            }
+            Go(Harbor.Berth + (Harbor.Davits ? new Point(-.39f, -.81f) : new Point(.9f, -.5f)),1);
             Leave(1);
         }
 
@@ -176,16 +181,22 @@ namespace Labyrinth.Tests.Journey
             }
             if (!report.Cooperative) PassAtPier();
             stage = "Launch";
+            if (Harbor.Davits) Go(Harbor.Toe + new Point(0,.72f));
             Go(Harbor.Berth);
             Check(game.HeldBy(0) && !game.Won && game.Seat(0).Body.On(Support.Boat),
                 "return launch contact");
             Use(UseAction.Home);
             Wait(Rules.Hz - 1);
-            Check(game.Phase > Harbor.Journey && !game.Won, "wrong homeward phase");
+            Check(game.Phase > Harbor.Crossing && !game.Won, "wrong homeward phase");
             Reload();
-            Until(() => game.Phase == 0, Harbor.Journey, "missing home berth");
+            Until(() => game.Phase == 0, Harbor.Crossing, "missing home berth");
             Check(game.HeldBy(0) && !game.Won && !game[1].Online, "early award at ship");
             stage = "Cradle";
+            if (Harbor.Davits)
+            {
+                Go(Harbor.Ship + new Point(-1.02f,.64f));
+                Go(Harbor.Ship + new Point(-.96f,2.24f));
+            }
             Go(Harbor.Ship + new Point(0.58f, 4));
             Face(Harbor.Cradle, -0.62f);
             Wait(Rules.Hz / 2);

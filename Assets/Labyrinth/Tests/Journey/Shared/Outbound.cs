@@ -18,8 +18,21 @@ namespace Labyrinth.Tests.Journey
             Face(Harbor.Cradle, -0.48f);
             Wait(Rules.Hz);
             stage = "Board";
-            Go(Harbor.Boat(0) + new Point(-0.28f, 1));
-            Go(Harbor.Boat(0) + new Point(0.78f, -0.65f), 1);
+            if (Harbor.Davits)
+            {
+                for (int passenger = 0; passenger < 2; ++passenger)
+                {
+                    Go(Harbor.Ship + new Point(-1.00f, 2.16f), passenger);
+                    Go(Harbor.Ship + new Point(-1.02f, .64f), passenger);
+                    Go(Harbor.Ship + new Point(-4.64f, .64f), passenger);
+                    Go(Harbor.Boat(0) + (passenger == 0 ? new Point(-.40f,.74f) : new Point(.39f,-.81f)),passenger);
+                }
+            }
+            else
+            {
+                Go(Harbor.Boat(0) + new Point(-0.28f, 1));
+                Go(Harbor.Boat(0) + new Point(0.78f, -0.65f), 1);
+            }
             Check(game.Seat(0).Body.On(Support.Boat) && game.Seat(1).Body.On(Support.Boat),
                 "launch lacks support");
             stage = "Crossing";
@@ -29,11 +42,12 @@ namespace Labyrinth.Tests.Journey
             Point seat = game[1].Position - Harbor.Boat(game.Phase);
             Leave(1);
             Reload();
-            Until(() => game.Phase == Harbor.Journey, Harbor.Journey, "did not reach the pier");
+            Until(() => game.Phase == Harbor.Crossing, Harbor.Crossing, "did not reach the pier");
             Check(!game[1].Online && game[1].Position.Distance(Harbor.Berth + seat) < 0.08f,
                 "lost passenger in transit");
             Join(1);
             Check(game.Seat(1).Body.On(Support.Boat), "rejoined passenger lost the launch");
+            if (Harbor.Davits) Go(Harbor.Berth + new Point(0,1.28f));
             Go(Harbor.Landing);
         }
 

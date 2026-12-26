@@ -12,6 +12,7 @@ namespace Labyrinth.Simulation
         // now stand. Keep checking in the moving frame of the passenger.
         public static void BindLaunch(MotionFrame start, DeferredSolids deferred, Action<int> install, bool portable = false)
         {
+            if (start.Launch.Davits) return;
             deferred.InstallWhenClear(start,
                 f => f.Occupied(f.Boat + LaunchLayout.Mast, LaunchLayout.MastRadius, Harbor.Deck,
                                 Harbor.Deck + LaunchLayout.MastHeight, flatEnds: portable),

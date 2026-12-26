@@ -287,7 +287,10 @@ namespace Labyrinth.Tests.Journey
             Point margin = new Point(26, 12);
             var map = new Passages(site, Min(from, harbor.Landing) - margin, Max(from, harbor.Landing) + margin,
                                    .5f, .42f, true, wet: true);
-            map.Cover(harbor.Boat(phase), new Point(Harbor.BoatHalfWidth, Harbor.BoatHalfLength), Stone);
+            var boat = harbor.Passage(phase);
+            float z = MathF.Abs(boat.Forward.Z), x = MathF.Abs(boat.Forward.X);
+            map.Cover(boat.Center, new Point(harbor.LaunchHalfWidth*z+harbor.LaunchHalfLength*x,
+                                             harbor.LaunchHalfWidth*x+harbor.LaunchHalfLength*z), Stone);
             map.Cover(harbor.Ship, new Point(3.3f, Harbor.ShipHalfLength), Stone);
             return map;
         }

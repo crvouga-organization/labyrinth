@@ -8,8 +8,30 @@ namespace Labyrinth.Simulation
 {
     internal sealed partial class VoyagePhysicsSystem
     {
+        void InstallTender()
+        {
+            for (int i = 0; i < Tender.Boards.Count; ++i)
+            {
+                var part = Tender.Boards[i];
+                float height = part.Top-part.Bottom;
+                FixtureBody(Box(new float3(part.Half.X*2,height,part.Half.Z*2),Deck),
+                    At(part.Center,(part.Top+part.Bottom)*.5f), false,
+                    part.Kind == Ship.Part.Deck ? Support.Boat : Support.Other);
+            }
+            const float run = Tender.Head - Tender.Toe;
+            var stair = new BoxGeometry
+            {
+                Size = new float3(2*Tender.Landing,Tender.Stringer,math.sqrt(run*run + Tender.Drop*Tender.Drop)),
+                Orientation = quaternion.RotateX(-math.atan(Tender.Ramp)), BevelRadius = 0
+            };
+            float3 top = new float3(0,Tender.Drop*.5f,(Tender.Head+Tender.Toe)*.5f);
+            FixtureBody(BoxCollider.Create(stair, Filter(Deck), SurfaceMaterial(.75f)),
+                top - math.rotate(stair.Orientation,new float3(0,Tender.Stringer*.5f,0)),false,Support.Boat);
+        }
+
         void InstallLaunch()
         {
+            if (island.Port.Harbor.Davits) { InstallTender(); return; }
             const float beam = Harbor.BoatHalfWidth;
             // A continuous, thin walking platform reaches the actual
             // transfer points. The immersed hull stops at its transoms.

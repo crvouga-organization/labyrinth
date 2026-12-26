@@ -35,6 +35,7 @@ namespace Labyrinth.Checks.Journey
         Harbor harbor;
         Works works;
         Point boat, chestHalf;
+        BoatPose craft;
         readonly bool[] launch = new bool[3];
 
         readonly bool yielding;
@@ -50,6 +51,7 @@ namespace Labyrinth.Checks.Journey
             chestHalf = Chest.WorldHalf(works);
             harbor = island.Port.Harbor;
             boat = start.Boat;
+            craft = start.Launch;
             solids.Clear();
             deferred.Clear();
             Array.Clear(launch, 0, launch.Length);
@@ -172,11 +174,20 @@ namespace Labyrinth.Checks.Journey
         }
 
         bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false,
-                     float? sightFrom = null, float? sightTo = null, Point? boatFrom = null)
+                     float? sightFrom = null, float? sightTo = null, BoatPose? boatFrom = null)
         {
-            if (MathF.Max(a.Z, b.Z) > boat.Z - 8 && MathF.Min(a.Z, b.Z) < boat.Z + 8 &&
-                LaunchBlocks(a - (boatFrom ?? boat), sightFrom ?? low, b - boat, sightTo ?? low, pad,
-                             sightFrom.HasValue ? 2 * pad : high - low)) return true;
+            if (MathF.Max(a.Z, b.Z) > boat.Z - 8 && MathF.Min(a.Z, b.Z) < boat.Z + 8)
+            {
+                var source = boatFrom ?? craft;
+                float y = sightFrom ?? low, yTo = sightTo ?? low;
+                float height = sightFrom.HasValue ? 2 * pad : high - low;
+                if (craft.Davits)
+                {
+                    if (TenderBlocks(source.Local(a),y-source.Sole,craft.Local(b),yTo-craft.Sole,pad,height,
+                                     sightFrom.HasValue)) return true;
+                }
+                else if (LaunchBlocks(a-source.Center,y,b-boat,yTo,pad,height)) return true;
+            }
             // A supported body may slide along the top face. Sight and
             // reach keep the exact endpoints, including a grazing hit.
             if (well is Wellhead head &&
@@ -343,7 +354,7 @@ namespace Labyrinth.Checks.Journey
         }
 
         // Clip sight in the inclined frame of the actual stair bearing.
-        static bool StairBlocks(Point a, float ay, Point b, float by, float radius)
+        static bool StairBlocks(Point a, float ay, Point b, float by, float radius, bool tender = false)
         {
             float t0 = 0, t1 = 1;
             bool Cut(float from, float to, float low, float high)
@@ -355,18 +366,43 @@ namespace Labyrinth.Checks.Journey
                 t1 = MathF.Min(t1, MathF.Max(min, max));
                 return t0 <= t1;
             }
-            if (!Cut(a.X, b.X, ShipLayout.Inner, ShipLayout.Outer)) return false;
-            const float run = ShipLayout.Run, drop = ShipLayout.Drop;
+            if (!Cut(a.X, b.X, tender ? -Tender.Landing : ShipLayout.Inner,
+                tender ? Tender.Landing : ShipLayout.Outer)) return false;
+            float run = tender ? Tender.Head - Tender.Toe : ShipLayout.Run;
+            float drop = tender ? Tender.Drop : ShipLayout.Drop;
             float length = MathF.Sqrt(run * run + drop * drop);
             var dir = new Point(run, drop) * (1 / length);
-            Point p = new Point(a.Z - ShipLayout.Toe, ay - ShipLayout.Floor);
-            Point q = new Point(b.Z - ShipLayout.Toe, by - ShipLayout.Floor);
+            float toe = tender ? Tender.Toe : ShipLayout.Toe;
+            float sole = tender ? 0 : ShipLayout.Floor;
+            Point p = new Point(a.Z - toe, ay - sole);
+            Point q = new Point(b.Z - toe, by - sole);
             return Cut(p.Dot(dir), q.Dot(dir), 0, length) &&
-                   Cut(p.Dot(dir.Right), q.Dot(dir.Right), 0, ShipLayout.DeckThickness);
+                   Cut(p.Dot(dir.Right), q.Dot(dir.Right), 0, tender ? Tender.Stringer : ShipLayout.DeckThickness);
         }
 
         static bool Inside(Point d, float halfX, float halfZ) =>
             MathF.Abs(d.X) <= halfX && MathF.Abs(d.Z) <= halfZ;
+
+        static bool TenderBlocks(Point a, float ay, Point b, float by, float pad, float height, bool ray)
+        {
+            if (ray && StairBlocks(a, ay+pad, b, by+pad, pad, true)) return true;
+            for (int i = 0; i < Tender.Boards.Count; ++i)
+            {
+                var part = Tender.Boards[i];
+                if (!ray && part.Kind == ShipLayout.Part.Deck) continue;
+                if (MathF.Min(ay,by) >= part.Top || MathF.Max(ay,by)+height <= part.Bottom) continue;
+                float enter = 0, exit = 1;
+                if (ay != by)
+                {
+                    float low = (part.Bottom-height-ay)/(by-ay), high = (part.Top-ay)/(by-ay);
+                    enter = MathF.Max(0, MathF.Min(low,high));
+                    exit = MathF.Min(1, MathF.Max(low,high));
+                }
+                Point start = a - part.Center;
+                if (Hit(start+(b-a)*enter, start+(b-a)*exit, part.Half+new Point(pad,pad))) return true;
+            }
+            return false;
+        }
 
         bool LaunchBlocks(Point a, float ay, Point b, float by, float pad, float height)
         {
@@ -403,9 +439,10 @@ namespace Labyrinth.Checks.Journey
                 surface = Support.Ship;
                 return ShipLayout.Bearing(p - harbor.Ship, y);
             }
-            if (Inside(p - boat, Harbor.BoatHalfWidth, Harbor.BoatHalfLength))
+            if (craft.Contains(p))
             {
                 surface = Support.Boat;
+                if (craft.Davits) return craft.Floor(p);
                 int side = p.X < boat.X ? -1 : 1;
                 if (launch[side+1] && y >= Harbor.Deck + LaunchLayout.SeatHeight - .12f &&
                     Inside(p - boat - LaunchLayout.Bench(side), LaunchLayout.BenchHalf.X, LaunchLayout.BenchHalf.Z))
@@ -497,7 +534,7 @@ namespace Labyrinth.Checks.Journey
             if (!drive.Start.On(Support.Boat)) return v;
             float change = .75f * (Mechanics.Gravity * Rules.Seconds - drive.Vertical);
             if (change <= 0) return v;
-            Point deck = (motion.BoatTo - motion.Boat) * Rules.Hz;
+            Point deck = motion.Launch.DriftTo(motion.LaunchTo, drive.Start.Position) * Rules.Hz;
             Point slip = v - deck;
             return slip.Squared <= change * change ? deck : v - slip.Unit * change;
         }
@@ -506,6 +543,7 @@ namespace Labyrinth.Checks.Journey
         {
             deferred.Retry(motion);
             boat = motion.BoatTo;
+            craft = motion.LaunchTo;
             Point stone = motion[BodyId.Ballast].Start.Position;
             for (int i = 0; i < at.Length; i++)
             {
@@ -521,7 +559,7 @@ namespace Labyrinth.Checks.Journey
                 float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vertical * Rules.Seconds;
                 if (id == BodyId.Ballast) q = stone;
-                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass, boatFrom: motion.Boat) ||
+                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass, boatFrom: motion.Launch) ||
                     relief.InsideRock(q, b.Y, d.Radius) ||
                     relief.HitsEdge(q, b.Y, site.Sample(q).Y, d.Radius, d.Height) ||
                     relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius,

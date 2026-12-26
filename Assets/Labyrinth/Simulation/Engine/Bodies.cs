@@ -223,10 +223,10 @@ namespace Labyrinth.Simulation
             }
             foreach (Fixture part in fittings)
             {
-                quaternion r = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.Lid)) : quaternion.identity;
-                quaternion next = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.LidTo)) : quaternion.identity;
-                float3 p = part.Hinged ? hinge + math.rotate(r, part.Offset) : At(frame.Boat, Harbor.Deck) + part.Offset;
-                float3 target = part.Hinged ? hinge + math.rotate(next, part.Offset) : At(frame.BoatTo, Harbor.Deck) + part.Offset;
+                quaternion r = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.Lid)) : quaternion.RotateY(frame.Launch.Yaw);
+                quaternion next = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.LidTo)) : quaternion.RotateY(frame.LaunchTo.Yaw);
+                float3 p = part.Hinged ? hinge + math.rotate(r, part.Offset) : At(frame.Boat, frame.Launch.Sole) + math.rotate(r, part.Offset);
+                float3 target = part.Hinged ? hinge + math.rotate(next, part.Offset) : At(frame.BoatTo, frame.LaunchTo.Sole) + math.rotate(next, part.Offset);
                 var mass = EntityManager.GetComponentData<PhysicsMass>(part.Entity);
                 EntityManager.SetComponentData(part.Entity, LocalTransform.FromPositionRotation(p, r));
                 EntityManager.SetComponentData(part.Entity, PhysicsVelocity.CalculateVelocityToTarget(

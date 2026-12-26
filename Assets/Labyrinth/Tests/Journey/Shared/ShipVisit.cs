@@ -68,6 +68,17 @@ namespace Labyrinth.Tests.Journey
             void LaunchSight()
             {
                 Point stage = walk.Harbor.Boat(walk.game.Phase);
+                if (walk.Harbor.Davits)
+                {
+                    float y = walk.Harbor.BoatFloor(walk.game.Phase);
+                    bool Rail(float z) => current.Clear(stage+new Point(0,z),y+.35f,
+                                                       stage+new Point(1.35f,z),y+.35f,.03f);
+                    bool Step(float z) => current.Clear(stage+new Point(0,z),y+1.2f,
+                                                       stage+new Point(0,z),y+.25f,.03f);
+                    walk.Check(Rail(0) && !Rail(1.12f), "boarding gate failed beside the davits");
+                    walk.Check(Step(.65f) && !Step(2.54f), "bow steps missing or overhead");
+                    return;
+                }
                 bool Across(float y, float to) => current.Clear(stage, deck + y, stage + new Point(to,0), deck + y, .025f);
                 walk.Check(!Across(.31f, 1.75f) && !Across(.31f, -1.75f) &&
                     Across(.63f, 1.75f) && Across(.63f, -1.75f), "launch benches lost their actual level");
@@ -145,7 +156,35 @@ namespace Labyrinth.Tests.Journey
             LaunchSight();
             walk.Check(walk.Harbor.OnPier(walk.Here) || walk.Here.Distance(walk.Harbor.Landing) < .08f,
                 "launch did not meet the pier");
-            return $"Ship {chart.First.Seed}, {aboard:F1} m walked aboard, {lowerSteps} lower footfalls, " +
+            if (walk.Harbor.Davits)
+            {
+                walk.stage = "Davit recovery";
+                walk.Go(walk.Harbor.Toe + new Point(0,.69f));
+                walk.Go(walk.Harbor.Berth);
+                walk.Use(UseAction.Home);
+                Point unchanged = walk.Harbor.Cradle;
+                bool turned = false, attached = false, hoisted = false;
+                while (walk.game.Phase != 0)
+                {
+                    int phase = walk.game.Phase;
+                    var pose = walk.Harbor.Passage(phase);
+                    var sailor = walk.game[0];
+                    walk.Check(walk.game.Seat(0).Body.On(Support.Boat) &&
+                        MathF.Abs(sailor.Y - pose.Sole) < .09f && sailor.Position.Distance(pose.Center) < .13f,
+                        $"left the boat at {phase}, seat {sailor.Position} at {sailor.Y:F2}, boat {pose.Center} at {pose.Sole:F2}");
+                    walk.Check(walk.Harbor.Cradle.Equals(unchanged) && !walk.game.Won, "lift moved or filled the cradle");
+                    if (!turned && pose.Yaw > .18f) { turned = true; walk.Reload(); }
+                    if (!attached && pose.Released < .05f) { attached = true; walk.Reload(); }
+                    if (!hoisted && pose.Paid < .56f) { hoisted = true; walk.Reload(); }
+                    walk.Step();
+                }
+                walk.Check(turned && attached && hoisted, "missed a stage of recovery");
+                walk.Go(At(-1.02f,.64f));
+                Stand(deck);
+                LaunchSight();
+            }
+            return $"Ship {chart.First.Seed}, {(walk.Harbor.Davits ? "tender, release and recovery" : "issued crossing")}, " +
+                   $"{aboard:F1} m walked aboard, {lowerSteps} lower footfalls, " +
                    $"{walk.report.Reloads} reloads through landfall and five separate overnight berth checks";
         }
     }

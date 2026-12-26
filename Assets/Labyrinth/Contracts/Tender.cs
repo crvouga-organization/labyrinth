@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using static System.MathF;
 
 namespace Labyrinth.Contracts
@@ -26,6 +27,23 @@ namespace Labyrinth.Contracts
         }
         public static float Rise(float z) => Rules.Clamp((z-Toe)*Ramp, 0, Drop);
         public static Point Block(int end) => new Point(Offset, Station + end*Span);
+        public const float Stringer = .104f, Capping = .653f;
+        public const float Seat = .405f, Stern = -1.94f;
+
+        // Physical boards in boat space. The two open sides are the
+        // starboard boarding gap and the bow steps onto the landing.
+        public static readonly IReadOnlyList<ShipLayout.Piece> Boards = Array.AsReadOnly(new[]
+        {
+            new ShipLayout.Piece(ShipLayout.Part.Deck, -HalfBeam, HalfBeam, Stern, Toe, -Depth, 0),
+            new ShipLayout.Piece(ShipLayout.Part.Deck, -.855f, .855f, -HalfLength, Stern, -Depth, 0),
+            new ShipLayout.Piece(ShipLayout.Part.Deck, -Landing, Landing, Head, HalfLength, Drop-Stringer, Drop),
+            new ShipLayout.Piece(ShipLayout.Part.Rail, -HalfBeam, -HalfBeam+.094f, Stern, Toe, 0, Capping),
+            new ShipLayout.Piece(ShipLayout.Part.Rail, HalfBeam-.094f, HalfBeam, Stern, -Gap, 0, Capping),
+            new ShipLayout.Piece(ShipLayout.Part.Rail, HalfBeam-.094f, HalfBeam, Gap, Toe, 0, Capping),
+            new ShipLayout.Piece(ShipLayout.Part.Locker, -.948f, .948f, -2.72f, Stern, 0, Seat),
+            new ShipLayout.Piece(ShipLayout.Part.Rail, -.764f, .764f, -HalfLength, -2.72f, 0, Capping),
+            new ShipLayout.Piece(ShipLayout.Part.Locker, -1.147f, -.874f, -1.13f, .942f, 0, Seat)
+        });
 
         // Complete the turn before the stem meets the jetty. A quintic
         // lateral sweep keeps both heading and turn rate continuous at the
