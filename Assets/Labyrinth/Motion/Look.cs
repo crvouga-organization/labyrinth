@@ -243,6 +243,21 @@ namespace Labyrinth.Motion
             if (style == "bun" && !covered || style == "braid" || style == "tail" || style == "long" || style == "bob") Wear("hair." + style);
         }
 
+        internal static Look Watch(Figure figure, BodyShape shape)
+        {
+            var look = new Look(figure,shape.Identity);
+            var worn = Wardrobe.For(shape.Identity,0x746172,39,.468f,Trade.Fish);
+            bool beard = look.Body(shape,worn);
+            look.Dyes(worn);
+            look[Dye.Coat] = 0x275d58;
+            look[Dye.Trim] = 0xbd6d35;
+            look[Dye.Linen] = 0xd9ceb3;
+            look[Dye.Legs] = 0x3d3b3b;
+            look.Head("hat.band",beard,worn.Age);
+            look.Wear("underrolled","vest","sash","skin.forearms","tucked","boots");
+            return look;
+        }
+
         // A short sea jacket clears the rowing thwart. Its waist is
         // tucked into the sash. The breeches keep their full seat.
         internal static Look BoatKeeper(Figure figure, BodyShape shape)

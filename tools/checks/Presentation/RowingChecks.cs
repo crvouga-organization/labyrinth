@@ -51,6 +51,7 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Keeper grip error {gap*1000:F1} mm at {misses}, peak travel {step*1000:F1} mm/tick at {travel}, blade {blade*1000:F1} mm/tick at {sweep}, elbow to chest {eye*1000:F1} mm, rock {chest*1000:F1} mm, {strokes} catches");
             Require(strokes == Tender.Strokes*2 && gap < .004f && step < .085f && eye > .15f && chest > .125f && blade < .19f,
                 "lost the grip, balance or rowing rhythm");
+            CheckShipWatch(harbor);
         }
     }
 }

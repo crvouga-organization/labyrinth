@@ -79,7 +79,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | --- | --- |
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
 | bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. |
-| flagship | `schooner` and `quarters` use the surveyed berth. `launch` and its `traction` wheel travel in boat space. Each retains the authority's absolute deck height. |
+| flagship | `coastal`, `davits` and `quarters` mount at the sounded berth. The clinker boat, planks, purchase and sweeps follow the live passage. Issued charts retain `schooner`, `launch` and `traction`. |
 | foliage | Fourteen coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
 | pigments | `wetness` has 32 dry-to-wet samples per sRGB row. Rows follow tar, iron, pine, jade, gold, brass, copper, red, linen, hemp, teak, oak, pitch, umber and glow. |
@@ -137,6 +137,27 @@ The keeper has no player seat, inventory, vote or part of a payout.
 Any volunteer aboard can initiate a crossing. An empty boat answers the
 opposite bell.
 
+The after brake, fixed breast hook, moving brow and two lifting eyes use
+the same coordinates for hand contact, installation and passage. With
+the boat at the pier a boot straddling the sill delays departure. During
+separation the sill's contact at the round toe depends on how far the
+plank has dropped. A blocked rider shares the moving hull's drift. The
+forward bridle bears on the solid stem beyond the sill, leaving the way
+aft clear after hoisting. The keeper and the standing watch share none
+of the four player accounts.
+
+[The standing watch](../../Assets/Labyrinth/Motion/ShipWatch.cs) attends
+the brake, watches the approach, checks the case lashings below and reads
+the chart. The clerk follows the measured stair and door and yields to
+crew and cargo. A return interrupts an inspection. At night the watch
+can take a free berth and rises for the boat. These ambient duties use
+observed game time. The observer starts at the brake on mounting the
+scene and is outside the authority's inventory and checkpoint. Pausing,
+looking at a person or moving the camera never selects a duty. The
+offline study advances the ordinary watch from dawn. The test in
+`./lab check presentation day` compares a delivery to the same empty
+cradle and replays an obstruction from a copy of the watch state.
+
 Issued charts keep [LaunchLayout](../../Assets/Labyrinth/Contracts/LaunchLayout.cs),
 the 0.88 m transfer decks, fixed warp, 0.365 m wheel pitch radius and their
 measured crossing time. No new survey installs that equipment.
@@ -159,7 +180,9 @@ explains why the planks have blunt ends where they meet the covering board.
 The [Royal Museums Greenwich cutter](https://www.rmg.co.uk/collections/objects/rmgc-object-66733)
 shows the relationship between clinker planking, bottom boards and thwarts.
 The [seamanship manual](https://legacy.maritime.org/doc/pdf/seaman.pdf#page=89)
-informed the lifting tackle. [British Rowing](https://www.britishrowing.org/knowledge/rower-development/british-rowing-technique/water-rowing-technique/)
+informed the lifting tackle. [Royal Museums Greenwich](https://www.rmg.co.uk/stories/maritime-history/what-are-watches-on-board-ship)
+describes the division between shipboard work and rest. The small
+anchored crew keeps shorter rounds in the game's compressed day. [British Rowing](https://www.britishrowing.org/knowledge/rower-development/british-rowing-technique/water-rowing-technique/)
 informed the catch, drive, extraction and recovery, here adapted to a fixed seat.
 For the issued vessel, the [Medina ferry study](https://maritimearchaeologytrust.org/wp-content/uploads/2021/02/Forton-Lake-Popular-Publication.pdf#page=14)
 and [Torpoint refit](https://www.tamarcrossings.org.uk/wp-content/uploads/2020/11/Tamar-Crossings-Newsletter-November-2020.pdf#page=2)

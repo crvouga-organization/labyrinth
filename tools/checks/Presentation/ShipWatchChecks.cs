@@ -1,0 +1,138 @@
+using System;
+using System.Numerics;
+using Labyrinth.Contracts;
+using Labyrinth.Motion;
+using Duty = Labyrinth.Motion.ShipWatch.Duty;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        static void CheckShipWatch(Harbor harbor)
+        {
+            var people = new Sailor[Rules.Crew];
+            for (int i = 0; i < people.Length; i++)
+                people[i] = new Sailor { Online = true, Life = Condition.Awake, Y = Harbor.Deck, Position = harbor.Seat(i) };
+            var watch = new ShipWatch(harbor);
+            var motion = new BodyMotion(ShipWatch.Dress(People));
+            var held = harbor.Passage(0);
+            const float dt = 1f/60;
+            float grip = 0, shift = 0, log = 0, rope = 0, room = float.MaxValue;
+            int crossed = 0, ready = 0;
+            int visits = 0, stairs = 0;
+            Point here = default;
+            float high = 0;
+            int turns = 0;
+            BodyInput Tick(BoatPose hull, float clock, PropPose cargo = default)
+            {
+                var input = watch.Attend(hull,people,cargo,clock,dt);
+                var body = motion.Step(input,dt);
+                Point at = input.Position-harbor.Ship;
+                float y = input.Bottom;
+                if (turns > 0)
+                {
+                    float moved = MathF.Sqrt((at-here).Squared + (y-high)*(y-high));
+                    shift = MathF.Max(shift,moved);
+                    Require(moved < .029f,$"watch jumped from {here} y={high} to {at}, {y}, {watch.Doing}");
+                }
+                if (ShipLayout.InHatch(at) && y > ShipLayout.Floor+.02f && y < Harbor.Deck-.02f)
+                {
+                    stairs++;
+                    Require(MathF.Abs(y-Harbor.Deck+(ShipLayout.Head-at.Z)*ShipLayout.Grade) < .002f,"weight off the stairs");
+                }
+                if (input.Bottom == Harbor.Deck)
+                    foreach (var rider in people) room = MathF.Min(room,rider.Position.Distance(input.Position));
+                if (input.Handles.Active)
+                {
+                    float gap = MathF.Max(Vector3.Distance(body.LeftArm.Hand,input.Handles.Left),
+                        Vector3.Distance(body.RightArm.Hand,input.Handles.Right));
+                    if (++ready > 49)
+                    {
+                        crossed |= 1<<(int)watch.Doing;
+                        if (watch.Doing == Duty.Brake)
+                        {
+                            var handle = hull.Fit(harbor,Tender.Gear.BrakeBar);
+                            grip = MathF.Max(grip,gap);
+                            Require(MathF.Abs(body.LeftArm.Hand.X-handle.At.X) < .01f &&
+                                MathF.Abs(body.LeftArm.Hand.Y-handle.Y) < .01f,"hand left the davit lever");
+                        }
+                        if (watch.Doing == Duty.Log) log = MathF.Max(log,gap);
+                        if (watch.Doing == Duty.Stores) rope = MathF.Max(rope,gap);
+                    }
+                }
+                else ready = 0;
+                visits |= 1<<(int)watch.Doing;
+                turns++;
+                here = at; high = y;
+                return input;
+            }
+            for (int j = 0; j < 60*180; j++) Tick(held,0);
+            int rounds = 1<<(int)Duty.Brake | 1<<(int)Duty.Lookout | 1<<(int)Duty.Stores | 1<<(int)Duty.Log;
+            Require((visits & rounds) == rounds && stairs > 300,$"unfinished watch at {here} {high}, duty {watch.Doing}, {stairs} steps, {visits}");
+            people[0] = new Sailor { Online = true, Life = Condition.Asleep, Y = ShipLayout.Floor, Position = harbor.Ship+new Point(-.755f,2.874f) };
+            BodyInput rest = default;
+            for (int j = 0; j < 60*55; j++) rest = Tick(held,Rules.Night);
+            Require(watch.Doing == Duty.OffWatch && rest.Bed.Active && rest.Bed.Bed.X > harbor.Ship.X,
+                $"no free lower starboard berth, duty {watch.Doing} at {here} {high}");
+            for (int i = 0; i < 2*harbor.Crossing; i++) Tick(harbor.Passage(harbor.Crossing+i*.5f),Rules.Night);
+            Require(watch.Doing == Duty.Brake,"watch failed to answer a night return");
+            Console.WriteLine($"Watch travel {shift*1000:F1} mm/frame, brake, chart and lashing errors {grip*1000:F1}/{log*1000:F1}/{rope*1000:F1} mm, {stairs} stair samples, nearest crew {room:F3} m");
+            Require(crossed == (rounds & ~(1<<(int)Duty.Lookout)) && grip < .008f && rope < .01f && log < .01f && room > .62f,
+                "lost the brake, chart or lashing, or went through a waiting crew");
+            CheckWatchObstruction(harbor);
+            CheckWatchDelivery(harbor);
+        }
+
+        static void CheckWatchDelivery(Harbor harbor)
+        {
+            var ordinary = new ShipWatch(harbor);
+            var delivered = ordinary;
+            var receipt = new PropPose(harbor.Cradle,Harbor.Deck+Harbor.Lip);
+            var empty = Array.Empty<Sailor>();
+            var atRest = harbor.Passage(0);
+            bool logged = false, ahead = false;
+            for (int i = 0; i < 21*Rules.Hz; i++)
+            {
+                var a = ordinary.Attend(atRest,empty,default,0,Rules.Seconds);
+                var b = delivered.Attend(atRest,empty,receipt,0,Rules.Seconds);
+                ahead |= ordinary.Doing == Duty.Lookout;
+                logged |= delivered.Doing == Duty.Log && b.Handles.Active;
+                Require(ordinary.Doing != Duty.Log && !a.Bed.Active && atRest.Center.Equals(harbor.Boat(0)),
+                    "the arrival of cargo changed another watch");
+            }
+            Require(logged && ahead,"cargo did not interrupt the watch to attend the chart");
+        }
+
+        static void CheckWatchObstruction(Harbor harbor)
+        {
+            var patrol = new ShipWatch(harbor);
+            var empty = Array.Empty<Sailor>();
+            var held = harbor.Passage(0);
+            for (int i = 0; i < 24*Rules.Hz; i++) patrol.Attend(held,empty,default,0,Rules.Seconds);
+            var checkpoint = patrol;
+            var onStair = harbor.Ship+new Point(1.84f,-1.02f);
+            var obstruction = new[]{ new Sailor { Position = onStair, Y = Harbor.Deck-1.11f, Online = true } };
+            var baseline = patrol;
+            bool heldUp = false, clear = false, resumed = false;
+            for (int i = 0; i < 55*Rules.Hz; i++)
+            {
+                var crew = i < 23*Rules.Hz ? obstruction : empty;
+                var a = patrol.Attend(held,crew,default,0,Rules.Seconds);
+                var b = checkpoint.Attend(held,crew,default,0,Rules.Seconds);
+                baseline.Attend(held,empty,default,0,Rules.Seconds);
+                Require(a.Position.Equals(b.Position) && a.Yaw == b.Yaw && a.Bottom == b.Bottom && checkpoint.Doing == patrol.Doing,
+                    "obstructed watch changed after replay");
+                if (crew.Length > 0)
+                {
+                    if (MathF.Abs(a.Bottom-obstruction[0].Y) < 1.3f)
+                        Require(a.Position.Distance(onStair) >= .596f,"walked through a blocked companionway");
+                    heldUp |= patrol.Doing == Duty.Yield;
+                    clear |= baseline.Doing == Duty.Stores;
+                    Require(patrol.Doing != Duty.Stores,"reached the cargo through a blocked stair");
+                }
+                else resumed |= patrol.Doing == Duty.Stores;
+            }
+            Require(heldUp && clear && resumed,$"watch lost the passage, yielded {heldUp}, ordinary {clear}, resumed {resumed}");
+        }
+    }
+}

@@ -69,7 +69,9 @@ namespace Labyrinth.Player
         readonly Harbor harbor;
         readonly PlayerAssets game;
         readonly IReadOnlyDictionary<int, Outfit> residentOutfits;
-        readonly Person boatKeeper;
+        readonly Person boatKeeper, watchHand;
+        ShipWatch watch;
+        double watchSeconds = double.NaN;
         readonly Person[] crew = new Person[Rules.Crew];
         readonly Dictionary<int, Person> residents = new Dictionary<int, Person>();
         readonly List<int> absent = new List<int>();
@@ -86,7 +88,12 @@ namespace Labyrinth.Player
             this.surface = surface;
             this.camera = camera;
             this.spearMesh = spearMesh;
-            if (harbor.Davits) boatKeeper = new Person(game.BoatKeeper,crowd,surface);
+            if (harbor.Davits)
+            {
+                boatKeeper = new Person(game.BoatKeeper,crowd,surface);
+                watchHand = new Person(game.Watch,crowd,surface);
+                watch = new ShipWatch(harbor);
+            }
             this.chattels = chattels;
             solid = new RenderParams(surface)
             {
@@ -98,7 +105,13 @@ namespace Labyrinth.Player
         {
             var current = frame.Current;
             if (boatKeeper != null)
+            {
                 boatKeeper.Show(Boatman.Pose(frame.Launch,frame.Ride),null,false,frame,dt,shade);
+                float elapsed = double.IsNaN(watchSeconds) ? 0 : (float)(frame.Seconds-watchSeconds);
+                watchSeconds = frame.Seconds;
+                var hand = watch.Attend(frame.Launch,current.Crew,frame.Cargo,frame.Clock,elapsed);
+                watchHand.Show(hand,null,false,frame,dt,shade);
+            }
             for (int i = 0; i < crew.Length; i++)
             {
                 Sailor sailor = frame.SailorAt(i, out Point velocity);
@@ -247,6 +260,7 @@ namespace Labyrinth.Player
         public void Dispose()
         {
             boatKeeper?.View.Dispose();
+            watchHand?.View.Dispose();
             foreach (var person in crew) person?.View.Dispose();
             foreach (var person in residents.Values) person.View.Dispose();
         }

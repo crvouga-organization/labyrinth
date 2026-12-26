@@ -119,8 +119,22 @@ internal static partial class Shot {
       if (!Wanted(cam)) continue;
       string clip = Plans[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); float rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras); added.AddRange(Beside(cam));
-      if (H.Davits) { var keeper = Dress(Boatman.Dress(Bodies),"boatman"); keeper.Doing = "pull"; added.Add(keeper); }
-      int from = (int)(day * Rules.Day); if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
+      var watch = new ShipWatch(H);
+      var riders = new Sailor[Rules.Crew];
+      int from = (int)(day * Rules.Day);
+      if (H.Davits) {
+        var (first, _) = TenderAt(Plans[cam],0);
+        int id = 0;
+        foreach (var b in added) if (b.Doing == "aboard" && id < riders.Length)
+          riders[id++] = new Sailor { Online = true, Position = b.Start, Y = first.Floor(b.Start) };
+        // A still observes work already in progress. Advance the same
+        // watch from dawn without telling it where anybody is looking.
+        for (int i = 0; i < from-warm; i++)
+          watch.Attend(first,riders,default,i,Rules.Seconds);
+        var keeper = Dress(Boatman.Dress(Bodies),"boatman"); keeper.Doing = "pull"; added.Add(keeper);
+        var hand = Dress(ShipWatch.Dress(Bodies),"watch"); hand.Doing = "watch"; added.Add(hand);
+      }
+      if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
       foreach (var b in residents) { b.Motion = new BodyMotion(b.Wears); b.Before = default; }
       var (eye, look) = Views[cam]; if (H.Davits) DeckCamera(Plans[cam],0,null,ref eye,ref look);
       List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0, casting = 0;
@@ -132,6 +146,15 @@ internal static partial class Shot {
             foreach (var (b, spot) in stalls) Waiting(b, spot, dt);
             foreach (var b in added) {
               if (H.Davits && (b.Doing == "aboard" || b.Doing == "pull")) Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
+              else if (H.Davits && b.Doing == "watch") {
+                float time = (stepped + half*.5f - warm)/Rules.Hz;
+                var (craft, _) = TenderAt(Plans[cam],MathF.Max(0,time));
+                int id = 0;
+                foreach (var actor in added) if (actor.Doing == "aboard" && id < riders.Length)
+                  riders[id++] = new Sailor { Online = true, Position = actor.At, Y = actor.Last.Bottom };
+                var input = watch.Attend(craft,riders,default,(from + time*Rules.Hz + Rules.Day) % Rules.Day,dt);
+                b.At = input.Position; b.Last = input; b.Pose = b.Motion.Step(input,dt);
+              }
               else Extra(b, (stepped + half * .5f) / Rules.Hz, dt);
             }
           }
