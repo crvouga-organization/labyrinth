@@ -345,41 +345,23 @@ namespace Labyrinth.Rendering
         // The metre between two paved courts, where one opens into the other.
         // It is nobody's floor, so whoever built the wall laid a row of sills
         // from rim to rim. The court to the south or west of it lays them.
+        internal static Terrace Threshold(RunPlan plan, IIsland island, int bay, int d)
+        {
+            var here = plan.Maze.Bays[bay];
+            Point way = Maze.Ways[d];
+            if ((here.Links & 1 << d) == 0 || way.X + way.Z < 0 ||
+                !new Slabs(plan.AreaOf(bay), 0, 0).Paved) return null;
+            int next = plan.Maze.Find(here.At + way * Maze.Pitch);
+            if (next < 0 || !new Slabs(plan.AreaOf(next), 0, 0).Paved) return null;
+            ulong seed = Rules.Stream(Seeded(plan, bay), (ulong)(0x53696c + d));
+            return new Terrace(island, here.At, way, seed);
+        }
+
         static void Sills(Mason m, in Slabs slabs)
         {
-            const float rim = 5.5f, deep = Maze.Pitch - 2 * rim, endJoint = .004f, sideJoint = .006f;
             if (!slabs.Paved) return;
             for (int d = 0; d < 4; d++)
-            {
-                Point way = Maze.Ways[d], side = new Point(Abs(way.Z), Abs(way.X));
-                if ((m.Bay.Links & 1 << d) == 0 || way.X + way.Z < 0) continue;
-                int next = m.Plan.Maze.Find(m.Bay.At + way * Maze.Pitch);
-                if (next < 0 || !new Slabs(m.Plan.AreaOf(next), 0, 0).Paved) continue;
-                ulong seed = Rules.Stream(m.Seed, (ulong)(0x53696c + d));
-                float at = -rim;
-                for (int k = 0; at < rim - .01f; k++)
-                {
-                    float wide = 1.05f + .75f * Rules.Unit(seed, (ulong)k), end = at + wide > rim - .7f ? rim : at + wide, a0 = at;
-                    at = end;
-                    Point near = m.Bay.At + way * rim + side * a0, far = m.Bay.At + way * (rim + deep) + side * end;
-                    if (m.Island.Sample((near + far) * .5f).Depth > .02f) continue;
-                    float swell = Swell(m.Island, near, far), low = float.MaxValue, high = float.MinValue;
-                    ulong id = Rules.Stream(seed, (ulong)(k + 60));
-                    Vector3 On(Point along, float across, int n)
-                    {
-                        Point q = m.Bay.At + way * (along.X + (n < 2 ? endJoint : -endJoint)) + side * (along.Z + across);
-                        float y = m.Ground(q); low = Min(low, y); high = Max(high, y);
-                        return m.Put(q, y + .024f + .006f * Rules.Unit(id, (ulong)n) + swell);
-                    }
-                    Vector3 a = On(new Point(rim, a0), sideJoint, 0), b = On(new Point(rim, end), -sideJoint, 1), e = On(new Point(rim + deep, end), -sideJoint, 2), f = On(new Point(rim + deep, a0), sideJoint, 3);
-                    // Where it is steeper there are steps.
-                    if (high - low > 1) continue;
-                    var joint = way * endJoint + side * sideJoint;
-                    m.Paving?.Add((near + joint, far - joint));
-                    uint tone = Dye(Dye(slabs.Stone, slabs.Other, Rules.Unit(id, 7)), 0xa89f8c, .25f);
-                    if (way.X > 0) m.F.Flat(a, f, e, b, tone, Matte, Courses((int)(id & 3))); else m.F.Flat(a, b, e, f, tone, Matte, Courses((int)(id & 3)));
-                }
-            }
+                Threshold(m.Plan, m.Island, m.Index, d)?.Lay(m.F, m.Origin, m.Paving, slabs.Stone, slabs.Other);
         }
 
         // Paving laid on the measured ground. Whatever lies beside a hole has

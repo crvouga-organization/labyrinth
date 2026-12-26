@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
+using Vector3 = System.Numerics.Vector3;
 using Matrix = System.Numerics.Matrix4x4;
 using Court = Labyrinth.Rendering.Fittings;
 
@@ -377,9 +378,25 @@ namespace Labyrinth.Checks
             int paved = 0;
             for (int i = 0; i < plan.Maze.Bays.Count; i++)
             {
-                var floor = Labyrinth.Rendering.Fittings.Levelled(plan, island, i);
+                for (int d = 0; d < 4; d++)
+                    if (Fittings.Threshold(plan, island, i, d) is { } sill) CheckFlags(sill);
+                var floor = Fittings.Levelled(plan, island, i);
                 if (floor == null) continue;
                 paved++;
+                CheckFlags(floor);
+                for (float x = -5.4f; x <= 5.4f; x += .137f)
+                for (float z = -5.4f; z <= 5.4f; z += .137f)
+                {
+                    var at = plan.Maze.Bays[i].At + new Point(x, z);
+                    float over = floor.Over(at) - island.Sample(at).Y;
+                    proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
+                }
+            }
+            Require(offset < .0005f, $"seed {island.Seed} moves a mark {offset * 1000:F2} mm off its flag");
+            Require(proud <= .0405f && sunk >= -.02f, $"seed {island.Seed} draws the flags of {paved} courts up to {proud * 100:F1} cm over the ground and {-sunk * 100:F1} cm under it");
+
+            void CheckFlags(Fittings.Terrace floor)
+            {
                 // Measure the actual top faces too. Moving a joint inward
                 // or turning a board may change its height or diagonal.
                 var flags = new Fittings();
@@ -391,6 +408,8 @@ namespace Labyrinth.Checks
                     var b = flags.Vertices[flags.Indices[k + 1]];
                     var c = flags.Vertices[flags.Indices[k + 2]];
                     var mid = (a.Position + b.Position + c.Position) / 3;
+                    float gap = mid.Y - island.Sample(new Point(mid.X, mid.Z)).Y;
+                    proud = MathF.Max(proud, gap); sunk = MathF.Min(sunk, gap);
                     offset = MathF.Max(offset, MathF.Abs(floor.Over(new Point(mid.X, mid.Z)) - mid.Y));
                 }
                 foreach (var v in flags.Vertices)
@@ -400,16 +419,41 @@ namespace Labyrinth.Checks
                     float over = p.Y - island.Sample(new Point(p.X, p.Z)).Y;
                     proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
                 }
-                for (float x = -5.4f; x <= 5.4f; x += .137f)
-                for (float z = -5.4f; z <= 5.4f; z += .137f)
+
+                // A loaded traveller looking up or down a grade sees the
+                // side of the higher stone. Each open span needs a face
+                // down to its bed, pointing away from the top.
+                var edges = new HashSet<(Vector3, Vector3)>();
+                var vtx = flags.Vertices;
+                for (int j = 0; j < vtx.Count; j += 4)
                 {
-                    var at = plan.Maze.Bays[i].At + new Point(x, z);
-                    float over = floor.Over(at) - island.Sample(at).Y;
-                    proud = MathF.Max(proud, over); sunk = MathF.Min(sunk, over);
+                    if (vtx[j].Normal.Y != 0) continue;
+                    edges.Add((vtx[j + 3].Position, vtx[j + 2].Position));
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var foot = vtx[j + k].Position;
+                        Require(foot.Y <= island.Sample(new Point(foot.X, foot.Z)).Y,
+                                $"seed {island.Seed} leaves a gap under stone at {foot}");
+                    }
+                }
+                for (int j = 0; j < vtx.Count; j += 4)
+                {
+                    if (vtx[j].Normal.Y <= 0) continue;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var a = vtx[j + k].Position;
+                        var b = vtx[j + (k + 1) % 4].Position;
+                        if (edges.Contains((a, b))) continue;
+                        var step = Vector3.Normalize(Vector3.Cross(b - a, Vector3.UnitY)) * .0002f;
+                        for (int n = 1; n <= 7; n++)
+                        {
+                            var q = Vector3.Lerp(a, b, n / 8f) + step;
+                            float drop = q.Y - floor.Over(new Point(q.X, q.Z));
+                            Require(drop < .001f, $"seed {island.Seed} leaves a {drop * 1000:F2} mm edge open at {q}");
+                        }
+                    }
                 }
             }
-            Require(offset < .0005f, $"seed {island.Seed} moves a mark {offset * 1000:F2} mm off its flag");
-            Require(proud <= .0405f && sunk >= -.02f, $"seed {island.Seed} draws the flags of {paved} courts up to {proud * 100:F1} cm over the ground and {-sunk * 100:F1} cm under it");
 
             // Up to six metres over the ground nothing in his court stands
             // further out than a hand is wide, and his crown hangs over seven.
