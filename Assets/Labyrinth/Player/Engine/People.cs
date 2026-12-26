@@ -62,6 +62,7 @@ namespace Labyrinth.Player
         readonly Material surface;
         readonly Mesh spearMesh;
         readonly Mesh[] chattels;
+        readonly CommonTable table;
         readonly RenderParams solid;
         readonly DayLife.Held[] held = new DayLife.Held[DayLife.Most];
         const float Told = 45; // metres at which a mug or a broom can still be made out
@@ -98,6 +99,7 @@ namespace Labyrinth.Player
                 watch = new ShipWatch(harbor);
             }
             this.chattels = chattels;
+            table = new CommonTable(assets.Island);
             solid = new RenderParams(surface)
             {
                 shadowCastingMode = ShadowCastingMode.On, receiveShadows = true, lightProbeUsage = LightProbeUsage.Off
@@ -172,6 +174,7 @@ namespace Labyrinth.Player
                 crew[i]?.Draw(aboard[i], i == frame.EyeSeat ? camera : null, frame, shade);
 
             // Merge two already ID-ordered lists without allocating a per-frame map.
+            table.Set();
             var before = frame.Previous.Actors;
             int prior = 0;
             for (int i = 0; i < current.Actors.Count; i++)
@@ -188,7 +191,8 @@ namespace Labyrinth.Player
                 }
                 bool carrying = current.Grip == Grip.Resident && current.Holder == actor.Id;
                 // Whoever is behind the player or a hill catches up every fourth frame.
-                if (person.View.Unseen && !carrying && (Time.frameCount + actor.Id) % 4 != 0)
+                if (person.View.Unseen && !carrying && (actor.Pose != DayLife.Drinking || actor.Phase == 0) &&
+                    (Time.frameCount + actor.Id) % 4 != 0)
                 {
                     person.Owed += dt;
                     person.Seen = true;
@@ -205,6 +209,13 @@ namespace Labyrinth.Player
                 WorkObservation.Bedroom(current.Island, actor, ref input);
                 DayLife.Observe(current.Island, actor, ref input,
                     prior < before.Count ? before[prior] : default, frame.Alpha);
+                if (input.Dining.Height > 0 && input.Sip == 0)
+                    for (int j = 0; j < current.Actors.Count; ++j)
+                    {
+                        var guest = current.Actors[j];
+                        if (guest.Pose is DayLife.Drinking or DayLife.Sitting && guest.Appearance is ResidentAppearance who)
+                            CommonTable.Listen(ref input, person.Motion.Height, guest.Body.At, who.Height);
+                    }
                 var worn = residentOutfits[actor.Id];
                 person.View.Wear(input.Bed.Active ? worn.Night : worn);
                 if (actor.Velocity.Squared > 0)
@@ -217,10 +228,14 @@ namespace Labyrinth.Player
                 var shown = person.Solve(input, carrying, frame, passed);
                 person.Draw(shown, null, frame, shade);
                 if (carrying || pose.At.Distance(frame.Eye) > Told) continue;
+                table.Observe(shown, input);
                 int things = DayLife.Have(shown, input, person.Motion.Height, held);
                 for (int k = 0; k < things; k++)
                     Graphics.RenderMesh(solid, chattels[(int)held[k].What], 0, HuntScene.Convert(held[k].At));
             }
+            foreach (var cup in table.Cups)
+                if (new Point(cup.At.M41, cup.At.M43).Distance(frame.Eye) <= Told)
+                    Graphics.RenderMesh(solid, chattels[(int)cup.What], 0, HuntScene.Convert(cup.At));
             foreach (var pair in residents)
             {
                 if (!pair.Value.Seen) { pair.Value.View.Dispose(); absent.Add(pair.Key); }

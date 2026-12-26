@@ -135,7 +135,14 @@ namespace Labyrinth.Motion
         // reclines the body, but has its own spectator and recovery rules.
         public float Resting => ready && down == 0 ? Ease(2 * Max(seated, settling)) : 0;
 
-        public BodyMotion(Outfit outfit) : this(outfit.Shape, outfit.Night.Bedding) => girth = outfit.Body.Girth;
+        public BodyMotion(Outfit outfit) : this(outfit.Shape, outfit.Night.Bedding)
+        {
+            girth = outfit.Body.Girth;
+            var marks = outfit.Body.Marks;
+            var skull = new Vector3(0, marks[outfit.Figure.Mark("crown")].Y - .074f * shape.Height,
+                (marks[(int)Joint.ThighL].Z + marks[(int)Joint.ThighR].Z) * .5f + HeadRest.Z * shape.Height);
+            lips = (marks[(int)Joint.LipL] + marks[(int)Joint.LipR]) * .5f - skull;
+        }
 
         internal BodyMotion(BodyShape shape, SleepFit padding) : this(shape)
         {

@@ -34,6 +34,7 @@ namespace Labyrinth.Motion
         {
             if (!(shape.Height > 0)) throw new ArgumentException("Missing proportions");
             this.shape = shape;
+            lips = new Vector3(0, -.029f, .062f) * shape.Height;
             girth = .1f * shape.Height;
             breathRate = 1.22f + 0.51f * Unit(shape.Identity, 0x45);
             leadingHand = HandWork.LeadingSide(shape.Identity);
@@ -289,7 +290,8 @@ namespace Labyrinth.Motion
             elapsed += dt;
             lastPosition = input.Position;
             float targetYaw = input.Gaze.Squared > 0.0001f ? input.Gaze.Yaw : input.Yaw;
-            float attention = Clamp(Delta(targetYaw - input.Yaw), -1.25f, 1.25f);
+            float sweep = input.Dining.Height > 0 ? 1.57f : 1.25f;
+            float attention = Clamp(Delta(targetYaw - input.Yaw), -sweep, sweep);
             float load = Clamp(input.LoadKg / Harbor.CargoKg, 0, 1.3f);
             float holding = input.Handles.Active ? 1 : 0;
             bool laden = shape.Crew.Height == 0 && !input.Handles.Active && !input.Handles.OnRail && input.LoadKg > 0;
@@ -460,7 +462,7 @@ namespace Labyrinth.Motion
                 Clamp(0.5f + balance * 0.48f + restShift * 0.26f, 0.02f, 0.98f);
             pose.LeftFoot = Leg(left, input.Left, pelvis - XYZ(split), ahead, support * (1 - rightShare));
             pose.RightFoot = Leg(right, input.Right, pelvis + XYZ(split), ahead, support * rightShare);
-            pose.Tool = Tool(input, chest);
+            pose.Tool = input.Dining.Height > 0 ? Beaker(input, pose) : Tool(input, chest);
             if (lantern > 0) steady += (chest - XYZ(input.Position) - steady) * (cut || !hung ? 1 : Follow(3, dt));
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
             pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
@@ -812,6 +814,19 @@ namespace Labyrinth.Motion
             }
             Lounge(side < 0 ? pose.LeftFoot : pose.RightFoot, side, pose, across, forward, ref hand);
             Handle(side, pose, across, forward, ref hand);
+            if (pose.Tool.Hand != 0)
+            {
+                // Leave the cup hand free to complete its return. The
+                // other palm marks the stress of the speaker's phrase.
+                if (pose.Tool.Hand == side) Grasp(pose.Tool, ref hand);
+                else if (speaking > 0)
+                {
+                    var beat = Beat(side);
+                    var open = pose.Chest + (across * (.094f + .026f * beat.X) +
+                               forward * .167f - up * (.062f - .032f * beat.Y)) * h;
+                    hand = Vector3.Lerp(hand, open, Ease(speaking * 1.32f) * Ease(seated));
+                }
+            }
             if (basket > 0 && !handles.Active && !handles.OnRail)
             {
                 // The wicker rim scales with the bearer. The palms close
@@ -839,6 +854,12 @@ namespace Labyrinth.Motion
             // forward around the ribs before the forearm folds up.
             if (side > 0 && doing == Stint.Drink && busy > 0)
                 pole = Vector3.Lerp(pole, forward * .64f + across * .52f - up, Ease(busy) * Ease(Sip / .63f));
+            if (pose.Tool.Hand == side)
+            {
+                var high = forward * .92f + across * .65f - up * .57f;
+                pole = Vector3.Lerp(pole, across - forward * .66f, Ease(pose.Tool.Reach));
+                pole = Vector3.Lerp(pole, high, Ease((pose.Tool.Lift - .21f) * 1.39f));
+            }
             if (touch.Side == side)
             {
                 // Turn around the wrist as it comes across the rail.

@@ -47,7 +47,11 @@ namespace Labyrinth.Art
                 Tankard(drinks-u*.348f+n*.204f,u,n);
                 Tankard(drinks-u*.071f+n*.173f,-u,n);
                 Kitchen(room,eave);
-                if (room.Loft.Built) Scullery(room.Loft);
+                if (room.Loft.Built)
+                {
+                    Scullery(room.Loft);
+                    SupperBoard(room, frame, wood);
+                }
                 foreach (int s in Sides) Trestle(room.DiningBench(s),room.Floor,frame,wood);
             }
             else if (bay.Fitted) Outfit(top,u,n,dye);
@@ -84,9 +88,17 @@ namespace Labyrinth.Art
                 V place = centre+end*(s*.64f);
                 if (room.Hearth.Length > 0)
                 {
-                    Tankard(place+broad*(s*.67f),-n*s,u);
-                    V dish = place-broad*(s*.637f);
-                    Turn(dish,Wood,6,(0,.089f,Teak),(.044f,.145f,Oak),(.015f,.089f,Umber));
+                    if (room.Loft.Built)
+                    {
+                        PlaceAtTable(place + broad*.645f, n*s, -u);
+                        PlaceAtTable(place - broad*.645f, -n*s, u);
+                    }
+                    else
+                    {
+                        Tankard(place+broad*(s*.67f),-n*s,u);
+                        V dish = place-broad*(s*.637f);
+                        Turn(dish,Wood,6,(0,.089f,Teak),(.044f,.145f,Oak),(.015f,.089f,Umber));
+                    }
                 }
                 else
                 {
@@ -101,7 +113,8 @@ namespace Labyrinth.Art
                     PortMeal(place+Y*.272f,n,u,Market.For(island).Pack);
                 }
             }
-            PortMeal(a+Y*.005f,n,u,Market.For(island).Pack);
+            if (room.Loft.Built) ServingDish(a, n, u, Market.For(island).Pack);
+            else PortMeal(a+Y*.005f,n,u,Market.For(island).Pack);
             Booth(room,dye,frame);
             int wool = Mix(dye,0x54171b,.16f);
             WallHanging(room,eave,wool,Market.For(island).Pack);
@@ -110,6 +123,79 @@ namespace Labyrinth.Art
                 HighLights(room,eave,frame);
                 if (room.Loft.Built) GuestLinen(room.Loft,dye);
             }
+        }
+
+        // The tabletop stands across a working aisle. Keep cool water
+        // between the two patrons on the long settle, with a timber
+        // cheek below each place and a lip on the back of the board.
+        void SupperBoard(in Interior room, int frame, int wood)
+        {
+            var a = new TableSetting(new DiningPlace(room, 0), room.Floor);
+            var b = new TableSetting(new DiningPlace(room, 1), room.Floor);
+            V n = At(room.Table.Face, 0);
+            V u = At(a.Inward, 0);
+            V centre = At((a.Cup + b.Cup) * .5f, a.Level) - n*.077f;
+            float length = a.Cup.Distance(b.Cup) + .198f;
+            const float depth = .323f;
+            Slab(centre-Y*.018f,u*length,Y*.036f,n*depth,wood);
+            Slab(centre-n*.149f+Y*.021f,u*length,Y*.042f,n*.023f,frame);
+            foreach (int s in Sides)
+            {
+                V leg = centre + u*(s*(length*.5f-.109f));
+                float height = TableSetting.Board-.036f;
+                Slab(leg-Y*(.036f+height*.5f),u*.042f,Y*height,n*(depth-.039f),frame);
+                V pin = leg+n*(depth*.5f-.027f)-Y*.081f;
+                Spar(pin,pin+n*.014f,.011f,.011f,Brass,Metal,5);
+                // The mug's foot has polished the oak.
+                V ring = At(s < 0 ? a.Cup : b.Cup, a.Level + .001f);
+                Turn(ring,Wood,8,(0,.065f,Umber),(.0005f,.058f,Oak),(.001f,.023f,wood));
+            }
+            Beam(centre-u*.345f-Y*.143f,centre+u*.345f-Y*.143f,.053f,Teak);
+            V jug = centre-n*.021f;
+            Turn(jug,Matte,9,(0,.061f,Umber),(.034f,.069f,0x427478),(.125f,.101f,0x72a496),
+                 (.18f,.093f,0x447276),(.194f,.087f,Linen),(.242f,.045f,0x8fbea8),
+                 (.275f,.044f,0x427478),(.289f,.059f,0xe2aa61),(.295f,.049f,0x643723));
+            V ear = jug+n*.132f+Y*.205f;
+            Beam(ear,jug+n*.045f+Y*.261f,.021f,0x5f938b,Matte);
+            Beam(ear,jug+n*.087f+Y*.137f,.023f,0x5f938b,Matte);
+        }
+
+        // Tableware follows the port's staple. The kitchen, not the
+        // furnishing, decides whether there is a meal for anyone.
+        void ServingDish(V p, V u, V n, MarketPack staple)
+        {
+            V at = p + Y*.003f;
+            if (staple is MarketPack.ShipBiscuit or MarketPack.Flatbread)
+            {
+                // A shallow, cloth-lined bread basket and its plaited cover.
+                Turn(at,Rope,12,(0,.141f,Teak),(.058f,.186f,Hemp),(.07f,.192f,Oak),
+                     (.084f,.177f,Linen),(.112f,.077f,Hemp),(.127f,.034f,Teak));
+                foreach (int s in Sides)
+                {
+                    V hem = at + u*(s*.215f) + Y*.024f;
+                    Slab(hem,u*.011f,Y*.046f,n*.114f,Linen,Cloth);
+                    Beam(hem+Y*.022f,at+u*(s*.177f)+Y*.074f,.117f,Linen,Cloth,.012f);
+                }
+            }
+            else
+            {
+                float rim = staple == MarketPack.DriedFish ? .179f : .148f;
+                Turn(at,Matte,10,(0,.111f,Teak),(.077f,rim,0xb36242),(.101f,rim,0x743827),
+                     (.117f,rim+.006f,0xffce87),(.161f,.069f,0xbb7956),(.174f,.043f,0x884231));
+                foreach (int s in Sides)
+                    Beam(at+u*(rim*s)+Y*.067f,at+u*((rim+.074f)*s)+Y*.088f,.047f,Teak,Wood,.029f);
+            }
+            float lift = staple is MarketPack.ShipBiscuit or MarketPack.Flatbread ? .127f : .174f;
+            Turn(at+Y*lift,Wood,7,(0,.018f,Teak),(.028f,.031f,Oak),(.042f,.025f,Teak));
+        }
+
+        void PlaceAtTable(V p, V across, V toward)
+        {
+            Turn(p,Matte,9,(0,.081f,Teak),(.048f,.129f,0x538785),(.063f,.136f,0xe9b466),
+                 (.054f,.119f,0xffce87),(.019f,.066f,0x679692));
+            V spoon = p + across*.178f - toward*.093f + Y*.011f;
+            Beam(spoon,spoon+toward*.184f+across*.029f,.017f,Oak,Wood,.014f);
+            Turn(spoon-Y*.011f,Wood,7,(0,.019f,Teak),(.023f,.034f,Oak),(.012f,.021f,Umber));
         }
 
         // Housed trestle ends keep the floor clear of splayed legs.

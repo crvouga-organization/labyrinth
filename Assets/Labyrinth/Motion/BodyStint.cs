@@ -11,6 +11,9 @@ namespace Labyrinth.Motion
     public struct BodyTool
     {
         public Vector3 At, Axis; // where it is held or stands, and which way is up along it
+        public int Hand;        // one-sided grip, or zero for a shared tool
+        public Vector3 Handle;
+        internal float Lift, Reach;
         public float Hold;       // 0 not there, 1 firmly in hand
     }
 

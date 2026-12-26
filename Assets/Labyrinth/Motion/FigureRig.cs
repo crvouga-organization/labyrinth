@@ -273,7 +273,8 @@ namespace Labyrinth.Motion
             var hand = From(side.HandFrame, Frame(wrist.PalmForward, wrist.PalmUp));
             // Unloaded hands hang a little in front of the sleeve, thumbs inward.
             float hold = Math.Max(pose.Grip, isRight && pose.SpearAxis.LengthSquared() > .5f ? 1 : 0);
-            if (pose.Tool.Hold > 0 && (isRight || pose.Doing != Stint.Drink)) hold = Math.Max(hold, pose.Tool.Hold);
+            if (pose.Tool.Hold > 0 && (pose.Tool.Hand != 0 ? (pose.Tool.Hand > 0) == isRight :
+                    isRight || pose.Doing != Stint.Drink)) hold = Math.Max(hold, pose.Tool.Hold);
             bool lamp = !isRight && pose.Lantern.Hold > pose.Grip;
             if (lamp) hold = Math.Max(hold, pose.Lantern.Hold);
             if (hold < 1)

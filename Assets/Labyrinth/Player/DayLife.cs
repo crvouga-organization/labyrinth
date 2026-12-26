@@ -52,11 +52,21 @@ namespace Labyrinth.Player
                 Mending => Stint.Mend, Sweeping => Stint.Sweep, Sitting => Stint.Sit,
                 Drinking => Stint.Drink, Angling => Stint.Angle, _ => Stint.None
             };
-            if (input.Stint == Stint.Drink && DiningPlace.AtTable(island, actor.Body.At, actor.Body.Bottom, out var place))
+            if (input.Stint is Stint.Drink or Stint.Sit && DiningPlace.AtTable(island, actor.Body.At, actor.Body.Bottom, out var place))
             {
                 // Turn the shoulders to the table before sitting down.
                 if (Point.Forward(actor.Body.Yaw).Dot(place.Facing) < .995f) input.Stint = Stint.None;
-                else input.Dining = place;
+                else
+                {
+                    float sip = 0;
+                    if (actor.Pose == Drinking)
+                    {
+                        sip = actor.Phase;
+                        if (previous.Id == actor.Id && previous.Pose == Drinking && previous.Velocity.Squared == 0)
+                            sip = Walking.Blend(previous.Phase, sip, alpha);
+                    }
+                    BodyMotion.AtTable(ref input, place, actor.Attention, sip);
+                }
             }
             // The chart measured one bed a house. The others unroll theirs on the
             // floor, square to the walls, with their head the way they face.
@@ -116,6 +126,7 @@ namespace Labyrinth.Player
             var forward = Ahead(pose.HipYaw);
             if (pose.Seated > 0 && !pose.OnBench)
                 into[n++] = new Held(Chattel.Stool, Frame(new Vector3(pose.Pelvis.X, input.Bottom, pose.Pelvis.Z), up, forward, size));
+            if (input.Dining.Height > 0) return n;
             if (pose.Doing == Stint.Mend && pose.Seated > .5f)
                 into[n++] = new Held(Chattel.Net, Frame(new Vector3(input.Position.X, input.Bottom, input.Position.Z), up, forward, size));
             else if (pose.Tool.Hold > .3f)

@@ -70,8 +70,25 @@ Both transactions use the same kitchen stock.
 A family member who picks a place outside can look in from the yard.
 They call at the door, look for a free place, walk around the table
 and sit back onto the bench. Keep two shoulder routes open along the
-same piece of furniture. A drink here is a social pose. Only eating
-a meal consumes kitchen stock. A call within the single shared room
+same piece of furniture. A guest waiting in the yard of a fitted inn
+can greet someone in sight. To drink, they first need to get inside and
+settle on the bench. The kitchen reserves one litre of water per remaining
+portion of meal or fish, with a minimum reserve of two litres. Another
+litre supplies one jug for a guest and at most one companion. A seated
+guest who arrives before the delivery waits with an empty cup.
+
+For these family members the saved visit flag remembers a spare helping,
+the job distinguishes a waiting guest from a served one and motion phase
+tracks the four seconds from reaching to putting down the empty cup.
+An unfinished jug leaves with its last guest. A pair can converse even
+when the kitchen is dry. They face one another and take at least a second
+to listen before replying. A nearby visitor can call to the nearer guest.
+The guest swallows first, then answers if the caller is still in sight and
+near enough. The saved glance, partner and alarm tick carry the same
+decision through a reload. Outside an operating hall, loose stools on
+older charts keep their original behaviour.
+
+A call within the single shared room
 allows someone at the counter or bench to wait while a neighbour passes.
 The remaining bends, job and destination on the saved footpath tell a
 returning guest which way to walk. The room and the observed body

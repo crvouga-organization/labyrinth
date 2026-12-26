@@ -6,8 +6,8 @@ namespace Labyrinth.Life
 {
     // The rest of each household. The chart counts the mouths, the room says
     // whether another bed can be unrolled on its floor, and age, trade, hour
-    // and weather decide what somebody does between waking and dusk. Nothing
-    // here touches the householders' errands or the stock of the town.
+    // and weather decide what somebody does between waking and dusk. Guests
+    // at an operating inn can share the kitchen's surplus drinking water.
     public sealed partial class Village
     {
         internal enum Pastime : byte { Mend, Sweep, Doorstep, Tavern, Angle, Talk, Play, Fetch }
@@ -555,11 +555,14 @@ namespace Labyrinth.Life
                     Pause(ref r, m, Job.Tend, haunt.Facing);
                     break;
                 default:
-                    Pause(ref r, m, Pose(haunt.Kind), haunt.Facing);
+                    // Wait outside a fitted kitchen with empty hands.
+                    // Notice already handles a neighbour in sight here.
+                    bool waiting = haunt.Kind == Pastime.Tavern && hall != null;
+                    Pause(ref r, m, waiting ? Job.Sit : Pose(haunt.Kind), haunt.Facing);
                     if (m.Glance > 0) r.Motion.Gaze = m.Attention;
                     if (haunt.Kind == Pastime.Sweep && m.Work % (2 * Hz) == 0)
                         Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, .16f);
-                    if (haunt.Kind == Pastime.Tavern) Chatter(r, m, .22f);
+                    if (!waiting && haunt.Kind == Pastime.Tavern) Chatter(r, m, .22f);
                     break;
             }
             if (--m.Work > 0) return;

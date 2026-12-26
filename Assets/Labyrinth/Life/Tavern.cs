@@ -196,6 +196,7 @@ namespace Labyrinth.Life
                 foreach (var place in hall.Places)
                 {
                     if (!Vacant(r, place.At)) continue;
+                    LeaveTable(m);
                     r.Destination = place.At;
                     Start(path, place.At);
                     Bend(path, place.DoorTurn);
@@ -216,21 +217,14 @@ namespace Labyrinth.Life
                 if (there)
                 {
                     if (m.Work == 0) m.Work = Spell(visit.Kind, m);
-                    Pause(ref r, m, Job.Drink, place.At + place.Facing);
-                    if (m.Glance == 0 && Tick >= m.Cooldown && (Tick + (ulong)r.Id * 3) % 7 == 0) Notice(ref r, m);
-                    if (m.Glance > 0)
-                    {
-                        m.Glance--;
-                        r.Motion.Gaze = m.Attention;
-                    }
-                    Chatter(r, m, .22f);
+                    AtSupper(ref r, m, place);
                     if (--m.Work > 0 && !Homeward(r, m, r.Position, 14)) return true;
                     if (Crossing(r))
                     {
                         m.Work = 1;
                         return true;
                     }
-                    Cue(Source.Resident, r.Id, LifeCue.Greet, r.Motion, .29f);
+                    LeaveTable(m);
                 }
                 else if (path.Stalled < 4 * Hz) return true;
 

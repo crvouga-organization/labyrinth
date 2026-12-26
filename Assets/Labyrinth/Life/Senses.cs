@@ -93,6 +93,8 @@ namespace Labyrinth.Life
             ref readonly Resident r = ref people[id];
             if (r.Job == Job.Sleep || r.Job == Job.Startled || r.Load == Goods.Tideglass || minds[id].Pursuing) return false;
             if (r.Errand == Errand.Bed) return CanAnswerAtBench(r, minds[id], visitor);
+            if (Guest(r, out var place))
+                return minds[id].Work >= Hz && r.Phase == 0 && Hears(place, r, visitor);
             return r.Errand != Errand.Leave &&
                    ground.Visible(r.Position, r.Y + 1.4f, visitor.Position, visitor.Y + 1.4f);
         }

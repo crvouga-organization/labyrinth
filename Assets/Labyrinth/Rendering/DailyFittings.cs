@@ -1,11 +1,12 @@
 using System.Numerics;
 using Labyrinth.Art;
+using Labyrinth.Contracts;
 using static System.MathF;
 
 namespace Labyrinth.Rendering
 {
     // What people have about them on an ordinary day. Metres, for somebody 1.72 m tall.
-    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Count }
+    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Beaker, Water, Count }
 
     internal sealed partial class Fittings
     {
@@ -101,6 +102,27 @@ namespace Labyrinth.Rendering
                         for (int k = 0; k < 5; k++) f.Rod(Loop(k), Loop(k + 1), .0042f, .0042f, i % 3 == 0 ? withy : twine, Weave, 3, false, false);
                     }
                     for (int i = 0; i < 4; i++) f.Rod(On(i * 2, rows) + Y * .01f, On(i * 2, rows) + new Vector3(.06f, .02f, .03f), .024f, .024f, clay, Matte, 7);
+                    break;
+                }
+                case Chattel.Beaker:
+                case Chattel.Water:
+                {
+                    // Glazed earthenware. The same rim rests on the lips
+                    // and the same bow comes to the palm on either side.
+                    const float h = TableSetting.HalfCup;
+                    const uint glaze = 0x507d82, lip = 0xe0b370;
+                    f.Rod(-Y*h, Y*.029f, .035f, .044f, glaze, Matte, 10, true, false);
+                    f.Rod(Y*.029f, Y*(h-.008f), .044f, .042f, glaze, Matte, 10, false, false);
+                    f.Rod(Y*(h-.008f), Y*h, .042f, .044f, lip, Matte, 10, false, false);
+                    f.Rod(Y*h, Y*.051f, .044f, .038f, lip, Matte, 10, false, false);
+                    f.Rod(Y*.051f, Y*.005f, .038f, .036f, 0x283e38, Matte, 10, false, false);
+                    float surface = kind == Chattel.Water ? .048f : .005f;
+                    f.Rod(Y*(surface-.001f), Y*surface, .038f, .038f,
+                          kind == Chattel.Water ? 0xaac6bdU : 0x22302bU, Matte, 10, false);
+                    Vector3 grip = X*TableSetting.Handle;
+                    f.Rod(X*.039f+Y*.031f, grip+Y*.025f, .008f, .008f, glaze, Matte, 6);
+                    f.Rod(grip+Y*.025f, grip-Y*.021f, .008f, .008f, glaze, Matte, 6);
+                    f.Rod(grip-Y*.021f, X*.038f-Y*.029f, .008f, .008f, glaze, Matte, 6);
                     break;
                 }
                 case Chattel.Mug:

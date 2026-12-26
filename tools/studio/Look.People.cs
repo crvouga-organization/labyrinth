@@ -83,12 +83,15 @@ internal static partial class Shot {
     input.Lantern = b.Lamp; b.Pose = b.Motion.Step(input, dt); b.Last = input;
   }
   // The same reading of a resident that Player/Engine/People.cs makes.
-  static void Living(Being b, in Resident r, float alpha, float dt) {
+  static void Living(Being b, in Resident r, float alpha, float dt, Village village) {
     var now = new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw), r.Velocity, r.Gaze, r.LoadKg, r.Phase, r.Slope, pose: (byte)r.Job);
     var before = b.Before.Body.Visible ? b.Before : now; var body = ViewFrame.Interpolate(before.Body, now.Body, alpha);
     Footing(b.At = body.At, body.Bottom, body.Yaw, out var left, out var right);
     var input = new BodyInput(body.At, body.Bottom, body.Yaw, now.Velocity, left, right) { Gaze = now.Attention - body.At, LoadKg = now.LoadKg };
     WorkObservation.Bedroom(S, now, ref input); DayLife.Observe(S, now, ref input, before, alpha);
+    if (input.Dining.Height > 0 && input.Sip == 0)
+      foreach (ref readonly var guest in village.Residents)
+        if (guest.Job is Job.Sit or Job.Drink) CommonTable.Listen(ref input, r.Identity.Height, guest.Position, guest.Identity.Height);
     var worn = input.Bed.Active ? b.Day.Night : b.Day; if (worn != b.Wears) { b.Wears = worn; b.Rig = new FigureRig(worn.Figure, worn.Body); }
     if (now.Velocity.Squared > 0) input.WalkCycle = before.Velocity.Squared > 0 ? Walking.Blend(before.Phase, now.Phase, alpha) : now.Phase % 1;
     else input.Work = WorkObservation.Observe(S, now, before, alpha);
@@ -156,12 +159,13 @@ internal static partial class Shot {
       foreach (var b in residents) { b.Motion = new BodyMotion(b.Day); b.Before = default; }
       foreach (var (b, _) in stalls) b.Motion = new BodyMotion(b.Day);
       var (eye, look) = Views[cam]; if (H.Davits) DeckCamera(Plans[cam],0,null,ref eye,ref look);
+      var table = new CommonTable(S);
       List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0, casting = 0;
       for (int k = 0; k < pictures; k++) {
         for (int until = warm + (int)MathF.Round(k * Rules.Hz / rate); stepped < until; stepped++) {
           if (village != null && stepped >= warm - lead) Advance(village);
           for (int half = 1; half <= 2; half++) {
-            for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt);
+            for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt, village);
             foreach (var (b, spot) in stalls) Waiting(b, spot, dt, (elapsed - warm + stepped + half * .5) / Rules.Hz);
             foreach (var b in added) {
               if (H.Davits && (b.Doing == "aboard" || b.Doing == "pull")) Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
@@ -203,7 +207,7 @@ internal static partial class Shot {
           b.Rig.Solve(b.Pose); int at = sheets.Count; sheets.AddRange(b.Rig.Bones); sheets.AddRange(new float[] { -1000, 0, b.Wears.Hide, b.Wears.Shape.Height });
           for (int bone = 0; bone < Figure.Bones; bone++) { sheets[at + bone * 12 + 3] += b.Rig.Origin.X; sheets[at + bone * 12 + 7] += b.Rig.Origin.Y; sheets[at + bone * 12 + 11] += b.Rig.Origin.Z; }
         }
-        Held(pack, rows, seen, cam, pictures > 1 ? k : -1); Burn(cam, k, seen);
+        Held(pack, rows, seen, cam, pictures > 1 ? k : -1, table); Burn(cam, k, seen);
       }
       if (seen.Count == 0) continue;
       pack.Texture("_Bones", "2d", "rgba32f", wide, seen.Count * pictures, 1, Bytes(sheets.ToArray()), "clamp", generate: false, cam: cam);
@@ -212,7 +216,7 @@ internal static partial class Shot {
     }
   }
   // What is in somebody's hands, so that a grip can be judged.
-  static void Held(Pack pack, PigmentRows rows, List<Being> seen, int cam, int picture) {
+  static void Held(Pack pack, PigmentRows rows, List<Being> seen, int cam, int picture, CommonTable table) {
     var points = new List<DistrictCorner>(); var ids = new List<int>();
     void Part(Fittings shape, System.Numerics.Matrix4x4 m) {
       int first = points.Count; foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
@@ -220,6 +224,9 @@ internal static partial class Shot {
     }
     foreach (var b in seen) if (b.Holds != null) DisplayGlass(pack, rows, b.Holds, b.At + b.Facing * .52f, Floor(b.At) + .6f, b.Facing.Yaw, cam, picture);
     foreach (var b in seen) if (b.Pose.Lantern.Carried) Part(lamp ??= Fittings.HandLamp(), b.Pose.Lantern.Place);
+    table.Set();
+    foreach (var b in seen) table.Observe(b.Pose, b.Last);
+    foreach (var cup in table.Cups) Part(Fittings.Daily(cup.What), cup.At);
     var have = new DayLife.Held[DayLife.Most];
     foreach (var b in seen) for (int i = 0, n = DayLife.Have(b.Pose, b.Last, b.Wears.Shape.Height, have); i < n; i++) Part(Fittings.Daily(have[i].What), have[i].At);
     if (ids.Count > 0) pack.Mesh("held", "corner", points.ToArray(), ids.ToArray(), default, default, "District.District", "opaque", "District.Shadows", everywhere: true, cam: cam, frame: picture);
