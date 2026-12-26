@@ -93,3 +93,14 @@ simulation, Unity, interface, sound or display, so it is a floor for the game.
 What it is not: Unity's own passes, the live game or a frame time of it. Label
 its pictures as offline renders. When a shader, a vertex layout or a texture
 changes, change the exporter in the same commit.
+
+### Comparing one instant from multiple cameras
+
+The village advances from dawn to each requested time. Each camera takes
+its own checkpoint before warming the motion. A long clip between two
+views leaves the second view at its requested instant, even during the
+shorter or longer local night. To check this, put two identical shots
+with different names around a clip at the same time, on a single chart.
+Compare their PNGs on the same renderer. Repeat in the dark and check
+the resident positions in the export log. This is an offline test.
+The camera list never enters the live simulation.

@@ -109,20 +109,34 @@ internal static partial class Shot {
     const int wide = Figure.Bones * 3 + 1, warm = 90; const float dt = .5f / Rules.Hz;
     pack.Layout("person", Marshal.SizeOf<FigureCorner>(), "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"colour\":[4,\"UNSIGNED_BYTE\",true,16],\"weave\":[2,\"FLOAT\",false,20],\"bones\":[4,\"UNSIGNED_BYTE\",true,28],\"weights\":[4,\"UNSIGNED_BYTE\",true,32],\"kind\":[4,\"UNSIGNED_BYTE\",true,36]");
     var extras = Environment.GetEnvironmentVariable("FOLK"); var clock = System.Diagnostics.Stopwatch.StartNew();
-    Village village = null; Being[] residents = Array.Empty<Being>(); var stalls = new List<(Being Who, Spot At)>(); ulong tick = 1; var crew = new Sailor[Rules.Crew];
+    Village dayStart = null; Being[] residents = Array.Empty<Being>(); var stalls = new List<(Being Who, Spot At)>(); var crew = new Sailor[Rules.Crew];
     if (Environment.GetEnvironmentVariable("NOLIFE") != "1") {
-      village = new Village(S, families: Environment.GetEnvironmentVariable("FAMILIES") != "0");
-      residents = village.Residents.ToArray().Select(r => Dress(Outfit.Resident(Bodies, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation)), r.Occupation.ToString())).ToArray();
+      dayStart = new Village(S, families: Environment.GetEnvironmentVariable("FAMILIES") != "0");
+      residents = dayStart.Residents.ToArray().Select(r => Dress(Outfit.Resident(Bodies, BodyShape.Resident(r.Identity.Face, r.Identity.Height), Wardrobe.For(r.Identity.Face, r.Identity.People, r.Identity.Age, r.Identity.Complexion, r.Occupation)), r.Occupation.ToString())).ToArray();
       var plan = Run ??= ThisRun(); var cast = new HuntCast(plan, Bodies); while (cast.Step()) { }
       foreach (var spot in plan.Spots) if (spot.Kind == SpotKind.Person && cast.People[spot.Arg] != null) stalls.Add((Dress(cast.People[spot.Arg], ((Person)spot.Arg).ToString()), spot));
     }
+    // All views of one instant branch from the same day. A preceding
+    // clip or a second camera's warm-up cannot advance the village.
+    int atClock = 0, elapsed = 0;
+    int Next(int now, ulong tick) => Labyrinth.Simulation.Crew.NextClock(now, tick, S.Climate.DaylightHours);
+    void Advance(Village v) => v.Step(v.Tick + 1, Next(v.Clock, v.Tick + 1), crew);
     foreach (var (cam, day) in Plans.Select((c, i) => (Cam: i, Day: c.Length > 5 ? float.Parse(c[5]) : .25f)).OrderBy(c => c.Day)) {
       if (!Wanted(cam)) continue;
       string clip = Plans[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); float rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
       int pictures = clip == null ? 1 : Math.Max(1, (int)(float.Parse(clip.Substring(5).Split('@')[0]) * rate)); var added = extras == null ? new List<Being>() : Extras(extras); added.AddRange(Beside(cam));
       var watch = new ShipWatch(H);
       var riders = new Sailor[Rules.Crew];
-      int from = (int)(day * Rules.Day);
+      int from = Math.Clamp((int)(day * Rules.Day), 0, Rules.Day - 1);
+      // Night can run faster or slower than the wall clock. Warm the
+      // motion in actual ticks, stopping at the first tick at this time.
+      while (atClock < from) atClock = Next(atClock, (ulong)++elapsed);
+      int lead = Math.Min(elapsed, warm);
+      Village village = null;
+      if (dayStart != null) {
+        while (dayStart.Tick < (ulong)(elapsed - lead)) Advance(dayStart);
+        village = Village.Restore(S, dayStart.Save());
+      }
       if (H.Davits) {
         var (first, _) = TenderAt(Plans[cam],0);
         int id = 0;
@@ -135,16 +149,16 @@ internal static partial class Shot {
         var keeper = Dress(Boatman.Dress(Bodies),"boatman"); keeper.Doing = "pull"; added.Add(keeper);
         var hand = Dress(ShipWatch.Dress(Bodies),"watch"); hand.Doing = "watch"; added.Add(hand);
       }
-      if (village != null) while (village.Clock < from - warm) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
-      foreach (var b in residents) { b.Motion = new BodyMotion(b.Wears); b.Before = default; }
+      foreach (var b in residents) { b.Motion = new BodyMotion(b.Day); b.Before = default; }
+      foreach (var (b, _) in stalls) b.Motion = new BodyMotion(b.Day);
       var (eye, look) = Views[cam]; if (H.Davits) DeckCamera(Plans[cam],0,null,ref eye,ref look);
       List<Being> seen = null; var sheets = new List<float>(); int stepped = 0; long triangles = 0, casting = 0;
       for (int k = 0; k < pictures; k++) {
         for (int until = warm + (int)MathF.Round(k * Rules.Hz / rate); stepped < until; stepped++) {
-          if (village != null) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
+          if (village != null && stepped >= warm - lead) Advance(village);
           for (int half = 1; half <= 2; half++) {
             for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt);
-            foreach (var (b, spot) in stalls) Waiting(b, spot, dt, (from - warm + stepped + half * .5) / Rules.Hz);
+            foreach (var (b, spot) in stalls) Waiting(b, spot, dt, (elapsed - warm + stepped + half * .5) / Rules.Hz);
             foreach (var b in added) {
               if (H.Davits && (b.Doing == "aboard" || b.Doing == "pull")) Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
               else if (H.Davits && b.Doing == "watch") {
@@ -160,7 +174,10 @@ internal static partial class Shot {
             }
           }
         }
-        if (village != null) Stock(cam, k, village);
+        if (village != null) {
+          if (k == 0 && village.Clock != atClock) throw new InvalidDataException($"Camera {cam} advanced the village");
+          Stock(cam, k, village);
+        }
         if (seen == null) {
           var front = InFront(eye, look); bool Near(Being b) => V.Distance(b.Pose.Chest, eye) < 130 && (pictures > 1 || front(b.Pose.Chest - new V(2), b.Pose.Chest + new V(2)));
           seen = residents.Concat(stalls.Select(s => s.Who)).Concat(added).Where(Near).OrderBy(b => V.Distance(b.Pose.Chest, eye)).Take(Math.Min(250, 8000 / pictures)).ToList(); if (seen.Count == 0) break;
