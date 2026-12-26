@@ -11,7 +11,8 @@ namespace Labyrinth.Rendering
     internal enum PlantKind : byte
     {
         Fern, Buckler, Bracken, Broadleaf, Laurel, Willow, Berry, Nettle, Dock,
-        Dandelion, Celandine, Daisy, Thrift, Periwinkle, Sorrel, Reed, Rush, Wrack, Marguerite, Count
+        Dandelion, Celandine, Daisy, Thrift, Periwinkle, Sorrel, Reed, Rush, Wrack, Marguerite,
+        Rosette, BeachFig, Saltwort, Count
     }
 
     // One corner, 24 bytes. Place in quarters of a metre by four, and how far
@@ -21,7 +22,7 @@ namespace Labyrinth.Rendering
     {
         public short X, Y, Z, Sway;
         public sbyte NX, NY, NZ, Sky, TX, TY, TZ, Side;
-        public byte Page, Phase, Weed, Old;      // Weed: cast up by the sea, brown and wet
+        public byte Page, Phase, Skin, Old;      // painted leaf 0, succulent 128, wrack 255
         public ushort U, V;
         public const int Size = 24;
         public const float Metres = 4;
@@ -30,7 +31,7 @@ namespace Labyrinth.Rendering
     // Small plants put together from the painted leaf pages. A fern is a
     // rosette of bent fronds, a bush a stool of shoots, a herb a few stems.
     // Metres throughout, the root at the origin.
-    internal static class CoverPlants
+    internal static partial class CoverPlants
     {
         public const int Count = (int)PlantKind.Count, Levels = 2;
 
@@ -121,7 +122,7 @@ namespace Labyrinth.Rendering
             // as long. Such a card has two pieces.
             public const float Stem = .38f;
             public float Stretch = 1;
-            public bool Weed;       // Its cards are ribbons, which the shader cuts out. U is which, and how far across.
+            public byte Skin;       // Wrack ribbons use U for the ribbon index and lateral position.
             readonly ulong seed;
             public Sheaf(ulong seed) => this.seed = seed;
             public float Draw(int leaf, int n) => Rules.Unit(seed, (ulong)(16 * leaf + n));
@@ -133,14 +134,23 @@ namespace Labyrinth.Rendering
             void Add(V p, float s, float sway, V n, float sky, V along, float u, float v, int page, float phase, float old)
             {
                 const float k = 1 / PlantCorner.Metres;
-                if (Weed) { u = (Drawn % 8 + (Corners.Count & 1)) / 8f; v = s; }
+                if (Skin == 255) { u = (Drawn % 8 + (Corners.Count & 1)) / 8f; v = s; }
                 Corners.Add(new PlantCorner
                 {
                     X = Wide(p.X * k), Y = Wide(p.Y * k), Z = Wide(p.Z * k), Sway = Wide(sway),
                     NX = Thin(n.X), NY = Thin(n.Y), NZ = Thin(n.Z), Sky = Thin(sky),
                     TX = Thin(along.X), TY = Thin(along.Y), TZ = Thin(along.Z), Side = 127,
-                    U = Share(u), V = Share(v), Page = (byte)page, Phase = (byte)(phase * 255), Weed = (byte)(Weed ? 255 : 0), Old = (byte)(old * 255)
+                    U = Share(u), V = Share(v), Page = (byte)page, Phase = (byte)(phase * 255), Skin = Skin, Old = (byte)(old * 255)
                 });
+            }
+
+            // A succulent carries its linear colour in the coordinates
+            // otherwise used to sample a leaf and vary its age. All joints
+            // of a stem share the same phase, including the side branches.
+            public void Flesh(V p, V n, V across, V colour)
+            {
+                Add(p, 0, .32f * p.Y * p.Y, n, Min(1, .59f + 2 * p.Y), across, colour.X, colour.Y, 0,
+                    Draw(0, 0), colour.Z);
             }
 
             // A strip that leaves the root at an angle and bows as it goes.
@@ -196,7 +206,8 @@ namespace Labyrinth.Rendering
                 case PlantKind.Berry: Stool(g, Berry, near, .86f, .76f, .59f); break;
                 case PlantKind.Reed: Stand(g, near ? Reed0 : Reed0, Reed1, near ? 6 : 3, near ? 3 : 2, .22f, .92f); break;
                 case PlantKind.Rush: Stand(g, Rush0, Rush0, near ? 5 : 3, near ? 2 : 1, .10f, .95f); break;
-                case PlantKind.Wrack: g.Weed = true; Tangle(g, near ? 40 : 13, near ? 2 : 1, near ? 1 : 1.9f); break;
+                case PlantKind.Rosette: case PlantKind.BeachFig: case PlantKind.Saltwort: Succulent(g,kind,near); break;
+                case PlantKind.Wrack: g.Skin = 255; Tangle(g, near ? 40 : 13, near ? 2 : 1, near ? 1 : 1.9f); break;
                 default:
                     ref readonly var herb = ref Herb(kind);
                     if (kind == PlantKind.Marguerite) g.Stretch = 2.9f;

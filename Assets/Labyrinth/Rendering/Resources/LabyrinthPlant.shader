@@ -27,7 +27,7 @@ Shader "Labyrinth/Plant"
             float4 normal : NORMAL;     // facing, open sky
             float4 along : TANGENT;     // which way the picture runs
             float2 uv : TEXCOORD0;
-            float4 trait : COLOR;       // page, phase, weed of the sea, a draw of the leaf
+            float4 trait : COLOR;       // page, phase, skin, a draw of the leaf
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -38,7 +38,7 @@ Shader "Labyrinth/Plant"
             half4 normal : TEXCOORD1;   // facing, open sky
             half3 along : TEXCOORD2;
             float3 uv : TEXCOORD3;      // place on the page and the page
-            half4 tint : TEXCOORD4;     // colour, weed
+            half4 tint : TEXCOORD4;     // colour, skin
         };
 
         float3 PlantBent(float3 p, float3 foot, float sway, float phase)
@@ -73,6 +73,10 @@ Shader "Labyrinth/Plant"
             half3 tint = lerp(half3(.86, .98, .80), half3(1.16, 1.02, .70), saturate(dry * .8)) * (.82 + .36 * Hash12(foot.zx * 2.9 + v.trait.w));
             // Weed comes in dark brown and slick. What lies on top dries to olive.
             tint = lerp(tint, lerp(half3(.050, .030, .015), half3(.150, .108, .046), v.trait.w * v.trait.w), v.trait.z);
+            // Pairs of fleshy leaves and glasswort joints are modelled
+            // surfaces. Their vertices carry the waxy green and red tips.
+            if (v.trait.z > .25 && v.trait.z < .75)
+                tint = half3(v.uv, v.trait.w) * (.84 + .29 * own);
             o.tint = half4(tint, v.trait.z);
             o.clip = TransformWorldToHClip(o.world);
             return o;
@@ -112,11 +116,12 @@ Shader "Labyrinth/Plant"
                 float petal = herb * saturate(5 * max(leaf.b * 1.35, leaf.r * .95) / max(leaf.g, .01) - 5) * smoothstep(.10, .28, max(leaf.r, leaf.b));
                 // A ribbon of weed winds down its card and has a wavy edge. Of
                 // the page it only takes some grain.
-                bool weed = i.tint.a > .5;
+                bool weed = i.tint.a > .75, wax = i.tint.a > .25 && !weed;
                 float which = floor(i.uv.x * 8), aside = i.uv.x * 8 - which - .5 - .25 * sin(i.uv.y * (4 + which) + 1.7 * which);
                 float half_ = (.15 + .045 * sin(i.uv.y * 41 + 2.3 * which)) * saturate(5 - 5 * i.uv.y);
                 float thin = fwidth(aside);
                 if (weed) { cover = saturate((half_ - abs(aside)) / max(thin, .02) + .5); leaf.rgb = .65 + 2.6 * leaf.g; }
+                if (wax) { cover = 1; leaf = 1; petal = 0; }
                 float3 p = i.world, eye = _WorldSpaceCameraPos - p;
                 float away = length(eye);
                 eye /= max(1e-3, away);
@@ -125,9 +130,10 @@ Shader "Labyrinth/Plant"
                 float keen = .4 + .6 * saturate(2 - away * .4);
                 float3 face = normalize(cross(ddx(p), ddy(p)) + 1e-9);
                 float open = dot(face, eye);
-                cover *= max(weed ? 1 : 0, smoothstep(.09 * keen, .24 * keen, abs(open)));
+                cover *= max((weed || wax) ? 1 : 0, smoothstep(.09 * keen, .24 * keen, abs(open)));
                 clip(cover - .02);
                 half4 vein = SAMPLE_TEXTURE2D_ARRAY(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z);
+                if (wax) vein = half4(.5, .5, .16, 1);
                 float3 n = normalize(i.normal.xyz), u = normalize(i.along - n * dot(i.along, n)), v = cross(u, n);
                 // The petals of a head tilt outwards all round. Seen flat on
                 // its card only the light can tell that it is a bowl.
@@ -146,7 +152,7 @@ Shader "Labyrinth/Plant"
                 // where one sees the backs of leaves.
                 m.shine = .007 * smoothstep(22, 5, away) * saturate(4 * dot(m.normal, eye));
                 m.through = weed ? .12 : vein.b * lerp(.85, .40, petal);
-                half wet = max(_LabWet.y, i.tint.a * .8);
+                half wet = max(_LabWet.y, weed ? .8 : 0);
                 m.albedo *= 1 - .22 * wet;
                 m.rough = lerp(m.rough, .32, wet * .8);
                 // Snow lies in patches, mostly on the side of a leaf that looks up,

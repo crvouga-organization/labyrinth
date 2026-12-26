@@ -86,6 +86,24 @@ starts on the ground or at a fork in a supporting stem and sways in phase
 with that stem. These are approximations of groups of leaves. The brush
 and grass textures reuse the existing painted pages and map channels.
 
+The browser draws the three succulent herbs from the occupied survey.
+At each offset, check salinity, moisture, temperature, light, grade and
+rooting support again in the receiving cell. Check water at the actual
+resting point of every displaced shoot. A fern can overhang the bank.
+Its roots cannot sit in a stream. Glass saltwort tolerates up to 14 cm
+of standing water in its field guide range.
+
+The [folded leaves and stems](../../Assets/Labyrinth/Rendering/Nature/CoverSucculents.cs)
+use a shared bend at each joint. The rosette's fleshy crown borrows the
+shape of [coastal Dudleya](https://ucanr.edu/site/mg-sonoma/succulents).
+Beach fig follows the trailing habit of
+[iceplant](https://wric.ucdavis.edu/information/natural%20areas/wr_C/Carpobrotus.pdf#page=1).
+Glass saltwort takes its paired branching joints from
+[glasswort](https://pubs.usgs.gov/rp/0093/report.pdf#page=64).
+The skin byte distinguishes painted cards, solid leaves and wrack.
+At both detail levels the solid leaves carry linear colour where a card
+would have texture coordinates and a leaf age.
+
 ## Verification
 
 Hold geography and the seed fixed. Remove the support for a vine and

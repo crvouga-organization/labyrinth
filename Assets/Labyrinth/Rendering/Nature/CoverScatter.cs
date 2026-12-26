@@ -217,6 +217,9 @@ namespace Labyrinth.Rendering
                 switch (species.Form)
                 {
                     case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
+                    case GrowthForm.Succulent:
+                        if (survey.Regional) Runners(bed, root, key, plant);
+                        break;
                     case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
                     case GrowthForm.Flower: case GrowthForm.Herb: Blossom(bed, root, key, plant); break;
                     case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
@@ -231,21 +234,55 @@ namespace Labyrinth.Rendering
         }
 
         // Sets a plant down so high, in metres. False where there is no room.
-        bool Plant(Bed bed, Point p, ulong key, PlantKind kind, float high, float steep = 1)
+        bool Plant(Bed bed, Point p, ulong key, PlantKind kind, float high, float steep = 1, byte succulent = 0)
         {
             ref readonly var card = ref CoverPlants.At(kind);
             float size = Rules.Clamp(high / card.Height, .45f, 2.2f);
             // Nothing tall grows in the courts. It would hide what hunts there.
             if (maze != null && maze.Contains(p)) size = Min(size, .55f / card.Height);
-            if (!Open(p, card.Radius * size * .6f, out var spot) || Brackish(p, spot, kind) || Hides(p, kind, size) || !Seat(p, .25f, steep, out var at)) return false;
-            Put(bed, at - new V(0, .02f, 0), 2 * PI * Rules.Unit(key, 61), size, Strewn.Of(kind));
+            float reach = card.Radius * size * .6f;
+            if (!Open(p, reach, out var spot) || Brackish(p, spot, kind) || Hides(p, kind, size)) return false;
+            if (succulent != 0)
+            {
+                int cell = SurveyGrid.Index(island.Frame.ToGeographic(p));
+                if (!RegionalCover.TakesRoot(layered.Atlas, cell, spot, succulent)) return false;
+            }
+            if (!Seat(p, succulent == 0 ? .25f : Min(.12f, reach), steep, out var at)) return false;
+            Put(bed, at - new V(0, succulent == 0 ? .02f : .006f, 0), 2 * PI * Rules.Unit(key, 61), size, Strewn.Of(kind));
             return true;
         }
 
-        // Damp ground at a shore is no bank of a brook. Nothing roots where the
-        // sea comes, and no bush in the open sand that a storm turns over.
-        internal static bool Brackish(Point p, in CoverSpot spot, PlantKind kind) => kind != PlantKind.Wrack && spot.Reed <= 0 &&
-            spot.Height < LandMottle.Tide(p) + (kind <= PlantKind.Berry && spot.Sand > .5f ? .8f : .1f);
+        // Only the salt marsh specialist tolerates shallow tidal flooding.
+        // On open sand, bushes need an extra margin above the swash.
+        internal static bool Brackish(Point p, in CoverSpot spot, PlantKind kind)
+        {
+            if (kind == PlantKind.Wrack) return false;
+            if (kind == PlantKind.Saltwort)
+                return spot.Height < LandMottle.Tide(p) - FieldGuide.Plant(73).Depth.Max;
+            // A fern clump on the bank can put its last frond clear
+            // across the stream. Test every displaced root separately.
+            if (spot.Depth > 0 && kind is not (PlantKind.Reed or PlantKind.Rush)) return true;
+            return spot.Reed <= 0 && spot.Height < LandMottle.Tide(p) +
+                   (kind <= PlantKind.Berry && spot.Sand > .5f ? .8f : .1f);
+        }
+
+        // Offsets stay with the established parent, a close rosette at
+        // the rock seam or spreading pairs of beach fig leaves in sand.
+        void Runners(Bed bed, Point root, ulong key, in PlantObservation plant)
+        {
+            byte species = plant.Site.Subtype;
+            var kind = RegionalCover.Succulent(species);
+            if (kind == PlantKind.Count) return;
+            int count = 1 + (int)(plant.Cover / 255f * (2 + 7 * Rules.Unit(key, 4)));
+            for (int k = 0; k < count; k++)
+            {
+                ulong id = Rules.Stream(key, (ulong)k + 11);
+                float run = k == 0 ? 0 : plant.Site.Radius * (1 + .57f * Sqrt(k)) * (.62f + .64f * Rules.Unit(id, 1));
+                Point p = root + Point.Forward(k * 2.40f + 1.2f * Rules.Unit(id, 2)) * run;
+                float height = plant.Site.Height * (k == 0 ? 1 : .48f + .46f * Rules.Unit(id, 3));
+                Plant(bed, p, id, kind, height, succulent:species);
+            }
+        }
 
         // Whatever visits a flower has to get to it, and be seen there.
         internal bool Hides(Point p, PlantKind kind, float size)

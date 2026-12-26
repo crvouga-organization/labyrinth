@@ -13,6 +13,7 @@ namespace Labyrinth.Rendering
     {
         public GroundFacts Bed;
         public float Height, Wear, Sand, Litter, Moisture;
+        public float Depth;     // metres of standing water above the root
         public float Room;      // 0 on floors, in fields and under walls
         public float Tall;      // from cropped turf to standing hay
         public float Dune;      // marram at the top of a beach

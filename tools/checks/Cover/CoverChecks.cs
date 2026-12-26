@@ -128,6 +128,7 @@ namespace Labyrinth.Checks
                     Require(corners.Min(c => c.Y) > -.12f / PlantCorner.Metres * 32767, $"{kind} {level} grows downwards");
                     Require(MathF.Abs(tall / card.Height - 1) < .35f && card.Radius < 1.6f, $"{kind} {level} is {tall:F2} m tall, close to {card.Height:F2} m");
                     if (kind is >= PlantKind.Broadleaf and <= PlantKind.Berry) CheckSprays(kind,corners);
+                    if (kind is >= PlantKind.Rosette and <= PlantKind.Saltwort) CheckSucculent(kind,corners,faces);
                 }
                 Require(before <= 48, $"{kind} costs {before} triangles from afar");
             }
@@ -184,7 +185,20 @@ namespace Labyrinth.Checks
                 var bed = survey.At(p);
                 Require(!CoverScatter.Brackish(p, bed, kind), $"a {kind} stands in the sea at {p.X:F0},{p.Z:F0} on {island.Seed}");
                 if (survey.Regional && kind != PlantKind.Wrack)
+                {
                     Require(bed.Room > .25f, $"a {kind} grows through a clearance at {p} on {island.Seed}");
+                    if (kind is >= PlantKind.Rosette and <= PlantKind.Saltwort)
+                    {
+                        int cell = SurveyGrid.Index(island.Frame.ToGeographic(p));
+                        byte species = (byte)(71 + (kind - PlantKind.Rosette));
+                        Require(RegionalCover.Succulent(species) == kind &&
+                                RegionalCover.TakesRoot(((ILayeredIsland)island).Atlas,cell,bed,species),
+                                $"A {kind} runner left its habitat at {p} on {island.Seed}");
+                    }
+                    if (kind is not (PlantKind.Reed or PlantKind.Rush or PlantKind.Saltwort))
+                        Require(island.Sample(p).Depth == 0,
+                                $"a {kind} grows in {island.Sample(p).Depth:F3} m of water at {p} on {island.Seed}");
+                }
             }
             int green = CheckCourts(plan, survey);
             CheckFloors(island, plan);

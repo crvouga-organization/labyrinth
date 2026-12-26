@@ -14,6 +14,7 @@ namespace Labyrinth.Rendering
         {
             ref readonly var bed = ref spot.Bed;
             float depth = surface.Water - surface.Y;
+            spot.Depth = Max(depth, 0);
             float kept = Max(Max(bed.Cleared, bed.Browsed), pasture ? .96f : court ? .72f : 0);
             float unworn = (1 - Rules.Ease(spot.Wear * 2.6f)) * Rules.Ease((spot.Lane - 1.2f) * .55f);
             float roots = Rules.Ease((bed.SoilCm - 1) / 16);
@@ -40,6 +41,28 @@ namespace Labyrinth.Rendering
                             Rules.Ease(bed.SoilCm * .36f) * (1 - .88f * kept) * unworn;
             }
             if (depth > .02f) spot.Room *= spot.Reed;
+        }
+
+        // The three water-storing herbs already compete for sites in the
+        // atlas. A rocky ledge, dry dune and patch of salt mud carry quite
+        // different forms. Test a runner on its own cell and resting spot.
+        internal static PlantKind Succulent(byte species) => species switch
+        {
+            71 => PlantKind.Rosette, 72 => PlantKind.BeachFig, 73 => PlantKind.Saltwort,
+            _ => PlantKind.Count
+        };
+
+        internal static bool TakesRoot(IslandAtlas atlas, int cell, in CoverSpot spot, byte species)
+        {
+            if ((uint)cell >= SurveyGrid.Count) return false;
+            var plant = FieldGuide.Plant(species);
+            ref readonly var bed = ref spot.Bed;
+            if (!plant.Salt.Allows(bed.Salt) || !plant.Moisture.Allows(spot.Moisture) ||
+                !plant.Temperature.Allows(bed.HeatC) || !plant.Depth.Allows(spot.Depth) ||
+                !plant.Elevation.Allows(spot.Height - Harbor.Sea) ||
+                bed.Browsed > .82f || bed.Cleared > .80f) return false;
+            var site = PlantHabitat.Measure(atlas.Land, atlas.Ruins, cell);
+            return site.Fits(plant, atlas.Regrowth[cell].Light);
         }
 
         // Small colonies between the survey plants. Height in metres.

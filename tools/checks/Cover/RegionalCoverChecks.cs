@@ -52,6 +52,33 @@ namespace Labyrinth.Checks
             Require(rooted > 0 && forks > 0, $"No rooted branches on {kind}");
         }
 
+        static void CheckSucculent(PlantKind kind, PlantCorner[] corners, ushort[] faces)
+        {
+            // Shared tips are repeated vertices so that each leaf keeps
+            // its own rolled normal. Follow actual joints and phase.
+            var joints = new System.Collections.Generic.HashSet<V> { V.Zero };
+            int left = faces.Length / 3;
+            var seen = new bool[left];
+            for (int old = -1; old != left;)
+            {
+                old = left;
+                for (int i = 0; i < seen.Length; i++)
+                {
+                    if (seen[i]) continue;
+                    V a = CoverPlants.Place(corners[faces[3*i]]);
+                    V b = CoverPlants.Place(corners[faces[3*i+1]]);
+                    V c = CoverPlants.Place(corners[faces[3*i+2]]);
+                    if (!joints.Contains(a) && !joints.Contains(b) && !joints.Contains(c)) continue;
+                    Require(V.Cross(b-a,c-a).LengthSquared() > 1e-12f, $"A collapsed leaf on {kind}");
+                    joints.Add(a); joints.Add(b); joints.Add(c); seen[i] = true;
+                    left--;
+                }
+            }
+            Require(left == 0 && !CoverPlants.At(kind).Casts, $"A loose or oversized shoot on {kind}");
+            foreach (var c in corners)
+                Require(c.Skin == 128 && c.Phase == corners[0].Phase, $"A {kind} joint tears in the wind");
+        }
+
         // Neighbouring controls in one north-up chart. Leave space for
         // interpolation around each node, including the bank's diagonal.
         sealed class CoverBeds : ILayeredIsland
@@ -59,6 +86,7 @@ namespace Labyrinth.Checks
             public IslandAtlas Atlas { get; }
             public Geography Frame => new Geography(default, new Point(0, 1));
             public readonly int Forest, Cool, Dark, Gale, Cut, Trail, Bank, Estuary, Dune, Shingle, Dry;
+            public readonly int Sand, Brine, Cliff;
 
             public CoverBeds()
             {
@@ -92,6 +120,13 @@ namespace Labyrinth.Checks
                 Estuary = Bed(false); land[Estuary] = land[Bank]; land[Estuary].Salt = 145;
                 Dune = Bed(false); land[Dune].Form = Landform.Beach; land[Dune].Salt = 153;
                 land[Dune].SoilCm = 9; land[Dune].Moisture = 85;
+                Sand = Bed(false);
+                land[Sand] = land[Dune]; land[Sand].Fertility = 125;
+                land[Sand].BedCm = (short)MathF.Round((Harbor.Sea + 1.6f) * 100);
+                land[Sand].WaterCm = (short)MathF.Round(Harbor.Sea * 100);
+                Brine = Bed(false); land[Brine] = land[Sand]; land[Brine].Moisture = 196;
+                Cliff = Bed(false); land[Cliff] = land[Sand]; land[Cliff].Form = Landform.Cliff;
+                land[Cliff].Salt = 19;
                 Dry = Bed(false); land[Dry].Moisture = 65;
                 Shingle = Bed(false); land[Shingle] = land[Dry]; land[Shingle].SoilCm = 3;
                 var growth = new LayerMap<PlantCell>(plants);
@@ -150,6 +185,16 @@ namespace Labyrinth.Checks
             var wash = beds.Read(beds.Dune,Soil(Harbor.Sea,0,Harbor.Sea+.5f));
             Require(dune.Dune > .8f && wash.Dune == 0 && Kind(dune) == PlantKind.Thrift,
                     "A dune lost its flowers or rooted in the swash");
+            var shore = Soil(Harbor.Sea,0,Harbor.Sea + 1.6f);
+            bool Keeps(int i, byte species) => RegionalCover.TakesRoot(beds.Atlas,i,beds.Read(i,shore),species);
+            Require(Keeps(beds.Sand,72) && !Keeps(beds.Sand,73) && Keeps(beds.Brine,73) && !Keeps(beds.Brine,72) &&
+                    Keeps(beds.Cliff,71) && !Keeps(beds.Cliff,72) && Kind(beds.Read(beds.Forest,dry)) == Kind(warm),
+                    "Changing only soil moisture did not exchange beach fig for glasswort, or altered a remote bed");
+            var immersed = beds.Read(beds.Brine,Soil(shore.Y + .16f,0,shore.Y));
+            Require(!RegionalCover.TakesRoot(beds.Atlas,beds.Brine,immersed,73) &&
+                    CoverScatter.Brackish(default, pool, PlantKind.Bracken) &&
+                    !CoverScatter.Brackish(default,pool,PlantKind.Reed),
+                    "A terrestrial runner dipped below the channel or glasswort passed its rooting depth");
             var shale = beds.Read(beds.Shingle,dry);
             var loam = beds.Read(beds.Dry,dry);
             var verge = loam;
