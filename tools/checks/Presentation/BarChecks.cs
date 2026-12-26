@@ -66,6 +66,43 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Look straight through the posed cloth from the front of the
+        // hips. Count crossings of the skirt in front of apron vertices.
+        static void CheckApron(Dressed body, FigureRig rig, float turn, int apron, int skirt)
+        {
+            var cut = People["longskirt"];
+            var at = new Vector3[cut.Count];
+            var inverse = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -turn);
+            Vector3 Place(int i)
+            {
+                Dressed.Skin(rig, body.Corners[i], out var p, out _);
+                return Vector3.Transform(p, inverse);
+            }
+            for (int i = 0; i < at.Length; i++) at[i] = Place(skirt + i);
+            var faces = cut.Faces[0];
+            int across = 0, through = 0;
+            for (int k = apron; k < apron + People["apron"].Count; k++)
+            {
+                var p = Place(k);
+                float front = float.NegativeInfinity;
+                for (int j = 0; j < faces.Length; j += 3)
+                {
+                    var a = at[faces[j]];
+                    var b = at[faces[j + 1]];
+                    var c = at[faces[j + 2]];
+                    float u = Vector3.Cross(a - p, b - p).Z;
+                    float v = Vector3.Cross(b - p, c - p).Z;
+                    float w = Vector3.Cross(c - p, a - p).Z;
+                    if (u * v < 0 || v * w < 0 || w * u < 0 || Abs(u + v + w) < .000001f) continue;
+                    front = Max(front, (a.Z * v + b.Z * w + c.Z * u) / (u + v + w));
+                }
+                if (float.IsNegativeInfinity(front)) continue;
+                across++;
+                if (front > p.Z + .002f) through++;
+            }
+            Require(across > 50 && through * 100 < across, $"skirt breaking through the apron {through}/{across}");
+        }
+
         // Repeat a full stroke on the measured side of this bar. The
         // linen has to stay over the timber during the call and turn.
         static void AtTheBar(ISettlement town, Resident host, Interior room)
@@ -85,7 +122,17 @@ namespace Labyrinth.Checks
                     float h = who == 0 ? host.Identity.Height : 1.45f + (who - 1) * .155f;
                     var shape = BodyShape.Resident(host.Identity.Face + (ulong)who, h);
                     var body = new BodyMotion(shape);
-                    var outfit = Outfit.Resident(People, shape, Wardrobe.For(shape.Identity, 321, 46, .3f, Trade.Inn));
+                    var garb = who == 0 ? Wardrobe.For(shape.Identity, host.Identity.People, host.Identity.Age,
+                                                       host.Identity.Complexion, host.Occupation)
+                                        : Wardrobe.For(shape.Identity, 321, 46, .3f, Trade.Inn);
+                    var outfit = Outfit.Resident(People, shape, garb);
+                    int apron = -1, skirt = -1, first = 0;
+                    foreach (string piece in Labyrinth.Motion.Look.Of(People, shape, garb).Wears)
+                    {
+                        if (piece == "apron") apron = first;
+                        if (piece == "longskirt") skirt = first;
+                        first += People[piece].Count;
+                    }
                     var rig = new FigureRig(People, outfit.Body);
                     Point at = who == 0 ? host.Position : room.Host + normal * (who % 2 == 0 ? -.035f : .035f);
                     var support = new FootSupport(at, room.Floor);
@@ -140,7 +187,10 @@ namespace Labyrinth.Checks
                         if (t < 1.05f || t > 7.98f) continue;
                         Require(n == 1 && held[0].What == Chattel.Linen, "dropped the cloth when turning");
                         if (hz == 30 && i % 5 == 0)
+                        {
                             CounterPads(outfit, rig, pose, normal, edge, top, t < 4 || t > 7);
+                            if (apron >= 0 && skirt >= 0) CheckApron(outfit.Body, rig, pose.HipYaw, apron, skirt);
+                        }
                         var cloth = held[0].At;
                         var hand = pose.Tool.Hand > 0 ? pose.RightArm.Hand : pose.LeftArm.Hand;
                         var free = pose.Tool.Hand > 0 ? pose.LeftArm.Hand : pose.RightArm.Hand;

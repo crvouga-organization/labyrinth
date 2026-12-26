@@ -54,7 +54,7 @@ namespace Labyrinth.Motion
             for (int l = 0; l < faces.Length; l++) Faces[l] = new ushort[faces[l]];
             var arms = new List<ushort>();
             var next = new int[Figure.Levels];
-            int first = 0, sling = -1;
+            int first = 0, sling = -1, apron = -1;
             float age = look.Build[figure.Morph("old")];
             bool skirted = look.Wears.Exists(w => w.EndsWith("skirt", StringComparison.Ordinal) && w != "undershirt");
             static bool Legs(string name) => name is "trousers" or "tucked" or "breeches";
@@ -68,6 +68,9 @@ namespace Labyrinth.Motion
             foreach (var piece in worn)
             {
                 Fit(piece, look, age, first);
+                if (piece.Name == "apron") apron = first;
+                if (piece.Name == "longskirt" && apron >= 0)
+                    Apron(apron, figure["apron"].Count, first, piece);
                 if (piece.Name == "strap") sling = first;
                 if (piece.Name == "satchel" && sling >= 0) Satchel(figure["strap"], sling, first, first + piece.Count);
                 if (piece.Name == "hat.felt" || piece.Name == "hat.straw" || piece.Name == "mantle" || piece.Name == "hooddown" ||
@@ -167,6 +170,70 @@ namespace Labyrinth.Motion
                     ref uint colour = ref Corners[first + i].Colour;
                     float left = 1 - .24f * Labyrinth.Contracts.Rules.Ease((at[i].Y - .872f) / .075f);
                     colour = colour & 0xffffff | (uint)((colour >> 24) * left) << 24;
+                }
+            }
+        }
+
+        // An apron worn over a long skirt follows the folds beneath
+        // it. Use the front of the dressed skirt while fitting the
+        // clothes so both pieces bend around the same knees.
+        void Apron(int first, int count, int skirt, Figure.Piece cloth)
+        {
+            var faces = cloth.Faces[0];
+            Span<float> share = stackalloc float[Figure.Bones];
+            for (int i = first; i < first + count; i++)
+            {
+                ref var c = ref Corners[i];
+                if (c.At.Y > Height * .56f || c.At.Z < 0) continue;
+                float front = 0, u = 0, v = 0;
+                int below = -1;
+                for (int j = 0; j < faces.Length; j += 3)
+                {
+                    var a = Corners[skirt + faces[j]].At;
+                    var b = Corners[skirt + faces[j + 1]].At - a;
+                    var d = Corners[skirt + faces[j + 2]].At - a;
+                    float area = b.X * d.Y - b.Y * d.X;
+                    if (MathF.Abs(area) < .000001f) continue;
+                    var p = c.At - a;
+                    float x = (p.X * d.Y - p.Y * d.X) / area;
+                    float y = (b.X * p.Y - b.Y * p.X) / area;
+                    if (x < 0 || y < 0 || x + y > 1) continue;
+                    float z = a.Z + x * b.Z + y * d.Z;
+                    if (z <= front) continue;
+                    front = z; u = x; v = y; below = j;
+                }
+                if (below < 0) continue;
+                // Retain the tension of the ties at the waist. Over
+                // the knees the apron rides entirely on the skirt.
+                // Leave 4 mm for the two layers in a tight bend.
+                float drape = .66f + .34f * Rules.Ease((.49f - c.At.Y / Height) / .11f);
+                c.At.Z += .004f * drape;
+                share.Clear();
+                for (int j = 0; j < 4; j++)
+                {
+                    var sample = j == 3 ? c : Corners[skirt + faces[below + j]];
+                    float part = j == 3 ? 1 - drape : (j == 0 ? 1 - u - v : j == 1 ? u : v) * drape;
+                    for (int bit = 0; bit < 32; bit += 8)
+                        share[(int)(sample.Bones >> bit & 255)] += (sample.Weights >> bit & 255) * part;
+                }
+                // Fit the four channels of the normal bone sheet.
+                c.Bones = c.Weights = 0;
+                uint left = 255;
+                for (int bit = 0; bit < 32 && left > 0; bit += 8)
+                {
+                    int bone = 0;
+                    for (int k = 1; k < share.Length; k++)
+                        if (share[k] > share[bone]) bone = k;
+                    if (share[bone] < .5f)
+                    {
+                        c.Weights += left;
+                        break;
+                    }
+                    uint take = bit == 24 ? left : Math.Min(left, (uint)MathF.Round(share[bone]));
+                    c.Bones |= (uint)bone << bit;
+                    c.Weights |= take << bit;
+                    share[bone] = 0;
+                    left -= take;
                 }
             }
         }
