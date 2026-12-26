@@ -191,6 +191,9 @@ namespace Labyrinth.Checks.Run
             if (!game.Step(input)) throw new InvalidOperationException(game.Wipe ? $"The run was over already, felled by {Cause(Me.Felled)} at {Here} in {AreaHere}, day {Run.Day}" : $"The authority took no step for {input[0].Walk} {input[0].Action} at {Here} in {AreaHere}, day {Run.Day}");
             Heard();
             foreach (var mate in company) mate.Heard();
+            if (Harbor.Davits && stage == "Crossing" && game.Phase == Harbor.Crossing)
+                for (int i = 0; i < input.Length; ++i)
+                    if (game.Seat(i).Body.On(Support.Pier)) landed |= 1 << i;
             if (company.Length > 0) Tread();
             watch?.Invoke();
             report.Ticks++;
@@ -281,6 +284,7 @@ namespace Labyrinth.Checks.Run
             Vital v = Run.Crew[seat];
             Tread();
             if (Harbor.Davits && stage == "Crossing" && game.Phase != Harbor.Crossing) return Board(seat);
+            if (Disembark(seat, out var ashore)) return ashore;
             Point goal = trail[Math.Max(0, trail.Count - 1 - 3 * seat)] - p.Position, look = goal;
             // Catch up along the trail, never across the walls.
             int near = -1;
@@ -504,7 +508,8 @@ namespace Labyrinth.Checks.Run
             return default;
         }
 
-        bool Wet(Point at) => site.Sample(at).Depth > .01f && !site.Port.Bridge.Contains(at) && !Harbor.OnPier(at);
+        bool Wet(Point at) => site.Sample(at).Depth > .01f && !site.Port.Bridge.Contains(at) &&
+                              !Harbor.OnPier(at) && !Harbor.OnBoat(at, game.Phase) && !Harbor.OnShip(at);
 
         bool Shut(Point at) => Wet(at) || site.Plots.Any(p => p.Walls.Contains(at, .35f));
 
@@ -996,6 +1001,8 @@ namespace Labyrinth.Checks.Run
                 Straight(Harbor.Berth + new Point(0, 1.28f));
             }
             Straight(Harbor.Landing);
+            if (Harbor.Davits)
+                Until(() => landed == (1 << input.Length) - 1, 6 * Rules.Hz, "crew stepping onto the pier");
             if (habit.Prepare) { Toll(); Prepare(); }
             if (habit.Explore && plan.Edition > 1) { Favours(); Company(); Thaw(200 * Rules.Hz); }
             Enter("March");

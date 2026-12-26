@@ -174,6 +174,7 @@ namespace Labyrinth.Checks.Run
             Sailor front = game[Head];
             if (Self.Life == Condition.Asleep) { Tick(); return; }
             if (stage == "Crossing" && game.Phase != Harbor.Crossing) { Submit(Board(seat)); return; }
+            if (Disembark(seat, out var ashore)) { Submit(ashore); return; }
             bool aboard = Harbor.OnBoat(Here, game.Phase);
             if (aboard && game.Phase % Harbor.Crossing != 0) { Tick(); return; }
             if (stage == "Launch" && Harbor.Davits && game.Phase == Harbor.Crossing &&
@@ -325,6 +326,31 @@ namespace Labyrinth.Checks.Run
         Point Thwart(int id) => Harbor.Boat(0) + new Point(id < 2 ? -.42f : .42f, id % 2 == 0 ? .82f : -.82f);
 
         readonly int[] boarding = new int[Rules.Crew];
+        int landed;
+
+        // The track of the first sailor starts on the opposite thwart.
+        // Step into the aisle before attempting the narrow brow. The two
+        // forward passengers go first, then the pair beside the stern.
+        bool Disembark(int id, out Command command)
+        {
+            command = default;
+            if (!Harbor.Davits || stage != "Crossing" || game.Phase != Harbor.Crossing) return false;
+            var passenger = game[id];
+            var boat = Harbor.Passage(game.Phase);
+            Point at = boat.Local(passenger.Position);
+            if (at.Z > Tender.HalfLength + .75f) return false;
+            int ahead = id == 2 ? 0 : id == 1 && input.Length > 2 ? 2 : id == 3 ? 1 : 0;
+            if (game[ahead].Life == Condition.Awake && boat.Local(game[ahead].Position).Z < at.Z + .86f)
+            {
+                command = Idle(id);
+                return true;
+            }
+            float z = MathF.Abs(at.X) > .14f ? MathF.Min(at.Z, Tender.Toe - .44f) : Tender.HalfLength + 1;
+            Point d = boat.World(new Point(0, z)) - passenger.Position;
+            float yaw = passenger.Yaw + Rules.Clamp(Arc(d.Yaw - passenger.Yaw), -Turn, Turn);
+            command = new Command(passenger.Ack + 1, d.Unit * MathF.Min(1, d.Length * 5), yaw, -.08f, Verb.None, passenger.Selected);
+            return true;
+        }
 
         // Both the independent hunters and the follower-only trial have
         // to walk through the gate and leave its moving board clear.
