@@ -700,7 +700,12 @@ namespace Labyrinth.Motion
             {
                 a = crew.LowShoulder(input.Position, input.Bottom, forward, -1, out y);
                 b = crew.LowShoulder(input.Position, input.Bottom, forward, 1, out _);
-                if (!Fits(XYZ(a, y), XYZ(b, y))) return;
+                if (!Fits(XYZ(a, y), XYZ(b, y)))
+                {
+                    a = crew.FoldedShoulder(input.Position, input.Bottom, forward, -1, out y);
+                    b = crew.FoldedShoulder(input.Position, input.Bottom, forward, 1, out _);
+                    if (!Fits(XYZ(a, y), XYZ(b, y))) return;
+                }
             }
 
             yaw = forward.Yaw;

@@ -260,7 +260,8 @@ namespace Labyrinth.Simulation
             Carrier = seat;
             Body by = held ? bodies[seat] : default;
             bodies[(int)BodyId.Tideglass] = held
-                ? new Body(by.Position + CarryOffset(Point.Forward(by.Yaw)), by.Y + Harbor.GripHeight, by.Yaw)
+                ? new Body(by.Position + CarryOffset(Point.Forward(by.Yaw)),
+                    by.Y + (CloseCarry ? Harbor.CarryBottom : Harbor.GripHeight), by.Yaw)
                 : new Body(Island.Works.Chest, Floor(Island.Works.Chest) + Chest.Rest + .015f);
         }
     }

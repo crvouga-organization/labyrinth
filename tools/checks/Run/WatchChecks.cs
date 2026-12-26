@@ -37,9 +37,39 @@ namespace Labyrinth.Checks.Run
                 Tick(g);
             }
             Program.Require(present.All(r.Present), "Distant speakers vanished after a lift");
+            LoadedTurn();
             Witnesses();
             KeepWatch();
             QuayHelp();
+        }
+
+        // Isolate a straight carry on level boards, then turn with the
+        // load still in motion. The old spring drew it through the chest.
+        void LoadedTurn()
+        {
+            using var g = Mount(start);
+            Point along = new Point(0, 1), at = g.Harbor.Toe + along * 3;
+            g.Calm();
+            g.StandAt(0, at, Harbor.Deck, along);
+            g.Give(0);
+            for (int j = 0; j < Rules.Hz; j++) Tick(g, along, along);
+            Body glass = g[BodyId.Tideglass];
+            var p = g[0];
+            Program.Require(p.Position.Distance(at) > 1 && g.Seat(0).Body.On(Support.Pier) &&
+                (glass.Position - p.Position).Distance(Harbor.CarryAt(along)) < .025f &&
+                MathF.Abs(glass.Y - p.Y - Harbor.CarryBottom) < .025f, "The load trailed the runner");
+            using var again = Mount(g.Checkpoint());
+            foreach (var trial in new[] { g, again })
+            {
+                for (int j = 0; j < Rules.Hz; j++)
+                {
+                    Tick(trial, look: along.Right);
+                    float d = trial[BodyId.Tideglass].Position.Distance(trial[0].Position);
+                    Program.Require(trial.Carrier == 0 && d >= Mechanics.SailorRadius + Harbor.CargoRadius,
+                        $"Turn drew the load through the sailor at {d:F4} m");
+                }
+            }
+            Program.Require(g.Checkpoint().AsSpan().SequenceEqual(again.Checkpoint()), "Loaded turn changed on reload");
         }
 
         // A favour cannot summon somebody across the island. The same

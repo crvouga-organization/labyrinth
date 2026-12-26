@@ -23,6 +23,26 @@ namespace Labyrinth.Tests.Journey
             string drift = "";
             if (walk.Harbor.Davits)
             {
+                // The watch can stay exactly where they first stepped
+                // aboard while a single sailor brings the glass home.
+                for (int i = 0; i < Rules.Crew; i++)
+                {
+                    Point at = walk.Harbor.Seat(i);
+                    walk.Check(at.Distance(walk.Harbor.Cradle) > Harbor.StowReach + 2 * Mechanics.SailorRadius,
+                        $"Seat {i} occupies the loaded turn at the cradle");
+                    Point local = at - walk.Harbor.Ship;
+                    foreach (var part in ShipLayout.Aboard(walk.Harbor))
+                    {
+                        if (part.Top <= 0 || part.Bottom >= Mechanics.SailorHeight) continue;
+                        var d = local - part.Center;
+                        var gap = new Point(MathF.Max(0, MathF.Abs(d.X) - part.Half.X),
+                            MathF.Max(0, MathF.Abs(d.Z) - part.Half.Z));
+                        walk.Check(gap.Length >= Mechanics.SailorRadius, $"Seat {i} overlaps {part.Kind}");
+                    }
+                    for (int j = 0; j < i; j++)
+                        walk.Check(at.Distance(walk.Harbor.Seat(j)) > 2 * Mechanics.SailorRadius,
+                            $"Seat {i} overlaps {j}");
+                }
                 // This independent world has four players and no link to
                 // the recorder or contacts currently observed below.
                 using var party = new JourneyDriver(chart,sha.ComputeHash(chart.Encode()),create,null);

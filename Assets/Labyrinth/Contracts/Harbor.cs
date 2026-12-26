@@ -30,7 +30,13 @@ namespace Labyrinth.Contracts
         public static Point RailOffset(Point forward, int side) =>
             (forward.Right * (side * 0.6f) - forward * 0.8f) * RailRadius;
 
-        public const float Lip = 0.115f, GripHeight = 0.71f;
+        public const float Lip = 0.115f, GripHeight = 0.71f, StowReach = 1.78f;
+
+        // Bottom of the vessel above the carrier's feet and the axis of
+        // the load in a settled two-handed carry. The tube itself sits
+        // another CargoHalfHeight above this, at the sailor's waist.
+        public const float CarryBottom = .575f;
+        public static Point CarryAt(Point facing) => facing * .74f + facing.Right * .15f;
         // Ticks from starting a two-handed reach to taking the load.
         public const int ReachDuration = 11;
         public const int Journey = 9 * Rules.Hz, Open = Rules.Hz + Rules.Hz / 4;
@@ -81,7 +87,18 @@ namespace Labyrinth.Contracts
         public Point Recall(int phase) => phase == 0 ? Berth + new Point(0, LaunchHalfLength + .64f) :
             Ship + (Davits ? Tender.Bell : new Point(0, ShipHalfLength - .58f));
         public Point Cradle => Ship + new Point(1.62f, 3.05f);
-        public Point Seat(int id) => Ship + new Point((id & 1) == 0 ? -0.68f : 0.68f, 4 + 1.6f * (id / 2));
+        public Point Seat(int id)
+        {
+            // Keep the starboard hand by the anchor tackle and out of
+            // the turn from the davits to the cradle. A sailor who stays
+            // aboard can keep this station through the whole expedition.
+            if (Davits && id == 1)
+            {
+                var anchor = ShipLayout.Cathead;
+                return Ship + (anchor.Center - anchor.Half - new Point(.32f, .8f));
+            }
+            return Ship + new Point((id & 1) == 0 ? -.68f : .68f, 4 + 1.6f * (id / 2));
+        }
         public bool OnBoat(Point p, int phase, float padX = 0, float padZ = 0)
         {
             if ((uint)phase >= 2*Crossing) throw new ArgumentOutOfRangeException(nameof(phase));
@@ -149,6 +166,14 @@ namespace Labyrinth.Contracts
         {
             height = y + Height * 0.49f;
             return at + forward * (Height * 0.22f) + forward.Right * (side * HalfShoulders);
+        }
+
+        // For a handle on the ground below a bank, fold the trunk forward
+        // over bent knees. Both arms still use a single shoulder line.
+        public Point FoldedShoulder(Point at, float y, Point forward, int side, out float height)
+        {
+            height = y + Height * .395f;
+            return at + forward * (Height * .322f) + forward.Right * (side * HalfShoulders);
         }
 
         // Settled under load. The hips move back while the trunk and

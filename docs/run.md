@@ -390,6 +390,30 @@ while a rush or a roll catches. The test in
 the old wave time and repeats the sighting around a stone corner with
 empty hands. It also checks a night watch and its return after reloading.
 
+### Carrying the Tideglass
+
+On third-edition expeditions the sailor carries the 16 kg vessel near the
+waist. The [handling reference](https://www.hse.gov.uk/msd/manual-handling/good-handling-technique.htm)
+informed the stance. The dimensions are our own. The bottom settles 575 mm
+above the soles. The two palms meet the same circular rail 330 mm higher.
+`Harbor.CarryAt` puts the axis 740 mm ahead and 150 mm to the right. The
+target travels with the carrier. On a quick turn the proposed step clears
+the sailor's body within the existing speed limit. The load still has to
+pass the actual walls, stairs and gunwale. In animation a low pickup can
+fold the shoulder toward the rail without lengthening either arm.
+
+The protected dial takes its six long points from the six stays and the
+cradle aboard ship. The [hourglass](https://www.rmg.co.uk/collections/objects/rmgc-object-10242)
+and [tidal calculator](https://www.rmg.co.uk/collections/objects/rmgc-object-10556)
+at Royal Museums Greenwich informed the turned supports and rings.
+On a ship with davits the starboard hand begins by the cathead. Every
+starting station leaves the full stowing reach plus room for two bodies.
+Restoring a crew keeps the sailors at their recorded positions.
+
+The fittings and hands checks cover the contact envelope, raised rim,
+low reaches and rail. The departure trial walks the pier and repeats a
+loaded turn from a checkpoint. The ship visit checks all four stations.
+
 Whoever sits still by a burning fire in the maze gets their breath back, slowly
 and not all of it. It costs daylight, which is the price of everything else as
 well. Coins buy a meal from the gardener, binding from the librarian, and from

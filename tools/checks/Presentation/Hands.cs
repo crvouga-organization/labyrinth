@@ -43,6 +43,8 @@ namespace Labyrinth.Checks
                 var shape = BodyShape.For((ulong)seat);
                 CheckLowGrip(shape, false);
                 CheckLowGrip(shape, true);
+                CheckLowGrip(shape, false, below: true);
+                CheckLowGrip(shape, true, below: true);
                 var cut = Outfit.Crew(People, seat);
                 var rim = ShoulderRim(cut);
                 foreach (bool low in new[] { true, false })
@@ -270,7 +272,7 @@ namespace Labyrinth.Checks
                 }
         }
 
-        static void CheckLowGrip(BodyShape shape, bool wet)
+        static void CheckLowGrip(BodyShape shape, bool wet, bool below = false)
         {
             var reach = new CrewReach(shape.Identity);
             Require(shape.Height == reach.Height && shape.Shoulders == 2 * reach.HalfShoulders &&
@@ -286,16 +288,20 @@ namespace Labyrinth.Checks
             };
             var motion = new BodyMotion(shape);
             var resting = motion.Step(input, Rules.Seconds);
-            var axis = at + forward * 0.85f;
-            var low = Handholds.Tideglass(axis, floor.Y + 0.013f, yaw);
+            // On the return a sailor put the load down the slope, then
+            // reached from 7 cm above its foot. Test both arms over the
+            // lip with all four sets of proportions, also on a late join.
+            var axis = below ? at + forward * 1.15f - forward.Right * .11f : at + forward * .85f;
+            float bottom = below ? -.07f : .013f;
+            var low = Handholds.Tideglass(axis, floor.Y + bottom, yaw);
             var foot = reach.LowShoulder(at, floor.Y, forward, -1, out float y);
-            Require(Vector3.Distance(BodyMotion.XYZ(foot, y), low.Left) <= reach.ArmReach,
-                    "fixture outside a bent reach");
+            Require((Vector3.Distance(BodyMotion.XYZ(foot, y), low.Left) > reach.ArmReach) == below,
+                    "the bank must require a deeper bend than the level lift");
             var remote = motion.Copy();
             BodyPose ready = default;
             for (int t = 1; t < Harbor.ReachDuration; ++t)
             {
-                input.Handles = Handholds.Tideglass(axis, floor.Y + 0.013f, yaw, t / (float)Harbor.ReachDuration);
+                input.Handles = Handholds.Tideglass(axis, floor.Y + bottom, yaw, t / (float)Harbor.ReachDuration);
                 ready = motion.Step(input, Rules.Seconds);
             }
             Require(ready.Effort == 0 && !input.Handles.Active &&
@@ -306,10 +312,11 @@ namespace Labyrinth.Checks
             {
                 // Both shoulders must support each lift, including the first
                 // stationary contact and the change to an off-centre hold.
-                float moved = MathF.Max(0, (i - 10) * 0.1f);
-                Point carried = axis + (forward * 0.04f + forward.Right * 0.19f) * moved;
-                input.Handles = Handholds.Tideglass(carried, floor.Y + 0.013f +
-                                                    (Harbor.GripHeight - 0.013f) * (i * 0.05f), yaw);
+                float moved = below ? i * .05f : MathF.Max(0, (i - 10) * .1f);
+                Point target = below ? at + Harbor.CarryAt(forward) : axis + forward * .04f + forward.Right * .19f;
+                float raised = below ? Harbor.CarryBottom : Harbor.GripHeight;
+                input.Handles = Handholds.Tideglass(axis + (target - axis) * moved,
+                                                    floor.Y + bottom + (raised - bottom) * (i * .05f), yaw);
                 var local = motion.Step(input, Rules.Seconds);
                 var watched = remote.Step(input, Rules.Seconds);
                 Require(MathF.Max(local.LeftArm.GripError, local.RightArm.GripError) < 0.0001f &&

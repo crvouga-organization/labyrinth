@@ -182,6 +182,25 @@ namespace Labyrinth.Checks
             Require(radius <= Harbor.CargoRadius && radius > Harbor.CargoRadius - 0.005f &&
                     MathF.Abs(lowest) < 0.0001f && MathF.Abs(highest - 2 * Harbor.CargoHalfHeight) < 0.0001f,
                     "Tideglass escaped its contact bounds");
+            for (int i = 0; i < 6; ++i)
+            {
+                // A long point over each stay. Only the impact rim may
+                // touch the top plane when the vessel is laid upside down.
+                Point ray = Point.Forward(i * MathF.PI / 3);
+                bool point = false, rim = false;
+                foreach (var v in glass.Vertices)
+                {
+                    Vector3 p = v.Position;
+                    Point flat = new Point(p.X, p.Z);
+                    float depth = highest - p.Y;
+                    if (flat.Length < .19f) Require(depth >= .0009f, "Exposed enamel");
+                    if (MathF.Abs(flat.Dot(ray.Right)) > .001f) continue;
+                    float along = flat.Dot(ray);
+                    if (depth < .001f && along > .21f) rim = true;
+                    if (depth > .005f && depth < .015f && along > .13f && along < .15f) point = true;
+                }
+                Require(point && rim, "Tideglass point or protective rim missing over stay");
+            }
             for (int i = 0; i < 64; ++i)
             {
                 var grip = Handholds.Tideglass(default, 0, i * MathF.PI / 32);

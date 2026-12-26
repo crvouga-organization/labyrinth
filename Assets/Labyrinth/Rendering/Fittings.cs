@@ -227,15 +227,18 @@ namespace Labyrinth.Rendering
             foreach (int s in Sides)
             {
                 float Edge(float v) => mid + s * (mid - v);
-                f.Rod(Y * Edge(0), Y * Edge(0.036f), r * 0.72f, r * 0.79f, Iron, Metal, 24);
-                f.Rod(Y * Edge(0.035f), Y * Edge(0.066f), r * 0.78f, r * 0.64f, Brass, Metal, 24);
+                // Keep the annular shoulders, but omit the caps buried
+                // inside the adjacent cup, ferrules and support pins.
+                f.Rod(Y * Edge(0), Y * Edge(0.036f), r * 0.72f, r * 0.79f, Iron, Metal, 24, bottomCap: s < 0);
+                f.Rod(Y * Edge(0.035f), Y * Edge(0.066f), r * 0.78f, r * 0.64f, Brass, Metal, 24, bottomCap: false);
                 f.Band(Edge(0.053f), 0.211f, 0.012f, Bright);
-                f.Rod(Y * Edge(0.063f), Y * Edge(0.127f), 0.159f, 0.151f, Jade, Metal, 16);
+                f.Rod(Y * Edge(0.063f), Y * Edge(0.127f), 0.159f, 0.151f, Jade, Metal, 16, bottomCap: false);
                 f.Bulb(s);
-                f.Rod(Y * Edge(.081f), Y * Edge(.102f), .162f, .159f, Iron, Metal, 24);
+                f.Rod(Y * Edge(.081f), Y * Edge(.102f), .162f, .159f, Iron, Metal, 24, topCap: false);
                 f.Rod(Y * Edge(.100f), Y * Edge(.108f), .162f, .162f, Brass, Metal, 24);
                 f.Band(Edge(0.12f), 0.156f, 0.009f, Copper);
             }
+            f.TideCrown();
             for (int i = 0; i < 6; ++i)
             {
                 float a = PI * i / 3;
@@ -245,11 +248,11 @@ namespace Labyrinth.Rendering
                 {
                     var end = outwards * 0.189f + Y * (mid + s * (mid - 0.05f));
                     var elbow = outwards * ElbowRadius + Y * (mid + s * 0.192f);
-                    f.Rod(center, elbow, .019f, .014f, Brass, Metal, 9);
-                    f.Rod(elbow, end, .013f, .024f, Copper, Metal, 9);
+                    f.Rod(center, elbow, .019f, .014f, Brass, Metal, 9, topCap: false);
+                    f.Rod(elbow, end, .013f, .024f, Copper, Metal, 9, bottomCap: false);
                     // Pins and turned shoulders put the load into the cups.
                     f.Rod(elbow - Y*.016f, elbow + Y*.016f, .021f, .021f, Iron, Metal, 9);
-                    f.Rod(elbow, elbow + outwards * .025f, .012f, .007f, Bright, Metal, 8);
+                    f.Rod(elbow, elbow + outwards * .025f, .012f, .007f, Bright, Metal, 8, bottomCap: false);
                     f.Rod(Vector3.Lerp(elbow, end, .62f), Vector3.Lerp(elbow, end, .81f),
                         .023f, .024f, Brass, Metal, 9);
                 }
@@ -261,6 +264,43 @@ namespace Labyrinth.Rendering
             foreach (int side in Sides)
                 f.Band(mid + side * .015f, .043f, .006f, Bright);
             return f;
+        }
+
+        // The cradle has six brass claws and six long points in its seat.
+        // Their mates here bear directly over the cup's six stays. Recess
+        // the enamel and the centre stone so the iron rim takes a knock.
+        void TideCrown()
+        {
+            const int count = 24;
+            const float top = 2 * Harbor.CargoHalfHeight;
+            const uint gold = 0xe0a555, pearl = 0xffdb8a, sea = 0x1e6668, deep = 0x103438;
+            Vector3 At(int i, float radius, float depth)
+            {
+                float a = 2 * PI * (i % count) / count;
+                return (Z * Cos(a) + X * Sin(a)) * radius + Y * (top - depth);
+            }
+            Vector3 Tip(int i) => At(i, i % 4 == 0 ? .148f : i % 2 == 0 ? .099f : .061f, .011f);
+            for (int i = 0; i < count; i++)
+            {
+                int j = i + 1;
+                void Turn(float outer, float high, float inner, float low, uint tint) =>
+                    Face(At(i, inner, low), At(i, outer, high), At(j, outer, high), tint, Metal, At(j, inner, low));
+                Turn(Harbor.CargoRadius * .72f, 0, .201f, 0, Iron);
+                Turn(.201f, 0, .195f, .005f, gold);
+                Turn(.195f, .005f, .169f, .005f, i % 4 is 0 or 3 ? Brass : deep);
+                Turn(.169f, .005f, .157f, .011f, Bright);
+                Face(Tip(i), At(i, .157f, .011f), At(j, .157f, .011f), sea, Metal, Tip(j));
+                uint ray = (i % 4) switch { 0 => pearl, 3 => gold, 1 => Copper, _ => Bright };
+                // The tips alternate in length. Fold each half along its
+                // own ridge so even the short rays catch light correctly.
+                Face(At(i, .044f, .004f), Tip(i), Tip(j), ray, Metal);
+                Face(At(i, .044f, .004f), Tip(j), At(j, .044f, .004f), ray, Metal);
+                Turn(.044f, .004f, .033f, .007f, Brass);
+                Face(Y * (top - .001f), At(i, .033f, .007f), At(j, .033f, .007f),
+                     i % 4 < 2 ? 0x55d8bau : 0x2ba594u, Metal);
+                if (i % 4 == 0)
+                    Rod(At(i, .182f, .006f), At(i, .182f, .001f), .011f, .008f, pearl, Metal, 5, bottomCap: false);
+            }
         }
 
         // Six maker's seals in the brass recesses under the four shelves.
