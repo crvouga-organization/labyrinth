@@ -30,6 +30,7 @@ namespace Labyrinth.Rendering
         readonly ILayeredIsland layered;
         readonly Woods woods;
         public bool Regional => woods != null;
+        public ulong Seed => island.Seed;
         readonly float shoulder;
         readonly FieldMargin field;
         readonly Maze maze;
@@ -304,11 +305,12 @@ namespace Labyrinth.Rendering
         }
 
         // With the hump of a cart road spread over its middle: see Strip there.
-        public float Turf(in CoverSpot s, float slope)
+        public float Turf(in CoverSpot s, float slope, float rock)
         {
             float edge = Edge(s);
             float strip = 1.23f * Rules.Clamp((1.3f - s.Lane) / .6f, 0, 1);
-            float turf = Rules.Clamp(1.30f - 1.05f * s.Litter - 2.1f * s.Wear - 1.35f * edge + .7f * (All - .5f) + strip, 0, 1);
+            float loss = RegionalCover.TurfLoss(rock, s.Moisture);
+            float turf = Rules.Clamp(1.30f - loss - 1.05f * s.Litter - 2.1f * s.Wear - 1.35f * edge + .7f * (All - .5f) + strip, 0, 1);
             return turf * Step(.62f, .40f, slope + .2f * (Mid - .5f));
         }
 
@@ -383,7 +385,8 @@ namespace Labyrinth.Rendering
             if (s.Grain > 0) strand = s.Grain;
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
-            Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
+            float rock = s.Bed.Rock(survey.Seed, p, slope);
+            Facts[k] = Byte(m.Turf(s, slope, rock)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
             Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(tall); Sward[k + 2] = Byte(.5f + .5f * strand); Sward[k + 3] = Byte(s.Lane / 2.55f);
         }
 

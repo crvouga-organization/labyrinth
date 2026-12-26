@@ -10,6 +10,12 @@ namespace Labyrinth.Rendering
         // The last strip of verge ends four metres from the road centre.
         internal const float Shoulder = 4;
 
+        // A thin mantle breaks closed sod into clumps. Where roots
+        // cannot draw water even deep loam has open patches. Use the
+        // same loss before clamping the ground pigment and blade map.
+        internal static float TurfLoss(float rock, float moist) =>
+            rock * (.95f + .65f * rock) + .55f * Rules.Ease((.53f - moist) / .37f);
+
         internal static void Grow(ref CoverSpot spot, Point p, in Surface surface, bool court, bool pasture)
         {
             ref readonly var bed = ref spot.Bed;
@@ -159,13 +165,19 @@ namespace Labyrinth.Rendering
             return PlantKind.Berry;
         }
 
+        // The weathered top of a bed breaks off in groups. Loose pieces
+        // collect lower on the same bank, away from the trampled shoulder.
+        internal static bool Ravel(in CoverSpot s) =>
+            s.Room > .8f && s.Depth <= 0 && s.Lane > 2.8f && s.Wear < .12f &&
+            s.Grain == 0 && s.Sand < .16f && s.Bed.SoilCm < 20;
+
         // A bare face sheds chips, a thick soil buries them. Keep the
         // actual grade and the mapped foot of a scree slope in the test.
         internal static float Gravel(in CoverSpot s, float grade)
         {
             if (s.Lane < 2.4f) return s.Lane > 1.25f ? .16f : .015f;
-            float exposed = Max(s.Bed.Rubble, Rules.Ease((21 - s.Bed.SoilCm) / 19));
-            return .008f + exposed * (.13f + .34f * Rules.Ease((grade - .23f) * 3));
+            float exposed = Max(s.Bed.Rubble, Rules.Ease((25 - s.Bed.SoilCm) / 23));
+            return .008f + exposed * (.16f + .17f * Rules.Ease((grade - .23f) * 3));
         }
     }
 }

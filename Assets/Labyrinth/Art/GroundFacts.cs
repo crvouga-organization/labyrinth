@@ -14,6 +14,7 @@ namespace Labyrinth.Art
         // except root depth in cm and local temperature in degrees Celsius.
         public readonly float SoilCm, HeatC, Salt, Wind, Sun, Bank, Rubble;
         public readonly float Cover, Light, Cleared, Browsed;
+        readonly float stripping;
 
         static byte Fraction(float x) => (byte)(Rules.Clamp(x,0,1)*255+.5f);
 
@@ -40,10 +41,42 @@ namespace Labyrinth.Art
             return true;
         }
 
-        // Rock shows where the soil is thin, on a cliff and on a steep face.
-        internal static float Bare(in LandSurface bed, V up, float patch) =>
-            Rules.Ease((24-bed.Soil)*.045f+.32f*bed.Area(Landform.Cliff | Landform.Canyon | Landform.Ravine)+
-                       (1-up.Y)*1.14f+.42f*(patch-.5f));
+        // Continuous patch shared by the ground mesh and the living sward.
+        internal static float Colony(ulong islandSeed, Point p, float rate)
+        {
+            float u = (.8f*p.X+.6f*p.Z)*rate, v = (.8f*p.Z-.6f*p.X)*rate;
+            int x = (int)Floor(u), z = (int)Floor(v);
+            float a = Rules.Ease(u-x), b = Rules.Ease(v-z);
+            ulong seed = islandSeed ^ 0x534f494cUL;
+            float Row(int j)
+            {
+                ulong key = unchecked((ulong)(uint)j << 32);
+                return Rules.Unit(seed,key | unchecked((uint)x))*(1-a) +
+                       Rules.Unit(seed,key | unchecked((uint)(x+1)))*a;
+            }
+            return Row(z)*(1-b)+Row(z+1)*b;
+        }
+
+        // A shallow mantle and a steep face expose stone. A bare face
+        // has no continuous root mat even where the surface stays damp.
+        static float Thin(in LandSurface bed) =>
+            (24-bed.Soil)*.045f+.32f*bed.Area(Landform.Cliff | Landform.Canyon | Landform.Ravine);
+
+        static float Bare(float bed, float slope, float patch) =>
+            Rules.Ease(bed+slope*1.14f+.42f*(patch-.5f));
+
+        internal static float Bare(in LandSurface bed, V up, float patch) => Bare(Thin(bed),1-up.Y,patch);
+
+        // The material receives this value on its fitted vertices. Blades
+        // sample it every half metre. Slope is 1 minus the upward normal
+        // component. Skip noise when its full range gives the same answer.
+        public float Rock(ulong seed, Point p, float slope)
+        {
+            float low = stripping + slope*1.14f;
+            if (low <= -.21f) return 0;
+            if (low >= 1.21f) return 1;
+            return Bare(stripping, slope, Colony(seed,p,.044f));
+        }
 
         public GroundFacts(ILayeredIsland chart, Point world, float height, float rise, Woods woods = null)
         {
@@ -52,6 +85,7 @@ namespace Labyrinth.Art
             if (atlas?.Land == null) return;
             Point g = chart.Frame.ToGeographic(world);
             if (!LandSurface.Sample(atlas.Land,g,out var s)) { Sand = 255; return; }
+            stripping = Thin(s);
             float above = height-Harbor.Sea;
             float beach = s.Area(Landform.Beach);
             // Waves leave sand in any gentle corner of the shore.

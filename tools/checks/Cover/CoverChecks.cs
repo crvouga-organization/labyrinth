@@ -91,7 +91,10 @@ namespace Labyrinth.Checks
                 float slope = .7f * Draw(10) * Draw(10), above = spot.Height - Harbor.Sea;
                 float edge = shader.Of("ShoreEdge", spot.Sand, above, m);
                 Same(edge, mottle.Edge(spot), "the edge of the beach");
-                Same(shader.Of("TurfShare", spot.Wear, 0f, spot.Litter, edge, slope, m), mottle.Turf(spot, slope), "turf off the road");
+                float rock = Draw(14) < .5f ? 0 : Draw(15);
+                float loss = shader.Of("TurfLoss", rock, spot.Moisture);
+                Same(loss, RegionalCover.TurfLoss(rock, spot.Moisture), "rooting loss");
+                Same(shader.Of("TurfShare", spot.Wear, 0f, spot.Litter, edge, slope, loss, m), mottle.Turf(spot, slope, rock), "turf off the road");
                 // The ground darkens where the scatter lays the weed.
                 var beach = new Point(300 * Draw(12) - 150, 300 * Draw(13) - 150);
                 var p = new Dictionary<string, float> { ["x"] = beach.X, ["y"] = beach.Z };
@@ -103,10 +106,10 @@ namespace Labyrinth.Checks
                 // off again. What is left has to be what the ground paints.
                 spot.Lane = 1.6f * Draw(11); spot.Sand = 0; spot.Litter *= .4f;
                 spot.Wear = .84f * Rules.Ease((1.94f - spot.Lane) * .79f);
-                float strip = shader.Of("Strip", spot.Lane), hump = shader.Of("HumpAt", spot.Lane, m), full = mottle.Turf(spot, 0);
+                float strip = shader.Of("Strip", spot.Lane), hump = shader.Of("HumpAt", spot.Lane, m), full = mottle.Turf(spot, 0, rock);
                 if (full <= 0 || full >= 1) continue;
                 float stands = Math.Clamp(full - strip * (1 - hump), 0, 1);
-                float painted = shader.Of("TurfShare", shader.Of("WornAt", spot.Wear, spot.Lane, m), 0f, spot.Litter, shader.Of("ShoreEdge", 0f, above, m), 0f, m);
+                float painted = shader.Of("TurfShare", shader.Of("WornAt", spot.Wear, spot.Lane, m), 0f, spot.Litter, shader.Of("ShoreEdge", 0f, above, m), 0f, loss, m);
                 widest = MathF.Max(widest, MathF.Abs(stands - painted)); strips++;
             }
             Require(strips > 2000 && widest < .12f, $"blades and ground disagree by {widest:F2} on the strip between the wheels, in {strips} places");
@@ -186,6 +189,15 @@ namespace Labyrinth.Checks
             foreach (var t in scatter.All)
             {
                 if (t.Planted || solid.Contains((t.At.X, t.At.Z))) continue;
+                ref readonly var part = ref Scans.At(t.Part);
+                if (part.Name.StartsWith("stone-", StringComparison.Ordinal))
+                {
+                    float ground = survey.Level(new Point(t.At.X,t.At.Z));
+                    float high = t.At.Y + t.Size * part.MaxY - ground;
+                    float size = t.Size * (part.MaxY - part.MinY);
+                    Require(high >= size / 3 - .0001f && high <= .5f * size + .0001f,
+                            $"A loose stone stood {high:F3} m proud of {ground:F2} m ground on {island.Seed}");
+                }
                 Require(Scans.At(t.Part).Height * t.Size < Stones.Knee * 1.05f || Scans.At(t.Part).Kind == ScanKind.Seaweed,
                     $"{Scans.At(t.Part).Name} is {Scans.At(t.Part).Height * t.Size:F2} m high and nobody but the renderer knows");
             }

@@ -26,6 +26,20 @@ namespace Labyrinth.Checks
                         expected = MathF.Min(expected, Gap(p, road[j - 1], road[j]));
                     Require(MathF.Abs(survey.Lane(p) - expected) < .0001f,
                             $"A {expected:F2} m shoulder read as {survey.Lane(p):F2} m on {island.Seed}");
+                    // The ground receives its value on a mesh vertex. The
+                    // blade map skips patch noise on uniformly exposed or
+                    // deep ground. Confirm the shortcut on an actual bank.
+                    var chart = (ILayeredIsland)island;
+                    if (LandSurface.Sample(chart.Atlas.Land,island.Frame.ToGeographic(p),out var raw))
+                    {
+                        float east = survey.Level(p + new Point(.5f,0)) - survey.Level(p - new Point(.5f,0));
+                        float north = survey.Level(p + new Point(0,.5f)) - survey.Level(p - new Point(0,.5f));
+                        V up = V.Normalize(new V(-east,1,-north));
+                        var facts = new GroundFacts(chart,p,survey.Level(p),up.Y);
+                        float painted = GroundFacts.Bare(raw,up,GroundFacts.Colony(island.Seed,p,.044f));
+                        Require(painted == facts.Rock(island.Seed,p,1-up.Y),
+                            $"Cover missed the fitted rock at {p} on {island.Seed}");
+                    }
                     if (expected == 4) outside++;
                     else if (expected > 3) inside++;
                 }
@@ -86,7 +100,7 @@ namespace Labyrinth.Checks
             public IslandAtlas Atlas { get; }
             public Geography Frame => new Geography(default, new Point(0, 1));
             public readonly int Forest, Cool, Dark, Gale, Cut, Trail, Bank, Estuary, Dune, Shingle, Dry;
-            public readonly int Sand, Brine, Cliff;
+            public readonly int Sand, Brine, Cliff, Moist;
 
             public CoverBeds()
             {
@@ -127,6 +141,7 @@ namespace Labyrinth.Checks
                 Brine = Bed(false); land[Brine] = land[Sand]; land[Brine].Moisture = 196;
                 Cliff = Bed(false); land[Cliff] = land[Sand]; land[Cliff].Form = Landform.Cliff;
                 land[Cliff].Salt = 19;
+                Moist = Bed(false);
                 Dry = Bed(false); land[Dry].Moisture = 65;
                 Shingle = Bed(false); land[Shingle] = land[Dry]; land[Shingle].SoilCm = 3;
                 var growth = new LayerMap<PlantCell>(plants);
@@ -198,6 +213,36 @@ namespace Labyrinth.Checks
                     "A terrestrial runner dipped below the channel or glasswort passed its rooting depth");
             var shale = beds.Read(beds.Shingle,dry);
             var loam = beds.Read(beds.Dry,dry);
+            // Evaluate the same patch at the same grade on three soils.
+            // Remove soil from dry loam. Then change only the water supply
+            // to the deep soil. Neither change should move the woodland.
+            var damp = beds.Read(beds.Moist,dry);
+            float bare = 0, lean = 0, lush = 0;
+            for (int i = 0; i < 64; ++i)
+            {
+                var p = new Point(1.75f*i,-.5f*i);
+                var m = new LandMottle(p);
+                float Turf(in CoverSpot at) => m.Turf(at,.04f,at.Bed.Rock(387,p,.04f));
+                bare += Turf(shale);
+                lean += Turf(loam);
+                lush += Turf(damp);
+            }
+            Require(bare < 4 && lean > bare + 16 && lush > lean + 8 &&
+                    shale.Moisture == loam.Moisture && damp.Bed.SoilCm == loam.Bed.SoilCm &&
+                    damp.Bed.Wind == loam.Bed.Wind && Kind(beds.Read(beds.Forest,dry)) == Kind(warm),
+                    "Sod did not break over the stone and close over watered loam");
+            var blocked = shale;
+            blocked.Room = .5f;
+            var farm = shale;
+            farm.Grain = .08f;
+            var cart = shale;
+            cart.Lane = 2;
+            var wet = shale;
+            wet.Depth = .01f;
+            Require(RegionalCover.Ravel(shale) && !RegionalCover.Ravel(loam) &&
+                    !RegionalCover.Ravel(blocked) && !RegionalCover.Ravel(farm) &&
+                    !RegionalCover.Ravel(cart) && !RegionalCover.Ravel(wet),
+                    "Loose fragments left a bare ledge for sheltered or occupied ground");
             var verge = loam;
             verge.Lane = 3.5f;
             Require(Kind(verge) == PlantKind.Dandelion && Kind(loam) != PlantKind.Dandelion,

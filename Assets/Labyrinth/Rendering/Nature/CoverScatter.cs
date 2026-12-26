@@ -173,9 +173,13 @@ namespace Labyrinth.Rendering
         }
 
         // Seats it on the lowest ground under its rim, so nothing floats.
-        bool Seat(Point p, float reach, float steep, out V at)
+        bool Seat(Point p, float reach, float steep, out V at) =>
+            Seat(p, reach, steep, out at, out _);
+
+        bool Seat(Point p, float reach, float steep, out V at, out float here)
         {
-            float here = survey.Level(p), low = here, top = here;
+            here = survey.Level(p);
+            float low = here, top = here;
             for (int k = 0; k < 4; k++)
             {
                 float y = survey.Level(p + Point.Forward(k * PI / 2) * reach);
@@ -220,7 +224,7 @@ namespace Labyrinth.Rendering
                     {
                         ulong id = Rules.Stream(own, (ulong)k + 5);
                         Point p = rock.At + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (rock.Radius * (1.05f + .55f * Rules.Unit(id, 2)));
-                        if (survey.Lane(p) > 1.4f && Seat(p, .12f, 1.2f, out var at)) Pebble(bed, at, id, .7f);
+                        if (survey.Lane(p) > 1.4f) Pebble(bed, p, id, .7f, 1.2f);
                     }
                 }
             if (visited.TryGetValue(tile, out var flowers)) foreach (var flower in flowers) Feed(bed, flower);
@@ -444,15 +448,21 @@ namespace Labyrinth.Rendering
             Put(bed, new V(p.X, Min(mid, .5f * (a + b)) - .02f, p.Z), yaw, size, part);
         }
 
-        void Pebble(Bed bed, V at, ulong key, float scale)
+        bool Pebble(Bed bed, Point p, ulong key, float scale, float steep = 1)
         {
             int part = From(Loose, key);
-            if (part < 0) return;
+            if (part < 0) return false;
             float draw = Rules.Unit(key, 21), high = (.07f + .10f * draw + .20f * draw * draw * draw) * scale;
             ref readonly var scan = ref Scans.At(part);
             float size = Rules.Clamp(high / scan.Height, .25f, 2.2f);
-            // Settled to its widest belt: on less, the round underside shows and the stone seems to hover.
-            if (scan.Height * size < Stones.Knee * .9f) Put(bed, at - new V(0, .5f * (scan.MinY + scan.MaxY) * size, 0), 2 * PI * Rules.Unit(key, 22), size, part);
+            if (scan.Height * size >= Stones.Knee * .9f ||
+                !Seat(p, Min(.12f, scan.Radius * size), steep, out var at, out float here)) return false;
+            // Bury the round underside, down to the widest belt on flat
+            // ground. Leave at least a third above the centre on a bank.
+            float bottom = size * scan.MinY, top = size * scan.MaxY;
+            at.Y = Max(at.Y - .5f * (top + bottom), here - top + (top - bottom) / 3);
+            Put(bed, at, 2 * PI * Rules.Unit(key, 22), size, part);
+            return true;
         }
 
         // What water, weather and wheels have left on two metres of ground.
@@ -491,7 +501,7 @@ namespace Labyrinth.Rendering
                     {
                         ulong id = Rules.Stream(key, (ulong)k + 31);
                         Point q = p + Point.Forward(2 * PI * Rules.Unit(id, 1)) * (.7f * k);
-                        if (Seat(q, .1f, 1.5f, out at)) Pebble(bed, at, id, 1.5f);
+                        Pebble(bed, q, id, 1.5f, 1.5f);
                     }
                 return;
             }
@@ -499,23 +509,40 @@ namespace Labyrinth.Rendering
             {
                 if (above < -.05f)
                 {
-                    if (draw < .05f && Seat(p, .1f, 1, out at)) Pebble(bed, at, key, 1.2f);
+                    if (draw < .05f) Pebble(bed, p, key, 1.2f);
                     return;
                 }
                 if (spot.Wear > .35f) return;
                 if (HighWater(p, out var mark, out var along)) Drift(bed, mark, along, key);
                 else if (draw < .015f && Any(ScanKind.Driftwood)) Timber(bed, p, key, ScanKind.Driftwood, .30f);
-                else if (draw > .90f && Seat(p, .1f, 1, out at)) Pebble(bed, at, key, 1);
+                else if (draw > .90f) Pebble(bed, p, key, 1);
                 return;
             }
             if (above < .2f) return;
             if (spot.Sand > .02f && above < 1.2f && spot.Wear < .35f && HighWater(p, out var line, out var shore)) { Drift(bed, line, shore, key); return; }
             if (!survey.Regional && Undergrown(bed, p, key, spot)) return;
             // Kicked aside on the road or weathered out of thin soil.
-            float slope = .5f * (Abs(survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0))) + Abs(survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1))));
+            float dx = survey.Level(p + new Point(1, 0)) - survey.Level(p - new Point(1, 0));
+            float dz = survey.Level(p + new Point(0, 1)) - survey.Level(p - new Point(0, 1));
+            float slope = .5f * (Abs(dx) + Abs(dz));
             float chance = survey.Regional ? RegionalCover.Gravel(spot, slope) :
                 spot.Lane > 1.25f && spot.Lane < 2.4f ? .16f : spot.Lane < 1.25f ? .015f : .012f + .38f * Rules.Ease((slope - .28f) * 3) + .05f * spot.Litter;
-            if (draw < chance && Seat(p, .1f, 1.6f, out at)) Pebble(bed, at, key, spot.Lane < 2.4f ? .7f : 1);
+            if (draw >= chance || !Pebble(bed, p, key, spot.Lane < 2.4f ? .7f : 1, 1.6f)) return;
+            if (!survey.Regional || slope < .08f || slope > .95f || !RegionalCover.Ravel(spot)) return;
+            var down = new Point(-dx, -dz).Unit;
+            // A shorter run on gentler ground. Stop at the first bench
+            // or change of bank. Keep the taper below a walking boot.
+            float previous = spot.Height, fall = .37f + .48f * slope;
+            for (int k = 1; k <= 2; ++k)
+            {
+                ulong flake = Rules.Stream(key, (ulong)(73 + k));
+                Point q = p + down * (fall * (k + .3f * Rules.Unit(flake, 1))) +
+                          down.Right * (.76f * (Rules.Unit(flake, 2) - .5f));
+                var bank = survey.At(q);
+                if (bank.Height >= previous - .025f || !RegionalCover.Ravel(bank) ||
+                    !Pebble(bed, q, flake, k == 1 ? .68f : .4f, 1.1f)) break;
+                previous = bank.Height;
+            }
         }
 
         // The nearest place where the last high water turned back, just above
@@ -566,7 +593,7 @@ namespace Labyrinth.Rendering
                 }
                 else if (draw is > .30f and < .50f && Any(ScanKind.Shell) && Seat(q, .08f, .6f, out at))
                     Put(bed, at, 2 * PI * Rules.Unit(id, 4), .7f + .5f * Rules.Unit(id, 5), Scans.Pick(ScanKind.Shell, pick));
-                else if (draw is > .50f and < .62f && Seat(q, .1f, 1, out at)) Pebble(bed, at, id, .7f);
+                else if (draw is > .50f and < .62f) Pebble(bed, q, id, .7f);
             }
             if (Rules.Unit(key, 12) < .05f && Any(ScanKind.Driftwood)) Timber(bed, mark, key, ScanKind.Driftwood, .30f);
         }

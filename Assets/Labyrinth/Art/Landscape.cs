@@ -79,20 +79,7 @@ namespace Labyrinth.Art
 
         // Skewed, continuous patches in metres keep the dry sward and its
         // stems together across changes of tessellation and graded banks.
-        float Colony(Point p, float rate)
-        {
-            float u = (.8f*p.X+.6f*p.Z)*rate, v = (.8f*p.Z-.6f*p.X)*rate;
-            int x = (int)Floor(u), z = (int)Floor(v);
-            float a = Rules.Ease(u-x), b = Rules.Ease(v-z);
-            ulong seed = island.Seed ^ 0x534f494cUL;
-            float Row(int j)
-            {
-                ulong key = unchecked((ulong)(uint)j << 32);
-                return Rules.Unit(seed,key | unchecked((uint)x))*(1-a) +
-                       Rules.Unit(seed,key | unchecked((uint)(x+1)))*a;
-            }
-            return Row(z)*(1-b)+Row(z+1)*b;
-        }
+        float Colony(Point p, float rate) => GroundFacts.Colony(island.Seed, p, rate);
 
         static float Vigour(Surface s, float patch) => Rules.Clamp(.39f*s.Fertility+.38f*s.Moisture+
             .24f*s.Cover+.47f*(patch-.5f),0,1);

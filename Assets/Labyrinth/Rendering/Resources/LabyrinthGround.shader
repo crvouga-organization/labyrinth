@@ -209,7 +209,7 @@ Shader "Labyrinth/Ground"
                 // edge up, finer the closer one looks.
                 float crumb = away < 40 ? Patch(flat * 6.3 + 11) - .5 : 0;
                 float grain = ((fine - .5) * 1.1 + crumb * .8) * .9;
-                float turf = TurfShare(wear, tilled, litter, edge, slope, spots);
+                float turf = TurfShare(wear, tilled, litter, edge, slope, TurfLoss(bare, moist), spots);
                 float knot = 0;
                 [branch] if (away < 45 && turf > .03 && turf < .97) knot = KnotAt(flat) * smoothstep(45, 32, away);
                 // Where the soil is deep, a steep place is a cut of earth and no
@@ -233,7 +233,7 @@ Shader "Labyrinth/Ground"
                 // Stones weather out where thin soil lies steep. On gentle
                 // ground they only show through the turf here and there.
                 float steep = smoothstep(.035, .20, slope);
-                float scree = smoothstep(.42, 1.05, bare * (.42 + .58 * steep) + .45 * steep + .62 * (wide - .5) + .55 * (mid - .5) + .30 * (fine - .5)) * (1 - wear) * (1 - .62 * cut);
+                float scree = smoothstep(.42, 1.05, bare * (.76 + .24 * steep) + .45 * steep + .62 * (wide - .5) + .55 * (mid - .5) + .30 * (fine - .5)) * (1 - wear) * (1 - .62 * cut);
                 // Eroded() is 0 up to .1, so what is rarer than that is passed over.
                 Pick k; k.one = SKIN_SOIL; k.two = SKIN_SOIL; k.w1 = k.w2 = 0;
                 float left = 1, bank = 0, rut = 0, path = 0, loose = 0;

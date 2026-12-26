@@ -50,10 +50,17 @@ float WornAt(float wear, float lane, Mottle m) { return wear * (1 - .70 * HumpAt
 // whatever stands there takes the rest off again.
 float Strip(float lane) { return 1.23 * saturate((1.3 - lane) / .6); }
 
-// Share of closed turf. wear, tilled, litter and edge from 0 to 1.
-float TurfShare(float wear, float tilled, float litter, float edge, float slope, Mottle m)
+// Where exposed rock breaks the root mat and the next patch dries out.
+// Also evaluated at half-metre intervals by RegionalCover.
+float TurfLoss(float rock, float moist)
 {
-    float turf = saturate(1.30 - 1.05 * litter - 2.1 * wear - 1.4 * tilled - 1.35 * edge + .7 * (m.all - .5));
+    return rock * (.95 + .65 * rock) + .55 * smoothstep(0, .37, .53 - moist);
+}
+
+// Share of closed turf. wear, tilled, litter and edge from 0 to 1.
+float TurfShare(float wear, float tilled, float litter, float edge, float slope, float loss, Mottle m)
+{
+    float turf = saturate(1.30 - loss - 1.05 * litter - 2.1 * wear - 1.4 * tilled - 1.35 * edge + .7 * (m.all - .5));
     return turf * smoothstep(.62, .40, slope + .2 * (m.mid - .5));
 }
 
