@@ -44,7 +44,7 @@ namespace Labyrinth.World
 
         const string Quays = "Labyrinth/World/v1/g2;epochs-1;survey-4m-2;delta-water-1;chunks-64m-1;ecology-1;joints-2;river-ports-1;wharves-1";
         static readonly byte[] Wharves = Encoding.ASCII.GetBytes(Quays);
-        static readonly byte[] SideDavits = Encoding.ASCII.GetBytes(Quays + ";davits-1;stands-1");
+        static readonly byte[] SideDavits = Encoding.ASCII.GetBytes(Quays + ";davits-1;stands-1;headwaters-1");
 
         // Issued charts keep their precise banks and applicable checks.
         static readonly byte[] StoneCourts = Convert.FromBase64String(
@@ -194,7 +194,7 @@ namespace Labyrinth.World
 
                 SurveyedIsland Mount(ulong id)
                 {
-                    Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered));
+                    Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered, davits));
                     Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
                     var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use, ports, wharves, davits));
                     if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes,
@@ -235,7 +235,7 @@ namespace Labyrinth.World
             }
         }
 
-        static Terrain ReadNatural(BinaryReader r, ulong seed, bool layered)
+        static Terrain ReadNatural(BinaryReader r, ulong seed, bool layered, bool headwaters)
         {
             int scale = r.ReadByte();
             Climate climate = new Climate(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
@@ -253,7 +253,7 @@ namespace Labyrinth.World
                 e.Vx = r.ReadSByte(); e.Vz = r.ReadSByte();
                 Check(e.Bed >= -8000 && e.Bed <= 16000 && e.Rock >= -8000 && e.Rock <= 16000 &&
                       e.Stage >= Terrain.Tide && e.Stage <= 16000 &&
-                      (!e.Running || (e.Wet && e.Catchment >= 360)) &&
+                      (!e.Running || (e.Wet && e.Catchment >= (headwaters ? Drainage.MinimumSource : 360))) &&
                       (e.Catchment != 0 || (e.Bed <= Terrain.Tide && e.Stage == Terrain.Tide)),
                       "Inconsistent drainage");
             }

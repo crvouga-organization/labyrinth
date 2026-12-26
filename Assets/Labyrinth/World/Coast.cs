@@ -28,7 +28,7 @@ namespace Labyrinth.World
     // Proposals come from every deck-height contour segment on the survey.
     internal static class Coast
     {
-        internal const bool SideLaunch = false;
+        internal const bool SideLaunch = true;
         internal const int Half = 52, Inland = 80;
         const int WheelHalf = 36, WheelFar = 62;
         static readonly float WheelRange = MathF.Sqrt(WheelHalf * WheelHalf + WheelFar * WheelFar) + Terrain.Step;
@@ -39,7 +39,10 @@ namespace Labyrinth.World
             var rivers = new List<int>();
             var nearby = new List<int>();
             for (int i = 0; i < Terrain.Length; i++)
-                if (land.Cells[i].Running && land.Cells[i].Stage > Terrain.Tide + 72) rivers.Add(i);
+                // Feeder channels moisten the hillside long before a
+                // dependable flow can turn the mill in the valley.
+                if (land.Cells[i].Running && land.Cells[i].Catchment >= 360 &&
+                    land.Cells[i].Stage > Terrain.Tide + 72) rivers.Add(i);
             for (int i = 0; i < Terrain.Length - Terrain.Size; i++)
             {
                 if ((i & 1023) == 0) token.ThrowIfCancellationRequested();
