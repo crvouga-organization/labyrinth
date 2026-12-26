@@ -251,7 +251,7 @@ namespace Labyrinth.Player
                 // The guardian's jaw and voice accept the same onset.
                 if (e.Kind == ContactKind.Voice)
                 {
-                    if (Guardians.KindOf(e.Source) == GuardianKind.None) Emit(VoiceObservation.Sound(view, e, folk?.Cast));
+                    if (Guardians.KindOf(e.Source) == GuardianKind.None) Emit(folk?.Voice(view, e) ?? VoiceObservation.Sound(view, e));
                     continue;
                 }
                 Cue cue = e.Kind switch

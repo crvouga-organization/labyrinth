@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
 using Labyrinth.Rendering;
@@ -22,7 +23,6 @@ namespace Labyrinth.Player
         }
 
         readonly HuntCast cast;
-        internal HuntCast Cast => cast;
         readonly VoiceObservation[] voices = new VoiceObservation[(int)Person.Count];
         VoiceObservation provisioner;
         readonly RunPlan plan;
@@ -43,6 +43,15 @@ namespace Labyrinth.Player
             this.cast = cast; this.plan = plan; this.island = island; this.walls = walls;
             this.chattels = chattels; this.spear = spear;
             this.crowd = crowd; this.surface = surface; this.cudgel = cudgel; this.ember = ember;
+        }
+
+        public SoundContact Voice(PlaySnapshot view, in PlayContact call)
+        {
+            var person = RunStory.VoiceOwner(call.Source);
+            if (person != Person.Count) return voices[(int)person].Speak(view, call, cast);
+            if ((uint)(call.Source - RunStory.FirstRival) < cast.RivalVoice.Length)
+                return provisioner.Speak(view, call, cast);
+            return VoiceObservation.Sound(view, call);
         }
 
         Standing Get(int key, Outfit outfit, Mesh weapon)
