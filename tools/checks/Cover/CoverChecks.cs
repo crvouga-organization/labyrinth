@@ -48,6 +48,16 @@ namespace Labyrinth.Checks
         static void CheckRoadRoughness()
         {
             var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthGround.shader"));
+            // Exposed soil and grade come from the same occupied triangle.
+            // A sheltered, worn path over loam keeps all of its fine tread.
+            float Cut(float bare, float steep, float wear, float rut, float patch = .5f) =>
+                shader.Of("RoadCut", bare, steep, wear, rut, patch);
+            float climb = Cut(.92f, .74f, .86f, 0), wheel = Cut(.92f, .74f, .86f, 1);
+            Require(Cut(0, 1, 1, 1, 1) == 0 && Cut(.18f, .74f, .86f, 0) == 0 &&
+                    climb > Cut(.92f, 0, .86f, 0) && climb > Cut(.92f, .74f, .22f, 0),
+                    "worn loam turned to stone or a thin, steep road lost its exposed bed");
+            Require(wheel > climb && wheel <= Cut(1, 1, 1, 1, 1) && Cut(1, 1, 1, 1, 1) < .70f,
+                    "the loaded rut lost its ledge or the whole wearing course was stripped");
             // Median of the path scan. Check a dry bank before the next
             // pass adds the reflection of rainwater sitting on the surface.
             const float scan = .545f;

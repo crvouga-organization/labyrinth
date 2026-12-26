@@ -138,6 +138,13 @@ Shader "Labyrinth/Ground"
                     o.rough = lerp(o.rough, b.z, near); o.shelter = lerp(o.shelter, b.w, near);
                 }
             }
+            // A shallow road cut wears back to its bed first where
+            // water can run downhill and wheels have broken the crust.
+            float RoadCut(float bare, float steep, float wear, float rut, float patch)
+            {
+                float ledge = saturate((bare - .19) * 1.48);
+                return ledge * (.13 + .50 * saturate(.33 * wear + .58 * steep + .25 * rut + 1.22 * (patch - .63)));
+            }
             // Loose fines scatter the sun along a dry lane. Wheels bind
             // some of them into the rut, and soaking binds the rest.
             float RoadRoughness(float rough, float tread, float rut, float soak)
@@ -275,13 +282,15 @@ Shader "Labyrinth/Ground"
                     Rank(k, left, SKIN_SAND, sandy);
                 }
                 if (brook > .1) Rank(k, left, SKIN_STONES, Eroded(brook, grain));
-                float tread = left;
+                float tread = 0;
                 [branch] if (path > 0)
                 {
+                    Rank(k, left, SKIN_CLIFF, path * RoadCut(bare, steep, wear, rut, mid));
+                    tread = left;
                     Rank(k, left, SKIN_SHINGLE, path * Eroded(loose * .8, grain * 1.6));
                     Rank(k, left, SKIN_PATH, path);
+                    tread -= left;   // excludes the rock and washed sand already laid down
                 }
-                tread -= left;   // excludes the rock and washed sand already laid down
                 if (litter > .05) Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
                 Rank(k, left, SKIN_GRAVEL, lerp(Eroded(scree * .9, grain), scree * .8, smoothstep(30, 120, away)));
                 Rank(k, left, SKIN_TURF, sod);
