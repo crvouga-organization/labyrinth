@@ -309,6 +309,12 @@ namespace Labyrinth.Player
             for (int i = 0; i < contacts.Count; i++) district.Hunt.Strike(before, contacts[i], f.Seconds);
             district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z),
                 district.Contacts, harbor, view.Phase, f.Launch, f.Ride);
+            if (sound != null)
+            {
+                var pads = district.Hunt.Footfalls;
+                for (int i = 0; i < pads.Count; ++i)
+                    Emit(steps.Strike(view, pads[i], scene.Rain, bearings));
+            }
             folk.Show(f, dt, district.Contacts, contacts, district.Hunt);
             bool burning = view.Hunt.Awake && !view.Won && view.HuntPlan.Curse == Curse.Burning;
             district.Hunt.Shine(burning, f.Cargo.At, f.Cargo.Bottom);

@@ -54,12 +54,57 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckHoundSteps()
+        {
+            var hill = new TrailIsland(GuideForm(Creature.Hare));
+            int Count(float pace, int rate, out float highest)
+            {
+                var dog = new Foe { Kind = FoeKind.Hound, State = FoeState.Prowl, Health = 9, Target = -1 };
+                var actor = new FoeActor();
+                var contacts = new System.Collections.Generic.List<HoundStep>();
+                int whole = 0, paws = 0;
+                highest = 0;
+                dog.At = new Point(3, -18); dog.Y = hill.Sample(dog.At).Y;
+                for (int i = 0; i <= 5 * rate; i++)
+                {
+                    var prior = dog;
+                    if (i > 0 && i <= 3 * rate) dog.At += new Point(0, pace / rate);
+                    if (i == 4 * rate) dog.State = FoeState.Rest;
+                    dog.Y = hill.Sample(dog.At).Y;
+                    contacts.Clear();
+                    actor.Show(3, prior, dog, default, dog.Y, 1, (float)i / rate, 1f / rate, null, true, hill, contacts);
+                    Require(i <= 4 * rate || contacts.Count == 0, "A resting dog sounded a step");
+                    foreach (var h in contacts)
+                    {
+                        int which = h.Paw - 3 * 4;
+                        int leg = new[] { Cat.FrontL, Cat.FrontR, Cat.HindL, Cat.HindR }[which];
+                        var p = actor.At + Vector3.Transform(actor.Bones[leg + 2].Out(new Vector3(0, -.046f, .03f)), actor.Turn);
+                        Require(h.At.Equals(new Point(p.X, p.Z)) && h.Y == hill.Sample(h.At).Y &&
+                            MathF.Abs(h.Y - p.Y) < .056f && h.Pressure > 0, "A pad sounded clear of the bank");
+                        paws |= 1 << which;
+                        highest = MathF.Max(highest, h.Pressure);
+                        whole++;
+                    }
+                }
+                Require(pace == 0 ? whole == 0 : paws == 15, $"Paw mask {paws} after {whole} strikes");
+                return whole;
+            }
+            Count(0, 60, out _);
+            int walk = Count(1.1f, 60, out float light), run = Count(4.2f, 60, out float heavy);
+            int slower = Count(4.2f, 30, out _);
+            Console.WriteLine($"Paw contacts for three seconds at 1.1 and 4.2 m/s, {walk} and {run}, " +
+                $"peaks {light:F3} and {heavy:F3}, {slower} running at 30 Hz");
+            Require(run > walk && light < heavy * .5f && Math.Abs(run - slower) <= 3,
+                "Bounding and walking did not have distinct, repeatable landings");
+        }
+
         // Every body: that it grows the same twice, keeps to its budget and
         // stays whole in every pose; that its feet hold the ground; that a
         // wind-up can be told from a walk; and that nothing jumps between the two.
         static void CheckBodies()
         {
             CheckHoundBearing();
+            CheckHoundSteps();
             int whole = 0;
             double labour = 0;
             var faults = new System.Collections.Generic.List<string>();

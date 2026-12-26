@@ -30,6 +30,10 @@ namespace Labyrinth.Player
                 ContactSource.Seat(view, hit), rain, bearings);
         }
 
+        public SoundContact Strike(PlaySnapshot view, in HoundStep paw, float rain, in BearingSound bearings) =>
+            Strike(paw.At, paw.Y, view.Phase, paw.Pressure, (view.Tick << 12) | (uint)paw.Paw,
+                false, -1, rain, bearings);
+
         internal SoundContact Strike(Point at, float y, int phase, float pressure, ulong id,
                                    bool splash, int source, float rain, in BearingSound bearings)
         {

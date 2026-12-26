@@ -70,7 +70,7 @@ namespace Labyrinth.Rendering
 
     // One foe between two of the authority's ticks: its place, its pose, the
     // way from the last pose into the next, and the jolt of a blow that landed.
-    internal sealed class FoeActor
+    internal sealed partial class FoeActor
     {
         public Flesh Flesh { get; private set; }
         public Bone[] Bones { get; private set; } = Array.Empty<Bone>();
@@ -94,7 +94,8 @@ namespace Labyrinth.Rendering
 
         // False if there is nothing left of it to draw. Where it is and how far
         // it has walked are always kept. Its joints only move if they are seen to.
-        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt, Vector3? prey, bool bend = true, IIsland land = null)
+        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt,
+                         Vector3? prey, bool bend = true, IIsland land = null, List<HoundStep> steps = null)
         {
             if (!foe.Alive && foe.Timer >= FoeMotion.Remains) { known = false; return false; }
             bool steady = before.Kind == foe.Kind && before.At.Distance(foe.At) < 2;
@@ -184,7 +185,14 @@ namespace Labyrinth.Rendering
             jolt = Max(0, jolt - dt * 5);
             Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
             At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back + Behind(kind));
-            if (kind == FoeKind.Hound && land != null) Bank(land, foe, yaw);
+            if (kind == FoeKind.Hound && land != null)
+            {
+                // A raised support takes precedence over the ground below.
+                bool deck = Abs(land.Sample(foe.At).Y - foe.Y) > .02f;
+                if (!deck) Bank(land, foe, yaw);
+                if (steps == null || fresh || !bend || !foe.Alive || moved > .8f) lifted = 0;
+                else Paws(steps, index, land, deck ? foe.Y : null);
+            }
             return true;
         }
 
@@ -192,9 +200,6 @@ namespace Labyrinth.Rendering
         // their rest bearings to the local grade, including Behind().
         void Bank(IIsland land, in Foe foe, float yaw)
         {
-            // A flat pier, sheet of ice or other raised support takes
-            // precedence over the surveyed ground below it.
-            if (Abs(land.Sample(foe.At).Y - foe.Y) > .02f) return;
             Point centre = new Point(At.X, At.Z);
             Point forward = Point.Forward(yaw);
             Vector3[] joints = Flesh.Joints;

@@ -340,6 +340,11 @@ namespace Labyrinth.Rendering
             s.Joint(Cat.Hips, 0, hip + .02f, -half - hips); s.Joint(Cat.Tail, tail.X, hip + tail.Y, -half - hips + tail.Z);
         }
 
+        // Pad centre and radii relative to the last joint, in metres.
+        internal static readonly Vector3 PadCentre = new Vector3(0, -.018f, .03f);
+        internal static readonly Vector3 PadRadii = new Vector3(.036f, .028f, .05f);
+        internal static readonly Vector3 PadSole = PadCentre - Vector3.UnitY * PadRadii.Y;
+
         // All rib and tendon, with the bone of the face showing through.
         static void Hound(Sculptor s)
         {
@@ -367,7 +372,7 @@ namespace Labyrinth.Rendering
                 Meat(s, h + 1, s[h + 1], s[h + 2], .032f, .034f, .02f, .2f, V(0, 0, -.015f));
                 foreach (int p in new[] { f + 2, h + 2 })
                 {
-                    s.Lump(p, s[p] + V(0, -.018f, .03f), V(.036f, .028f, .05f));
+                    s.Lump(p, s[p] + PadCentre, PadRadii);
                     for (int k = -1; k < 2; k++)
                     {
                         s.Limb(p, s[p] + V(k * .018f, -.02f, .05f), s[p] + V(k * .025f, -.028f, .092f), .016f, .013f);

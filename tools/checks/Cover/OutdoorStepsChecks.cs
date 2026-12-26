@@ -53,6 +53,15 @@ namespace Labyrinth.Checks
             var people = new[] { new Sailor { Online = true, Position = new Point(7,-20), Y = 2 } };
             var local = new ActorPose(0, ActorKind.Resident, new PropPose(default, 0), default, default);
             var scene = new PlaySnapshot { Island = island, Crew = people, Actors = new[] { local } };
+            void Paw(Point at, float y, SoundContact expected)
+            {
+                var pad = new HoundStep(at, y, .28f, 5);
+                var sounded = steps.Strike(scene, pad, .71f, bearings);
+                Require(sounded.Surface == expected.Surface && sounded.Moisture == expected.Moisture &&
+                    sounded.Energy == pad.Pressure && sounded.At.Equals(at) && sounded.Y == y,
+                    $"A hound at {at} lost the sound of {expected.Surface}");
+            }
+            Paw(pier, Harbor.Deck, deck);
             PlayContact Sole(Point p, float y) => new PlayContact(0, 21, ContactKind.Foot, 0, p, y, .61f);
             Require(ContactSource.Seat(scene, Sole(default, 0)) == -1 &&
                     ContactSource.Seat(scene, Sole(people[0].Position, 2)) == 0,
@@ -97,6 +106,8 @@ namespace Labyrinth.Checks
                 var sill = Tap(edge, room.Sill);
                 var outside = Tap(soil, y);
                 var only = fresh.Strike(soil, y, 0, .67f, 149, false, -1, .71f, bearings);
+                Paw(edge, room.Sill, sill);
+                Paw(soil, y, only);
                 Require(indoor.Surface == Footing.Timber && sill.Surface == Footing.Stone &&
                         indoor.Moisture == 0 && sill.Moisture == 0 &&
                         outside.Surface == only.Surface && outside.At.Equals(soil) &&

@@ -150,10 +150,14 @@ namespace Labyrinth.Rendering
             return puppet;
         }
 
+        readonly List<HoundStep> pads = new List<HoundStep>(8);
+        public IReadOnlyList<HoundStep> Footfalls => pads;
+
         public N3? Torso(int index) => index > 0 && index < actors.Length ? actors[index]?.Torso : null;
 
         void ShowFoes(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt, ContactShade contacts)
         {
+            pads.Clear();
             // An older run's Hunter is still one of the island's animals.
             for (int i = plan.Edition < 2 ? 1 : 0; i < actors.Length; i++)
             {
@@ -171,7 +175,12 @@ namespace Labyrinth.Rendering
                 // In no picture and no shadow of the last frame, nothing needs to
                 // bend. In the distance every other frame is plenty.
                 bool bend = puppet == null || !puppet.Bent || puppet.Skin.isVisible && (away < FoeFar * FoeFar || (Time.frameCount + i) % 2 == 0);
-                if (!actors[i].Show(i, last, foe, run.Minds[i], ground, alpha, time, dt, prey, bend, land)) { Hide(puppets, i); continue; }
+                // A nearby hound can be heard behind the listener. Its
+                // joints matter even if its mesh need not be uploaded.
+                bool hear = foe.Kind == FoeKind.Hound && away < 16 * 16 &&
+                    (actors[i].MidStride || !foe.At.Equals(last.At));
+                if (!actors[i].Show(i, last, foe, run.Minds[i], ground, alpha, time, dt, prey,
+                    bend || hear, land, hear ? pads : null)) { Hide(puppets, i); continue; }
                 if (puppet == null) puppet = puppets[i] = Dress(foe.Kind, mesh, actors[i].Bones.Length, actors[i].Flesh.Reach);
                 bool wasFar = puppet.Skin.sharedMesh == foeFar[(int)foe.Kind], far = away > (wasFar ? FoeFar - 2 : FoeFar) * (wasFar ? FoeFar - 2 : FoeFar);
                 if (far != wasFar) puppet.Skin.sharedMesh = far ? foeFar[(int)foe.Kind] : mesh;

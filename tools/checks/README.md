@@ -319,6 +319,23 @@ over a ridge can still lift or sink one toe. A deck standing two metres
 clear must stay level. The fight reel and Studio pass the same surveyed
 island to the feet that the trial used for the chase.
 
+The [foot lift and impact analysis in Johansen’s locomotion study](https://runevision.com/thesis/rune_skovbo_johansen_thesis.pdf)
+informs the hound’s landing sounds. A paw must rise by half the pad
+height, then return to within 8 mm of its resting height. Its sole has
+to be within a pad’s height of support. The existing footstep probe
+reads the actual grass, track, water, stone or timber under that paw.
+Pressure scales with stride speed, with more weight on the forefeet.
+Those thresholds and weights are game choices. Only a moving hound
+or a raised foot within 16 m needs posing behind the listener, where
+a boot strike at that range already has about 4 percent of its close
+gain. No landing changes what the animals or people know.
+
+Compare walking and running for three seconds in `foes --bodies`.
+The sampled motion can miss a very short plant at 30 Hz. Count
+all four legs, compare 60 Hz, and retain the dog at rest. In
+`cover --seed 7 --count 1`, compare a pad on the boards, stone
+sill and soil outside a real building with a boot in the same spot.
+
 Compare a silent passer, a call from the verge, a second call after a
 reload and a call from the way back. Check whether the second signal
 still carries over the ground from the new stance. The slowing step
