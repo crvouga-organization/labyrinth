@@ -68,16 +68,16 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < run.Piles.Count; i++)
             {
                 var pile = run.Piles[i];
-                if (Harbor.OnBoat(pile.At, Phase) || Harbor.OnShip(pile.At) || Harbor.OnPier(pile.At)) continue;
-                if (plan.Lookout is TimberLookout tower && pile.Y >= tower.Deck - .001f && tower.Over(pile.At))
+                float level = GearSupport(Island, plan.Lookout, Phase, pile.At, pile.Y, out _);
+                if (level > float.NegativeInfinity)
                 {
-                    pile.Y = MathF.Max(tower.Deck, pile.Y - 1.2f * Rules.Seconds);
+                    if (pile.Y <= level + .001f) continue;
+                    pile.Y = MathF.Max(level, pile.Y - 1.2f * Rules.Seconds);
                     run.Piles[i] = pile;
                     continue;
                 }
                 var water = WaterAt(pile.At);
-                float ground = Floor(pile.At);
-                if (ground > water.Bed + .2f) continue;      // on a bridge
+                float ground = GroundBeneath(pile.At, pile.Y);
                 if (water.Depth < .10f)
                 {
                     if (pile.Y <= ground + .001f) continue;

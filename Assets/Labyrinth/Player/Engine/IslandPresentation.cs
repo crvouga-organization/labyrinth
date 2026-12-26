@@ -191,7 +191,16 @@ namespace Labyrinth.Player
                     ref readonly var foe = ref view.Hunt.Foes[i];
                     if (foe.Alive) Body(1000 + i, foe.At, foe.Y, Foes.Card(foe.Kind).Height, Foes.Card(foe.Kind).Radius);
                 }
-                for (int i = 0; i < view.Hunt.Piles.Count; i++) Body(200 + i, view.Hunt.Piles[i].At, view.Hunt.Piles[i].Y, .3f, .18f);
+                if (view.Hunt.Piles.Count > 0)
+                {
+                    var craft = harbor.Passage(view.Phase);
+                    for (int i = 0; i < view.Hunt.Piles.Count; i++)
+                    {
+                        var pile = view.Hunt.Piles[i];
+                        if (!pile.OnLaunch(harbor, craft) && !ShipLayout.Inside(pile.At - harbor.Ship, pile.Y))
+                            Body(200 + i, pile.At, pile.Y, .3f, .18f);
+                    }
+                }
             }
             Point went = harbor.Boat(view.Phase) - harbor.Boat(f.Previous.Phase);
             district.Sail(f.Boat, went * (Rules.Hz / (float)Math.Max(1, view.Tick - f.Previous.Tick)), now, rain);
@@ -289,7 +298,8 @@ namespace Labyrinth.Player
                 }
                 else if (e.Kind == ContactKind.Hit) district.Hunt.Burst(3, e.At, e.Y, f.Seconds, .4f);
             }
-            district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z), district.Contacts);
+            district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z),
+                district.Contacts, harbor, view.Phase, f.Launch, f.Ride);
             folk.Show(f, dt, district.Contacts);
             bool burning = view.Hunt.Awake && !view.Won && view.HuntPlan.Curse == Curse.Burning;
             district.Hunt.Shine(burning, f.Cargo.At, f.Cargo.Bottom);

@@ -222,7 +222,8 @@ namespace Labyrinth.Rendering
         public Mesh Weapon(Ware ware) => weapons[(int)ware];
         public Mesh Ember => thrown[1];
 
-        public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts)
+        public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts,
+                         in Harbor harbor, int phase, in BoatPose launch, in Ride ride)
         {
             float dt = Time.deltaTime, time = (float)(seconds % 4096);
             onlooker = eye;
@@ -294,10 +295,14 @@ namespace Labyrinth.Rendering
                 Burn(AirKind.Fire, at + Vector3.up * .10f, .75f, .95f, time + at.x);
             }
 
-            for (int i = 0; i < run.Piles.Count; i++)
+            if (run.Piles.Count > 0)
             {
-                var pile = run.Piles[i];
-                Draw(piles[(int)pile.Ware], Matrix4x4.TRS(At(pile.At, pile.Y), Turn(pile.At.X * 3), Vector3.one));
+                var current = harbor.Passage(phase);
+                for (int i = 0; i < run.Piles.Count; i++)
+                {
+                    var pile = run.Piles[i];
+                    Draw(piles[(int)pile.Ware], Convert(IslandPieces.LooseGear(pile, harbor, current, launch, ride)));
+                }
             }
             for (int i = 0; i < run.Missiles.Length; i++)
             {

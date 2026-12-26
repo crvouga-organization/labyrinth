@@ -152,5 +152,11 @@ namespace Labyrinth.Contracts
         public byte Count;
         public Point At;
         public float Y;
+
+        // An item left on the pier lip or ship keeps its fixed bearing
+        // even if the launch is abreast of that same point.
+        public readonly bool OnLaunch(in Harbor harbor, in BoatPose pose) =>
+            pose.Contains(At) && !harbor.OnPier(At) && !harbor.OnShip(At) &&
+            MathF.Abs(pose.Floor(At) - Y) <= .002f;
     }
 }

@@ -395,6 +395,7 @@ namespace Labyrinth.Simulation
             // The drop happened before sailing. Test support against that same deck.
             if (oldPhase != Phase && Fruit is Point apple && Harbor.OnBoat(apple, oldPhase))
                 Fruit = apple + (Harbor.Davits ? Harbor.Passage(oldPhase).DriftTo(Harbor.Passage(Phase), apple) : drift);
+            if (oldPhase != Phase && run != null && run.Piles.Count > 0) CarryPiles(oldPhase);
             if (oldPhase != Phase && !crew.Sailing) Notify(VoyageEventKind.Docked, Harbor.Boat(Phase));
             if (oldClock < Rules.Dusk && Clock >= Rules.Dusk) Notify(VoyageEventKind.Dusk, Island.Works.Entrance.Center);
             if (oldClock < Rules.Night && Clock >= Rules.Night) Notify(VoyageEventKind.Night, Island.Works.Entrance.Center);

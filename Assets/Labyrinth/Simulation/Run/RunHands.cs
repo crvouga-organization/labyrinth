@@ -60,8 +60,11 @@ namespace Labyrinth.Simulation
                 bool onWatch = plan.Lookout is TimberLookout deck && deck.Over(pile.At) && MathF.Abs(pile.Y - deck.Deck) < .1f;
                 if (onWatch && (!this[(BodyId)seat].On(Support.Other) || !plan.Lookout.Over(p.Position) ||
                     MathF.Abs(p.Y - plan.Lookout.Deck) > .1f)) continue;
-                if ((onWatch || Harbor.OnShip(pile.At)) &&
-                    !contacts.Clear(p.Position, p.Y + .9f, pile.At, pile.Y + .12f, .06f)) continue;
+                // A bundle at the helm must leave room to cast off.
+                // Look down to gather it, or out over the bow to sail.
+                if (p.Pitch > -.52f && this[(BodyId)seat].On(Support.Boat) &&
+                    pile.OnLaunch(Harbor, Harbor.Passage(Phase)) && crew.CanCastOff(seat)) continue;
+                if (!GearReach(p, pile.At, pile.Y)) continue;
                 best = d.Squared; arg = i;
                 offer = v.Fits(pile.Ware, pile.Count) ? RunHint.Take : RunHint.Full;
             }
@@ -274,19 +277,18 @@ namespace Labyrinth.Simulation
         void Lay(Ware ware, int count, in Sailor p)
         {
             if (run.Piles.Count == RunState.MostPiles) run.Piles.RemoveAt(0);
-            Point at = p.Position + Point.Forward(p.Yaw) * .8f;
-            if (!contacts.Clear(p.Position, p.Y + .6f, at, p.Y + .6f, .1f)) at = p.Position;
+            Point at;
             float y;
             if (plan.Lookout is TimberLookout watch && watch.Over(p.Position) && MathF.Abs(p.Y - watch.Deck) < .1f)
             {
                 // When swapping a weapon or emptying a pocket, set the
                 // old thing on the boards inside the rail, clear of the desk.
                 const float edge = TimberLookout.Rail - .34f;
-                Point local = watch.Local(at);
+                Point local = watch.Local(p.Position + Point.Forward(p.Yaw) * .8f);
                 at = watch.At(Rules.Clamp(local.X, -edge, edge), Rules.Clamp(local.Z, TimberLookout.TableLip + .22f, edge));
                 y = watch.Deck;
             }
-            else y = Harbor.OnShip(at) ? ShipLayout.Bearing(at - Harbor.Ship, p.Y) : Floor(at);
+            else SetDown(p, out at, out y);
             run.Piles.Add(new Pile { Ware = ware, Count = (byte)count, At = at, Y = y });
         }
 

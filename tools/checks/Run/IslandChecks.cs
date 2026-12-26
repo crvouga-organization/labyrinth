@@ -157,7 +157,7 @@ namespace Labyrinth.Checks
             ulong first = 0;
             int count = 12;
             string charts = null, only = null;
-            bool play = false, log = false, lookout = false;
+            bool play = false, log = false, lookout = false, gear = false;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -167,8 +167,9 @@ namespace Labyrinth.Checks
                     case "--only": only = args[++i]; break;
                     case "--play": play = true; break;
                     case "--lookout": lookout = true; break;
+                    case "--gear": gear = lookout = true; break;
                     case "--log": log = true; break;
-                    default: throw new ArgumentException("Use island [--seed ID] [--count N] [--charts DIRECTORY] [--play] [--lookout] [--only ERRAND] [--log]");
+                    default: throw new ArgumentException("Use island [--seed ID] [--count N] [--charts DIRECTORY] [--play] [--lookout] [--gear] [--only ERRAND] [--log]");
                 }
             CheckErrands();
             var themes = new int[(int)Theme.Count];
@@ -189,10 +190,12 @@ namespace Labyrinth.Checks
                     if (n > 0) slowest = Math.Max(slowest, ms);
                     CheckIsland(plan);
                     CheckLookout(plan, island);
+                    CheckGearFloors(island, plan);
                     if (lookout && plan.Lookout != null)
                     {
                         using var bot = new HuntBot(chart, false, Players[0]);
                         bot.VisitLookout();
+                        if (gear) bot.CarryChart();
                     }
                     int triangles = CheckPieces(plan, island);
                     themes[(int)plan.Theme]++;

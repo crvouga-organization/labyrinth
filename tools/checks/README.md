@@ -28,6 +28,7 @@ from longer surveys. Some options select a different check.
 | `foundations` | Contact height, seam and grade measurements on generated landfalls. Use `--seed ID`, `--extended` or `--index PATH`. |
 | `life` | A normal day, an obstructed walk from the same checkpoint, market and rack calls, deliveries, sight, loads, pasture, weather and trade. Use `--trace` for individual events, `--families SEED` for whole households. |
 | `voyage` | Measured landing and command traces, two bankings and wrap, save damage, alternative mechanism solutions, night, recovery, handoff, supplies and swimming |
+| `island` | Run sites, inventory, sight and footing. Add `--seed ID --count 1 --lookout` to climb a surveyed timber lookout in both directions. Use `--gear` for the full trip with its chart, including a mid-crossing pickup, or `--charts DIRECTORY` to replay saved surveys. |
 | `journey` | Two generated islands with the shared driver, carried shortcut both ways, reloads, departure, two crew accounts and display |
 | `room` | Four concurrent loopback guests, refusal of a fifth, interruption, reconnect, ordered commands, deltas, save and chart bounds, local storage callbacks and payouts |
 | `room --mount` | Real socket deadlines. An idle player must disconnect by 22 seconds. Guests loading their first island or restarting after a wipe must still be able to walk after 65 seconds. |

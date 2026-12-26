@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
@@ -24,6 +26,24 @@ namespace Labyrinth.Rendering
     internal static class IslandPieces
     {
         public const float TollPivot = 1.2f, TollReach = 2.15f, BeaconTop = 2.95f;
+
+        // Project the current inventory onto the same launch frame that
+        // carries the hull. No index in the preceding list identifies an
+        // item after a pickup, handoff or drop.
+        public static Matrix4x4 LooseGear(in Pile pile, in Harbor harbor, in BoatPose current,
+                                         in BoatPose visible, in Ride ride)
+        {
+            if (!pile.OnLaunch(harbor, current))
+                return Matrix4x4.CreateRotationY(pile.At.X * 3) * Matrix4x4.CreateTranslation(pile.At.X, pile.Y, pile.At.Z);
+            Point local = current.Local(pile.At);
+            var hull = TenderRig.Frame(TenderPart.Cutter, harbor, visible, ride);
+            bool slope = visible.Davits && local.Z > visible.Heel && local.Z < Tender.Head;
+            var turn = slope ? hull.Turn * Quaternion.CreateFromAxisAngle(Vector3.UnitX, visible.BrowAngle) : hull.Turn;
+            var result = Matrix4x4.CreateFromQuaternion(turn);
+            float height = visible.Davits ? visible.Rise(local.Z) : 0;
+            result.Translation = hull.Position(new Vector3(local.X, height, local.Z));
+            return result;
+        }
 
         public static List<IslandPiece> For(RunPlan plan, IIsland island)
         {
