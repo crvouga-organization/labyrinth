@@ -400,18 +400,23 @@ namespace Labyrinth.Checks
             Console.WriteLine($"seed {island.Seed}: first edition {mark}");
         }
 
+        // The last pair in each list uses the loaded country road. That
+        // survey moved the roadside camp while leaving the landing fixed.
+        // Earlier surveys still mount their original road and first run.
         static readonly Dictionary<ulong, Dictionary<string, string>> SurveyedPorts = new()
         {
             [ulong.MaxValue] = new()
             {
                 ["B9169E5992097753"] = "DC0E88E00B5D03A6",
-                ["8372A6CF1582A871"] = "55F5E399F25A41D6"
+                ["8372A6CF1582A871"] = "55F5E399F25A41D6",
+                ["D3B5E562DBCC0617"] = "D74F45A716F397F8"
             },
             [0] = new()
             {
                 ["9103B76E9B87E2F9"] = "D590BF6F60D230A8",
                 ["F5A7A11D203FA3A3"] = "D1BD5347452E3FAA",
-                ["5FBA6B2017161653"] = "37BE704E55C8F4D1"
+                ["5FBA6B2017161653"] = "37BE704E55C8F4D1",
+                ["428D878A40AB4526"] = "82378EDD06E41584"
             }
         };
 
