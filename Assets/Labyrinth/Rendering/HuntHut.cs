@@ -206,6 +206,18 @@ namespace Labyrinth.Rendering
         void SedgeStock(ulong seed, uint stain)
         {
             Vector3 table = new Vector3(H.Trade, H.Bench, H.Counter);
+            // A short iron crane from the back jamb of the shutter keeps
+            // the flame above the bell handles, away from bedding and herbs.
+            var wall = new Vector3(H.Half - .07f, 2.19f, -H.Window - .064f);
+            var foot = new Vector3(H.Trade + .83f, 1.64f, H.Counter);
+            var arm = new Vector3(foot.X, wall.Y, foot.Z);
+            Block(wall - .12f * Y, .088f, .32f, .094f, Wrought, Metal);
+            Rod(wall, arm - .04f * X, .023f, .014f, Wrought, Metal, 7);
+            Rod(wall - .24f * Y, Vector3.Lerp(wall, arm, .68f), .018f, .009f, Wrought, Metal, 6);
+            var hanger = foot + .4f * Y;
+            Bent(Brass, Metal, 6, .008f, .006f, arm, hanger + .027f * Z, hanger - Y * .015f,
+                hanger - .023f * Z, hanger - .026f * Z + .03f * Y);
+            Lamp(foot, 1.2f, true);
             foreach (int i in Sides)
             {
                 float x = H.Trade + i * (H.Board - .12f);
@@ -311,6 +323,15 @@ namespace Labyrinth.Rendering
             Block(new Vector3(1.73f, .825f, H.Depth + .158f), 1.48f, .109f, .27f, Cedar, Wood);
             Jar(new Vector3(1.67f, .882f, H.Depth + .168f), .31f, 0x924e30, Sail);
             Jar(new Vector3(2.017f, .882f, H.Depth + .16f), .255f, 0x597871, Cedar);
+        }
+
+        // This room has a single chimney of lit glass. Measure the same
+        // vertices that the district lamp picker and offline viewer see.
+        internal Lantern WorkLight()
+        {
+            Lantern light = default;
+            foreach (var v in Vertices) if (v.Material == Glass) light.Extend(v.Position);
+            return light;
         }
 
         void Handbell(Vector3 at, float scale)

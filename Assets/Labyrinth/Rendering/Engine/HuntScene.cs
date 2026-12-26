@@ -100,6 +100,11 @@ namespace Labyrinth.Rendering
                         glowing[i].gameObject.SetActive(false);
                         break;
                     case SpotKind.Chime: Put(Shape(kind, Fittings.Chime)); break;
+                    case SpotKind.Hut when plan.Hut != null:
+                        var room = Fittings.Prop(spot.Kind, 0, plan);
+                        Put(Shape(kind, () => room));
+                        meshes.PlaceLight(room.WorkLight(), root, default);
+                        break;
                     case SpotKind.Hearth:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
                         coals = Shape(kind + 1, Fittings.CampCoals);

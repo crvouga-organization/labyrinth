@@ -29,6 +29,11 @@ namespace Labyrinth.Checks
             Require(built.Inside(hut.At(WoodlandHut.Trade, WoodlandHut.Counter), hut.Deck, eye, .3f, run, 0) &&
                     !built.Inside(hut.Caller, hut.Deck, eye, Mechanics.SailorRadius, run, 0), name + " bad reach");
             var mesh = Fittings.Prop(SpotKind.Hut, 0, plan);
+            var lamp = mesh.WorkLight();
+            Require(lamp.Lit && lamp.Radius > .04f && lamp.Radius < .18f &&
+                    MathF.Abs(lamp.Center.X - WoodlandHut.Trade) < WoodlandHut.Board &&
+                    MathF.Abs(lamp.Center.Z - WoodlandHut.Counter) < WoodlandHut.Lip &&
+                    lamp.Center.Y > 1.5f && lamp.Center.Y < WoodlandHut.Lintel, name + " missing work light above the counter");
             Require(mesh.Vertices.Count < 65536, name + " exceeds a single 16-bit mesh");
             // Test the actual opening independently of the contact solver.
             // The projected triangle must contain (x,y), and its intersection

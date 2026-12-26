@@ -270,7 +270,7 @@ namespace Labyrinth.Rendering
             foreach (var lamp in Lantern.In(chunk.Vertices)) PlaceLight(lamp, parent, origin);
         }
 
-        void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
+        internal void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
         {
             var lamp = new GameObject("Lantern").AddComponent<Light>();
             lamp.transform.SetParent(parent, false);
