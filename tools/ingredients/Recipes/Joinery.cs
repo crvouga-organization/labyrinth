@@ -8,10 +8,10 @@ namespace Labyrinth.Art
     {
         // Pivot the hull at the origin. The launch already uses boat space.
         // No island, survey or simulation is involved in making these parts.
-        internal Workshop()
+        internal Workshop(bool davits = false)
         {
             var delta = new Harbor(default).Ship;
-            harbor = new Harbor(new Point(-delta.X, -delta.Z));
+            harbor = new Harbor(new Point(-delta.X, -delta.Z), davits: davits);
         }
 
         internal IngredientFamily Ships()
@@ -23,7 +23,18 @@ namespace Labyrinth.Art
             Quarters();
             var quarters = new IngredientModel("quarters", 0, Take());
             TractionWheel();
-            return new IngredientFamily(new[] { home, tender, quarters, new IngredientModel("traction", 0, Take(1)) });
+            var ships = new List<IngredientModel> { home, tender, quarters, new IngredientModel("traction", 0, Take(1)) };
+            var yard = new Workshop(true);
+            yard.Schooner();
+            ships.Add(new IngredientModel("coastal", 0, yard.Take()));
+            yard.DavitPair();
+            ships.Add(new IngredientModel("davits", 0, yard.Take()));
+            for (TenderPart part = TenderPart.Cutter; part <= TenderPart.Drums; part++)
+            {
+                yard.RiggingPiece(part);
+                ships.Add(new IngredientModel(TenderRig.Name(part), 0, yard.Take(1)));
+            }
+            return new IngredientFamily(ships.ToArray());
         }
 
         internal IngredientFamily Joinery()

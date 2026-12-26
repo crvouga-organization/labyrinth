@@ -93,6 +93,7 @@ namespace Labyrinth.Contracts
             Yaw == 0 && next.Yaw == 0 ? next.Center-Center : next.World(Local(world))-world;
         public float Floor(Point world) => Sole + (Davits ? Tender.Rise(Local(world).Z) : 0);
         public bool Dry(Point world, float y) => Davits && y >= Sole - .12f && Contains(world);
+        public float Shut => Rules.Ease(Paid/.194f);
         public float RingY => Sole + Tender.Ring + Gathered*(Tender.Gather + Tender.Drop);
         public bool Contains(Point world, float padX = 0, float padZ = 0)
         {

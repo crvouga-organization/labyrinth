@@ -125,6 +125,18 @@ namespace Labyrinth.Art
         public IEnumerable<Chunk> Fleet(Harbor harbor)
         {
             var ships = Load("flagship");
+            if (harbor.Davits)
+            {
+                yield return Aboard(ships.Model("coastal").Geometry, harbor);
+                yield return Aboard(ships.Model("davits").Geometry, harbor);
+                for (TenderPart part = TenderPart.Cutter; part <= TenderPart.Drums; part++)
+                {
+                    var rigging = ships.Model(TenderRig.Name(part)).Geometry;
+                    Check(rigging.Group == 1);
+                    yield return rigging.Rigged(part);
+                }
+                yield break;
+            }
             var source = ships.Model("schooner").Geometry;
             var launch = ships.Model("launch").Geometry;
             Check(launch.Group == 1);

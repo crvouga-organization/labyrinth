@@ -376,7 +376,10 @@ namespace Labyrinth.Baking
             switch (recipe.Family)
             {
                 case "flagship":
-                    Check(products == 4);
+                    Check(products == 6+(int)TenderPart.Drums);
+                    var coastal = family.Model("coastal");
+                    SchoonerChecks.Verify(coastal.Geometry);
+                    Deck(coastal, 0, Harbor.ShipHalfLength);
                     Companionway(family);
                     Traction(family);
                     Deck(family.Model("schooner"), 0, Harbor.ShipHalfLength);

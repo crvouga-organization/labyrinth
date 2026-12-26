@@ -52,11 +52,13 @@ namespace Labyrinth.Art
     // and can go there, from the picture and from the far shadows.
     public sealed class Chunk
     {
-        // 0 fixed world, 1 translate by Harbor.Boat(phase) in XZ only, 2 water,
+        // 0 fixed world, 1 moving boat or associated gear, 2 water,
         // 3 rotate in world space about District.Wheel(island).
         public readonly byte Group;
         // One part in the boat frame rides the straight cable. Its axle
         // translates with the launch, without taking the wave roll.
+        public TenderPart Davit { get; private set; }
+        internal Chunk Rigged(TenderPart part) => new Chunk(1, Vertices, Indices) { Davit = part };
         public bool HaulWheel { get; private set; }
         internal Chunk TurningOnLine() => new Chunk(1, Vertices, Indices) { HaulWheel = true };
         public Vertex[] Vertices { get; private set; }
@@ -148,8 +150,21 @@ namespace Labyrinth.Art
             var art = new Workshop(island);
             art.Schooner();
             yield return art.Take();
-            art.Launch();
-            yield return art.Take(1);
+            if (island.Port.Harbor.Davits)
+            {
+                art.DavitPair();
+                yield return art.Take();
+                for (TenderPart part = TenderPart.Cutter; part <= TenderPart.Drums; part++)
+                {
+                    art.RiggingPiece(part);
+                    yield return art.Take(1).Rigged(part);
+                }
+            }
+            else
+            {
+                art.Launch();
+                yield return art.Take(1);
+            }
             foreach (var chunk in Shore(island, art, null)) yield return chunk;
         }
 #endif
@@ -172,14 +187,17 @@ namespace Labyrinth.Art
             {
                 art.Quarters();
                 yield return art.Take();
-                art.TractionWheel();
-                yield return art.Take(1).TurningOnLine();
+                if (!island.Port.Harbor.Davits)
+                {
+                    art.TractionWheel();
+                    yield return art.Take(1).TurningOnLine();
+                }
             }
             else
 #endif
             {
                 yield return ingredients.Quarters(island.Port.Harbor);
-                yield return ingredients.HaulWheel();
+                if (!island.Port.Harbor.Davits) yield return ingredients.HaulWheel();
             }
             var harbor = island.Port.Harbor;
             for (int i = 0; i < harbor.Wharf.Count; i++)
