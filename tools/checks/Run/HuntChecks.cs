@@ -38,15 +38,19 @@ namespace Labyrinth.Checks
                     Point near = fire.At + way * 1.7f;
                     float y = island.Sample(near).Y;
                     if (!open && !plan.Built.Inside(near, y, y + 1.7f, Simulation.Mechanics.SailorRadius, run, 0) &&
-                        run.Mending(0, near, false, y))
+                        plan.ByHearth(fire, near, y, run))
                     {
-                        Require(!run.Mending(0, near, true, y) && !run.Mending(0, near, false, y + 6),
-                            $"Moving or on the wrong floor by the fire at {fire.At} on {island.Seed}");
+                        Require(run.Mending(0, near, false, y) && !run.Mending(0, near, true, y) &&
+                            !plan.ByHearth(fire, near, y + 6, run),
+                            $"Failed the standing or floor check by the fire at {fire.At} on {island.Seed}");
                         open = true;
                     }
                     Point far = fire.At + way * (RunRules.FireReach - .1f);
                     float ground = island.Sample(far).Y;
-                    if (!run.Mending(0, far, false, ground)) continue;
+                    // Adjacent courts can each have a fire against this
+                    // partition. Trace the heat from the bowl under test.
+                    if (!plan.ByHearth(fire, far, ground, run)) continue;
+                    Require(run.Mending(0, far, false, ground), $"Missed an open hearth on {island.Seed}");
                     foreach (var wall in island.FittedWalls())
                     {
                         if (!wall.Contains(fire.At, RunRules.FireReach) || wall.Top <= MathF.Max(fire.Y, ground) + 1) continue;
