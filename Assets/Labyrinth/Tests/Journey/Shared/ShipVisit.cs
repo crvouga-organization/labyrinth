@@ -228,20 +228,28 @@ namespace Labyrinth.Tests.Journey
                     game.Hold.Count == 0 && game.Grip == Grip.Free && game.PaidMask == 0,
                     "launch moved the account or cargo");
             }
-            void MoveTo(int id, Point target)
+            string Contact(int id)
+            {
+                var boat = Harbor.Passage(game.Phase);
+                var body = game.Seat(id).Body;
+                return $"{id} at {boat.Local(body.Position)} on {body.Support}, " +
+                    $"clearance {body.Y - boat.Floor(body.Position):F3} m, vertical {body.Vertical:F3} m/s";
+            }
+            void MoveTo(int id, Point target, float arrival = .041f)
             {
                 for (int i = 0; i < Rules.Hz*8; ++i)
                 {
                     Point delta = target-game[id].Position;
-                    if (delta.Length < .041f) return;
+                    if (delta.Length < arrival) return;
                     Advance(id,Approach(id,delta.Unit*MathF.Min(1,delta.Length*7.45f),delta));
                 }
-                Check(false,$"passenger {id} blocked at {game[id].Position} going to {target}");
+                Check(false,$"passenger {Contact(id)} blocked going to {target}");
             }
             void Order(int id, UseAction action)
             {
                 var offer = game.Hint(id);
-                Check(offer.Action == action,$"seat {id} expected {action}, offered {offer.Action}");
+                Check(offer.Action == action,$"seat {id} expected {action}, offered {offer.Action}. " +
+                    $"{Contact(0)}, {Contact(1)}, {Contact(2)}, {Contact(3)}");
                 Advance(id,Input(id,verb:Verb.Use));
             }
             Point station = Harbor.Ship + new Point(-1.02f,Tender.Station);
@@ -267,6 +275,7 @@ namespace Labyrinth.Tests.Journey
             for (int i = 0; i < Rules.Crew; ++i) Board(i,i == Rules.Crew-1);
             Order(2,UseAction.Ashore);
             float forward = 0;
+            var returnAt = new Point[Rules.Crew];
             for (int t = 1; t < 2*Harbor.Crossing; t++)
             {
                 Check(game.Phase == t,"lost travel on the loaded crossing");
@@ -276,9 +285,10 @@ namespace Labyrinth.Tests.Journey
                     var p = game[id];
                     Point local = craft.Local(p.Position);
                     bool pressing = id == 3 && t > Harbor.Crossing;
+                    Point resting = t > Harbor.Crossing ? returnAt[id] : Place(id);
                     Check(game.Seat(id).Body.On(Support.Boat) && MathF.Abs(p.Y-craft.Floor(p.Position)) < .096f &&
                         (pressing ? MathF.Abs(local.X) < .08f && local.Z > 2.04f && local.Z < 2.56f :
-                                    local.Distance(Place(id)) < .103f),$"lost passenger {id} at {t}, local {local}");
+                                    local.Distance(resting) < .103f),$"lost passenger {Contact(id)} at {t} from {resting}");
                     if (pressing)
                     {
                         int elapsed = t-Harbor.Crossing;
@@ -297,6 +307,18 @@ namespace Labyrinth.Tests.Journey
                     Advance(2,Input(2,verb:Verb.Use));
                     Check(game.Phase == Harbor.Crossing,"cut loose under a boarding foot");
                     MoveTo(3,Harbor.Berth+new Point(-.01f,2.17f));
+                    // Passing the third body between the front pair
+                    // shoulders both of them out to the gunwales. Make
+                    // the starboard station explicit even on a fixture
+                    // without capsule-to-capsule pressure.
+                    MoveTo(2, Harbor.Berth + new Point(.64f,.714f), .009f);
+                    for (int id = 0; id < 3; id++)
+                    {
+                        Point q = returnAt[id] = craft.Local(game[id].Position);
+                        Check(game.Seat(id).Body.On(Support.Boat) && q.Distance(Place(id)) < Mechanics.SailorRadius &&
+                            MathF.Abs(q.X) + Mechanics.SailorRadius <= Tender.Beam(q.Z),
+                            $"unseated while passing, {Contact(id)}");
+                    }
                     Order(2,UseAction.Home);
                 }
                 else if (t > Harbor.Crossing && t < Harbor.Crossing+22)

@@ -88,7 +88,10 @@ namespace Labyrinth.Simulation
                     else if (MathF.Abs(q.X) < Tender.Landing+r && q.Z > Tender.Head-r &&
                              q.Z < Tender.HalfLength+r) return false;
                 }
-            if (launch.Contains(me.Position, .42f, .95f))
+            // At the thwarts two crew can pass a third between them.
+            // The rail limits the outside boot, so reserve the radius
+            // of the actual upright capsule inside the moving hull.
+            if (launch.Contains(me.Position, launch.Davits ? Mechanics.SailorRadius : .42f, .95f))
                 return MathF.Abs(me.Y - launch.Floor(me.Position)) <= .32f;
 
             // Recall an empty boat from the opposite dock. A passenger always has priority.

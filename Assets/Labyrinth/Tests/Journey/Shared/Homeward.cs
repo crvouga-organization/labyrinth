@@ -199,6 +199,11 @@ namespace Labyrinth.Tests.Journey
                 trial.Check(trial.game.Phase == Harbor.Crossing && trial.game.HeldBy(0),"lowered the brow through a boot");
                 trial.Go(Harbor.Berth+new Point(.014f,1.086f),1);
                 Point rider = trial.game[1].Position-Harbor.Berth;
+                var arrived = trial.game.Seat(1).Body;
+                var alongside = Harbor.Passage(Harbor.Crossing);
+                float arrival = arrived.Y-alongside.Floor(arrived.Position);
+                trial.Check(arrived.On(Support.Boat) && System.MathF.Abs(arrival) < .1f,
+                    $"descending brow at {rider}, {arrived.Support}, clearance {arrival:F3} m, vertical {arrived.Vertical:F3} m/s");
                 trial.Use(UseAction.Home);
                 do
                 {
@@ -207,7 +212,8 @@ namespace Labyrinth.Tests.Journey
                     trial.Check(trial.game.HeldBy(0) && !trial.game.Won &&
                         feet.Position.Distance(pose.World(rider)) < .12f &&
                         System.MathF.Abs(feet.Y-pose.Floor(feet.Position)) < .1f,
-                        $"rider on loaded brow at {pose.Tick}, {pose.Local(feet.Position)}, y {feet.Y-pose.Sole:F3}");
+                        $"rider on loaded brow at {pose.Tick}, {pose.Local(feet.Position)}, y {feet.Y-pose.Sole:F3}, " +
+                        $"{trial.game.Seat(1).Body.Support} from {rider}, clearance {arrival:F3} m");
                     trial.Step();
                 }
                 while (trial.game.Phase > 0);

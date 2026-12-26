@@ -155,7 +155,7 @@ namespace Labyrinth.Simulation
             Body b = this[(BodyId)seat];
             if (crew.CanCastOff(seat))
             {
-                if (b.On(Support.Boat) && Harbor.OnBoat(p.Position, Phase, 0.42f, 0.95f))
+                if (b.On(Support.Boat))
                     return new Interaction(Phase == 0 ? UseAction.Ashore : UseAction.Home);
                 Point bell = Harbor.Recall(Phase);
                 if (b.On(Phase == 0 ? Support.Pier : Support.Ship) && Near(p, bell, Harbor.Deck))

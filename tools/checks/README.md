@@ -63,6 +63,17 @@ only that walk. Use `--light` to land from the ship, walk in through the oil
 store, reload on the spiral stair and return to the quay. Repeat with
 `ShipVisitTests` for Unity Physics.
 
+On a side launch, `--ship` also checks the 0.31 m rounded boot against
+the moving brow box at 1 cm intervals. The cap on walking pace at the
+breast hook reserves half the normal load for traction. The four-person
+crossing sends a passenger between the forward pair, then checks that
+the sailor pressed to 0.64 m off centre can still order the boat home.
+Only a real supporting contact permits that order. The two-island
+journey reverses a second sailor over the crest with the carrier aboard.
+Check the actual support, velocity and clearance on the return. Portable
+contacts use the surveyed tread height and cannot reproduce a lost
+solver contact on the rounded lip.
+
 The journey writes the eye trace and optional action CSV under
 `.local/review`. Replay checks the full trace and, when requested, the sparse
 actions. Add `--overnight` to cross again after dawn. The recorded sight check

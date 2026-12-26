@@ -106,7 +106,10 @@ namespace Labyrinth.Checks
                         return;
                     }
                     if (ship || !sweep && !crew.HasValue)
+                    {
+                        CheckBrow(chart.First.Port.Harbor);
                         Console.WriteLine(JourneyDriver.VisitShip(chart, life => new SurveyContacts()));
+                    }
                     if (ship) return;
                     if (crew == 4)
                     {

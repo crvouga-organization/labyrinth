@@ -42,15 +42,14 @@ namespace Labyrinth.Simulation
                     Point turn = b.Position - Island.Port.Beacon;
                     if (turn.Squared <= LightStation.Rim * LightStation.Rim && QuayFitting.Light(Island).Winding)
                         v = StairVelocity(turn, v);
-                    if (b.On(Support.Boat) && frame.Launch.Slope > 0 && frame.Launch.Local(b.Position).Z > frame.Launch.Heel - .25f &&
-                        v.Squared > 9) v = v.Unit * 3;
+                    v = TenderStep.Walk(frame.Launch, b, v);
                     v += Drift(b) * Rules.Hz;
                     bool swimming = Float(b, ref v, ref rise, false);
                     v = AroundWalkers(id, b, v);
                     v = AroundGuardians(id, b, v);
                     v = AroundRun(id, b, v);
                     if (b.On(Support.Boat) && frame.Launch.Davits) v = AtBrow(b.Position,v);
-                    if (!swimming) rise = WalkingRise(b, v);
+                    if (!swimming) rise = WalkingRise(b, v, true);
                 }
                 frame.Bodies[seat] = new BodyDrive(b, Mass(id), Mechanics.SailorRadius, Mechanics.SailorHeight, v, rise);
             }
@@ -122,12 +121,14 @@ namespace Labyrinth.Simulation
 
         // Match measured rising ground while planted. Unloading a foot at a ledge
         // does not project the body onto a lower surface or through an obstruction.
-        float WalkingRise(Body b, Point v)
+        float WalkingRise(Body b, Point v, bool walking = false)
         {
             if (b.On(Support.Boat) && frame.Launch.Davits)
             {
                 Point target = b.Position + v * Rules.Seconds;
-                float rise = frame.LaunchTo.Floor(target)-frame.Launch.Floor(b.Position);
+                float rise = walking
+                    ? TenderStep.Bearing(frame.LaunchTo, target) - TenderStep.Bearing(frame.Launch, b.Position)
+                    : frame.LaunchTo.Floor(target) - frame.Launch.Floor(b.Position);
                 return MathF.Abs(rise) <= .22f ? rise*Rules.Hz : b.Vertical;
             }
             return WalkingRise(Island, b, v);
