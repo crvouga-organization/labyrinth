@@ -326,11 +326,15 @@ namespace Labyrinth.Motion
             shoulderYaw = Turn(shoulderYaw, input.Yaw + 0.28f * attention * (1 - grip), 6, dt);
             hipYaw = Turn(hipYaw, input.Yaw, 12, dt);
             float pitch = attending ? input.Work.Pitch : Clamp(input.Pitch, -0.94f, 0.94f);
-            if (touch.Working && input.Thwart is Point workSeat)
+            if (touch.Side != 0 && input.Thwart is Point workSeat)
             {
-                var aim = new Point(touch.Palm.X, touch.Palm.Z) - workSeat;
-                float eyes = input.Bottom + benchHeight + h * .476f;
-                pitch = MathF.Atan2(touch.Palm.Y - eyes, aim.Length);
+                float eyes = HouseBench.Eyes(benchHeight, h, touch.Amount);
+                if (touch.Working)
+                {
+                    var aim = new Point(touch.Contact.X, touch.Contact.Z) - workSeat;
+                    pitch = MathF.Atan2(touch.Contact.Y - input.Bottom - eyes, aim.Length);
+                }
+                else if (input.Cheer > 0) pitch = MathF.Atan2(1.4f - eyes, input.Gaze.Length);
             }
             headPitch += (pitch * 0.72f + glance.Y * 0.32f - 0.039f * speaking - headPitch) * Follow(9, dt);
             eyePitch += (pitch + glance.Y + correction.Y - eyePitch) * Follow(34, dt);

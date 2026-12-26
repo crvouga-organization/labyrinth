@@ -84,6 +84,52 @@ namespace Labyrinth.Life
             foreach (var p in visit.Route) m.Path.Points[m.Path.Count++] = p;
         }
 
+        // The person is seated behind the stance where their feet stop.
+        // Check both the distance to them and sight at their seated eyes.
+        bool CanAnswerAtBench(in Resident r, Mind m, in Sailor visitor)
+        {
+            if (m.Bench == null || m.Work < Hz || !m.Up || m.Pursuing || !visitor.Active || r.Moving || r.LoadKg != 0 ||
+                r.Job is not (Job.Rest or Job.Tend or Job.Greet)) return false;
+            var b = m.Bench.Bench;
+            if (!r.Destination.Equals(b.At) || r.Position.Distance(b.At) > .03f ||
+                Point.Forward(r.Yaw).Dot(b.Facing) < .995f || Beside(b.Seat, b.At, visitor.Position) < .67f)
+                return false;
+            Point toward = b.Seat - visitor.Position;
+            float rise = visitor.Y - r.Y;
+            if (toward.Squared + rise * rise >= Harbor.Reach * Harbor.Reach ||
+                toward.Dot(Point.Forward(visitor.Yaw)) <= .5f * toward.Length) return false;
+            float reach = r.Job == Job.Tend ? HouseBench.Reach(r.Phase) : 0;
+            return ground.Visible(b.Seat, r.Y + HouseBench.Eyes(b.Height, r.Identity.Height, reach),
+                                  visitor.Position, visitor.Y + 1.4f);
+        }
+
+        bool AnswerAtBench(ref Resident r, Mind m, in HouseBench b)
+        {
+            // A directed call has a reply. The normal conversation action
+            // already records a partner and sends its own voice.
+            if (m.Glance == 0 && (m.LastAlarm == 0 || Tick - m.LastAlarm >= 2 * Hz))
+            {
+                for (int i = 0; i < visitors.Length; i++)
+                {
+                    if (!calls[i] || !CanAnswerAtBench(r, m, visitors[i])) continue;
+                    m.Attention = visitors[i].Position;
+                    m.LastAlarm = Tick;
+                    bool familiar = Greet(m, people.Length + i);
+                    Sound(Source.Resident, r.Id, LifeCue.Greet, b.Seat,
+                          r.Y + HouseBench.Eyes(b.Height, r.Identity.Height, 0), familiar ? .42f : .57f);
+                    break;
+                }
+            }
+            int seat = m.Partner - people.Length;
+            if (m.Glance <= 0 || m.Alarm || (uint)seat >= visitors.Length) return false;
+            if (CanAnswerAtBench(r, m, visitors[seat])) m.Attention = visitors[seat].Position;
+            else m.Glance = Math.Min(m.Glance, 5);
+            Pause(ref r, m, Job.Greet, b.At + b.Facing);
+            r.Motion.Gaze = m.Attention;
+            m.Glance--;
+            return true;
+        }
+
         bool AtBench(ref Resident r, Mind m)
         {
             var visit = m.Bench;
@@ -100,6 +146,7 @@ namespace Labyrinth.Life
             }
             if (!leave)
             {
+                if (AnswerAtBench(ref r, m, b)) return true;
                 // Sit before reaching. Finish each inspection before looking
                 // outside, then turn back when the hands have had a rest.
                 int strokes = 2 + Math.Min(3, r.Deliveries);
@@ -114,6 +161,7 @@ namespace Labyrinth.Life
             }
             // Retrace the actual bends already passed, even if a visitor
             // stopped us halfway. No squeeze past a blocked stool.
+            if (r.Job == Job.Greet) m.Glance = 0;
             var path = m.Path;
             int k = path.Waiting ? visit.Route.Length - 2 : Math.Max(0, path.Index - 1);
             Assign(ref r, m, Errand.Bed, r.Home.Bed);

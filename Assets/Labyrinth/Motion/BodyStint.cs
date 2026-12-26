@@ -16,15 +16,17 @@ namespace Labyrinth.Motion
 
     internal readonly struct BenchReach
     {
-        public readonly Vector3 Palm, Rest;
+        public readonly Vector3 Contact, Rest;
         public readonly int Side;
         public readonly bool Working;
-        public readonly float Amount;
+        public readonly float Amount, Lift;
 
-        public BenchReach(Vector3 palm, int side, float amount, Vector3 rest, bool working)
+        public BenchReach(Vector3 contact, int side, float amount, Vector3 rest, bool working, float lift)
         {
-            Palm = palm; Side = side; Amount = amount; Rest = rest; Working = working;
+            Contact = contact; Side = side; Amount = amount; Rest = rest; Working = working; Lift = lift;
         }
+
+        public Vector3 Palm(float stature) => Contact + Vector3.UnitY * (Lift * stature);
     }
 
     // Sitting, and the tools of an ordinary day. Lengths are shares of height,
@@ -48,11 +50,15 @@ namespace Labyrinth.Motion
             input.Stint = Stint.Sit;
             if (bench.Piece.Radius <= 0) return;
             float t = cycle % 1;
-            float pressure = Ease((t - .03f) / .27f) * Ease((.97f - t) / .27f);
+            float pressure = HouseBench.Reach(t);
             Point at = bench.Surface(Ease((t - .30f) / .40f), out float y);
             int side = bench.Outward.Dot(bench.Facing.Right) < 0 ? 1 : -1;
-            input.Touch = new BenchReach(XYZ(at, y + .028f), side, working ? pressure : 0,
-                                         XYZ(bench.Edge, bench.Board + .052f), working);
+            // The wrist rides above the curled fingertips. For a steep
+            // handle the hand can rest beside it instead of over it.
+            float slope = MathF.Abs(bench.Piece.Start - bench.Piece.End) / bench.Piece.A.Distance(bench.Piece.B);
+            float lift = .024f - .006f * Ease(slope * 2);
+            input.Touch = new BenchReach(XYZ(at, y), side, working ? pressure : 0,
+                                         XYZ(bench.Edge, bench.Board), working, lift);
         }
 
         // Reach from the shoulder on the table side. The seat carries the
@@ -62,7 +68,7 @@ namespace Labyrinth.Motion
         {
             float amount = touch.Amount * Ease((seated - .8f) * 5);
             Point near = center + Point.Forward(yaw).Right * (.5f * shape.Shoulders * touch.Side);
-            Point reach = new Point(touch.Palm.X, touch.Palm.Z) - near;
+            Point reach = new Point(touch.Contact.X, touch.Contact.Z) - near;
             float lean = Clamp((reach.Length - shape.Arm - shape.Forearm + .12f) / shape.Height, .042f, .15f);
             bend += (reach.Unit * lean - bend) * amount;
             extension += amount * (.278f - MathF.Sqrt(.278f * .278f - lean * lean));
@@ -142,9 +148,12 @@ namespace Labyrinth.Motion
             leftOar = input.PullLeft; rightOar = input.PullRight;
             // At the end of the visit the working hand leaves the edge
             // as the resident rises. An already loaded hand takes priority.
-            if (!cut && touch.Side != 0 && input.Touch.Side == 0 && seated > 0 && !sits &&
-                !input.Handles.Active && input.LoadKg == 0 && input.Life == Condition.Awake)
-                touch = new BenchReach(touch.Palm, touch.Side, MathF.Max(0, touch.Amount - dt * 4), touch.Rest, false);
+            bool releasing = touch.Amount > 0 && touch.Side == input.Touch.Side && !input.Touch.Working;
+            bool rising = input.Touch.Side == 0 && seated > 0 && !sits && !input.Handles.Active &&
+                          input.LoadKg == 0 && input.Life == Condition.Awake;
+            if (!cut && touch.Side != 0 && (releasing || rising))
+                touch = new BenchReach(touch.Contact, touch.Side, MathF.Max(0, touch.Amount - dt * 4),
+                                       touch.Rest, false, touch.Lift);
             else touch = input.Touch;
             if (sits && input.Thwart.HasValue)
             {
@@ -195,7 +204,10 @@ namespace Labyrinth.Motion
                 // Rest at the rail opposite the safe grip. Reaching from a
                 // knee instead would swing the sleeve through the tabletop.
                 float u = touch.Amount * Ease((seated - .8f) * 5);
-                lap = Vector3.Lerp(touch.Rest, touch.Palm, u) + Vector3.UnitY * (.34f * u * (1 - u));
+                // Raise the hand a little when turning to answer.
+                float lift = .037f + .024f * MathF.Max(0, cheer);
+                var rest = touch.Rest + Vector3.UnitY * (lift * shape.Height);
+                lap = Vector3.Lerp(rest, touch.Palm(shape.Height), u) + Vector3.UnitY * (.34f * u * (1 - u));
             }
             else if (touch.Side != 0) lap.Y += shape.Height * .015f;
             hand = Vector3.Lerp(hand, lap, Ease(seated));

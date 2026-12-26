@@ -56,13 +56,24 @@ namespace Labyrinth.Checks
         // Check the whole sleeve on the way up, along the working length
         // and on the way down. Include the iron behind the grip. The hook
         // uses its full annulus and the flat blades their bounding rectangles.
-        static float IronGap(MarketRole role, float x, float z, float y)
+        static float ToolGap(MarketRole role, float x, float z, float y)
         {
             static float Outside(float p, float lo, float hi) => Max(0, Max(lo - p, p - hi));
             static float Gap(float a, float b, float c) => Sqrt(a * a + b * b + c * c);
             x += BenchPiece.Offset(role);
             switch (role)
             {
+                case MarketRole.Miller:
+                    // Clear the full tilted hoop including its cord and the
+                    // whole bowl. Keep the space under the leaning rim solid.
+                    float bowl = Gap(Max(0, new Point(x - BenchPiece.MealAt, z).Length - BenchPiece.MealRadius),
+                                     Outside(y, 0, BenchPiece.MealLip), 0);
+                    float lean = BenchPiece.SieveLean, scale = Sqrt(1 + lean * lean);
+                    float up = y - BenchPiece.SieveHeight, outwards = z - BenchPiece.SieveZ;
+                    float depth = (outwards + up * lean) / scale - BenchPiece.SieveRear;
+                    float rim = new Point(x, (up - outwards * lean) / scale).Length - BenchPiece.SieveR;
+                    return Min(bowl, Gap(Max(0, rim - BenchPiece.Binding),
+                               Outside(depth, 0, BenchPiece.SieveDepth + BenchPiece.Binding), 0));
                 case MarketRole.Farmer:
                     var hook = BenchPiece.Sickle;
                     float r = new Point(x - hook.B.X - .18f, z - hook.B.Z).Length;
@@ -80,6 +91,21 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void ScoopSupport()
+        {
+            var scoop = BenchPiece.Scoop;
+            var centre = new Point(BenchPiece.MealAt, 0);
+            float first = scoop.A.Distance(centre), run = scoop.A.Distance(scoop.B);
+            float slope = (scoop.End - scoop.Start) / run;
+            float underside = scoop.Start - scoop.Radius * Sqrt(1 + slope * slope);
+            float Gap(float r) => Abs(underside + (r - first) * slope - BenchPiece.MealLip);
+            // Across a flat and at a vertex of the seven-sided rim.
+            float corner = BenchPiece.MealRadius * .95f;
+            Require(Gap(corner) < .003f && Gap(corner * Cos(PI / 7)) < .003f &&
+                    first + run * scoop.Grip > BenchPiece.MealRadius && underside < BenchPiece.MealLip,
+                    "the scoop must rest on the bowl rim with room for a hand");
+        }
+
         static void SweepBench(ulong seed, in Resident who, in Interior room, in HouseBench bench)
         {
             if (bench.Piece.Radius == 0) return;
@@ -89,7 +115,7 @@ namespace Labyrinth.Checks
             foreach (float height in new[] { 1.5f, who.Identity.Height, 1.96f })
             {
                 var body = new BodyMotion(BodyShape.Resident(who.Identity.Face, height));
-                float blade = 10, wood = 10, gap = 0, step = 0;
+                float clearance = 10, wood = 10, gap = 0, step = 0;
                 Vector3 prior = default;
                 for (int k = -80; k < 193; ++k)
                 {
@@ -104,13 +130,13 @@ namespace Labyrinth.Checks
                     var arm = side > 0 ? pose.RightArm : pose.LeftArm;
                     if (prior != default) step = Max(step, Vector3.Distance(prior, arm.Elbow));
                     prior = arm.Elbow;
-                    if (input.Touch.Amount >= .9999f) gap = Max(gap, Vector3.Distance(input.Touch.Palm, arm.Hand));
+                    if (input.Touch.Amount >= .9999f) gap = Max(gap, Vector3.Distance(input.Touch.Palm(height), arm.Hand));
                     for (int j = 0; j <= 20; j++)
                     {
                         var p = Vector3.Lerp(arm.Hand, arm.Elbow, j / 20f);
                         Point d = new Point(p.X, p.Z) - room.Bench.Center;
                         float x = d.Dot(bench.Facing), z = d.Dot(bench.Outward), y = p.Y - bench.Board;
-                        blade = Min(blade, IronGap(who.Role, x, z, y));
+                        clearance = Min(clearance, ToolGap(who.Role, x, z, y));
                         if (z <= room.Bench.Depth * .5f + .044f && Abs(x) <= room.Bench.Length * .5f + .04f)
                         {
                             bool block = room.Counter.Length > 0 && z < .285f && Abs(x) < .645f;
@@ -118,13 +144,103 @@ namespace Labyrinth.Checks
                         }
                     }
                 }
-                Require(gap < .003f && step < .10f && blade > .05f && wood > .032f,
-                    $"bench {seed}/{who.Id}, {height:F3} m, gap {gap:F4}, elbow {step:F4}, blade {blade:F4}, wood {wood:F4}");
+                Require(gap < .003f && step < .10f && clearance > .05f && wood > .032f,
+                    $"bench {seed}/{who.Id}, {height:F3} m, gap {gap:F4}, elbow {step:F4}, clearance {clearance:F4}, wood {wood:F4}");
             }
+        }
+
+        static BodyInput BenchInput(ISettlement town, in Resident r)
+        {
+            var actor = new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw),
+                r.Velocity, r.Gaze, r.LoadKg, r.Phase, pose: (byte)r.Job);
+            var floor = new FootSupport(r.Position, r.Y);
+            var input = new BodyInput(r.Position, r.Y, r.Yaw, r.Velocity, floor, floor) { Gaze = r.Gaze - r.Position };
+            WorkObservation.Bedroom(town, actor, ref input);
+            DayLife.Observe(town, actor, ref input);
+            input.Work = WorkObservation.Observe(town, actor, actor, 1);
+            return input;
+        }
+
+        static void BenchConversation(ISettlement town, Village source, int id, HouseBench b)
+        {
+            var worker = source.Residents[id];
+            var ground = new Ground(town, source.Farmer >= 0);
+            Sailor Looking(Point at)
+            {
+                var s = LifeWitness(town, at, (b.Seat - at).Yaw);
+                s.Y = worker.Home.Floor;
+                return s;
+            }
+            var caller = Looking(b.At + b.Outward * .9f);
+            var back = caller;
+            back.Yaw += PI;
+            var outside = Looking(b.Seat - b.Outward * 1.78f - b.Facing * .54f);
+            var distant = Looking(b.Seat + b.Outward * (Harbor.Reach + .08f));
+            Require(ground.Clear(caller.Position, caller.Position, .325f, worker.Home.Plot, worker.Home) &&
+                    source.CanAnswer(id, caller), $"no caller stance at {town.Seed}/{id}");
+            Require(!source.CanAnswer(id, back) && !source.CanAnswer(id, distant) &&
+                    outside.Position.Distance(b.Seat) < Harbor.Reach && !source.CanAnswer(id, outside),
+                    $"visitor at {town.Seed}/{id} sight, facing or reach");
+            var crew = new[] { caller };
+            var call = new[] { new Command(1, default, caller.Yaw, action: Verb.Call) };
+            var quiet = Planted(town, Reload(town, source));
+            var heard = Planted(town, Reload(town, source));
+            var body = new BodyMotion(BodyShape.Resident(worker.Identity.Face, worker.Identity.Height));
+            var working = BenchInput(town, worker);
+            body.Step(working, Rules.Seconds);
+            LifeTick(town, quiet, crew);
+            LifeTick(town, heard, crew, call);
+            int voices = 0;
+            foreach (var e in heard.Events)
+                if (e.Source == Source.Resident && e.Id == id && e.Cue == LifeCue.Greet && e.Position.Equals(b.Seat)) voices++;
+            var replay = Planted(town, Reload(town, heard));
+            int greeting = 0;
+            bool paused = false, returned = false;
+            Require(quiet.Residents[id].Job == Job.Tend && heard.Residents[id].Job == Job.Greet &&
+                    heard.Residents[id].Gaze.Equals(caller.Position) && voices == 1, $"call at {town.Seed}/{id}");
+            for (int t = 0; t < 4 * Rules.Hz; t++)
+            {
+                var r = heard.Residents[id];
+                var input = BenchInput(town, r);
+                var pose = body.Step(input, Rules.Seconds);
+                var hand = working.Touch.Side > 0 ? pose.RightArm.Hand : pose.LeftArm.Hand;
+                Require(r.Position.Equals(worker.Position) && pose.OnBench && pose.Seated > .99f &&
+                        r.Load == worker.Load && r.Deliveries == worker.Deliveries &&
+                        quiet.Clock == heard.Clock && quiet.WheelPhase == heard.WheelPhase, $"left seat on {town.Seed}/{id}");
+                if (r.Job == Job.Greet)
+                {
+                    greeting++;
+                    paused |= !input.Touch.Working && input.Gaze.Equals(caller.Position - b.Seat) &&
+                              Vector3.Distance(hand, working.Touch.Palm(body.Height)) > .07f;
+                }
+                if (r.Job == Job.Tend && input.Touch.Amount > .9999f &&
+                    Vector3.Distance(hand, input.Touch.Palm(body.Height)) < .003f)
+                {
+                    returned = true;
+                    break;
+                }
+                LifeTick(town, quiet, crew);
+                // Calling again while they answer cannot start a second reply.
+                LifeTick(town, heard, crew, t == 0 ? call : null);
+                LifeTick(town, replay, crew, t == 0 ? call : null);
+                SameLifeEvents(heard, replay);
+                foreach (var e in heard.Events)
+                    if (e.Source == Source.Resident && e.Id == id) Require(e.Cue != LifeCue.Greet, "duplicate reply");
+            }
+            Require(paused && returned && heard.Save().AsSpan().SequenceEqual(replay.Save()),
+                    $"greeting on {town.Seed}/{id}, paused={paused}, resumed={returned}");
+            // In the trading conversation the expedition already sends the voice.
+            quiet.Answer(id, 0, caller.Position);
+            LifeTick(town, quiet, crew);
+            Require(quiet.Residents[id].Job == Job.Greet, "lost the conversation at the bench");
+            foreach (var e in quiet.Events)
+                if (e.Source == Source.Resident && e.Id == id) Require(e.Cue != LifeCue.Greet, "duplicate trade voice");
+            Console.WriteLine($"House {town.Seed}/{id} replied at {source.Tick + 1}, {greeting} ticks, resumed after reload");
         }
 
         static void BenchDays(string[] surveys)
         {
+            ScoopSupport();
             int total = 0, checks = 0;
             foreach (string spec in surveys)
             {
@@ -165,13 +281,7 @@ namespace Labyrinth.Checks
                             trial = true;
                             checks++;
                         }
-                        var actor = new ActorPose(i, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw),
-                            r.Velocity, r.Gaze, r.LoadKg, r.Phase, pose: (byte)r.Job);
-                        var floor = new FootSupport(r.Position, r.Y);
-                        var input = new BodyInput(r.Position, r.Y, r.Yaw, r.Velocity, floor, floor) { Gaze = r.Gaze - r.Position };
-                        WorkObservation.Bedroom(town, actor, ref input);
-                        DayLife.Observe(town, actor, ref input);
-                        input.Work = WorkObservation.Observe(town, actor, actor, 1);
+                        var input = BenchInput(town, r);
                         var pose = motions[i].Step(input, Rules.Seconds);
                         if (r.Job != Job.Tend || pose.Seated < .999f) continue;
                         Require(pose.OnBench && r.LoadKg == 0 && Abs(r.Y - rooms[i].Floor) < .001f &&
@@ -186,19 +296,25 @@ namespace Labyrinth.Checks
                             $"foot={pose.LeftFoot.Sole.Y-r.Y:F4}/{pose.RightFoot.Sole.Y-r.Y:F4} yaw={r.Yaw:F3} target={seat.Facing.Yaw:F3} phase={r.Phase:F3}");
                         if (input.Touch.Amount < .9999f) continue;
                         var hand = input.Touch.Side > 0 ? pose.RightArm.Hand : pose.LeftArm.Hand;
-                        gap = Max(gap, Vector3.Distance(hand, input.Touch.Palm));
+                        gap = Max(gap, Vector3.Distance(hand, input.Touch.Palm(r.Identity.Height)));
                         Require(gap < .003f, $"lost the workpiece on {town.Seed}/{i} t={v.Tick}, {gap:F3} m");
                         if (!worked[i]) { use++; worked[i] = true; }
                         touches++;
                         if (!reloaded)
                         {
+                            BenchConversation(town, v, i, seat);
                             v = Planted(town, Reload(town, v));
                             reloaded = true;
                         }
                     }
                 } while (v.Clock != 0 && v.Tick < 3 * Rules.Day);
                 int asleep = 0;
-                foreach (var r in v.Residents) if (r.InBed) asleep++;
+                foreach (var r in v.Residents)
+                {
+                    if (!r.InBed) continue;
+                    asleep++;
+                    Require(!v.CanAnswer(r.Id, LifeWitness(town, r.Position)), $"sleeper answered at {town.Seed}/{r.Id}");
+                }
                 Require(v.Clock == 0 && asleep == v.Residents.Length, $"home {town.Seed}, only {asleep}/{v.Residents.Length} asleep");
                 Console.WriteLine($"Homes {town.Seed}, {use} workbenches, {touches} contacts, {1000 * gap:F2} mm worst reach, " +
                                   $"{standing * Rules.Seconds:F1}s standing on mats, {asleep} asleep");

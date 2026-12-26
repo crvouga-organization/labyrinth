@@ -103,9 +103,21 @@ spells they look outside. This personal work makes no sale and consumes
 no supplies. It uses the existing destination, path, phase and work count
 in the checkpoint. There is no inventory of unfinished pieces.
 
-Use `./lab check life --benches 5 7 8 16 19` to follow the walk, stool,
-hands and bedtime through a day and night. The paired trip occupies the
-actual stance, waits for the resident’s response and reloads during it.
+Face a seated worker and press F to call out. Within 1.9 m, with a clear
+line to the seated eyes, they can pause and answer. The free hand stays
+on the thigh while the working hand lifts from the tool. Looking away or
+walking off shortens the greeting. Standing in the way makes them leave.
+Sleep and the time needed to get to bed still take priority.
+
+The sight test uses the stool centre and the average eye height of a seated
+figure at the observed reach. The renderer solves the head and both arms
+on each person’s bones. The position of the voice follows the stool. The
+same saved partner and attention span serve a greeting here or outdoors.
+
+Use `./lab check life --benches 1 5 7 8 15 16 19 22` to follow the walk,
+hands and bedtime through a day and night. One trial occupies the stance.
+Another compares a quiet visitor to a call from that same point. Both
+reload during the resident’s response.
 
 ## Families
 

@@ -28,6 +28,17 @@ namespace Labyrinth.Contracts
             Edge = rail + Facing * (Surface(.5f, out _) - rail).Dot(Facing);
         }
 
+        public static float Reach(float phase)
+        {
+            float t = phase % 1;
+            return Rules.Ease((t - .03f) / .27f) * Rules.Ease((.97f - t) / .27f);
+        }
+
+        // Mean seated eye height on the dressed rig. A full reach
+        // drops the eyes by about three per cent of standing height.
+        public static float Eyes(float seatHeight, float stature, float reach) =>
+            seatHeight + (.48f - .03f * reach) * stature;
+
         public Point Surface(float progress, out float height)
         {
             float u = Piece.Grip + (Piece.Stop - Piece.Grip) * progress;

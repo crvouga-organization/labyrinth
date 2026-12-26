@@ -29,7 +29,28 @@ namespace Labyrinth.Contracts
         public static BenchPiece Seam => new BenchPiece(new Point(.51f, 0), .010f, new Point(-.271f, .318f), .013f, .014f, .39f, .69f);
         public static BenchPiece Sickle => new BenchPiece(new Point(-.223f, .131f), .028f, new Point(.107f, .131f), .028f, .0225f, .28f, .60f);
         public static BenchPiece Trowel => new BenchPiece(new Point(.328f, .21f), .027f, new Point(.124f, .21f), .027f, .024f, .13f, .60f);
-        public static BenchPiece Scoop => new BenchPiece(new Point(.573f, 0), .158f, new Point(.313f, .109f), .314f, .02f, .44f, .83f);
+        // Keep 15 mm of plank behind the two feet. The tilted hoop
+        // leaves room for an elbow between the sieve and the stool.
+        public const float SieveFoot = -.2f, SieveZ = SieveFoot + .108f;
+        public const float SieveHeight = .319f, SieveLean = .26f;
+        public const float SieveR = .329f, Binding = .017f, SieveRear = -.011f, SieveDepth = .134f;
+
+        // Bury the paddle in the meal and support the shaft on the lip.
+        // The seven-sided lip reaches .86 to .95 of the bowl radius.
+        public const float MealAt = .677f, MealRadius = .236f, MealLip = .135f;
+        public static BenchPiece Scoop
+        {
+            get
+            {
+                var outwards = new Point(-.8f, .6f);
+                Point rim = new Point(MealAt, 0) + outwards * (.90f * MealRadius);
+                const float radius = .02f, slope = .18f, inside = .145f, overhang = .164f;
+                float y = MealLip + radius * System.MathF.Sqrt(1 + slope * slope);
+                return new BenchPiece(rim - outwards * inside, y - inside * slope,
+                    rim + outwards * overhang, y + overhang * slope, radius, .65f, .89f);
+            }
+        }
+
         public static BenchPiece Shaft(int i) => new BenchPiece(new Point(.43f, .059f + .075f * i), .019f,
             new Point(-.362f, .059f + .075f * i), .019f, .009f, .23f, .46f);
         public static BenchPiece Log(int i)

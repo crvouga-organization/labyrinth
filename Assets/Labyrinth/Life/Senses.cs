@@ -91,8 +91,9 @@ namespace Labyrinth.Life
         {
             if ((uint)id >= people.Length || !visitor.Active) return false;
             ref readonly Resident r = ref people[id];
-            return r.Job != Job.Sleep && r.Job != Job.Startled && r.Load != Goods.Tideglass &&
-                   r.Errand != Errand.Bed && r.Errand != Errand.Leave && !minds[id].Pursuing &&
+            if (r.Job == Job.Sleep || r.Job == Job.Startled || r.Load == Goods.Tideglass || minds[id].Pursuing) return false;
+            if (r.Errand == Errand.Bed) return CanAnswerAtBench(r, minds[id], visitor);
+            return r.Errand != Errand.Leave &&
                    ground.Visible(r.Position, r.Y + 1.4f, visitor.Position, visitor.Y + 1.4f);
         }
 

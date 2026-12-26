@@ -112,19 +112,19 @@ namespace Labyrinth.Art
 
         void Sift(V p, V u, V n)
         {
-            V basePoint = p-n*.171f;
-            V drum = basePoint+Y*.319f+n*.108f;
-            V slope = V.Normalize(Y-n*.26f);
-            V face = V.Normalize(n+Y*.26f);
-            V c = drum-face*.011f;
+            V basePoint = p+n*BenchPiece.SieveFoot;
+            V drum = p+Y*BenchPiece.SieveHeight+n*BenchPiece.SieveZ;
+            V slope = V.Normalize(Y-n*BenchPiece.SieveLean);
+            V face = V.Normalize(n+Y*BenchPiece.SieveLean);
+            V c = drum+face*BenchPiece.SieveRear;
             for (int i = 0; i < 14; ++i)
             {
-                V Edge(int j) => c+(u*Cos(j*Tau/14)+slope*Sin(j*Tau/14))*.329f;
-                V a = Edge(i), b = Edge(i+1), depth = face*.134f;
+                V Edge(int j) => c+(u*Cos(j*Tau/14)+slope*Sin(j*Tau/14))*BenchPiece.SieveR;
+                V a = Edge(i), b = Edge(i+1), depth = face*BenchPiece.SieveDepth;
                 Tri(a,b,c,face,0xd5ab6f,Cloth,Linen);
                 Panel(a,b,b+depth,a+depth,c-a,Oak,Wood,Teak);
                 Panel(a,b,b+depth,a+depth,a-c,Umber,Wood,Oak);
-                Strand(a+depth,b+depth,.017f,0xe5aa57);
+                Strand(a+depth,b+depth,BenchPiece.Binding,0xe5aa57);
             }
             foreach (int s in Sides)
             {
@@ -132,10 +132,14 @@ namespace Labyrinth.Art
                 Beam(foot-n*.125f+Y*.021f,foot+n*.167f+Y*.021f,.042f,Umber);
                 Beam(foot-n*.079f,foot+Y*.31f,.036f,Umber);
             }
-            Earthenware(p+u*.677f,0xd27340,.236f,.135f);
-            Spar(p+u*.677f+Y*.12f,p+u*.677f+Y*.177f,.192f,.086f,0xffdea0,Matte,9);
-            var (handle,end) = OnBoard(p,u,n,BenchPiece.Scoop);
-            Beam(handle,end,BenchPiece.Scoop.Radius*2,Teak);
+            V bowl = p+u*BenchPiece.MealAt;
+            Earthenware(bowl,0xd27340,BenchPiece.MealRadius,BenchPiece.MealLip);
+            Spar(bowl+Y*.12f,bowl+Y*.177f,.192f,.086f,0xffdea0,Matte,9);
+            var scoop = BenchPiece.Scoop;
+            var (handle,end) = OnBoard(p,u,n,scoop);
+            V run = V.Normalize(end-handle);
+            Slab(handle+run*.041f,run*.141f,Y*.023f,Across(run)*.082f,Oak);
+            Beam(handle,end,scoop.Radius*2,Teak);
         }
 
         void Thresh(V p, V u, V n, float wear, Residence h)
