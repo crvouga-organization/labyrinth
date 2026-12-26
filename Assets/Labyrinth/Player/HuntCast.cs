@@ -10,6 +10,7 @@ namespace Labyrinth.Player
     // The people have names. The rest wear what they serve.
     internal sealed class HuntCast
     {
+        public readonly float[] Voice = new float[(int)Person.Count];
         public readonly Outfit[] People = new Outfit[(int)Person.Count];
         public readonly Outfit[] Acolytes = new Outfit[2], Rivals = new Outfit[2];
         public readonly Outfit[] Mates = new Outfit[(int)MateKind.Count]; // Bram wears what he always wore
@@ -21,12 +22,14 @@ namespace Labyrinth.Player
             {
                 if (rack == People && plan.AtCounter((Person)place, out var who))
                 {
+                    Voice[place] = ResidentAppearance.VoiceOf(who.Face, who.Age);
                     var local = Wardrobe.For(who.Face, who.People, who.Age, who.Complexion, who.Occupation);
                     var clothes = new Wardrobe(local.Skin, local.Hair, local.Coat, local.Sash, local.Linen,
                                                cut, who.Age, who.People, who.Occupation);
                     work.Enqueue(() => rack[place] = new Outfit(figure, BodyShape.Resident(who.Face, who.Height), clothes).Packed());
                     return;
                 }
+                if (rack == People) Voice[place] = ResidentAppearance.VoiceOf(face, age);
                 work.Enqueue(() => rack[place] = new Outfit(figure, height > 0 ? BodyShape.Resident(face, height) : BodyShape.For(face),
                     new Wardrobe(skin, hair, coat, sash, linen, cut, age)).Packed());
             }

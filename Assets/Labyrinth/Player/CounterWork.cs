@@ -20,7 +20,9 @@ namespace Labyrinth.Player
                 bool talking = view.Hunt != null && view.Hunt.Crew[seat].Speaker == index;
                 Point delta = p.Position - at;
                 if ((!talking && (delta.Squared >= nearest || delta.Dot(spot.Facing) < 0)) ||
-                    !walls.InSight(at, spot.Y + height * .936f, p.Position, p.Y + 1.5f)) continue;
+                    !walls.InSight(at, spot.Y + height * .936f, p.Position, p.Y + 1.5f) ||
+                    view.HuntPlan?.Hut != null && spot.Arg == (byte)Person.Sedge &&
+                    view.HuntPlan.Built.Crosses(at, spot.Y + height * .936f, p.Position, p.Y + 1.5f, view.Hunt, view.Hunt.Ticks)) continue;
                 if (talking) return seat;
                 found = seat;
                 nearest = delta.Squared;
@@ -30,12 +32,12 @@ namespace Labyrinth.Player
 
         internal static BodyInput Observe(in Spot spot, ulong face, double seconds,
                                           in FootSupport left, in FootSupport right,
-                                          Point visitor = default, bool speaking = false)
+                                          Point visitor = default, bool speaking = false, float voice = 0)
         {
             Point at = spot.PersonAt;
             var body = new BodyInput(at, spot.Y, spot.Facing.Yaw, default, left, right)
             {
-                Life = Condition.Awake, Gaze = spot.Facing * 4
+                Life = Condition.Awake, Gaze = spot.Facing * 4, Speaking = voice
             };
             if (spot.InShop) body.Work = new HandWork((Person)spot.Arg, face, 0, false);
             if (visitor.Squared > .0001f)
@@ -44,8 +46,6 @@ namespace Labyrinth.Player
                 body.Gaze = visitor;
                 body.Yaw += Rules.Clamp(MathF.Atan2(MathF.Sin(turn), MathF.Cos(turn)), -.58f, .58f);
                 body.Cheer = speaking ? .7f : .35f;
-                if (speaking)
-                    body.Speaking = .12f + .38f * MathF.Abs((float)(Math.Sin(seconds * 7.1) * Math.Sin(seconds * 2.3 + spot.Arg)));
                 return body;
             }
             if (!spot.InShop) return body;

@@ -82,6 +82,13 @@ namespace Labyrinth.Contracts
     // Braces are filled in from this run's plan. At most four choices show.
     public static partial class RunStory
     {
+        // Voice contacts already carry the source in a byte. Named people
+        // follow the two guardians and keep the same identity on the road.
+        const int FirstVoice = Guardians.Orro + 1;
+        public static int VoiceSource(Person who) => who < Person.Count ? FirstVoice + (int)who : -1;
+        public static Person VoiceOwner(int source) =>
+            (uint)(source - FirstVoice) < (uint)Person.Count ? (Person)(source - FirstVoice) : Person.Count;
+
         public static readonly string[] Names =
         {
             "Marrow Tain, smith", "Odile Fenn, healer", "Pim Corrow, builder", "Hesper Lowe, the Slack Tide",

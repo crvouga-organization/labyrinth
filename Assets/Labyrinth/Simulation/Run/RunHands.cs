@@ -71,6 +71,12 @@ namespace Labyrinth.Simulation
             return offer;
         }
 
+        void Answer(in Spot s)
+        {
+            if (s.Kind == SpotKind.Person)
+                Tell(VoyageEventKind.Voice, s.PersonAt, s.Y + 1.5f, target: RunStory.VoiceSource((Person)s.Arg), value: 45);
+        }
+
         // A short distance across the counter can also be a short
         // distance through the wall behind it. Talk across clear air.
         bool AcrossCounter(in Sailor p, in Spot s) => !s.AtCounter ||
@@ -171,7 +177,8 @@ namespace Labyrinth.Simulation
                     };
                     if (plan.Edition > 1 && Opening(i) is var opening && opening != Talk.None) v.Page = opening;
                     if (v.Page == Talk.Sedge) run.Learn(Mark.SedgeMet);
-                    Tell(VoyageEventKind.Voice, s.At, s.Y + 1.5f, value: 45);
+                    if (plan.Edition >= 3) Answer(s);
+                    else Tell(VoyageEventKind.Voice, s.At, s.Y + 1.5f, value: 45);
                     break;
                 case RunHint.Read:
                     v.Speaker = (short)i;
@@ -333,6 +340,8 @@ namespace Labyrinth.Simulation
                 case Deed.Ambush: Betray(plan.Spots[v.Speaker]); break;
                 default: MazeDeed(c.Deed, seat, v.Speaker); break;
             }
+            if (plan.Edition >= 3 && v.Speaker >= 0 && c.Next != Talk.None && c.Next != v.Page)
+                Answer(plan.Spots[v.Speaker]);
             v.Page = c.Next;
             if (c.Next == Talk.None) v.Speaker = -1;
         }

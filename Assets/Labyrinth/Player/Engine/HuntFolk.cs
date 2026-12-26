@@ -22,6 +22,8 @@ namespace Labyrinth.Player
         }
 
         readonly HuntCast cast;
+        internal HuntCast Cast => cast;
+        readonly VoiceObservation[] voices = new VoiceObservation[(int)Person.Count];
         readonly RunPlan plan;
         readonly IIsland island;
         readonly Crowd crowd;
@@ -76,7 +78,7 @@ namespace Labyrinth.Player
             shade.Foot(pose.RightFoot.Sole, pose.RightFoot.Forward, pose.RightFoot.Normal, pose.RightFoot.Pressure);
         }
 
-        public void Show(in ViewFrame frame, float dt, ContactShade shade)
+        public void Show(in ViewFrame frame, float dt, ContactShade shade, IReadOnlyList<PlayContact> contacts)
         {
             var view = frame.Current;
             var run = view.Hunt;
@@ -92,7 +94,8 @@ namespace Labyrinth.Player
                 var support = spot.AtCounter ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
                 var input = CounterWork.Observe(spot, clothes.Shape.Identity, frame.Seconds, support, support,
                     customer < 0 ? default : view.Crew[customer].Position - at,
-                    customer >= 0 && run.Crew[customer].Speaker == i);
+                    customer >= 0 && run.Crew[customer].Speaker == i,
+                    voices[spot.Arg].Observe(view, who, frame.Seconds, contacts));
                 Show(Get(i, clothes, null), input, frame, dt, shade);
             }
 

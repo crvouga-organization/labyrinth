@@ -245,7 +245,7 @@ namespace Labyrinth.Player
                 // The guardian's jaw and voice accept the same onset.
                 if (e.Kind == ContactKind.Voice)
                 {
-                    if (Guardians.KindOf(e.Source) == GuardianKind.None) Emit(VoiceObservation.Sound(view, e));
+                    if (Guardians.KindOf(e.Source) == GuardianKind.None) Emit(VoiceObservation.Sound(view, e, folk?.Cast));
                     continue;
                 }
                 Cue cue = e.Kind switch
@@ -300,7 +300,7 @@ namespace Labyrinth.Player
             }
             district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z),
                 district.Contacts, harbor, view.Phase, f.Launch, f.Ride);
-            folk.Show(f, dt, district.Contacts);
+            folk.Show(f, dt, district.Contacts, contacts);
             bool burning = view.Hunt.Awake && !view.Won && view.HuntPlan.Curse == Curse.Burning;
             district.Hunt.Shine(burning, f.Cargo.At, f.Cargo.Bottom);
             Solve(view);

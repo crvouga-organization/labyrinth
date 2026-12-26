@@ -12,8 +12,12 @@ namespace Labyrinth.Player
         uint run;
         PlayContact last;
 
-        public static SoundContact Sound(PlaySnapshot view, in PlayContact call)
+        public static SoundContact Sound(PlaySnapshot view, in PlayContact call, HuntCast cast = null)
         {
+            Person speaker = RunStory.VoiceOwner(call.Source);
+            if (speaker != Person.Count && cast != null)
+                return new SoundContact(Cue.Call, call.At, call.Y, call.Loudness, call.Sequence,
+                    tone: CallShape.Tone(cast.Voice[(int)speaker]));
             Cue cue = Cue.Call;
             byte tone = 0;
             bool crew = (uint)call.Source < (uint)view.Crew.Count && view.Crew[call.Source].Online;
@@ -39,15 +43,24 @@ namespace Labyrinth.Player
         public float Observe(PlaySnapshot view, in ActorPose resident, double seconds,
                              IReadOnlyList<PlayContact> contacts)
         {
+            return Mouth(view, resident.Id, resident, seconds, contacts, true);
+        }
+
+        public float Observe(PlaySnapshot view, Person speaker, double seconds, IReadOnlyList<PlayContact> contacts) =>
+            Mouth(view, RunStory.VoiceSource(speaker), default, seconds, contacts, false);
+
+        float Mouth(PlaySnapshot view, int source, in ActorPose resident, double seconds,
+                    IReadOnlyList<PlayContact> contacts, bool local)
+        {
             if (run != view.Run) { run = view.Run; last = default; }
             for (int i = 0; i < contacts.Count; ++i)
             {
                 var c = contacts[i];
                 if (c.Kind != ContactKind.Voice || c.Sequence <= last.Sequence || c.Tick > view.Tick ||
-                    !ContactSource.Actor(view, resident, c)) continue;
+                    c.Source != source || local && !ContactSource.Actor(view, resident, c)) continue;
                 last = c;
             }
-            if (last.Kind != ContactKind.Voice || last.Source != resident.Id) return 0;
+            if (last.Kind != ContactKind.Voice || last.Source != source) return 0;
             float elapsed = (float)(seconds - last.Tick / (double)Rules.Hz);
             return last.Loudness * CallShape.At(elapsed);
         }

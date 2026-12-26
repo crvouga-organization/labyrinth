@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
 using Labyrinth.Motion;
@@ -76,7 +77,18 @@ namespace Labyrinth.Checks
                 Require(Seen() == 0, $"{seller} ignored the nearer customer");
                 state.Crew[1].Speaker = (short)i;
                 Require(Seen() == 1, $"{seller} ignored conversation");
-                var talk = CounterWork.Observe(spot, id.Face, 3, support, support, crew[1].Position - bay.Host, true);
+                view.Tick = Rules.Hz * 3;
+                var hit = new PlayContact(view.Tick, 703, ContactKind.Voice, RunStory.VoiceSource(seller), bay.Host,
+                    bay.Floor + 1.5f, .45f);
+                var jaw = new VoiceObservation();
+                var contacts = new[] { hit };
+                float voice = jaw.Observe(view, seller, 3.14, contacts);
+                Require(VoiceObservation.Sound(view, hit, cast).Tone == CallShape.Tone(ResidentAppearance.VoiceOf(id.Face, id.Age)) &&
+                        voice > 0 && jaw.Observe(view, Person.Sedge, 3.14, contacts) == 0 &&
+                        jaw.Observe(view, seller, 4, contacts) == 0, $"{seller} lost their own voice");
+                var talk = CounterWork.Observe(spot, id.Face, 3.14, support, support, crew[1].Position - bay.Host, true, voice);
+                var pause = CounterWork.Observe(spot, id.Face, 4, support, support, crew[1].Position - bay.Host, true);
+                Require(pause.Speaking == 0, $"{seller} kept talking after the sound stopped");
                 Require(talk.Speaking > 0 && talk.Work.Phase == 0 && talk.Work.Seller == seller &&
                     talk.Gaze.Equals(crew[1].Position - bay.Host), $"{seller} failed to pause");
                 state.Crew[1].Speaker = -1;
