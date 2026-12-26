@@ -14,6 +14,7 @@ namespace Labyrinth.Checks
             var site = new Yard();
             var art = new Workshop(site,new DistrictParts(stock));
             var bank = art.Landscape().First();
+            HouseBank(art,bank,stock);
             V shoe = new V(67.31f,2.84f,40.72f);
             art.Shoe(shoe,0xb38a64);
             var support = art.Take();

@@ -16,6 +16,15 @@ namespace Labyrinth.Art
             return townGrid.HasValue && townGrid.Value.Bearing(p,out V bed,out _) ? bed.Y : Level(p);
         }
 
+        // A cut may reach below the old surface. A raised yard can
+        // stand a metre above it. Seat the load on the lower of the two.
+        float BearingBed(V site, float surface)
+        {
+            if (geology == null || !LandSurface.Sample(geology,
+                island.Frame.ToGeographic(new Point(site.X,site.Z)),out var land)) return surface;
+            return Min(surface,land.Height);
+        }
+
         // Corner stones used to start above the sill. A substantial single
         // shoe now carries the post, even when the ground falls on two sides.
         internal void Shoe(V foot, int stone)
@@ -23,7 +32,10 @@ namespace Labyrinth.Art
             float bottom = foot.Y-.15f;
             foreach (int u in Sides)
             foreach (int v in Sides)
-                bottom = Min(bottom,HouseBed(foot+X*(u*.138f)+Z*(v*.138f))-.12f);
+            {
+                V site = foot+X*(u*.138f)+Z*(v*.138f);
+                bottom = Min(bottom,BearingBed(site,HouseBed(site))-.12f);
+            }
             float height = .273f+foot.Y-bottom;
             Box(foot+Y*(.273f-height*.5f),.269f,height,.269f,stone,Matte);
             Box(foot+Y*.288f,.294f,.058f,.294f,Tint(stone,1.073f),Matte);
@@ -37,14 +49,23 @@ namespace Labyrinth.Art
         {
             V u = V.Cross(Y,n);
             const float cap = .268f;
-            float left = HouseBed(p-u*width+n*.075f);
-            float right = HouseBed(p+u*width+n*.075f);
-            float bottom = Min(p.Y-.16f,Min(left,right)-.18f);
+            V a0 = p-u*width+n*.075f, b0 = p+u*width+n*.075f;
+            float left = HouseBed(a0), right = HouseBed(b0);
+            float bottom = p.Y-.16f, visible = bottom, fill = 0;
+            void Bed(V point, float surface, float depth)
+            {
+                float baseY = BearingBed(point,surface);
+                visible = Min(visible,surface-depth);
+                bottom = Min(bottom,baseY-depth);
+                fill = Max(fill,surface-baseY);
+            }
+            Bed(a0,left,.18f);
+            Bed(b0,right,.18f);
             int blocks = (int)Rules.Clamp(Ceiling(2*width/.711f),1,14);
             for (int j = 0; j < blocks; j++)
             {
                 V foot = p+n*.075f+u*(((2*j+1f)/blocks-1)*width);
-                bottom = Min(bottom,HouseBed(foot)-.138f);
+                Bed(foot,HouseBed(foot),.138f);
             }
             float span = p.Y+cap-bottom;
             Surface site = island.Sample(new Point(p.X+.17f*n.X,p.Z+.17f*n.Z));
@@ -55,7 +76,9 @@ namespace Labyrinth.Art
             Slab(p+Y*.319f,u*(2*width),Y*.128f,n*.168f,Tint(Umber,.91f));
             Slab(p+Y*.248f+n*.045f,u*(2*width),Y*.043f,n*.105f,Tint(rock,.78f),Matte);
             const float course = .251f;
-            int rows = (int)Rules.Clamp(Ceiling(span/course),1,17);
+            if (fill > BankLift && townGrid.HasValue)
+                BankStones(p,n,u,width,key,rock);
+            int rows = (int)Rules.Clamp(Ceiling((p.Y+cap-visible)/course),1,17);
             for (int row = 0; row < rows; row++)
             {
                 int count = blocks+(row&1);

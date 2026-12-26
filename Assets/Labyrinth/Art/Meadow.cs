@@ -251,6 +251,8 @@ namespace Labyrinth.Art
         internal IEnumerable<Chunk> WildGround()
         {
             if (atlasRock != null) yield return atlasRock;
+            var bank = TakeBank();
+            if (bank != null) yield return bank;
             if (stand != null)
             {
                 // The common shelf supplies bark and crown. Each permanent

@@ -39,6 +39,7 @@ namespace Labyrinth.Art
         internal float Area(Landform type) => ((A.Form & type) != 0 ? U : 0) +
             ((B.Form & type) != 0 ? V : 0) + ((C.Form & type) != 0 ? W : 0);
 
+        internal float Height => (A.BedCm*U+B.BedCm*V+C.BedCm*W)*.01f;
         internal float Soil => A.SoilCm*U+B.SoilCm*V+C.SoilCm*W;
         internal float Wind => (A.Wind*U+B.Wind*V+C.Wind*W)/255;
         internal float Sun => (A.Sun*U+B.Sun*V+C.Sun*W)/255;
