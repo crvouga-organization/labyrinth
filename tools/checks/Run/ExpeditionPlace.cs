@@ -169,6 +169,8 @@ namespace Labyrinth.Simulation
         // Keeps the Hunter out of a trial that it would come to, and it would:
         // a lid can be heard all over the ring.
         internal void Hush() => run.Foes[HunterIndex].State = FoeState.Dead;
+        internal int PatrolFrom(Point at) => Errand(at);
+        internal bool Glimpse(Point a, Point b) => contacts.Clear(a, Floor(a) + 1.5f, b, Floor(b) + 1.35f);
         internal Point Prowler => bodies[(int)BodyId.Hunter].Position;
         internal float Din(int seat) => din[seat];
         internal bool Dazed => run.Foes[HunterIndex].State == FoeState.Stunned;

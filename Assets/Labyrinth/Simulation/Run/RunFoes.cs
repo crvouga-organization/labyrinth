@@ -203,7 +203,9 @@ namespace Labyrinth.Simulation
             if (plan.Edition > 1 && (range = Veil(f, seat, range)) <= 0) return false;
             if (v.Lit && Clock >= Rules.Dusk) range *= 1.3f;
             if (HeldBy(seat) && plan.Curse == Curse.Burning) range *= 2;
-            if (HeldBy(seat) && plan.Curse == Curse.Singing && gap < 42) return true;
+            // The Hunter hears the singing relic through the route between
+            // the courts. A sound alone never gives it a clear strike.
+            if ((plan.Edition < 2 || f.Kind != FoeKind.Hunter) && HeldBy(seat) && plan.Curse == Curse.Singing && gap < 42) return true;
             if (p.Moving && crew.Intent(seat).Walk.Length <= 1 && gap > 3) range *= .85f;
             if (gap > 3.5f && d.Dot(Point.Forward(f.Yaw)) < -.1f * gap) range *= .45f;
             range = MathF.Min(range, 60);

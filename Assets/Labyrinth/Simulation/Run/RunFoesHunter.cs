@@ -37,18 +37,20 @@ namespace Labyrinth.Simulation
                     f.Target = -1;
                     mind.Step = Roaming;
                     if (f.Timer == 0) Enter(ref f, FoeState.Prowl, 0);
-                    Point den = f.Home >= 0 ? plan.Maze.Bays[f.Home].At : Island.Works.Den;
+                    Point den = Island.Works.Den;
                     return cat.Position.Distance(den) < 2 ? Seek(cat, den, 0) : Seek(cat, Ahead(den), 5.4f, true);
                 case FoeState.Notice:
                     if (f.Timer == 0) Enter(ref f, FoeState.Chase, FoeRules.Lost);
-                    return Seek(cat, f.Target >= 0 ? crew[f.Target].Position : cat.Position + Point.Forward(cat.Yaw), 0);
+                    if (f.Target >= 0 && Sees(f, f.Target, 70)) mind.Aim = crew[f.Target].Position;
+                    return Seek(cat, mind.Aim, 0);
                 case FoeState.Windup:
                     if (f.Timer == 0)
                     {
                         Enter(ref f, FoeState.Strike, card.Strike);
                         Tell(VoyageEventKind.Growl, f.At, f.Y + 1, target: HunterIndex, value: 80);
                     }
-                    return Seek(cat, f.Target >= 0 && f.Timer > 6 ? crew[f.Target].Position : cat.Position + Point.Forward(cat.Yaw), 0);
+                    if (f.Target >= 0 && f.Timer > 6 && Sees(f, f.Target, 70)) mind.Aim = crew[f.Target].Position;
+                    return Seek(cat, f.Timer > 6 ? mind.Aim : cat.Position + Point.Forward(cat.Yaw), 0);
                 case FoeState.Strike:
                     Maul(ref f, card.Radius + Mechanics.SailorRadius + .58f, card.Harm);
                     if (f.Timer == 0) Enter(ref f, FoeState.Recover, card.Recover);
@@ -60,17 +62,16 @@ namespace Labyrinth.Simulation
                     if (f.Timer == 0) Enter(ref f, FoeState.Chase, FoeRules.Lost);
                     return Seek(cat, cat.Position + Point.Forward(cat.Yaw), 0);
                 case FoeState.Chase:
-                    // Awake, it follows the treasure wherever it goes.
-                    if (run.Awake && f.Target < 0) f.Target = (sbyte)Closest(cat.Position);
-                    if (run.Awake && Grip == Grip.Player && Carrier != f.Target && run.Ticks % 90 == 0) f.Target = (sbyte)Carrier;
                     if (f.Target < 0) { Look(ref f, ref mind, mind.Aim.Squared > 0 ? mind.Aim : cat.Position); break; }
                     Sailor prey = crew[f.Target];
-                    if (Harbor.OnBoat(prey.Position, Phase) || Harbor.OnShip(prey.Position) || Harbor.OnPier(prey.Position))
+                    bool clear = Sees(f, f.Target, 70);
+                    bool heard = !clear && Carries(cat.Position, cat.Y, f.Target, 1.4f) > 0;
+                    if ((clear || heard) && (Harbor.OnBoat(prey.Position, Phase) || Harbor.OnShip(prey.Position) || Harbor.OnPier(prey.Position)))
                     {
                         f.Target = -1;
                         return Seek(cat, prey.Position, 0);
                     }
-                    if (!run.Awake && Sheltered(prey.Position))
+                    if ((clear || heard) && !run.Awake && Sheltered(prey.Position))
                     {
                         // It will not go to a fire. It lies down where it can watch one.
                         Remember(prey.Position);
@@ -80,8 +81,7 @@ namespace Labyrinth.Simulation
                         Enter(ref f, FoeState.Prowl, 0);
                         break;
                     }
-                    bool clear = Sees(f, f.Target, 70), heard = din[f.Target] * 1.4f > prey.Position.Distance(cat.Position);
-                    if (clear || heard || run.Awake) { f.Timer = FoeRules.Lost; mind.Aim = prey.Position; }
+                    if (clear || heard) { f.Timer = FoeRules.Lost; mind.Aim = prey.Position; }
                     if (f.Timer == 0)
                     {
                         // Lost them, and it knows about where.
@@ -89,7 +89,7 @@ namespace Labyrinth.Simulation
                         Look(ref f, ref mind, mind.Aim);
                         break;
                     }
-                    float gap = prey.Position.Distance(cat.Position);
+                    float gap = mind.Aim.Distance(cat.Position);
                     if (clear && gap < card.Reach && MathF.Abs(prey.Y - cat.Y) < 1.6f &&
                         (prey.Position - cat.Position).Unit.Dot(Point.Forward(cat.Yaw)) > .8f)
                     {
@@ -98,11 +98,10 @@ namespace Labyrinth.Simulation
                         return Seek(cat, prey.Position, 0);
                     }
                     // Out of sight it goes to where it last knew them to be.
-                    Point goal = clear || heard || run.Awake ? prey.Position : mind.Aim;
-                    if (!clear && !run.Awake && cat.Position.Distance(mind.Aim) < 1.5f) f.Timer = (short)Math.Min((int)f.Timer, 24);
+                    Point goal = mind.Aim;
+                    if (!clear && !heard && gap < 1.5f) f.Timer = (short)Math.Min((int)f.Timer, 24);
                     return Seek(cat, clear && gap < 11 ? Skirt(cat, Lead(cat.Position, goal)) : Ahead(goal), chase, gap < 5);
             }
-            if (run.Awake) { Enter(ref f, FoeState.Chase, FoeRules.Lost); return Seek(cat, cat.Position + Point.Forward(cat.Yaw), 0); }
             return Haunt(cat, ref f, ref mind, Ahead);
         }
 
@@ -113,18 +112,19 @@ namespace Labyrinth.Simulation
             if (run.Ticks % 6 == 0)
             {
                 int seen = Notice(f, Foes.Card(FoeKind.Hunter).Sight * (Clock >= Rules.Dusk ? 1 : .7f));
-                if (seen >= 0 && Sheltered(crew[seen].Position)) seen = -1;
+                if (seen >= 0 && (Harbor.OnPier(crew[seen].Position) || !run.Awake && Sheltered(crew[seen].Position))) seen = -1;
                 if (seen >= 0 && mind.Step != Stalking)
                 {
                     f.Target = (sbyte)seen;
-                    if (crew[seen].Position.Distance(here) < 7) return Rush(cat, ref f, 34);
+                    if (run.Awake || crew[seen].Position.Distance(here) < 7) return Rush(cat, ref f, 34);
                     mind.Step = Stalking;
+                    mind.Aim = crew[seen].Position;
                     mind.Clock = FoeRules.Patience;
                     Tell(VoyageEventKind.Growl, f.At, f.Y + 1, target: HunterIndex, value: 50);
                 }
                 else if (seen < 0 && mind.Step != Stalking)
                 {
-                    int loud = Loudest(here);
+                    int loud = Loudest(here, cat.Y);
                     if (loud >= 0)
                     {
                         // It turns its head first, and then it comes to see.
@@ -139,19 +139,23 @@ namespace Labyrinth.Simulation
             {
                 case Stalking:
                 {
-                    if (f.Target < 0 || Sheltered(crew[f.Target].Position)) { mind.Step = Searching; mind.Clock = 10 * Rules.Hz; break; }
+                    if (f.Target < 0 || !Sees(f, f.Target, 40) || Sheltered(crew[f.Target].Position))
+                    {
+                        // Once the last glimpse is gone, it can only head to
+                        // that corner or follow a sound through an opening.
+                        Look(ref f, ref mind, mind.Aim);
+                        break;
+                    }
                     Sailor p = crew[f.Target];
                     Vital v = Of(f.Target);
                     Point d = p.Position - here;
                     float gap = d.Length;
-                    bool clear = Sees(f, f.Target, 40);
-                    if (clear) mind.Aim = p.Position;
-                    if (!clear && gap > 26) { mind.Step = Searching; mind.Clock = 12 * Rules.Hz; break; }
+                    mind.Aim = p.Position;
                     // Being looked at is what it minds. A turned back, full
                     // hands, a fight or a wound is what it has been waiting for.
                     float facing = (d * -1f).Unit.Dot(Point.Forward(p.Yaw));
-                    bool watched = clear && facing > .72f;
-                    bool chance = clear && gap < 12 && (facing < -.1f || v.Swing > 0 || v.Climb > 0 || v.Health <= 4 || HeldBy(f.Target) || v.Page != Talk.None);
+                    bool watched = facing > .72f;
+                    bool chance = gap < 12 && (facing < -.1f || v.Swing > 0 || v.Climb > 0 || v.Health <= 4 || HeldBy(f.Target) || v.Page != Talk.None);
                     if (gap < 5 || chance && mind.Clock < FoeRules.Patience - 50 || mind.Clock == 0) return Rush(cat, ref f, chance ? 30 : 36);
                     if (watched && gap < 15)
                     {
@@ -160,8 +164,8 @@ namespace Labyrinth.Simulation
                         Point away = Skirt(cat, here - d.Unit * 2.4f) - here;
                         return new Body(back.Position, back.Y, back.Yaw, away.Unit * 1.9f, back.Vertical, back.Support);
                     }
-                    if (gap < 8.5f && clear) return Seek(cat, p.Position, 0);
-                    return Seek(cat, clear && gap < 11 ? Skirt(cat, Lead(here, p.Position)) : ahead(clear ? p.Position : mind.Aim), 2.7f);
+                    if (gap < 8.5f) return Seek(cat, p.Position, 0);
+                    return Seek(cat, gap < 11 ? Skirt(cat, Lead(here, p.Position)) : ahead(mind.Aim), 2.7f);
                 }
                 case Searching:
                     if (mind.Clock == 0) { mind.Step = Roaming; f.Home = -1; break; }
@@ -200,25 +204,55 @@ namespace Labyrinth.Simulation
             Enter(ref f, FoeState.Prowl, 0);
         }
 
-        // Its breath, for anybody near enough to hear it. The nearer, the more often.
+        // Its breath, for anybody near enough to hear it.
         void Breathe(in Foe f, in Mind mind)
         {
             if (f.State is not (FoeState.Prowl or FoeState.Chase)) return;
-            int near = Closest(f.At);
-            float gap = near < 0 ? 99 : crew[near].Position.Distance(f.At);
-            if (gap > 34) return;
-            int beat = f.State == FoeState.Chase ? 48 : mind.Step == Stalking ? 66 : gap < 16 ? 84 : 130;
-            if (run.Ticks % beat == 0) Tell(VoyageEventKind.Growl, f.At, f.Y + 1, target: HunterIndex, value: f.State == FoeState.Chase ? 58 : 34);
+            // Breath reflects exertion. The listener's distance only
+            // changes transmission in the sound mix.
+            int beat = f.State == FoeState.Chase ? 48 : mind.Step == Stalking ? 66 :
+                mind.Step == Searching ? 84 : 130;
+            if (run.Ticks % beat == 0 && Watched(f.At, 34)) Tell(VoyageEventKind.Growl, f.At, f.Y + 1, target: HunterIndex, value: f.State == FoeState.Chase ? 58 : 34);
         }
 
-        int Loudest(Point here)
+        // Hearing range left after travelling through the connecting
+        // openings. A call can round a corner. No route through solid
+        // stone means no bearing. NextBay leaves the return path in
+        // trailBack, so following it needs no per-tick working storage.
+        float Carries(Point here, float y, int seat, float sensitivity)
+        {
+            float reach = din[seat] * sensitivity;
+            if (reach <= 0) return 0;
+            Sailor p = crew[seat];
+            float gap = p.Position.Distance(here);
+            if (gap >= reach || Harbor.OnPier(p.Position) || Harbor.OnShip(p.Position) ||
+                Harbor.OnBoat(p.Position, Phase)) return 0;
+            if (contacts.Clear(here, y + 1.05f, p.Position, p.Y + 1.35f)) return reach - gap;
+            var maze = plan.Maze;
+            int from = maze.Find(here), to = maze.Find(p.Position);
+            if (from < 0 || to < 0 || from == to) return MathF.Max(0, reach * .45f - gap);
+            int next = NextBay(from, to);
+            if (next < 0) return 0;
+            Point last = here;
+            while (reach > 0 && from != to)
+            {
+                Point edge = (maze.Bays[from].At + maze.Bays[next].At) * .5f;
+                reach -= last.Distance(edge) + 1;
+                last = edge;
+                from = next;
+                next = trailBack[from];
+            }
+            return MathF.Max(0, reach - last.Distance(p.Position));
+        }
+
+        int Loudest(Point here, float y)
         {
             int best = -1;
             float most = 0;
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
-                if (!Quarry(seat) || Sheltered(crew[seat].Position)) continue;
-                float over = din[seat] * 1.9f - crew[seat].Position.Distance(here);
+                if (din[seat] <= 0 || !Quarry(seat) || !run.Awake && Sheltered(crew[seat].Position)) continue;
+                float over = Carries(here, y, seat, 1.9f);
                 if (over > most) { most = over; best = seat; }
             }
             return best;
@@ -252,13 +286,14 @@ namespace Labyrinth.Simulation
             return maze.Bays[from].At;
         }
 
-        // Where to go with nothing to go on: the places it has learned, then
-        // the country about the crew, then anywhere. By day it keeps to the stone ring.
+        // Unalerted patrols revisit remembered hiding places or inspect a
+        // junction. Short approaches and exits through dry stone are valuable.
+        // An unseen crew cannot bias which side of the wall it patrols.
         int Errand(Point here)
         {
             var bays = plan.Maze.Bays;
-            bool roam = Clock >= Rules.Dusk;
-            int from = Math.Max(0, plan.Maze.Find(here)), near = Closest(here), best = -1;
+            bool roam = Clock >= Rules.Dusk || run.Awake;
+            int from = Math.Max(0, plan.Maze.Find(here)), best = -1;
             ulong whim = Rules.Stream(Island.Seed ^ Run, (ulong)run.Ticks + 77) % 100;
             bool Allowed(int bay) => bay >= 0 && bay < bays.Count && bay != from && bays[bay].Depth >= 0 && bays[bay].Ring != Ring.Heart &&
                 (roam || bays[bay].Ring == Ring.Stone) && NextBay(from, bay) >= 0;
@@ -271,14 +306,17 @@ namespace Labyrinth.Simulation
                     if (Allowed(bay) && bays[bay].At.Distance(here) > 4) return bay;
                 }
             }
-            float least = float.MaxValue;
+            float most = float.NegativeInfinity;
             for (int i = 0; i < 24; i++)
             {
                 int bay = (int)(Rules.Stream(Island.Seed ^ Run, (ulong)(run.Ticks + i)) % (ulong)bays.Count);
                 if (!Allowed(bay)) continue;
-                if (whim >= 80 || near < 0) return bay;
-                float gap = bays[bay].At.Distance(crew[near].Position);
-                if (gap < least) { least = gap; best = bay; }
+                if (whim >= 80) return bay;
+                var court = bays[bay];
+                float approach = court.At.Distance(here) / Maze.Pitch;
+                float climb = MathF.Abs(court.Y - bays[from].Y);
+                float score = court.Exits - approach * .32f - climb * .21f;
+                if (score > most) { most = score; best = bay; }
             }
             // Shut out of the ring it keeps to, it goes about where it is.
             int den = plan.Maze.Find(Island.Works.Den);

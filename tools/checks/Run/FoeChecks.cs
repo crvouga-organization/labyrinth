@@ -17,7 +17,7 @@ namespace Labyrinth.Checks
             ulong first = 0;
             int count = 8;
             string charts = null, watch = null;
-            bool trials = false, reigns = false, reel = false;
+            bool trials = false, reigns = false, reel = false, hunter = false;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -25,11 +25,12 @@ namespace Labyrinth.Checks
                     case "--count": count = int.Parse(args[++i]); break;
                     case "--charts": charts = args[++i]; break;
                     case "--trials": trials = true; break;
+                    case "--hunter": hunter = true; break;
                     case "--bosses": reigns = true; break;
                     case "--bodies": CheckBodies(); return;
                     case "--reel": reel = true; break;
                     case "--watch": watch = args[++i]; break;
-                    default: throw new ArgumentException("Use foes [--seed ID] [--count N] [--charts DIRECTORY] [--trials] [--bosses] [--bodies] [--reel] [--watch KIND]");
+                    default: throw new ArgumentException("Use foes [--seed ID] [--count N] [--charts DIRECTORY] [--trials] [--bosses] [--hunter] [--bodies] [--reel] [--watch KIND]");
                 }
             Chart Load(ulong seed)
             {
@@ -38,6 +39,7 @@ namespace Labyrinth.Checks
             }
             // The trials alone, or one kind tick by tick against somebody who stands still.
             if (trials) { CheckBlows(Load(7)); return; }
+            if (hunter) { using var test = new HuntTrials(Load(first)); CheckHunter(test); return; }
             if (reigns) { using var court = new HuntTrials(Load(7)); CheckBosses(court); CheckHunter(court); return; }
             if (watch != null) { using var stage = new HuntTrials(Load(7)); stage.Watch(Enum.Parse<FoeKind>(watch, true)); return; }
             if (reel)

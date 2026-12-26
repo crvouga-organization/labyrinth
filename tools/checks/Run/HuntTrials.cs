@@ -49,13 +49,13 @@ namespace Labyrinth.Checks.Run
             ? new Expedition(chart.First, chart.Second, new Journey.SurveyContacts(yielding: true), new Labyrinth.Session.VillageLife(), hunt: true)
             : Expedition.Restore(saved, chart.First, chart.Second, new Journey.SurveyContacts(yielding: true), new Labyrinth.Session.VillageLife());
 
-        void Tick(Expedition g, Point walk = default, Point? look = null, Verb verb = Verb.None)
+        void Tick(Expedition g, Point walk = default, Point? look = null, Verb verb = Verb.None, float pitch = -.08f)
         {
             Sailor p = g[0];
             float yaw = p.Yaw;
             if (look is Point d && d.Squared > .0001f)
                 yaw += Rules.Clamp(MathF.Atan2(MathF.Sin(d.Yaw - yaw), MathF.Cos(d.Yaw - yaw)), -.24f, .24f);
-            input[0] = new Command(p.Ack + 1, walk, yaw, -.08f, verb, p.Selected);
+            input[0] = new Command(p.Ack + 1, walk, yaw, pitch, verb, p.Selected);
             g.Step(input);
         }
 

@@ -239,6 +239,20 @@ well. Work that is done stays done, so a lid that starts to stir can be left.
 What lies inside helps on the way out or is a weight to carry. It is never
 coins.
 
+A quiet patrol picks reachable junctions using the local climb, distance
+and places it remembers. Moving a hidden sailor between courts cannot
+redirect it. A shout or the singing Tideglass can still reach it around a
+corner. In the maze, when sight is blocked, the Hunter measures the way
+through open courts and loses a metre of hearing range at each opening.
+Within one court a screen reduces that range to 45 percent. Firelight still
+protects sleepers until the maze wakes. Once the last sight or sound fades
+the Hunter heads for the last place it knew, even on the way home.
+
+Try `./lab check foes --seed 0 --hunter` and repeat with seed 7. The trial
+moves only the hidden sailor, then compares silence with a runner calling
+round an open corner. It also throws real firepots up or down a measured
+lane and checks that the Hunter remembers a lost quarry.
+
 What stops a person stops a beast as well. When the books rise or the water
 comes, whatever hunts there stands as still as the crew has to. Without that
 the two would ask for opposite things and there would be no right answer. Foes
