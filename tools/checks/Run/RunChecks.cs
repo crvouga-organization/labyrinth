@@ -245,7 +245,10 @@ namespace Labyrinth.Checks
             var beds = maze.Beds;
             foreach (var rib in plan.Vaults)
             {
-                var bed = beds[rib.Bay];
+                // Bare courts can be absent from the masonry and added later
+                // for growth. Match the block that actually owns this span.
+                var key = Labyrinth.Rendering.Fittings.Bed.Key(plan.Maze.Bays[rib.Bay].At);
+                var bed = beds.Single(b => Labyrinth.Rendering.Fittings.Bed.Key(b.At) == key);
                 Require(bed.Core.Vertices.Any(v =>
                 {
                     var p = v.Position + bed.Origin;
