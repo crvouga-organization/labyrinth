@@ -29,7 +29,8 @@ namespace Labyrinth.Contracts
         // A short arm swings less far before the axe comes up to the beam.
         public static float Widest(float hang) => MathF.Min(AxeSwing, Arm(hang) * .74f);
 
-        // Ticks from one blow to the next. Awake, everything is in a hurry.
+        // Ticks from one blow to the next. The fast clock belongs to
+        // RunState.LegacyAlarm. Changing period mid-swing changes phase.
         public static int Period(HazardKind kind, bool awake) => kind switch
         {
             HazardKind.Bells => awake ? 210 : 270, HazardKind.Window => awake ? 170 : 240,
@@ -65,7 +66,17 @@ namespace Labyrinth.Contracts
         public float Swing(float ticks, bool awake) =>
             Throw * MathF.Cos(2 * MathF.PI * ((ticks + Phase) % Period(Kind, awake)) / Period(Kind, awake));
 
-        // The hand of the clock turns against the sun once the maze is awake.
+        // Air begins to move just before the lowest point. The peak
+        // speed in m/s is the derivative of Swing at the crossing.
+        public const int BladeLead = 6;
+        public float BladeSpeed => Throw * (2 * MathF.PI * Rules.Hz / Period(HazardKind.Axe, false));
+        public bool Passing(int beat, int period, bool early)
+        {
+            int centre = beat + (early ? BladeLead : 0);
+            return centre == period / 4 || centre == period * 3 / 4;
+        }
+
+        // The old alarm also reversed the hand.
         public Point Pointing(float ticks, bool awake)
         {
             float turn = 2 * MathF.PI * ((ticks + Phase) % Period(Kind, awake)) / Period(Kind, awake);

@@ -274,8 +274,22 @@ no upper floor fits. Shut bars keep room to walk past in front of them.
 
 A solid is a `Built` box. The same box stops a body, a thrown pot, a beast and
 a line of sight, and `Fittings` draws what is in it. Boxes that come and go ask
-`RunState.Stands`. Everything that swings, falls or breathes depends only on
-the ticks of the run, so nothing about it is sent or saved.
+`RunState.Stands`. On current islands the mechanics keep their own time.
+Changing the period of a running pendulum at the chest used to skip
+part of its swing. `RunState.LegacyAlarm` retains that behaviour only
+in the first two editions. A sailor crossing another hall gets the
+same shadow, warning, blow and recovery when a crewmate lifts the glass.
+The library still responds to noise and the flood keeps its 58-second cycle.
+
+Each unbraked axe moves air on the two low passes per cycle. The motion
+is a cosine in metres. Its peak speed is the throw times two pi divided
+by the period in seconds. Six ticks before each crossing, the authority
+sends the existing mechanical click at the low point. A listener matches
+the blade by its seat and height, even if the event arrived late. Faster
+edges drive a louder, brighter rush centred on the pass. A wall screens
+the sound. This uses one stationary source at the crossing. The speed
+dependence follows [Selfridge, Moffat and Reiss on sword swings](https://napier-repository.worktribe.com/output/3010497).
+The filters and envelope are original.
 
 Upper floors stand in blind courts: a stair, something missing in the middle, a
 coffer, and a ladder down that stays down. Ladders over walls let down from

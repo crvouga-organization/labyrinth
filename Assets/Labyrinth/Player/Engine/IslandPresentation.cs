@@ -252,6 +252,11 @@ namespace Labyrinth.Player
                     Emit(clay);
                     continue;
                 }
+                if (e.Kind == ContactKind.Click && ContactSource.Blade(view, scene, e, out var blade))
+                {
+                    Emit(blade);
+                    continue;
+                }
                 if (e.Kind >= ContactKind.Hit) { Fight(e, view); continue; }
                 // The guardian's jaw and voice accept the same onset.
                 if (e.Kind == ContactKind.Voice)

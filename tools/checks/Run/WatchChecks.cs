@@ -37,10 +37,35 @@ namespace Labyrinth.Checks.Run
                 Tick(g);
             }
             Program.Require(present.All(r.Present), "Distant speakers vanished after a lift");
+            KeepTime(g);
             LoadedTurn();
             Witnesses();
             KeepWatch();
             QuayHelp();
+        }
+
+        // A sailor may be crossing a different court when somebody
+        // opens the chest. A changed period can skip the entire warning.
+        void KeepTime(Expedition outbound)
+        {
+            using var quiet = Mount(start);
+            using var loaded = Mount(outbound.Checkpoint());
+            RunState a = quiet.Hunt, b = loaded.Hunt;
+            Program.Require(!a.Awake && b.Awake && !b.LegacyAlarm &&
+                a.ChimneyDelay == b.ChimneyDelay, "Lifting the glass armed the whole district");
+            for (int t = 0; t < RunRules.SurgePeriod; t++)
+            {
+                a.Ticks = b.Ticks = t;
+                bool air = b.Flying(out bool warning);
+                Program.Require(a.Surge == b.Surge && a.Flood == b.Flood && !air && !warning,
+                    "The flood changed phase or books rose in an empty library");
+            }
+            // One local disturbance is still heard. The warning
+            // precedes the moving pages, even on the return.
+            b.Fly = RunRules.FlyTicks;
+            Program.Require(!b.Flying(out bool heard) && heard, "Missing rustle in the library");
+            b.Fly -= RunRules.FlyWarn;
+            Program.Require(b.Flying(out heard) && !heard, "No flight after the rustle");
         }
 
         // Isolate a straight carry on level boards, then turn with the

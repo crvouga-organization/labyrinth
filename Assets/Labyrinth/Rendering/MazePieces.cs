@@ -23,9 +23,9 @@ namespace Labyrinth.Rendering
             GlowKind.Cold => (9, 2.2f, .5f, .72f, 1), _ => (9, 2.2f, .52f, 1, .62f)
         };
 
-        // Each goes out in its own time after the treasure is lifted.
+        // Only older editions extinguish lamps when the glass is lifted.
         public bool Burns(RunState run, int index) =>
-            Kept || !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
+            Kept || !run.LegacyAlarm || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
     }
 
     internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep, Lid, Flies, Rag, Dust, Shutter, Shards }
@@ -166,7 +166,7 @@ namespace Labyrinth.Rendering
         public (float Age, float Strength) Cloud(in Piece p, RunState run, float alpha)
         {
             var h = plan.Hazards[p.Index];
-            float breath = h.Beat(run.Ticks, run.Awake) - 1 + alpha - (Hazard.Period(h.Kind, run.Awake) - Hazard.Breath);
+            float breath = h.Beat(run.Ticks, run.LegacyAlarm) - 1 + alpha - (Hazard.Period(h.Kind, run.LegacyAlarm) - Hazard.Breath);
             return (Max(0, breath) * Rules.Seconds, 1 - Rules.Clamp((breath - Hazard.Breath + 16) / 16, 0, 1));
         }
 
@@ -265,13 +265,13 @@ namespace Labyrinth.Rendering
                 }
                 case PieceKind.Blade:
                 {
-                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? plan.Hazards[p.Index].Throw : plan.Hazards[p.Index].Swing(ticks, run.Awake)) / Hazard.Arm(plan.Hazards[p.Index].Hang), -.95f, .95f));
+                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? plan.Hazards[p.Index].Throw : plan.Hazards[p.Index].Swing(ticks, run.LegacyAlarm)) / Hazard.Arm(plan.Hazards[p.Index].Hang), -.95f, .95f));
                     turn = Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lean), Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw));
                     break;
                 }
                 case PieceKind.Sweep:
                     if (run.Still(HazardKind.Hand)) ticks = 0;
-                    turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plan.Hazards[p.Index].Pointing(ticks, run.Awake).Yaw);
+                    turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plan.Hazards[p.Index].Pointing(ticks, run.LegacyAlarm).Yaw);
                     break;
                 case PieceKind.Pot:
                 case PieceKind.Shutter:
@@ -281,7 +281,7 @@ namespace Labyrinth.Rendering
                     var h = plan.Hazards[p.Index];
                     if (plan.Edition >= 3)
                     {
-                        var drop = new FallingPot(h, run.Ticks, run.Awake, alpha);
+                        var drop = new FallingPot(h, run.Ticks, run.LegacyAlarm, alpha);
                         if (p.Kind == PieceKind.Shutter)
                         {
                             turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw - 1.85f * drop.Open);
@@ -300,8 +300,8 @@ namespace Labyrinth.Rendering
                         turn = Quaternion.CreateFromYawPitchRoll(p.Yaw, drop.Tilt, 0);
                         break;
                     }
-                    int period = Hazard.Period(h.Kind, run.Awake);
-                    float left = period - (h.Beat(run.Ticks, run.Awake) - 1 + alpha);
+                    int period = Hazard.Period(h.Kind, run.LegacyAlarm);
+                    float left = period - (h.Beat(run.Ticks, run.LegacyAlarm) - 1 + alpha);
                     if (left > Hazard.Lean + Hazard.Crash) return false;
                     float t = 1 - Rules.Clamp((left - Hazard.Crash) / Hazard.Lean, 0, 1), fall = 1 - Rules.Clamp(left / Hazard.Crash, 0, 1);
                     if (p.Kind == PieceKind.Shade) { scale = new Vector3(.25f + .85f * t, 1, .25f + .85f * t); at.Y += .09f; break; }
@@ -313,8 +313,8 @@ namespace Labyrinth.Rendering
                 case PieceKind.Spores:
                 {
                     var h = plan.Hazards[p.Index];
-                    int period = Hazard.Period(h.Kind, run.Awake);
-                    float beat = h.Beat(run.Ticks, run.Awake) - 1 + alpha, breath = beat - (period - Hazard.Breath), swell = Rules.Clamp(1 + breath / Hazard.Swell, 0, 1);
+                    int period = Hazard.Period(h.Kind, run.LegacyAlarm);
+                    float beat = h.Beat(run.Ticks, run.LegacyAlarm) - 1 + alpha, breath = beat - (period - Hazard.Breath), swell = Rules.Clamp(1 + breath / Hazard.Swell, 0, 1);
                     if (p.Kind == PieceKind.Bells)
                     {
                         if (breath > 0) swell = 1 - Rules.Clamp(breath / 14, 0, 1);
@@ -328,7 +328,7 @@ namespace Labyrinth.Rendering
                 }
                 case PieceKind.Bricks:
                 {
-                    float most = run.Awake ? RunRules.DozeAwake : RunRules.Doze, near = 0;
+                    float most = run.ChimneyDelay, near = 0;
                     for (int seat = 0; seat < run.Doze.Length; seat++) if (run.Nook[seat] == p.Index && run.Doze[seat] > 0) near = Max(near, (run.Doze[seat] - 1 + alpha) / most);
                     if (near < .4f) return false;
                     float drop = Rules.Clamp((near - .86f) / .14f, 0, 1);

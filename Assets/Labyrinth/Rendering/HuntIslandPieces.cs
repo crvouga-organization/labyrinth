@@ -112,8 +112,8 @@ namespace Labyrinth.Rendering
                         var who = (Person)arg;
                         if (who > Person.Keeper || spot.InShop) break;
                         Put("Dressing " + arg, () => Fittings.Dressing(plan.Theme, arg, Fall(island, spot)));
-                        // Boarded up by somebody leaving, or by everybody at once.
-                        Put("Shutters", Fittings.Shuttered, run => run.Awake || !run.Present(index));
+                        // A trader still working the counter needs it open.
+                        Put("Shutters", Fittings.Shuttered, run => run.LegacyAlarm || !run.Present(index));
                         break;
                 }
                 if (!plan.Shut(i)) continue;

@@ -45,9 +45,10 @@ namespace Labyrinth.Contracts
         // Held by a root or a hand, and not yet let go.
         // A careful step fits between the arches in both directions.
         // Old charts have roots that tighten when the glass moves.
-        public bool RootsFeelSteps => plan.Edition < 3 && Awake;
+        public bool RootsFeelSteps => LegacyAlarm;
         public int Loose => RootsFeelSteps ? RunRules.SnareRestAwake : RunRules.SnareRest;
         public bool Snared(int seat) => Snare[seat] > Loose;
+        public int ChimneyDelay => LegacyAlarm ? RunRules.DozeAwake : RunRules.Doze;
 
         // Whether somebody has a reason to go, once nobody is looking.
         public bool Leaving(int spot)
@@ -103,11 +104,12 @@ namespace Labyrinth.Contracts
 
         // The flood under the undercroft keeps its own time. Below zero there
         // is only the roar of it coming.
+        public int SurgePeriod => LegacyAlarm ? RunRules.SurgePeriodAwake : RunRules.SurgePeriod;
         public int Surge
         {
             get
             {
-                int period = Awake ? RunRules.SurgePeriodAwake : RunRules.SurgePeriod, beat = Ticks % period;
+                int period = SurgePeriod, beat = Ticks % period;
                 return beat < RunRules.SurgeLength ? beat + 1 : beat >= period - RunRules.SurgeRoar ? beat - period : 0;
             }
         }
@@ -123,11 +125,10 @@ namespace Labyrinth.Contracts
             }
         }
 
-        // Books in the air. In a maze that is awake nothing has to wake them:
-        // they rise and settle by themselves.
+        // Noise raises the books. Earlier editions also stir them on a timer.
         public bool Flying(out bool warn)
         {
-            if (Awake)
+            if (LegacyAlarm)
             {
                 int beat = Ticks % RunRules.FlyAwake;
                 warn = beat >= RunRules.FlyAwake - RunRules.FlyWarn;

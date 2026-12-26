@@ -637,11 +637,17 @@ namespace Labyrinth.Checks.Run
 
         // Nobody walks in the Library while the books are up, and from the water
         // in the Flood everybody flees to a bank. Right after they have gone down
-        // there is time to reach a ladder. The treasure keeps the maze awake.
+        // there is time to reach a ladder. On current pages the library
+        // stays quiet when nobody is making a noise.
         void Quieten(AreaKind area)
         {
             if (area is not (AreaKind.Library or AreaKind.Flood)) return;
-            int period = area == AreaKind.Library ? RunRules.FlyAwake : RunRules.SurgePeriodAwake;
+            if (area == AreaKind.Library && !Run.LegacyAlarm)
+            {
+                for (int t = 0; t < RunRules.FlyTicks && Run.Fly > 0; t++) { game.Mend(0); Tick(); }
+                return;
+            }
+            int period = area == AreaKind.Library ? RunRules.FlyAwake : Run.SurgePeriod;
             int down = area == AreaKind.Library ? RunRules.FlyAwake * 2 / 5 : RunRules.SurgeLength;
             for (int t = 0; t < period && (Run.Ticks % period < down || Run.Ticks % period > down + 8); t++) { game.Mend(0); Tick(); }
         }

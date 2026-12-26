@@ -10,7 +10,7 @@ namespace Labyrinth.Audio
         // Runs, synthesized. A blow, a throat, a small bell, fire, snapped iron, the maze stirring.
         Hit, Growl, Chime, Burst, Break, Wake,
         // An animal that has seen something. Tone says which: gull, crow, dog, hen.
-        Beast, Sheave, Oar, Rooting
+        Beast, Sheave, Oar, Rooting, Blade
     }
 
     public enum Footing : byte { Earth, Timber, Stone, Grass, Water }
@@ -119,7 +119,7 @@ namespace Labyrinth.Audio
                             GuardianKind guardian = GuardianKind.None, byte tone = 0, HumanCall speech = default)
         {
             Tone = tone;
-            if (kind > Cue.Rooting || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
+            if (kind > Cue.Blade || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
                 !Finite(obstruction) || surface > Footing.Water) throw new ArgumentException("Invalid contact");
             if (guardian != GuardianKind.None && (kind != Cue.Call || guardian > GuardianKind.Orro))
                 throw new ArgumentException("Invalid guardian call");
@@ -153,7 +153,8 @@ namespace Labyrinth.Audio
                 Cue.Bell => 38, Cue.Mechanism => 16, Cue.Bank => 18, Cue.Latch => 15,
                 Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f,
                 Cue.Growl => 13, Cue.Chime => 24, Cue.Burst => 20, Cue.Wake => 90,
-                Cue.Beast => Tone == 3 ? 6 : 19, Cue.Sheave => 9, Cue.Oar => 8, Cue.Rooting => 3, _ => 7
+                Cue.Beast => Tone == 3 ? 6 : 19, Cue.Sheave => 9, Cue.Oar => 8, Cue.Rooting => 3,
+                Cue.Blade => 8, _ => 7
             };
             float d = distance / radius;
             return (1 - 0.77f * Obstruction) / (1 + d * d);

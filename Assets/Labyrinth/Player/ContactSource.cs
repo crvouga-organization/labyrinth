@@ -6,6 +6,26 @@ namespace Labyrinth.Player
 {
     internal static class ContactSource
     {
+        // As with a falling pot, identify the confirmed crossing by
+        // its position. The listener can receive it several ticks late.
+        internal static bool Blade(PlaySnapshot view, in AcousticScene scene, in PlayContact hit, out SoundContact sound)
+        {
+            sound = default;
+            var plan = view.HuntPlan;
+            if (hit.Kind != ContactKind.Click || hit.Source != -1 || plan == null || plan.Edition < 3) return false;
+            for (int i = 0; i < plan.Hazards.Count; ++i)
+            {
+                var h = plan.Hazards[i];
+                if (h.Kind != HazardKind.Axe || !h.At.Equals(hit.At) || h.Y + Hazard.EdgeOver != hit.Y) continue;
+                bool screened = view.Hunt != null &&
+                    plan.Built.Crosses(scene.Listener, scene.Y, hit.At, hit.Y, view.Hunt, view.Hunt.Ticks);
+                sound = new SoundContact(Cue.Blade, hit.At, hit.Y, hit.Loudness, hit.Sequence,
+                    obstruction: screened ? .38f : 0, tone: (byte)Round(10 * h.BladeSpeed));
+                return true;
+            }
+            return false;
+        }
+
         // The bridge preserves the exact XYZ and whether anyone caused
         // the blow. Do not consult the current beat: a contact can arrive
         // later than the frames that saw the crock leave the window.

@@ -184,6 +184,7 @@ namespace Labyrinth.Checks
 
             var maze = new MazeDrawing(plan, island).Finish();
             CheckCrockery(plan, maze.Live);
+            CheckSweep(plan);
             for (int i = 0; i < maze.Live.Shapes.Count; i++) { var shape = maze.Live.Shapes[i]; all.See("maze piece " + i, () => shape); }
             for (int i = 0; i < maze.Live.Waters.Count; i++) { var water = maze.Live.Waters[i]; all.See("flood " + i, water.Corners.Length, water.Faces.Length, ushort.MaxValue); }
             for (int i = 0; i < maze.Beds.Count; i++)
@@ -196,6 +197,38 @@ namespace Labyrinth.Checks
                     if (!grown.Empty) all.See($"growth {i} {name}", grown.Corners.Count, grown.Faces.Count);
             }
             return maze;
+        }
+
+        static void CheckSweep(RunPlan plan)
+        {
+            if (plan.Edition < 3) return;
+            var run = new RunState(plan);
+            var view = new PlaySnapshot { HuntPlan = plan, Hunt = run };
+            const int period = 108;
+            foreach (var blade in plan.Hazards.Where(h => h.Kind == HazardKind.Axe))
+            {
+                int passes = 0;
+                for (int t = 0; t < period; ++t)
+                {
+                    if (!blade.Passing(blade.Beat(t, false), period, true)) continue;
+                    ++passes;
+                    int low = t + Hazard.BladeLead;
+                    float speed = MathF.Abs(blade.Swing(low - 1, false) - blade.Swing(low + 1, false)) * Rules.Hz / 2;
+                    Require(MathF.Abs(blade.Swing(low, false)) < .001f && MathF.Abs(blade.BladeSpeed - speed) < .01f,
+                        "Swing sound misplaced or unrelated to speed");
+                }
+                Require(passes == 2, "Lost a direction of swing");
+                var scene = new Audio.AcousticScene(blade.At, blade.Y + 1.6f, 0);
+                float y = blade.Y + Hazard.EdgeOver;
+                var hit = new PlayContact(17, 91, ContactKind.Click, -1, blade.At, y, blade.BladeSpeed / 6);
+                run.Ticks = 71;
+                run.Awake = true;
+                Require(Player.ContactSource.Blade(view, scene, hit, out var sound) && sound.Kind == Audio.Cue.Blade &&
+                    sound.Id == hit.Sequence && sound.At.Equals(blade.At) && sound.Y == y &&
+                    MathF.Abs(sound.Tone * .1f - blade.BladeSpeed) <= .051f, "Delayed crossing lost its edge or speed");
+                var latch = new PlayContact(17, 92, ContactKind.Click, 0, blade.At, y, 1);
+                Require(!Player.ContactSource.Blade(view, scene, latch, out _), "A sailor's latch sounded like an axe");
+            }
         }
 
         static void CheckCrockery(RunPlan plan, MazePieces live)
@@ -229,7 +262,7 @@ namespace Labyrinth.Checks
                 foreach (bool awake in new[] { false, true })
                 {
                     run.Awake = awake;
-                    int hit = Hazard.Period(h.Kind, awake) * 4 - h.Phase - Hazard.Crash;
+                    int hit = Hazard.Period(h.Kind, false) * 4 - h.Phase - Hazard.Crash;
                     int Peak(int tick)
                     {
                         run.Ticks = tick;

@@ -57,9 +57,9 @@ namespace Labyrinth.Checks.Run
                 bool ahead = false, here = false;
                 for (int k = 1; k <= 30; k++)
                 {
-                    ahead |= h.Strikes(Here + walk * (speed * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake) ||
-                             h.Strikes(Here + walk * (speed * .8f * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
-                    here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.Awake);
+                    ahead |= h.Strikes(Here + walk * (speed * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.LegacyAlarm) ||
+                             h.Strikes(Here + walk * (speed * .8f * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.LegacyAlarm);
+                    here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.LegacyAlarm);
                 }
                 if (ahead && !here) return Dither();
             }
@@ -149,7 +149,7 @@ namespace Labyrinth.Checks.Run
         // Where running costs more than it saves.
         bool Softly()
         {
-            if (AreaHere == AreaKind.Library && !Run.Awake && Run.Hush > RunRules.HushMost * 6 / 10) return true;
+            if (AreaHere == AreaKind.Library && !Run.LegacyAlarm && Run.Hush > RunRules.HushMost * 6 / 10) return true;
             foreach (var h in plan.Hazards)
                 if (h.Kind == HazardKind.Roots && h.At.Distance(Here) < h.Reach + 1.2f) return true;
             return false;

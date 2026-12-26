@@ -16,10 +16,6 @@ namespace Labyrinth.Simulation
         // Each time it has been driven off, up to three.
         int Scars => run.Minds[HunterIndex].Phase;
 
-        // Only earlier editions used a global alarm. Scars already
-        // determine how quickly the Hunter walks and how much it can bear.
-        bool LegacyAlarm => plan.Edition < 3 && run.Awake;
-
         Body Track(Body cat)
         {
             Hear(); // It listens before it decides. What was heard a tick ago is not in a save.
@@ -31,7 +27,7 @@ namespace Labyrinth.Simulation
             if (f.Timer > 0) f.Timer--;
             if (mind.Clock > 0) mind.Clock--;
             var card = Foes.Card(FoeKind.Hunter);
-            float chase = (LegacyAlarm ? RunRules.HunterAwake : RunRules.HunterChase) * RunRules.FoePace(run.Threat) * (1 + .03f * Scars);
+            float chase = (run.LegacyAlarm ? RunRules.HunterAwake : RunRules.HunterChase) * RunRules.FoePace(run.Threat) * (1 + .03f * Scars);
             if (f.Target >= 0 && !Quarry(f.Target)) f.Target = -1;
             Point Ahead(Point goal) => Skirt(cat, Lead(cat.Position, Waypoint(cat.Position, goal)));
             Breathe(f, mind);
@@ -75,7 +71,7 @@ namespace Labyrinth.Simulation
                         f.Target = -1;
                         return Seek(cat, prey.Position, 0);
                     }
-                    if ((clear || heard) && !LegacyAlarm && Sheltered(prey.Position))
+                    if ((clear || heard) && !run.LegacyAlarm && Sheltered(prey.Position))
                     {
                         // It will not go to a fire. It lies down where it can watch one.
                         Remember(prey.Position);
@@ -116,11 +112,11 @@ namespace Labyrinth.Simulation
             if (run.Ticks % 6 == 0)
             {
                 int seen = Notice(f, Foes.Card(FoeKind.Hunter).Sight * (Clock >= Rules.Dusk ? 1 : .7f));
-                if (seen >= 0 && (Harbor.OnPier(crew[seen].Position) || !LegacyAlarm && Sheltered(crew[seen].Position))) seen = -1;
+                if (seen >= 0 && (Harbor.OnPier(crew[seen].Position) || !run.LegacyAlarm && Sheltered(crew[seen].Position))) seen = -1;
                 if (seen >= 0 && mind.Step != Stalking)
                 {
                     f.Target = (sbyte)seen;
-                    if (LegacyAlarm || crew[seen].Position.Distance(here) < 7) return Rush(cat, ref f, 34);
+                    if (run.LegacyAlarm || crew[seen].Position.Distance(here) < 7) return Rush(cat, ref f, 34);
                     mind.Step = Stalking;
                     mind.Aim = crew[seen].Position;
                     mind.Clock = FoeRules.Patience;
@@ -261,7 +257,7 @@ namespace Labyrinth.Simulation
             float most = 0;
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
-                if (din[seat] <= 0 || !Quarry(seat) || !LegacyAlarm && Sheltered(crew[seat].Position)) continue;
+                if (din[seat] <= 0 || !Quarry(seat) || !run.LegacyAlarm && Sheltered(crew[seat].Position)) continue;
                 float over = Carries(here, y, seat, 1.9f);
                 if (over > most) { most = over; best = seat; }
             }
@@ -302,7 +298,7 @@ namespace Labyrinth.Simulation
         int Errand(Point here)
         {
             var bays = plan.Maze.Bays;
-            bool roam = Clock >= Rules.Dusk || LegacyAlarm;
+            bool roam = Clock >= Rules.Dusk || run.LegacyAlarm;
             int from = Math.Max(0, plan.Maze.Find(here)), best = -1;
             ulong whim = Rules.Stream(Island.Seed ^ Run, (ulong)run.Ticks + 77) % 100;
             bool Allowed(int bay) => bay >= 0 && bay < bays.Count && bay != from && bays[bay].Depth >= 0 && bays[bay].Ring != Ring.Heart &&
@@ -348,7 +344,7 @@ namespace Labyrinth.Simulation
             mind.Clock = 0;
             f.Health = (short)(Foes.Card(FoeKind.Hunter).Health + 3 * mind.Phase);
             Withdraw(ref f);
-            Enter(ref f, FoeState.Flee, LegacyAlarm ? RunRules.HunterAwayLate : RunRules.HunterAway);
+            Enter(ref f, FoeState.Flee, run.LegacyAlarm ? RunRules.HunterAwayLate : RunRules.HunterAway);
             Tell(VoyageEventKind.Growl, f.At, f.Y + 1, target: HunterIndex, value: 100);
         }
     }

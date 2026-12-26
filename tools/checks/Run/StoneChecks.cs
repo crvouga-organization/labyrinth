@@ -258,8 +258,9 @@ namespace Labyrinth.Checks
                 foreach (bool awake in new[] { false, true })
                 {
                     run.Awake = awake;
-                    for (run.Ticks = 0; run.Ticks < Hazard.Period(h.Kind, awake); run.Ticks++)
-                        Measure(run, h.Swing(run.Ticks, awake));
+                    bool fast = plan.Edition < 3 && awake;
+                    for (run.Ticks = 0; run.Ticks < Hazard.Period(h.Kind, fast); run.Ticks++)
+                        Measure(run, h.Swing(run.Ticks, fast));
                 }
                 Measure(held, h.Throw);
                 Require(miss < .0002f, $"seed {island.Seed} court {h.Bay} blade leaves its sweep by {miss * 1000:F2} mm");

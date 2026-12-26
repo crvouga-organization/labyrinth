@@ -185,7 +185,7 @@ namespace Labyrinth.Player
             foreach (var m in run.Party)
                 if (m.Kind != MateKind.None && m.Kind != MateKind.Friend)
                     note(m.Here, Mates.Card(m.Kind).Name + " " + Lower(Mates.Card(m.Kind).Gift));
-            note(run.Awake, "The town has shut its doors. People will be waiting along the road.");
+            note(run.LegacyAlarm, "The town has shut its doors. People will be waiting along the road.");
         }
 
         static string Lower(string s) => char.ToLowerInvariant(s[0]) + s.Substring(1);

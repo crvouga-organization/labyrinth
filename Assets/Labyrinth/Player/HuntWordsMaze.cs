@@ -63,7 +63,7 @@ namespace Labyrinth.Player
             var area = plan.AreaAt(p.Position);
             if (run.Snared(seat)) return "The roots have you";
             if (run.Prying[seat] >= 0) return run.Stirring(run.Prying[seat]) ? "Something moves under the lid   /   Step away and it stays shut" : "The lid gives, a little at a time   /   They can hear this a long way off";
-            if (run.Doze[seat] > (run.Awake ? RunRules.DozeAwake : RunRules.Doze) * 2 / 5) return "Dust is falling on you   /   Do not stay here";
+            if (run.Doze[seat] > run.ChimneyDelay * 2 / 5) return "Dust is falling on you   /   Do not stay here";
             if (area == AreaKind.Flood && run.Surge != 0 && p.Y < plan.Maze.Bays[plan.Maze.Find(p.Position)].Y + .8f)
                 return run.Surge < 0 ? "Water is coming   /   Get up off the floor" : "Hold on to something";
             if (area == AreaKind.Library)

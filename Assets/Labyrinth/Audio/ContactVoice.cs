@@ -189,6 +189,16 @@ namespace Labyrinth.Audio
                     sparkle = .117f + .322f * litter;
                     attack = 1 / (.043f * rate);
                     break;
+                case Cue.Blade:
+                    // A narrow band of displaced air and a weaker band
+                    // off the edge. Tone carries the speed in tenths of
+                    // a metre per second. Centre both on the low passage.
+                    seconds = 2 * Hazard.BladeLead * Rules.Seconds;
+                    pitch = (110 + 8 * hit.Tone) * (2 * MathF.PI / rate);
+                    amount = .82f * hit.Energy;
+                    low = 0;
+                    scrape = seconds;
+                    break;
                 case Cue.Thrust:
                     a = new Mode(rate, 83 * tuning, 0.064f, 0.49f);
                     b = new Mode(rate, 128 * tuning, 0.018f, 0.37f);
@@ -458,8 +468,23 @@ namespace Labyrinth.Audio
                 frames = Math.Min(frames, age + rate / 100);
         }
 
+        float Sweep()
+        {
+            float t = (2f * age - frames) / frames;
+            float air = 1 - t * t;
+            float step = pitch * (.67f + .33f * air);
+            // Damped band-pass. The broadband edge reaches the ear
+            // just before the softer, lower part of the wake.
+            float n = noise.Next();
+            low += step * pressure;
+            pressure += step * (n - low - .72f * pressure);
+            dry += .18f * (n - dry);
+            return amount * air * air * (.68f * pressure + (.21f - .12f * t) * dry);
+        }
+
         float Synthesize()
         {
+            if (contact.Kind == Cue.Blade) return Sweep();
             if (contact.Guardian != GuardianKind.None) return guardian.Next(age, frames);
             if (contact.Speech.Speaker != 0) return human.Next(age, frames-age);
             float n = noise.Next();
