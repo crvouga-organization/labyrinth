@@ -552,6 +552,30 @@ namespace Labyrinth.Contracts
             return MathF.Abs(across) <= 1.05f && MathF.Abs((p - station.At).Dot(station.Way)) < 2;
         }
 
+        // The survey stage spans a floodplain. The brook only fills
+        // the part between its measured banks. A missed width test is
+        // evidence of dry gravel, not a reason to reinstate that stage.
+        internal bool Channel(IIsland island, Point p, in Surface survey, out Station run,
+                              out float across, out float level)
+        {
+            level = survey.Water;
+            bool abreast = Abreast(p, out run, out across);
+            if (run.Share <= .5f) return false;
+            if (!abreast)
+            {
+                // A neighbouring pond may also have a current at its
+                // inlet. It keeps its own level, as does the open sea.
+                if (!(island is ILayeredIsland layers) || layers.Atlas?.Land == null ||
+                    MathF.Abs((p - run.At).Dot(run.Way)) >= 2) return false;
+                int cell = SurveyGrid.Index(layers.Frame.ToGeographic(p));
+                if ((uint)cell >= SurveyGrid.Count) return false;
+                const Landform wet = Landform.Channel | Landform.Pond | Landform.Lake | Landform.Marsh | Landform.Sea;
+                if ((layers.Atlas.Land[cell].Form & wet) != Landform.Channel) return false;
+            }
+            level = MathF.Abs(across) <= 1 ? Surface(run, across, run.Level, survey.Y) : -1e3f;
+            return true;
+        }
+
         // Metres of running water over a place, less than none beside it. The
         // survey's own stage floods the gravel next to a brook.
         public float Over(Point p, float ground)

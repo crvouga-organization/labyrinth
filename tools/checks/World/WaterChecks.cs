@@ -127,8 +127,53 @@ namespace Labyrinth.Checks
 
         // Inspect the actual indexed surface. A wet first sounding used to
         // be sunk and faded exactly like the far end of a reach.
+        // Across the running channel, gravel can share the flood
+        // survey's water level without being under today's current.
+        static void CheckGravel(IIsland island)
+        {
+            if (!(island is ILayeredIsland layers) || layers.Atlas?.Land == null) return;
+            var water = Waters.For(island);
+            int banks = 0, pools = 0, runs = 0;
+            foreach (var line in water.Brook.Reaches)
+            for (int i = 0; i < line.Length; i += 5)
+            for (int n = -4; n <= 4; n++)
+            {
+                var section = line[i];
+                var p = section.At + section.Way.Right * (n * .55f * (n < 0 ? section.Left : section.Right));
+                var ground = island.Sample(p);
+                if (ground.Depth <= .01f || ground.Water <= Harbor.Sea + .06f || ground.Flow.Squared <= .01f) continue;
+                var live = water.At(p, 0, 0);
+                if (live.Marine) continue;
+                bool inReach = water.Brook.Abreast(p, out var stream, out float share);
+                if (stream.Share <= .5f || MathF.Abs((p - stream.At).Dot(stream.Way)) >= 2) continue;
+                int cell = SurveyGrid.Index(layers.Frame.ToGeographic(p));
+                if ((uint)cell >= SurveyGrid.Count) continue;
+                var form = layers.Atlas.Land[cell].Form;
+                if (MathF.Abs(share) < .8f && stream.Level > ground.Y + .05f)
+                {
+                    Require(!live.Dry, $"{island.Seed} dried the middle of the brook at {p}");
+                    runs++;
+                }
+                if (inReach) continue;
+                if ((form & (Landform.Lake | Landform.Pond | Landform.Marsh | Landform.Sea)) != 0)
+                {
+                    Require(live.Level == ground.Water, $"{island.Seed} drained a neighbouring pool at {p}");
+                    pools++;
+                }
+                else if ((form & Landform.Channel) != 0)
+                {
+                    var frost = water.At(p, 0, 0, true);
+                    Require(live.Dry && live.Current.Squared == 0 && live.White == 0 && !frost.Frozen,
+                        $"{island.Seed} current or ice outside the channel at {p}, {share:F2} half-widths");
+                    banks++;
+                }
+            }
+            Console.WriteLine($"Brook {island.Seed} retained {runs} wet sections and {pools} pool levels, {banks} dry bank readings");
+        }
+
         static void CheckBrookSurface(IIsland island)
         {
+            CheckGravel(island);
             var brook = Brook.For(island);
             var heads = new System.Collections.Generic.HashSet<Point>();
             int seams = 0, wet = 0, seeps = 0, most = 0;
