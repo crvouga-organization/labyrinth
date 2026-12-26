@@ -72,6 +72,14 @@ namespace Labyrinth.Motion
         public static FootSupport Deck(Point origin, in Ride ride, ulong id = 1) =>
             new FootSupport(origin, Harbor.Deck + ride.Heave, new Point(-ride.Roll, ride.Pitch), id, origin);
 
+        public static FootSupport Boat(in BoatPose craft, in Ride ride, Point at)
+        {
+            var local = craft.Local(at);
+            float rise = craft.Davits && local.Z > craft.Heel && local.Z < Tender.Head ? craft.Slope : 0;
+            Point grade = craft.Forward*(ride.Pitch+rise)-craft.Forward.Right*ride.Roll;
+            return new FootSupport(at, craft.Floor(at)+ride.Lift(local), grade, 1, craft.Center, craft.Yaw);
+        }
+
         // For unbuilt terrain only. A resolved support overrides this on stairs, decks and bridges.
         public static FootSupport Ground(IIsland island, Point at)
         {

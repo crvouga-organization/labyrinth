@@ -14,9 +14,9 @@ namespace Labyrinth.Motion
         public float Line { get; private set; }
         public float Amount { get; private set; }
 
-        public void Observe(IIsland island, Point at, float bottom, float dt)
+        public void Observe(IIsland island, Point at, float bottom, float dt, BoatPose launch = default)
         {
-            bool dry = ShipLayout.Inside(at - island.Port.Harbor.Ship, bottom);
+            bool dry = ShipLayout.Inside(at - island.Port.Harbor.Ship, bottom) || launch.Dry(at,bottom);
             Observe(dry ? bottom : island.Sample(at).Water, bottom, dt);
         }
 

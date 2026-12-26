@@ -10,6 +10,7 @@ namespace Studio {
 //   yaw    degrees, or an anchor or @x,z to face
 //   doing  stand, walk, limp, talk, carry, kneel, work-Fisher and so on, thrust,
 //          swing, hit, dodge, fall, down, basket, mend, sweep, sit, drink, angle
+//          aboard rides from the matching @boat offset in a tender study.
 //          A word "lamp" after it lights a lantern in the left hand.
 internal static partial class Shot {
   sealed class Being {
@@ -44,7 +45,20 @@ internal static partial class Shot {
     if (S.Port.Bridge.Contains(at) || MathF.Abs(S.Sample(at).Y - bottom) > .18f) { left = right = new FootSupport(at, bottom); return; }
     var across = Point.Forward(yaw).Right * .105f; left = FootSupport.Ground(S, at - across); right = FootSupport.Ground(S, at + across);
   }
-  static float Floor(Point at) => H.OnBoat(at, Phase) || H.OnShip(at) || H.OnPier(at) ? Harbor.Deck : S.Sample(at).Y;
+  static float Floor(Point at) => H.OnBoat(at, Phase) ? H.BoatStanding(at,Phase) :
+    H.OnShip(at) || H.OnPier(at) ? Harbor.Deck : S.Sample(at).Y;
+
+  static void Passenger(Being b, int cam, float time, float dt) {
+    var start = H.Passage(Phase);
+    var (craft,ride) = TenderAt(Plans[cam],MathF.Max(0,time));
+    var local = start.Local(b.Start);
+    b.At = craft.World(local);
+    var boots = FootSupport.Boat(craft,ride,b.At);
+    var yaw = b.Facing.Yaw+craft.Yaw-start.Yaw;
+    var input = new BodyInput(b.At,boots.Y,yaw,default,boots,boots) { Lantern = b.Lamp };
+    b.Motion.Bench(ref input,craft,ride,true);
+    b.Pose = b.Motion.Step(input,dt); b.Last = input;
+  }
 
   static void Extra(Being b, float t, float dt) {
     b.Act?.Invoke(b, t); var at = b.At = b.Start + b.Facing * (b.Speed * (t - 3)); float y = Floor(at); Footing(at, y, b.Facing.Yaw, out var left, out var right);
@@ -108,7 +122,10 @@ internal static partial class Shot {
           for (int half = 1; half <= 2; half++) {
             for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt);
             foreach (var (b, spot) in stalls) Waiting(b, spot, dt);
-            foreach (var b in added) Extra(b, (stepped + half * .5f) / Rules.Hz, dt);
+            foreach (var b in added) {
+              if (H.Davits && b.Doing == "aboard") Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
+              else Extra(b, (stepped + half * .5f) / Rules.Hz, dt);
+            }
           }
         }
         if (village != null) Stock(cam, k, village);

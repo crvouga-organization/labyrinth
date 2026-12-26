@@ -456,6 +456,7 @@ namespace Labyrinth.Rendering
                 traction.localRotation = Quaternion.AngleAxis(LaunchLayout.Turn(harbor, boat) * Mathf.Rad2Deg, Vector3.right);
             }
             nature.Canopy(craft);
+            nature.Trails.Marks.Cutter = craft;
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);
             // The shaders take the colour of the light from the same facts.

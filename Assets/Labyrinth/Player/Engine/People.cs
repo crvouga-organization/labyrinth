@@ -45,7 +45,7 @@ namespace Labyrinth.Player
                 input.Rain = sheltered ? 0 : frame.Rain;
                 View.FirstPerson(eye != null);
                 BodyPose pose = Motion.Step(input, dt);
-                Drench.Observe(frame.Current.Island, input.Position, input.Bottom, dt);
+                Drench.Observe(frame.Current.Island, input.Position, input.Bottom, dt, frame.Launch);
                 View.Wet(Drench.Line, Drench.Amount);
                 View.Show(pose, viewer, eye);
                 void Foot(in FootPose boot) => shade.Foot(boot.Sole, boot.Forward, boot.Normal, boot.Pressure);
@@ -195,15 +195,14 @@ namespace Labyrinth.Player
                       out FootSupport left, out FootSupport right)
         {
             var island = frame.Current.Island;
-            var launch = frame.Launch;
-            var local = launch.Local(at);
-            float lift = frame.Ride.Lift(local), y = launch.Floor(at)+lift;
-            if (MathF.Abs(bottom - y) < .32f && launch.Contains(at))
+            if (frame.Launch.Contains(at))
             {
-                float rise = launch.Davits && local.Z > launch.Heel && local.Z < Tender.Head ? launch.Slope : 0;
-                Point grade = launch.Forward*(frame.Ride.Pitch+rise)-launch.Forward.Right*frame.Ride.Roll;
-                left = right = new FootSupport(at, y, grade, 1, launch.Center, launch.Yaw);
-                return;
+                var craft = FootSupport.Boat(frame.Launch, frame.Ride, at);
+                if (MathF.Abs(bottom-craft.Y) < .32f)
+                {
+                    left = right = craft;
+                    return;
+                }
             }
             if (harbor.OnShip(at))
             {
