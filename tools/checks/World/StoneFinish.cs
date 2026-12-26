@@ -23,8 +23,11 @@ namespace Labyrinth.Checks
             test.Passage(w.Shortcut, GateSize.Grille, Mechanics.LockTravel);
             test.Passage(w.Sluice, GateSize.Sluice, Mechanics.SluiceTravel);
             test.Light(w.Sluice);
-            test.Transfer(w.Lock, w.Pan, -1);
-            test.Transfer(w.Shortcut, w.Lock.Center, 1);
+            foreach (int face in new[] { -1, 1 })
+            {
+                test.Transfer(w.Lock, w.Pan, face);
+                test.Transfer(w.Shortcut, w.Lock.Center, face);
+            }
             test.Corners();
             test.Obstructions();
             test.Bearings();

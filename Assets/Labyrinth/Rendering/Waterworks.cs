@@ -162,10 +162,46 @@ namespace Labyrinth.Rendering
             return f;
         }
 
+        // The buried shaft turns in both cheeks. From the far side the
+        // two keys can be seen working in a pair of cast shoes. Build
+        // both ends in one frame so they can never turn independently.
+        // Both backs are let into dark sockets and never face a visitor.
+        public static Fittings TransferWheel()
+        {
+            var drum = DrumWheel();
+            var head = new Fittings();
+            const float radius = Art.District.TransferRadius, axle = Art.District.TransferAxle;
+            head.Rod(default, Z*.084f, axle, axle, Scale, Metal, 10, false, false);
+            head.Rod(Z*.084f, Z*.096f, axle, .042f, Rub, Metal, 6, false);
+            foreach (int sign in Sides)
+            {
+                var u = X * sign;
+                // Strap through the hub. One polished end makes the
+                // direction of the turn readable in the opposite light.
+                head.Strap(u*.032f+Z*.043f, u*.264f+Z*.043f, .096f, .058f, sign > 0 ? Oxide : Brass);
+                head.Rod(u*.183f+Z*.072f, u*.183f+Z*.082f, .021f, .017f, Rub, Metal, 6, false);
+                Vector3 Ray(int i) => (X*Cos(i*PI/14) + Y*Sin(i*PI/14)) * sign;
+                Vector3 front = Z*.078f, back = Z*.017f;
+                float bore = radius-.084f;
+                for (int i = -2; i < 2; i++)
+                {
+                    Vector3 a = Ray(i), b = Ray(i+1);
+                    head.Face(a*bore+front, a*radius+front, b*radius+front, sign > 0 ? Scale : Brass, Metal, b*bore+front);
+                    head.Face(a*radius+back, b*radius+back, b*radius+front, Rub, Metal, a*radius+front);
+                    head.Face(b*bore+back, a*bore+back, a*bore+front, Oxide, Metal, b*bore+front);
+                    if (i == -2) head.Face(a*bore+back, a*radius+back, a*radius+front, Rub, Metal, a*bore+front);
+                    if (i == 1) head.Face(b*radius+back, b*bore+back, b*bore+front, Rub, Metal, b*radius+front);
+                }
+            }
+            drum.Add(head, Matrix4x4.CreateRotationY(PI) *
+                Matrix4x4.CreateTranslation(-Z * (2 * Art.District.TransferBack)));
+            return drum;
+        }
+
         // One wheel on the release, the other on the rising return.
         // Both take the same length of line through their buried drums.
         // The opposed keys bear on the vertical twice in each revolution.
-        public static Fittings TransferWheel()
+        static Fittings DrumWheel()
         {
             var f = new Fittings();
             const float radius = Art.District.TransferRadius, axle = Art.District.TransferAxle;
@@ -181,7 +217,6 @@ namespace Labyrinth.Rendering
                 f.Face(a*bore+front, a*radius+front, b*radius+front, color, Metal, b*bore+front);
                 f.Face(a*radius+back, b*radius+back, b*radius+front, Rub, Metal, a*radius+front);
                 f.Face(b*bore+back, a*bore+back, a*bore+front, Scale, Metal, b*bore+front);
-                f.Face(a*radius+back, a*bore+back, b*bore+back, Scale, Metal, b*radius+back);
             }
             for (int i = 0; i < 6; i++)
             {

@@ -329,18 +329,24 @@ namespace Labyrinth.Checks
                     "existing portal section changed");
             Require(Fittings.RailStop == Simulation.Mechanics.RailStop && Fittings.Tooth == Simulation.Mechanics.Tooth &&
                     Hoist.Gap == Simulation.Mechanics.Jamb, "runner stop or jamb clearance");
-            var driveWheel = Fittings.TransferWheel();
+            var drive = Fittings.TransferWheel();
             var roller = Fittings.Follower();
-            Mesh(driveWheel); Mesh(roller);
-            foreach (var v in driveWheel.Vertices)
+            Mesh(drive); Mesh(roller);
+            int ends = 0;
+            foreach (var v in drive.Vertices)
             {
                 float r = new Point(v.Position.X, v.Position.Y).Length;
-                Require(r <= Art.District.TransferRadius + .00001f && v.Position.Z >= 0 &&
+                float z = v.Position.Z + Art.District.TransferBack;
+                float depth = MathF.Abs(z) - Art.District.TransferBack;
+                Require(r <= Art.District.TransferRadius + .00001f && depth >= -.00001f &&
                         (r <= Art.District.TransferAxle + .00001f ||
-                            v.Position.Z >= .01399f && v.Position.Z <= .08201f) &&
-                        v.Position.Z + Art.District.TransferBack <= Stonework.Thickness * .5f,
-                        "release wheel struck the socket or overhung the jamb");
+                            depth >= .01399f && depth <= .08201f) &&
+                        MathF.Abs(z) <= Stonework.Thickness * .5f,
+                        "release shaft struck the socket or overhung the jamb");
+                if (r >= Art.District.TransferRadius - .00001f && MathF.Abs(v.Position.Y) < .001f)
+                    ends |= 1 << ((z > 0 ? 2 : 0) + (v.Position.X > 0 ? 1 : 0));
             }
+            Require(ends == 15, "opposed transfer keys missing at a shaft end");
             foreach (float turn in new[] { 0f, 1.172f, -1.172f, MathF.PI })
             {
                 var forward = new Point(MathF.Sin(turn), MathF.Cos(turn));

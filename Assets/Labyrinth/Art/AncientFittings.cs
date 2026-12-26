@@ -91,8 +91,10 @@ namespace Labyrinth.Art
             foreach (int sign in Sides)
             {
                 V n = At(gate.Outward * sign, 0);
-                bool transfer = leaf.Grated && District.TransferSeat(island.Works, gate, out int side, out int face) &&
-                    face == sign && into.Dot(gate.Outward.Right) * side > 0;
+                // Leave a socket in each cheek of the same bank. The
+                // outboard keys and the drum share a through shaft.
+                bool transfer = leaf.Grated && District.TransferSeat(island.Works, gate, out int side, out _) &&
+                    into.Dot(gate.Outward.Right) * side > 0;
                 V AtLip(float x, float z, float y) => root + u * x + n * z + Y * y;
                 void RevealBed(float y, float h, int heel, int face)
                 {
