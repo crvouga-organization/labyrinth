@@ -318,6 +318,7 @@ namespace Labyrinth.Checks
                 foreach (var v in lever.Vertices)
                     Require(Vector3.Transform(v.Position, q).Y + Art.District.LeverPivot > .03f, "lever strikes socket");
             }
+            CheckLogbook(Mesh);
             var marks = new bool[Fittings.Marks];
             for (ulong i = 0; i < 128; ++i) marks[Fittings.Mark(ulong.MaxValue - i)] = true;
             Require(Array.TrueForAll(marks, used => used), "high island IDs lost their seals");

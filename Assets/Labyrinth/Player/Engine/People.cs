@@ -74,6 +74,7 @@ namespace Labyrinth.Player
         readonly IReadOnlyDictionary<int, Outfit> residentOutfits;
         readonly Person boatKeeper, watchHand;
         ShipWatch watch;
+        public bool Recorded => watch.Recorded;
         Boatman.Watch keeper;
         double watchSeconds = double.NaN;
         readonly Person[] crew = new Person[Rules.Crew];
@@ -168,13 +169,14 @@ namespace Labyrinth.Player
             {
                 float elapsed = double.IsNaN(watchSeconds) ? 0 : (float)(frame.Seconds-watchSeconds);
                 watchSeconds = frame.Seconds;
-                var hand = watch.Attend(frame.Launch,current.Crew,frame.Cargo,frame.Clock,elapsed);
+                var hand = watch.Attend(frame.Launch,current.Crew,frame.Cargo,frame.Clock,elapsed,current.Won);
                 var sit = keeper.Attend(harbor,frame.Launch,frame.Ride,current.Crew,
                     current.Grip == Grip.Player ? current.Holder : -1,frame.Cargo,watch.AtBrake,elapsed);
                 var row = boatKeeper.Solve(sit,false,frame,dt);
                 keeper.Eyes(frame.Launch,boatKeeper.View.Eyes(row));
                 boatKeeper.Draw(row,null,frame,shade);
                 var look = watchHand.Solve(hand,false,frame,dt);
+                watch.Eyes(watchHand.View.Eyes(look));
                 watchHand.Draw(look,null,frame,shade);
             }
             for (int i = 0; i < crew.Length; i++)

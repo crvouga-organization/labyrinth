@@ -309,21 +309,28 @@ namespace Labyrinth.Rendering
         {
             var f = new Fittings();
             const float r = 0.067f;
-            f.Rod(default, X * .005f, r, r * .981f, 0xdcb56b, Metal, 14);
-            f.Rod(X * .005f, X * .007f, .059f, .059f, 0x214b4b, Metal, 14);
-            f.Rod(X * .007f, X * .016f, .021f, .017f, 0xf5cd89, Metal, 10);
-            for (int i = 0; i < 3 + mark; ++i)
+            f.Rod(default, X * .005f, r, r * .981f, 0xdcb56b, Metal, 14, false);
+            f.Rod(X * .005f, X * .007f, .059f, .059f, 0x214b4b, Metal, 14, false);
+            f.Rod(X * .007f, X * .016f, .021f, .017f, 0xf5cd89, Metal, 10, false);
+            for (int i = 0; i < Rays(mark); ++i)
             {
-                float angle = 2 * PI * i / (3 + mark);
+                float angle = 2 * PI * i / Rays(mark);
                 var ray = Y * Cos(angle) + Z * Sin(angle);
-                f.Rod(X * .012f + ray * .023f, X * .012f + ray * .055f,
-                      .009f, .004f, 0xe9be74, Metal, 6);
+                // Cut each raised ray into the plate with a bevel to
+                // either side. The socket and boss close its underside.
+                var root = X * .007f + ray * .016f;
+                var side = Vector3.Cross(X,ray) * .007f;
+                var ridge = X * .017f + ray * .023f;
+                var tip = X * .007f + ray * .055f;
+                f.Face(root-side,tip,ridge,0xe9be74,Metal);
+                f.Face(ridge,tip,root+side,0xf6d18a,Metal);
+                f.Face(root+side,root-side,ridge,Brass,Metal);
             }
             foreach (int side in Sides)
                 for (int i = 0; i < 3; ++i)
                 {
                     var p = Z * (side * (0.11f + i * 0.042f));
-                    f.Rod(p, p + X * 0.008f, 0.016f, 0.014f, i == mark % 3 ? 0x72c1afU : Copper, Metal, 6);
+                    f.Rod(p, p + X * 0.008f, 0.016f, 0.014f, i == mark % 3 ? 0x72c1afU : Copper, Metal, 6, false);
                 }
             return f;
         }

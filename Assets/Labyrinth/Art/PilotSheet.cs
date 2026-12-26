@@ -25,5 +25,15 @@ namespace Labyrinth.Art
         }
 
         public Point Plot(Point world) => (world-Focus)*(1/Scale);
+
+        // The roll and the lantern rim leave a 220 mm strip beside
+        // the chart. The fresh receipt stays on the little slate.
+        // Five inked rows fit the latest page of the ship's book.
+        public const int Rows = 5;
+        public const float Paper = .028f, Slate = .036f;
+        public Point Journal => At + new Point(-.655f, .103f);
+        public static float Line(int row) => -.17f + row * .051f;
+        public const float Slip = .151f;
+        public Point Receipt => Journal + new Point(0, Slip);
     }
 }

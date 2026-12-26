@@ -102,6 +102,26 @@ launch with a stationary sailor near 1.08 m and log the signed fore and
 aft drift and largest sideways movement in millimetres until the board
 lies flat. Compare the same readings from `ShipVisitTests` in Unity.
 
+`./lab check presentation day fittings` follows the watch from the
+davits to the pilot's table. Leave a glass loose at the exact berth,
+then secure it there. Repeat behind a sailor, with the desk occupied
+and while the watch sleeps below. Measure the time of the first look
+and the first impression, and the skinned fingertips over the slate
+at 30, 60 and 120 Hz. Both the paper and the watch use the measured
+gap between the lamp and the chart roll. The reusable working slip
+draws on the [Greenwich deck slate](https://www.rmg.co.uk/collections/objects/rmgc-object-43180).
+
+Only the hold settles a voyage. The snapshot lists earlier IDs and
+separately reports a secured glass. A checkpoint already includes it
+as the last ID. Check both with a zero ID, a repeated island and a full
+hold. Four glasses fit the shelf and five lines fit the book. The
+temporary slate mark belongs to the local watch and returns only after
+a clear look and a visit to the desk, including on reconnect. The
+earlier inked rows load immediately. For a Studio study use the matching
+chart and set `TROPHY_HOLD` to a real checkpoint on the selected page.
+Only the hold and secured glass are read from that playthrough. The
+ordinary Studio watch starts its rounds at dawn.
+
 The journey writes the eye trace and optional action CSV under
 `.local/review`. Replay checks the full trace and, when requested, the sparse
 actions. Add `--overnight` to cross again after dawn. The recorded sight check

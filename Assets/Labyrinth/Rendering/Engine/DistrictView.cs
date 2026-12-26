@@ -51,6 +51,11 @@ namespace Labyrinth.Rendering
         readonly Mesh[] marks = new Mesh[Fittings.Marks];
         readonly MeshFilter[] seals = new MeshFilter[Fittings.Mounts];
         readonly ulong?[] displayed = new ulong?[Fittings.Mounts];
+        readonly Mesh[] stamps = new Mesh[Fittings.Marks];
+        readonly MeshFilter[] lines = new MeshFilter[PilotSheet.Rows];
+        readonly ulong?[] written = new ulong?[PilotSheet.Rows];
+        Mesh emptyPlate;
+        Transform receipt;
         Vector3 axis;
         float plateY;
         PropPose lastFruit;
@@ -292,17 +297,31 @@ namespace Labyrinth.Rendering
             }
             var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
             cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
+            emptyPlate = meshes.Upload("Vacant seal socket", Fittings.Socket());
             for (int i = 0; i < marks.Length; ++i)
+            {
                 marks[i] = meshes.Upload("Maker's seal " + i, Fittings.Seal(i));
+                stamps[i] = meshes.Upload("Log impression " + i, Fittings.Impression(i,false));
+            }
             for (int i = 0; i < gallery.Length; ++i)
             {
                 Point rack = harbor.Ship + Fittings.Mount(i);
                 gallery[i] = meshes.Place(glass, root.transform, At(rack, Harbor.Deck + Fittings.Shelf));
-                seals[i] = meshes.Place(marks[0], root.transform,
+                seals[i] = meshes.Place(emptyPlate, root.transform,
                     At(harbor.Ship + Fittings.Escutcheon(i), Harbor.Deck + Fittings.SealHeight)).GetComponent<MeshFilter>();
                 gallery[i].gameObject.SetActive(false);
-                seals[i].gameObject.SetActive(false);
             }
+            var desk = new PilotSheet(harbor);
+            meshes.Place(meshes.Upload("Ship's log",Fittings.Logbook()),root.transform,At(desk.Journal,desk.Y));
+            for (int i = 0; i < lines.Length; ++i)
+            {
+                Point row = desk.Journal + new Point(0,PilotSheet.Line(i));
+                lines[i] = meshes.Place(stamps[0],root.transform,At(row,desk.Y+PilotSheet.Paper),shadows:false).GetComponent<MeshFilter>();
+                lines[i].gameObject.SetActive(false);
+            }
+            receipt = meshes.Place(meshes.Upload("Working slip",Fittings.Impression(Fittings.Mark(island.Seed),true)),
+                root.transform,At(desk.Receipt,desk.Y+PilotSheet.Slate),shadows:false);
+            receipt.gameObject.SetActive(false);
             var pilot = new PilotChart(island);
             meshes.Place(meshes.Upload("Pilot chart",pilot.Sheet),root.transform,At(pilot.At,pilot.Y),shadows:false);
             yield return "trophies";
@@ -555,22 +574,27 @@ namespace Labyrinth.Rendering
             if (cargo.gameObject.activeSelf != visible) cargo.gameObject.SetActive(visible);
         }
 
-        public void ShowTrophies(IReadOnlyList<ulong> earlierVoyages) => ShowTrophies(earlierVoyages, false);
-
         // For a full ordered hold, withhold its newest entry while that very
         // same item still rests in the jaws of the cradle.
-        public void ShowTrophies(IReadOnlyList<ulong> ordered, bool currentInCradle)
+        public void ShowTrophies(IReadOnlyList<ulong> ordered, bool currentInCradle = false, bool observed = false)
         {
-            int start = Fittings.FirstTrophy(ordered.Count, currentInCradle);
-            int end = ordered.Count - (currentInCradle ? 1 : 0);
+            var page = new Fittings.LogPage(ordered,currentInCradle);
+            if (receipt.gameObject.activeSelf != observed) receipt.gameObject.SetActive(observed);
+            for (int i = 0; i < lines.Length; ++i)
+            {
+                var id = page.Line(i);
+                if (written[i] == id) continue;
+                written[i] = id;
+                lines[i].gameObject.SetActive(id.HasValue);
+                if (id.HasValue) lines[i].sharedMesh = stamps[Fittings.Mark(id.Value)];
+            }
             for (int i = 0; i < gallery.Length; ++i)
             {
-                ulong? id = start + i < end ? ordered[start + i] : (ulong?)null;
+                var id = page.Mounted(i);
                 if (displayed[i] == id) continue;
                 displayed[i] = id;
                 gallery[i].gameObject.SetActive(id.HasValue);
-                seals[i].gameObject.SetActive(id.HasValue);
-                if (!id.HasValue) continue;
+                if (!id.HasValue) { seals[i].sharedMesh = emptyPlate; continue; }
                 gallery[i].localRotation = Yaw(Fittings.TrophyYaw(id.Value));
                 seals[i].sharedMesh = marks[Fittings.Mark(id.Value)];
             }

@@ -12,8 +12,8 @@ namespace Labyrinth.Motion
     // them moving off camera, at the speed of the observed world.
     public struct ShipWatch
     {
-        public enum Duty : byte { Brake, Lookout, Stores, Log, OffWatch, Passage, Yield, Mess, StandBy }
-        enum Place : byte { Cross, Gate, Brake, PortWalk, Bow, Hatch, Door, Cabin, Desk, Foot, Alley, Bin, Bunks, Port, Starboard, Meet, Turn, Left, Right, PortMess, StarboardMess }
+        public enum Duty : byte { Brake, Lookout, Stores, Log, OffWatch, Passage, Yield, Mess, StandBy, Tally }
+        enum Place : byte { Cross, Gate, Brake, PortWalk, Bow, Hatch, Door, Cabin, Desk, Slate, Foot, Alley, Bin, Bunks, Port, Starboard, Meet, Turn, Left, Right, PortMess, StarboardMess }
 
         // Walking bearings are in metres from the weather deck. The
         // companionway is the one edge between upper and lower spaces.
@@ -46,6 +46,7 @@ namespace Labyrinth.Motion
             new Bearing(-.732f,-5.948f,Place.Gate),
             new Bearing(-.699f,-7.377f,Place.Door),
             new Bearing(Table.Center.X-.214f,Table.Center.Z+Table.Half.Z+.369f,Place.Cabin),
+            new Bearing(Table.Center.X-.55f,Table.Center.Z+Table.Half.Z+.355f,Place.Cabin),
             new Bearing(Ship.Mid,Ship.End-.398f,Place.Hatch),
             new Bearing(-.766f,Ship.End-.398f,Place.Foot),
             new Bearing(Bins.Center.X+Bins.Half.X+.457f,CaseZ,Place.Alley),
@@ -65,7 +66,11 @@ namespace Labyrinth.Motion
         Place from, to, goal;
         Point here, speed;
         float yaw, age, pause, lookout, inventory, records, idle, resting;
-        bool logged;
+        float glance;
+        bool witnessed;
+        System.Numerics.Vector3 eyes;
+        public void Eyes(System.Numerics.Vector3 observed) => eyes = observed;
+        public bool Recorded { get; private set; }
         byte meal;
         public Duty Doing { get; private set; }
         public bool AtBrake { get; private set; }
@@ -106,7 +111,7 @@ namespace Labyrinth.Motion
 
         // A returning boat and a new entry in the book interrupt routine
         // inspections. Never take a cot someone is using or approaching.
-        Place Work(in BoatPose boat, IReadOnlyList<Sailor> people, in PropPose cargo, float clock)
+        Place Work(in BoatPose boat, IReadOnlyList<Sailor> people, float clock)
         {
             bool port = true, other = true, casting = false, left = true, right = true;
             for (int i = 0; i < people.Count; i++)
@@ -131,12 +136,12 @@ namespace Labyrinth.Motion
             if (boat.Tick > 0 && boat.Tick < Tender.Clear || boat.Tick > Tender.Passage+90 ||
                 boat.Tick == 0 && casting) return Place.Brake;
             if (clock >= Rules.Night && (port || other)) return port ? Place.Port : Place.Starboard;
-            if (cargo.Visible && cargo.At.Distance(harbor.Cradle) < 1.6f && !logged) return Place.Desk;
+            if (witnessed && (!Recorded || goal == Place.Slate && pause < 2.68f)) return Place.Slate;
             if (clock < Rules.Day*.2f) meal = 0;
             bool ready = meal == 0 && clock >= Rules.Day*.23f && clock < Rules.Day*.36f ||
                 meal < 2 && clock >= Rules.Day*.54f && clock < Rules.Day*.65f;
             if (ready && (left || right)) return left ? Place.PortMess : Place.StarboardMess;
-            if (goal != Place.Brake && !Cot(goal) && goal != Place.PortMess && goal != Place.StarboardMess && (from != goal || pause < 6)) return goal;
+            if (goal != Place.Brake && goal != Place.Slate && !Cot(goal) && goal != Place.PortMess && goal != Place.StarboardMess && (from != goal || pause < 6)) return goal;
             float next = Min(lookout,Min(inventory,records));
             if (next > age) return Place.Brake;
             return next == inventory ? Place.Bin : next == records ? Place.Desk : Place.Bow;
@@ -221,11 +226,47 @@ namespace Labyrinth.Motion
             here = there;
         }
 
-        public BodyInput Attend(in BoatPose boat, IReadOnlyList<Sailor> people, in PropPose cargo, float clock, float delta)
+        // Only the open stretch of foredeck forward of the hatch has
+        // a clear view across to the jaws. A carrier between the watch
+        // and the glass can still hide the fastening.
+        bool SeesLatch(IReadOnlyList<Sailor> people, in PropPose cargo)
+        {
+            if (!cargo.Visible || cargo.At.Distance(harbor.Cradle) > Harbor.CargoRadius ||
+                here.Z <= Ship.Head || Feet(here) < Harbor.Deck || Flight) return false;
+            // The preceding pose supplies the true origin. For a
+            // warm-up without a body use the measured walking stance.
+            var eye = new Point(eyes.X,eyes.Z);
+            float height = eyes.Y;
+            if (eye.Distance(here+harbor.Ship) > .50f)
+            {
+                eye = here+harbor.Ship+Point.Forward(yaw)*.16f;
+                height = Harbor.Deck+1.60f;
+            }
+            var look = harbor.Cradle - eye;
+            if (look.Squared > 3.5f*3.5f || look.Dot(Point.Forward(yaw)) < .26f*look.Length) return false;
+            for (int i = 0; i < people.Count; i++)
+            {
+                var p = people[i];
+                if (!p.Online || p.Life == Condition.Dead) continue;
+                var reach = new CrewReach((ulong)i);
+                if (QuayFitting.Crosses(p.Position,reach.HalfShoulders,p.Y,p.Y+reach.Height,
+                    eye,height,harbor.Cradle,Harbor.Deck+Harbor.Lip+.07f,0,0)) return false;
+            }
+            return true;
+        }
+
+        public BodyInput Attend(in BoatPose boat, IReadOnlyList<Sailor> people, in PropPose cargo, float clock, float delta,
+                                bool secured = false)
         {
             float dt = Rules.Clamp(delta,0,.1f);
             age += dt;
-            var request = Work(boat,people,cargo,clock);
+            if (!secured) { witnessed = Recorded = false; glance = 0; }
+            else if (!witnessed)
+            {
+                glance = SeesLatch(people,cargo) ? glance+dt : 0;
+                if (glance >= .24f) witnessed = true;
+            }
+            var request = Work(boat,people,clock);
             if (request != goal)
             {
                 goal = request;
@@ -265,11 +306,10 @@ namespace Labyrinth.Motion
                         break;
                     case Place.Desk:
                         Doing = Duty.Log; face = new Point(0,-1);
-                        if (pause >= 6)
-                        {
-                            records = age+94;
-                            logged |= cargo.Visible && cargo.At.Distance(harbor.Cradle) < 1.6f;
-                        }
+                        if (pause >= 6) records = age+94;
+                        break;
+                    case Place.Slate:
+                        Doing = Duty.Tally; face = new Point(0,-1);
                         break;
                     case Place.PortMess:
                     case Place.StarboardMess:
@@ -293,6 +333,11 @@ namespace Labyrinth.Motion
             var boots = FootSupport.Ship(harbor,at,Feet(here));
             var input = new BodyInput(at,boots.Y,yaw,speed,boots,boots);
             AtBrake = false;
+            if (glance > 0 && !witnessed)
+            {
+                input.Gaze = harbor.Cradle-at;
+                input.Pitch = Atan2(Harbor.Lip+.07f-1.596f,input.Gaze.Length);
+            }
             if (!arrived || Abs(turn) > .24f) return input;
             switch (Doing)
             {
@@ -339,6 +384,16 @@ namespace Labyrinth.Motion
                         BodyMotion.XYZ(page.At+new Point(-.228f,.192f),page.Y+.0606f));
                     input.Gaze = finger-at;
                     input.Pitch = -.76f;
+                    break;
+                case Duty.Tally:
+                    var slate = page.Receipt;
+                    float press = Rules.Ease((pause-1.1f)/.66f) - Rules.Ease((pause-2.1f)/.49f);
+                    input.Handles = new Handholds(
+                        BodyMotion.XYZ(page.At+new Point(-.244f,.205f),page.Y+.061f),
+                        BodyMotion.XYZ(slate+new Point(.027f,.024f),page.Y+PilotSheet.Slate+.040f+.069f*(1-press)));
+                    input.Gaze = slate-at;
+                    input.Pitch = -.81f;
+                    if (pause >= 1.94f) Recorded = true;
                     break;
                 case Duty.Mess:
                     BodyMotion.AtMess(ref input,harbor,true);

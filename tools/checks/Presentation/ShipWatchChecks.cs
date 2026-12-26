@@ -112,6 +112,7 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Watch boot separation {under*1000:F1} to {above*1000:F1} mm walking and standing.");
             Require(under > -.023f && above < .025f,"watch above or below the deck");
             CheckWatchObstruction(harbor);
+            foreach (int hz in new[] { 30, 60, 120 }) CheckReceipt(harbor,hz);
             CheckWatchDelivery(harbor);
             for (int bays = Harbor.WorkingBays; bays <= Harbor.MaxBays; ++bays)
                 CheckWatchDelivery(new Harbor(harbor.Landing,bays,davits:true));
@@ -155,13 +156,94 @@ namespace Labyrinth.Checks
             Require(served > 14*Rules.Hz,$"watch failed to reach the free mess seat, {served} ticks");
         }
 
+        // One perfectly placed but loose glass, one latched, then
+        // the same latched glass behind the sailor who stowed it.
+        static void CheckReceipt(Harbor harbor, int hz)
+        {
+            float dt = 1f/hz;
+            var atRest = harbor.Passage(0);
+            var receipt = new PropPose(harbor.Cradle,Harbor.Deck+Harbor.Lip);
+            var empty = Array.Empty<Sailor>();
+            Sailor[] Standing(Point at) => new[] { new Sailor { Online = true, Position = at, Y = Harbor.Deck } };
+            var sailor = Standing(harbor.Cradle-new Point(.61f,.301f));
+            var obstacle = Standing(harbor.Ship+new Point(-.23f,-8.76f));
+            var cut = ShipWatch.Dress(People);
+            var motion = new BodyMotion(cut);
+            var rig = new FigureRig(People,cut.Body);
+            var open = new ShipWatch(harbor);
+            var screened = open;
+            var blocked = open;
+            var asleep = open;
+            var replay = open;
+            float sight = 0, pressed = 0, delayed = 0, clear = 0, gap = 9, offset = 9;
+            bool yielded = false;
+            for (int i = 0; i < 46*hz; i++)
+            {
+                bool written = open.Recorded;
+                var t = i*dt;
+                var b = open.Attend(atRest,empty,receipt,0,dt,true);
+                var pose = motion.Step(b,dt);
+                var eyes = rig.Eyes(pose);
+                screened.Attend(atRest,t < 24 ? sailor : empty,receipt,0,dt,true);
+                blocked.Attend(atRest,t < 26 ? obstacle : empty,receipt,0,dt,true);
+                asleep.Attend(atRest,empty,receipt,Rules.Night,dt,true);
+                if (t < 26) yielded |= blocked.Doing == Duty.Yield;
+                if (t < 24) Require(!screened.Recorded && screened.Doing != Duty.Tally,"watch saw through a sailor");
+                if (screened.Recorded && delayed == 0) delayed = t;
+                if (blocked.Recorded && clear == 0) clear = t;
+                Require(!asleep.Recorded && asleep.Doing != Duty.Tally,"watch saw a stow from a bunk");
+                if (i == 16*hz) replay = open;
+                if (i > 16*hz)
+                {
+                    var repeated = replay.Attend(atRest,empty,receipt,0,dt,true);
+                    Require(open.Recorded == replay.Recorded && b.Position.Equals(repeated.Position) &&
+                        b.Gaze.Equals(repeated.Gaze), "rechecking a delivery changed its outcome");
+                }
+                open.Eyes(eyes);
+                replay.Eyes(eyes);
+                if (b.Gaze.Squared > 0 && (b.Position+b.Gaze).Distance(harbor.Cradle) < .01f)
+                {
+                    if (sight == 0) sight = t;
+                    var toward = harbor.Cradle - new Point(eyes.X,eyes.Z);
+                    if (t-sight > .10f)
+                        Require(toward.Unit.Dot(Point.Forward(pose.EyeYaw)) > .96f, "watch looked past the latch");
+                }
+                if (written)
+                {
+                    Require(open.Recorded && (t < pressed+1 || open.Doing != Duty.Tally), "repeated an entry");
+                    continue;
+                }
+                if (!open.Recorded) continue;
+                Require(open.Doing == Duty.Tally && b.Handles.Active,"entered a delivery away from the desk");
+                pressed = t;
+                rig.Solve(pose);
+                foreach (ref readonly var v in cut.Levels[0].Corners.AsSpan())
+                {
+                    var joint = (Joint)(v.Bones&255);
+                    if (joint != Joint.HandR && joint < Joint.FingersR) continue;
+                    Dressed.Skin(rig,v,out var p,out _);
+                    p += rig.Origin;
+                    float dy = p.Y-(Harbor.Deck+.87f+.036f);
+                    if (dy >= gap) continue;
+                    gap = dy;
+                    var pos = new Point(p.X,p.Z)-harbor.Ship;
+                    offset = pos.Distance(new Point(-.371f,-9.226f));
+                }
+            }
+            Console.WriteLine($"Tally {hz} Hz, seen at {sight:F2} s, entered at {pressed:F2} s, behind a sailor {delayed:F2} s, " +
+                $"desk occupied {clear:F2} s, skin {gap*1000:F2} mm above, {offset*1000:F1} mm from centre");
+            Require(sight > 8 && pressed > sight+7 && delayed > pressed+8 && yielded && clear > 26,
+                "a delivery ignored the watch's round, line of sight or desk clearance");
+            Require(MathF.Abs(gap) < .003f && offset < .016f,"watch missed the receipt");
+        }
+
         static void CheckWatchDelivery(Harbor harbor)
         {
             var outfit = ShipWatch.Dress(People);
             var rig = new FigureRig(People,outfit.Body);
             var motion = new BodyMotion(outfit);
             var ordinary = new ShipWatch(harbor);
-            var delivered = ordinary;
+            var loose = ordinary;
             var receipt = new PropPose(harbor.Cradle,Harbor.Deck+Harbor.Lip);
             var empty = Array.Empty<Sailor>();
             var atRest = harbor.Passage(0);
@@ -169,14 +251,14 @@ namespace Labyrinth.Checks
             float floor = float.MaxValue, ceiling = float.MinValue, off = 0;
             float first = float.MaxValue, last = float.MinValue;
             int ready = 0;
-            for (int i = 0; i < 21*Rules.Hz; i++)
+            for (int i = 0; i < 100*Rules.Hz; i++)
             {
                 var a = ordinary.Attend(atRest,empty,default,0,Rules.Seconds);
-                var b = delivered.Attend(atRest,empty,receipt,0,Rules.Seconds);
+                var b = loose.Attend(atRest,empty,receipt,0,Rules.Seconds);
                 var pose = motion.Step(b,Rules.Seconds);
                 // Measure dressed fingertips along the centreline of
                 // the inked pier, independently of the grip targets.
-                if (delivered.Doing == Duty.Log && b.Handles.Active && ++ready > 49 && i%5 == 0)
+                if (loose.Doing == Duty.Log && b.Handles.Active && ++ready > 49 && i%5 == 0)
                 {
                     rig.Solve(pose);
                     Vector3 left = new Vector3(0,float.MaxValue,0), right = left, pad = left;
@@ -206,16 +288,16 @@ namespace Labyrinth.Checks
                     last = MathF.Max(last,along);
                 }
                 ahead |= ordinary.Doing == Duty.Lookout;
-                logged |= delivered.Doing == Duty.Log && b.Handles.Active;
-                Require(ordinary.Doing != Duty.Log && !a.Bed.Active && atRest.Center.Equals(harbor.Boat(0)),
-                    "the arrival of cargo changed another watch");
+                logged |= loose.Doing == Duty.Log && b.Handles.Active;
+                Require(ordinary.Doing == loose.Doing && a.Position.Equals(b.Position) && !loose.Recorded &&
+                    atRest.Center.Equals(harbor.Boat(0)), "a loose glass interrupted the watch");
             }
             float heel = ((harbor.Landing.Z-harbor.Ship.Z)*.5f+5)/250;
             float toe = heel-harbor.PierLength/250;
             Console.WriteLine($"Pier {harbor.PierLength:F1} m, trace {1000*first:F1} to {1000*last:F1} mm, ink {1000*toe:F1} to {1000*heel:F1} mm, {1000*off:F1} mm across, skinned hands {1000*floor:F1} to {1000*ceiling:F1} mm off sheet.");
             Require(MathF.Abs(first-toe) < .006f && MathF.Abs(last-heel) < .006f && off < .006f &&
                 floor > -.003f && ceiling < .008f,"the watch lost the printed pier");
-            Require(logged && ahead,"cargo did not interrupt the watch to attend the chart");
+            Require(logged && ahead,"unpaid watch did not visit the lookout and the chart");
         }
 
         static void CheckWatchObstruction(Harbor harbor)
