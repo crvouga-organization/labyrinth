@@ -68,22 +68,30 @@ namespace Studio { internal static partial class Shot {
     foreach (var bed in beds) { Block(bed, bed.Core, rows, true, Beds.Count); Block(bed, bed.Fine, rows, false, Beds.Count); Beds.Add(bed); }
     int seen = 0;
     Works = (live, run);
-    foreach (var piece in live.Pieces) if (piece.Kind is PieceKind.Blade or PieceKind.Sweep && Names != null) continue; else if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { if (piece.Kind == PieceKind.Water) Surges.Add((live.Waters[shape], pose.Translation)); else if (piece.Kind == PieceKind.Spores) { var (age, thick) = live.Cloud(piece, run, 1); Airs.Add((AirKind.Pollen, pose, 1, age, thick)); } else Put(live.Shapes[shape], pose); seen++; }
+    foreach (var piece in live.Pieces) if (Names != null && Moving(piece.Kind)) continue; else if (live.Pose(piece, run, run, 1, run.Ticks * Rules.Seconds, out int shape, out M pose)) { if (piece.Kind == PieceKind.Water) Surges.Add((live.Waters[shape], pose.Translation)); else if (piece.Kind == PieceKind.Spores) { var (age, thick) = live.Cloud(piece, run, 1); Airs.Add((AirKind.Pollen, pose, 1, age, thick)); } else Put(live.Shapes[shape], pose); seen++; }
     for (int i = Glows.Count - 1; i >= 0; i--) { if (!Glows[i].Burns(run, i)) { Glows.RemoveAt(i); continue; } var g = Glows[i].At; if (Soft(g, Glows[i].Kind)) Burn(AirKind.Candle, g.X, g.Y, g.Z, .09f, .09f, .045f); else Put(Fittings.Glow(Glows[i].Kind), M.CreateTranslation(g)); if (Glows[i].Kind == GlowKind.Fire) Burn(AirKind.Fire, g.X, g.Y, g.Z, .62f, .64f, .35f); }
     Console.WriteLine($"courts {beds.Count} beds, {beds.Sum(b => b.Core.Indices.Count / 3)} triangles that cast, worst {beds.Max(b => b.Core.Indices.Count / 3)}, {beds.Sum(b => b.Fine.Indices.Count / 3)} that do not, worst {beds.Max(b => b.Fine.Indices.Count / 3)}; with the growth in {still:F0} ms, worst court {worst:F1}; {live.Pieces.Count} pieces of {live.Shapes.Count} shapes, {seen} showing; {Glows.Count} flames");
     { long[] kinds = new long[4]; foreach (var b in beds) { foreach (var (part, at) in new[] { (b.Solid, 0), (b.Cards, 2), (b.Close, 3) }) for (int i = 0; i < part.Faces.Count; i += 3) kinds[at + (at == 0 && part.Corners[part.Faces[i]].Wears >= Mantle.Scan ? 1 : 0)]++; }
       Console.WriteLine($"growth on {plan.Maze.Bays.Count} courts: hedge {kinds[0]}, bark {kinds[1]}, leaves {kinds[2]}, close {kinds[3]} triangles; {beds.Sum(b => b.Solid.Corners.Count + b.Cards.Corners.Count + b.Close.Corners.Count) * 28 / 1e6:F1} MB"); }
   }
   static (MazePieces Live, RunState Run) Works;
-  // The axes and the hands of the clock hang still in a picture and swing in a clip, each in the time of its own camera.
+  // A still catches the same pose as frame zero in a clip. Later frames
+  // use the time of their own camera, including a shutter letting go.
+  static bool Moving(PieceKind kind) => kind is PieceKind.Blade or PieceKind.Sweep ||
+      Run.Edition >= 3 && kind is PieceKind.Shutter or PieceKind.Pot or PieceKind.Shards;
   static void AddWorks(Pack pack, PigmentRows rows) {
     if (Works.Live == null) return; int from = Works.Run.Ticks;
     for (int cam = 0; cam < Plans.Length; cam++) { if (!Wanted(cam)) continue; var (pictures, rate) = Film(cam); int n = 0;
       foreach (var piece in Works.Live.Pieces) {
-        if (piece.Kind is not (PieceKind.Blade or PieceKind.Sweep) || V.Distance(piece.At, Views[cam].Item1) > 45) continue;
+        if (!Moving(piece.Kind)) continue;
+        var gap = piece.At - Views[cam].Eye;
+        if (gap.X * gap.X + gap.Z * gap.Z > piece.Range * piece.Range) continue;
         for (int k = 0; k < pictures; k++) {
-          float now = k / rate * Rules.Hz; Works.Run.Ticks = from + (int)now;
-          if (!Works.Live.Pose(piece, Works.Run, Works.Run, now - (int)now, Works.Run.Ticks * Rules.Seconds, out int shape, out M pose)) continue;
+          float now = k * Rules.Hz / rate;
+          int tick = (int)MathF.Ceiling(now);
+          Works.Run.Ticks = from + tick;
+          if (!Works.Live.Pose(piece, Works.Run, Works.Run, 1 + now - tick, (from + now) * Rules.Seconds, out int shape, out M pose)) continue;
+          if (piece.Kind == PieceKind.Pot) Stands(cam, k, shade => shade.Crockery(pose, piece.At.Y));
           var form = Works.Live.Shapes[shape]; var corners = form.Vertices.Select(v => new DistrictCorner(v.Turned(pose), rows)).ToArray(); var ends = form.Vertices.Select(v => V.Transform(v.Position, pose)).ToArray();
           pack.Mesh("works " + n, "corner", corners, form.Indices.ToArray(), ends.Aggregate(V.Min), ends.Aggregate(V.Max), "District.District", "opaque", "District.Shadows", cam: cam, frame: pictures > 1 ? k : -1);
         }
