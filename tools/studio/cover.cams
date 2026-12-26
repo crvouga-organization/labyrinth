@@ -1,0 +1,4 @@
+# Same two standing eyes as the ends of a short walk along each island's haul.
+start @road0.55 1.6 @road0.60 1.4 .34 0
+walk @road0.55 1.6 @road0.60 1.4 .34 0 clip=3@20 to=@road0.57;1.6;@road0.62;1.4
+end @road0.57 1.6 @road0.62 1.4 .34 0

@@ -70,10 +70,33 @@ function texture(t) {
   // Whole texels only, as core WebGL 2 reads 32-bit floats.
   if (t.format === 'rgba32f') { gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.NEAREST) }
   if (ext.aniso && t.aniso) gl.texParameterf(target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, t.aniso)
-  textures[t.cam === undefined ? t.name : t.name + '@' + t.cam] = { target, id, aniso: t.aniso || 0 }
+  textures[t.cam === undefined ? t.name : t.name + '@' + t.cam] = { target, id, aniso: t.aniso || 0, source: t }
 }
-// Maps that surround the eye come once for each camera.
-function around(cam) { for (const t of scene.textures) if (t.cam === cam) textures[t.name] = textures[t.name + '@' + cam] }
+// Only the entering rows or columns of each wrapping map move. Rewind
+// from the initial map on a seek. A second camera has its own textures.
+function around(cam, frame) {
+  for (const t of scene.textures) if (t.cam === cam) textures[t.name] = textures[t.name + '@' + cam]
+  if (!scene.strips?.length) return
+  const c = scene.cams[cam]
+  const updates = c.strips ??= scene.strips.filter(a => a[0] === cam)
+  if (!updates.length) return
+  const lay = textures._LabLay, facts = textures._LabFacts, sward = textures._LabSward
+  function upload(x, z, w, h, a, b, d) {
+    gl.activeTexture(gl.TEXTURE15)
+    gl.bindTexture(gl.TEXTURE_2D, lay.id)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, z, w, h, gl.RGBA, gl.HALF_FLOAT, new Uint16Array(bin, a, 4 * w * h))
+    for (const [map, offset] of [[facts, b], [sward, d]]) {
+      gl.bindTexture(gl.TEXTURE_2D, map.id)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, z, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(bin, offset, 4 * w * h))
+    }
+  }
+  c.next ??= 0
+  if (c.next > 0 && updates[c.next - 1][1] > frame) {
+    upload(0, 0, lay.source.w, lay.source.h, lay.source.offset, facts.source.offset, sward.source.offset)
+    c.next = 0
+  }
+  while (c.next < updates.length && updates[c.next][1] <= frame) upload(...updates[c.next++].slice(2))
+}
 
 function mesh(m) {
   const vb = gl.createBuffer(), ib = gl.createBuffer()
@@ -230,8 +253,9 @@ function light(m, list) {
 function put(slot, buffer, data) { gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, buffer); gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data) }
 function draw(m, name) {
   // A list says which copies this camera, frame and pass want.
-  const list = m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
-  if (m.lists && !list?.[1]) return
+  const list = m.sightings !== undefined ? new Uint32Array(bin, m.sightings + now.frame * 8, 2)
+    : m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
+  if ((m.sightings !== undefined || m.lists) && !list?.[1]) return
   use(name); bindMesh(m, name)
   if (now.lit) light(m, list)
   if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, m.own)
@@ -324,9 +348,10 @@ function contactField(map) {
   gl.bufferSubData(gl.UNIFORM_BUFFER, 8 * 4, contactOrigin)
 }
 function render(cam, index, seconds) {
-  current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
+  current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
   now = { cam, frame: Math.min(index, c.frames.length - 1), pass: 0 }
+  around(cam, now.frame)
   contactField(F.contacts)
   for (const mesh of meshes) if (mesh.motion) fitMoving(mesh)
   view.set(new Float32Array(bin, F.view, 72))

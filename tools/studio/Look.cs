@@ -12,6 +12,18 @@ internal static partial class Shot {
 
   sealed class Pack {
     readonly BinaryWriter w; readonly List<string> textures = new List<string>(), meshes = new List<string>(), cams = new List<string>(); readonly string dir; public string Extra = "[]"; readonly List<string> layouts = new List<string>();
+    public readonly List<string> Strips = new List<string>();
+    // The ground needs the final camera poses. Insert its meshes back in
+    // the original draw order after the views have been resolved.
+    public Action DeferredMeshes(Action add) {
+      int place = meshes.Count;
+      return () => {
+        int first = meshes.Count; add();
+        var later = meshes.GetRange(first, meshes.Count - first);
+        meshes.RemoveRange(first, later.Count);
+        meshes.InsertRange(place, later);
+      };
+    }
     public Pack(string dir) { this.dir = dir; Directory.CreateDirectory(dir); w = new BinaryWriter(File.Create(Path.Combine(dir, "scene.bin"))); }
     long Put(ReadOnlySpan<byte> bytes) { while (w.BaseStream.Position % 16 != 0) w.Write((byte)0); w.Flush(); long at = w.BaseStream.Position; w.Write(bytes); return at; }
     public long Put<T>(T[] data) where T : struct => Put(MemoryMarshal.AsBytes(data.AsSpan()));
@@ -47,7 +59,7 @@ internal static partial class Shot {
     }
     public void Camera(string name, IEnumerable<(float[] View, float[] Frame, byte[] Levels, ContactShade Feet)> frames) =>
       cams.Add($"{{\"name\":\"{name}\",\"frames\":[{string.Join(",", frames.Select(f => $"{{\"view\":{Put(f.View)},\"frame\":{Put(f.Frame)},\"levels\":{Put(f.Levels)}{ContactField(f.Feet)}}}"))}]}}");
-    public void Finish(int frameWords) { w.Dispose(); File.WriteAllText(Path.Combine(dir, "scene.json"), $"{{\"frameWords\":{frameWords},\"textures\":[{string.Join(",\n", textures)}],\n\"meshes\":[{string.Join(",\n", meshes)}],\n\"cams\":[{string.Join(",\n", cams)}],\"extra\":{Extra},\"layouts\":{{{string.Join(",", layouts)}}}}}"); }
+    public void Finish(int frameWords) { w.Dispose(); File.WriteAllText(Path.Combine(dir, "scene.json"), $"{{\"frameWords\":{frameWords},\"strips\":[{string.Join(",", Strips)}],\"textures\":[{string.Join(",\n", textures)}],\n\"meshes\":[{string.Join(",\n", meshes)}],\n\"cams\":[{string.Join(",\n", cams)}],\"extra\":{Extra},\"layouts\":{{{string.Join(",", layouts)}}}}}"); }
   }
   // The game reads its scans with the same anisotropy. 8 costs 2 ms more on the Mac and moves the picture by a quarter of a step.
   const int Scan = 4;
@@ -208,7 +220,9 @@ internal static partial class Shot {
     AddSea(pack);
     var box = new V[8]; for (int i = 0; i < 8; i++) box[i] = new V((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1) * 20;
     pack.Mesh("sky", "point", box, new[] { 0,1,3,0,3,2,4,5,7,4,7,6,0,1,5,0,5,4,2,3,7,2,7,6,0,2,6,0,6,4,1,3,7,1,7,5 }, default, default, "Sky.Sky", "sky", everywhere: true);
-    AddForest(pack, chunks, facts, rows); AddGround(pack, chunks, facts, rows); AddWater(pack, chunks, facts, rows);
+    AddForest(pack, chunks, facts, rows);
+    var groundMeshes = pack.DeferredMeshes(() => AddGround(pack, chunks, facts, rows));
+    AddWater(pack, chunks, facts, rows);
     AddPilot(pack,rows);
     AddTrophies(pack,rows);
     AddSky(pack, chunks, facts, rows); AddTown(pack, chunks, facts, rows); AddPeople(pack, chunks, facts, rows); AddProps(pack, chunks, facts, rows); AddFoes(pack); AddAirs(pack, lamps); AddAnimals(pack, chunks, facts, cams); AddWorks(pack, rows);
@@ -246,7 +260,7 @@ internal static partial class Shot {
         return (seen, facts1, marked, feet);
       }));
     }
-    SeeForest(pack); pack.Finish(4*facts.Values.Length); Lap("written");
+    groundMeshes(); SeeForest(pack); pack.Finish(4*facts.Values.Length); Lap("written");
   }
 
   // Where the camera of a clip goes, and where it is on the way, the first stop at 0 and the last at 1.

@@ -121,3 +121,22 @@ with different names around a clip at the same time, on a single chart.
 Compare their PNGs on the same renderer. Repeat in the dark and check
 the resident positions in the export log. This is an offline test.
 The camera list never enters the live simulation.
+
+### Checking ground cover on a walk
+
+A moving view selects grass, undergrowth and scattered stones from its
+resolved eye and lens. Each new half-metre cell brings in the entering
+rows or columns of the wrapping 96 m map. A seek back replays from the
+initial map. A fixed eye uses one selection for the whole take.
+
+To compare both ends with stills at those exact positions, after setup run
+
+```sh
+NOLIFE=1 DRAW=0 ./lab turn verify -- tools/studio/shoot.sh cover 8 tools/studio/cover.cams
+node tools/studio/look/cover.mjs .local/studio/out/cover/scene start walk end
+```
+
+The check compares every selected mesh and placement and the three cover
+maps. It also accepts a different camera list with matching views at each
+end. Studio allows the same planting queue to finish at every filmed
+position. In play a sudden turn or long jump can spread work across frames.
