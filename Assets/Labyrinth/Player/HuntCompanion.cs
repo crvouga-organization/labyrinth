@@ -32,7 +32,12 @@ namespace Labyrinth.Player
                     // Ease the elbow back, thrust to meet the target on
                     // impact, then draw the point back into guard.
                     float beat = age / card.Windup;
-                    drive = Rules.Ease((beat - .62f) / .38f) * (1 - Rules.Ease((age - card.Windup) / (.7f * card.Recover)));
+                    // On a checked thrust, turn the hand back from its
+                    // last safe extension, one tick before contact.
+                    float stop = card.Windup;
+                    if (f.State == FoeState.Recover && focus.Phase == Mates.Withheld) stop--;
+                    float through = Rules.Ease((System.MathF.Min(age, stop) / card.Windup - .62f) / .38f);
+                    drive = through * (1 - Rules.Ease((age - stop) / (.7f * card.Recover)));
                     wound = Rules.Ease(beat / .62f) * (1 - Rules.Ease((beat - .62f) / .38f));
                 }
                 else HuntHands.Stroke(age, card.Windup, card.Recover, out wound, out drive);
@@ -47,7 +52,7 @@ namespace Labyrinth.Player
                     ref var target = ref run.Foes[focus.Step];
                     float high = target.Y + Foes.Card(target.Kind).AimHeight;
                     aim = new Vector3(focus.Aim.X, high, focus.Aim.Z);
-                    if (torso.HasValue && (focus.Aim - target.At).Squared < .01f)
+                    if (focus.Phase != Mates.Withheld && torso.HasValue && (focus.Aim - target.At).Squared < .01f)
                         aim = Vector3.Lerp(aim.Value, torso.Value, drive);
                 }
                 input.Spear = new SpearMotion(true, drive, aim, space, wound);

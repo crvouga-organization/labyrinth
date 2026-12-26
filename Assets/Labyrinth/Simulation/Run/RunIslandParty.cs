@@ -156,6 +156,7 @@ namespace Labyrinth.Simulation
                     if (f.Timer > 0) return;
                     if (focus.Step != 0 && CanStrike(f, run.Foes[aimed], card))
                         Wound(aimed, card.Harm, lead);
+                    else if (m.Kind == MateKind.Issa && focus.Step != 0) focus.Phase = Mates.Withheld;
                     Enter(ref f, FoeState.Recover, card.Recover);
                 }
                 else if (f.Timer == 0)
@@ -370,7 +371,9 @@ namespace Labyrinth.Simulation
             {
                 var arm = new CrewReach(Mates.IssaFace);
                 shoulder = arm.StandingShoulder(guard.At, guard.Y, face, 1, out y);
-                reach = arm.ArmReach + Outfitter.SpearLength + radius;
+                // The navigation radius includes elbows and loose gear.
+                // Her point must reach the torso from the loaded shoulder.
+                reach = arm.ArmReach + Outfitter.SpearLength;
             }
             float rise = target - y;
             Point path = other.At - shoulder;

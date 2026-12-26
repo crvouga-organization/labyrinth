@@ -29,6 +29,9 @@ namespace Labyrinth.Contracts
     {
         // The same person at the quay and on the road.
         public const ulong IssaFace = 0x5b;
+        // A companion’s Mind.Phase during recovery when a committed
+        // thrust has to stop short. Zero keeps the ordinary follow-through.
+        public const byte Withheld = 1;
 
         public const int Hired = 2, Party = 5;    // for coins, and with everybody who came for love
         public const float Close = 6;             // near enough to help

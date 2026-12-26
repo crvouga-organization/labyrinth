@@ -108,6 +108,32 @@ namespace Labyrinth.Checks.Run
                 Check(again.Checkpoint().AsSpan().SequenceEqual(g.Checkpoint()), "reload changed the blow");
             }
 
+            // Step just beyond measured reach while the guard is
+            // committed. Only the clearance radius still overlaps.
+            using (var shortOf = Mount(saved))
+            {
+                var arm = new CrewReach(Mates.IssaFace);
+                Point shoulder = arm.StandingShoulder(at, Y(at), ahead, 1, out _);
+                var who = other;
+                who.At = who.Anchor = shoulder + ahead * (arm.ArmReach + Outfitter.SpearLength + .04f);
+                who.Y = Y(who.At);
+                Check(at.Distance(who.At) < card.Reach + Foes.Card(who.Kind).Radius, "fixture outside navigation radius");
+                shortOf.Loose(prey, who);
+                Tick(shortOf);
+                var shortRun = shortOf.Hunt;
+                Check(shortRun.Foes[prey].Health == who.Health && shortRun.Minds[hand].Phase == Mates.Withheld,
+                    "navigation radius extended the point");
+                using var restored = Mount(shortOf.Checkpoint());
+                var f = restored.Hunt.Foes[hand];
+                var feet = new FootSupport(f.At, f.Y);
+                var input = new BodyInput(f.At, f.Y, f.Yaw, default, feet, feet);
+                HuntCompanion.Observe(ref input, restored.Hunt, hand, MateKind.Issa, 1, null);
+                Check(input.Spear.Drive > 0 && input.Spear.Drive < 1, "reload lost the checked hand");
+                for (int i = 0; i < card.Recover; i++) { Tick(shortOf); Tick(restored); }
+                Check(restored.Hunt.Minds[hand].Blank && shortOf.Checkpoint().AsSpan().SequenceEqual(restored.Checkpoint()),
+                    "checked hand did not recover");
+            }
+
             // One intervening sailor, or a foe lost from view. Neither
             // case gives a free hit on the newcomer.
             foreach (var change in new[] { FoeState.Fallen, FoeState.Sunk, FoeState.Stunned })
@@ -117,12 +143,15 @@ namespace Labyrinth.Checks.Run
                 if (change == FoeState.Stunned)
                 {
                     Point middle = at + ahead * .94f;
-                    blocked.Place(0, middle, Y(middle));
+                    Check(blocked.Stands(0, middle, Y(middle) + .02f, other.At), "sailor could not step in");
                 }
                 else trial.Foes[prey].State = change;
                 Tick(blocked);
                 Check(trial.Foes[prey].Health == other.Health && trial.Foes[second].Health == late.Health,
                     $"blow survived {change} control");
+                Check(trial.Foes[hand].Alive && trial.Foes[hand].State == FoeState.Recover, "guard left the encounter");
+                if (change == FoeState.Stunned)
+                    Check(trial.Minds[hand].Phase == Mates.Withheld && trial.Foes[prey].Alive, "followed through a sailor");
             }
             for (int i = 0; i < card.Recover; i++) { Tick(g); Observe(); }
             Check(r.Minds[hand].Blank, "kept tracking after recovery");
