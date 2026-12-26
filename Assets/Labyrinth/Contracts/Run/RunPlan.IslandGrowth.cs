@@ -254,6 +254,10 @@ namespace Labyrinth.Contracts
             foreach (var s in spots) if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Keeper) inn = s.At;
             for (int i = 0; i < 3; i++)
             {
+                // Wait where returning sailors can walk over from the inn
+                // or the quay without needing to find the inland highway.
+                if (WorkingPort && island is ISettlement town &&
+                    Frontage(land, town, (Person)((int)Person.Issa + i), inn, .75f, hiring: true)) continue;
                 float best = float.MaxValue;
                 Point at = default;
                 for (int z = -16; z <= 16; z++)

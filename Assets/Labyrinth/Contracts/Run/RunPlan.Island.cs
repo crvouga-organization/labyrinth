@@ -47,6 +47,57 @@ namespace Labyrinth.Contracts
             Country(land, dice, harbourFirst);
         }
 
+        bool WorkingPort => Edition >= 2 && island is ILayeredIsland history && history.Atlas?.StandHistory == true;
+
+        // Price working frontage from the tradesman's door, along the route
+        // customers actually use. The lane from the landing to the market
+        // and the road out of town need not be the same street.
+        bool Frontage(Pitches land, ISettlement town, Person who, Point door, float room, bool hiring = false)
+        {
+            Point at = default, face = default;
+            Point[] approach = null;
+            float best = float.MaxValue;
+            void AlongStreet(IReadOnlyList<Point> path)
+            {
+                for (int i = 1; i < path.Count; ++i)
+                {
+                    Point d = path[i] - path[i - 1];
+                    if (d.Squared < .001f) continue;
+                    Point right = d.Unit.Right;
+                    int steps = Math.Max(1, (int)MathF.Ceiling(d.Length / 1.5f));
+                    for (int j = 0; j < steps; ++j)
+                    {
+                        Point foot = path[i - 1] + d * ((j + .5f) / steps);
+                        if (foot.Distance(door) > MathF.Min(52, best + 5)) continue;
+                        for (int sign = -1; sign <= 1; sign += 2)
+                        for (float reach = room + 1.35f; reach <= room + 10; reach += 1.4f)
+                        {
+                            Point outward = right * sign;
+                            Point p = foot + outward * reach;
+                            float cost = p.Distance(door) + reach * .85f;
+                            if (cost >= best || !land.Clear(p, room)) continue;
+                            if (hiring && (!Apart(p, 1) || p.Distance(door) < 3)) continue;
+                            // Preserve a working aisle in front and price a
+                            // short spur more cheaply than crossing a yard.
+                            var stall = p - outward * (hiring ? .9f : 2.05f);
+                            if (!land.Walk(foot, stall, hiring ? .4f : .5f)) continue;
+                            cost += 12 * island.Sample(p).Wear;
+                            if (cost >= best) continue;
+                            at = p; face = -outward; best = cost;
+                            approach = new[] { foot, stall };
+                        }
+                    }
+                }
+            }
+            AlongStreet(town.ToCounter);
+            AlongStreet(island.Road);
+            if (approach == null) return false;
+            Put(SpotKind.Person, Ring.None, at, face, hiring ? .42f : 1.05f, (int)who);
+            land.Keep(at, hiring ? 1.5f : room + 1.6f);
+            if (!hiring) trails.Add(approach);
+            return true;
+        }
+
         // Each trade keeps a pitch by the building that suits it, facing the
         // street. The four people a crew needs are always there.
         void Town(Pitches land)
@@ -56,6 +107,7 @@ namespace Labyrinth.Contracts
             {
                 Point want = port.Center;
                 foreach (var plot in island.Plots) if (plot.Use == near) { want = plot.Door; break; }
+                if (WorkingPort && island is ISettlement town && Frontage(land, town, who, want, room)) return;
                 float best = float.MaxValue;
                 Point at = default;
                 Point[] path = null;
