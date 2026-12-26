@@ -147,6 +147,7 @@ namespace Labyrinth.Tests.Journey
                 Face(target, pitch, seat);
             float best = distance;
             int stalled = 0, waiting = 0, backing = 0, held = 0, pressure = -Rules.Hz - 1;
+            bool yielded = false;
             for (int i = 0; i < budget; i++)
             {
                 Point d = target - game[seat].Position;
@@ -161,7 +162,10 @@ namespace Labyrinth.Tests.Journey
                     // and be a stride away by the time we need to back up.
                     if (i - pressure <= Rules.Hz)
                     {
-                        if (held >= 2 * Rules.Hz && detours < 8 && WorkerAhead(seat, target, out seen))
+                        // Time beside another worker can exhaust 'held'
+                        // before the first standstill. Give oncoming feet
+                        // room to pass before mapping anyone as a barrier.
+                        if (yielded && held >= 2 * Rules.Hz && detours < 8 && WorkerAhead(seat, target, out seen))
                         {
                             detours++;
                             foreach (var p in Passages.Detour(game, target, seat, seen))
@@ -202,7 +206,11 @@ namespace Labyrinth.Tests.Journey
                         backing--;
                         Point behind = origin - game[seat].Position;
                         motion = behind.Length > .05f ? behind.Unit : default;
-                        if (backing == 0) best = d.Length + .02f;
+                        if (backing == 0)
+                        {
+                            yielded = true;
+                            best = d.Length + .02f;
+                        }
                     }
                     crowded = true;
                 }
