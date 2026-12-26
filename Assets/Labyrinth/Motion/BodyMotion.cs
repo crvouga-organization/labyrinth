@@ -464,6 +464,7 @@ namespace Labyrinth.Motion
                 pose.Life = Condition.Awake;
             }
             Hang(ref pose, input, dt);
+            if (input.Ladder.Count > 0) Climb(ref pose, input);
             return pose;
         }
 

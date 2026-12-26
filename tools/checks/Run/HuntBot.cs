@@ -187,7 +187,11 @@ namespace Labyrinth.Checks.Run
         // Everybody else decides from the same moment, and then it passes.
         void Beat()
         {
-            for (int i = 1; i < input.Length; i++) input[i] = helpers ? Idle(i) : i <= company.Length ? company[i - 1].Decide() : Follow(i);
+            for (int i = 1; i < input.Length; i++)
+            {
+                var command = helpers ? Idle(i) : i <= company.Length ? company[i - 1].Decide() : Follow(i);
+                input[i] = WaitByLadder(i, command);
+            }
             if (!game.Step(input)) throw new InvalidOperationException(game.Wipe ? $"The run was over already, felled by {Cause(Me.Felled)} at {Here} in {AreaHere}, day {Run.Day}" : $"The authority took no step for {input[0].Walk} {input[0].Action} at {Here} in {AreaHere}, day {Run.Day}");
             Heard();
             foreach (var mate in company) mate.Heard();
@@ -912,6 +916,7 @@ namespace Labyrinth.Checks.Run
 
         void Search(int i)
         {
+            if (plan.Lookout is TimberLookout watch && watch.Index == i) { SearchLookout(watch); return; }
             if (!Approach(i)) return;
             if (Me.Hint is RunHint.Cut or RunHint.Burn || Me.Hint == RunHint.Tear && Me.Health > 6) { Tick(verb: Verb.Use); Wait(6); Face(plan.Spots[i].At); }
             for (int n = 0; n < 5 && Me.HintArg == i && Me.Hint == RunHint.Search; n++)

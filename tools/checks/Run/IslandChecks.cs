@@ -157,7 +157,7 @@ namespace Labyrinth.Checks
             ulong first = 0;
             int count = 12;
             string charts = null, only = null;
-            bool play = false, log = false;
+            bool play = false, log = false, lookout = false;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -166,8 +166,9 @@ namespace Labyrinth.Checks
                     case "--charts": charts = args[++i]; break;
                     case "--only": only = args[++i]; break;
                     case "--play": play = true; break;
+                    case "--lookout": lookout = true; break;
                     case "--log": log = true; break;
-                    default: throw new ArgumentException("Use island [--seed ID] [--count N] [--charts DIRECTORY] [--play] [--only ERRAND] [--log]");
+                    default: throw new ArgumentException("Use island [--seed ID] [--count N] [--charts DIRECTORY] [--play] [--lookout] [--only ERRAND] [--log]");
                 }
             CheckErrands();
             var themes = new int[(int)Theme.Count];
@@ -179,7 +180,7 @@ namespace Labyrinth.Checks
                 ulong seed = unchecked(first + (ulong)n);
                 string saved = charts == null ? null : Path.Combine(charts, seed + ".chart");
                 var chart = saved != null && File.Exists(saved) ? Surveyor.Read(File.ReadAllBytes(saved), seed) : Surveyor.Create(seed, null, CancellationToken.None);
-                foreach (var island in play ? new[] { chart.First } : new[] { chart.First, chart.Second })
+                foreach (var island in play || lookout ? new[] { chart.First } : new[] { chart.First, chart.Second })
                 {
                     Maze.For(island);
                     var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -187,6 +188,12 @@ namespace Labyrinth.Checks
                     double ms = clock.Elapsed.TotalMilliseconds;
                     if (n > 0) slowest = Math.Max(slowest, ms);
                     CheckIsland(plan);
+                    CheckLookout(plan, island);
+                    if (lookout && plan.Lookout != null)
+                    {
+                        using var bot = new HuntBot(chart, false, Players[0]);
+                        bot.VisitLookout();
+                    }
                     int triangles = CheckPieces(plan, island);
                     themes[(int)plan.Theme]++;
                     foreach (var job in plan.Jobs) asked[job.Quest] = (asked.GetValueOrDefault(job.Quest).Seen + 1, asked.GetValueOrDefault(job.Quest).Done);

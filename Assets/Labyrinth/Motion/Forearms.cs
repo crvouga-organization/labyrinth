@@ -65,6 +65,14 @@ namespace Labyrinth.Motion
                 return;
             }
             if (pose.Grip <= 0.0001f) return;
+            var rung = right ? pose.RightRung : pose.LeftRung;
+            if (rung.LengthSquared() > .5f)
+            {
+                PalmForward = rung;
+                var wrist = Up - rung * Vector3.Dot(Up, rung);
+                if (wrist.LengthSquared() > .0001f) PalmUp = Vector3.Normalize(wrist);
+                return;
+            }
 
             // Local +Z points toward the thumb. The tube runs along that
             // axis, with the palm facing inward and four fingers over it.

@@ -61,6 +61,7 @@ namespace Labyrinth.Contracts
         public Sign Signs(MateKind who) => signs[(int)who - (int)MateKind.Issa];
         public int Looted { get; private set; } = -1;     // the find somebody else gets to
         public Point Quay { get; private set; }           // where friends wait
+        public TimberLookout Lookout { get; private set; }
         public PlaceKind Place(int spot) => places.TryGetValue(spot, out var kind) ? kind : PlaceKind.None;
 
         // Finds a clear spot off the road for each thing, once, in an order
@@ -407,6 +408,7 @@ namespace Labyrinth.Contracts
             int i = Put(SpotKind.Place, Ring.None, at, Face(at), card.Solid, (int)kind, -1, card.Coins,
                         new Lot(first, (byte)Math.Min((int)card.Count, Wares.Card(first).Stack)), b);
             places.Add(i, kind);
+            if (kind == PlaceKind.Tower) Lookout = new TimberLookout(island, i, spots[i]);
             trails.Add(trail);
             for (int k = 0; k < card.Guards; k++) Den(card.Guard, at + Face(at) * (card.Solid + 1.4f) + Face(at).Right * (k * 1.6f - .8f));
             return i;

@@ -33,6 +33,13 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];
+                if (plan.Lookout is TimberLookout tower && tower.Index == i)
+                {
+                    if (loaded || (p.Position - tower.Center).Squared > 9) continue;
+                    var use = AtLookout(tower, seat, face, out float distance);
+                    if (use != RunHint.None && distance < best) { best = distance; offer = use; arg = i; }
+                    continue;
+                }
                 Point d = s.At - p.Position;
                 float reach = Reach(s);
                 float range = d.Squared;
@@ -50,7 +57,10 @@ namespace Labyrinth.Simulation
                 Point d = pile.At - p.Position;
                 if (d.Squared > 1.9f * 1.9f || d.Squared >= best || MathF.Abs(pile.Y - p.Y) > 1.5f ||
                     d.Squared > .3f && d.Dot(face) < .3f * d.Length) continue;
-                if (Harbor.OnShip(pile.At) &&
+                bool onWatch = plan.Lookout is TimberLookout deck && deck.Over(pile.At) && MathF.Abs(pile.Y - deck.Deck) < .1f;
+                if (onWatch && (!this[(BodyId)seat].On(Support.Other) || !plan.Lookout.Over(p.Position) ||
+                    MathF.Abs(p.Y - plan.Lookout.Deck) > .1f)) continue;
+                if ((onWatch || Harbor.OnShip(pile.At)) &&
                     !contacts.Clear(p.Position, p.Y + .9f, pile.At, pile.Y + .12f, .06f)) continue;
                 best = d.Squared; arg = i;
                 offer = v.Fits(pile.Ware, pile.Count) ? RunHint.Take : RunHint.Full;
@@ -168,24 +178,28 @@ namespace Labyrinth.Simulation
                     else run.Learn(RunStory.Stone(s.Arg).Set);
                     break;
                 case RunHint.Search:
+                    bool high = plan.Lookout?.Index == i;
+                    Point storage = high ? plan.Lookout.Desk : s.At;
+                    float top = high ? plan.Lookout.Deck + TimberLookout.Work : s.Y + .5f;
+                    float raised = high ? top + .1f : s.Y + .6f;
                     if (s.Kind == SpotKind.KeyCoffer && !run.Has(i, RunState.Opened)) v.Spend(v.Find(v.Find(Ware.Key) >= 0 ? Ware.Key : Ware.Picks));
                     if (!run.Has(i, RunState.Opened))
                     {
                         run.Spots[i] |= RunState.Opened;
-                        Tell(VoyageEventKind.Opened, s.At, s.Y + .5f, seat);
+                        Tell(VoyageEventKind.Opened, storage, top, seat);
                     }
                     int left = Left(s, i);
                     if (left == 3)
                     {
                         run.Spots[i] |= RunState.CoinsTaken;
                         Earn(s.Coins);
-                        Tell(VoyageEventKind.Gained, s.At, s.Y + .6f, seat, 0);
+                        Tell(VoyageEventKind.Gained, storage, raised, seat, 0);
                         break;
                     }
                     run.Spots[i] |= (byte)(1 << left);
                     run.Taken++;
                     Receive(seat, s.Lot(left).Ware, s.Lot(left).Count);
-                    Tell(VoyageEventKind.Gained, s.At, s.Y + .6f, seat, (int)s.Lot(left).Ware);
+                    Tell(VoyageEventKind.Gained, storage, raised, seat, (int)s.Lot(left).Ware);
                     break;
                 case RunHint.Turn:
                     run.Dials[s.Arg] = (byte)((run.Dials[s.Arg] + 1) % 4);
@@ -222,6 +236,7 @@ namespace Labyrinth.Simulation
                     Tell(VoyageEventKind.Chimed, s.At, s.Y + 1, seat, 2);
                     break;
                 case RunHint.Climb:
+                    if (plan.Lookout?.Index == i) { Mount(seat, i); break; }
                     bool ladder = v.Find(Ware.Ladder) >= 0;
                     if (!run.Has(i, RunState.Opened) && !ladder)
                     {
@@ -261,12 +276,22 @@ namespace Labyrinth.Simulation
             if (run.Piles.Count == RunState.MostPiles) run.Piles.RemoveAt(0);
             Point at = p.Position + Point.Forward(p.Yaw) * .8f;
             if (!contacts.Clear(p.Position, p.Y + .6f, at, p.Y + .6f, .1f)) at = p.Position;
-            float y = Harbor.OnShip(at) ? ShipLayout.Bearing(at - Harbor.Ship, p.Y) : Floor(at);
+            float y;
+            if (plan.Lookout is TimberLookout watch && watch.Over(p.Position) && MathF.Abs(p.Y - watch.Deck) < .1f)
+            {
+                // When swapping a weapon or emptying a pocket, set the
+                // old thing on the boards inside the rail, clear of the desk.
+                const float edge = TimberLookout.Rail - .34f;
+                Point local = watch.Local(at);
+                at = watch.At(Rules.Clamp(local.X, -edge, edge), Rules.Clamp(local.Z, TimberLookout.TableLip + .22f, edge));
+                y = watch.Deck;
+            }
+            else y = Harbor.OnShip(at) ? ShipLayout.Bearing(at - Harbor.Ship, p.Y) : Floor(at);
             run.Piles.Add(new Pile { Ware = ware, Count = (byte)count, At = at, Y = y });
         }
 
         public bool CanLay(int seat) => run != null && crew[seat].Active && Of(seat).Count[crew[seat].Selected] > 0 &&
-            Of(seat).Speaker < 0;
+            Of(seat).Speaker < 0 && plan.Lookout?.OccupiedBy(Of(seat)) != true;
 
         void LayPocket(int seat)
         {
@@ -317,10 +342,16 @@ namespace Labyrinth.Simulation
             ref Sailor p = ref crew.Mutable(seat);
             Point from = p.Position;
             Body b = this[(BodyId)seat];
-            bodies[seat] = new Body(to.At, to.Y + .02f, b.Yaw, support: Support.Ground);
-            p.Position = to.At;
-            p.Y = to.Y + .02f;
-            if (HeldBy(seat))
+            bool onDeck = false;
+            if (plan.Lookout is TimberLookout tower && tower.Index == v.ClimbTo)
+            {
+                onDeck = tower.Above(b.Y);
+                p.Position = onDeck ? tower.Head : tower.Toe;
+                p.Y = onDeck ? tower.Deck : tower.Floor + .02f;
+            }
+            else { p.Position = to.At; p.Y = to.Y + .02f; }
+            bodies[seat] = new Body(p.Position, p.Y, b.Yaw, support: onDeck ? Support.Other : Support.Ground);
+            if (HeldBy(seat) && plan.Lookout?.Index != v.ClimbTo)
             {
                 Body item = this[BodyId.Tideglass];
                 // Away from the stone, whichever way they look. The hands bring it round.

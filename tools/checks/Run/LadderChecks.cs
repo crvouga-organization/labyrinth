@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
+using Labyrinth.Motion;
 
 namespace Labyrinth.Checks
 {
@@ -37,6 +39,11 @@ namespace Labyrinth.Checks
                     continue;
                 }
                 if (s.Arg == 1 && other.Arg == 2) continue; // the head of one that stands on the ground
+                if (i < s.Link)
+                {
+                    CheckRungPose(plan, i, s.Link, down);
+                    CheckRungPose(plan, s.Link, i, down);
+                }
                 bool floor = s.Arg == 2;
                 if (floor) floors++; else walls++;
                 if (!floor && s.Arg == 0 && MathF.Abs(s.Y - other.Y) >= 1.6f) uneven++;
@@ -94,6 +101,52 @@ namespace Labyrinth.Checks
             }
             Console.WriteLine($"seed {island.Seed}: {walls} ladders on walls ({uneven} between floors of different heights), {floors} to floors, {ropes} ropes to swing on, {faults.Count} faults");
             Require(faults.Count == 0, string.Join("\n", faults.Take(40)));
+        }
+
+        // Observe at sixty poses a second in both directions. A planted
+        // boot cannot drift or take an extra step between rendered rungs.
+        static void CheckRungPose(RunPlan plan, int from, int to, RunState state, bool returnTrip = false)
+        {
+            bool watch = plan.Lookout?.Index == to;
+            int ticks = watch ? plan.Lookout.Ticks : plan.Haul(to);
+            int contacts = 0;
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                var shape = BodyShape.For((ulong)seat);
+                var motion = new BodyMotion(shape);
+                var v = state.Crew[seat];
+                v.ClimbTo = (short)to;
+                for (int k = 1; k < ticks * 2; k++)
+                {
+                    v.Climb = (byte)(ticks - k / 2);
+                    float u = k * .5f / ticks;
+                    Point at;
+                    float y;
+                    if (watch) plan.Lookout.Climb(returnTrip ? 1 - u : u, out at, out y);
+                    else plan.Carry(to, u, out at, out y);
+                    float yaw = plan.Spots[from].Facing.Yaw + (watch && !returnTrip ? MathF.PI : 0);
+                    var support = new FootSupport(at, y);
+                    var input = new BodyInput(at, y, yaw, default, support, support) { Life = Condition.Awake };
+                    BodyMotion.OnLadder(ref input, plan, state, seat);
+                    BodyPose pose = motion.Step(input, 1f / 60);
+                    var f = input.Ladder;
+                    if (f.Count == 0 || pose.Grip < .999f) continue;
+                    if (pose.LeftArm.GripError > .003f || pose.RightArm.GripError > .003f ||
+                        MathF.Abs(Vector3.Distance(pose.LeftArm.Elbow, pose.LeftArm.Hand) - shape.Forearm) > .001f)
+                        throw new InvalidDataException($"seed {plan.Seed} ladder {from} to {to}: seat {seat} cannot hold at {y:F2}");
+                    var foot = pose.LeftFoot.Planted ? pose.LeftFoot : pose.RightFoot;
+                    if (!foot.Planted) continue;
+                    float index = MathF.Round((foot.Sole.Y - f.Bottom - f.First - f.Radius) / f.Step);
+                    float level = f.Bottom + f.First + index * f.Step;
+                    Point ball = new Point(foot.Sole.X, foot.Sole.Z) + f.Forward * .096f;
+                    if (index < 0 || index >= f.Count || MathF.Abs(level + f.Radius - foot.Sole.Y) > .001f ||
+                        MathF.Abs((ball - f.Axis(level)).Dot(f.Forward)) > .001f)
+                        throw new InvalidDataException($"seed {plan.Seed} ladder {from} to {to}: seat {seat} missed rung {index}");
+                    contacts++;
+                }
+                v.Climb = 0; v.ClimbTo = -1;
+            }
+            Require(contacts > 0, $"seed {plan.Seed} ladder {from} to {to} never takes a climber's weight");
         }
 
         static bool Drawn(MazePieces live, PieceKind kind, int index, RunState run, out List<Vector3> points)

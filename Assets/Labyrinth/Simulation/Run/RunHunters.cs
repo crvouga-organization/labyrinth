@@ -326,6 +326,7 @@ namespace Labyrinth.Simulation
             if (plan.Edition > 1) velocity = AroundBuilt(id, body, velocity);
             if (id == BodyId.Tideglass && Grip == Grip.Free) return velocity;
             float girth = id == BodyId.Tideglass ? Harbor.CargoRadius : Mechanics.SailorRadius;
+            if (plan.Lookout is TimberLookout tower) velocity = AlongRail(tower, body, velocity, girth);
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];

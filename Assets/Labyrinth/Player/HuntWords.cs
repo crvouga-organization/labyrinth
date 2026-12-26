@@ -41,6 +41,23 @@ namespace Labyrinth.Player
             var v = run.Crew[view.Seat];
             int i = v.HintArg;
             Spot spot = i >= 0 && i < plan.Spots.Count ? plan.Spots[i] : default;
+            if (plan.Lookout is TimberLookout tower && tower.Index == i)
+            {
+                if (v.Hint == RunHint.Crowded) return "Someone is on the ladder or in the way";
+                if (v.Hint == RunHint.Climb)
+                    return tower.Above(view.Crew[view.Seat].Y) ? "E   Climb down the ladder" : "E   Climb to the lookout";
+                if (v.Hint == RunHint.Search)
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var lot = spot.Lot(k);
+                        if (lot.Empty || run.Has(i, (byte)(1 << k))) continue;
+                        if (lot.Ware == Ware.Chart) return "E   Take the survey chart";
+                        if (lot.Ware == Ware.Spear) return "E   Take the spear from the rack";
+                        return "E   Take " + Many(lot.Ware, lot.Count) + " from the desk";
+                    }
+                }
+            }
             switch (v.Hint)
             {
                 case RunHint.Talk: return "E   Talk to " + RunStory.Names[spot.Arg];

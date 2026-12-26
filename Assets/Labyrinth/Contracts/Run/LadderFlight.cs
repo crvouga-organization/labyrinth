@@ -10,12 +10,14 @@ namespace Labyrinth.Contracts
         public readonly Point Foot, Forward;
         public readonly float Bottom, Height, Lean, First, Step, Width, Crown, Radius;
         public readonly int Count;
+        public readonly float Ground, Edge; // heights of the two landings above the lower rail ends
 
         internal LadderFlight(Point foot, Point forward, float bottom, float height, float lean,
-            float first, float step, int count, float width, float crown, float radius)
+            float first, float step, int count, float width, float crown, float radius, float ground, float edge)
         {
             Foot = foot; Forward = forward; Bottom = bottom; Height = height; Lean = lean;
             First = first; Step = step; Count = count; Width = width; Crown = crown; Radius = radius;
+            Ground = ground; Edge = edge;
         }
 
         public float Level(int rung) => First + Step * rung;
@@ -47,7 +49,7 @@ namespace Labyrinth.Contracts
                 int count = (int)(tall / .32f);
                 if (.25f + (count - 1) * .32f > tall - .1f) count--;
                 ladders.Add(i, new LadderFlight(foot, s.Facing, low, tall, LadderFlight.ToEdge(s) * tall / rise,
-                    .25f, .32f, count, .24f, .21f, .02f));
+                    .25f, .32f, count, .24f, .21f, .02f, Max(0, s.Y - low), rise));
             }
         }
     }

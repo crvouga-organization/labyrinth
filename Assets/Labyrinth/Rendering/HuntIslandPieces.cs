@@ -39,7 +39,21 @@ namespace Labyrinth.Rendering
                 bool Opened(RunState run) => run.Has(index, RunState.Opened);
                 switch (spot.Kind)
                 {
-                    case SpotKind.Place: Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Footed(Fall(island, spot))); break;
+                    case SpotKind.Place:
+                        if (plan.Lookout is TimberLookout tower && tower.Index == index)
+                        {
+                            Put("Lookout " + index, () => Fittings.Lookout(Fall(island, spot), tower, island.Frame.North));
+                            for (int k = 0; k < 3; k++)
+                            {
+                                Lot lot = spot.Lot(k);
+                                if (lot.Empty) continue;
+                                int slot = k;
+                                Put("Watch " + k + " " + lot.Ware, () => Fittings.WatchSupplies(tower, island, lot.Ware),
+                                    run => !run.Has(index, (byte)(1 << slot)));
+                            }
+                        }
+                        else Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Footed(Fall(island, spot)));
+                        break;
                     case SpotKind.Errand:
                         var quest = plan.Jobs[arg].Quest;
                         var ready = (Mark)((int)Mark.Ready0 + arg);

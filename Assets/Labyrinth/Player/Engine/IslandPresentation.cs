@@ -33,6 +33,7 @@ namespace Labyrinth.Player
         LaunchSound launch;
         BearingSound bearings;
         RoomSound rooms;
+        readonly TimberLookout lookout;
         TransferSound transfer;
         AcousticScene scene;
         readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
@@ -47,6 +48,7 @@ namespace Labyrinth.Player
                                   Func<Chunk, IEnumerable<Vector3>> repeat = null)
         {
             Island = start.Island;
+            lookout = start.Plan?.Lookout;
             Inspector = start.Inspector;
             Run = start.Run;
             harbor = Island.Port.Harbor;
@@ -392,7 +394,7 @@ namespace Labyrinth.Player
             // timbre on every plant and stack two samples into a crunch.
             bool wood = IslandRelief.For(Island).OnTimber(at, out float top) && top > ground.Y &&
                         MathF.Abs(y - top) < .08f;
-            bool planks = !splash && ground.Water <= y + .025f && bearings.Timber(at, y);
+            bool planks = !splash && (lookout?.OnTimber(at, y) == true || ground.Water <= y + .025f && bearings.Timber(at, y));
             Footing raw = deck || wood || planks || Island.Port.Bridge.Contains(at) ? Footing.Timber :
                 splash || ground.Water > y + 0.025f ? Footing.Water :
                 ground.Wear > 0.82f ? Footing.Stone : ground.Cover > 0.28f ? Footing.Grass : Footing.Earth;

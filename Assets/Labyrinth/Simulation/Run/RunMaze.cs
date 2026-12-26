@@ -19,7 +19,8 @@ namespace Labyrinth.Simulation
             public void Dispose() => inner.Dispose();
             public void Unbind() => (inner as IVoyageWorldLifetime)?.Unbind();
             public bool Clear(Point a, float yA, Point b, float yB, float radius = 0) => inner.Clear(a, yA, b, yB, radius) &&
-                (game.run == null || !game.plan.Built.Crosses(a, yA, b, yB, game.run, game.run.Ticks, radius));
+                (game.run == null || game.plan.Lookout?.Crosses(a, yA, b, yB, radius) != true &&
+                    !game.plan.Built.Crosses(a, yA, b, yB, game.run, game.run.Ticks, radius));
         }
 
         bool Snared(int seat) => plan.Edition > 1 && run.Snared(seat);
@@ -232,6 +233,8 @@ namespace Labyrinth.Simulation
             int seat = cargo ? Carrier : (int)id;
             if (seat >= 0 && run.Haul[seat] > 0 && Of(seat).Climb > 0 && Of(seat).ClimbTo >= 0)
             {
+                if (plan.Lookout is TimberLookout watch && watch.OccupiedBy(Of(seat)))
+                    return cargo ? result : ClimbLookout(watch, seat, drive.Start);
                 // On the ladder, over the wall or on the rope.
                 if (cargo)
                 {
@@ -248,6 +251,8 @@ namespace Labyrinth.Simulation
                 return new Body(at, height, result.Yaw, support: Support.Other);
             }
             Body start = drive.Start;
+            if (plan.Lookout is TimberLookout tower && (tower.Center - result.Position).Squared < 25)
+                return WatchFloor(tower, cargo ? -1 : seat, start, result);
             if (plan.Maze.Find(result.Position) < 0) return result;
             if (cargo && Grip != Grip.Free) return result;
             // Never end a step inside something solid. Who already leaned over
@@ -312,7 +317,7 @@ namespace Labyrinth.Simulation
         void Mount(int seat, int to, bool ladder = false)
         {
             Vital v = Of(seat);
-            int ticks = plan.Haul(to);
+            int ticks = plan.Lookout?.Index == to ? plan.Lookout.Ticks : plan.Haul(to);
             if (HeldBy(seat)) ticks = Math.Min(250, ticks * 3 / 2);
             if (ladder) ticks /= 2;
             v.Climb = (byte)ticks;

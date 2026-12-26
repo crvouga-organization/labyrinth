@@ -136,6 +136,7 @@ namespace Labyrinth.Player
                     input.Spear = person.Hands.Observe(current, i, frame.Alpha, space.Around(frame, i, sailor.Position));
                     person.Body.Observe(current.Crew, i, vital, frame.Alpha, dt, ref input);
                     input.Lantern = vital.Lit;
+                    BodyMotion.OnLadder(ref input, current.HuntPlan, current.Hunt, i);
                 }
                 input.WalkCycle = frame.CrewCycle(i);
                 input.RestAboard(harbor, sailor);

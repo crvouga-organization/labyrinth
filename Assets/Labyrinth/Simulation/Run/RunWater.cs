@@ -69,6 +69,12 @@ namespace Labyrinth.Simulation
             {
                 var pile = run.Piles[i];
                 if (Harbor.OnBoat(pile.At, Phase) || Harbor.OnShip(pile.At) || Harbor.OnPier(pile.At)) continue;
+                if (plan.Lookout is TimberLookout tower && pile.Y >= tower.Deck - .001f && tower.Over(pile.At))
+                {
+                    pile.Y = MathF.Max(tower.Deck, pile.Y - 1.2f * Rules.Seconds);
+                    run.Piles[i] = pile;
+                    continue;
+                }
                 var water = WaterAt(pile.At);
                 float ground = Floor(pile.At);
                 if (ground > water.Bed + .2f) continue;      // on a bridge

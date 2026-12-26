@@ -148,6 +148,8 @@ namespace Labyrinth.Motion
         public float? WalkCycle;
         public FootSupport Left, Right;
         public Handholds Handles;
+        internal LadderFlight Ladder;
+        internal bool Lookout;
         public HandWork Work;
         public Stint Stint;                // what a resident is busy with where they stand or sit
         public BedSupport Bed;
@@ -229,6 +231,7 @@ namespace Labyrinth.Motion
         // How far loose cloth and long hair hang from plumb. Radians, in the body's own frame.
         public Vector3 Trail;
         internal Point RailForward;
+        internal Vector3 LeftRung, RightRung;
         internal float List;                // radians, positive with the right hip high
         public Expression Face;
         public Stint Doing;                 // the tool in hand, which can outlast the wish by a moment

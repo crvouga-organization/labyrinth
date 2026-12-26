@@ -186,29 +186,7 @@ namespace Labyrinth.Rendering
                     for (int i = 0; i < 6; i++)
                         f.Rod(new Vector3(.86f + .17f * (i % 3) - .05f * (i / 3), .1f + .17f * (i / 3), .15f), new Vector3(.86f + .17f * (i % 3) - .05f * (i / 3), .1f + .17f * (i / 3), .95f), .085f, .08f, i % 2 == 0 ? Heart : 0x6e5a40u, Wood, 8);
                     break;
-                case PlaceKind.Tower:
-                    foreach (int s in Sides) foreach (int z in Sides)
-                    {
-                        f.Rod(new Vector3(s * .98f, -.1f, z * .98f), new Vector3(s * .72f, 5.1f, z * .72f), .1f, .075f, Oak, Wood, 7);
-                        f.Rod(new Vector3(s * .95f, .5f, z * .95f), new Vector3(-s * .85f, 2.7f, z * .85f), .04f, .04f, Heart, Wood, 6);
-                        f.Rod(new Vector3(z * .95f, .5f, s * .95f), new Vector3(z * .85f, 2.7f, -s * .85f), .04f, .04f, Heart, Wood, 6);
-                    }
-                    f.Block(Y * 3.1f, 2.1f, .09f, 2.1f, Cedar, Wood, .02f);
-                    for (int i = 0; i < 7; i++) f.Block(new Vector3(-.9f + i * .3f, 3.16f, 0), .27f, .04f, 2.2f, i % 2 == 0 ? Ash : 0x9c7248u, Wood);
-                    foreach (int s in Sides)
-                    {
-                        f.Rod(new Vector3(-.85f, 3.95f, s * .86f), new Vector3(.85f, 3.95f, s * .86f), .04f, .04f, Heart, Wood, 6);
-                        f.Rod(new Vector3(s * .86f, 3.95f, -.85f), new Vector3(s * .86f, 3.95f, .85f), .04f, .04f, Heart, Wood, 6);
-                    }
-                    for (int i = 0; i < 4; i++)
-                    {
-                        float a = PI / 4 + i * PI / 2;
-                        f.Sheer(f.Out(a, 1.5f, 4.95f), f.Out(a + PI / 2, 1.5f, 4.95f), Y * 5.95f, i % 2 == 0 ? 0x6e5a40u : 0x5f4d38u, Weave);
-                    }
-                    foreach (int s in Sides) f.Rod(new Vector3(s * .2f, 0, 1.28f), new Vector3(s * .2f, 3.9f, .98f), .03f, .03f, Ash, Wood, 6);
-                    for (int i = 0; i < 11; i++) f.Rod(new Vector3(-.21f, .3f + i * .32f, 1.26f - .024f * i), new Vector3(.21f, .3f + i * .32f, 1.26f - .024f * i), .02f, .02f, Ash, Wood, 5);
-                    f.Rod(new Vector3(.4f, 3.2f, .3f), new Vector3(.45f, 4.1f, .5f), .03f, .02f, Bronze, Metal, 8);
-                    break;
+                case PlaceKind.Tower: return Lookout((x, z) => 0);
                 case PlaceKind.Boathouse:
                     foreach (int s in Sides)
                     {

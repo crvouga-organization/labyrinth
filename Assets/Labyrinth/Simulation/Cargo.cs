@@ -39,7 +39,9 @@ namespace Labyrinth.Simulation
             // An expedition lets go of it on stairs, on banks and against
             // walls. Whoever reaches it there takes it as it lies, a step
             // lower or at their own feet.
-            if (run != null) return (item.Position - who.Position).Squared <= Grasp * Grasp;
+            if (run != null)
+                return plan.Lookout?.OccupiedBy(Of(seat)) != true &&
+                       (item.Position - who.Position).Squared <= Grasp * Grasp;
             Point forward = Point.Forward(who.Yaw);
             var reach = new CrewReach((ulong)seat);
             float railY = item.Y + Harbor.CargoHalfHeight;
