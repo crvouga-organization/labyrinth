@@ -791,3 +791,9 @@ On the fresh 44→45 voyage (chart SHA `4b4a11e18eb4b6663a7a216de423d93df46a1e64
 ### Waterworks verification at `7060874f`
 
 The mechanisms thread checked the branch head: contracts, assemblies, ingredients, presentation, voyage and the 39,426-step overnight replay passed. Offline captures with the game mix show visible plate-iron movement with both the grazer and the cask. A passing foot gives only one frame of detectable iron movement. The distant shortcut's local bearing knocks stay audible. Occasional audio allocations remain unexplained. The newer wheel and lever artwork, Unity physics, browser playback and M5 performance were not visually reverified. Receipt and clips: `gate-motion/review21/` (`movies/original.mp4`, `fitted.mp4`, `crossing.mp4`).
+
+### Correction: the resting-animal walk stops are already handled on current main
+
+The independent review mounted the exact `41e6e632` pairs on an untouched archive of `abd34dad` (`Assets/Labyrinth` identical to `8e4db2d0`). Stock now banks both 44 and 45 (ticks 16725 and 15592) with no animal detour reported, and 2 and 3 (19139 and 15282) with one animal detour on 3. Issued 0→1, which stalled on 1 on the old build, banks both. Freshly surveyed 2 and 44 pairs bank too. `Walking.cs` at this head already has `AnimalAhead` and `Passages.Detour`, so the island 3 boar and 44→45 findings above describe the old validation walk and are not current blockers. On old 45 at T2206 a resting hare deflects seat 1 but neither of its next waypoints lies inside a hare.
+
+Current approach views on fresh `abd34dad`: island 71 has 6 of 152 confirmed stations and 141 has 4 of 87. The new miss is fresh 68→69 with 0 of 95 on 69, though both voyages bank and both topology proofs pass. Keep the old 71 and 141 controls separate. Receipts: `critic-works/retake-41e6e632/head/{mounted/{2,44},issued/0,fresh/{2,44,68,70,140}}/stock.log`.
