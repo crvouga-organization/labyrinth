@@ -70,6 +70,12 @@ For the resting hold, `SceneAssets` indexes fixed work on the island load thread
 `SpearSpace` adds the displayed gates, lid, loads and nearby bodies immediately before each armed sailor’s pose.
 `BodyMotion` borrows that query for one step, folding the arm and raising the rigid shaft into clear space.
 The right palm still owns the grip in both views. A confirmed thrust takes precedence.
+When the authority offers conversation, the sailor eases the tool to their side.
+The merchant at the fire and the keeper at home follow their interpolated feet,
+with a shorter clearance while kneeling and a low box on the occupied quilt.
+These are posture estimates. Only a present person occupies that spot.
+The `presentation counter` check changes the offer, the weapon and the
+keeper's location independently, including an attack and a conversation.
 The guard has no authority over movement, offers or impact. See [Room for the spear](../../../docs/epochs/spear-guard.md)
 for approximations and controls.
 

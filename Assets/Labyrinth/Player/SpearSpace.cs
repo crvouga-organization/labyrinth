@@ -99,6 +99,9 @@ namespace Labyrinth.Player
         WeaponFit fit = WeaponFit.Of(Ware.Spear);
         Buildings built;
         RunState run;
+        RunPlan cast;
+        readonly List<(int index, float height, Peddler cart)> people =
+            new List<(int, float, Peddler)>((int)Person.Count);
 
         void Install(Solid part)
         {
@@ -232,6 +235,64 @@ namespace Labyrinth.Player
             return d.Squared > 1.2f * 1.2f ? d.Unit * 1.2f : d;
         }
 
+        void Sleeper(in BedSupport bed) =>
+            Add(new Solid(At(bed.Bed, bed.MatY + .24f),
+                          new Vector3(bed.HalfWidth, .24f, bed.HalfLength), bed.Headward.Yaw));
+
+        // The keepers, potential companions and people of the maze live in the
+        // expedition's spots, outside the village's actor list. Index the
+        // cast once per plan and follow the two displayed snapshots.
+        void Visitors(in ViewFrame frame)
+        {
+            var plan = frame.Current.HuntPlan;
+            if (plan == null || run == null) return;
+            if (cast != plan)
+            {
+                cast = plan;
+                people.Clear();
+                for (int i = 0; i < plan.Spots.Count; ++i)
+                {
+                    var s = plan.Spots[i];
+                    if (s.Kind == SpotKind.Person)
+                        people.Add((i, HuntCast.Height(plan, (Person)s.Arg), plan.Keeper(s)));
+                }
+            }
+            var a = frame.Previous;
+            var last = a.Run == frame.Current.Run && a.HuntPlan == plan ? a.Hunt : null;
+            foreach (var (i, standing, cart) in people)
+            {
+                if (!run.Present(i)) continue;
+                var s = plan.Spots[i];
+                Point from = s.PersonAt, to = from;
+                float y = s.Y, height = standing;
+                if (cart != null)
+                {
+                    byte now = run.Spots[i], before = last?.Spots[i] ?? now;
+                    from = cart.At(before);
+                    to = cart.At(now);
+                    if ((to - origin).Squared > (Range + 2) * (Range + 2)) continue;
+                    y = cart.Floor(from + (to - from) * frame.Alpha);
+                    if (from.Equals(to)) height += Peddler.Eye(now) - Peddler.Eye(0);
+                }
+                else if ((Person)s.Arg == Person.Sedge && plan.Hut != null)
+                {
+                    var home = plan.Hut;
+                    var before = last?.Host ?? run.Host;
+                    from = before.At(home);
+                    to = run.Host.At(home);
+                    y = home.Deck;
+                    float rest = frame.Blend(before.Rest, run.Host.Rest);
+                    if (rest > 0)
+                    {
+                        Sleeper(BedSupport.AtHut(home));
+                        if (rest >= 1) continue;
+                        height *= 1 - Rules.Ease((rest - .41f) / .59f);
+                    }
+                }
+                Add(Post(from + (to - from) * frame.Alpha, y, y + height, .32f, Travel(from, to)));
+            }
+        }
+
         void Gate(Portal site, GateSize size, float from, float to, float alpha)
         {
             float lift = from + (to - from) * alpha;
@@ -363,6 +424,7 @@ namespace Labyrinth.Player
                     Add(new Solid(At(p.Position, p.Y + .2f), new Vector3(.32f, .2f, height * .5f), p.Yaw));
                 else Add(Post(p.Position, p.Y, p.Y + height, .32f, Travel(a.Crew[i].Position, b.Crew[i].Position)));
             }
+            Visitors(frame);
             int previous = 0;
             for (int i = 0; i < b.Actors.Count; ++i)
             {
@@ -379,9 +441,7 @@ namespace Labyrinth.Player
                     var input = new BodyInput { Position = body.At, Bottom = body.Bottom };
                     WorkObservation.Bedroom(island, actor, ref input);
                     var bed = input.Bed;
-                    if (bed.Active)
-                        Add(new Solid(At(bed.Bed, bed.MatY + .24f),
-                                      new Vector3(bed.HalfWidth, .24f, bed.HalfLength), bed.Headward.Yaw));
+                    if (bed.Active) Sleeper(bed);
                     else Add(Post(body.At, body.Bottom, body.Bottom + (actor.Appearance?.Height ?? 1.8f), .32f, move));
                 }
                 else

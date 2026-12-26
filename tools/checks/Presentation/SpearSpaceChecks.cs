@@ -131,6 +131,50 @@ namespace Labyrinth.Checks
             var look = new Controls();
             var prefs = new Preferences();
             var axis = BodyMotion.XYZ(h.Front);
+            var caller = view.Hunt.Crew[0];
+            foreach (var weapon in new[] { Ware.Knife, Ware.Axe, Ware.Spear })
+            {
+                var welcome = new HuntHands();
+                caller.Weapon = weapon;
+                caller.Hint = RunHint.Talk;
+                var rest = welcome.Observe(view, 0, 1, walls);
+                Require(rest.Drawn && rest.AtSide, $"{weapon} still raised at a conversation");
+                caller.Swing = caller.Ready = 1;
+                Require(!welcome.Observe(view, 0, 1, walls).AtSide, $"Greeting interrupted a {weapon} swing");
+                caller.Ready = caller.Swing = 0;
+                caller.Speaker = (short)h.Index;
+                Require(!welcome.Observe(view, 0, 1, walls).Drawn, $"{weapon} stayed drawn during trade");
+                caller.Speaker = -1;
+                caller.Hint = RunHint.None;
+                Require(!welcome.Observe(view, 0, 1, walls).AtSide, $"{weapon} did not come back to guard");
+            }
+
+            bool Occupied(Point at, float y)
+            {
+                var frame = new ViewFrame(view, view, 1, look, prefs);
+                return walls.Around(frame, 0, at).AtElbow(BodyMotion.XYZ(at, y), .021f);
+            }
+            var host = view.Hunt.Host.At(h);
+            Require(Occupied(host, h.Deck + 1.3f), "Missed the keeper on duty");
+            view.Hunt.Spots[h.Index] = HutLife.Encode(HutLife.Asleep, false);
+            Require(!Occupied(host, h.Deck + 1.3f) && !Occupied(h.Bed, h.Deck + 1.4f) &&
+                    Occupied(h.Bed, BedSupport.AtHut(h).MatY + .30f), "Keeper left a standing body at night");
+            view.Hunt.Spots[h.Index] = 0;
+            int keepers = 0;
+            foreach (var cart in plan.Carts)
+            {
+                if (cart.Fire < 0 || !view.Hunt.Present(cart.Index)) continue;
+                Point counter = cart.At(0), hearth = cart.At(Peddler.Steps);
+                Require(Occupied(counter, cart.Floor(counter) + 1.25f) &&
+                        !Occupied(hearth, cart.Floor(hearth) + 1.05f), "Mistook an idle hearth for a visitor");
+                view.Hunt.Spots[cart.Index] = Peddler.Steps;
+                Require(!Occupied(counter, cart.Floor(counter) + 1.25f) &&
+                        Occupied(hearth, cart.Floor(hearth) + 1.05f) &&
+                        !Occupied(hearth, cart.Floor(hearth) + 1.55f), "Kneeling seller left a standing body");
+                view.Hunt.Spots[cart.Index] = 0;
+                keepers++;
+            }
+            Require(keepers > 0, "No moving keeper in the guard check");
             bool Blocked(Ware ware, float back, float x = 1.55f)
             {
                 view.Hunt.Crew[0].Weapon = ware;

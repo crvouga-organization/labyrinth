@@ -27,7 +27,11 @@ namespace Labyrinth.Player
                 float age = card.Windup + card.Recover - v.Ready + alpha - 1;
                 Stroke(age, card.Windup, card.Recover, out wound, out drive);
             }
-            return v.Weapon == Ware.Spear ? new SpearMotion(true, drive, null, space) : SpearMotion.Swing(wound, drive, space);
+            // Ease the point out of a neighbour's face on the approach.
+            // The room's offer already accounts for reach and sight.
+            bool greeting = !swinging && v.Hint == RunHint.Talk;
+            return v.Weapon == Ware.Spear ? new SpearMotion(true, drive, null, space, atSide: greeting) :
+                SpearMotion.Swing(wound, drive, space, greeting);
         }
 
         // The head arrives on the tick the authority lands the blow.

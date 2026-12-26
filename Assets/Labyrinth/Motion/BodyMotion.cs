@@ -18,7 +18,7 @@ namespace Labyrinth.Motion
         float? cycle;
         Stepper left, right;
         Point lastPosition, railForward, reachLean;
-        float reachDrop, railTime, railTurn, guardTime;
+        float reachDrop, railTime, railTurn, guardTime, greeting;
         Vector3 railChest, railSpine;
         Vector3 leftReach, rightReach;
         Vector3 leftWork, rightWork;
@@ -434,6 +434,9 @@ namespace Labyrinth.Motion
             bool draw = armed && guardTime == 0;
             if (cut || armed && input.Spear.Drive > 0) guardTime = armed ? 1 : 0;
             else guardTime = Clamp(guardTime + (armed ? 4 : -4) * dt, 0, 1);
+            bool lower = armed && input.Spear.AtSide;
+            if (cut || draw || !armed || input.Spear.Drive > 0) greeting = lower ? 1 : 0;
+            else greeting = Clamp(greeting + (lower ? 3.5f : -6) * dt, 0, 1);
             if (armed && input.Spear.Swinging)
                 torsoYaw += .5f * input.Spear.Wound * (1 - input.Spear.Drive) - .42f * Bell(input.Spear.Drive);
             else if (armed && input.Spear.Drive > 0)
@@ -508,6 +511,12 @@ namespace Labyrinth.Motion
             }
             var aim = input.Spear.Aim(shoulder, forward, reach, out float distance);
             float drive = armed ? input.Spear.Drive : 0;
+            if (greeting > 0)
+            {
+                float rest = Ease(greeting);
+                loose = Vector3.Lerp(loose, across * .21f - up * .68f + forward * .24f, rest);
+                guard = Vector3.Normalize(Vector3.Lerp(guard, up + across * .12f, rest));
+            }
             // Chamber a thrust beside the ribs. Withdraw the hand before
             // extending the elbow, keeping the guard's shaft clearance.
             if (armed && input.Spear.Wound > 0)
@@ -569,6 +578,12 @@ namespace Labyrinth.Motion
             {
                 hand = Vector3.Lerp(ready, past, through);
                 axis = Curve(pointed, forward * 1.2f, followed, through);
+            }
+            if (greeting > 0)
+            {
+                float rest = Ease(greeting);
+                hand = Vector3.Lerp(hand, (across * .20f - up * .84f + forward * .20f) * reach, rest);
+                axis = Vector3.Lerp(axis, across * .55f - up * .65f + forward * .46f, rest);
             }
             hand = Vector3.Lerp(free.Hand, shoulder + hand, blend);
             axis = Vector3.Normalize(axis);

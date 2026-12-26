@@ -15,16 +15,19 @@ namespace Labyrinth.Motion
     public readonly struct SpearMotion
     {
         public readonly bool Drawn;
+        internal readonly bool AtSide;
         internal readonly float Drive;
         internal readonly ISpearSpace Space;
         internal readonly bool Swinging;   // cuts across instead of thrusting
         internal readonly float Wound;     // drawn back from guard, 0 to 1
         readonly Vector3? impact;
 
-        public SpearMotion(bool drawn, float drive = 0, Vector3? impact = null, ISpearSpace space = null, float wound = 0)
+        public SpearMotion(bool drawn, float drive = 0, Vector3? impact = null, ISpearSpace space = null,
+                           float wound = 0, bool atSide = false)
         {
             Space = space;
             Drawn = drawn;
+            AtSide = atSide;
             Drive = drive;
             Swinging = false;
             Wound = Rules.Clamp(wound, 0, 1);
@@ -33,19 +36,21 @@ namespace Labyrinth.Motion
 
         // A knife, axe, maul or cudgel. Wound draws it back. Drive carries it
         // through, from over the right shoulder down across the body.
-        SpearMotion(float wound, float drive, ISpearSpace space)
+        SpearMotion(float wound, float drive, ISpearSpace space, bool atSide)
         {
             Space = space;
             Drawn = Swinging = true;
+            AtSide = atSide;
             Wound = Rules.Clamp(wound, 0, 1);
             Drive = Rules.Clamp(drive, 0, 1);
             impact = null;
         }
 
-        public static SpearMotion Swing(float wound, float drive, ISpearSpace space = null) => new SpearMotion(wound, drive, space);
+        public static SpearMotion Swing(float wound, float drive, ISpearSpace space = null, bool atSide = false) =>
+            new SpearMotion(wound, drive, space, atSide);
 
         public SpearMotion WithClearance(ISpearSpace space) =>
-            Swinging ? new SpearMotion(Wound, Drive, space) : new SpearMotion(Drawn, Drive, impact, space, Wound);
+            Swinging ? new SpearMotion(Wound, Drive, space, AtSide) : new SpearMotion(Drawn, Drive, impact, space, Wound, AtSide);
 
         internal Vector3 Aim(Vector3 shoulder, Vector3 forward, float reach, out float distance)
         {
