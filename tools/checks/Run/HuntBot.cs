@@ -954,7 +954,12 @@ namespace Labyrinth.Checks.Run
             Gather();
             Press(UseAction.Ashore);
             Until(() => game.Phase == Harbor.Crossing, 2 * Harbor.Crossing, "launch");
-            if (Harbor.Davits && input.Length > 1) Straight(Harbor.Berth + new Point(0, 1.28f));
+            if (Harbor.Davits && input.Length > 1)
+            {
+                // Leave the thwart sideways before going up the narrow bow.
+                Straight(Harbor.Berth + new Point(0, .621f));
+                Straight(Harbor.Berth + new Point(0, 1.28f));
+            }
             Straight(Harbor.Landing);
             if (habit.Prepare) { Toll(); Prepare(); }
             if (habit.Explore && plan.Edition > 1) { Favours(); Company(); Thaw(200 * Rules.Hz); }
