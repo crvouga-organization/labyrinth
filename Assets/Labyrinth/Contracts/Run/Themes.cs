@@ -82,7 +82,7 @@ namespace Labyrinth.Contracts
     {
         const int Hz = Rules.Hz;
         public const int MostWarmth = 240 * Hz, Freeze = 9 * Hz;    // a full body of heat, then a point each
-        public const float NightCold = 1.6f, LanternWarmth = .7f, CloakWarmth = .35f, IceDepth = 1.3f;
+        public const float NightCold = 1.6f, LanternWarmth = .7f, CloakWarmth = .35f, IceDepth = Waters.IceDepth;
         public const float WadePace = .58f, PoolDeep = .34f;
         public const int MostMates = 2, Wage = 3;
         public const int MostSnares = 8, MostErrands = 5, MostPlaces = 8, Hides = 4;

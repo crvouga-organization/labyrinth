@@ -35,6 +35,7 @@ namespace Labyrinth.Contracts
     // Sea, brooks and pools of one island behind one question.
     public sealed class Waters
     {
+        public const float IceDepth = 1.3f;   // deepest fresh water that can bear a frozen crossing, metres
         static readonly ConditionalWeakTable<IIsland, Waters> charts = new ConditionalWeakTable<IIsland, Waters>();
         static readonly ConditionalWeakTable<IIsland, Waters>.CreateValueCallback mount = island => new Waters(island);
         public static Waters For(IIsland island) => charts.GetValue(island, mount);
@@ -83,7 +84,7 @@ namespace Labyrinth.Contracts
                     }
                 }
             }
-            if (closed && !marine && level > s.Y && level - s.Y <= IslandRules.IceDepth) return new Water(level, s.Y, default, 0, false, true);
+            if (closed && !marine && level > s.Y && level - s.Y <= IceDepth) return new Water(level, s.Y, default, 0, false, true);
             return new Water(level, s.Y, current, white, marine);
         }
 
