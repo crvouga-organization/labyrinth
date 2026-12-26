@@ -46,7 +46,7 @@ namespace Labyrinth.Rendering
             if (routes != null) wild = new AnimalWild(island, routes, supports, seed);
             float Ground(Point p) => System.MathF.Max(Harbor.Sea, island.Sample(p).Y);
             herd = new AnimalHerd(island.Seed, Ground);
-            gulls = new Flock(AnimalKind.Gull, Places.Gulls, Most(14), 4, 15, 9, new Flock.Nerve(5.5f, 14), Rules.Stream(seed, 1), Ground);
+            gulls = new Flock(AnimalKind.Gull, Places.Gulls, Most(14), 4, 15, 9, new Flock.Nerve(5.5f, 14), Rules.Stream(seed, 1), Ground, Places.Quay);
             crows = new Flock(AnimalKind.Crow, Places.Crows, Most(16), 5, 9, 5, new Flock.Nerve(3.2f, 8.5f), Rules.Stream(seed, 2), Ground);
             herons = new Flock(AnimalKind.Heron, Places.Waders, 6, 2, 26, 9, new Flock.Nerve(11, 16), Rules.Stream(seed, 5), Ground);
             yard = new Yard(Places, Rules.Stream(seed, 3));
@@ -88,6 +88,7 @@ namespace Labyrinth.Rendering
                 if (kind == 1 && News.Night > .5f || News.Rain > .6f) continue;
                 for (int i = 0; i < flock.Count; i++)
                 {
+                    if (flock.Visitor == i) continue;
                     ulong own = Rules.Stream(seed, (ulong)(kind * 100 + i + 50));
                     ulong every = (ulong)(Rules.Hz * (11 + 17 * Rules.Unit(own, 1)));
                     if (News.Tick % every != (ulong)(Rules.Unit(own, 2) * every)) continue;

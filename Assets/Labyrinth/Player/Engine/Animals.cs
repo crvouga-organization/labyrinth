@@ -104,7 +104,7 @@ namespace Labyrinth.Player
             for (int i = 0; i < view.Actors.Count; i++)
             {
                 var actor = view.Actors[i];
-                if (actor.Kind == ActorKind.Resident && actor.Body.Visible) news.Add(Presence.Folk, actor.Body.At, actor.Body.Bottom, actor.Velocity.Length);
+                news.Resident(island, actor, view.Grip == Grip.Resident && view.Holder == actor.Id);
             }
             news.Add(view.Hunt, field.Places.Maze);
         }

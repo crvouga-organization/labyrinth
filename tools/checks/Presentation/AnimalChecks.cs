@@ -19,7 +19,7 @@ namespace Labyrinth.Checks
             ulong first = 7;
             int count = 1, minutes = 6;
             string charts = null;
-            bool bodies = true, places = true;
+            bool bodies = true, places = true, quay = false;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -29,7 +29,8 @@ namespace Labyrinth.Checks
                     case "--charts": charts = args[++i]; break;
                     case "--bodies": places = false; break;
                     case "--places": bodies = false; break;
-                    default: throw new ArgumentException("Use animals [--seed ID] [--count N] [--minutes N] [--charts DIRECTORY] [--bodies] [--places]");
+                    case "--quay": bodies = false; quay = true; break;
+                    default: throw new ArgumentException("Use animals [--seed ID] [--count N] [--minutes N] [--charts DIRECTORY] [--bodies] [--places] [--quay]");
                 }
             if (bodies) CheckAnimalBodies();
             if (!places) return;
@@ -38,7 +39,14 @@ namespace Labyrinth.Checks
                 ulong seed = unchecked(first + (ulong)n);
                 string saved = charts == null ? null : Path.Combine(charts, seed + ".chart");
                 Chart Load() => saved != null && File.Exists(saved) ? Surveyor.Read(File.ReadAllBytes(saved), seed) : Surveyor.Create(seed, null, CancellationToken.None);
-                Chart one = Load(), two = Load();
+                Chart one = Load();
+                if (quay)
+                {
+                    WatchPier(one.First, minutes);
+                    if (count == 1) WatchPier(one.Second, minutes);
+                    continue;
+                }
+                var two = Load();
                 CheckAnimalLives(one.First, two.First, minutes);
                 if (count == 1) CheckAnimalLives(one.Second, two.Second, minutes);
             }
@@ -423,6 +431,7 @@ namespace Labyrinth.Checks
                 Require(Dry(sand) && !Walled(sand, .1f) && island.Sample(water).Y < Harbor.Sea - .3f && sand.Distance(water) < 12, $"a crab lives at {sand} with no way down to the sea");
             foreach (var (at, radius) in places.Shoals)
                 for (int k = 0; k < 24; k++) Require(island.Sample(at + Point.Forward(k * MathF.PI / 12) * radius).Y < Harbor.Sea - .38f, $"a shoal at {at} runs aground");
+            CheckPierSeats(places);
             CheckShoals(field, island);
             foreach (var range in routes.Ranges)
                 if (range.HomeStatus == TrailEnd.Resource && AnimalWild.Knows(range.Species, out var kind) && kind == AnimalKind.Goat)

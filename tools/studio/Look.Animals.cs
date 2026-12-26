@@ -33,13 +33,19 @@ internal static partial class Shot {
 
   // The sheep, the martins and the people of the village as each picture finds
   // them. Whoever draws the people runs the village, and tells of it here.
-  static readonly Dictionary<(int Cam, int Picture), (List<ActorPose> Animals, List<(Point At, float Y, float Speed)> Folk)> kept = new();
+  // Include an earlier inspection and the bird's subsequent return
+  // to its flock before starting a view of a busy landing.
+  static int LookBack => (H.Wharf.Count > 0 ? 30 : 12) * Rules.Hz;
+  static readonly Dictionary<int, (int Now, byte[] Prior)> watches = new();
+  static void NextWatch(Village v, Sailor[] crew) =>
+    v.Step(v.Tick + 1, Labyrinth.Simulation.Crew.NextClock(v.Clock, v.Tick + 1, S.Climate.DaylightHours), crew);
+
+  static readonly Dictionary<(int Cam, int Picture), (List<ActorPose> Animals, Conditions Weather)> kept = new();
   static void Stock(int cam, int picture, Village village) {
-    var animals = new List<ActorPose>(); var folk = new List<(Point, float, float)>();
+    var animals = new List<ActorPose>();
     foreach (ref readonly var a in village.Sheep) animals.Add(new ActorPose(64 + a.Id, ActorKind.Sheep, new PropPose(a.Position, a.Y, a.Yaw), a.Velocity, a.Motion.Gaze, phase: a.Phase, slope: a.Motion.Slope, climb: a.Motion.RiseSpeed, pose: (byte)a.Pose, size: a.Size));
     foreach (ref readonly var b in village.Birds) animals.Add(new ActorPose(128 + b.Id, ActorKind.Bird, new PropPose(b.Position, b.Y, b.Yaw), b.Velocity, default, phase: b.Phase, climb: b.Climb, airborne: b.Airborne, feeding: b.Feeding, singing: b.Singing));
-    foreach (ref readonly var r in village.Residents) if (!r.InBed) folk.Add((r.Position, r.Y, r.Speed));
-    kept[(cam, picture)] = (animals, folk);
+    kept[(cam, picture)] = (animals, village.Weather);
   }
 
   // Everybody the island itself keeps, as the game shows them. A line "crew at"
@@ -56,19 +62,56 @@ internal static partial class Shot {
       about = file == null ? Array.Empty<(Presence, Point, Point)>() : File.ReadAllLines(file).Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(f => f.Length > 1 && f[0] is "crew" or "foe").Select(f => (f[0] == "foe" ? Presence.Foe : Presence.Crew, Anchor(f[1]), f.Length > 3 ? Point.Forward(float.Parse(f[3]) * MathF.PI / 180) * float.Parse(f[2]) : default)).ToArray();
     }
     // The state of things so many seconds into a clip that begins at this hour.
-    List<ActorPose> animals; List<(Point At, float Y, float Speed)> folk;
-    public void Among(int cam, int picture) { if (kept.TryGetValue((cam, picture), out var now)) (animals, folk) = now; else if (picture == 0) { animals = null; folk = null; } }
-    void Tell(V eye, float day, float rain, float start, float t) {
-      var news = Field.News; double seconds = start + t; float clock = day * Rules.Day + t * Rules.Hz;
-      news.Tick = (ulong)Math.Round(seconds * Rules.Hz); news.Seconds = seconds; news.Alpha = 1; news.Clock = clock; news.Rain = rain; news.Eye = eye; news.Wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain);
+    readonly Sailor[] crew = new Sailor[Rules.Crew];
+    List<ActorPose> animals;
+    Village village;
+    int first, stepped;
+    public void Among(int cam, int picture) {
+      animals = kept.TryGetValue((cam, picture), out var stock) ? stock.Animals : null;
+      if (picture != 0) return;
+      village = null;
+      if (watches.TryGetValue(cam, out var watch)) {
+        village = Village.Restore(S, watch.Prior);
+        first = watch.Now;
+      }
+    }
+    void Tell(V eye, float day, float rain, float start, int step) {
+      var news = Field.News; float t = step / (float)Rules.Hz;
+      double seconds = start + step / (double)Rules.Hz;
+      float clock = day * Rules.Day + step;
+      news.Tick = (ulong)Math.Round(seconds * Rules.Hz); news.Seconds = seconds; news.Alpha = 1; news.Clock = clock; news.Rain = rain; news.Eye = eye;
       news.Night = AnimalNews.Dark(new Daylight(clock, S.Frame.North, S.Climate, rain).Sun.Y); news.Clear();
-      if (folk != null) foreach (var (at, y, speed) in folk) news.Add(Presence.Folk, at, y, speed);
+      // A basket collected part way through a walk must not be visible
+      // to a bird before then, even if the first picture shows it full.
+      if (village != null) {
+        int tick = first + step;
+        while ((int)village.Tick < tick) NextWatch(village, crew);
+        foreach (ref readonly var r in village.Residents) if (!r.InBed) {
+          var who = r.Identity;
+          var face = new ResidentAppearance(who.Face, who.People, who.Age, who.Height, who.Complexion, r.Occupation);
+          news.Resident(S, new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw), r.Velocity, r.Gaze, r.LoadKg, appearance: face), r.Load == Goods.Tideglass);
+        }
+      }
+      news.Wind = WindAt(rain, village?.Weather);
       foreach (var (who, at, go) in about) { var p = at + go * t; news.Add(who, p, Math.Max(S.Sample(p).Y, Harbor.Sea), go.Length, who == Presence.Foe); }
     }
-    public void Settle(V eye, float day, float rain, float start, float before) { for (float t = -before; t < 0; t += 1f / Rules.Hz) { Tell(eye, day, rain, start, t); Field.Step(); } Field.Settle(); }
-    public void Show(V eye, float day, float rain, float start, float t, float dt, AnimalSheet sheet) {
-      for (float u = t - dt + 1f / Rules.Hz; u < t - .001f; u += 1f / Rules.Hz) { Tell(eye, day, rain, start, u); Field.Step(); }
-      Tell(eye, day, rain, start, t); Field.Step(); Field.Show(animals, animals, new WildPassage(nobody, nobody, 1), sheet); }
+    public void Settle(V eye, float day, float rain, float start) {
+      int lead = Math.Min(LookBack, (int)(start * Rules.Hz));
+      if (village != null) lead = Math.Min(lead, first);
+      for (stepped = -lead; stepped < 0; ++stepped) { Tell(eye, day, rain, start, stepped); Field.Step(); }
+      Field.Settle();
+    }
+    public void Show(V eye, float day, float rain, float start, float t, AnimalSheet sheet) {
+      // One observation per authority tick, including the ticks between
+      // successive pictures. Drawing more often cannot advance the village.
+      for (int until = (int)MathF.Round(t * Rules.Hz); stepped <= until; ++stepped) {
+        Tell(eye, day, rain, start, stepped);
+        Field.Step();
+      }
+      Field.News.Seconds = start + (double)t;
+      Field.News.Eye = eye;
+      Field.Show(animals, animals, new WildPassage(nobody, nobody, 1), sheet);
+    }
   }
 
   // The second animal mesh in the browser. Interleave the existing streams
@@ -108,7 +151,7 @@ internal static partial class Shot {
       var (eye, look) = Views[cam]; var lens = System.Numerics.Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(1.05f, Aspect, .08f, 6000); var stops = Stops(cams[cam], eye, look);
       // Each picture has its own sheet, but one list of meshes serves the whole
       // clip, so whoever is seen at any time in it keeps a row throughout.
-      var sheets = new List<AnimalSheet>(); fauna.Among(cam, 0); fauna.Settle(eye, day, rain, start, 12);
+      var sheets = new List<AnimalSheet>(); fauna.Among(cam, 0); fauna.Settle(eye, day, rain, start);
       float half = MathF.Tan(1.05f * .5f), diagonal = .95f / MathF.Sqrt(1 + half * half * (1 + Aspect * Aspect));
       for (int k = 0; k < pictures; k++) {
         float along = pictures > 1 ? k / (pictures - 1f) : 0; along *= along * (3 - 2 * along);
@@ -116,7 +159,8 @@ internal static partial class Shot {
         var sheet = new AnimalSheet();
         sheet.Open(eye, System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, look, V.UnitY) * lens);
         foreach (var a in herd) sheet.Put(a(k / rate));
-        fauna.Among(cam, k); fauna.Show(eye, day, rain, start, k / rate, 1 / rate, sheet);
+        if (k > 0) fauna.Among(cam, k);
+        fauna.Show(eye, day, rain, start, k / rate, sheet);
         Ranges(pack, fauna, cam, pictures > 1 ? k : -1, look, diagonal);
         sheet.Close(); sheets.Add(sheet);
       }
@@ -184,9 +228,9 @@ internal static partial class Shot {
   static void Who_(string[] ask) {
     Run ??= ThisRun(); var fauna = new Fauna_(Array.Empty<Chunk>(), Environment.GetEnvironmentVariable("HERD")); var at = Anchor(ask[0]); float day = float.Parse(ask[1]); var eye = new V(at.X, S.Sample(at).Y + 1.6f, at.Z);
     var above = System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye + new V(0, 100, 0), eye, V.UnitZ) * System.Numerics.Matrix4x4.CreateOrthographicLeftHanded(60, 60, 1, 300);
-    fauna.Settle(eye, day, 0, 43.1f, 12);
+    fauna.Settle(eye, day, 0, 43.1f);
     for (int k = 0; k <= (ask.Length > 2 ? int.Parse(ask[2]) : 0); k++) {
-      var sheet = new AnimalSheet(); sheet.Open(eye, above); fauna.Show(eye, day, 0, 43.1f, k, 1, sheet); sheet.Close();
+      var sheet = new AnimalSheet(); sheet.Open(eye, above); fauna.Show(eye, day, 0, 43.1f, k, sheet); sheet.Close();
       Console.WriteLine($"{at.X:F0},{at.Z:F0} at {day} after {k} s: " + string.Join("  ", Enumerable.Range(0, sheet.Count.Length).SelectMany(l => Enumerable.Range(0, sheet.Count[l]).Select(i => (Kind: (AnimalKind)(l / AnimalSheet.Levels), At: Trunk(sheet, (int)sheet.Copies[l][i].X)))).OrderBy(x => V.Distance(x.At, eye)).Take(40).Select(x => $"{x.Kind} {x.At.X:F1},{x.At.Z:F1} ={x.At.Y:F1}")));
     }
   }

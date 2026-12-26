@@ -271,9 +271,16 @@ internal static partial class Shot {
   static readonly Dictionary<(int Cam, int Picture), List<Action<ContactShade>>> Standing = new();
   static void Stands(int cam, int picture, Action<ContactShade> who) { if (!Standing.TryGetValue((cam, picture), out var all)) Standing[(cam, picture)] = all = new(); all.Add(who); }
   static readonly LampPick Pick = new LampPick();
+  // Use the same air over an occupied quay for the birds, the sea
+  // and the trees. A rain study still gets its chosen storm.
+  static Point WindAt(float rain, Labyrinth.Life.Conditions? weather) =>
+    weather is { } actual && MathF.Abs(actual.Rain - rain) < .001f
+      ? actual.WindVelocity : new Point(.78f, -.38f).Unit * (5.5f + 5 * rain);
+
   static (float[], float[], ContactShade) Frame(V eye, V look, float clock, float rain, float seconds, FrameFacts facts, List<Lantern> lamps, Swell swell) {
     var s = new Daylight(clock, S.Frame.North, S.Climate, rain);
-    var wind = new Point(.78f, -.38f).Unit * (5.5f + 5 * rain); float low = Environment.GetEnvironmentVariable("FRONT") is string front ? float.Parse(front) : FrameFacts.Front(S.Seed, clock / Rules.Hz, rain); facts.Pass(rain, low);   // the front the game has at this hour of the first day
+    var wind = WindAt(rain, kept.TryGetValue((Seen.Count - 1, Seen[^1].Count), out var stock) ? stock.Weather : null);
+    float low = Environment.GetEnvironmentVariable("FRONT") is string front ? float.Parse(front) : FrameFacts.Front(S.Seed, clock / Rules.Hz, rain); facts.Pass(rain, low);   // the front the game has at this hour of the first day
     float cover = Environment.GetEnvironmentVariable("COVER") is string sky ? float.Parse(sky) : facts.Cover(S.Climate, rain, low);
     if (Seen[^1].Count == 0) Console.WriteLine($"  sky of view {Seen.Count} {Names[Seen.Count - 1]}: cover {cover:F2}, front {low:F2}, rain {rain:F1}");
     facts.Weather(wind, seconds, rain, MathF.Min(1, rain * 1.3f), new Point(.37f, .11f) + wind * (seconds * .71f * CloudDrift.TilesPerMetre), cover);

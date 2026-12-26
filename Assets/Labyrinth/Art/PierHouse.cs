@@ -5,6 +5,15 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
+    // The cap carries a perch. The ends and overhang also delimit the
+    // clearance a bird needs when approaching from the pier.
+    public static class StageRoof
+    {
+        public const float Start = Front - .334f, End = Back + .394f;
+        public const float Edge = Half + .42f, Cap = .216f;
+        public static float Top(PierHouse room) => Harbor.Deck + room.Ridge + Cap * .5f;
+    }
+
     internal sealed partial class Workshop
     {
         // A trestle at each pile, sill above the wash, crossed knees down
@@ -148,7 +157,7 @@ namespace Labyrinth.Art
             }
 
             // Rafters, ties, open soffits, lapped courses and a weather cap.
-            const float start = Front-.334f, endRun = Back+.394f;
+            const float start = StageRoof.Start, endRun = StageRoof.End;
             for (int i = 0; i <= PierHouse.Frames; i++)
             {
                 float d = Station(i);
@@ -166,7 +175,7 @@ namespace Labyrinth.Art
             }
             foreach (int s in Sides)
             {
-                float edge = s*(Half+.42f);
+                float edge = s*StageRoof.Edge;
                 V fall = Z*edge-Y*((ridge-eave)*1.1f);
                 V a = P(start,0,ridge), b = P(endRun,0,ridge);
                 V normal = V.Normalize(Y+Z*(s*(ridge-eave)/Half));
@@ -181,7 +190,7 @@ namespace Labyrinth.Art
                 Beam(b,b+fall,.159f,trim);
                 Beam(a+fall,b+fall,.154f,Umber);
             }
-            Beam(P(start-.047f,0,ridge),P(endRun+.047f,0,ridge),.216f,Pitch);
+            Beam(P(start-.047f,0,ridge),P(endRun+.047f,0,ridge),StageRoof.Cap,Pitch);
             V peg = P(Front,0,eave+.13f);
             Beam(peg,peg-sea*.523f,.097f,Teak);
             V loop = peg-sea*.412f;

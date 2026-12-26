@@ -4,6 +4,22 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
+    // The spreader crosses the hounds. Leave the outer stays and the
+    // throat next to the mast free when choosing a foothold.
+    public static class Spreader
+    {
+        internal const float Reach = .95f, Width = .109f;
+        internal static V Hounds(V foot, float height) => foot + Pennants.Rake(.77f * height);
+
+        public static V Seat(Harbor harbor, bool aft, int side)
+        {
+            var hull = new V(harbor.Ship.X, Harbor.Deck, harbor.Ship.Z);
+            var foot = hull + (aft ? Pennants.Main : Pennants.Fore);
+            var arm = Hounds(foot, aft ? Pennants.MainHeight : Pennants.ForeHeight);
+            return arm + new V(side * .6f * Reach, Width * .5f, 0);
+        }
+    }
+
     internal sealed partial class Workshop
     {
         // At anchor the gaff comes down onto the bundled sail. The lift
@@ -17,7 +33,7 @@ namespace Labyrinth.Art
             V Stick(V step, float height, bool aft)
             {
                 V AtHeight(float h) => o+step+Pennants.Rake(h);
-                V foot = AtHeight(0), hounds = AtHeight(height*.77f);
+                V foot = AtHeight(0), hounds = Spreader.Hounds(o + step, height);
                 V truck = AtHeight(height), stay = AtHeight(height-.74f);
                 Spar(foot,AtHeight(1.9f),.215f,.194f,Oak,Wood,12,false);
                 Spar(AtHeight(1.9f),hounds,.194f,.129f,0xaf7944,Wood,12,false);
@@ -29,7 +45,7 @@ namespace Labyrinth.Art
                 Spar(hounds-Y*.15f,hounds+Y*.15f,.158f,.154f,Iron,Metal);
                 Spar(truck-Y*.09f,truck+Y*.046f,.096f,.083f,Brass,Metal);
                 Pennant(truck,1,dye);
-                Beam(hounds-X*.95f,hounds+X*.95f,.109f,Oak);
+                Beam(hounds-X*Spreader.Reach,hounds+X*Spreader.Reach,Spreader.Width,Oak);
                 foreach (int s in Sides)
                 {
                     V arm = hounds+X*(s*.91f);

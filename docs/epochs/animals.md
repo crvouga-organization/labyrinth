@@ -157,6 +157,38 @@ twice the population times squared body length in metres, rounded to a
 byte and saturated, to every visited dry sample. This contact proxy
 leaves negligible wear for tiny insects. Flight and swimming add none.
 
+## Gulls at work on the quay
+
+[Researchers at Exeter](https://news-archive.exeter.ac.uk/2020/february/title_779427_en.html)
+found that seeing a person handle food can inform a gull's choice.
+A working fisher with a basket on the pier is a visible opportunity here.
+The published resident pose supplies identity, load in kg, height, position,
+heading and velocity. The market supplies the fisher's role. The flock
+cannot inspect the goods inside and takes nothing out of the village.
+
+The wicker rim is 41.4 cm across on a 1.72 m bearer. The hands close over
+both ends even on a light errand. Weight still changes effort and gait.
+A bird outside the view can use the same signal. It estimates the centre
+of the moving hands from the measured stride. The 1.25 degree threshold
+is a design choice, about 19 m in clear daylight at that size. Rain and
+dusk shorten it. People, posts, ground and the pier rooms screen the load.
+A conservative box encloses each pitched roof.
+
+One gull at a time can call and approach an empty post. It checks the
+flight and the carrier's direction, turning back if the perch fills.
+It can remember the last visible bearing for 1.8 seconds. This short
+memory lives with the rendered flock. A joining guest starts afresh.
+Studio observes up to 30 seconds of actual village history on a roofed
+pier before drawing the first picture.
+
+Use `./lab check animals --quay --seed 7 --minutes 5` to follow two
+landfalls. The check covers the loads in one view, puts a crew member
+on the intended post in another and replays the village from a checkpoint.
+It checks sight, calls, clearance, landings, allocations and unaffected
+crows. A quiet port can go the whole watch without a visit.
+`./lab check presentation day motion` checks both grips over different
+heights, walking speeds and loads.
+
 ## Reading the records
 
 * `AnimalCell.Home` and `Colony.Prey` are one-based entries in `Homes`.

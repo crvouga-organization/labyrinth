@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 
@@ -34,7 +35,42 @@ namespace Labyrinth.Rendering
         public static float Dark(float clock, Point north, Climate climate, float rain) => Dark(new Daylight(clock, north, climate, rain).Sun.Y);
         public static float Dark(float sun) => Rules.Ease(Rules.Clamp((.08f - sun) * 6, 0, 1));
 
-        public void Clear() => Count = 0;
+        // A basket is visible. Its contents and the fisher's destination
+        // are not in the actor stream. Take the pose at the same instant
+        // as the other people the flock can see.
+        internal readonly struct Basket
+        {
+            internal readonly int Fisher;
+            internal readonly Point Rim, Velocity;
+            internal readonly float Y, Width;
+            internal Basket(in ActorPose actor)
+            {
+                Fisher = actor.Id; Velocity = actor.Velocity;
+                float height = actor.Appearance?.Height ?? 1.7f;
+                // Mean midpoint of the solved hands on a walking stride.
+                // Keep it available when the body is outside the view.
+                Rim = actor.Body.At + Point.Forward(actor.Body.Yaw) * (WickerBasket.Forward * height);
+                Y = actor.Body.Bottom + WickerBasket.High * height;
+                Width = 2 * WickerBasket.HalfWidth * (height / WickerBasket.Bearer);
+            }
+        }
+
+        internal readonly Basket[] Baskets = new Basket[Most];
+        internal int Loaded { get; private set; }
+
+        public void Clear() => Loaded = Count = 0;
+
+        public void Resident(IIsland island, in ActorPose actor, bool tideglass = false)
+        {
+            if (actor.Kind != ActorKind.Resident || !actor.Body.Visible || Count == Most) return;
+            var body = actor.Body;
+            Add(Presence.Folk, body.At, body.Bottom, actor.Velocity.Length);
+            if (tideglass || actor.LoadKg <= 0 || Abs(body.Bottom - Harbor.Deck) > .04f) return;
+            var harbor = island.Port.Harbor;
+            if (harbor.Wharf.Count > 0 && harbor.OnPier(body.At) &&
+                Market.For(island).Role(actor.Id) == MarketRole.Fisher)
+                Baskets[Loaded++] = new Basket(actor);
+        }
 
         public void Add(Presence who, Point at, float y, float pace, bool abroad = false)
         {
@@ -66,7 +102,10 @@ namespace Labyrinth.Rendering
 
         // How alarming the worst of them is from here: 1 at the edge of what is
         // borne, more within. Somebody running is minded from farther off.
-        public float Alarm(Vector3 at, float people, float foe, out int whom)
+        public float Alarm(Vector3 at, float people, float foe, out int whom) =>
+            Alarm(at, people, foe, out whom, null);
+
+        internal float Alarm(Vector3 at, float people, float foe, out int whom, QuayFlight quay)
         {
             whom = -1;
             float worst = 0;
@@ -76,7 +115,8 @@ namespace Labyrinth.Rendering
                 float x = At[i].X - at.X, z = At[i].Z - at.Z, y = (Y[i] + .9f - at.Y) * .6f, gap = x * x + y * y + z * z;
                 if (gap >= reach * reach) continue;
                 float alarm = reach / Sqrt(Max(.04f, gap));
-                if (alarm > worst) { worst = alarm; whom = i; }
+                if (alarm > worst && (quay == null || quay.ClearSight(at, At[i], Y[i] + .9f)))
+                { worst = alarm; whom = i; }
             }
             return worst;
         }

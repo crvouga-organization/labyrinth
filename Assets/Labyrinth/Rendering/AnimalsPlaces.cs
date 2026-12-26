@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using System.Threading;
 using Labyrinth.Contracts;
+using Labyrinth.Art;
 using static System.MathF;
 
 namespace Labyrinth.Rendering
@@ -39,6 +40,7 @@ namespace Labyrinth.Rendering
         public readonly List<Perch> Waders = new List<Perch>();     // where the road is flooded, feet in the water
         public readonly List<(Point Bank, Point Water)> Banks = new List<(Point, Point)>(); // beside it, and the way in
 
+        internal readonly QuayFlight Quay;
         readonly Stones stones;
         readonly ulong seed;
 
@@ -71,6 +73,7 @@ namespace Labyrinth.Rendering
             foreach (var at in new[] { port.Well, port.Counter, port.Seller, port.Wheel, port.Beacon }) Stand(new Solid(at, 1.5f), default);
             Coast(token);
             token.ThrowIfCancellationRequested();
+            if (port.Harbor.Wharf.Count > 0) Quay = new QuayFlight(island);
             Posts();
             Walls();
             Town();
@@ -210,10 +213,19 @@ namespace Labyrinth.Rendering
                 int side = i <= harbor.Bays ? -1 : 1, bay = i % (harbor.Bays + 1);
                 var at = QuayFitting.Station(harbor, side, bay);
                 float top = Harbor.Deck + (bay == QuayFitting.Mast(harbor, side) ? QuayFitting.MastHeight : QuayFitting.Head(Island.Seed, side, bay));
-                Gulls.Add(new Perch(new Vector3(at.X, top, at.Z), side * PI / 2));
+                // A wing cannot open on a piling under the overhang.
+                // Each trestle with a roof offers a place on its cap.
+                if (Quay != null && Quay.Ridge(side, bay, out var roof)) Gulls.Add(roof);
+                else Gulls.Add(new Perch(new Vector3(at.X, top, at.Z), side * PI / 2));
             }
-            // The yards of the ship at her moorings.
-            foreach (float across in new[] { -1.02f, -.62f, .62f, 1.02f }) for (int k = 0; k < 2; k++)
+            if (harbor.Davits)
+            {
+                for (int hand = -1; hand <= 1; hand += 2)
+                for (int mast = 0; mast < 2; mast++)
+                    Gulls.Add(new Perch(Spreader.Seat(harbor, mast == 1, hand), 0));
+            }
+            // The broad yards of the original ship.
+            else foreach (float across in new[] { -1.02f, -.62f, .62f, 1.02f }) for (int k = 0; k < 2; k++)
             {
                 float height = k == 0 ? 11.95f : 14.15f, up = .754f * height, foot = k == 0 ? .85f : -4.65f;
                 Gulls.Add(new Perch(new Vector3(harbor.Ship.X + across, Harbor.Deck + up + .065f, harbor.Ship.Z + foot - (up - 1.9f) * .052f), 0));
@@ -223,13 +235,13 @@ namespace Labyrinth.Rendering
                 if (stone.Site is StoneSite.Surf or StoneSite.Head && stone.Top > Harbor.Sea + .3f && stone.Radius > .28f && stone.Top - stone.Y > .3f && stone.At.Distance(port.Landing) < 130 && Gulls.Count < 60)
                 {
                     var at = new Vector3(stone.At.X, stone.Top - .02f, stone.At.Z);
-                    if (Apart(Gulls, at, 1.2f)) Gulls.Add(new Perch(at, stone.Yaw));
+                    if ((Quay == null || Quay.Open(at)) && Apart(Gulls, at, 1.2f)) Gulls.Add(new Perch(at, stone.Yaw));
                 }
             for (int i = 0; i < Shore.Count && Gulls.Count < 96; i++)
             {
                 var p = Shore[i];
                 var at = new Vector3(p.X, Island.Sample(p).Y, p.Z);
-                if (Apart(Gulls, at, 1.7f)) Gulls.Add(new Perch(at, Rules.Unit(seed, (ulong)(900 + i)) * 2 * PI, true));
+                if ((Quay == null || Quay.Open(at)) && Apart(Gulls, at, 1.7f)) Gulls.Add(new Perch(at, Rules.Unit(seed, (ulong)(900 + i)) * 2 * PI, true));
             }
         }
 

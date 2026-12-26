@@ -119,8 +119,7 @@ internal static partial class Shot {
     // All views of one instant branch from the same day. A preceding
     // clip or a second camera's warm-up cannot advance the village.
     int atClock = 0, elapsed = 0;
-    int Next(int now, ulong tick) => Labyrinth.Simulation.Crew.NextClock(now, tick, S.Climate.DaylightHours);
-    void Advance(Village v) => v.Step(v.Tick + 1, Next(v.Clock, v.Tick + 1), crew);
+    void Advance(Village v) => NextWatch(v, crew);
     foreach (var (cam, day) in Plans.Select((c, i) => (Cam: i, Day: c.Length > 5 ? float.Parse(c[5]) : .25f)).OrderBy(c => c.Day)) {
       if (!Wanted(cam)) continue;
       string clip = Plans[cam].Skip(5).FirstOrDefault(x => x.StartsWith("clip=")); float rate = clip == null ? 30 : float.Parse(clip.Split('@')[1]);
@@ -130,12 +129,17 @@ internal static partial class Shot {
       int from = Math.Clamp((int)(day * Rules.Day), 0, Rules.Day - 1);
       // Night can run faster or slower than the wall clock. Warm the
       // motion in actual ticks, stopping at the first tick at this time.
-      while (atClock < from) atClock = Next(atClock, (ulong)++elapsed);
+      while (atClock < from) atClock = Crew.NextClock(atClock, (ulong)++elapsed, S.Climate.DaylightHours);
       int lead = Math.Min(elapsed, warm);
       Village village = null;
       if (dayStart != null) {
-        while (dayStart.Tick < (ulong)(elapsed - lead)) Advance(dayStart);
-        village = Village.Restore(S, dayStart.Save());
+        // The flock needs a longer look back than the body solver.
+        // Both observations branch from the very same village.
+        while (dayStart.Tick < (ulong)Math.Max(0, elapsed - LookBack)) Advance(dayStart);
+        var prior = dayStart.Save();
+        watches[cam] = (elapsed, prior);
+        village = Village.Restore(S, prior);
+        while (village.Tick < (ulong)(elapsed - lead)) Advance(village);
       }
       if (H.Davits) {
         var (first, _) = TenderAt(Plans[cam],0);
