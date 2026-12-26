@@ -598,6 +598,31 @@ namespace Labyrinth.Checks.Journey
             return slip.Squared <= change * change ? deck : v - slip.Unit * change;
         }
 
+        // The engine fits cylinders to the hoops, piles and tower sections.
+        // A grazing load loses the inward part of its drive at contact. A
+        // full stop here lets the porter walk right through a stranded load.
+        // Recheck the entire projected chord against all solids below.
+        Point AlongQuay(in BodyDrive d, Point velocity)
+        {
+            Body b = d.Start;
+            if (velocity.Squared == 0) return velocity;
+            foreach (var part in quay)
+            {
+                Point end = b.Position + velocity * Rules.Seconds;
+                if (!part.Blocks(b.Position, b.Y, end, b.Y, d.Radius, d.Height)) continue;
+                for (int j = 0; j < part.Count; ++j)
+                {
+                    var s = part.Section(j);
+                    if (b.Y >= s.Top || b.Y + d.Height <= s.Bottom) continue;
+                    // Leave half a millimetre for rounding the tangent back
+                    // to world coordinates. Keep the exact solid test.
+                    velocity = GuardianContacts.Slide(b.Position - part.SectionCenter(j), velocity,
+                                                      s.Radius + d.Radius + .0005f, false);
+                }
+            }
+            return velocity;
+        }
+
         public void Solve(MotionFrame motion, ContactReport report)
         {
             deferred.Retry(motion);
@@ -613,7 +638,7 @@ namespace Labyrinth.Checks.Journey
                 bottom[i] = b.Y;
                 if (!b.Active || d.Fixed) continue;
                 bool loose = id == BodyId.Tideglass || id == BodyId.Barrel;
-                Point drive = loose ? Slide(motion, d) : d.Velocity;
+                Point drive = loose ? AlongQuay(d, Slide(motion, d)) : d.Velocity;
                 Point q = b.Position + drive * Rules.Seconds;
                 float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vertical * Rules.Seconds;

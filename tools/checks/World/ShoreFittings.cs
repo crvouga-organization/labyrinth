@@ -247,6 +247,32 @@ namespace Labyrinth.Checks
             var carried = report.Read(BodyId.Tideglass, frame.Bodies[cargo]);
             Require(carried.On(Support.Other) && MathF.Abs(carried.Y - lid) < .0001f,
                     "Dropped Tideglass passed through the head of the cask");
+
+            // A crossing worker can edge the porter close to the hoops.
+            // Only a glancing drive can keep going at carrying height.
+            Point Press(Point start, Point step, float bottom)
+            {
+                frame.Bodies[cargo] = new BodyDrive(new Body(start, bottom), Harbor.CargoKg, Harbor.CargoRadius,
+                    2 * Harbor.CargoHalfHeight, step * Rules.Hz, Mechanics.Gravity * Rules.Seconds);
+                report.Begin();
+                contacts.Solve(frame, report);
+                Point end = report.Read(BodyId.Tideglass, frame.Bodies[cargo]).Position;
+                Require(!cask.Blocks(start, bottom, end, bottom, Harbor.CargoRadius, 2 * Harbor.CargoHalfHeight)
+                        && start.Distance(end) <= step.Length + .0002f, "Load cut across or sped past the hoops");
+                return end;
+            }
+            float contact = cask.Radius + Harbor.CargoRadius, carry = Harbor.Deck + Harbor.GripHeight;
+            foreach (var along in new[] { z, -z })
+            {
+                Point stroke = along * .10f;
+                Point direct = cask.Center - along * (contact + .025f);
+                Point oblique = cask.Center + x * (contact - .02f) - along * .19f;
+                Point slide = Press(oblique, stroke, carry) - oblique;
+                Require(slide.Dot(along) > .075f && slide.Dot(x) > .01f &&
+                        Press(direct, stroke, carry).Distance(cask.Center) < contact + .002f &&
+                        Press(direct, stroke, lid + .02f).Distance(direct + stroke) < .0002f,
+                        $"Tideglass snagged, passed through or stopped above a cask on {island.Seed}");
+            }
         }
     }
 }

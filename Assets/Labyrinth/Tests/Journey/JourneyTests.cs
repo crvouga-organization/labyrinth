@@ -50,6 +50,24 @@ namespace Labyrinth.Tests.Journey
         }
 
         [Test]
+        public void ALoadedCrewReturnsAlongTheWorkingPier()
+        {
+            // A resident passing the quay stores deflected a returning crew
+            // into the barrel on this survey. Run the inhabited voyage on
+            // native cylinders as well as the portable extended walk.
+            var chart = Surveyor.Create(21, null, CancellationToken.None);
+            var legs = JourneyDriver.Run(chart, life => new UnityContacts(world => life.Village.Attach(world)));
+            Assert.That(legs.Length, Is.EqualTo(2));
+            foreach (var leg in legs)
+            {
+                Assert.That(leg.BankTick, Is.Positive);
+                Assert.That(leg.EndTick, Is.GreaterThan(leg.BankTick));
+                TestContext.WriteLine($"Unity Physics island {leg.Seed}, bank {leg.BankTick}, " +
+                    $"resident waits {leg.ResidentWaitTicks} ticks, {leg.Reloads} reloads");
+            }
+        }
+
+        [Test]
         public void CrewKeepTheirFootingOnTheMarketSlopeAcrossReload()
         {
             JourneyDriver.CheckMarketFooting(Surveyor.Create(7, null, CancellationToken.None));
