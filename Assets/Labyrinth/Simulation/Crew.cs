@@ -12,7 +12,7 @@ namespace Labyrinth.Simulation
         public ulong Tick { get; private set; }
         public int Clock { get; private set; }
         public int Phase { get; private set; }
-        public bool Sailing => Phase != 0 && Phase != Harbor.Journey;
+        public bool Sailing => Phase != 0 && Phase != Harbor.Crossing;
         public Sailor this[int seat] => seats[seat];
 
         public Crew(Harbor harbor) => Harbor = harbor;
@@ -70,12 +70,14 @@ namespace Labyrinth.Simulation
         public bool CanCastOff(int seat)
         {
             Sailor me = seats[seat];
-            if (!me.Active || Sailing || MathF.Abs(me.Y - Harbor.Deck) > 0.32f) return false;
-            if (Harbor.OnBoat(me.Position, Phase, 0.42f, 0.95f)) return true;
+            if (!me.Active || Sailing) return false;
+            var launch = Harbor.Passage(Phase);
+            if (launch.Contains(me.Position, .42f, .95f))
+                return MathF.Abs(me.Y - launch.Floor(me.Position)) <= .32f;
 
             // Recall an empty boat from the opposite dock. A passenger always has priority.
-            Point bell = Phase == 0 ? Harbor.Berth + new Point(0, Harbor.BoatHalfLength + 0.64f)
-                                    : Harbor.Ship + new Point(0, Harbor.ShipHalfLength - 0.58f);
+            if (MathF.Abs(me.Y - Harbor.Deck) > .32f) return false;
+            Point bell = Harbor.Recall(Phase);
             if (me.Position.Distance(bell) >= 1.7f) return false;
             foreach (var passenger in seats)
                 if (passenger.Online && Harbor.OnBoat(passenger.Position, Phase)) return false;
@@ -88,13 +90,19 @@ namespace Labyrinth.Simulation
             Clock = NextClock(Clock, Tick, daylightHours);
             if (!Sailing && !castOff) return default;
             int before = Phase;
-            Phase = (Phase + 1) % (2 * Harbor.Journey);
-            Point drift = Harbor.Boat(Phase) - Harbor.Boat(before);
+            Phase = (Phase + 1) % (2 * Harbor.Crossing);
+            var from = Harbor.Passage(before);
+            var to = Harbor.Passage(Phase);
+            Point drift = to.Center - from.Center;
             for (int i = 0; i < seats.Length; i++)
             {
                 ref Sailor sailor = ref seats[i];
-                if (!sailor.Online && sailor.Occupied && MathF.Abs(sailor.Y - Harbor.Deck) < 0.2f &&
-                    Harbor.OnBoat(sailor.Position, before)) sailor.Position += drift;
+                if (!sailor.Online && sailor.Occupied && from.Contains(sailor.Position) &&
+                    MathF.Abs(sailor.Y - from.Floor(sailor.Position)) < .2f)
+                {
+                    sailor.Position += from.DriftTo(to, sailor.Position);
+                    sailor.Y += to.Sole - from.Sole;
+                }
             }
             return drift;
         }

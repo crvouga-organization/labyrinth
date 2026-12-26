@@ -12,8 +12,8 @@ namespace Labyrinth.Simulation
 
         void Prepare(int phase, int lid, Body grazer, Body hunter, bool advance)
         {
-            frame.Boat = Harbor.Boat(phase);
-            frame.BoatTo = Harbor.Boat(Phase);
+            frame.Launch = Harbor.Passage(phase);
+            frame.LaunchTo = Harbor.Passage(Phase);
             frame.Lid = Chest.LidAngle(lid);
             frame.LidTo = Chest.LidAngle(Lid);
             for (int i = 0; i < doors.Length; i++)
@@ -39,6 +39,8 @@ namespace Labyrinth.Simulation
                 {
                     if (b.On(Support.Ship) && ShipLayout.InHatch(b.Position - Harbor.Ship) && v.Squared > 9)
                         v = v.Unit * 3;
+                    if (b.On(Support.Boat) && Harbor.Davits && frame.Launch.Local(b.Position).Z > Tender.Toe - .25f &&
+                        v.Squared > 9) v = v.Unit * 3;
                     v += Drift(b) * Rules.Hz;
                     bool swimming = Float(b, ref v, ref rise, false);
                     v = AroundWalkers(id, b, v);
@@ -79,14 +81,22 @@ namespace Labyrinth.Simulation
             frame.Bodies[(int)BodyId.Tideglass] = CargoDrive(advance);
         }
 
-        Point Drift(Body b) => b.On(Support.Boat) ? frame.BoatTo - frame.Boat : Ride(b);
+        Point Drift(Body b) => b.On(Support.Boat) ? frame.Launch.DriftTo(frame.LaunchTo, b.Position) : Ride(b);
 
         static Point Towards(Point d, float response, float max) =>
             d.Unit * MathF.Min(d.Length * response, max);
 
         // Match measured rising ground while planted. Unloading a foot at a ledge
         // does not project the body onto a lower surface or through an obstruction.
-        float WalkingRise(Body b, Point v) => WalkingRise(Island, b, v);
+        float WalkingRise(Body b, Point v)
+        {
+            if (b.On(Support.Boat) && frame.Launch.Davits)
+            {
+                Point target = b.Position + v * Rules.Seconds;
+                return (frame.LaunchTo.Floor(target) - frame.Launch.Floor(b.Position)) * Rules.Hz;
+            }
+            return WalkingRise(Island, b, v);
+        }
 
         internal static float WalkingRise(IIsland island, Body b, Point v)
         {
@@ -120,7 +130,7 @@ namespace Labyrinth.Simulation
         {
             // At the stair break the boots can leave contact for a tick.
             // The ship displaces the sea even when nobody is touching it.
-            if (ShipLayout.Inside(body.Position - Harbor.Ship, body.Y)) return false;
+            if (ShipLayout.Inside(body.Position - Harbor.Ship, body.Y) || frame.Launch.Dry(body.Position, body.Y)) return false;
             if (Tidal) return Wade(body, ref velocity, ref vertical, cargo);
             if (body.On(Support.Boat | Support.Ship | Support.Pier | Support.Bridge)) return false;
             Surface here = Island.Sample(body.Position);
@@ -146,7 +156,7 @@ namespace Labyrinth.Simulation
                                report.Impact(id), result.Y);
                     Surface water = Island.Sample(result.Position);
                     if (water.Depth > 0 && result.Y < water.Water - 0.1f &&
-                        !ShipLayout.Inside(result.Position - Harbor.Ship, result.Y) &&
+                        !ShipLayout.Inside(result.Position - Harbor.Ship, result.Y) && !frame.LaunchTo.Dry(result.Position, result.Y) &&
                         drive.Start.Y >= Island.Sample(drive.Start.Position).Water - 0.1f)
                         Notify(VoyageEventKind.Splash, result.Position, i < Rules.Crew ? i : -1, i,
                                drive.Start.Velocity.Length, water.Water);

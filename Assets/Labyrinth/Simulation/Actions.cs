@@ -157,8 +157,7 @@ namespace Labyrinth.Simulation
             {
                 if (b.On(Support.Boat) && Harbor.OnBoat(p.Position, Phase, 0.42f, 0.95f))
                     return new Interaction(Phase == 0 ? UseAction.Ashore : UseAction.Home);
-                Point bell = Phase == 0 ? Harbor.Berth + new Point(0, Harbor.BoatHalfLength + 0.64f)
-                                        : Harbor.Ship + new Point(0, Harbor.ShipHalfLength - 0.58f);
+                Point bell = Harbor.Recall(Phase);
                 if (b.On(Phase == 0 ? Support.Pier : Support.Ship) && Near(p, bell, Harbor.Deck))
                     return new Interaction(UseAction.Recall);
             }

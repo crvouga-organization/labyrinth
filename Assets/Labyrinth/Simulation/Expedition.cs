@@ -83,7 +83,9 @@ namespace Labyrinth.Simulation
                 alternate = y == ShipLayout.Floor;
                 return true;
             }
-            if (Harbor.OnPier(at) || Harbor.OnBoat(at, Phase) || Island.Port.Bridge.Contains(at)) return true;
+            if (Harbor.OnBoat(at, Phase))
+                return !Harbor.Davits || Harbor.Passage(Phase).Local(at).Z <= Tender.Toe;
+            if (Harbor.OnPier(at) || Island.Port.Bridge.Contains(at)) return true;
             // A fitted room has one walking surface over its foundation.
             // The sill overlaps the boards, and the pallet sits on top of them.
             if (Island is ISettlement town)
@@ -278,7 +280,8 @@ namespace Labyrinth.Simulation
 
         float Floor(Point q)
         {
-            if (Harbor.OnShip(q) || Harbor.OnBoat(q, Phase) || Harbor.OnPier(q)) return Harbor.Deck;
+            if (Harbor.OnBoat(q, Phase)) return Harbor.BoatStanding(q, Phase);
+            if (Harbor.OnShip(q) || Harbor.OnPier(q)) return Harbor.Deck;
             Block bridge = Island.Port.Bridge;
             return bridge.Contains(q) ? bridge.Top : MathF.Max(Island.Sample(q).Y, Ice(q));
         }
@@ -314,7 +317,7 @@ namespace Labyrinth.Simulation
             stride[seat] = 0;
             // Clear pressure immediately, retaining a confirmed place on the launch.
             bodies[seat] = bodies[seat].On(Support.Boat) && Harbor.OnBoat(crew[seat].Position, Phase) &&
-                           MathF.Abs(crew[seat].Y - Harbor.Deck) < 0.2f
+                           MathF.Abs(crew[seat].Y - Harbor.BoatStanding(crew[seat].Position, Phase)) < 0.2f
                 ? new Body(default, 0, support: Support.Boat, active: false) : default;
             RefreshLoads();
         }
@@ -395,7 +398,7 @@ namespace Labyrinth.Simulation
             Point drift = crew.Sail(castOff, Weather.DaylightHours);
             // The drop happened before sailing. Test support against that same deck.
             if (oldPhase != Phase && Fruit is Point apple && Harbor.OnBoat(apple, oldPhase))
-                Fruit = apple + drift;
+                Fruit = apple + (Harbor.Davits ? Harbor.Passage(oldPhase).DriftTo(Harbor.Passage(Phase), apple) : drift);
             if (oldPhase != Phase && !crew.Sailing) Notify(VoyageEventKind.Docked, Harbor.Boat(Phase));
             if (oldClock < Rules.Dusk && Clock >= Rules.Dusk) Notify(VoyageEventKind.Dusk, Island.Works.Entrance.Center);
             if (oldClock < Rules.Night && Clock >= Rules.Night) Notify(VoyageEventKind.Night, Island.Works.Entrance.Center);
