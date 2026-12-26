@@ -74,6 +74,14 @@ namespace Labyrinth.Contracts
             Complexion = complexion; Occupation = occupation;
         }
 
+        // A person's register follows their face and age, including
+        // family members. Both are already in the room observation.
+        public static float VoiceOf(ulong face, int age = 17)
+        {
+            float voice = .80f + .43f * Rules.Unit(face, 4);
+            return age < 17 ? voice * (1 + .035f * (17 - age)) : voice;
+        }
+
         // Occupation is supplied after the household or tenancy is chosen.
         // No appearance draw influences prices, abilities or a job.
         public static ResidentAppearance Local(ulong seed, ulong person, Trade occupation = default)

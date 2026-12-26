@@ -136,7 +136,8 @@ namespace Labyrinth.Life
         internal Identity(ulong seed, int id, int age) : this(seed, id)
         {
             Age = age;
-            if (age < 17) { Height *= .985f - .0275f * (17 - age); Voice *= 1 + .035f * (17 - age); }
+            if (age < 17) Height *= .985f - .0275f * (17 - age);
+            Voice = ResidentAppearance.VoiceOf(Face, Age);
         }
 
         internal Identity(ulong seed, int id)
@@ -147,7 +148,7 @@ namespace Labyrinth.Life
             Age = who.Age;
             Complexion = who.Complexion;
             Height = who.Height;
-            Voice = 0.80f + 0.43f * Rules.Unit(Face, 4);
+            Voice = ResidentAppearance.VoiceOf(Face, Age);
         }
     }
 

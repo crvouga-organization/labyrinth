@@ -47,6 +47,12 @@ namespace Labyrinth.Audio
     // the source envelope is shared. Distance and screening affect sound alone.
     public static class CallShape
     {
+        // A known voice has a stable register. The onset varies it
+        // by at most two per cent. Zero keeps the unassigned call.
+        public static byte Tone(float voice) => (byte)Clamp(MathF.Round(128 * voice), 1, 255);
+        internal static float Pitch(byte tone, float accent) =>
+            tone == 0 ? 168 + 81 * accent : 206 * (tone / 128f) * (.98f + .04f * accent);
+
         public const float Seconds = 0.88f;
         internal const float First = 0.42f;
         internal static float Syllable(float t) => t < First ? t / First : (t - First) / 0.58f;
@@ -191,7 +197,7 @@ namespace Labyrinth.Audio
                     break;
                 case Cue.Call:
                 case Cue.Bird:
-                    pitch = hit.Kind == Cue.Bird ? 1710 * tuning : 168 + 81 * Unit(identity, 0x93);
+                    pitch = hit.Kind == Cue.Bird ? 1710 * tuning : CallShape.Pitch(hit.Tone, Unit(identity, 0x93));
                     seconds = hit.Kind == Cue.Bird ? 0.51f : CallShape.Seconds;
                     scrape = 0.17f; grit = 0.07f; friction = 0.52f;
                     attack = 1 / (0.018f * rate);

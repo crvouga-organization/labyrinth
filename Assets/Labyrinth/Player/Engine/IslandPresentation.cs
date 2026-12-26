@@ -249,10 +249,13 @@ namespace Labyrinth.Player
                 }
                 if (e.Kind >= ContactKind.Hit) { Fight(e, view); continue; }
                 // The guardian's jaw and voice accept the same onset.
-                if (e.Kind == ContactKind.Voice && Guardians.KindOf(e.Source) != GuardianKind.None) continue;
+                if (e.Kind == ContactKind.Voice)
+                {
+                    if (Guardians.KindOf(e.Source) == GuardianKind.None) Emit(VoiceObservation.Sound(view, e));
+                    continue;
+                }
                 Cue cue = e.Kind switch
                 {
-                    ContactKind.Voice => Voice(view.Actors, e.Source),
                     ContactKind.Bell => Cue.Bell,
                     ContactKind.Thrust => Cue.Thrust,
                     ContactKind.Secure => Cue.Bank,
@@ -426,15 +429,6 @@ namespace Labyrinth.Player
                 footing = sole[source];
             }
             Emit(SoundContact.Step(at, y, footing, pressure, deck ? scene.Rain : ground.Moisture, id));
-        }
-
-        // Both footfalls and calls originate in the ordered contact stream.
-        // An interpolated sole landing or singing pose must never replay them.
-        static Cue Voice(IReadOnlyList<ActorPose> actors, int source)
-        {
-            for (int i = 0; i < actors.Count && actors[i].Id <= source; ++i)
-                if (actors[i].Id == source && actors[i].Kind == ActorKind.Bird) return Cue.Bird;
-            return Cue.Call;
         }
 
         void Emit(SoundContact contact) => sound.Emit(contact.Screened(Island, scene));

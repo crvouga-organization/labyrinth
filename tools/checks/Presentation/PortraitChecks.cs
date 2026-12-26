@@ -85,7 +85,9 @@ namespace Labyrinth.Checks
             {
                 Run = 7, Tick = Rules.Hz, Crew = new[] { new Sailor { Online = true, Position = other } }
             };
-            var person = new ActorPose(0, ActorKind.Resident, new PropPose(source, 0), default, other);
+            var who = ResidentAppearance.Local(7, 0);
+            var person = new ActorPose(0, ActorKind.Resident, new PropPose(source, 0), default, other, appearance: who);
+            view.Actors = new[] { person };
             var greeting = new PlayContact(view.Tick, 793, ContactKind.Voice, 0, source, 1.4f, 0.55f);
             var contacts = new[]
             {
@@ -93,6 +95,30 @@ namespace Labyrinth.Checks
                 new PlayContact(view.Tick, 791, ContactKind.Voice, 0, other, 1.5f, 1),
                 new PlayContact(view.Tick, 792, ContactKind.Foot, 0, source, 0, 1)
             };
+            var sound = VoiceObservation.Sound(view, greeting);
+            var speaker = new Life.Identity(7, 0);
+            Require(sound.Kind == Cue.Call && sound.Tone == CallShape.Tone(speaker.Voice) &&
+                    sound.Id == greeting.Sequence && sound.At.Equals(source) && sound.Y == greeting.Y &&
+                    sound.Energy == greeting.Loudness, "changed the confirmed room event");
+            var sailor = VoiceObservation.Sound(view, contacts[1]);
+            Require(sailor.Tone == CallShape.Tone(ResidentAppearance.VoiceOf(0)) && sailor.Tone != sound.Tone,
+                    "gave a resident's voice to the passing sailor");
+            view.Seat = 1;
+            Require(VoiceObservation.Sound(view, contacts[1]).Tone == sailor.Tone &&
+                    VoiceObservation.Sound(view, greeting).Tone == sound.Tone, "voice depends on who is listening");
+            view.Seat = 0;
+            float low = CallShape.Pitch(sound.Tone, 0), high = CallShape.Pitch(sound.Tone, 1);
+            Require(low < high && low > 200 * speaker.Voice && high < 212 * speaker.Voice,
+                    "a different call changed the speaker's register");
+            var child = new Life.Identity(7, 0, 10);
+            var younger = new ResidentAppearance(child.Face, child.People, child.Age, child.Height, child.Complexion, default);
+            view.Actors = new[] { new ActorPose(0, ActorKind.Resident, person.Body, default, other, appearance: younger) };
+            var small = VoiceObservation.Sound(view, greeting);
+            Require(small.Tone == CallShape.Tone(child.Voice) && CallShape.Pitch(small.Tone, 0) > high,
+                    "a young resident has an adult voice");
+            view.Actors = new[] { new ActorPose(0, ActorKind.Bird, person.Body, default, other) };
+            Require(VoiceObservation.Sound(view, greeting).Kind == Cue.Bird, "bird used a resident's voice");
+            view.Actors = new[] { person };
             var pose = new VoiceObservation();
             Require(pose.Observe(view, person, 1.1, contacts) == 0, "answered another actor's call");
             contacts[0] = greeting;
