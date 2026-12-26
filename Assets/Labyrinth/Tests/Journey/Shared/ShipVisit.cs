@@ -65,6 +65,16 @@ namespace Labyrinth.Tests.Journey
                 walk.Check(walk.game[0].Active && walk.game[1].Active && walk.game.Hold.Count == 0 &&
                     trial.game.Hold.Count == 0 && trial.Harbor.Ship.Equals(home), "a rest moved the ship or paid out");
             }
+            void LaunchSight()
+            {
+                Point stage = walk.Harbor.Boat(walk.game.Phase);
+                bool Across(float y, float to) => current.Clear(stage, deck + y, stage + new Point(to,0), deck + y, .025f);
+                walk.Check(!Across(.31f, 1.75f) && !Across(.31f, -1.75f) &&
+                    Across(.63f, 1.75f) && Across(.63f, -1.75f), "launch benches lost their actual level");
+                bool Ahead(float x) => current.Clear(stage + new Point(x,-4), deck + 1.05f,
+                    stage + new Point(x,-2.4f), deck + 1.05f, .04f);
+                walk.Check(Ahead(0) && !Ahead(-1.12f), "open boarding lane and mast cast the same sight");
+            }
             void Sight()
             {
                 bool Door(float x) => current.Clear(At(x, -5.80f), deck + 1.60f, At(x, -7.55f), deck + 1.60f, .05f);
@@ -76,6 +86,7 @@ namespace Labyrinth.Tests.Journey
             }
             walk.stage = "Stern cabin";
             Sight();
+            LaunchSight();
             walk.Check(!walk.game.CanSleep(0), "a bunk was available through the deck");
             Move(-.89f, 2.10f);
             Move(-.89f, -5.88f);
@@ -131,6 +142,7 @@ namespace Labyrinth.Tests.Journey
                 walk.game.Phase == 0 && walk.game.Hold.Count == 0, "ship visit affected the other seat or launch");
             float aboard = walk.walked;
             walk.SailAshore();
+            LaunchSight();
             walk.Check(walk.Harbor.OnPier(walk.Here) || walk.Here.Distance(walk.Harbor.Landing) < .08f,
                 "launch did not meet the pier");
             return $"Ship {chart.First.Seed}, {aboard:F1} m walked aboard, {lowerSteps} lower footfalls, " +

@@ -67,9 +67,21 @@ namespace Labyrinth.Art
         {
             foreach (int s in Sides)
             {
-                V foot = deck+X*(s*1.61f)-Z*.36f;
+                V foot = deck+At(Ferry.Bench(s),0);
                 for (int board = -1; board <= 1; ++board)
-                    Box(foot+X*(board*.149f)+Y*.408f, .141f, .061f, 3.77f, board == 0 ? Teak : Oak);
+                {
+                    float half = Ferry.BenchHalf.Z;
+                    void Plank(float aft, float fore) =>
+                        Box(foot+X*(board*.149f)+Y*(Ferry.SeatHeight-.0305f)+Z*((aft+fore)*.5f),
+                            .141f, .061f, fore-aft, board == 0 ? Teak : Oak);
+                    if (s == -1 && board == -1)
+                    {
+                        float gear = Ferry.Wheel.Z-Ferry.BenchZ;
+                        Plank(-half, gear-.459f);
+                        Plank(gear+.459f,half);
+                    }
+                    else Plank(-half,half);
+                }
                 for (int i = -1; i <= 1; ++i)
                 {
                     V leg = foot+Z*(i*1.595f);
@@ -77,22 +89,33 @@ namespace Labyrinth.Art
                     Box(leg+Y*.356f, .447f, .061f, .123f, Umber);
                     foreach (int e in Sides)
                     {
-                        V pin = leg+X*(e*.149f)+Y*.439f;
+                        V pin = leg+X*(e*.149f)+Y*Ferry.SeatHeight;
                         Spar(pin,pin+Y*.007f,.016f,.014f,Brass,Metal,6,false);
                     }
                 }
-                // The oars lie secured in the clips while on the wire.
-                V loom = foot+X*(s*.232f)+Y*.562f;
-                Spar(loom-Z*2.24f,loom+Z*1.74f,.044f,.061f,Oak);
-                Spar(loom-Z*2.53f,loom-Z*2.24f,.029f,.043f,Teak);
-                V blade = loom+Z*1.69f;
-                Beam(blade,blade+Z*.91f,.089f,0xb77d43,Wood,.171f);
-                Beam(blade+Z*.68f,blade+Z*.807f,.092f,Red,Wood,.174f);
-                foreach (int e in Sides)
+                // Clip the paired sweeps outside the starboard rail.
+                // The brake and its moving carriage need the port side clear.
+                if (s > 0)
                 {
-                    V lockAt = loom+Z*(e*1.335f);
-                    Spar(lockAt-Y*.329f,lockAt-Y*.086f,.04f,.043f,Iron,Metal);
-                    Hoop(lockAt,X,Y,.091f,.017f,Brass,Metal,10);
+                    V rack = deck+X*(Harbor.BoatHalfWidth+.145f)+Z*Ferry.BenchZ;
+                    for (int tier = 0; tier < 2; ++tier)
+                    {
+                        V loom = rack+Y*(.339f+tier*.238f);
+                        Spar(loom-Z*2.24f,loom+Z*1.74f,.044f,.061f,Oak);
+                        Spar(loom-Z*2.53f,loom-Z*2.24f,.029f,.043f,Teak);
+                        V blade = loom+Z*1.69f;
+                        Beam(blade,blade+Z*.91f,.089f,0xb77d43,Wood,.171f);
+                        Beam(blade+Z*.68f,blade+Z*.807f,.092f,Red,Wood,.174f);
+                        foreach (int e in Sides)
+                        {
+                            float offset = e*1.335f;
+                            V lockAt = loom+Z*offset;
+                            V rail = lockAt-X*(lockAt.X-Ferry.Beam(Ferry.BenchZ+offset)+.073f);
+                            Spar(rail,lockAt-X*.084f,.034f,.034f,Iron,Metal);
+                            Hoop(lockAt,X,Y,.091f,.017f,Brass,Metal,10);
+                            if (tier == 0) Box(rail-Y*.043f,.097f,.676f,.099f,Teak);
+                        }
+                    }
                 }
                 // Rope fenders between a painted plank and a wharf pile.
                 foreach (float z in new[] { -2.39f, 2.42f })

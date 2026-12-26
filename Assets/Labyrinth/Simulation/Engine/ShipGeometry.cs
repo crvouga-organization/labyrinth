@@ -17,7 +17,6 @@ namespace Labyrinth.Simulation
                 new float3(0, -.5f * Ferry.PlatformDepth, 0), false, Support.Boat);
             FixtureBody(Box(new float3(2 * beam, Ferry.HullDepth - Ferry.PlatformDepth, 2 * Ferry.HalfHull), Deck),
                 new float3(0, -.5f * (Ferry.HullDepth + Ferry.PlatformDepth), 0), false);
-            FixtureBody(Cylinder(Ferry.MastRadius, Ferry.MastHeight, Deck), At(Ferry.Mast, Ferry.MastHeight * .5f), false);
             FixtureBody(Box(new float3(2 * Ferry.Eaves, .095f, Ferry.Fore - Ferry.Aft), Deck),
                 new float3(0, Ship.Ceiling + .0475f, (Ferry.Fore + Ferry.Aft) * .5f), false);
             for (int side = -1; side <= 1; side += 2)
@@ -27,6 +26,18 @@ namespace Labyrinth.Simulation
 
         void InstallShip(Harbor harbor, MotionFrame start)
         {
+            ShipContacts.BindLaunch(start, deferred, side =>
+            {
+                if (side == 0)
+                {
+                    FixtureBody(Cylinder(Ferry.MastRadius, Ferry.MastHeight, Deck),
+                        At(Ferry.Mast, Ferry.MastHeight * .5f), false);
+                    return;
+                }
+                Point size = Ferry.BenchHalf * 2;
+                FixtureBody(Box(new float3(size.X, Ferry.SeatHeight, size.Z), Deck),
+                    At(Ferry.Bench(side), Ferry.SeatHeight * .5f), false, Support.Boat);
+            });
             ShipContacts.Bind(harbor, start, deferred, part =>
             {
                 bool deck = part.Kind == Ship.Part.Deck || part.Kind == Ship.Part.Sole;

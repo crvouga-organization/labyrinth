@@ -12,6 +12,13 @@ namespace Labyrinth.Contracts
         public const float Eaves = 1.86f, Aft = -3.13f, Fore = -.48f;
         public static float Beam(float z) => Harbor.LaunchBeam(z * (Harbor.BoatHalfLength / HalfHull));
 
+        // The top of the three fore-and-aft boards is a sitting surface.
+        public const float BenchX = 1.61f, BenchZ = -.36f, SeatHeight = .4385f;
+        public static readonly Point BenchHalf = new Point(.2195f, 1.885f);
+        public static Point Bench(int side) => new Point(BenchX * side, BenchZ);
+        public static bool InShade(Point q) =>
+            q.X >= -Eaves && q.X <= Eaves && q.Z >= Aft && q.Z <= Fore;
+
         // A fixed, tensioned warp extends from the bow to the first pier
         // pile. A grooved traction wheel winds against it in either direction.
         // Its hanging carriage moves vertically relative to the rolling hull.

@@ -35,6 +35,7 @@ namespace Labyrinth.Checks.Journey
         Harbor harbor;
         Works works;
         Point boat, chestHalf;
+        readonly bool[] launch = new bool[3];
 
         readonly bool yielding;
 
@@ -51,6 +52,8 @@ namespace Labyrinth.Checks.Journey
             boat = start.Boat;
             solids.Clear();
             deferred.Clear();
+            Array.Clear(launch, 0, launch.Length);
+            ShipContacts.BindLaunch(start, deferred, side => launch[side + 1] = true, portable: true);
             well = null;
             var head = new Wellhead(island);
             deferred.InstallWhenClear(start, frame => frame.Occupied(head, squarePad: true), () => well = head);
@@ -169,8 +172,11 @@ namespace Labyrinth.Checks.Journey
         }
 
         bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false,
-                     float? sightFrom = null, float? sightTo = null)
+                     float? sightFrom = null, float? sightTo = null, Point? boatFrom = null)
         {
+            if (MathF.Max(a.Z, b.Z) > boat.Z - 8 && MathF.Min(a.Z, b.Z) < boat.Z + 8 &&
+                LaunchBlocks(a - (boatFrom ?? boat), sightFrom ?? low, b - boat, sightTo ?? low, pad,
+                             sightFrom.HasValue ? 2 * pad : high - low)) return true;
             // A supported body may slide along the top face. Sight and
             // reach keep the exact endpoints, including a grazing hit.
             if (well is Wellhead head &&
@@ -362,6 +368,29 @@ namespace Labyrinth.Checks.Journey
         static bool Inside(Point d, float halfX, float halfZ) =>
             MathF.Abs(d.X) <= halfX && MathF.Abs(d.Z) <= halfZ;
 
+        bool LaunchBlocks(Point a, float ay, Point b, float by, float pad, float height)
+        {
+            if (launch[1] && QuayFitting.Crosses(LaunchLayout.Mast, LaunchLayout.MastRadius,
+                Harbor.Deck, Harbor.Deck + LaunchLayout.MastHeight, a, ay, b, by, pad, height)) return true;
+            const float top = Harbor.Deck + LaunchLayout.SeatHeight;
+            if (MathF.Min(ay,by) >= top || MathF.Max(ay,by) + height <= Harbor.Deck) return false;
+            float enter = 0, exit = 1;
+            if (ay != by)
+            {
+                float heel = (Harbor.Deck-height-ay)/(by-ay), crown = (top-ay)/(by-ay);
+                enter = MathF.Max(0, MathF.Min(heel,crown));
+                exit = MathF.Min(1, MathF.Max(heel,crown));
+            }
+            Point half = LaunchLayout.BenchHalf + new Point(pad,pad);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                if (!launch[side+1]) continue;
+                Point offset = a - LaunchLayout.Bench(side);
+                if (Hit(offset+(b-a)*enter, offset+(b-a)*exit, half)) return true;
+            }
+            return false;
+        }
+
         float Floor(BodyId id, Point p, float y, out Support surface)
         {
             if (harbor.OnShip(p))
@@ -377,6 +406,10 @@ namespace Labyrinth.Checks.Journey
             if (Inside(p - boat, Harbor.BoatHalfWidth, Harbor.BoatHalfLength))
             {
                 surface = Support.Boat;
+                int side = p.X < boat.X ? -1 : 1;
+                if (launch[side+1] && y >= Harbor.Deck + LaunchLayout.SeatHeight - .12f &&
+                    Inside(p - boat - LaunchLayout.Bench(side), LaunchLayout.BenchHalf.X, LaunchLayout.BenchHalf.Z))
+                    return Harbor.Deck + LaunchLayout.SeatHeight;
                 return Harbor.Deck;
             }
             if (harbor.OnPier(p)) { surface = Support.Pier; return Harbor.Deck; }
@@ -488,7 +521,7 @@ namespace Labyrinth.Checks.Journey
                 float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vertical * Rules.Seconds;
                 if (id == BodyId.Ballast) q = stone;
-                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass) ||
+                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass, boatFrom: motion.Boat) ||
                     relief.InsideRock(q, b.Y, d.Radius) ||
                     relief.HitsEdge(q, b.Y, site.Sample(q).Y, d.Radius, d.Height) ||
                     relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius,
