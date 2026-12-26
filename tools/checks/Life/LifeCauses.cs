@@ -151,6 +151,27 @@ namespace Labyrinth.Checks
             }
             Walk(9, 0.045f);
             Walk(4, 0.82f);
+
+            // The same blocked lane on the next attempt can have a
+            // longer walking allowance. Search again only if a skipped
+            // cell has come within that allowance. Recheck a clear lane
+            // even after waiting long enough to walk around the island.
+            var waiting = new Footpath { Stalled = 20 * Rules.Hz };
+            var detour = new PedestrianSearch(new Ground(narrow, false), narrow);
+            Point goal = from + new Point(0, 5);
+            bool Try(Neighbour[] people) => detour.Plan(waiting, from, goal, .39f, radius, people, 1.2f);
+            Require(!Try(crowd), "walker passed a full basket across the flooded lane");
+            int tested = narrow.Samples;
+            waiting.Stalled++;
+            Require(!Try(crowd) && narrow.Samples == tested, "unchanged search expanded the same cells twice");
+            waiting.Stalled += 3 * Rules.Hz;
+            Require(!Try(crowd) && narrow.Samples > tested, "ignored a newly affordable detour");
+            waiting.Stalled += Rules.Day;
+            Require(!Try(crowd), "waiting opened the flooded lane");
+            tested = narrow.Samples;
+            waiting.Stalled += Rules.Hz;
+            Require(!Try(crowd) && narrow.Samples == tested, "the same flooded lane was searched again after exhausting every reachable cell");
+            Require(Try(Array.Empty<Neighbour>()) && waiting.Count == 1, "the last basket left but the lane stayed blocked");
         }
 
         static void CrossingQueue(FieldIsland site)
