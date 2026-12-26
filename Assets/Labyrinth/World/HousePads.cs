@@ -95,7 +95,19 @@ namespace Labyrinth.World
             float sill = Sill(plan, plot);
             Point half = b.Half - new Point(.06f, .06f);
             bool firm = true;
-            return Footprint(plan.Site.Frame, b.Center, half, Seat) && firm;
+            return Footprint(plan.Site.Frame, b.Center, half, Seat) &&
+                   Footprint(plan.Site.Frame, b.Center, b.Half, DryEdge) && firm;
+
+            // The stone footing is inset six centimetres. Water against
+            // the outside face can stand above the cut even while every
+            // point under the stones passes. Keep this narrow skirt dry
+            // without imposing the sill height on the rest of the bank.
+            bool DryEdge(Point q)
+            {
+                if (MathF.Abs(q.X - b.Center.X) <= half.X && MathF.Abs(q.Z - b.Center.Z) <= half.Z) return true;
+                var s = plan.Sample(q);
+                return s.Y >= s.Water + .015f || AdjustBed(q, s.Water + .015f - s.Y);
+            }
 
             bool Seat(Point q)
             {
@@ -103,9 +115,14 @@ namespace Labyrinth.World
                 float low = MathF.Max(sill - .176f, s.Water + .015f);
                 float high = sill + .017f;
                 if (s.Y >= low && s.Y <= high) return true;
+                return AdjustBed(q, s.Y < low ? low - s.Y : high - s.Y);
+            }
+
+            bool AdjustBed(Point q, float delta)
+            {
                 if (trim == null) return false;
                 firm = false;
-                float correction = Rules.Clamp(s.Y < low ? low - s.Y + .014f : high - s.Y - .014f, -.08f, .08f);
+                float correction = Rules.Clamp(delta + MathF.Sign(delta) * .014f, -.08f, .08f);
                 // Only the three supports of this triangle can help.
                 // A small weight must not lift an adjacent crest.
                 int x = (int)MathF.Floor(q.X) - (int)MathF.Floor(b.Center.X - b.Half.X);
@@ -120,6 +137,9 @@ namespace Labyrinth.World
 
                 void Adjust(int u, int v, float weight)
                 {
+                    // An exact metre on the outer wall has no share in
+                    // the next cell, which is outside the earthwork.
+                    if (weight <= 0) return;
                     short cm = Cm(correction * weight / peak);
                     if (Math.Abs(cm) > Math.Abs(trim[u, v])) trim[u, v] = cm;
                 }

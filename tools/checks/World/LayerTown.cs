@@ -201,6 +201,12 @@ namespace Labyrinth.Checks
                 };
                 Require(floor >= minimum, $"Cramped {lot.Use} on {island.Seed}, {floor:F1} m²");
                 area += floor;
+                Require(Settlement.Footprint(island.Frame, wall.Center, wall.Half, p =>
+                {
+                    var natural = island.Natural(p);
+                    var bed = island.Sample(p);
+                    return natural.Depth == 0 && bed.Depth == 0 && natural.Water == bed.Water;
+                }), $"Wet edge of {lot.Use} at {wall.Center} on {island.Seed}");
                 for (int z = -1; z <= 1; ++z)
                 for (int x = -1; x <= 1; ++x)
                 {
