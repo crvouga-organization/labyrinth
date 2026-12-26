@@ -27,6 +27,21 @@ namespace Labyrinth.Audio
         public readonly float Song, Dark;   // crickets and birds about, and which of them
 
         internal readonly float Race, RacePan;
+        internal readonly float Wings, WingPan;
+
+        // The eye already resolved distance and the number of airborne
+        // workers. Keep the bearing of the strongest individual contributor.
+        AcousticScene(in AcousticScene scene, Point source, float height, float pressure)
+        {
+            this = scene;
+            Point path = source - Listener;
+            float y = height - Y;
+            Wings = Clamp(pressure, 0, 1) * (1 - .9f * Shelter);
+            WingPan = path.Dot(Point.Forward(Yaw).Right) / MathF.Sqrt(.05f + path.Squared + y * y);
+        }
+
+        public AcousticScene WithWings(Point source, float height, float pressure) =>
+            new AcousticScene(this, source, height, pressure);
 
         // The entry strike is already a timed wheel contact. The continuous
         // wash comes from the opposite crossing, where each paddle drains.
@@ -55,7 +70,7 @@ namespace Labyrinth.Audio
             if (!listener.Finite || !wind.Finite || !Finite(y) || !Finite(yaw) ||
                 !Finite(rain) || !Finite(cover) || !Finite(surf) || !Finite(harbor) ||
                 !Finite(works) || !Finite(shelter) || !Finite(song) || !Finite(dark)) throw new ArgumentException("Invalid listener");
-            Race = RacePan = 0;
+            Race = RacePan = Wings = WingPan = 0;
             Listener = listener; Y = y; Yaw = yaw; Wind = wind;
             Rain = Clamp(rain, 0, 1); Cover = Clamp(cover, 0, 1); Surf = Clamp(surf, 0, 1);
             Harbor = Clamp(harbor, 0, 1); Works = Clamp(works, 0, 1);

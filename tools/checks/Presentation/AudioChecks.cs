@@ -21,10 +21,33 @@ namespace Labyrinth.Checks
             return sum * 2 / stereo.Length;
         }
 
+        static void CheckWings()
+        {
+            var ear = new AcousticScene(default, 1, 0);
+            float[] Hear(in AcousticScene scene)
+            {
+                var voice = new MeadowVoice(MixRate, 8);
+                voice.Listen(scene);
+                var output = new float[MixRate / 2];
+                for (int k = 0; k < output.Length; k += 2) voice.Add(ref output[k], ref output[k + 1]);
+                return output;
+            }
+
+            var right = Hear(ear.WithWings(new Point(1, 0), 1, .5f));
+            var left = Hear(ear.WithWings(new Point(-1, 0), 1, .5f));
+            var below = Hear(ear.WithWings(new Point(1, 0), -3, .5f));
+            var quiet = Hear(ear.WithWings(new Point(1, 0), 1, 0));
+            Require(Power(right, 1) > 8 * Power(right) && Power(left, 1) == Power(right) &&
+                    Power(left) == Power(right, 1) && Power(below, 1) < Power(right, 1) &&
+                    Power(quiet) == 0 && Power(quiet, 1) == 0,
+                    "a wing beat lost its elevation, stereo bearing or silent rest");
+        }
+
         static void CheckAudio(string[] args)
         {
             CheckMechanicalContacts();
             CheckLaunchSound();
+            CheckWings();
             CheckAcousticRoute();
             CheckSampledAudio(args);
             var scene = new AcousticScene(default, 0, 0);

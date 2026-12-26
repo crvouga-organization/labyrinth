@@ -15,6 +15,7 @@ namespace Labyrinth.Audio
         readonly float step, fall, rise;
         Noise chance;
         float song, target, dark, sourceDark;
+        float wings, power, bearing, pan, wing, beat;
         // The one bird that is singing.
         float wait, note, length, from, to, phase;
         Point bird, right, targetRight;
@@ -41,10 +42,33 @@ namespace Labyrinth.Audio
             target = scene.Song * (1 - .85f * scene.Shelter) * (1 - Clamp(scene.Rain * 2, 0, 1));
             targetRight = Point.Forward(scene.Yaw).Right;
             sourceDark = scene.Dark;
+            power = scene.Wings;
+            pan = scene.WingPan;
+        }
+
+        void Flight(ref float l, ref float r)
+        {
+            // Short, rapid strokes resonate at about 230 Hz. Modulate
+            // their second and third harmonics as the animal banks.
+            const float tau = 2 * MathF.PI;
+            wings += (power - wings) * turn;
+            bearing += (pan - bearing) * turn;
+            beat += 6.7f * step;
+            beat -= (int)beat;
+            float lift = MathF.Sin(tau * beat);
+            wing += (227 + 7 * lift) * step;
+            wing -= (int)wing;
+            float fundamental = MathF.Sin(tau * wing);
+            float third = fundamental * (3 - 4 * fundamental * fundamental);
+            float hum = (fundamental + (.36f + .14f * lift) * MathF.Sin(2 * tau * wing) +
+                         .27f * third) * .036f * wings;
+            l += hum * (1 - .72f * bearing);
+            r += hum * (1 + .72f * bearing);
         }
 
         public void Add(ref float l, ref float r)
         {
+            if (power > 0 || wings > .00001f) Flight(ref l, ref r);
             song += (target - song) * (target < song ? fall : rise);
             dark += (sourceDark - dark) * rise;
             if (song < .002f) return;
