@@ -39,7 +39,9 @@ namespace Labyrinth.Life
             Point across = home.Outward.Right;
             float depth = home.Depth(m.Position);
             if (depth < home.Depth(home.Approach) + .10f) return;
-            float inset = MathF.Max(1.14f, depth);
+            // Clear the leaf before stepping aside in a shop. A caller
+            // still needs the aisle from the inside turn to the counter.
+            float inset = MathF.Max(home.ServiceSide != 0 ? home.Depth(home.Turn) : 1.14f, depth);
             Point turn = home.Door - home.Outward * inset;
             foreach (var other in crowd)
             {
@@ -49,7 +51,7 @@ namespace Labyrinth.Life
                     MathF.Abs(flank) >= other.Space + .03f ||
                     !ground.Visible(m.Position, m.Y + .96f, other.At, ground.Height(other.At) + .96f)) continue;
                 if (!ground.Clear(m.Position, turn, radius, home.Plot, home)) return;
-                float side = flank < 0 ? 1 : -1;
+                float side = home.ServiceSide != 0 ? -home.ServiceSide : flank < 0 ? 1 : -1;
                 for (int i = 0; i < 2; ++i, side = -side)
                 {
                     Point wait = turn + across * (side * MathF.Max(1, other.Space + .22f));

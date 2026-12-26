@@ -60,6 +60,7 @@ namespace Labyrinth.Life
         public readonly float Sill, Floor;
         public readonly Block Walls;
         internal readonly Block Bedding, Boards, Threshold;
+        internal readonly int ServiceSide; // customer aisle to the right (+1) or left (-1) of the door
         public const float HalfOpening = Interior.HalfOpening;
         internal bool Fitted => !Turn.Equals(Bed);
 
@@ -76,6 +77,7 @@ namespace Labyrinth.Life
             bool fitted = !Interior.Issued(residence);
             var room = fitted ? new Interior(residence, Walls) : default;
             Turn = fitted ? room.Turn : Bed;
+            ServiceSide = room.Service.Fitted ? Math.Sign((room.Service.Aisle - Turn).Dot(Outward.Right)) : 0;
             Bedding = fitted ? room.Bedding : default;
             Boards = fitted ? room.Boards : default;
             Threshold = fitted ? room.Threshold : default;
@@ -108,6 +110,7 @@ namespace Labyrinth.Life
                                                                   island.Sample(Door - along * 0.5f).Y));
             Floor = Sill + 0.028f;
             Turn = Bed;
+            ServiceSide = 0;
             Bedding = Boards = Threshold = default;
         }
 

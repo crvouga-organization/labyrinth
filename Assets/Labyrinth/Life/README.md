@@ -40,6 +40,15 @@ out both clear. Keep those bends on the existing saved footpath.
 A casual greeting can wait until clear of the doorstep. Someone meeting
 actual shoulder pressure on a stool can get up and seek another place.
 
+At a shop the customer still needs the turn towards the counter.
+The home takes the side of that aisle from the fitted service bay.
+Retreat as far as the inside turn, clear of the leaf, then prefer the
+other side when there is room and the route back is clear. In
+`./lab check journey --seed 9 --shops` the keeper heading for market
+used to stand across the buyer's path for a minute. On 10 the keeper
+was fetching water. Replay both services, including the smith's
+purchase, reload and exit.
+
 In `./lab check world --epochs --seed 7`, obstruct the first departure
 for five seconds, reload during the wait and compare the two departures.
 Repeat `./lab check journey --seed 5 --inn` on 0 and 13. The first two
