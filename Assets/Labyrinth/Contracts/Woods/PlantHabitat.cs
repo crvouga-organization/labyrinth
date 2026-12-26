@@ -14,7 +14,9 @@ namespace Labyrinth.Contracts
 
         // Metres above mean sea level. The last line of wrack follows
         // the swash. Roots on a saline shore must survive its crest.
-        public const float HighWater = .70f, Swash = .07f;
+        const int HighWaterCm = 70, SwashCm = 7;
+        internal const int CrestCm = HighWaterCm + SwashCm;
+        public const float HighWater = HighWaterCm * .01f, Swash = SwashCm * .01f;
 
         // A dry sounding can meet flooded neighbours. Reuse the exact bank
         // test after rotation into the harbour frame, including high tide
@@ -85,8 +87,14 @@ namespace Labyrinth.Contracts
                    AboveTide(Elevation, Salt);
         }
 
+        // Subtracting two translated heights can move an exact 77 cm
+        // sounding a fraction of a millimetre above or below the crest.
+        // Decide once at chart precision, including for displaced roots.
         public static bool AboveTide(float metresAboveSea, float salt) =>
-            salt <= .01f || metresAboveSea > HighWater + Swash;
+            salt <= .01f || MathF.Round(metresAboveSea * 100) > CrestCm;
+
+        // Fraction of the incident light intercepted by a mature crown.
+        public static float Interception(in PlantSpecies plant) => .48f + .43f * plant.Leaves / 255f;
 
         public bool Fits(in PlantSpecies plant, byte light, Rooting extra = Rooting.None)
         {

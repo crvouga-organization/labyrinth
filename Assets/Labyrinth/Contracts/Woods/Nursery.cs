@@ -58,11 +58,19 @@ namespace Labyrinth.Contracts
                                 2 * hardship - pressure / 2);
             }
 
-            internal void Scatter(int x, int z, int id)
+            internal void Scatter(int x, int z, in Stem stem)
             {
                 // Mangroves belong only to measured tidal flats.
+                int id = (byte)stem.Identity;
                 if (id == 0 || id > Inland) return;
-                int radius = (int)(species[id].Dispersal * 100) - Corner;
+                // Use the same fraction of adult height as the survey's
+                // seed and fruit yields. A tree cropped by the wind casts
+                // a smaller crop. Older charts used a uniform 100 percent.
+                ref readonly var parent = ref species[id];
+                int yield = Math.Max(parent.Seeds, parent.Fruit);
+                int crop = atlas.StandHistory ? (65 + yield / 3) * (int)Math.Round(stem.Height * 100d) /
+                    Niches[id].HeightCm : 100;
+                int radius = (int)(parent.Dispersal * 100) - Corner;
                 int x0 = Math.Max(0, (x - radius + Pitch - 1) / Pitch), x1 = Math.Min(Side - 1, (x + radius) / Pitch);
                 int z0 = Math.Max(0, (z - radius + Pitch - 1) / Pitch), z1 = Math.Min(Side - 1, (z + radius) / Pitch);
                 int reach = radius * radius;
@@ -74,7 +82,7 @@ namespace Labyrinth.Contracts
                     if (room <= 0) continue;
                     int share = (int)(room * 100L / reach);
                     int slot = (v * Side + u) * Inland + id - 1;
-                    pressure[slot] = (byte)Math.Min(255, pressure[slot] + share * share / 160);
+                    pressure[slot] = (byte)Math.Min(255, pressure[slot] + crop * share * share / 16000);
                 }
             }
 
@@ -93,6 +101,10 @@ namespace Labyrinth.Contracts
                     byte rain = pressure[i * Inland + k - 1];
                     if (rain == 0) continue;
                     ref readonly var plant = ref species[k];
+                    // Deep shade suppresses even a pioneer waiting for a
+                    // gap. On the strand loose sand must support the roots.
+                    if (atlas.StandHistory && (2 * atlas.Regrowth[i].Light < Niches[k].Sun ||
+                        (soil.Form & Landform.Beach) != 0 && (plant.Support & Rooting.Sand) == 0)) continue;
                     bool under = (plant.Support & Rooting.Litter) != 0 && plant.Light.Max < 1;
                     byte light = under ? atlas.Regrowth[i].Light : bed.Sun;
                     if (!bed.Fits(plant, light) || !bed.Reproduces(plant, atlas.StandHistory)) continue;

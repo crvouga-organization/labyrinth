@@ -118,7 +118,7 @@ namespace Labyrinth.World
             // Oblique light lets a taller crown shade beyond its drip line.
             float fringe = Step / 2f + .32f * tree.Height;
             float reach = tree.Radius + fringe;
-            float interception = .48f + .43f * pool.Flora[tree.Subtype].Leaves / 255f;
+            float interception = PlantHabitat.Interception(pool.Flora[tree.Subtype]);
             int range = (int)MathF.Ceiling((reach + RootShift) / Step);
             for (int z = -range; z <= range; z++)
             for (int x = -range; x <= range; x++)

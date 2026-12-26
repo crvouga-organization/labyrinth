@@ -10,9 +10,9 @@ namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
     {
-        // Keep the same inhabitants, routes, graded ground and standing
-        // timber. Change only the recorded traffic on one 4 m quadrat.
-        sealed class Hoofprints : ISettlement, ILayeredIsland, IIslandRelief, IStonework
+        // Keep the same inhabitants, routes, graded ground and seed
+        // trees. Change one condition on one 4 m quadrat.
+        sealed class Quadrat : ISettlement, ILayeredIsland, IIslandRelief, IStonework
         {
             readonly SettledIsland source;
             public ulong Seed => source.Seed;
@@ -36,15 +36,25 @@ namespace Labyrinth.Checks
             public IReadOnlyList<Point> Grazing => source.Grazing;
             public IslandAtlas Atlas { get; }
 
-            internal Hoofprints(SettledIsland island, int cell)
+            internal Quadrat(SettledIsland island, int cell, bool shade)
             {
                 source = island;
                 var a = island.Atlas;
-                var animals = a.Wildlife.Map.Cells.ToArray();
-                animals[cell].Trail = 255;
-                var herd = new AnimalMap(new LayerMap<AnimalCell>(animals, a.Wildlife.Map.Sites.ToArray()),
-                                         a.Wildlife.Homes.ToArray());
-                Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, a.Ruins, a.Regrowth,
+                var herd = a.Wildlife;
+                var regrowth = a.Regrowth;
+                if (shade)
+                {
+                    var plants = regrowth.Cells.ToArray();
+                    plants[cell].Light = 0;
+                    regrowth = new LayerMap<PlantCell>(plants, regrowth.Sites.ToArray());
+                }
+                else
+                {
+                    var animals = herd.Map.Cells.ToArray();
+                    animals[cell].Trail = 255;
+                    herd = new AnimalMap(new LayerMap<AnimalCell>(animals, herd.Map.Sites.ToArray()), herd.Homes.ToArray());
+                }
+                Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, a.Ruins, regrowth,
                                         herd, a.Town, a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
             }
         }
@@ -54,12 +64,19 @@ namespace Labyrinth.Checks
             var probe = wood.Trunks.First(t => !t.Surveyed && !t.Young);
             int i = Index(island.Frame.ToGeographic(probe.At));
             var far = wood.Trunks.First(t => !t.Surveyed && t.At.Distance(probe.At) > 120);
-            var trampled = new Hoofprints(island, i);
+            var trampled = new Quadrat(island, i, shade: false);
             var altered = Woods.For(trampled);
             Require(!altered.Trunks.Any(t => !t.Surveyed && !t.Young && Index(island.Frame.ToGeographic(t.At)) == i) &&
                     altered.Trunks.Contains(far) && wood.Trunks.Contains(probe) &&
                     island.Atlas.Wildlife.Map[i].Trail < 255 && island.Sample(probe.At).Equals(trampled.Sample(probe.At)),
                     $"Hooves ignored at {i} on {island.Seed} or a distant grove changed");
+            if (!island.Atlas.StandHistory) return;
+            var shadow = new Quadrat(island, i, shade: true);
+            var dark = Woods.For(shadow);
+            Require(!dark.Trunks.Any(t => !t.Surveyed && Index(island.Frame.ToGeographic(t.At)) == i) &&
+                    dark.Trunks.Contains(far) && wood.Trunks.Contains(probe) &&
+                    island.Atlas.Regrowth[i].Light > 0 && island.Trees.SequenceEqual(shadow.Trees),
+                    $"Seedlings grew in complete shade at {i} on {island.Seed} or a distant grove changed");
         }
 
         // Inspect the population the player actually meets. The atlas alone
@@ -71,7 +88,9 @@ namespace Labyrinth.Checks
             var roots = new bool[Count];
             int kept = 0, recruits = 0, palms = 0, needles = 0;
             float far = 0;
+            var harbor = island.Port.Harbor;
             Require(atlas.RegionalFlora, "Fresh survey lost its recruitment rules");
+            Require(wood.StandHistory == atlas.StandHistory, "Mounted the wrong history of this wood");
             if (island is SettledIsland occupied) CheckBrowse(occupied, wood);
             var adults = atlas.Regrowth.Sites.Where(site => site.Kind == Feature.Tree).ToDictionary(site => site.Cell);
             foreach (var trunk in wood.Trunks)
@@ -79,11 +98,22 @@ namespace Labyrinth.Checks
                 int i = Index(island.Frame.ToGeographic(trunk.At));
                 var species = FieldGuide.Plant(trunk.Species);
                 var bed = PlantHabitat.Measure(atlas.Land, atlas.Ruins, i);
+                if (harbor.Davits)
+                    Require(!harbor.OnPier(trunk.At, trunk.Crown) &&
+                            !PlantSupport.BlocksBerth(harbor, trunk.At, trunk.Crown),
+                        $"Crown blocks a mooring on {island.Seed} at {i}");
                 if (species.Form == GrowthForm.Palm) palms++;
                 if (species.Form == GrowthForm.Conifer) needles++;
                 if (atlas.StandHistory && species.Form != GrowthForm.Mangrove && atlas.Land[i].Salt > 2)
                     Require(island.Sample(trunk.At).Y - Harbor.Sea > .77f,
                         $"High water reaches a {species.Name} on {island.Seed} at {i}");
+                if (atlas.StandHistory && !trunk.Young && trunk.Kind != Timber.Snag)
+                {
+                    float leaf = .48f + .43f * species.Leaves / 255f;
+                    Require(MathF.Abs(wood.Interception(trunk) - leaf) < .0001f &&
+                            wood.Canopy(trunk.At) >= leaf - .0001f,
+                        $"The {species.Name} canopy lost its leaf yield on {island.Seed} at {i}");
+                }
                 if (trunk.Surveyed)
                 {
                     Require(!roots[i] && atlas.Regrowth[i].Tree == trunk.Species && bed.Reproduces(species),
@@ -98,6 +128,10 @@ namespace Labyrinth.Checks
                 }
 
                 bool under = (species.Support & Rooting.Litter) != 0 && species.Light.Max < 1;
+                if (atlas.StandHistory)
+                    Require(atlas.Regrowth[i].Light * 2 + .5f >= species.Light.Min * 255 &&
+                            ((atlas.Land[i].Form & Landform.Beach) == 0 || (species.Support & Rooting.Sand) != 0),
+                        $"A {species.Name} seedling ignored shade or sand on {island.Seed} at {i}");
                 Require(trunk.Height > 0 && trunk.Height <= species.Height + .001f &&
                         trunk.Crown > 0 && trunk.Crown <= species.Spread + .001f,
                     $"Exceeded the stature of a {species.Name} on {island.Seed} at {i}");

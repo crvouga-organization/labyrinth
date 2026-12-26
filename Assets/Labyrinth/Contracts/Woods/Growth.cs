@@ -52,7 +52,8 @@ namespace Labyrinth.Contracts
         readonly struct Niche
         {
             readonly int soil0, fert0, fert1, wet0, wet1, grade1, high0, high1, warm0, warm1;
-            public readonly int HeightCm, SpreadCm;
+            public readonly int HeightCm, SpreadCm, Sun;
+            public readonly float Shade;
             public int WetSum => wet0 + wet1;
             public Niche(in PlantSpecies s)
             {
@@ -63,6 +64,8 @@ namespace Labyrinth.Contracts
                 high0 = Whole(s.Elevation.Min, 100); high1 = Whole(s.Elevation.Max, 100);
                 warm0 = Whole(s.Temperature.Min, 10); warm1 = Whole(s.Temperature.Max, 10);
                 HeightCm = Whole(s.Height, 100); SpreadCm = Whole(s.Spread, 100);
+                Sun = Whole(s.Light.Min, 255);
+                Shade = PlantHabitat.Interception(s);
             }
             static int Whole(float v, int unit) => (int)Math.Round((double)v * unit);
             static int Outside(int v, int low, int high) => v < low ? low - v : v > high ? v - high : 0;
@@ -283,7 +286,7 @@ namespace Labyrinth.Contracts
                 if ((uint)x >= Span * 200 || (uint)z >= Span * 200) continue;
                 Stand(nursery != null ? nursery.Retained(stem) :
                     Standing(stem, land[Cell(x, z)], pasture[Cell(x, z)]), x, z);
-                nursery?.Scatter(x, z, (byte)stem.Identity);
+                nursery?.Scatter(x, z, stem);
             }
 
             // What would grow in each square, and how gladly.
@@ -291,14 +294,16 @@ namespace Labyrinth.Contracts
             var hard = new byte[SurveyGrid.Count];
             var rain = nursery == null ? null : new byte[SurveyGrid.Count];
             var order = new List<(ulong Key, int X, int Z)>(65536);
+            var unsuitable = Landform.Sea | Landform.Channel | Landform.Lake | Landform.Pond | Landform.Cliff;
+            if (!atlas.StandHistory) unsuitable |= Landform.Beach;
+            int lowest = atlas.StandHistory ? PlantHabitat.CrestCm + 1 : 130;
             for (int i = 0; i < SurveyGrid.Count; i++)
             {
                 var c = land[i];
                 int above = c.BedCm - sea;
                 hard[i] = 255;
-                if (above < 130 || c.WaterCm > c.BedCm || atlas.Ruins[i].FloodCm > 0 || c.SoilCm < 8 ||
-                    (c.Form & (Landform.Sea | Landform.Channel | Landform.Lake | Landform.Pond | Landform.Beach | Landform.Cliff)) != 0 ||
-                    c.Grade > 900) continue;
+                if (above < lowest || c.WaterCm > c.BedCm || atlas.Ruins[i].FloodCm > 0 ||
+                    c.SoilCm < 8 || (c.Form & unsuitable) != 0 || c.Grade > 900) continue;
                 var town = atlas.Town[i];
                 if (town.Cultivation > 0) continue;
                 if (atlas.Ancients[i].Zone is Precinct.Court or Precinct.Gallery or Precinct.Gate or Precinct.Cistern or
@@ -343,9 +348,13 @@ namespace Labyrinth.Contracts
             // A 4 m sounding can be dry even when its far corner meets
             // a brook or a trodden terrace. Seat the actual root before
             // it can occupy space or shade a neighbour.
-            bool Rooted(Point root, int i)
+            var harbor = island.Port.Harbor;
+            bool Rooted(Point root, int i, int crownCm)
             {
                 if (nursery == null) return true;
+                float radius = crownCm * .01f;
+                if (harbor.Davits && (harbor.OnPier(root, radius) || PlantSupport.BlocksBerth(harbor, root, radius)))
+                    return false;
                 Surface surface = island.Sample(root);
                 return surface.Y > surface.Water + .01f && surface.Wear == 0 &&
                        FieldGuide.Plant(species[i]).Elevation.Allows(surface.Y - Harbor.Sea) &&
@@ -370,41 +379,71 @@ namespace Labyrinth.Contracts
                 int lee = nursery != null ? Nursery.Vigour(c.Wind, hard[i], pasture[i]) :
                     Lee(c) - hard[i] * 2 - (pasture[i] > 0 ? pasture[i] : Math.Max(-40, (int)pasture[i]) * 3);
                 ref readonly var size = ref Niches[species[i]];
-                if (pass == 0)
+                bool young = pass != 0;
+                int height, crown, share, least;
+                if (atlas.StandHistory)
+                {
+                    // Light left below the last generation and its shrubs
+                    // limits how many seeds can establish in this gap.
+                    var cover = atlas.Regrowth[i];
+                    int dark = Math.Max(0, size.Sun - cover.Light);
+                    int take = 32 + edge * 3 / 2 + rain[i] / 6 - dark / 2 - (cover.Shrub == 0 ? 0 : 8);
+                    if (!young)
+                    {
+                        if ((int)(draw >> 40 & 255) >= take) continue;
+                        // Frequent seed fall gives older cohorts more time
+                        // to fill a gap. A wind-pruned leader loses less of
+                        // its spread than of its height.
+                        int age = Math.Min(1000, 460 + 2 * a + rain[i] / 5 + cover.Light / 6);
+                        height = size.HeightCm * age / 1000 * lee / 1000;
+                        crown = size.SpreadCm * (1700 + 2 * age + lee) / 4700;
+                        share = 65 + size.Sun / 20 - Math.Max(0, -pasture[i]) / 4;
+                        least = 182 + height * habit.Bole / 1000;
+                    }
+                    else
+                    {
+                        // Shade-tolerant saplings wait below the older
+                        // crowns. Browsers reach the short shoots first.
+                        int chance = 10 + Math.Min(0, take) + rain[i] / 24 + (255 - size.Sun) / 16 -
+                                     Math.Max(0, (int)pasture[i]) / 3 - dark / 3;
+                        if (d >= chance) continue;
+                        height = Math.Min(510, size.HeightCm * 55 / 100) * (360 + a + b) / 870 * lee / 1000;
+                        if (height < 125) continue;
+                        crown = size.SpreadCm * height * 13 / (10 * size.HeightCm);
+                        share = 49;
+                        least = 198;
+                    }
+                }
+                else if (!young)
                 {
                     if (edge < 0) continue;
-                    int height = nursery != null ? size.HeightCm * (745 + (a + b) / 2) / 1000 * lee / 1000 :
+                    height = nursery != null ? size.HeightCm * (745 + (a + b) / 2) / 1000 * lee / 1000 :
                         (habit.Least + (habit.Most - habit.Least) * (a + b) / 510) * lee / 1000;
                     if (edge < 14) height = height * 3 / 4;
-                    // A wind-pruned tree sends more of its growth sideways.
-                    int crown = nursery != null ? size.SpreadCm * (size.HeightCm + height) / (2 * size.HeightCm) :
+                    crown = nursery != null ? size.SpreadCm * (size.HeightCm + height) / (2 * size.HeightCm) :
                         height * habit.Crown / 100;
-                    // There the crowns also reach into one another.
-                    int share = (habit.Kind == Timber.Fir ? 84 : 66) - Math.Max(0, -pasture[i]) * 3 / 10;
-                    if (!Room(x, z, crown, share, 330 + height / 20)) continue;
-                    var root = open.World(x, z);
-                    if (!Rooted(root, i)) continue;
-                    bool dead = nursery == null ? d < 7 : d < hard[i] / 4;
-                    Stand(new Trunk(root, height * .01f, height * habit.Bole * 1e-5f, crown * .01f,
-                        dead ? Timber.Snag : habit.Kind, species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, false, false), x, z);
+                    share = (habit.Kind == Timber.Fir ? 84 : 66) - Math.Max(0, -pasture[i]) * 3 / 10;
+                    least = 330 + height / 20;
                 }
                 else
                 {
-                    // The next generation waits in gaps and along the edges.
-                    // Flocks eat the seedlings first.
                     int chance = edge < -34 ? 3 : edge < 22 ? 58 - Math.Max(0, (int)pasture[i]) / 6 : 26;
                     if (d >= chance || habit.Kind == Timber.Palm) continue;
-                    int height = nursery != null ? Math.Min(510, size.HeightCm * 55 / 100) * (360 + a + b) / 870 * lee / 1000 :
+                    height = nursery != null ? Math.Min(510, size.HeightCm * 55 / 100) * (360 + a + b) / 870 * lee / 1000 :
                         (230 + (a + b) * 3 / 4) * lee / 1000;
                     if (height < (nursery != null ? 125 : 150)) continue;
-                    int crown = nursery != null ? size.SpreadCm * height * 13 / (10 * size.HeightCm) :
+                    crown = nursery != null ? size.SpreadCm * height * 13 / (10 * size.HeightCm) :
                         height * (habit.Crown + 4) / 100;
-                    if (!Room(x, z, crown, 34, 290)) continue;
-                    var root = open.World(x, z);
-                    if (!Rooted(root, i)) continue;
-                    Stand(new Trunk(root, height * .01f, Math.Max(3, height * 13 / 1000) * .01f, crown * .01f,
-                        habit.Kind, species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, true, false), x, z);
+                    share = 34;
+                    least = 290;
                 }
+                if (!Room(x, z, crown, share, least)) continue;
+                var root = open.World(x, z);
+                if (!Rooted(root, i, crown)) continue;
+                float radius = young ? Math.Max(3, height * 13 / 1000) * .01f : height * habit.Bole * 1e-5f;
+                bool dead = !young && d < (nursery == null ? 7 : hard[i] / 4);
+                Stand(new Trunk(root, height * .01f, radius, crown * .01f, dead ? Timber.Snag : habit.Kind,
+                    species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, young, false), x, z);
             }
 
             // How closely the neighbours stand, for shade inside the crown.

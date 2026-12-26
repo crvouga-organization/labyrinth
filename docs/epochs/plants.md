@@ -110,8 +110,10 @@ proxy for the island conifers uses a mean annual temperature at most
 for a cool ridge above a warm bay. The thresholds are design assumptions.
 
 On saline ground, the 70 cm high-water mark and its 7 cm swash give
-the lowest safe height for a terrestrial tree. Check both the survey
-node and the displaced root. Salinity below 1% of the chart scale
+the highest unsafe height for a terrestrial tree. Test both the survey
+node and the displaced root in whole centimetres. A root at exactly
+77 cm is on the crest, even after the harbour frame rotates.
+Salinity below 1% of the chart scale
 allows a fresh stream mouth at the same elevation. Mangroves instead
 require measured tidal mud. The renderer follows the last local wave
 within this range when laying the wrack.
@@ -127,6 +129,18 @@ cannot cross a physiological limit. Check the actual root against graded
 ground, paths, the water surface and the species' elevation band before
 the stem can claim space. The survey and the charts retain no seed arrays.
 
+With stand history, a donor's height relative to a mature specimen and
+its seed or fruit yield scale that contribution. A beach can carry new
+trees only if their roots can hold loose sand. In the woods, use the
+light remaining below the surveyed crowns and shrubs. Discard candidates
+receiving less than half the minimum light needed by a mature specimen.
+The rest compete for room in two passes. Older trees take the larger
+gaps first. Shade-tolerant saplings can stay closer to them and survive
+under thinner crowns. [Beckage and colleagues](https://research.fs.usda.gov/treesearch/31587)
+describe how gaps in different layers influence recruitment. The age
+distribution, half-light cutoff and relative spread of neighbours are
+design approximations.
+
 The [pasture](../../Assets/Labyrinth/Contracts/Woods/Pasture.cs) reads
 wildlife use, hoof traffic, farming, felling and human traffic in that same
 square. A sheltered hollow can close over again. A busy drinking trail can
@@ -141,7 +155,11 @@ butt radius shared with [perch and root support](../../Assets/Labyrinth/Contract
 For younger cohorts use the field guide's mature dimensions as an upper
 bound. A wind-pruned crown retains more of its spread than its height. A
 sapling starts narrower. Stem spacing, canopy shade and the next
-generation all see the same dimensions.
+generation all see the same dimensions. The fraction of light intercepted
+by a mature tree follows leaf yield in both the atlas and the mounted
+wood. A young tree catches 62% of that fraction. The ground beneath
+overlapping crowns receives the product of the remaining light from each.
+The district's soft shade uses the same leaf yield over a wider footprint.
 
 The resulting `Woods` supplies both trunks on screen and contacts in play.
 Run clearings can remove trees for a doorway or a work site. These cohorts

@@ -455,17 +455,21 @@ namespace Labyrinth.Checks
                     "A palm produced seed in a cold wind or a distant stand changed");
 
             var low = original.Cells.ToArray();
-            low[strand].BedCm -= 30;
-            low[strand].WaterCm -= 30;
+            low[strand].BedCm -= 18;
+            low[strand].WaterCm -= 18;
             var wet = Succession.Grow(0, new LayerMap<LandCell>(low), null, null, default);
             Require(Form(p[strand].Tree) == GrowthForm.Palm && wet[strand].Tree == 0 &&
                     wet[flat].Equals(p[flat]) && wet[cove].Equals(p[cove]),
-                    "The 65 cm beach grew a tree in the swash or flooding changed another bank");
+                    "The 77 cm beach grew a tree on the swash crest or flooding changed another bank");
 
             var warm = original.Cells.ToArray();
             warm[bar].Temperature10 = 235;
-            var pine = Succession.Grow(0, new LayerMap<LandCell>(warm), null, null, default);
+            var heated = new LayerMap<LandCell>(warm);
+            var pine = Succession.Grow(0, heated, null, null, default);
+            var hot = PlantHabitat.Measure(heated, null, bar);
+            var conifer = FieldGuide.Plant(p[bar].Tree);
             Require(Form(p[bar].Tree) == GrowthForm.Conifer && Form(pine[bar].Tree) == GrowthForm.Broadleaf &&
+                    hot.Fits(conifer, hot.Sun) && !hot.Reproduces(conifer) &&
                     pine[ridge].Equals(p[ridge]) && pine[strand].Equals(p[strand]),
                     "A temperate pine still set seed on a hot sand bar or another stand changed");
             var changed = original.Cells.ToArray();

@@ -20,7 +20,8 @@ namespace Labyrinth.Contracts
             var left = Thin(island, whole, plan);
             // A cold spell changes the snow on a crown. It cannot turn the
             // alder on the riverbank into a pine between two expeditions.
-            return new Woods(!whole.RegionalFlora && cold ? AtHome(island, left, true) : left, whole.RegionalFlora);
+            return new Woods(!whole.RegionalFlora && cold ? AtHome(island, left, true) : left,
+                             whole.RegionalFlora, whole.StandHistory);
         }
 
         // How far somebody steps out of a door, and half the room that takes.
