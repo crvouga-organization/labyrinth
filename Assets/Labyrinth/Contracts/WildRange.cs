@@ -296,11 +296,10 @@ namespace Labyrinth.Contracts
         // prediction of water volume. Fit once before reserving traffic.
         static float DrinkTime(IIsland island, in AnimalSpecies species, WildTrail food, WildTrail water)
         {
-            const float ordinary = 2.2f;
             if (!Walker(species) || water.End != TrailEnd.Resource ||
-                island is not ILayeredIsland { Atlas: { RegionalFlora: true } atlas }) return ordinary;
+                island is not ILayeredIsland { Atlas: { RegionalFlora: true } atlas }) return OrdinarySip;
             var band = species.Temperature;
-            if (band.Max <= band.Min || species.Radius <= 0) return ordinary;
+            if (band.Max <= band.Min || species.Radius <= 0) return OrdinarySip;
             var frame = island.Frame;
             float Heat(WildTrail leg)
             {
@@ -320,7 +319,7 @@ namespace Labyrinth.Contracts
                 return cost;
             }
             float metres = Heat(food) + Heat(food.Inbound) + Heat(water);
-            return ordinary * (1 + Min(1, metres / (2 * species.Radius + species.WaterRange)));
+            return OrdinarySip * (1 + Min(1, metres / (2 * species.Radius + species.WaterRange)));
         }
         // Reserve passing space at shoulder scale. Mice and insects
         // stay on their own smaller tracks.
@@ -365,23 +364,12 @@ namespace Labyrinth.Contracts
                 foreach (var path in beds) Include(path);
             Minimum = low; Maximum = high;
             float length = species.Length;
-            // Estimated commuting pace, not a sprint. Foot travel and
-            // joint frequency both use this same metric speed.
-            Pace = species.Form switch
-            {
-                Creature.Snail => .004f, Creature.Ant => .047f,
-                Creature.Beetle or Creature.Spider => .093f,
-                Creature.Cricket or Creature.Crab => .23f,
-                Creature.Turtle => .13f, Creature.Fish => 1.58f * length,
-                Creature.Snake or Creature.Lizard => .44f,
-                _ => Flying ? Min(10, .61f + 8 * Sqrt(length)) : .56f + .96f * Sqrt(length)
-            };
+            Pace = Commute(species);
             wake = Hour(species.Awake);
-            span = Hour(species.Sleep) - wake;
-            if (span <= 0) span += Day;
-            meal = Species.Activity == Behaviour.Pollinate ? 2.3f : 5 + 2 * length;
+            span = Active(species, wake);
+            meal = Meal(species);
             sip = DrinkTime(island, species, food, water);
-            float rest = 2.4f + .33f * meal;
+            float rest = Pause(meal);
             if (beds != null)
             {
                 outFood = new Grade(island, food, length, true);
@@ -411,7 +399,7 @@ namespace Labyrinth.Contracts
             // Include acceleration and braking at the tip. Both visits
             // can also end at one bank. Keep the two queues out of each
             // other's way there and at the shelter entrance.
-            float clearance = .42f + length / Pace;
+            float clearance = RampSeconds + length / Pace;
             open = colony.Home == Refuge.Roost || colony.Home == Refuge.Pool || colony.Home == Refuge.ReedBed ||
                    (colony.Home == Refuge.Nest && species.Form != Creature.Ant);
             float entrance = open ? rest + clearance : clearance;
@@ -452,6 +440,41 @@ namespace Labyrinth.Contracts
             f == Creature.Songbird || f == Creature.Waterbird || f == Creature.Raptor || f == Creature.Owl ||
             f == Creature.Bat || f == Creature.Gull;
 
+        const float OrdinarySip = 2.2f, RampSeconds = .42f;
+
+        // Metres per second at the travelling gait. The survey and
+        // individual visits use the same pace and waking period.
+        static float Commute(in AnimalSpecies s) => s.Form switch
+        {
+            Creature.Snail => .004f, Creature.Ant => .047f,
+            Creature.Beetle or Creature.Spider => .093f,
+            Creature.Cricket or Creature.Crab => .23f,
+            Creature.Turtle => .13f, Creature.Fish => 1.58f * s.Length,
+            Creature.Snake or Creature.Lizard => .44f,
+            _ => Flies(s.Form) ? Min(10, .61f + 8 * Sqrt(s.Length)) : .56f + .96f * Sqrt(s.Length)
+        };
+
+        static float Active(in AnimalSpecies s, float from)
+        {
+            float span = Hour(s.Sleep) - from;
+            return span <= 0 ? span + Day : span;
+        }
+
+        static float Meal(in AnimalSpecies s) => s.Activity == Behaviour.Pollinate ? 2.3f : 5 + 2 * s.Length;
+        static float Pause(float meal) => 2.4f + .33f * meal;
+
+        // One-way metres. The second budget is shared between two
+        // return trips, first to eat, then to drink. The occupied island
+        // will resolve weather, crossing delays and each individual bed.
+        public static (float Food, float Both) ForagingReach(in AnimalSpecies s)
+        {
+            float pace = Commute(s);
+            float meal = Meal(s);
+            float time = Active(s, Hour(s.Awake)) - meal - 2 * RampSeconds;
+            return (Max(0, time) * .5f * pace,
+                    Max(0, time - Pause(meal) - OrdinarySip - 2 * RampSeconds) * .5f * pace);
+        }
+
         // Six at dawn, eighteen at the same warning midpoint as the sun.
         static float Hour(int h)
         {
@@ -460,7 +483,7 @@ namespace Labyrinth.Contracts
             return rel <= 12 ? rel * sunset / 12 : sunset + (rel - 12) * (Day - sunset) / 12;
         }
 
-        static float Ramp(float duration) => Min(.42f, duration * .25f);
+        static float Ramp(float duration) => Min(RampSeconds, duration * .25f);
 
         // A short acceleration and brake leave most of a long leg at
         // cruising speed. Integrate the same curve for distance and speed.
@@ -475,7 +498,7 @@ namespace Labyrinth.Contracts
             return (t - .5f * ramp) * v;
         }
 
-        float Duration(WildTrail trail) => trail.Length > 0 ? trail.Length / Pace + .42f : 0;
+        float Duration(WildTrail trail) => trail.Length > 0 ? trail.Length / Pace + RampSeconds : 0;
 
         // A trail can reach food on the map and still take too long for
         // a return before sleep. Ask for the first visitor halfway through

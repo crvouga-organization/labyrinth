@@ -83,6 +83,7 @@ namespace Labyrinth.World
             readonly List<int> sources = new List<int>();
             readonly int[] value = new int[Count];
             readonly List<int> peaks = new List<int>();
+            readonly List<int> local = new List<int>();
             readonly byte[] covered = new byte[Count];
             readonly byte[] claimed = new byte[Count];
 
@@ -152,10 +153,11 @@ namespace Labyrinth.World
                             if (!higher) covered[i] = animal.Id;
                         }
                         if (!best || !Room(animal, mode)) continue;
-                        int home = RefugeAt(animal, net);
+                        int home = RefugeAt(animal, net, mode, out int visits);
                         if (home < 0) continue;
                         foreach (int i in paths.Range) claimed[i] = animal.Id;
-                        Occupy(animal, mode, net, food, home);
+                        int meal = visits == 0 && animal.Prey == 0 ? Nearer(animal, mode, net, home, food) : food;
+                        Occupy(animal, mode, net, meal, home);
                     }
                     peaks.Clear();
                     foreach (int food in sources) value[food] = 0;
@@ -200,16 +202,53 @@ namespace Labyrinth.World
                 return false;
             }
 
-            int RefugeAt(in AnimalSpecies animal, Network net)
+            // A rich patch can dominate a territory while its only
+            // suitable nest lies beyond a day's trip. Reserve that same
+            // territory and check the other edible channels inside it.
+            int Nearer(in AnimalSpecies animal, Passage mode, Network net, int home, int food)
             {
+                var reach = WildRange.ForagingReach(animal);
+                int tree = Tree(animal, ground[home]);
+                float offset = tree > 0 ? plants.Sites[tree - 1].At.Distance(At(home)) : 0;
+                float limit = MathF.Min(animal.Radius, reach.Food) - offset;
+                if (limit < 0) return food;
+                local.Clear();
+                foreach (int i in paths.Range)
+                    if (i != food && value[i] > 0 && (At(i) - At(home)).Squared <= limit * limit) local.Add(i);
+                if (local.Count == 0) return food;
+                // Start with the richest remaining harvest. A path back
+                // from any prospective crop must pass the same area and
+                // range tests as the first, over its own measured steps.
+                local.Sort(Compare);
+                int best = food;
+                float water = Walk(home, net.Drink, mode) + offset;
+                foreach (int i in local)
+                {
+                    paths.Forage(net, i, (int)animal.Radius);
+                    if (paths.Feed[home].Next == 0 || !Room(animal, mode)) continue;
+                    float distance = Walk(home, paths.Feed, mode);
+                    if (distance > limit) continue;
+                    if (distance + offset + water <= reach.Both) return i;
+                    if (best == food) best = i;
+                }
+                // No full circuit fits. Keep the best feasible feeding
+                // trip if any, otherwise the original search.
+                paths.Forage(net, best, (int)animal.Radius);
+                return best;
+            }
+
+            int RefugeAt(in AnimalSpecies animal, Network net, Passage mode, out int rank)
+            {
+                var reach = WildRange.ForagingReach(animal);
                 int best = -1;
+                rank = -1;
                 float score = float.NegativeInfinity;
                 foreach (int i in paths.Range)
                 {
                     ref readonly Patch g = ref ground[i];
                     // Slope and both journey costs only subtract. Without
                     // a trunk, even perfect access cannot beat this bound.
-                    if (g.Tree == 0 && g.Cover <= score) continue;
+                    if (rank == 2 && g.Tree == 0 && g.Cover <= score) continue;
                     int resident = cells[i].Home;
                     if (resident != 0 && homes[resident - 1].Cell == i) continue;
                     Leg water = net.Drink[i];
@@ -221,16 +260,51 @@ namespace Labyrinth.World
                     if (toFood > 100 * animal.Radius || toWater > 100 * animal.WaterRange) continue;
                     float cover = trunk > 0 ? 255 : g.Cover;
                     float merit = cover - 80 * l.Slope - toFood / animal.Radius - toWater / animal.WaterRange;
-                    if (merit <= score || !Shelter(animal, g, l, plants[i])) continue;
+                    if ((rank == 2 && merit <= score) || !Shelter(animal, g, l, plants[i])) continue;
+                    // Try to eat and drink before sleep. A shorter day can
+                    // still fit a meal, or leave only time to search.
+                    float food = Walk(i, paths.Feed, mode) + offset * .01f;
+                    int visits = food > reach.Food ? 0 :
+                        food + Walk(i, net.Drink, mode) + offset * .01f > reach.Both ? 1 : 2;
+                    if (visits < rank) continue;
                     // Full exposure costs as much as walking one full range.
                     merit -= 100 * Exposure(animal, l, plants[i], g.Moisture, trunk > 0);
-                    if (merit > score)
+                    if (visits > rank || merit > score)
                     {
+                        rank = visits;
                         score = merit;
                         best = i;
                     }
                 }
                 return best;
+            }
+
+            // A crawler that cannot reach another sample can shelter
+            // on the damper, darker side of its own plot. Keep the meal
+            // at the measured station. On uniform ground leave both
+            // points together.
+            Point Hollow(in AnimalSpecies animal, Network net, int home, ref float level)
+            {
+                Point middle = At(home);
+                float reach = WildRange.ForagingReach(animal).Food;
+                if (reach >= Step) return middle;
+                int Shade(int i) => ground[i].Cover + ground[i].Moisture - land[i].Sun;
+                int sheltered = home;
+                for (int d = 0; d < 4; d++)
+                {
+                    if ((net.Links[home] & (1 << d)) == 0) continue;
+                    int next = home + Steps[d];
+                    if (Shade(next) > Shade(sheltered)) sheltered = next;
+                }
+                if (sheltered == home) return middle;
+
+                // Up to half a meal's reach. Honour the measured distance
+                // to water, including the terminal bank step in full.
+                float spare = animal.WaterRange - .01f * net.Drink[home].Cm;
+                float run = MathF.Min(.5f * reach, spare - .01f);
+                if (run < animal.Length) return middle;
+                level += (land[sheltered].Height - level) * (run / Step);
+                return middle + (At(sheltered) - middle) * (run / Step);
             }
 
             void Occupy(in AnimalSpecies animal, Passage mode, Network net, int food, int home)
@@ -257,15 +331,19 @@ namespace Labyrinth.World
                 int water = home;
                 while (net.Drink[water].Cm > 0) water = net.Drink[water].Next;
                 int tree = Tree(animal, ground[home]);
+                float level = tree == 0 ? land[home].Height : plants.Sites[tree - 1].Y;
+                Point root = tree == 0 ? At(home) : plants.Sites[tree - 1].At;
+                if (home == food && tree == 0 && mode == Passage.Foot && animal.Home == Refuge.Hollow)
+                    root = Hollow(animal, net, home, ref level);
                 var colony = new Colony
                 {
                     Cell = home, Food = food, Water = water, Prey = prey,
-                    Root = tree == 0 ? At(home) : plants.Sites[tree - 1].At,
+                    Root = root,
                     Species = animal.Id, Home = animal.Home, Population = checked((ushort)population),
                     RangeMetres = (ushort)animal.Radius
                 };
                 homes.Add(colony);
-                Record(animal, colony, mode, net, tree);
+                Record(animal, colony, mode, net, tree, level);
                 Territory(animal, colony, consumed);
             }
 

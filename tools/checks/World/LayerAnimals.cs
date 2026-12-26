@@ -15,6 +15,8 @@ namespace Labyrinth.Checks
         {
             var a = island.Atlas;
             Require(FieldGuide.AnimalCount >= 30, "Insufficient regional animal species");
+            Require(NestReach.Value, "The nest did not recover after the local harvest was gone");
+            Require(DampHollow.Value, "The hollow did not recover when the ground dried");
             Require(BurrowFlood.Value, "Flood exposure did not move the burrow independently of its food and water");
             Require(ReedBanks.Value, "An exposed marine sounding supplied an inland reed bed");
             if (a.RegionalFlora)
@@ -272,8 +274,22 @@ namespace Labyrinth.Checks
                             site.From == Epoch.Plants && (a.Habitat & Rooting.Tree) != 0,
                             $"Invalid tree for {a.Name}");
                 }
-                else Require(c.Root.Equals(At(i)) && site.Y == l.Height &&
-                             site.From == (ruins == null ? Epoch.Plants : Epoch.Ruins), "Unsupported geographic root");
+                else
+                {
+                    Require(site.From == (ruins == null ? Epoch.Plants : Epoch.Ruins), "Wrong epoch for a ground shelter");
+                    Point off = c.Root - At(i);
+                    if (off.Squared == 0) Require(site.Y == l.Height, "Unsupported geographic root");
+                    else
+                    {
+                        int next = i + Math.Sign(off.X) + Side * Math.Sign(off.Z);
+                        float reach = WildRange.ForagingReach(a).Food;
+                        float level = l.Height + (land[next].Height - l.Height) * (off.Length / Step);
+                        Require(c.Cell == c.Food && c.Home == Refuge.Hollow && Index(c.Root) == i &&
+                                reach < Step && off.Length <= .5f * reach + .001f &&
+                                (off.X == 0 || off.Z == 0) && Ruin(next).WallCm == 0 && Depth(next) == 0 &&
+                                MathF.Abs(level - site.Y) < .001f, "Unsupported sub-cell hollow");
+                    }
+                }
                 bool cover = p.Shrub != 0 || Math.Max(Math.Max(p.Cover, p.Litter), Math.Max(p.Canopy, r.Debris)) >= 32;
                 bool crevice = (habitat & a.Habitat & (Rooting.Masonry | Rooting.Rock)) != 0;
                 bool valid = c.Home switch
@@ -383,7 +399,7 @@ namespace Labyrinth.Checks
                 SiteRecord first = Read();
                 Require(first.At.Equals(c.Root), "Trail lost its geographic root");
                 float distance = c.Root.Distance(At(cell));
-                if (distance > 0) Require(Read().At.Equals(At(cell)), "Missing departure from a tree");
+                if (distance > 0) Require(Read().At.Equals(At(cell)), "Missing departure from an offset shelter");
                 int lastStep = 0;
                 while (HasPoint())
                 {

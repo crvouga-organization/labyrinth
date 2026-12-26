@@ -234,18 +234,46 @@ namespace Labyrinth.World
 
         sealed partial class Communities
         {
-            void Record(in AnimalSpecies animal, in Colony colony, Passage mode, Network net, int parent)
+            static float BankFraction(in LandCell bank, int depth)
+            {
+                float dry = bank.BedCm - bank.WaterCm;
+                return dry / (dry + depth);
+            }
+
+            // Walk the route in metres over the surveyed grade. The time
+            // estimate stops at the actual bank, while the conservative
+            // horizontal range test still budgets the full final step.
+            float Walk(int cell, Leg[] trail, Passage mode)
+            {
+                float metres = 0;
+                while (trail[cell].Cm > 0)
+                {
+                    int next = trail[cell].Next;
+                    float run = trail[cell].Cm - trail[next].Cm;
+                    ref readonly Patch a = ref ground[cell];
+                    ref readonly Patch b = ref ground[next];
+                    bool bank = mode == Passage.Foot && b.Depth > 0;
+                    int rise = bank ? b.Bed - a.Bed : Level(b, mode) - Level(a, mode);
+                    float step = MathF.Sqrt(run * run + rise * rise) * .01f;
+                    if (bank) return metres + step * BankFraction(land[cell], b.Depth);
+                    metres += step;
+                    cell = next;
+                }
+                return metres;
+            }
+
+            void Record(in AnimalSpecies animal, in Colony colony, Passage mode, Network net, int parent, float level)
             {
                 int home = colony.Cell;
-                ref readonly Patch g = ref ground[home];
                 int first = colony.Food != home ? paths.Feed[home].Next : net.Drink[home].Next;
                 Point facing = first != home ? (At(first) - colony.Root).Unit : new Point(0, 1);
+                if (parent == 0 && !colony.Root.Equals(At(home))) facing = (At(home) - colony.Root).Unit;
                 var site = new SiteRecord
                 {
                     Kind = Feature.Colony, Subtype = animal.Id, At = colony.Root,
                     Source = home, Parent = parent, From = parent == 0 ? origin : Epoch.Plants,
                     Why = colony.Home == Refuge.Nest || colony.Home == Refuge.Hive ? Cause.Nesting : Cause.Shelter,
-                    Direction = facing, Y = parent == 0 ? g.Bed * .01f : plants.Sites[parent - 1].Y,
+                    Direction = facing, Y = level,
                     Radius = Math.Max(.04f, .65f * animal.Length),
                     Height = Math.Max(.04f, .45f * animal.Length)
                 };
@@ -292,8 +320,7 @@ namespace Labyrinth.World
                             // Intersect the bed and water planes on this
                             // cardinal edge. The wet cell remains the source.
                             LandCell bank = land[last];
-                            float dry = bank.BedCm - bank.WaterCm;
-                            float t = dry / (dry + g.Depth);
+                            float t = BankFraction(bank, g.Depth);
                             at = At(last) + (at - At(last)) * t;
                             y = .01f * (bank.BedCm + t * (g.Bed - bank.BedCm));
                         }

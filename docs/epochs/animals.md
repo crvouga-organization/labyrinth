@@ -72,6 +72,31 @@ for a return trip. Swimmers need a stretch at least a quarter of the
 radius long. These are minimum room tests. Fragmenting a large range can
 sometimes leave separate viable groups on opposite sides of a wall.
 
+A nest also needs time for the return. The survey and each mounted
+[range](../../Assets/Labyrinth/Contracts/WildRange.cs) share the species'
+walking pace in metres per second, waking hours, meal and pause lengths,
+and 0.42 s for acceleration and braking on each leg. Measure the steps
+over the grade to the dry bank. Rank suitable shelters by whether the
+group can finish both return trips, only the food trip, or neither.
+Compare cover, exposure and distance within the same class.
+
+If even the best shelter cannot reach the richest plant harvest and
+return in time, try the other available crops inside the original
+territory. Test the path and area again from each candidate. Charge
+the chosen harvest once and derive the population from its actual
+yield. Without a viable alternative, retain the original search. A
+predator still depends on its own prey. Queues, fitted crossings, heat
+and later occupation can still delay or prevent visits.
+
+A wood snail can cross less than a metre each way before sleeping.
+Four metres separate adjacent samples. For a ground hollow sharing a
+food sample, allow up to half the feeding reach towards a connected
+neighbour with more shade and moisture, limited by the distance left
+to water. Interpolate the entrance height along the same slope. With
+no better side, keep the shelter and food together. This estimates a
+crevice inside a sample. It adds no food to the survey. The original
+sealed charts keep their recorded roots and paths.
+
 [AnimalGround](../../Assets/Labyrinth/World/AnimalGround.cs) measures
 temperature, moisture, canopy, cover, rooting surface and water at a
 possible refuge. A hive needs a tree with a crown. Hollows and roosts
