@@ -15,7 +15,12 @@ namespace Labyrinth.Rendering
         public const int Mounts = 4;
         public const float ElbowRadius = .238f;
         public const int Marks = 6;
-        public static Point Mount(int index) => new Point(-2.46f, 3.35f + (index - 1.5f) * 0.925f);
+        public static Point Mount(int index) => ShipLayout.Trophies + new Point(0,(index - 1.5f) * .925f);
+        // The blackened plate runs from 367 to 379 mm outboard of the
+        // mount centre. Put even the backing just beyond its front face.
+        public const float SealHeight = .694f - .291f;
+        public static Point Escutcheon(int index) => Mount(index) + new Point(.380f,0);
+        public static float TrophyYaw(ulong island) => Rules.Unit(island,94) * PI / 3;
         public static int Mark(ulong island) => (int)(Rules.Stream(island, 93) % Marks);
         public static int FirstTrophy(int count, bool currentInCradle) =>
             Math.Max(0, count - (currentInCradle ? 1 : 0) - Mounts);
@@ -264,20 +269,21 @@ namespace Labyrinth.Rendering
         {
             var f = new Fittings();
             const float r = 0.067f;
-            f.Rod(default, X * 0.006f, r, r * 0.95f, Iron, Metal, 16);
-            f.Rod(X * 0.006f, X * 0.013f, 0.021f, 0.017f, Bright, Metal, 12);
+            f.Rod(default, X * .005f, r, r * .981f, 0xdcb56b, Metal, 14);
+            f.Rod(X * .005f, X * .007f, .059f, .059f, 0x214b4b, Metal, 14);
+            f.Rod(X * .007f, X * .016f, .021f, .017f, 0xf5cd89, Metal, 10);
             for (int i = 0; i < 3 + mark; ++i)
             {
                 float angle = 2 * PI * i / (3 + mark);
                 var ray = Y * Cos(angle) + Z * Sin(angle);
-                f.Rod(X * 0.009f + ray * 0.026f, X * 0.009f + ray * 0.056f,
-                      0.008f, 0.004f, Brass, Metal, 6);
+                f.Rod(X * .012f + ray * .023f, X * .012f + ray * .055f,
+                      .009f, .004f, 0xe9be74, Metal, 6);
             }
             foreach (int side in Sides)
                 for (int i = 0; i < 3; ++i)
                 {
                     var p = Z * (side * (0.11f + i * 0.042f));
-                    f.Rod(p, p + X * 0.008f, 0.016f, 0.014f, i == mark % 3 ? Jade : Dark, Metal, 6);
+                    f.Rod(p, p + X * 0.008f, 0.016f, 0.014f, i == mark % 3 ? 0x72c1afU : Copper, Metal, 6);
                 }
             return f;
         }

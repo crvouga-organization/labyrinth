@@ -299,7 +299,7 @@ namespace Labyrinth.Rendering
                 Point rack = harbor.Ship + Fittings.Mount(i);
                 gallery[i] = meshes.Place(glass, root.transform, At(rack, Harbor.Deck + Fittings.Shelf));
                 seals[i] = meshes.Place(marks[0], root.transform,
-                    At(rack + new Point(0.37f, 0), Harbor.Deck + 0.403f)).GetComponent<MeshFilter>();
+                    At(harbor.Ship + Fittings.Escutcheon(i), Harbor.Deck + Fittings.SealHeight)).GetComponent<MeshFilter>();
                 gallery[i].gameObject.SetActive(false);
                 seals[i].gameObject.SetActive(false);
             }
@@ -564,7 +564,7 @@ namespace Labyrinth.Rendering
                 gallery[i].gameObject.SetActive(id.HasValue);
                 seals[i].gameObject.SetActive(id.HasValue);
                 if (!id.HasValue) continue;
-                gallery[i].localRotation = Yaw(Rules.Unit(id.Value, 94) * Mathf.PI / 3);
+                gallery[i].localRotation = Yaw(Fittings.TrophyYaw(id.Value));
                 seals[i].sharedMesh = marks[Fittings.Mark(id.Value)];
             }
         }

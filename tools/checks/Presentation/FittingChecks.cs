@@ -301,7 +301,27 @@ namespace Labyrinth.Checks
             var marks = new bool[Fittings.Marks];
             for (ulong i = 0; i < 128; ++i) marks[Fittings.Mark(ulong.MaxValue - i)] = true;
             Require(Array.TrueForAll(marks, used => used), "high island IDs lost their seals");
-            for (int i = 0; i < marks.Length; ++i) Mesh(Fittings.Seal(i));
+            for (int i = 0; i < marks.Length; ++i)
+            {
+                var seal = Fittings.Seal(i);
+                Mesh(seal);
+                for (int slot = 0; slot < Fittings.Mounts; slot++)
+                {
+                    var baseAt = Fittings.Escutcheon(slot)-Fittings.Mount(slot);
+                    int raised = 0;
+                    foreach (var corner in seal.Vertices)
+                    {
+                        var p = corner.Position;
+                        // Against the independently measured outer face
+                        // of the blackened 469 mm plate on the rack.
+                        var front = baseAt.X+p.X;
+                        Require(front >= .379f && front < .402f && MathF.Abs(baseAt.Z+p.Z) < .2345f &&
+                            MathF.Abs(Fittings.SealHeight+p.Y-.403f) <= .068f, "maker's seal buried outside its plate");
+                        if (front > .392f) raised++;
+                    }
+                    Require(raised > 15,"maker's relief lies under the plate");
+                }
+            }
             Require(GateSize.Outer.HalfDepth == .80f && GateSize.Outer.Height == 6 &&
                     GateSize.Grille.HalfDepth == .19f && GateSize.Grille.Height == 4.4f &&
                     GateSize.Sluice.HalfDepth == .19f && GateSize.Sluice.Height == 3.6f,

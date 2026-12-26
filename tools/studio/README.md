@@ -19,6 +19,17 @@ and after pictures. Cameras are placed by rule, so the same file works on
 every island. `@mouth` is the test place: where the brook that turns the mill
 reaches the beach, in metres along the shore and metres inland.
 
+For a ship display study, set `TROPHY_HOLD` to a real checkpoint from
+this chart and choose its landfall. Studio checks the chart digest and
+restores the account without moving time. It mounts the last four earlier
+Tideglasses and their maker's marks. A newly secured glass stays in the
+cradle. This supplies the display only. Weather and actors still belong
+to the study. With no checkpoint the shelf and cradle are empty.
+
+Standing and seated bodies also leave their soles on the local contact
+map. The packer writes only occupied rows for each picture. The viewer
+reuses one texture and clears its binding when the view moves away.
+
 The sky is the one the game has at that hour of the first day, by its own
 rule for fronts, and packing prints the cloud cover of every view. `FRONT=0`
 leaves the front out, for pairs that must share one sky. `COVER=.3` sets the
