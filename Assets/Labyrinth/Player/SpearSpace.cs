@@ -191,6 +191,19 @@ namespace Labyrinth.Player
                 }
             }
             foreach (var (wall, low) in Wharf.Parts(island.Port.Harbor)) Wall(wall, low);
+            Point hull = island.Port.Harbor.Ship;
+            foreach (var part in ShipLayout.Pieces)
+                Wall(new Block(hull + part.Center, part.Half, Harbor.Deck + part.Top), Harbor.Deck + part.Bottom);
+            // The body follows the stair nosings. Give the shaft the
+            // same pitched face and a clear aperture above the treads.
+            const float thickness = ShipLayout.DeckThickness;
+            float pitch = -Atan(ShipLayout.Grade);
+            Point mid = hull + new Point(ShipLayout.Mid, (ShipLayout.Head + ShipLayout.Toe) * .5f);
+            var top = At(mid, Harbor.Deck - ShipLayout.Drop * .5f);
+            var bearing = Vector3.Transform(Vector3.UnitY, Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch));
+            Install(new Solid(top - bearing * (thickness * .5f),
+                new Vector3(ShipLayout.Outer - ShipLayout.Inner, thickness, ShipLayout.Run / Cos(pitch)) * .5f,
+                pitch: pitch));
             Quay(QuayFitting.Light(island));
             Quay(QuayFitting.Cask(island.Port.Landing));
             for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
@@ -236,6 +249,25 @@ namespace Labyrinth.Player
             feet = frame.Blend(a.Crew[seat].Y, b.Crew[seat].Y);
             ahead = b.Run == a.Run && b.Tick > a.Tick ? .18f * Rules.Hz / (b.Tick - a.Tick) : 0;
             travel = Travel(a.Crew[seat].Position, b.Crew[seat].Position);
+            var offset = at - frame.Boat;
+            if (Abs(offset.X) <= Harbor.BoatHalfWidth + Range && Abs(offset.Z) <= Harbor.BoatHalfLength + Range)
+            {
+                var harbor = island.Port.Harbor;
+                Point sail = Travel(harbor.Boat(a.Phase), harbor.Boat(b.Phase));
+                Point mast = frame.Boat + LaunchLayout.Mast;
+                float step = Harbor.Deck + frame.Ride.Lift(LaunchLayout.Mast);
+                Add(Post(mast, step, step + LaunchLayout.MastHeight, LaunchLayout.MastRadius, sail));
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Point lateral = LaunchLayout.Bench(side);
+                    float seatY = Harbor.Deck + frame.Ride.Lift(lateral) + LaunchLayout.SeatHeight * .5f;
+                    Add(new Solid(At(frame.Boat + lateral, seatY),
+                        At(LaunchLayout.BenchHalf, LaunchLayout.SeatHeight * .5f), travel: sail));
+                }
+                float z = (LaunchLayout.Aft + LaunchLayout.Fore) * .5f;
+                Add(new Solid(At(frame.Boat + new Point(0,z), Harbor.Deck + ShipLayout.Ceiling + .0475f),
+                    new Vector3(LaunchLayout.Eaves, .0475f, (LaunchLayout.Fore - LaunchLayout.Aft)*.5f), travel: sail));
+            }
             Gate(works.Entrance, GateSize.Outer, a.Entrance, b.Entrance, frame.Alpha);
             Gate(works.Lock, GateSize.Grille, a.Gate, b.Gate, frame.Alpha);
             Gate(works.Shortcut, GateSize.Grille, a.Shortcut, b.Shortcut, frame.Alpha);

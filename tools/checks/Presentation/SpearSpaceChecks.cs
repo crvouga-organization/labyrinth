@@ -75,8 +75,38 @@ namespace Labyrinth.Checks
             return false;
         }
 
+        static void CheckShipGuard()
+        {
+            var island = new GuardCourt(new Point(0,1));
+            var harbor = island.Port.Harbor;
+            var view = OnDeck(island, 21);
+            view.Seat = 0;
+            var space = new SpearSpace(island);
+            bool At(Point origin, float x, float y, float z)
+            {
+                Point p = origin + new Point(x,z);
+                var frame = new ViewFrame(view,view,1,new Controls(),new Preferences());
+                return space.Around(frame,0,p).AtElbow(BodyMotion.XYZ(p,Harbor.Deck+y),.026f);
+            }
+            var ship = harbor.Ship;
+            Require(!At(ship,-.68f,1.25f,-6.33f) && At(ship,.68f,1.25f,-6.33f),
+                "guard confused the cabin doorway and jamb");
+            Require(!At(ship,1.845f,-.05f,-1.02f) && At(ship,.54f,-.05f,-1.02f) &&
+                At(ship,1.845f,-1.15f,-1.02f), "guard missed stair pitch or aperture");
+            Require(At(ship,-1.68f,-1.40f,3.2f) && !At(ship,-.75f,-1.40f,3.2f),
+                "guard crossed a berth or rejected a clear aisle");
+            var home = harbor.Boat(0);
+            Require(At(home,-1.12f,1.30f,-3.15f) && !At(home,0,1.30f,-3.15f), "launch mast missing from guard");
+            view.Phase = Harbor.Journey/2;
+            var stage = harbor.Boat(view.Phase);
+            Require(!At(home,-1.12f,1.30f,-3.15f) && At(stage,-1.12f,1.30f,-3.15f) &&
+                At(stage,1.59f,.30f,-.61f) && !At(stage,1.59f,.72f,-.61f), "guard lost the moving bench or mast");
+            Require(At(ship,.68f,1.25f,-6.33f), "launch took the cabin jamb with it");
+        }
+
         static void CheckSpearSpace()
         {
+            CheckShipGuard();
             var gear = Fittings.Spear();
             var weight = Fittings.Ballast(.3f);
             var hood = Fittings.Coffer(true);
