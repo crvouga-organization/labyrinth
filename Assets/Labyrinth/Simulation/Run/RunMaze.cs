@@ -82,11 +82,19 @@ namespace Labyrinth.Simulation
             return plan.Built.Slide(body.Position, body.Y, high, girth, velocity, run, run.Ticks, cargo ? .1f : Buildings.Step);
         }
 
-        // A foe looks for something lower than its knee as well. One that a
-        // blow or a leap has put inside something may always walk out of it.
-        bool Boxed(Point from, Point to) => plan.Edition > 1 && plan.Built.All.Count > 0 &&
-            plan.Built.Crosses(from, Floor(from) + .5f, to, Floor(to) + .5f, run, run.Ticks, .28f) &&
-            !plan.Built.Inside(from, Floor(from), Floor(from) + 1, .2f, run, run.Ticks);
+        // A padded line at half a metre catches everything above 22 cm,
+        // including the step the feet already cleared. Place its lower
+        // edge at that step, both here and in the search for a way out.
+        const float Leg = .28f;
+        float Shin => plan.Edition >= 3 ? Buildings.Step : .22f;
+        bool Boxed(Point from, Point to)
+        {
+            if (plan.Edition <= 1 || plan.Built.All.Count == 0) return false;
+            float height = Shin + Leg, y = Floor(from);
+            // A blow or a leap can leave a body inside a solid. Let it out.
+            return plan.Built.Crosses(from, y + height, to, Floor(to) + height, run, run.Ticks, Leg) &&
+                !plan.Built.Inside(from, y, y + 1, .2f, run, run.Ticks);
+        }
 
         // The way round whatever stands between a foe and where it is going,
         // as far as the opening of this court. Feeling along a wall leads out
@@ -137,7 +145,7 @@ namespace Labyrinth.Simulation
                 trail[i] = -1;
             }
             // Everything lower than this is stepped over, as it is by Boxed.
-            float shin = floor + .22f, brow = floor + .78f, berth = cell < .5f ? .3f : Berth;
+            float shin = floor + Shin, brow = shin + 2 * Leg, berth = cell < .5f ? .3f : Berth;
             void Fill(Point at, Point half, in Built box, bool round)
             {
                 at -= corner;

@@ -54,6 +54,13 @@ Each has its own dice, so changing one leaves the others where they were.
 Each asks for a different answer. The tell in its card is the one the player
 is shown, and the bots play by the same card.
 
+For current courts the leg probe and the wayfinding grid both clear the
+same 38 cm step as the foot. The test at half-metre intervals includes the
+narrow strip beside a 33 cm ledge in the alleys of island 9. An earlier
+probe extended below the foot's step and refused every direction at that
+ledge. `./lab check maze --seed 8 --count 1 --only foes` checks standing
+room, then lets each body find its own way out.
+
 | Foe | What it changes |
 | --- | --- |
 | Briar, rat, hound | Watch for the crouch, step off the line |

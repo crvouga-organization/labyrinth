@@ -368,6 +368,16 @@ namespace Labyrinth.Checks.Run
                 // Where every way is shut there is still the middle to go to.
                 Point goal = bays[next < 0 ? i : next].At;
                 var walk = game.Walk(i);
+                // Half-metre starts catch the small sliver beside low
+                // furniture where a guard used to refuse every direction.
+                foreach (var (x, z) in walk)
+                {
+                    if ((x & 1) != 0 || (z & 1) != 0) continue;
+                    Point step = bays[i].At + new Point(x, z) * .25f;
+                    if (!game.Room(step)) continue;
+                    bool pinned = game.Pinned(step);
+                    yield return ("free footing", !pinned, pinned ? $"leg caught at {step} in {plan.AreaOf(i)}" : "");
+                }
                 foreach (var kind in i == plan.Maze.Heart ? Enum.GetValues<FoeKind>().Where(Foes.Boss) : new[] { FoeKind.Sentinel, FoeKind.Hound, FoeKind.Crawler }) // the Hunter walks by the solver, not by this
                     for (int n = 0; n < 121; n++)
                     {

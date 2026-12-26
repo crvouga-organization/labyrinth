@@ -209,6 +209,10 @@ namespace Labyrinth.Simulation
             return !Walled(a, b) && !Barring(a, b) && contacts.Clear(a, Floor(a) + .7f, b, Floor(b) + .7f, .3f);
         }
 
+        // A stationary leg must fit anywhere the same step admitted a
+        // fallen body. Test this before the creature attempts an escape.
+        internal bool Pinned(Point at) => plan.Edition >= 3 && Boxed(at, at);
+
         // Something set down there that wants to be elsewhere. Where it gets to.
         internal Point Prowl(FoeKind kind, Point at, Point goal, int ticks)
         {
