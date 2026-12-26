@@ -81,7 +81,8 @@ namespace Labyrinth.Checks
             var partners = Conversations(town, village, woods);
             int talking = 0;
             var crew = new Sailor[Rules.Crew];
-            Village replay = null;
+            Village replay = null, doorway = null;
+            int first = -1, second = -1, meeting = 0;
             var spent = new int[count, 16];
             var out_ = new bool[count];
             var abed = new int[count];
@@ -101,6 +102,22 @@ namespace Labyrinth.Checks
                 double took = clock.Elapsed.TotalMilliseconds; whole += took;
                 if (replay != null) Tick(replay, (ulong)t, at);
                 var now = village.Residents;
+                if (doorway != null)
+                {
+                    Tick(doorway, (ulong)t, at);
+                    SameLifeEvents(village, doorway);
+                    ref readonly var a = ref now[first];
+                    ref readonly var b = ref now[second];
+                    Require(a.Position.Distance(before[first].Position) < .1f &&
+                            b.Position.Distance(before[second].Position) < .1f &&
+                            a.Position.Distance(b.Position) > .5f, $"a jump or overlap leaving {a.Home.Plot}, tick {t}");
+                    if (!a.Home.Inside(a.Position) && !b.Home.Inside(b.Position))
+                    {
+                        Require(doorway.Save().AsSpan().SequenceEqual(village.Save()), "a shared turn diverges on reload");
+                        Console.WriteLine($"Shared turn on {map.Seed}, {first} and {second} through after {t - meeting} ticks");
+                        doorway = null;
+                    }
+                }
                 // A longer planning edge can finish on top of a log while
                 // the first step of the actual walk still meets its side.
                 for (int i = 0; i < count; i++)
@@ -140,6 +157,16 @@ namespace Labyrinth.Checks
                     for (int j = 0; j < i; j++)
                     {
                         ref readonly var a = ref now[i]; ref readonly var b = ref now[j];
+                        // Fork at the first actual delay on a shared route out.
+                        // No resident, clock time or arrangement of beds is prescribed.
+                        if (first < 0 && a.Errand == Errand.Leave && b.Errand == Errand.Leave &&
+                            a.Home.Plot == b.Home.Plot && a.Home.Turn.Equals(b.Home.Turn) &&
+                            a.Home.Inside(a.Position) && b.Home.Inside(b.Position) &&
+                            (a.DelayedTicks > before[i].DelayedTicks || b.DelayedTicks > before[j].DelayedTicks))
+                        {
+                            first = i; second = j; meeting = t;
+                            doorway = Planted(map, Reload(map, village));
+                        }
                         bool pair = a.Speed > .5f && b.Speed > .5f && a.Position.Distance(b.Position) < 2.2f && a.Velocity.Unit.Dot(b.Velocity.Unit) > .9f;
                         bool same = pair && MathF.Abs(MathF.IEEERemainder(a.Phase - b.Phase, 1)) < .08f;
                         if (pair) abreast++;
@@ -195,6 +222,7 @@ namespace Labyrinth.Checks
                         string.Join(" ", village.Residents.ToArray().Where(o => o.Id != i && o.Position.Distance(r.Position) < 1.5f).Select(o => $"{o.Id} {o.Errand} {(o.Position - r.Home.Door).Dot(r.Home.Outward.Right):F2},{r.Home.Depth(o.Position):F2}")) + " " +
                         $"householder abed {(alone.Residents.ToArray().First(o => o.Home.Plot == r.Home.Plot).Home.Bed - r.Home.Door).Dot(r.Home.Outward.Right):F2}");
                 }
+            Require(doorway == null, $"housemates {first} and {second} still inside after meeting at {meeting}");
             Require(late == 0 && early == 0, "a household does not sleep at home or never leaves it");
         }
     }

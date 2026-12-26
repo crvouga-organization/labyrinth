@@ -131,6 +131,9 @@ namespace Labyrinth.Life
                     if (home.Fitted) path.Points[path.Count++] = home.Turn;
                     path.Points[path.Count++] = goal;
                 }
+                if (source == Source.Resident && !crowd.IsEmpty && home.Fitted && path.Index == 0 &&
+                    path.Count == 2 && path.Points[0].Equals(home.Turn) && goal.Equals(home.Approach))
+                    ShareTurn(id, home, m, path, crowd, radius);
                 // A bedroom turn at an endboard can have only a few
                 // millimetres to spare. Finish the leg in both directions.
                 if (path.Index + 1 < path.Count && m.Position.Distance(path.Points[path.Index]) < .001f)

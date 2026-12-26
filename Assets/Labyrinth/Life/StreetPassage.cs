@@ -31,6 +31,47 @@ namespace Labyrinth.Life
             if (pressure.Squared > approaches[id].pressure.Squared) approaches[id] = (seat, pressure, separation);
         }
 
+        // A repeated turn records a waiting place between the out and
+        // return legs. The normal step solver follows these bends, including
+        // after reload. The next leg starts when both shoulders will clear.
+        static void WaitBeside(Footpath path, Point turn, Point wait, Point exit, bool atTurn)
+        {
+            path.Count = 4;
+            path.Index = atTurn ? 1 : 0;
+            path.Points[0] = path.Points[2] = turn;
+            path.Points[1] = wait;
+            path.Points[3] = exit;
+        }
+
+        // Separate beds can feed the same narrow turn. Before two
+        // shoulders meet, give the person nearer that turn room to pass.
+        // Both walkers see the same previous positions. A crowded save
+        // can resume here too, even if both have already stopped.
+        void ShareTurn(int id, Home home, Motion m, Footpath path, ReadOnlySpan<Neighbour> crowd, float radius)
+        {
+            Point turn = home.Turn;
+            float distance = m.Position.Distance(turn);
+            if (distance > 1.1f || Neighbour.Clear(crowd, m.Position, turn, .035f)) return;
+            foreach (ref readonly var mate in before.AsSpan())
+            {
+                if (mate.Id == id || mate.Errand != Errand.Leave || mate.Home.Plot != home.Plot ||
+                    !mate.Home.Turn.Equals(turn) || mate.Position.Distance(m.Position) > 1.5f) continue;
+                float ahead = distance - mate.Position.Distance(turn);
+                if (ahead < 0 || ahead == 0 && mate.Id > id ||
+                    !ground.Visible(m.Position, m.Y + .96f, mate.Position, mate.Y + .96f)) continue;
+
+                // Stop on the approach if there is space. Back down
+                // the bed leg if a shoulder would still block the turn.
+                float room = radius + Shoulder + (mate.LoadKg > 0 ? Basket : 0) + .06f;
+                Point wait = distance < room + .23f ? turn + (home.Bed - turn).Unit * (room + .27f) : m.Position;
+                if (!ground.Clear(m.Position, wait, radius, home.Plot, home) ||
+                    !ground.Clear(wait, turn, radius, home.Plot, home) ||
+                    !Neighbour.Clear(crowd, m.Position, wait, .03f)) continue;
+                WaitBeside(path, turn, wait, home.Approach, true);
+                return;
+            }
+        }
+
         // Only one person fits between the jambs. Someone leaving a
         // furnished house can step back, wait off the line of the door
         // and return to the opening after the incoming person passes.
@@ -59,11 +100,7 @@ namespace Labyrinth.Life
                     if (!ground.Clear(turn, wait, radius, home.Plot, home) ||
                         !ground.Clear(wait, turn, radius, home.Plot, home) ||
                         !Neighbour.Clear(crowd, turn, wait, .03f)) continue;
-                    path.Count = 4;
-                    path.Index = m.Position.Distance(turn) < .065f ? 1 : 0;
-                    path.Points[0] = path.Points[2] = turn;
-                    path.Points[1] = wait;
-                    path.Points[3] = home.Approach;
+                    WaitBeside(path, turn, wait, home.Approach, m.Position.Distance(turn) < .065f);
                     return;
                 }
             }

@@ -55,6 +55,25 @@ independent portable survey for that revision has different bytes.
   destination, work owed, accounting and ownership with their current
   systems. A failed pass or a late delivery is evidence.
 
+## Leaving a shared room
+
+Two beds can empty into the same turn behind a door. When the turn is
+blocked, a walker within 1.1 m checks for a visible housemate leaving
+through that turn. The nearer person passes first. Equal distances favour
+the lower resident number. The other stops clear or backs up along the
+bed leg, checking both directions against the room and the retreat against
+the people present. Allow their two shoulder widths, baskets, 60 mm of
+passing room and another shoulder at the bend. Save the waiting point
+between two copies of the turn just as at a busy doorway. Each footstep,
+pause, sound and new position comes from the ordinary walk.
+
+Run `./lab check life --families 1` to observe the first delayed pair,
+reload them during the wait and follow their movement and events until
+both are outdoors. On a fresh survey of 1 a farmer and a relative used
+to stay 590 mm apart at this bend until the end of the day. Choose
+the next step from current positions so a pair in an older save can
+also leave. No bed, job, wake time or save field changes.
+
 ## Methods and checks
 
 [Reynolds on local steering](https://www.red3d.com/cwr/steer/gdc99/)
