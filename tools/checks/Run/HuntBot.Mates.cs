@@ -150,6 +150,13 @@ namespace Labyrinth.Checks.Run
         void Resume()
         {
             Leave();
+            bool Aboard(Point p) => Harbor.OnBoat(p, game.Phase) || Harbor.OnShip(p);
+            if (stage == "Launch" && Harbor.Davits && (game.Phase == 0 || game.Phase > Harbor.Crossing) &&
+                Aboard(Here) && Aboard(game[BodyId.Tideglass].Position))
+            {
+                FinishPassage();
+                return;
+            }
             if (!Run.Awake)
             {
                 if (!Run.Knows(Mark.WardenDown) && game[DoorId.Sluice].Lift < Open)
@@ -175,27 +182,9 @@ namespace Labyrinth.Checks.Run
             if (Self.Life == Condition.Asleep) { Tick(); return; }
             if (stage == "Crossing" && game.Phase != Harbor.Crossing) { Submit(Board(seat)); return; }
             if (Disembark(seat, out var ashore)) { Submit(ashore); return; }
+            if (ComeAboard(seat, out var passenger)) { Submit(passenger); return; }
             bool aboard = Harbor.OnBoat(Here, game.Phase);
             if (aboard && game.Phase % Harbor.Crossing != 0) { Tick(); return; }
-            if (stage == "Launch" && Harbor.Davits && game.Phase == Harbor.Crossing &&
-                Harbor.OnBoat(front.Position, game.Phase) && (aboard || Harbor.OnPier(Here)))
-            {
-                // On the way back, leave room for the load at centre.
-                // Waiting at normal following distance would leave the
-                // last sailor straddling the hinge when the brow lifts.
-                var bow = Harbor.Passage(game.Phase);
-                Point local = bow.Local(Here);
-                if (local.Z < Tender.HalfLength + 1.2f)
-                {
-                    int rank = seat - Head;
-                    Point target = rank >= 3 ? new Point(0, Tender.Toe + .53f) :
-                        new Point(local.Z > 1.022f ? 0 : rank == 1 ? -.39f : .39f, .73f);
-                    Point d = bow.World(target) - Here;
-                    if (d.Length > .09f) Tick(d.Unit * MathF.Min(1, d.Length * 5), d);
-                    else Tick(look: front.Position - Here);
-                    return;
-                }
-            }
             // Nobody swims after a launch that has gone.
             if (stage == "Launch" && !aboard && game.Phase != Harbor.Crossing) { if (!Defend()) Tick(); return; }
             if (front.Life == Condition.Asleep)
@@ -323,7 +312,9 @@ namespace Labyrinth.Checks.Run
         }
 
         // Everybody has a place in the launch, and it waits for them.
-        Point Thwart(int id) => Harbor.Boat(0) + new Point(id < 2 ? -.42f : .42f, id % 2 == 0 ? .82f : -.82f);
+        // Leave a boot's width and 46 mm for the turn onto the brow.
+        const float PortLane = Mechanics.SailorRadius - Tender.Landing + .046f;
+        Point Thwart(int id) => Harbor.Boat(0) + new Point(id < 2 ? -.42f : .42f, id % 2 == 0 ? .722f : -.788f);
 
         readonly int[] boarding = new int[Rules.Crew];
         int landed;
@@ -338,15 +329,19 @@ namespace Labyrinth.Checks.Run
             var passenger = game[id];
             var boat = Harbor.Passage(game.Phase);
             Point at = boat.Local(passenger.Position);
-            if (at.Z > Tender.HalfLength + .75f) return false;
             int ahead = id == 2 ? 0 : id == 1 && input.Length > 2 ? 2 : id == 3 ? 1 : 0;
+            bool onPier = at.Z > Tender.HalfLength + .75f;
+            if (onPier && (!game.Seat(id).Body.On(Support.Pier) || !game.Seat(ahead).Body.On(Support.Pier)))
+                return false;
             if (game[ahead].Life == Condition.Awake && boat.Local(game[ahead].Position).Z < at.Z + .86f)
             {
                 command = Idle(id);
                 return true;
             }
-            float z = MathF.Abs(at.X) > .14f ? MathF.Min(at.Z, Tender.Toe - .44f) : Tender.HalfLength + 1;
-            Point d = boat.World(new Point(0, z)) - passenger.Position;
+            if (onPier) return false;
+            float lane = id == 1 && at.Z < -.08f ? PortLane : 0;
+            float z = MathF.Abs(at.X - lane) > .14f ? MathF.Min(at.Z, Tender.Toe - .44f) : Tender.HalfLength + 1;
+            Point d = boat.World(new Point(lane, z)) - passenger.Position;
             float yaw = passenger.Yaw + Rules.Clamp(Arc(d.Yaw - passenger.Yaw), -Turn, Turn);
             command = new Command(passenger.Ack + 1, d.Unit * MathF.Min(1, d.Length * 5), yaw, -.08f, Verb.None, passenger.Selected);
             return true;
@@ -375,7 +370,8 @@ namespace Labyrinth.Checks.Run
             else place = Harbor.Boat(0) + new Point(id % 2 == 0 ? -.7f : .7f, id < 2 ? 1.6f : -.4f);
             Point d = place - sailor.Position;
             Point walk = game.Phase == 0 && d.Length > .1f ? d.Unit * MathF.Min(1, d.Length * 6) : default;
-            float yaw = sailor.Yaw + (d.Squared > .0001f ? Rules.Clamp(Arc(d.Yaw - sailor.Yaw), -Turn, Turn) : 0);
+            Point aim = Harbor.Davits && boarding[id] == 3 && walk.Squared == 0 ? Thwart(id ^ 1) - place : d;
+            float yaw = sailor.Yaw + (aim.Squared > .0001f ? Rules.Clamp(Arc(aim.Yaw - sailor.Yaw), -Turn, Turn) : 0);
             return new Command(sailor.Ack + 1, walk, yaw, -.08f, Verb.None, sailor.Selected);
         }
 
@@ -386,12 +382,142 @@ namespace Labyrinth.Checks.Run
             {
                 bool seated = true;
                 for (int id = 0; id < input.Length; ++id)
-                    seated &= Harbor.Davits ? game[id].Position.Distance(Thwart(id)) < .21f :
-                                             Harbor.OnBoat(game[id].Position, 0, .42f, .95f);
+                    seated &= Harbor.Davits
+                        ? game.Seat(id).Body.On(Support.Boat) && game[id].Position.Distance(Thwart(id)) < .11f &&
+                          MathF.Abs(Arc(game[id].Yaw - (Thwart(id ^ 1) - Thwart(id)).Yaw)) < .10f
+                        : Harbor.OnBoat(game[id].Position, 0, .42f, .95f);
                 if (seated) return;
                 Tick();
             }
             throw new Blocked($"boarding the ship's boat{Beside()}");
+        }
+
+        // When the carrier turns down the brow, the first free pair of
+        // hands can go down the open side of the weight to the after seat.
+        // This leaves both forward benches for those still coming aboard.
+        static Point ReturnPlace(int rank) => rank == 1 ? new Point(.604f, -.766f) :
+            new Point(rank == 2 ? -.462f : .434f, .708f);
+        static Point LookAcross(int rank) => new Point(0, rank == 1 ? 1 : -1);
+
+        // Give the weight the short line to the cradle. Two people
+        // go to the trophy rail and another waits forward of the mast.
+        Point WatchPlace(int rank) => Harbor.Ship + (rank switch
+        {
+            1 => ShipLayout.Trophies + new Point(1.11f, .94f),
+            2 => ShipLayout.Foremast + new Point(-.48f, 1.27f),
+            _ => ShipLayout.Trophies + new Point(.99f, -.36f)
+        });
+
+        bool ComeAboard(int id, out Command order)
+        {
+            order = default;
+            if (!Harbor.Davits || stage != "Launch" || id <= Head) return false;
+            var rider = game[id];
+            var boat = Harbor.Passage(game.Phase);
+            Point p = boat.Local(rider.Position);
+            bool aboard = Harbor.OnBoat(rider.Position, game.Phase);
+            int rank = id - Head;
+            if (aboard && (game.Phase > Harbor.Crossing || game.Phase == 0 && game[Head].Life == Condition.Down))
+            {
+                order = Idle(id);
+                if (lead.fallen.Count == 0) return true;
+                var offer = game.Hint(id);
+                if (offer.Action != UseAction.Rescue) return true;
+                for (int i = Head + 1; i < id; i++)
+                {
+                    if (!game[i].Active) continue;
+                    var other = game.Hint(i);
+                    if (other.Action == UseAction.Rescue && other.Target == offer.Target) return true;
+                }
+                order = new Command(rider.Ack + 1, default, rider.Yaw, rider.Pitch, Verb.Use, rider.Selected);
+                return true;
+            }
+            // The road can deliver two followers abreast. Let the
+            // one ahead clear the pier entrance before falling in.
+            if (game.Phase == Harbor.Crossing && rank > 1 && Harbor.OnPier(game[Head].Position) &&
+                !aboard && !Harbor.OnPier(rider.Position) && rider.Position.Distance(Harbor.Landing) < 5)
+            {
+                var prior = game[id - 1];
+                if (prior.Active && prior.Position.Distance(Harbor.Landing) < 5 &&
+                    prior.Position.Z > Harbor.Landing.Z - .96f)
+                {
+                    order = Idle(id);
+                    return true;
+                }
+            }
+            Point to;
+            float arrival = .06f;
+            if (game.Phase == Harbor.Crossing && (Harbor.OnBoat(game[Head].Position, game.Phase) ||
+                Harbor.OnPier(game[Head].Position)) && (aboard || Harbor.OnPier(rider.Position)))
+            {
+                // Stagger the queue on the sloping board. The first
+                // passenger goes round the glass on the starboard side.
+                // The last keeps to that edge past the occupied thwart.
+                var spot = ReturnPlace(rank);
+                var prior = boat.Local(game[id - 1].Position);
+                if (game[id - 1].Active && prior.Z > 1.26f) to = new Point(0, prior.Z + .84f);
+                else if (rank > 1 && game[id - 1].Active && (rank == 2 ? prior.Z > .323f : prior.X > -.306f))
+                    to = new Point(0, rank == 2 ? 1.574f : 2.381f);
+                else if (rank == 3 && p.Z > .794f) to = new Point(.249f, .69f);
+                else if (rank == 3) to = spot;
+                else if (MathF.Abs(p.X) < .24f && p.Z > .776f) to = new Point(0, .686f);
+                // The 73 mm rail on the 1.04 m half beam leaves
+                // 657 mm for the centre of a 310 mm radius sailor.
+                // Reach that lane before turning past the carrier.
+                else if (rank == 1 && p.Z > .3f && p.X < .63f)
+                {
+                    to = new Point(.65f, .674f);
+                    arrival = .018f;
+                }
+                else if (rank == 1 && p.Z > -.3f) to = new Point(.65f, -.6f);
+                else to = spot;
+            }
+            else if (game.Phase == 0 && (aboard || (lead.returning & 1 << id) != 0 && Harbor.OnShip(rider.Position)))
+            {
+                var prior = game[id - 1];
+                if (id != lead.precede && (boat.Local(game[Head].Position).X < 1.28f ||
+                    prior.Active && boat.Local(prior.Position).X < 1.28f)) { order = Idle(id); return true; }
+                Point deck = rider.Position - Harbor.Ship;
+                if (aboard && id == lead.precede && p.Z < -.404f) to = new Point(.638f, -.25f);
+                else if (aboard && id != lead.precede && MathF.Abs(p.Z) > .071f) to = new Point(-.091f, 0);
+                else if (deck.X < -1.52f && deck.Z < 1.27f) to = new Point(-Tender.Offset - 1.36f, 0);
+                else if (rank == 2 && deck.Z < 1.8f)
+                    to = boat.Local(Harbor.Ship + new Point(-1.08f, 2.1f));
+                else to = boat.Local(WatchPlace(rank));
+            }
+            else return false;
+            Point move = boat.World(to) - rider.Position;
+            Point walk = move.Length > arrival ? move.Unit * MathF.Min(1, move.Length * 6) : default;
+            Point gaze = walk.Squared > 0 ? walk : game.Phase == 0 ? Harbor.Cradle - rider.Position : LookAcross(rank);
+            var yaw = rider.Yaw + Rules.Clamp(Arc(gaze.Yaw - rider.Yaw), -Turn, Turn);
+            order = new Command(rider.Ack + 1, walk, yaw, -.08f, Verb.None, rider.Selected);
+            return true;
+        }
+
+        int returning, precede = -1;
+        void GatherAtPier()
+        {
+            if (!Harbor.Davits || input.Length == 1) return;
+            lead.precede = -1;
+            lead.returning = 0;
+            for (int i = seat + 1; i < input.Length; i++)
+                if (game[i].Active && (Harbor.OnPier(game[i].Position) || Harbor.OnBoat(game[i].Position, game.Phase)))
+                    lead.returning |= 1 << i;
+            var boat = Harbor.Passage(game.Phase);
+            bool Ready(int i) => (lead.returning & 1 << i) == 0 || !game[i].Active ||
+                game.Seat(i).Body.On(Support.Boat) && game[i].Position.Distance(boat.World(ReturnPlace(i - seat))) < .076f &&
+                MathF.Abs(Arc(game[i].Yaw - LookAcross(i - seat).Yaw)) < .12f;
+            Until(() => Enumerable.Range(seat + 1, input.Length - seat - 1).All(Ready), 16 * Rules.Hz, "waiting for passengers at the pier");
+        }
+
+        void ClearTheGate()
+        {
+            if (lead.returning == 0) return;
+            bool Clear(int i) => (lead.returning & 1 << i) == 0 || !game[i].Active ||
+                game.Seat(i).Body.On(Support.Ship) && Harbor.OnShip(game[i].Position) &&
+                game[i].Position.Distance(WatchPlace(i - seat)) < .081f &&
+                MathF.Abs(Arc(game[i].Yaw - (Harbor.Cradle - game[i].Position).Yaw)) < .12f;
+            Until(() => Enumerable.Range(seat + 1, input.Length - seat - 1).All(Clear), 10 * Rules.Hz, "disembarking on the ship");
         }
 
         readonly HashSet<int> cramped = new HashSet<int>(); // puzzles with nowhere to stand aside

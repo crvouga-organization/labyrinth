@@ -170,6 +170,11 @@ namespace Labyrinth.Checks.Run
         {
             Sailor p = Self;
             float yaw = p.Yaw;
+            // Keep the weight pointed down the open seat beside the
+            // keeper as the hull turns. A fixed compass bearing would
+            // swing it into the occupied starboard seat.
+            if (!look.HasValue && Loaded && Harbor.Davits && game.Phase > Harbor.Crossing &&
+                game.Seat(seat).Body.On(Support.Boat)) look = -Harbor.Passage(game.Phase).Forward;
             if (look is Point d && d.Squared > .0001f)
                 yaw += Rules.Clamp(Arc(d.Yaw - yaw), -Turn, Turn);
             float tilt = p.Pitch + Rules.Clamp(pitch - p.Pitch, -Turn, Turn);
@@ -289,6 +294,7 @@ namespace Labyrinth.Checks.Run
             Tread();
             if (Harbor.Davits && stage == "Crossing" && game.Phase != Harbor.Crossing) return Board(seat);
             if (Disembark(seat, out var ashore)) return ashore;
+            if (ComeAboard(seat, out var passenger)) return passenger;
             Point goal = trail[Math.Max(0, trail.Count - 1 - 3 * seat)] - p.Position, look = goal;
             // Catch up along the trail, never across the walls.
             int near = -1;
@@ -1005,9 +1011,10 @@ namespace Labyrinth.Checks.Run
             Until(() => game.Phase == Harbor.Crossing, 2 * Harbor.Crossing, "launch");
             if (Harbor.Davits && input.Length > 1)
             {
-                // Leave the thwart sideways before going up the narrow bow.
-                Straight(Harbor.Berth + new Point(0, .621f));
-                Straight(Harbor.Berth + new Point(0, 1.28f));
+                // Use the port side of the brow while the opposite
+                // passenger is still sitting on the starboard bench.
+                Straight(Harbor.Berth + new Point(PortLane, .617f));
+                Straight(Harbor.Berth + new Point(PortLane, 1.28f));
             }
             Straight(Harbor.Landing);
             if (Harbor.Davits)
@@ -1031,7 +1038,11 @@ namespace Labyrinth.Checks.Run
             Straight(Harbor.Ship + new Point(-1, 2.16f));
             Straight(Harbor.Ship + new Point(-1.02f, Tender.Station));
             Straight(Harbor.Boat(0));
-            if (input.Length > 1) Straight(Thwart(0));
+            if (input.Length > 1)
+            {
+                Straight(Thwart(0));
+                Face(Thwart(1), -.08f);
+            }
         }
 
         void BackOnDeck()
@@ -1054,7 +1065,10 @@ namespace Labyrinth.Checks.Run
                 Point d = to - Here;
                 Tick(d.Unit * MathF.Min(1, d.Length * 6), d);
             }
-            if (Here.Distance(to) > .5f) throw new Blocked($"{stage} straight from {Here} y {Self.Y:F2} to {to}, support {game.Seat(seat).Body.Support}, phase {game.Phase}, loaded {Loaded}{Beside()}");
+            // A near miss at a shop can still leave its counter in
+            // reach. At a gate or thwart it can block another sailor.
+            float reach = Harbor.Davits && (stage is "Crossing" or "Launch") ? .08f : .5f;
+            if (Here.Distance(to) > reach) throw new Blocked($"{stage} straight from {Here} y {Self.Y:F2} to {to}, support {game.Seat(seat).Body.Support}, phase {game.Phase}, loaded {Loaded}{Beside()}");
         }
 
         // Out of the water, along the pier, and ring for the launch.
@@ -1401,6 +1415,7 @@ namespace Labyrinth.Checks.Run
                     catch (Blocked) when (++lost < 24) { Tick(verb: Verb.Drop); }
                 }
                 if (trip == 0) Say($"reached the launch {(Run.Ticks - start) / Rules.Hz} s after waking the maze");
+                GatherAtPier();
                 Press(UseAction.Home);
                 Until(() => game.Phase == 0, 2 * Harbor.Crossing, "home berth");
                 if (Harbor.OnBoat(Here, 0)) break;
@@ -1408,7 +1423,40 @@ namespace Labyrinth.Checks.Run
                 Say("overboard");
                 Ashore();
             }
-            BackOnDeck();
+            FinishPassage();
+        }
+
+        // A carrier can fall on the water. Their successor can pick
+        // up the same glass aboard and still walk it through the gate.
+        void FinishPassage()
+        {
+            if (game.Phase > Harbor.Crossing)
+                Until(() => game.Phase == 0, Harbor.Crossing, "recovered passage");
+            // The glass sweeps the starboard aft seat as we turn.
+            // Let its occupant step through the gate first.
+            int first = seat + 1;
+            if (Harbor.Davits && first < input.Length && game[first].Active &&
+                game[first].Position.Distance(Harbor.Boat(0) + ReturnPlace(1)) < .15f)
+            {
+                lead.precede = first;
+                Until(() => !game[first].Active || game[first].Position.X - Harbor.Boat(0).X > 2,
+                    4 * Rules.Hz, "making room to turn the glass");
+            }
+            if (!Loaded)
+            {
+                if (Harbor.OnBoat(Here, 0)) Straight(Harbor.Boat(0));
+                int start = report.Ticks;
+                while (!Loaded)
+                {
+                    if (report.Ticks - start > 12 * Rules.Hz) throw new Blocked("recovering the glass aboard");
+                    int was = report.Ticks;
+                    Regrip();
+                    if (report.Ticks == was) Tick();
+                }
+            }
+            if (Harbor.OnBoat(Here, 0)) BackOnDeck();
+            else Straight(Harbor.Ship + new Point(.58f, 4));
+            ClearTheGate();
             Face(Harbor.Cradle, -.62f);
             Press(UseAction.Stow);
             Until(() => game.Won, 5 * Rules.Hz, "the cradle");
