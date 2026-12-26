@@ -29,7 +29,7 @@ namespace Labyrinth.Simulation
         public static void Bind(Harbor harbor, MotionFrame start, DeferredSolids deferred,
                                 Action<ShipLayout.Piece> install, bool portable = false)
         {
-            foreach (var part in ShipLayout.Pieces)
+            foreach (var part in ShipLayout.Aboard(harbor))
             {
                 if (part.Kind == ShipLayout.Part.Deck || part.Kind == ShipLayout.Part.Sole)
                 {

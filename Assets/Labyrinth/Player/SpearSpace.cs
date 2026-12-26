@@ -187,12 +187,12 @@ namespace Labyrinth.Player
                 for (int i = 0; i < part.Count; ++i)
                 {
                     var s = part.Section(i);
-                    Install(Post(part.Center, s.Bottom, s.Top, s.Radius));
+                    Install(Post(part.SectionCenter(i), s.Bottom, s.Top, s.Radius));
                 }
             }
             foreach (var (wall, low) in Wharf.Parts(island.Port.Harbor)) Wall(wall, low);
             Point hull = island.Port.Harbor.Ship;
-            foreach (var part in ShipLayout.Pieces)
+            foreach (var part in ShipLayout.Aboard(island.Port.Harbor))
                 Wall(new Block(hull + part.Center, part.Half, Harbor.Deck + part.Top), Harbor.Deck + part.Bottom);
             // The body follows the stair nosings. Give the shaft the
             // same pitched face and a clear aperture above the treads.

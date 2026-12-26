@@ -73,9 +73,11 @@ namespace Labyrinth.Contracts
             }
         }
 
-        public static readonly IReadOnlyList<Piece> Pieces = Array.AsReadOnly(Build());
+        public static readonly IReadOnlyList<Piece> Pieces = Array.AsReadOnly(Build(false));
+        static readonly IReadOnlyList<Piece> PortGate = Array.AsReadOnly(Build(true));
+        public static IReadOnlyList<Piece> Aboard(Harbor harbor) => harbor.Davits ? PortGate : Pieces;
 
-        static Piece[] Build()
+        static Piece[] Build(bool davits)
         {
             const float stern = -Harbor.ShipHalfLength, bow = Harbor.ShipHalfLength;
             const float wall = .12f;
@@ -138,12 +140,26 @@ namespace Labyrinth.Contracts
             // Match the varying width of the upper rail. These outward
             // fillers close the corners of the straight deck bearings.
             Fit(Part.Rail, -Harbor.Beam(stern), Harbor.Beam(stern), stern, stern + .16f, -Drop, .94f);
-            Fit(Part.Rail, -Harbor.Beam(bow), Harbor.Beam(bow), bow - .16f, bow, -Drop, 0);
+            Fit(Part.Rail, -Harbor.Beam(bow), Harbor.Beam(bow), bow - .16f, bow, -Drop, davits ? .94f : 0);
+            const float aftGate = Tender.Station - Tender.Gap, foreGate = Tender.Station + Tender.Gap;
+            if (davits)
+            {
+                // A landing tread bridges the rubbing strips. Its end
+                // just meets the inboard edge of the suspended tender.
+                Fit(Part.Deck, Tender.Offset + Tender.HalfBeam, -HalfDeck, aftGate, foreGate, -DeckThickness, 0);
+                Fit(Part.Rail, -HalfDeck, -HalfDeck + .16f, aftGate, foreGate, -Drop, 0);
+            }
             for (float z = stern; z < bow; z += .5f)
             {
                 float inside = MathF.Min(Harbor.Beam(z), Harbor.Beam(z + .5f)) - .16f;
                 Fit(Part.Rail, inside, HalfDeck, z, z + .5f, -Drop, .94f);
-                Fit(Part.Rail, -HalfDeck, -inside, z, z + .5f, -Drop, .94f);
+                if (!davits || z + .5f <= aftGate || z >= foreGate)
+                    Fit(Part.Rail, -HalfDeck, -inside, z, z + .5f, -Drop, .94f);
+                else
+                {
+                    if (z < aftGate) Fit(Part.Rail, -HalfDeck, -inside, z, aftGate, -Drop, .94f);
+                    if (z + .5f > foreGate) Fit(Part.Rail, -HalfDeck, -inside, foreGate, z + .5f, -Drop, .94f);
+                }
             }
             return list.ToArray();
         }

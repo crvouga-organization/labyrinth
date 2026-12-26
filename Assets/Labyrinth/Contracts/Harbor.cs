@@ -44,20 +44,44 @@ namespace Labyrinth.Contracts
             addedBays = (byte)(bays - IssuedBays);
             Landing = landing;
         }
-        public Point Berth => Landing - new Point(0, PierLength + BoatHalfLength);
+        public int Crossing => Davits ? Tender.Passage : Journey;
+        public float LaunchHalfLength => Davits ? Tender.HalfLength : BoatHalfLength;
+        public float LaunchHalfWidth => Davits ? Tender.HalfBeam : BoatHalfWidth;
+        public Point Berth => Landing - new Point(0, PierLength + LaunchHalfLength);
+        public Point Ship
+        {
+            get
+            {
+                // Keep the originally sounded datum, including its float
+                // evaluation order, for the keel and every saved crew seat.
+                Point berth = Landing - new Point(0, PierLength + BoatHalfLength);
+                return berth - new Point(0, LaunchRun) - new Point(0, BoatHalfLength + ShipHalfLength);
+            }
+        }
+        public BoatPose Passage(float phase)
+        {
+            if (!(phase >= 0 && phase <= 2*Crossing)) throw new ArgumentOutOfRangeException(nameof(phase));
+            if (Davits) return Tender.Fit(this, phase);
+            float u = Math.Min(phase, 2 * Journey - phase) / Journey;
+            return new BoatPose(Berth - new Point(0, LaunchRun * (1 - Rules.Ease(u))), Deck);
+        }
         public Point Boat(int phase)
         {
-            if (phase < 0 || phase >= Journey * 2) throw new ArgumentOutOfRangeException(nameof(phase));
-            float u = Math.Min(phase, 2 * Journey - phase) / (float)Journey;
-            return Berth - new Point(0, LaunchRun * (1 - Rules.Ease(u)));
+            if ((uint)phase >= 2*Crossing) throw new ArgumentOutOfRangeException(nameof(phase));
+            return Passage(phase).Center;
         }
-        public Point Ship => Boat(0) - new Point(0, BoatHalfLength + ShipHalfLength);
+        public float BoatFloor(int phase) => Passage(phase).Sole;
+        public float BoatStanding(Point p, int phase) => Passage(phase).Floor(p);
+        public bool HeadToPier(int phase) => phase < Crossing;
+        public float Fall(int phase) => Passage(phase).Paid;
+        public Point Recall(int phase) => phase == 0 ? Berth + new Point(0, LaunchHalfLength + .64f) :
+            Ship + (Davits ? Tender.Bell : new Point(0, ShipHalfLength - .58f));
         public Point Cradle => Ship + new Point(1.62f, 3.05f);
         public Point Seat(int id) => Ship + new Point((id & 1) == 0 ? -0.68f : 0.68f, 4 + 1.6f * (id / 2));
         public bool OnBoat(Point p, int phase, float padX = 0, float padZ = 0)
         {
-            Point d = p - Boat(phase);
-            return MathF.Abs(d.X) <= BoatHalfWidth - padX && MathF.Abs(d.Z) <= BoatHalfLength - padZ;
+            if ((uint)phase >= 2*Crossing) throw new ArgumentOutOfRangeException(nameof(phase));
+            return Passage(phase).Contains(p,padX,padZ);
         }
         public bool OnPier(Point p, float pad = 0)
         {
@@ -72,7 +96,9 @@ namespace Labyrinth.Contracts
         public bool OnShip(Point p)
         {
             Point d = p - Ship;
-            return MathF.Abs(d.Z) <= ShipHalfLength && MathF.Abs(d.X) <= Beam(d.Z);
+            return MathF.Abs(d.Z) <= ShipHalfLength && (MathF.Abs(d.X) <= Beam(d.Z) ||
+                Davits && d.X < 0 && d.X >= Tender.Offset + Tender.HalfBeam &&
+                MathF.Abs(d.Z - Tender.Station) <= Tender.Gap);
         }
 
         // Longitudinal offsets and half-beam. Interpolate along the actual hull.
