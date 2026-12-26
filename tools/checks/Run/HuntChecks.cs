@@ -21,6 +21,44 @@ namespace Labyrinth.Checks
             new Habits("clumsy", .35f, true, false),
         };
 
+        // Compare a clear place beside each fire, the same place a storey
+        // higher, and any part of the nominal reach across intact stone.
+        static void CheckHearths(IIsland island, RunPlan plan)
+        {
+            var run = new RunState(plan);
+            run.Crew[0].Health = 2;
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                var fire = plan.Spots[i];
+                if (fire.Kind != SpotKind.Hearth || fire.Ring == Ring.None || !run.Burning(i)) continue;
+                bool open = false;
+                for (int j = 0; j < 24; j++)
+                {
+                    Point way = Point.Forward(j * MathF.PI / 12);
+                    Point near = fire.At + way * 1.7f;
+                    float y = island.Sample(near).Y;
+                    if (!open && !plan.Built.Inside(near, y, y + 1.7f, Simulation.Mechanics.SailorRadius, run, 0) &&
+                        run.Mending(0, near, false, y))
+                    {
+                        Require(!run.Mending(0, near, true, y) && !run.Mending(0, near, false, y + 6),
+                            $"Moving or on the wrong floor by the fire at {fire.At} on {island.Seed}");
+                        open = true;
+                    }
+                    Point far = fire.At + way * (RunRules.FireReach - .1f);
+                    float ground = island.Sample(far).Y;
+                    if (!run.Mending(0, far, false, ground)) continue;
+                    foreach (var wall in island.FittedWalls())
+                    {
+                        if (!wall.Contains(fire.At, RunRules.FireReach) || wall.Top <= MathF.Max(fire.Y, ground) + 1) continue;
+                        for (int k = 1; k < 16; k++)
+                            Require(!wall.Contains(fire.At + (far - fire.At) * (k / 16f)),
+                                $"Heat crossed {wall.Center} from {fire.At} to {far} on {island.Seed}");
+                    }
+                }
+                Require(open, $"No clear place to rest by the fire at {fire.At} on {island.Seed}");
+            }
+        }
+
         // Whatever the plan calls a court, somebody has to be able to walk to,
         // with their arms full, before and after the walls come down.
         static int CheckWays(IIsland island)
@@ -56,6 +94,7 @@ namespace Labyrinth.Checks
             foreach (uint visit in new uint[] { 0, 2 })
             {
                 var plan = RunPlan.For(island, visit);
+                CheckHearths(island, plan);
                 var places = plan.Maze.Bays.Where(b => b.Depth >= 0).Select(b => b.At).Concat(plan.Spots.Select(Destination)).ToList();
                 courts = places.Count - plan.Spots.Count;
                 Require(plan.Maze.Heart >= 0 && plan.Maze.Bays[plan.Maze.Heart].Depth >= 0, $"seed {island.Seed} has no way to the heart");

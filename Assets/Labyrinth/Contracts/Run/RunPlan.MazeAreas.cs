@@ -59,6 +59,25 @@ namespace Labyrinth.Contracts
         public IReadOnlyList<Riser> Risers => risers;
         public Buildings Built { get; } = new Buildings();
 
+        // Radiant heat from the bowl to a resting sailor. The same wall
+        // volumes stop a sight ray. Stairs and moving parts keep their
+        // current heights, so standing over a flame is not standing by it.
+        internal bool ByHearth(in Spot fire, Point at, float? feet, RunState run)
+        {
+            float y = feet ?? island.Sample(at).Y;
+            float rise = y - fire.Y;
+            if ((fire.At - at).Squared + rise * rise >= RunRules.FireReach * RunRules.FireReach) return false;
+            float from = fire.Y + .8f, to = y + 1;
+            var walls = island.FittedWalls();
+            for (int i = 0; i < walls.Count; i++)
+            {
+                Block b = walls[i];
+                if (b.Contains(fire.At, RunRules.FireReach) &&
+                    new MillPart(b, float.NegativeInfinity).Crosses(fire.At, from, at, to, 0, 0)) return false;
+            }
+            return !Built.Crosses(fire.At, from, at, to, run, run.Ticks);
+        }
+
         public AreaKind AreaOf(int bay) => (uint)bay < (uint)areaOf.Length ? (AreaKind)areaOf[bay] : AreaKind.None;
         public AreaKind AreaAt(Point p) => areaOf.Length == 0 ? AreaKind.None : AreaOf(Maze.Find(p));
 

@@ -83,12 +83,17 @@ namespace Labyrinth.Contracts
             AwakeTicks < Rules.Hz * (plan.Spots[spot].Ring == Ring.Stone ? RunRules.InnerFires : plan.Spots[spot].Ring == Ring.Hedge ? RunRules.OuterFires : int.MaxValue / 64);
 
         // Whether somebody here is getting their breath back.
-        public bool Mending(int seat, Point at, bool moving)
+        public bool Mending(int seat, Point at, bool moving, float? feet = null)
         {
             var v = Crew[seat];
             if (moving || plan.Edition < 2 || v.Health == 0 || v.Health >= v.Most * 3 / 4) return false;
             for (int i = 0; i < plan.Spots.Count; i++)
-                if (plan.Spots[i].Kind == SpotKind.Hearth && plan.Spots[i].Ring != Ring.None && plan.Spots[i].At.Distance(at) < RunRules.FireReach && Burning(i)) return true;
+            {
+                var fire = plan.Spots[i];
+                if (fire.Kind != SpotKind.Hearth || fire.Ring == Ring.None ||
+                    (fire.At - at).Squared >= RunRules.FireReach * RunRules.FireReach || !Burning(i)) continue;
+                if (plan.Edition < 3 || plan.ByHearth(fire, at, feet, this)) return true;
+            }
             return false;
         }
 

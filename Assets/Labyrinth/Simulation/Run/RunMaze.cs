@@ -44,7 +44,8 @@ namespace Labyrinth.Simulation
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
                 if (run.Snare[seat] > 0) run.Snare[seat]--;
-                if ((run.Ticks + seat) % RunRules.FireBeat == 0 && crew[seat].Active && run.Mending(seat, crew[seat].Position, crew[seat].Moving)) Mend(seat, 1);
+                if ((run.Ticks + seat) % RunRules.FireBeat == 0 && crew[seat].Active &&
+                    run.Mending(seat, crew[seat].Position, crew[seat].Moving, crew[seat].Y)) Mend(seat, 1);
                 if (!InMaze(seat, out int bay)) { run.Doze[seat] = 0; continue; }
                 if (Staked(crew[seat].Position, crew[seat].Y)) Hurt(seat, byte.MaxValue / 2, (byte)Harm.Stakes, default, pierce: true);
                 if (Of(seat).Climb == 0) Brave(seat, bay);

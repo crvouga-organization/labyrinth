@@ -73,7 +73,7 @@ namespace Labyrinth.Player
                 if (warn) return "The shelves are rustling   /   Stand still when they rise";
                 if (run.Hush > RunRules.HushMost / 2) return "Quieter   /   The books are listening";
             }
-            return run.Mending(seat, p.Position, p.Moving) ? "You get your breath back by the fire" : "";
+            return run.Mending(seat, p.Position, p.Moving, p.Y) ? "You get your breath back by the fire" : "";
         }
     }
 
