@@ -134,6 +134,7 @@ namespace Labyrinth.Checks
                 var v = Planted(town, new Village(town, families: true));
                 var home = v.Residents[host].Home;
                 var here = new bool[v.Residents.Length];
+                var poured = new bool[v.Residents.Length];
                 var prior = v.Residents.ToArray();
                 var nobody = Array.Empty<Sailor>();
                 int patrons = 0, high = 0, working = 0, portions = 0, kg = 0;
@@ -163,13 +164,19 @@ namespace Labyrinth.Checks
                             if (r.Job == Job.Sit)
                             {
                                 Require(r.Phase == 0, "Lifted a dry cup");
-                                dry++;
+                                if (prior[i].Job == Job.Drink) returned++;
+                                else if (prior[i].Job != Job.Sit) poured[i] = false;
+                                if (!poured[i]) dry++;
                             }
                             else
                             {
-                                if (prior[i].Job != Job.Drink) served++;
+                                if (prior[i].Job != Job.Drink)
+                                {
+                                    Require(!poured[i], "A guest received a second helping");
+                                    poured[i] = true;
+                                    served++;
+                                }
                                 if (prior[i].Phase == 0 && r.Phase > 0) drinks++;
-                                if (prior[i].Phase > 0 && r.Phase == 0) returned++;
                                 if (!called && r.Phase > .2f && r.Phase < .25f)
                                 {
                                     CallAtTable(town, v, i, place);

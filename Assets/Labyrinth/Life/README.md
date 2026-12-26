@@ -77,11 +77,16 @@ portion of meal or fish, with a minimum reserve of two litres. Another
 litre supplies one jug for a guest and at most one companion. A seated
 guest who arrives before the delivery waits with an empty cup.
 
-For these family members the saved visit flag remembers a spare helping,
-the job distinguishes a waiting guest from a served one and motion phase
-tracks the four seconds from reaching to putting down the empty cup.
-An unfinished jug leaves with its last guest. A pair can converse even
-when the kitchen is dry. They face one another and take at least a second
+For a visiting family member the remembered amount at the inn counts
+helpings received at the current place. Zero means none, one means
+their own portion and two includes one for a companion. An unfinished
+jug leaves with its guest. A householder still records the litres in the
+kitchen. The drinking job and motion phase cover the four seconds from
+reaching to putting down the empty cup. A spare already poured at an
+older table can still pass to a neighbour. In an earlier checkpoint
+an idle guest and one with an empty cup could look identical. Both
+keep their seat and leave the cup down until a new visit, without
+another charge. A pair can converse even when the kitchen is dry. They face one another and take at least a second
 to listen before replying. A nearby visitor can call to the nearer guest.
 The guest swallows first, then answers if the caller is still in sight and
 near enough. The saved glance, partner and alarm tick carry the same

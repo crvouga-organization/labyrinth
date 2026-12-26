@@ -36,20 +36,34 @@ namespace Labyrinth.Life
             return -1;
         }
 
-        // One litre from the common kitchen serves a guest and at
-        // most one companion. Visit remembers the spare portion across
-        // a save. Never tap the water already needed for cooked meals.
-        bool DrawWater(ref Resident r, Mind m, int neighbour)
+        // The innkeeper sees litres in the kitchen. A visiting member
+        // of the family sees the helpings at their own place. One is
+        // theirs. A second can go to a neighbour once. No water set
+        // aside for cooked meals goes into the common jug.
+        const int Inn = (int)Errand.Inn;
+        static int Helpings(Mind guest)
         {
-            if (neighbour >= 0 && people[neighbour].Job == Job.Drink && minds[neighbour].Visit)
+            // An earlier jug recorded only the spare. Hand it over
+            // once, even if the neighbour takes their turn first.
+            if (guest.Visit)
             {
-                minds[neighbour].Visit = false;
+                guest.Visit = false;
+                guest.Seen[Inn] = 2;
+            }
+            return guest.Seen[Inn];
+        }
+
+        bool DrawWater(in Resident r, Mind m, int neighbour)
+        {
+            if (neighbour >= 0 && Helpings(minds[neighbour]) == 2)
+            {
+                minds[neighbour].Seen[Inn] = m.Seen[Inn] = 1;
                 return true;
             }
             int portions = Inventory(Errand.Inn, Goods.Fish) + Inventory(Errand.Inn, Goods.Meal);
             if (Inventory(Errand.Inn, Goods.Water) <= Math.Max(2, portions)) return false;
-            --stores[(int)Errand.Inn, (int)Goods.Water];
-            m.Visit = true;
+            --stores[Inn, (int)Goods.Water];
+            m.Seen[Inn] = 2;
             Cue(Source.Resident, r.Id, LifeCue.Drink, r.Motion, .23f, 1, Goods.Water);
             return true;
         }
@@ -85,6 +99,7 @@ namespace Labyrinth.Life
 
         static void LeaveTable(Mind m)
         {
+            m.Seen[Inn] = 0;
             m.Visit = m.Alarm = false;
             m.Glance = 0;
         }
@@ -152,14 +167,17 @@ namespace Labyrinth.Life
 
         void AtSupper(ref Resident r, Mind m, in DiningPlace place)
         {
-            bool served = r.Job == Job.Drink;
-            float sip = served ? r.Phase : 0;
+            // Older visits used Drink both for idle motion and for a
+            // finished cup. Without a known portion leave the cup down
+            // and close that order. Never pour or debit it a second time.
+            bool drinking = r.Job == Job.Drink;
+            float sip = drinking && Helpings(m) > 0 ? r.Phase : 0;
+            if (drinking && m.Seen[Inn] == 0) m.Seen[Inn] = 1;
             bool ready = Guest(r, out _) && m.Work < Spell(Pastime.Tavern, m) - Hz;
             int other = Company(r, place, out var beside);
             bool time = m.Work > 5 * Hz && !Homeward(r, m, r.Position, 19);
-            bool first = !served && ready && time && m.Glance == 0 && (Tick + (ulong)r.Id) % Hz == 0 &&
-                         DrawWater(ref r, m, other);
-            Pause(ref r, m, served || first ? Job.Drink : Job.Sit, place.At + place.Facing);
+            bool first = m.Seen[Inn] == 0 && ready && time && m.Glance == 0 && (Tick + (ulong)r.Id) % Hz == 0 &&
+                         DrawWater(r, m, other);
             if (sip > 0)
             {
                 sip += 1f / (4 * Hz);
@@ -167,6 +185,7 @@ namespace Labyrinth.Life
             }
             // One measured helping, one reach, one empty cup back.
             // The guest can keep their place and talk after the last sip.
+            Pause(ref r, m, first || sip > 0 ? Job.Drink : Job.Sit, place.At + place.Facing);
             r.Motion.Phase = first ? 1f / (4 * Hz) : sip;
             if (!ready) return;
             TableTalk(r, m, place, other, beside);
