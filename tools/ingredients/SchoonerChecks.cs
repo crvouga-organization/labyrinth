@@ -13,7 +13,7 @@ namespace Labyrinth.Baking
         {
             var gear = family.Model("davits").Geometry.Vertices;
             var room = family.Model("quarters").Geometry.Vertices;
-            bool Near(V[] points, V at, float radius) => points.Any(p => V.DistanceSquared(p,at) < radius*radius);
+            bool Near(Vertex[] points, V at, float radius) => points.Any(p => V.DistanceSquared(new V(p.X,p.Y,p.Z),at) < radius*radius);
             foreach (int side in new[] {-1,1})
             {
                 if (!Near(gear,new V(side*.995f,Harbor.Deck+.681f,9.44f),.223f))
