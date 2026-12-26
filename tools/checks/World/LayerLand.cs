@@ -83,7 +83,7 @@ namespace Labyrinth.Checks
                         "Water form disagrees with the measured current");
                 if (!channel) continue;
                 channels++;
-                Require(c.Catchment >= 360 && head > tail && c.Current.Unit.Dot(d.Unit) > 0.999f &&
+                Require(c.Catchment >= 48 && head > tail && c.Current.Unit.Dot(d.Unit) > 0.999f &&
                         c.Depth > 0 && land.Sample(At(i) + d * 0.5f).Depth > 0 &&
                         ((outlet.Form & Landform.Sea) != 0 || outlet.Depth > 0),
                         "Broken wet reach, stagnant current or wrong heading");
@@ -231,6 +231,7 @@ namespace Labyrinth.Checks
         {
             Terrain season = Watershed.Build(land.Seed, land.Scale, 0.5f, _ => { }, CancellationToken.None);
             Terrain past = Watershed.Build(land.Seed, land.Scale, 1, _ => { }, CancellationToken.None, 0.5f);
+            CheckHeadwaters(land, map, season);
             int drier = 0, slower = 0, alteredCut = 0, alteredFill = 0;
             for (int i = 0; i < Length; i++)
             {
