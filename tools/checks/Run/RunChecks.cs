@@ -296,16 +296,45 @@ namespace Labyrinth.Checks
             string kept = Print(first) + string.Join(";", first.Lairs.Select(l => $"{l.Kind} {l.At} {l.Bay} {l.Threat} {l.Woken}")) +
                 string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
                 $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";
-            string mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(kept))).Substring(0, 16);
+            static string Mark(string value) => Convert.ToHexString(System.Security.Cryptography.SHA256
+                .HashData(System.Text.Encoding.UTF8.GetBytes(value))).Substring(0, 16);
+            string mark = Mark(kept);
             var port = island.Port.Harbor;
-            var pins = port.Davits ? SurveyedPorts : port.Bays == Harbor.IssuedBays ? FirstEdition : WorkingPorts;
-            Require(!pins.TryGetValue(island.Seed, out string want) || mark == want, $"the first edition of seed {island.Seed} changed to {mark}");
+            if (port.Davits)
+            {
+                // The landing can stay put while a different road moves a
+                // roadside camp. Identify the survey from the saved road
+                // independently of the plan we are checking. An unrecognised
+                // road on either pinned island needs its own comparison.
+                if (SurveyedPorts.TryGetValue(island.Seed, out var roads))
+                {
+                    string road = Mark(string.Join(";", island.Road));
+                    Require(roads.TryGetValue(road, out string want) && mark == want,
+                        $"the first edition of seed {island.Seed}, road {road} changed to {mark}");
+                }
+            }
+            else
+            {
+                var pins = port.Bays == Harbor.IssuedBays ? FirstEdition : WorkingPorts;
+                Require(!pins.TryGetValue(island.Seed, out string want) || mark == want,
+                    $"the first edition of seed {island.Seed} changed to {mark}");
+            }
             Console.WriteLine($"seed {island.Seed}: first edition {mark}");
         }
 
-        static readonly Dictionary<ulong, string> SurveyedPorts = new Dictionary<ulong, string>
+        static readonly Dictionary<ulong, Dictionary<string, string>> SurveyedPorts = new()
         {
-            { 18446744073709551615UL, "DC0E88E00B5D03A6" }, { 0UL, "D590BF6F60D230A8" }
+            [ulong.MaxValue] = new()
+            {
+                ["B9169E5992097753"] = "DC0E88E00B5D03A6",
+                ["8372A6CF1582A871"] = "55F5E399F25A41D6"
+            },
+            [0] = new()
+            {
+                ["9103B76E9B87E2F9"] = "D590BF6F60D230A8",
+                ["F5A7A11D203FA3A3"] = "D1BD5347452E3FAA",
+                ["5FBA6B2017161653"] = "37BE704E55C8F4D1"
+            }
         };
 
         static readonly Dictionary<ulong, string> WorkingPorts = new Dictionary<ulong, string>
