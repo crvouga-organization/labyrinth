@@ -62,12 +62,14 @@ namespace Labyrinth.Checks
                 foreach (string seed in args.Skip(2)) CheckDoors(Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None).First);
                 return;
             }
+            static Chart Survey(string input) => input.EndsWith(".chart", StringComparison.Ordinal)
+                ? Surveyor.Read(File.ReadAllBytes(input))
+                : Surveyor.Create(ulong.Parse(input), null, CancellationToken.None);
             if (args.Length > 2 && args[1] == "hut")
             {
                 foreach (string seed in args.Skip(2))
                 {
-                    var pair = seed.EndsWith(".chart", StringComparison.Ordinal) ? Surveyor.Read(File.ReadAllBytes(seed)) :
-                        Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None);
+                    var pair = Survey(seed);
                     CheckHut(pair.First, RunPlan.For(pair.First));
                     CheckHutLife(pair);
                     Tests.Journey.JourneyDriver.VisitHut(pair);
@@ -78,7 +80,7 @@ namespace Labyrinth.Checks
             {
                 foreach (string seed in args.Skip(2))
                 {
-                    var pair = Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None);
+                    var pair = Survey(seed);
                     CheckSalvage(pair.First, RunPlan.For(pair.First));
                     Tests.Journey.JourneyDriver.VisitSalvage(pair);
                 }
