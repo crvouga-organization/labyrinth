@@ -164,8 +164,10 @@ namespace Labyrinth.Checks
             float headroom = 99;
             string least = "";
             for (int seat = 0; seat < Rules.Crew; ++seat)
+            foreach (var armour in new[] { Ware.None, Ware.Jerkin, Ware.Mail })
             {
-                var cut = Outfit.Crew(People, seat);
+                var uniform = Outfit.Crew(People, seat);
+                var cut = armour == Ware.None ? uniform : Outfit.Crew(People, seat, armour);
                 foreach (var (x, z, n) in new[] { (.34f,-7.62f,0), (-.75f,2.86f,1), (-.75f,3.76f,2),
                                                   (.75f,2.86f,3), (.75f,3.76f,4) })
                 {
@@ -178,13 +180,14 @@ namespace Labyrinth.Checks
                     var input = BodyInput.Crew(sailor, default, floor, floor);
                     input.RestAboard(harbor, sailor);
                     Require(!input.Bed.Active, "entered the berth without choosing sleep");
-                    var rig = new BodyMotion(cut);
+                    var rig = new BodyMotion(uniform);
                     rig.Step(input, Rules.Seconds);
                     sailor.Life = Condition.Asleep;
                     input = BodyInput.Crew(sailor, default, floor, floor);
                     input.RestAboard(harbor, sailor);
                     Require(ShipBerth.Beside(harbor, sailor, out var bunk) && bunk.Number == n &&
                         input.Bed.Active && input.Bed.Bed.Equals(bunk.Center), "wrong berth");
+                    rig.FitBed(cut);
                     var restored = new BodyMotion(cut).Step(input, Rules.Seconds);
                     BodyPose settled = default;
                     for (int i = 0; i < 3*Rules.Hz; ++i)
@@ -197,13 +200,13 @@ namespace Labyrinth.Checks
                         if (clearance < headroom)
                         {
                             headroom = clearance;
-                            least = $"seat {seat} bed {n} frame {i}";
+                            least = $"seat {seat} {armour} bed {n} frame {i}";
                         }
                     }
                     Require(settled.Life == Condition.Asleep && settled.Blink == 1 && settled.Recline == 1 &&
                         Vector3.Distance(settled.Head, restored.Head) < .001f &&
                         Vector3.Distance(settled.Pelvis, restored.Pelvis) < .001f, "sleeper changed beds on reload");
-                    fit.Observe(cut, settled, input.Bed);
+                    fit.Observe(rig.Clothing(cut), settled, input.Bed);
                     ++cases;
                 }
             }

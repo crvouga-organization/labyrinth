@@ -50,7 +50,7 @@ namespace Labyrinth.Motion
         void Wear(params string[] pieces) { foreach (var p in pieces) if (p != null) Wears.Add(p); }
 
         // A resident, a guest of the run, or anybody else with a wardrobe.
-        // For bed they hang up the hat. A coif stays on.
+        // For bed they hang up the hat and unshoulder their bag. A coif stays on.
         public static Look Of(Figure figure, BodyShape shape, in Wardrobe worn, bool forBed = false)
         {
             var look = new Look(figure, shape.Identity) { forBed = forBed };
@@ -203,7 +203,10 @@ namespace Labyrinth.Motion
             Wear(rolled ? "skin.forearms" : "skin.hands");
             Lower(gown, boots, Unit(76) < .35f);
             if (worn.Cut != Garment.Mantle && Unit(77) < (work == Trade.Fish ? .4f : .16f)) Wear("scarf");
-            if (Unit(78) < (work == Trade.Market ? .7f : .22f)) Wear("strap", "satchel");
+            if (Unit(78) < (work == Trade.Market ? .7f : .22f))
+            {
+                if (!forBed) Wear("strap", "satchel");
+            }
             else if (worn.Cut != Garment.Jacket && Unit(79) < .45f) Wear("pouch");
         }
 
@@ -282,9 +285,9 @@ namespace Labyrinth.Motion
         // The four of the home ship. Nobody should have to look twice to know
         // which of them is on the far bank, so height, outline and the two
         // largest colours all differ.
-        public static Look Crew(Figure figure, BodyShape shape, int seat, Ware armour = Ware.None)
+        public static Look Crew(Figure figure, BodyShape shape, int seat, Ware armour = Ware.None, bool forBed = false)
         {
-            var look = new Look(figure, (ulong)seat);
+            var look = new Look(figure, (ulong)seat) { forBed = forBed };
             look.Sailor(shape, seat, armour);
             return look;
         }
@@ -327,10 +330,12 @@ namespace Labyrinth.Motion
                 case 2: // The purser: white sleeves, a black vest, a wide hat and a satchel.
                     Shape("male", .85f); Shape("thin", .45f); Shape("african", .85f); Shape("head-rectangular", .4f); Shape("chin-prominent", .4f);
                     Colours(0x5a3525, 0x120e0d, 0x29292e, 0xd6ccb4, 0x857558, 0x563a26, 0x9a8249, 0x7f7667, 0x3b2414);
-                    Hair("crop", "hat.felt");
-                    Wear("hat.felt", "brow.full", "beard.lip");
+                    string brim = forBed ? null : "hat.felt";
+                    Hair("crop", brim);
+                    Wear(brim, "brow.full", "beard.lip");
                     if (plated) Over(); else Wear("undershirt", "vest", "sash");
-                    Wear("skin.hands", "breeches", "stockings", "shoes", "strap", "satchel");
+                    Wear("skin.hands", "breeches", "stockings", "shoes");
+                    if (!forBed) Wear("strap", "satchel");
                     break;
                 default: // The forager: a moss green cape over madder wool and a cloud of red hair.
                     Shape("male", -.75f); Shape("heavy", .3f); Shape("hips", .4f); Shape("head-round", .5f); Shape("nose-point-up", .5f);

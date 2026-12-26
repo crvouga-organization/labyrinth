@@ -84,6 +84,10 @@ internal static partial class Shot {
     if (b.Doing == "fall" && beat < 1.3f && t > 3) input.Life = Condition.Down; if (b.Act != null) input.Blow = b.Blow;
     input.Lantern = b.Lamp; b.Pose = b.Motion.Step(input, dt); b.Last = input;
   }
+  static void Wear(Being b) {
+    var worn = b.Motion.Clothing(b.Day);
+    if (worn != b.Wears) { b.Wears = worn; b.Rig = new FigureRig(worn.Figure, worn.Body); }
+  }
   // The same reading of a resident that Player/Engine/People.cs makes.
   static void Living(Being b, in Resident r, float alpha, float dt, Village village) {
     var now = new ActorPose(r.Id, ActorKind.Resident, new PropPose(r.Position, r.Y, r.Yaw), r.Velocity, r.Gaze, r.LoadKg, r.Phase, r.Slope, pose: (byte)r.Job);
@@ -94,10 +98,10 @@ internal static partial class Shot {
     if (input.Dining.Height > 0 && input.Sip == 0)
       foreach (ref readonly var guest in village.Residents)
         if (guest.Job is Job.Sit or Job.Drink) CommonTable.Listen(ref input, r.Identity.Height, guest.Position, guest.Identity.Height);
-    var worn = input.Bed.Active ? b.Day.Night : b.Day; if (worn != b.Wears) { b.Wears = worn; b.Rig = new FigureRig(worn.Figure, worn.Body); }
     if (now.Velocity.Squared > 0) input.WalkCycle = before.Velocity.Squared > 0 ? Walking.Blend(before.Phase, now.Phase, alpha) : now.Phase % 1;
     else input.Work = WorkObservation.Observe(S, now, before, alpha);
     b.Pose = b.Motion.Step(input, dt); b.Last = input; if (alpha >= 1) b.Before = now;
+    Wear(b);
   }
   // Whoever a run adds waits at a stall or a landing.
   struct Watch {
@@ -118,6 +122,7 @@ internal static partial class Shot {
       b.Last = CounterWork.AtHome(Run.Hut, prior.Host, now.Host, 1, alpha, seconds);
       b.At = b.Last.Position;
       b.Pose = b.Motion.Step(b.Last, dt);
+      Wear(b);
       return;
     }
     var at = b.At = spot.PersonAt;

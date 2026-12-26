@@ -72,6 +72,7 @@ namespace Labyrinth.Player
             input.Wind = frame.Wind;
             input.Rain = frame.Rain;
             var pose = figure.Motion.Step(input, dt);
+            figure.View.Wear(figure.Motion.Clothing(figure.Outfit));
             figure.View.Show(pose, new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z));
             if (food != Ware.None) scene.Bundle(food, HuntScavenger.Held(pose, food));
             if (input.Work.Seller.HasValue && (frame.Eye - input.Position).Squared < 25 * 25)

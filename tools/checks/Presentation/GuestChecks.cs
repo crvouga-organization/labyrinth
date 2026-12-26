@@ -34,7 +34,7 @@ namespace Labyrinth.Checks
                 Require(settled.Life == Condition.Asleep && settled.Blink == 1 && settled.Recline == 1 &&
                     Vector3.Distance(settled.Head, joined.Head) < .001f &&
                     Vector3.Distance(settled.Pelvis, joined.Pelvis) < .001f, "changed guest beds on joining");
-                fit.Observe(cut, settled, resting.Bed);
+                fit.Observe(rig.Clothing(cut), settled, resting.Bed);
             }
             Require(fit.EndMargin > 0 && fit.SideMargin > 0 && fit.Low > -.012f,
                     $"guest off the pallet, lowest {fit.Low * 1000:F1} mm at {fit.Lowest}");

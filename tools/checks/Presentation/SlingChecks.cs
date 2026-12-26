@@ -14,6 +14,7 @@ namespace Labyrinth.Checks
         static bool CheckSling(Outfit cut, Look look)
         {
             if (!look.Wears.Contains("satchel")) return false;
+            CheckUnshoulder(cut, BedSupport.Centred(default, new Point(0, 1), 0, 2.5f));
             var d = cut.Body;
             var rig = new FigureRig(People, d);
             var motion = new BodyMotion(cut);
@@ -78,6 +79,41 @@ namespace Labyrinth.Checks
             Require(count > 0 && nearest > .002f * .002f && loose < .002f * .002f,
                 $"Satchel on {cut.Shape.Identity} arm {1000*MathF.Sqrt(nearest):F2} mm, loop {1000*MathF.Sqrt(loose):F2} mm");
             return true;
+        }
+
+        // A satchel used to pass as mattress padding. Measure contact
+        // at the clothed hips, even when only packed corners remain.
+        static void CheckUnshoulder(Outfit day, BedSupport bed)
+        {
+            var input = new BodyInput(bed.Bed, bed.MatY, 0, default, default, default) { Stint = Stint.Sit };
+            var seated = new BodyMotion(day);
+            seated.Step(input, 0);
+            Require(seated.Clothing(day) == day, "sitting down put away a traveller's pack");
+            input.Stint = Stint.None;
+            input.Bed = bed;
+            var motion = new BodyMotion(day);
+            var pose = motion.Step(input, 0);
+            var night = motion.Clothing(day);
+            var rig = new FigureRig(People, night.Body);
+            rig.Solve(pose);
+            float cloth = 1;
+            foreach (ref readonly var v in night.Levels[0].Corners.AsSpan())
+            {
+                if ((Joint)(v.Bones & 255) is not (Joint.Pelvis or Joint.Waist or Joint.ThighL or Joint.ThighR)) continue;
+                Dressed.Skin(rig, v, out var p, out _);
+                cloth = MathF.Min(cloth, MathF.Abs(p.Y + rig.Origin.Y - bed.MatY));
+            }
+            int removed = day.Levels[0].Faces.Length - night.Levels[0].Faces.Length;
+            int load = People["satchel"].Faces[0].Length + People["strap"].Faces[0].Length;
+            Require(removed >= load && night.Shape.Identity == day.Shape.Identity && pose.Recline == 1 && cloth < .02f,
+                    $"Bed held the bag under {day.Shape.Identity}, cloth {cloth * 1000:F1} mm above mattress");
+            input.Bed = default;
+            for (int i = 0; i < Rules.Hz * 2; ++i)
+            {
+                var waking = motion.Step(input, Rules.Seconds);
+                Require(waking.Recline == 0 || motion.Clothing(day) == night, "shouldered a load while lying down");
+            }
+            Require(motion.Clothing(day) == day, "lost a shoulder bag on waking");
         }
 
         // Verify the moving lower lip, including its blended skin weights.

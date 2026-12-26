@@ -123,7 +123,8 @@ namespace Labyrinth.Player
                     continue;
                 }
                 // Crew appearance stays with the same seat across landfalls.
-                var person = crew[i] ??= new Person(game.Crew(i), crowd, surface, spearMesh);
+                var dressed = game.Crew(i);
+                var person = crew[i] ??= new Person(dressed, crowd, surface, spearMesh);
                 Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
                 if (hunt == null || current.Hunt == null)
@@ -132,7 +133,7 @@ namespace Labyrinth.Player
                 {
                     var vital = current.Hunt.Crew[i];
                     person.View.Hold(hunt.Weapon(vital.Weapon));
-                    person.View.Wear(game.Crew(i, vital.Armour));
+                    dressed = game.Crew(i, vital.Armour);
                     input.Spear = person.Hands.Observe(current, i, frame.Alpha, space.Around(frame, i, sailor.Position));
                     person.Body.Observe(current.Crew, i, vital, frame.Alpha, dt, ref input);
                     input.Lantern = vital.Lit;
@@ -141,6 +142,7 @@ namespace Labyrinth.Player
                 input.WalkCycle = frame.CrewCycle(i);
                 input.RestAboard(harbor, sailor);
                 input.RestAtInn(current.Island, sailor);
+                if (input.Bed.Active) person.Motion.FitBed(dressed);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
@@ -149,6 +151,7 @@ namespace Labyrinth.Player
                 BodyMotion.AtMess(ref input,harbor,free);
                 ref var stance = ref aboard[i];
                 stance = person.Solve(input, current.Grip == Grip.Player && current.Holder == i, frame, dt);
+                person.View.Wear(person.Motion.Clothing(dressed));
                 if (hunt != null && current.Hunt != null)
                     hunt.Lantern(i, input.Lantern && stance.Lantern.Carried, sailor.Position, sailor.Y, stance.Lantern.Place, frame.Seconds);
             }
@@ -221,7 +224,6 @@ namespace Labyrinth.Player
                             CommonTable.Listen(ref input, person.Motion.Height, guest.Body.At, who.Height);
                     }
                 var worn = residentOutfits[actor.Id];
-                person.View.Wear(input.Bed.Active ? worn.Night : worn);
                 if (actor.Velocity.Squared > 0)
                     input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id &&
                                       before[prior].Velocity.Squared > 0
@@ -230,6 +232,7 @@ namespace Labyrinth.Player
                     input.Work = WorkObservation.Observe(current.Island, actor,
                         prior < before.Count ? before[prior] : default, frame.Alpha);
                 var shown = person.Solve(input, carrying, frame, passed);
+                person.View.Wear(person.Motion.Clothing(worn));
                 person.Draw(shown, null, frame, shade);
                 if (carrying || pose.At.Distance(frame.Eye) > Told) continue;
                 table.Observe(shown, input);

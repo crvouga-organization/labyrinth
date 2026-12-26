@@ -15,7 +15,7 @@ namespace Labyrinth.Motion
         internal readonly SleepFit Bedding;
         internal readonly bool IsCrew;
         internal readonly float Hide;       // skin, red + 256 green + 65536 blue
-        // The same person in bed. Somebody without a hat goes as they are.
+        // Only a change in what is worn in bed needs a second cut.
         public Outfit Night { get; private set; }
 
         // Corners a level of detail uses, renumbered so that a distant
@@ -67,7 +67,11 @@ namespace Labyrinth.Motion
         {
             if ((uint)seat >= Rules.Crew) throw new ArgumentOutOfRangeException(nameof(seat));
             var shape = BodyShape.For((ulong)seat);
-            return new Outfit(figure, shape, Look.Crew(figure, shape, seat, armour), true);
+            var day = Look.Crew(figure, shape, seat, armour);
+            var outfit = new Outfit(figure, shape, day, true);
+            if (day.Wears.Contains("satchel"))
+                outfit.Night = new Outfit(figure, shape, Look.Crew(figure, shape, seat, armour, forBed: true), true);
+            return outfit;
         }
 
         Outfit(Figure figure, BodyShape shape, Look look, bool crew)

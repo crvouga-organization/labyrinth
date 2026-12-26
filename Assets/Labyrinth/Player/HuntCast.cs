@@ -68,8 +68,13 @@ namespace Labyrinth.Player
                 }
                 if (rack == People) Voice[place] = ResidentAppearance.VoiceOf(face, age);
                 if (rack == Rivals) RivalVoice[place] = ResidentAppearance.VoiceOf(face, age);
-                work.Enqueue(() => rack[place] = new Outfit(figure, height > 0 ? BodyShape.Resident(face, height) : BodyShape.For(face),
-                    new Wardrobe(skin, hair, coat, sash, linen, cut, age)).Packed());
+                bool atHome = rack == People && place == (int)Person.Sedge && plan.Hut != null;
+                work.Enqueue(() =>
+                {
+                    var shape = height > 0 ? BodyShape.Resident(face, height) : BodyShape.For(face);
+                    var clothes = new Wardrobe(skin, hair, coat, sash, linen, cut, age);
+                    rack[place] = (atHome ? Outfit.Resident(figure, shape, clothes) : new Outfit(figure, shape, clothes)).Packed();
+                });
             }
             void Dress(Person person, uint skin, uint hair, uint coat, uint sash, Garment cut,
                        int age, uint linen = 0xead6a8)

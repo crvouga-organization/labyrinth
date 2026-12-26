@@ -59,7 +59,7 @@ namespace Labyrinth.Checks
                 ulong face = Rules.Stream(id, 5);
                 var shape = BodyShape.Resident(face, height);
                 var clothes = Wardrobe.For(face, 47, age, .08f, (Trade)(id % 6));
-                var cut = new Outfit(People, shape, clothes);
+                var cut = Outfit.Resident(People, shape, clothes);
                 if (CheckSling(cut, Labyrinth.Motion.Look.Of(People, shape, clothes))) slings++;
                 Take(cut, $"resident {id}");
                 if (id % 6 != 0) continue;

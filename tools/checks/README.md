@@ -211,6 +211,15 @@ sleeve and sling into that moving box. A 2 mm margin distinguishes an
 attached loop from a free arm. The oar sweep, held tools and mattress
 still have to clear the dressed traveller.
 
+Follow `./lab check journey --seed 7 --ship` and repeat with `--inn`.
+An occupied bed lets the wearer unshoulder the case. A bench or a fall
+leaves it on. `BodyMotion.Clothing` keeps the bag off until the person
+has risen. `FitBed` uses the support heights in metres from the clothes
+actually worn, including armour bought since boarding. Test each berth
+in all three outfits, compare with a fresh join and check the hips
+against the mat. Include the shopkeeper's packed figure. A sleeping
+person resting on a satchel used to pass the mattress check.
+
 `HumanCall` supplies the mouth opening on the same breath as the vowel.
 The test compares the lower lip with a silent twin at fixed expression
 and head angle. It measures the final weighted skin, after several joints

@@ -130,7 +130,7 @@ namespace Labyrinth.Motion
 
     public sealed partial class BodyMotion
     {
-        readonly SleepFit padding;
+        SleepFit padding;
         Point aisle;
         BedSupport bed;
         float settling, turnAngle;
@@ -138,6 +138,14 @@ namespace Labyrinth.Motion
         // Share only a supported rest with the camera. A fall also
         // reclines the body, but has its own spectator and recovery rules.
         public float Resting => ready && down == 0 ? Ease(2 * Max(seated, settling)) : 0;
+
+        // Keep the shoulders free until the body has risen. A bench, a
+        // fall and a late hour alone are no reason to set down a load.
+        public Outfit Clothing(Outfit day) => settling > 0 ? day.Night : day;
+
+        // Armour can change after a sailor boards. Take the support
+        // heights of the current coat without starting the pose again.
+        public void FitBed(Outfit day) => padding = day.Night.Bedding;
 
         public BodyMotion(Outfit outfit) : this(outfit.Shape, outfit.Night.Bedding)
         {
