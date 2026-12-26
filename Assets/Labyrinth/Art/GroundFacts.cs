@@ -17,6 +17,29 @@ namespace Labyrinth.Art
 
         static byte Fraction(float x) => (byte)(Rules.Clamp(x,0,1)*255+.5f);
 
+        // Both the planted stems and the ground seen past them use the
+        // same exclusions and vigour. A clear but exhausted bed retains
+        // its furrows and stubble. A flooded or busy crossing has neither.
+        public static bool GrainGrowth(IIsland island, FieldMargin field, Point p, in Surface s, out float growth)
+        {
+            growth = 0;
+            if (field == null || s.Depth > 0 || s.Wear > .32f || !field.Free(p,.266f)) return false;
+            float moisture = 1-.83f*Abs(s.Moisture-.62f);
+            float strength = s.Fertility*moisture*(1-s.Flood);
+            var atlas = (island as ILayeredIsland)?.Atlas;
+            int cell = SurveyGrid.Index(island.Frame.ToGeographic(p));
+            if (atlas?.Town != null && cell >= 0)
+            {
+                LandCell land = atlas.Land[cell];
+                float root = Rules.Ease((land.SoilCm-4)/32f);
+                float sun = .62f+.38f*land.Sun/255f;
+                float drill = atlas.Town[cell].Cultivation/255f;
+                strength *= root*sun*(1-land.Salt/255f)*(.38f+.62f*drill);
+            }
+            growth = Rules.Clamp(1.78f*strength*(1-Rules.Ease(s.Wear*2.85f)),0,1);
+            return true;
+        }
+
         // Rock shows where the soil is thin, on a cliff and on a steep face.
         internal static float Bare(in LandSurface bed, V up, float patch) =>
             Rules.Ease((24-bed.Soil)*.045f+.32f*bed.Area(Landform.Cliff | Landform.Canyon | Landform.Ravine)+

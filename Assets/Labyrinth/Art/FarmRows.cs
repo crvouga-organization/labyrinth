@@ -17,8 +17,8 @@ namespace Labyrinth.Art
             foreach (int side in Sides)
             {
                 Point outwards = row.Right*side;
-                // The renderer grows its own crop and its own grass there.
-                if (!Undergrowth) continue;
+                // The surveyed drills and their raised margins own both
+                // banks. The walking grass pass leaves this ground clear.
                 for (int rank = 0; rank < 4; rank++)
                 {
                     float offset = Farmstead.Lane+.34f+rank*.623f;
@@ -84,7 +84,7 @@ namespace Labyrinth.Art
                 float along = first+i*step+.135f*(Rules.Unit(stem,1)-.5f);
                 Point at = start+row*along+offset*across;
                 Surface soil = island.Sample(at);
-                if (soil.Depth > 0 || soil.Wear > .32f || !bed.Free(at,.266f))
+                if (!GroundFacts.GrainGrowth(island,bed,at,soil,out float strength))
                 {
                     planted = false;
                     continue;
@@ -115,7 +115,6 @@ namespace Labyrinth.Art
                 Tri(front,a,cap,Y,Tint(earth,.83f),Matte,Tint(earth,1.05f));
                 left = a; top = b; right = c;
                 planted = true;
-                float strength = GrainGrowth(at,soil);
                 // Leave stubble where a shallow, salty or heavily worn
                 // section did not carry the rest of the stand.
                 float density = .31f+.78f*strength;

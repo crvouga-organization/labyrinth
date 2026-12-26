@@ -195,7 +195,9 @@ Shader "Labyrinth/Ground"
                     float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, flat / COVER_METRES, 0);
                     lane = sward.w > .98 ? 9 : sward.w * 2.55;
                     wear = WornAt(wear, lane, spots);
-                    sown = smoothstep(.55, .8, sward.z) * step(.05, sward.x);
+                    // A fitted drill reserves the soil from walking
+                    // grass. Keep its distant colour on tilled ground.
+                    sown = smoothstep(.55, .8, sward.z) * step(.6, tilled);
                     stand = sward.x * saturate(.35 + 1.6 * sward.y) * smoothstep(46, 30, away);
                     // Nothing grows under the boards of a library. Trodden earth
                     // lies there, as far as its own court goes and no farther.

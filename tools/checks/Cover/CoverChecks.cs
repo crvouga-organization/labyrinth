@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 using Labyrinth.World;
@@ -47,6 +48,10 @@ namespace Labyrinth.Checks
         static void CheckMeshesEnd()
         {
             var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthCover.shader"));
+            float Height(float sand, float shoot) => shader.Of("MarramHeight", sand, shoot, .5f);
+            Require(Height(.2f,.5f) < .28f && Height(.9f,.5f) > .45f &&
+                    Height(.9f,.9f) > 1.7f * Height(.9f,.1f) && Height(1,1) <= 1,
+                    "New runners and mature marram reached the same height");
             // The shader gives a blade up by how far off it is over the ground,
             // which is never further than it is from the eye.
             for (float away = 0; away < 60; away += .25f)
@@ -152,6 +157,7 @@ namespace Labyrinth.Checks
             // Everywhere a player may look: the port, the road and the shore.
             var survey = new CoverSurvey(island, plan);
             if (survey.Regional) CheckRoadShoulders(island, survey);
+            CheckDrills(island, survey);
             var scatter = new CoverScatter(island, survey, stones);
             var eyes = new List<Point> { island.Port.Landing, island.Port.Bridge.Center, island.Road[island.Road.Count / 2] };
             var sorted = Enumerable.Range(0, 3 * Strewn.Kinds).Select(_ => new List<Strewn>()).ToArray();
@@ -203,6 +209,31 @@ namespace Labyrinth.Checks
             int green = CheckCourts(plan, survey);
             CheckFloors(island, plan);
             Console.WriteLine($"island {island.Seed} page {page}: {stones.All.Count} rocks, {scatter.All.Count()} things laid, up to {most} within reach all round, {worst} triangles, {draws} draws, {green}% of the open courts is soil");
+        }
+
+        static void CheckDrills(IIsland island, CoverSurvey survey)
+        {
+            var farm = island.Farm;
+            var field = new Farmstead(island).Field;
+            Point axis = farm.Far - farm.Near;
+            if (axis.Squared < 1) return;
+            Point row = axis.Unit;
+            for (float along = .5f; along < axis.Length; along += .5f)
+            for (float offset = -3; offset <= 3; offset += .25f)
+            {
+                Point p = farm.Near + row * along + row.Right * offset;
+                float metres = Farmstead.Sown(farm,p);
+                var spot = survey.At(p);
+                if (field == null || metres <= 0)
+                {
+                    Require(spot.Grain == 0, $"Grain outside a working drill on {island.Seed}");
+                    continue;
+                }
+                Require(spot.Room == 0, $"Walking grass took a planted furrow at {p} on {island.Seed}");
+                GroundFacts.GrainGrowth(island,field,p,island.Sample(p),out float growth);
+                Require(MathF.Abs(spot.Grain - Rules.Ease(metres * 3) * growth) < .0001f,
+                        $"The field lost the colour of its grain at {p} on {island.Seed}");
+            }
         }
 
         // Grass comes up between the slabs of the open courts. No floor, slab

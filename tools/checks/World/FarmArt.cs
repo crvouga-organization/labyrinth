@@ -19,7 +19,9 @@ namespace Labyrinth.Checks
         internal static void VerifyFarm(IIsland map)
         {
             var fold = new Farmstead(map);
-            var shop = new Workshop(map);
+            // In play the undergrowth comes from CoverScatter. The farm
+            // must still carry all its fitted grain in that configuration.
+            var shop = new Workshop(map) { Undergrowth = false };
             shop.FitFarm();
             if (map.Port.Abandoned || map.Farm.Outward.Squared == 0 || map.Farm.Farmer < 0)
             {
@@ -38,7 +40,7 @@ namespace Labyrinth.Checks
             // fixed. Exhaust the topsoil on the drills alone.
             if (map is ISettlement town)
             {
-                var stripped = new Workshop(new SpentSoil(town));
+                var stripped = new Workshop(new SpentSoil(town)) { Undergrowth = false };
                 stripped.FitFarm();
                 check.Change(stripped.Take());
             }

@@ -57,6 +57,15 @@ Shader "Labyrinth/Cover"
             return lerp(lerp(lerp(1, 1.12, smoothstep(2, 5.1, away)), 2.9, smoothstep(5.5, 12.1, away)), 5.5, smoothstep(13, 24.1, away));
         }
 
+        // Metres of marram. Both the solid blades and the fine sheaves
+        // read the same trapped sand and broad patches of dune. New
+        // runners on the edge of a tussock stop well below its old tips.
+        float MarramHeight(float trapped, float own, float patch)
+        {
+            float stem = lerp(.12, .53, trapped);
+            return stem * (.62 + .89 * own * own) + (.035 + .16 * trapped) * patch;
+        }
+
         // The same for the painted tufts.
         float RanksAt(float away)
         {
@@ -176,7 +185,7 @@ Shader "Labyrinth/Cover"
             float standing = StandingAt(away), share = isReed > 0 ? reed : isDune > 0 ? dune : meadow;
 
             float high = lerp(.055, .56, saturate(tall)) * (.50 + .70 * own.x) * lerp(.50, 1.65, tuft * tuft);
-            high = lerp(high, (.42 + .42 * own.x) * (.7 + .45 * tuft), isDune);
+            high = lerp(high, MarramHeight(marram, own.x, soil.z), isDune);
             high = lerp(high, (.62 + .55 * own.x) * (.75 + .4 * kin.x), isReed);
             float broad = lerp(lerp(.0042, .0068, own.w), lerp(.0030, .0070, isReed), max(isReed, isDune));
             // Short grass spreads its blades and closes over the soil, but not
@@ -383,21 +392,21 @@ Shader "Labyrinth/Cover"
 
             // Most are low, a few shoot up, and they do so in company.
             float company = Hash12(floor(root / 1.7) + 3.3), shoot = own.x * own.x * own.x;
-            // New runners on the edge of a dune stand below the older
-            // tussocks that have already trapped a bank of sand.
-            float runner = lerp(.32, .77, marram) * (.70 + .60 * own.x) + .10 * company;
+            float runner = MarramHeight(marram, own.w, soil.z);
             float high = (isDune ? runner : lerp(.10, .70, saturate(tall)) * (.55 + .45 * company + .95 * shoot * (.4 + company))) * lerp(.55, 1.22, sheaf.x) * kept;
             // Narrow where it leaves the ground, spread at the tips. Short grass
             // grows in low combs, wide for their height, that close over the soil.
-            // A tussock on its own comes out of one point.
+            // A mat of marram has several growing points along a runner.
             float wide = isDune ? high * slice : max(high * slice * 1.25, lerp(.085, .15, apart) * kept);
-            float spread = lerp(isDune ? .31 : lerp(.17, .45, smoothstep(.55, .95, turf)), 1.55, t), broad = wide * spread;
+            float spread = isDune ? lerp(.46 + .38 * sheaf.y + .23 * marram, 1.13 + .47 * sheaf.z, t)
+                                  : lerp(lerp(.17, .45, smoothstep(.55, .95, turf)), 1.55, t);
+            float broad = wide * spread;
             // A blade is as wide as a blade, however tall the tuft.
             float blades = round(clamp(wide / lerp(.0095, .024, apart), 4, 26));
             o.sheaf = float4(sided * spread, t, (blades + .05 + .9 * sheaf.z) * (isDune ? -1 : 1), 0);
             float3 side = float3(ahead.y, 0, -ahead.x);
             // Seat the offset sheaves on the slope sampled at the root.
-            float2 offset = ahead * (high * .10 * sheaf.y);
+            float2 offset = ahead * (high * (isDune ? .12 + .23 * sheaf.w : .10 * sheaf.y));
             foot.xz += offset;
             foot.y += dot(offset, lay.zw);
             float gust = GustAt(root), limp = saturate(high * 2.2);
@@ -426,7 +435,8 @@ Shader "Labyrinth/Cover"
             m.mid = soil.z;
             half3 meadow = MeadowColor(saturate(lush + .30 * (own.x - .5)), m);
             // The meadow's own colour, and some of what the picture brings.
-            half3 dye = isDune ? half3(.80, .86, .80) : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
+            half3 dye = isDune ? lerp(half3(1.02, .90, .68), half3(.62, .86, .72), soil.w)
+                               : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
             half3 tone = lerp(half3(1.20, 1.03, .70), half3(.74, .93, .98), sheaf.y) * (.70 + .34 * own.z + .34 * sheaf.z);
             o.tint = half4(dye * tone * lerp(.52, 1.22, t) * lerp(1, .74, _LabWet.y), spread);
             o.clip = TransformWorldToHClip(p);

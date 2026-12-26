@@ -31,6 +31,7 @@ namespace Labyrinth.Rendering
         readonly Woods woods;
         public bool Regional => woods != null;
         readonly float shoulder;
+        readonly FieldMargin field;
         readonly Maze maze;
         readonly RunPlan plan;
         readonly Harbor harbor;
@@ -46,6 +47,7 @@ namespace Labyrinth.Rendering
             this.plan = plan;
             layered = island as ILayeredIsland;
             maze = Maze.For(island);
+            field = new Farmstead(island).Field;
             harbor = island.Port.Harbor;
             relief = IslandRelief.For(island);
             foreach (var plot in island.Plots)
@@ -206,9 +208,12 @@ namespace Labyrinth.Rendering
             float lane = spot.Lane = Lane(p);
             spot.Wear = Rules.Ease(Max(s.Wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
             float room = Room(p);
-            // The crop stands where it was sown, thinner where the soil is poor.
-            float grain = Rules.Ease(Farmstead.Sown(island.Farm, p) * 3) * (.70f + .30f * s.Fertility) * (1 - Rules.Ease(spot.Wear * 2));
-            if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || grain <= 0 && Farmstead.Cultivated(island.Farm, p, .3f) ||
+            // The raised drills carry the actual grain. Keep their distant
+            // colour in the map, without a second stand of beach grass.
+            float inside = field != null ? Farmstead.Sown(island.Farm, p) : 0;
+            if (inside > 0 && GroundFacts.GrainGrowth(island, field, p, s, out float growth))
+                spot.Grain = Rules.Ease(inside * 3) * growth;
+            if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || Farmstead.Cultivated(island.Farm, p, .3f) ||
                              relief.OnTimber(p, out _) || relief.Cut(p, out _))) room = 0;
             bool browsed = Farmstead.Browsed(island, p, 0);
             if (browsed) room *= .5f;
@@ -219,7 +224,6 @@ namespace Labyrinth.Rendering
             float fresh = s.Water > Harbor.Sea + .06f ? 1 : 0;
             if (depth > .02f && fresh == 0) room = 0;
             spot.Room = Min(1, room);
-            if (depth <= .02f) spot.Grain = grain;
             if (Regional)
             {
                 RegionalCover.Grow(ref spot, p, s, ruin, browsed);
@@ -308,8 +312,10 @@ namespace Labyrinth.Rendering
         public readonly ushort[] Lay = new ushort[4 * Side * Side];
         // Share of closed turf, dry to lush, light patches, moisture.
         public readonly byte[] Facts = new byte[4 * Side * Side];
-        // Room, tall, strand and lane. Strand is marram above a half and rushes
-        // below it. Lane is metres from the middle of a road, 2.55 at most.
+        // Room, tall, strand and lane. Above half, strand gives marram
+        // where plants fit and the distant crop tint on cultivated soil
+        // with no room. Below half it gives rushes. Lane is metres from
+        // the middle of a road, 2.55 at most.
         public readonly byte[] Sward = new byte[4 * Side * Side];
         readonly CoverSurvey survey;
         readonly int[] owner = new int[2 * Side * Side];
@@ -360,7 +366,7 @@ namespace Labyrinth.Rendering
             // Taller here, lower there, thin and short under crowns.
             float tall = s.Tall * (.30f + .95f * clump) * (1 - .5f * Rules.Ease((s.Litter - .4f) * 2.2f));
             float strand = s.Dune * Rules.Ease((clump - .28f) * 2.2f) - s.Reed * Rules.Ease((clump - .25f) * 2.2f);
-            if (s.Grain > 0) strand = Max(strand, s.Grain);
+            if (s.Grain > 0) strand = s.Grain;
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
             Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
