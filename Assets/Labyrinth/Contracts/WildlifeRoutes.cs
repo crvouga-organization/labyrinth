@@ -308,7 +308,7 @@ namespace Labyrinth.Contracts
             }
 
             public WildRange Range(int i, Colony c, AnimalSpecies s, SiteRecord site,
-                                   List<SiteRecord> records, WildRange prey, Point? refuge = null)
+                                   List<SiteRecord> records, WildRange prey, Point? refuge = null, Point? remnant = null)
             {
                 Point dir = PlantSupport.Outward(site);
                 Point facing = frame.North.Right * dir.X + frame.North * dir.Z;
@@ -425,9 +425,10 @@ namespace Labyrinth.Contracts
                     corners.Clear();
                     corners.Add(home.At);
                     bool found = false;
+                    Point source = drinking && remnant.HasValue ? remnant.Value : frame.ToWorld(SurveyGrid.At(cell));
                     if (relocated)
                     {
-                        Add(frame.ToWorld(SurveyGrid.At(cell)));
+                        Add(source);
                         found = true;
                     }
                     else if (records != null)
@@ -468,8 +469,8 @@ namespace Labyrinth.Contracts
                     bool wet = false;
                     if (drinking)
                     {
-                        float ground = Level(frame.ToWorld(SurveyGrid.At(cell)), out float pool);
-                        wet = pool > ground;
+                        float ground = Level(source, out float stage);
+                        wet = stage > ground;
                     }
                     TrailEnd end;
                     surveyed.Clear();
@@ -503,13 +504,13 @@ namespace Labyrinth.Contracts
                         Investigate(s, prey);
                     if (drinking && end == TrailEnd.Resource && WildMuzzle.For(s.Form).High > 0)
                     {
-                        bank = Drink(s, facing, cell);
+                        bank = Drink(s, facing, source);
                         if (!bank.HasValue)
                         {
                             // Later earthwork can leave the surveyed edge high
                             // and dry. Extend only its last leg to the same
                             // water source through the ordinary trail checks.
-                            if (!lip.HasValue && NextBank(s, cell, out var edge))
+                            if (!lip.HasValue && NextBank(s, source, out var edge))
                                 return Fit(cell, true, dry, edge);
                             end = TrailEnd.Dry;
                         }

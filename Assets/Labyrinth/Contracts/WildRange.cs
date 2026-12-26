@@ -332,6 +332,7 @@ namespace Labyrinth.Contracts
         public bool Walking => HomeStatus == TrailEnd.Resource && Walker(Species);
         internal readonly BankContact? Bank;
         public Point? DrinkingAt => Bank?.At;
+        public Point? DrinkingSource => Bank?.Source;
         readonly float wake, span, meal, forage, drink, fromFood, fromWater, first, cycle, spacing;
         const float Day = (float)Rules.Day / Rules.Hz;
 

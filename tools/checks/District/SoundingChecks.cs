@@ -361,7 +361,9 @@ namespace Labyrinth.Checks
                     throw new InvalidOperationException(
                         $"seed {island.Seed} drink {group.Index} at {at}, depth {water-ground:F4}/{bank.Depth:F4}, bed {ground:F4}/{bank.Y:F4}, surface {water:F4}/{bank.Water:F4}");
                 largest = Max(largest,error);
-                Point pool = island.Frame.ToWorld(SurveyGrid.At(group.Colony.Water));
+                Point pool = group.DrinkingSource.Value;
+                Require(SurveyGrid.Index(island.Frame.ToGeographic(pool)) == group.Colony.Water &&
+                        island.Sample(pool).Depth > 0, "a drinking trail left its recorded pool");
                 // Check between the fitter's own stations. Even a thin
                 // fan from the dry bank can separate a shallow edge.
                 float width = pool.Distance(at);

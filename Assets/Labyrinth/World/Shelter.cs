@@ -23,7 +23,7 @@ namespace Labyrinth.World
                 var c = range.Colony;
                 var s = range.Species;
                 if (range.BedCount == 0 || c.Home != Refuge.Lair || s.Form == Creature.Cat ||
-                    range.Food.End != TrailEnd.Resource || range.Water.End != TrailEnd.Resource) continue;
+                    range.Food.End != TrailEnd.Resource || range.Water.End is not (TrailEnd.Resource or TrailEnd.Dry)) continue;
                 fit ??= new WildlifeRoutes.ShelterFit(island, token);
                 if (!fit.Exposed(range.Index)) continue;
                 var old = island.Frame.ToGeographic(range.Food[0].At);

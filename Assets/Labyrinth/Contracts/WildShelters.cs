@@ -114,21 +114,34 @@ namespace Labyrinth.Contracts
                 var s = old.Species;
                 radius = Max(old.Site.Radius, .52f * s.Length);
                 if (c.Home != Refuge.Lair || s.Form == Creature.Cat || old.BedCount == 0 ||
-                    old.Food.End != TrailEnd.Resource || old.Water.End != TrailEnd.Resource) return false;
+                    old.Food.End != TrailEnd.Resource || old.Water.End is not (TrailEnd.Resource or TrailEnd.Dry)) return false;
+                Point? pool = null;
+                if (old.Water.End == TrailEnd.Dry)
+                {
+                    if (WildMuzzle.For(s.Form).High <= 0) return false;
+                    pool = RetainedPool(c.Water);
+                    if (!pool.HasValue) return false;
+                }
                 bool same = frame.ToGeographic(old.Food[0].At).Equals(geographic);
                 var current = old;
-                if (!same)
+                if (!same || pool.HasValue)
                 {
                     Point entrance = frame.ToWorld(geographic);
                     var soil = island.Sample(entrance);
                     if (soil.Depth > .002f || soil.Wear > .42f) return false;
                     var pad = new TrailPoint(entrance, soil.Y, WildSupport.Ground);
                     if (Blocked(pad, pad, radius) || MeetsTree(pad, pad, radius, out _)) return false;
-                    current = Range(index, c, s, old.Site, null, null, geographic);
+                    current = Range(index, c, s, old.Site, null, null, geographic, pool);
                     if (current.HomeStatus != TrailEnd.Resource ||
                         current.Food.End != TrailEnd.Resource || current.Water.End != TrailEnd.Resource ||
                         current.Food.Length > s.Radius || current.Water.Length > s.WaterRange ||
                         current.Food[0].At.Distance(entrance) > .001f || CrossesBeds(current, groups)) return false;
+                    if (pool.HasValue)
+                    {
+                        if (current.DrinkingAt is not Point lip) return false;
+                        var wet = Waters.For(island).At(lip, 0, 0);
+                        if (wet.Marine || wet.Depth <= BankContact.MinimumDepth) return false;
+                    }
                 }
 
                 groups[index] = current;
@@ -138,6 +151,31 @@ namespace Labyrinth.Contracts
                 groups[index] = new WildRange(index, c, old.Site, s, current.Facing, current.Food, current.Water,
                                               current.HomeStatus, null, beds, island, current.Bank);
                 return true;
+            }
+
+            // The occupied surface is piecewise linear on the local metre
+            // grid. At a filled-in pond centre a surviving corner of the
+            // same square can still be wet inside the old survey cell.
+            Point? RetainedPool(int cell)
+            {
+                Point centre = frame.ToWorld(SurveyGrid.At(cell));
+                float soil = Level(centre, out float stage);
+                if (stage > soil || atlas.Land[cell].Depth <= 0) return null;
+                Point? result = null;
+                float best = BankContact.MinimumDepth;
+                for (int z = 0; z <= 1; ++z)
+                for (int x = 0; x <= 1; ++x)
+                {
+                    Point corner = new Point(Floor(centre.X) + x, Floor(centre.Z) + z);
+                    if (SurveyGrid.Index(frame.ToGeographic(corner)) != cell) continue;
+                    float y = Level(corner, out float level);
+                    if (level - y <= best) continue;
+                    var pool = Waters.For(island).At(corner, 0, 0);
+                    if (pool.Depth <= BankContact.MinimumDepth || pool.Marine) continue;
+                    best = level - y;
+                    result = corner;
+                }
+                return result;
             }
 
             static float Separation(WildRange resting, WildRange moving) =>
