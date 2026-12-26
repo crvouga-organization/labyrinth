@@ -22,7 +22,7 @@ namespace Labyrinth.Rendering
         public float Dune;      // marram at the top of a beach
         public float Reed;      // rushes along fresh water
         public float Grain;     // what the farmer has sown
-        public float Footpath;  // pressure beyond the freight verge
+        public float Footpath;  // pressure outside the wheel bands
         public float Lane;      // metres to the middle of a road
 
         public static CoverSpot Soil(Point p, in Surface ground, ILayeredIsland chart, Woods woods, float lane, float wear)
@@ -51,18 +51,18 @@ namespace Labyrinth.Rendering
             if (island is not ILayeredIsland { Atlas: { Land: { } } } chart) return null;
             var road = RoadBed.For(island);
             float lane = road.Lane(p, out float corner);
-            float foot = 0;
-            if (lane >= RoadBed.Span)
-            {
-                if (plan == null) return null;
-                foot = CoverSurvey.GroundSpace.For(island, plan).Underfoot(p, s, lane);
-                if (CoverMap.Route(lane, foot) <= CoverMap.Verge) return null;
-            }
-            else if (s.Wear <= 0) return null;
+            float foot = plan != null && lane > RoadBed.WheelEdge
+                ? CoverSurvey.GroundSpace.For(island, plan).Underfoot(p, s, lane) : 0;
+            bool freight = lane < RoadBed.Span && s.Wear > 0;
+            if (!freight && CoverMap.Touch(foot) == 0) return null;
             var spot = CoverSpot.Soil(p, s, chart, plan?.Woods, lane, road.Pressure(p, s, lane, corner));
             var mottle = new LandMottle(p);
+            if (freight)
+            {
+                spot.Wear = Max(spot.Wear, foot);
+                return mottle.Turf(spot, 0, rock);
+            }
             float turf = mottle.Turf(spot, 0, rock);
-            if (foot <= 0) return turf;
             // A faint trace in otherwise unbroken sod cannot turn an
             // earthy footfall into grass. Keep the local contact unless
             // the pressure itself breaks this turf.
@@ -221,10 +221,13 @@ namespace Labyrinth.Rendering
             float fresh = s.Water > Harbor.Sea + .06f ? 1 : 0;
             if (depth > .02f && fresh == 0) room = 0;
             spot.Room = Min(1, room);
-            if (space.Paths != null && !ruin && room > 0 && spot.Grain <= 0 && lane >= RoadBed.Span)
+            if (space.Paths != null && !ruin && room > 0 && spot.Grain <= 0 && lane > RoadBed.WheelEdge)
             {
-                spot.Footpath = space.Paths.At(island, p, s, lane);
-                spot.Wear = Max(spot.Wear, spot.Footpath);
+                float foot = space.Paths.At(island, p, s, lane);
+                // At a fork the worn shoulder stays in place until the
+                // tread actually exceeds what the cart left behind.
+                if (lane >= RoadBed.Span || foot > spot.Wear) spot.Footpath = foot;
+                spot.Wear = Max(spot.Wear, foot);
             }
             if (Regional)
             {
@@ -315,15 +318,25 @@ namespace Labyrinth.Rendering
         public readonly ushort[] Lay = new ushort[4 * Side * Side];
         // Share of closed turf, dry to lush, light patches, moisture.
         public readonly byte[] Facts = new byte[4 * Side * Side];
-        // Room, tall, strand and lane. Above half, strand gives marram
-        // where plants fit and the distant crop tint on cultivated soil
-        // with no room. Below half it gives rushes. The last byte
-        // measures centimetres to the road centre until the far edge
-        // of its verge. Beyond that edge it carries footpath wear.
-        // Both quantities meet at zero pressure. See LabyrinthLand.
+        // Room, stature, strand and lane. Strand above half gives marram
+        // or the distant crop tint, below half gives rushes. Keep all
+        // centimetres of road distance through the verge. Inside the
+        // verge a boot flattens the already short blades, so store the
+        // worn tread below zero height. Continue it by one filter width
+        // into the old pressure range so neither sample cuts the other
+        // short across a bend. See LabyrinthLand.
         internal const float Verge = 100 * RoadBed.Span;
+        const int Flat = 48;
+        internal static int Touch(float pressure) => (int)(Flat * pressure + .5f);
         internal static byte Route(float lane, float wear) =>
-            (byte)(.5f + Min(Verge, 100 * lane) + (255 - Verge) * wear);
+            (byte)(lane < RoadBed.Span ? .5f + 100 * lane : Verge + Touch(wear));
+        internal static byte Stature(float tall, float lane, float wear)
+        {
+            // A faint impression cannot displace a taller stand. High
+            // pressure has already cropped its blades in RegionalCover.
+            int tread = lane < RoadBed.Span + 1.415f * Texel && wear > tall ? Touch(wear) : 0;
+            return (byte)(tread > 0 ? Flat - tread : Flat + Rules.Clamp(tall, 0, 1) * (255 - Flat) + .5f);
+        }
         public readonly byte[] Sward = new byte[4 * Side * Side];
         readonly CoverSurvey survey;
         readonly int[] owner = new int[2 * Side * Side];
@@ -379,7 +392,7 @@ namespace Labyrinth.Rendering
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
             float rock = s.Bed.Rock(survey.Seed, p, slope);
             Facts[k] = Byte(m.Turf(s, slope, rock)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
-            Sward[k] = Byte(s.Room * (1 - s.Pressed)); Sward[k + 1] = Byte(tall); Sward[k + 2] = Byte(.5f + .5f * strand);
+            Sward[k] = Byte(s.Room * (1 - s.Pressed)); Sward[k + 1] = Stature(tall, s.Lane, s.Footpath); Sward[k + 2] = Byte(.5f + .5f * strand);
             Sward[k + 3] = Route(s.Lane, s.Footpath);
         }
 

@@ -10,7 +10,7 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
-        // A boot beyond the verge needs the same pressure read by both
+        // A boot beyond the wheels needs the same pressure read by both
         // shaders. In particular a firm path must never turn into a rut.
         static void CheckTrailByte(ShaderSums shader)
         {
@@ -24,6 +24,19 @@ namespace Labyrinth.Checks
                         Abs(Min(3, axle) * RunPlan.AxleHalf - lane) < .0001f &&
                         (wear == 0 || shader.Of("Wheel", axle, .5f, .5f) == 0),
                         "the footpath and cartway overlapped in the cover byte");
+
+                // At a junction the wheel reads its true distance even
+                // while the boot on the next half-metre lowers the blades.
+                float high = CoverMap.Stature(i / 255f, lane, 0) / 255f;
+                float low = CoverMap.Stature(0, lane, .5f) / 255f;
+                float edge = CoverMap.Route(lane, .5f) / 255f;
+                float at = shader.Of("RoadLane", edge);
+                float worn = shader.Of("Boot", low, at);
+                Require(Abs(shader.Of("Shoots", high) - i / 255f) <= .00242f &&
+                        shader.Of("Boot", high, at) < .0001f && shader.Of("Shoots",low) < .0001f &&
+                        (lane >= RoadBed.Span || Abs(at * RunPlan.AxleHalf - lane) < .0001f) &&
+                        (lane > RoadBed.WheelEdge || worn < .0001f) && (lane < .88f || Abs(worn - .5f) < .0001f),
+                        "a tall stand or a worn shoulder displaced a wheel");
             }
         }
 
@@ -33,6 +46,8 @@ namespace Labyrinth.Checks
             if (plan == null || plan.Trails.Count == 0) return;
             var space = CoverSurvey.GroundSpace.For(island, plan);
             var paths = space.Paths;
+            var road = RoadBed.For(island);
+            int forks = 0;
             int wet = 0, open = 0, worn = 0, heard = 0, unmarked = 0;
             foreach (var route in plan.Trails)
             {
@@ -60,7 +75,7 @@ namespace Labyrinth.Checks
                     Point p = from + d.Unit * u;
                     var s = island.Sample(p);
                     var spot = survey.At(p);
-                    if (s.Depth > 0 || spot.Lane < RoadBed.Span)
+                    if (s.Depth > 0 || spot.Lane <= RoadBed.WheelEdge)
                     {
                         Require(spot.Footpath == 0, "a footpath ran over water or wheel marks");
                         if (s.Depth > 0) wet++;
@@ -73,6 +88,14 @@ namespace Labyrinth.Checks
                             Require(space.Underfoot(p, s, spot.Lane) == 0,
                                     "an occupied footprint acquired an invisible trail");
                         continue;
+                    }
+                    if (spot.Lane < RoadBed.Span)
+                    {
+                        road.Lane(p, out float bend);
+                        Require(spot.Footpath > road.Pressure(p, s, spot.Lane, bend) &&
+                                paths.At(island, p, s, RoadBed.WheelEdge) == 0,
+                                "a footpath overwrote a stronger contact");
+                        forks++;
                     }
                     worn++;
                     float wear = paths.At(island, p, s, spot.Lane);
@@ -100,12 +123,14 @@ namespace Labyrinth.Checks
                     var mottle = new LandMottle(p);
                     float turf = mottle.Turf(spot, 0, rock);
                     var before = spot;
-                    before.Wear = RoadBed.For(island).Pressure(p, s, spot.Lane, 0);
-                    bool stripped = mottle.Turf(before, 0, rock) > .40f && turf <= .40f &&
-                                    CoverMap.Route(spot.Lane, wear) > CoverMap.Verge;
+                    road.Lane(p, out float corner);
+                    before.Wear = road.Pressure(p, s, spot.Lane, corner);
+                    bool cart = spot.Lane < RoadBed.Span && s.Wear > 0;
+                    bool stripped = mottle.Turf(before, 0, rock) > RoadCover.KeepGrass && turf <= RoadCover.KeepGrass &&
+                                    CoverMap.Touch(wear) > 0;
                     float? patch = RoadCover.Underfoot(island, plan, p, s, rock);
-                    Require(patch == (stripped ? (float?)turf : null) &&
-                            hit.Surface == (stripped ? Footing.Earth : OutdoorSteps.Natural(s, rock, null)),
+                    float? expected = cart || stripped ? (float?)turf : null;
+                    Require(patch == expected && hit.Surface == OutdoorSteps.Natural(s, rock, null, expected),
                             "a boot missed the soil under the worn trail");
                     heard++;
                 }
@@ -145,11 +170,11 @@ namespace Labyrinth.Checks
                     // volunteer growth in the ground cover.
                     float step = paths.At(island, p, s, RoadBed.Span);
                     Require(step > .28f && CoverMap.Route(RoadBed.Span, step) > CoverMap.Verge &&
-                            paths.At(island, p, s, RoadBed.Span - .01f) == 0,
-                            "a dry doorstep was lost or crossed the freight verge");
+                            paths.At(island, p, s, RoadBed.WheelEdge) == 0,
+                            "a dry doorstep was lost or crossed the wheel track");
                 }
             }
-            Console.WriteLine($"Footpaths {island.Seed} {worn}/{open} dry spots beyond the verge carry wear, {unmarked} concealed approaches, {heard} natural boot contacts, {wet} under water, {supports} timber supports");
+            Console.WriteLine($"Footpaths {island.Seed} {worn}/{open} dry spots outside the wheels carry wear, {forks} on the verge, {unmarked} concealed approaches, {heard} natural boot contacts, {wet} under water, {supports} timber supports");
         }
     }
 }

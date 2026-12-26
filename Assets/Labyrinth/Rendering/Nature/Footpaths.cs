@@ -76,7 +76,7 @@ namespace Labyrinth.Rendering
 
         internal float At(IIsland island, Point p, in Surface ground, float lane)
         {
-            if (lane < RoadBed.Span || ground.Depth > 0) return 0;
+            if (lane <= RoadBed.WheelEdge || ground.Depth > 0) return 0;
             // Soft treads spread over wet soil. Dense regrowth closes a
             // neglected track sooner than the way to an occupied house.
             float wet = Rules.Ease((ground.Moisture - .42f) * 2);
@@ -89,7 +89,10 @@ namespace Labyrinth.Rendering
             // cross the track first, especially on its drier shoulders.
             var patch = new LandMottle(p);
             float bind = .30f * (patch.Mid - .5f) + .20f * (patch.Fine - .5f);
-            return use * (1 - .42f * growth * (1 - use)) * (.63f + .08f * wet - bind);
+            // A foot landing at the edge of the wheel already covers
+            // part of the shoulder. Broaden the print in soft ground.
+            float join = Rules.Ease((lane - RoadBed.WheelEdge) / (.13f - .04f * wet));
+            return join * use * (1 - .42f * growth * (1 - use)) * (.63f + .08f * wet - bind);
         }
     }
 }

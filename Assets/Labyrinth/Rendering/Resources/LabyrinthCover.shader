@@ -152,6 +152,7 @@ Shader "Labyrinth/Cover"
             float2 at = heart / COVER_METRES;
             float4 soil = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, at, 0);
             float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, at, 0);
+            sward.y = Shoots(sward.y);
             root = heart + out_ * lerp(.34, .85, kin.z) * lerp(.72, 1, saturate(sward.y * 3));
             float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, root / COVER_METRES, 0);
             float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
@@ -338,6 +339,7 @@ Shader "Labyrinth/Cover"
             float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, uv, 0);
             float4 soil = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, uv, 0);
             float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, uv, 0);
+            sward.y = Shoots(sward.y);
             float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
             float3 look = _WorldSpaceCameraPos - foot;
             float away = length(look), turf = soil.x, lush = soil.y, tall = sward.y;

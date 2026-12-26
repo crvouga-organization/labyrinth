@@ -208,13 +208,13 @@ Shader "Labyrinth/Ground"
                 {
                     float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, flat / COVER_METRES, 0);
                     float lane = RoadLane(sward.w), near = smoothstep(46, 30, away);
-                    wear = max(wear, FootWear(sward.w) * near);
                     margin = saturate(3 - lane) * near;
                     rut = Wheel(lane, mid, fine) * near * saturate(wear * 6);
+                    wear = max(wear, max(FootWear(sward.w), Boot(sward.y, lane)) * near);
                     // A fitted drill reserves the soil from walking
                     // grass. Keep its distant colour on tilled ground.
                     sown = smoothstep(.55, .8, sward.z) * step(.6, tilled);
-                    stand = sward.x * saturate(.35 + 1.6 * sward.y) * near;
+                    stand = sward.x * saturate(.35 + 1.6 * Shoots(sward.y)) * near;
                     // Nothing grows under the boards of a library. Trodden earth
                     // lies there, as far as its own court goes and no farther.
                     float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(flat / 12 + .5) + 32.5) / 64, 0);

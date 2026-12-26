@@ -38,10 +38,18 @@ float HeapAt(float2 p)
 }
 
 // One cover byte for two mutually exclusive surfaces. The first
-// 207 cm are three half axles. The final 48 steps encode the pressure
-// of feet on the ground beyond the freight verge. See CoverMap.
+// 207 cm are three half axles. Taller blades and a beaten path
+// share a signed height. Near the cart wheels keep their distance
+// separate, including when a filtered sample spans a junction.
 float RoadLane(float route) { return route * (255.0 / 69.0); }
 float FootWear(float route) { return saturate((route * 255.0 - 207.0) / 48.0); }
+float Shoots(float rise) { return saturate((rise * 255.0 - 48.0) / 207.0); }
+// A bilinear footprint can overlap the adjacent wheel. Only its
+// part beyond the 79 cm pressure edge can expose the road shoulder.
+float Boot(float rise, float lane)
+{
+    return saturate(1 - rise * (255.0 / 48.0)) * smoothstep(.79, .88, lane * .69);
+}
 
 // Road distance is in half axles, with a wheel centred on one.
 // A contact repeated over soft earth polishes the bed between its lips.

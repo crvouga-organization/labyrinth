@@ -11,6 +11,10 @@ namespace Labyrinth.Art
     public sealed class RoadBed
     {
         const int Tile = 8;
+        const float Band = .47f, Fringe = .37f;
+        // The full-pressure strip is narrower than the disturbed
+        // soil beside it. A boot can land in that recovering fringe.
+        public const float WheelEdge = RunPlan.AxleHalf + (Band - Fringe);
         public const float Shoulder = 4, Span = 3 * RunPlan.AxleHalf;
         readonly ulong seed;
         readonly Dictionary<long,List<Leg>> tiles = new Dictionary<long,List<Leg>>();
@@ -126,7 +130,7 @@ namespace Labyrinth.Art
             if (load <= 0 || lane >= Span) return prior;
             float clump = .64f*GroundFacts.Colony(seed,p,.32f)+.36f*GroundFacts.Colony(seed,p,1.07f);
             float open = Rules.Clamp(.20f+.30f*ground.Moisture+1.06f*(clump-.5f),.07f,.81f);
-            float wheel = Rules.Ease((.47f-Abs(lane-RunPlan.AxleHalf))/.37f);
+            float wheel = Rules.Ease((Band-Abs(lane-RunPlan.AxleHalf))/Fringe);
             float press = Max(open,Max(corner, wheel*(1.17f+.24f*ground.Moisture)));
             float tread = Min(1,load*press);
             return prior+(tread-prior)*Rules.Ease((Span-lane)/.57f);
