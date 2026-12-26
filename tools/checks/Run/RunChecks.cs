@@ -65,6 +65,11 @@ namespace Labyrinth.Checks
             static Chart Survey(string input) => input.EndsWith(".chart", StringComparison.Ordinal)
                 ? Surveyor.Read(File.ReadAllBytes(input))
                 : Surveyor.Create(ulong.Parse(input), null, CancellationToken.None);
+            if (args.Length > 2 && args[1] == "departure")
+            {
+                CheckDepartures(args.Skip(2).Select(Survey));
+                return;
+            }
             if (args.Length > 2 && args[1] == "stores")
             {
                 foreach (string seed in args.Skip(2)) CheckStores(Survey(seed));
@@ -482,7 +487,7 @@ namespace Labyrinth.Checks
                 return view;
             }
 
-            // One that wins, one that dies, and a pair.
+            // Two solo habits and a pair. Either habit may win or die.
             foreach (var (habit, mates) in new[] { (Players[0], 0), (Players[3], 0), (Players[0], 1) })
             {
                 using var bot = new HuntBot(chart, false, habit, mates);
@@ -527,7 +532,7 @@ namespace Labyrinth.Checks
                 last.Won = last.Wipe = false;
                 Require(HuntWords.Stale(last, ended), "the end of a run was never shown");
                 Require(journal.Played == played + 1 && journal.Runs[0].Won == next.Won, "an ending was not written down once");
-                // One key starts again, with nothing carried over but words.
+                // Start fresh with the journal and banked trophies intact.
                 uint run = next.Run;
                 next.Step(new[] { new Command(next[0].Ack + 1, default, 0, 0, Verb.New, 0) });
                 Require(next.Run == run + 1 && !next.Won && !next.Wipe && next.Hunt.Day == 1 && next.Hunt.Marks == 0 && !next.Hunt.Awake &&
@@ -536,6 +541,7 @@ namespace Labyrinth.Checks
                     Require(v.Health == RunRules.Health && v.Most == RunRules.Health && v.Weapon == Ware.Knife && v.Armour == Ware.None &&
                             v.Count.All(c => c == 0) && v.Edge == 0, "power carried over");
                 See(next, life, 0);
+                Tests.Journey.JourneyDriver.HuntDeparture(chart, digest, game, next);
                 Console.WriteLine($"{habit.Name} run with {mates} mates: {report.End}, {report.Minutes:F1} min, {report.Reloads} reloads, {report.Falls} falls, {report.Rescues} rescues. A new run began on the next tick.");
             }
             Console.WriteLine($"{views} views matched the authority, largest {largest} bytes of {RoomLimits.Snapshot}");

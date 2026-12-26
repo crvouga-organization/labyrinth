@@ -10,9 +10,12 @@ namespace Labyrinth.Tests.Journey
         void SailAshore()
         {
             stage = "Deck";
+            // An unsuccessful hunt also advances the voyage. Only the
+            // secured cargo from earlier landfalls belongs on the ship.
             Check(game.Phase == 0 && !game.Found && !game.Won && game.Grip == Grip.Free &&
                 game.Lid == 0 && Cargo.Position.Distance(Works.Chest) < 0.1f &&
-                game.Hold.Visible == game.Run, "wrong cargo or display at departure");
+                game.PaidMask == 0 && (game.Hunt == null ? game.Hold.Visible == game.Run : game.Hold.Count <= game.Run),
+                "wrong cargo or display at departure");
             for (int i = 0; i < 2; i++)
                 Check(game[i].Active && Harbor.OnShip(game[i].Position), "crew did not start aboard");
             Face(Harbor.Cradle, -0.48f);

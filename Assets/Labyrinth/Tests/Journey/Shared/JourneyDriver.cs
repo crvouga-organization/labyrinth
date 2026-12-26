@@ -149,6 +149,9 @@ namespace Labyrinth.Tests.Journey
             Body before = Cargo;
             bool carrying = game.Grip == Grip.Player;
             bool banked = game.Won;
+            var display = game.Hold;
+            uint firstAccount = game[0].Trophies, secondAccount = game[1].Trophies;
+            byte receipt = game.PaidMask;
             int phase = game.Phase;
             Check(game.Step(inputs), "authority stopped");
             Observe(JourneyOperation.Step);
@@ -191,10 +194,30 @@ namespace Labyrinth.Tests.Journey
             Check(secured == (award ? 1 : 0) && grants == (award ? 3 : 0), "premature or repeated award");
             banks += secured;
             paid |= grants;
-            uint count = game.Run + (game.Won ? 1u : 0u);
-            Check(game.PaidMask == (game.Won ? 3 : 0) && game.Hold.Count == count && game.Hold.Visible == count &&
-                game[0].Trophies == count && game[1].Trophies == count, "crew account or display mismatch");
-            if (count > 0) Check(game.Hold[0] == chart.First.Seed, "lost first trophy");
+            if (game.Hunt == null)
+            {
+                uint count = game.Run + (game.Won ? 1u : 0u);
+                Check(game.PaidMask == (game.Won ? 3 : 0) && game.Hold.Count == count && game.Hold.Visible == count &&
+                    game[0].Trophies == count && game[1].Trophies == count, "crew account or display mismatch");
+                if (count > 0) Check(game.Hold[0] == chart.First.Seed, "lost first trophy");
+            }
+            else
+            {
+                // A new hand can board a ship with another crew's prizes.
+                // Count this seat's actual awards and keep every mount
+                // until a new trophy displaces the oldest of the five.
+                static uint Earn(uint n, bool won) => won && n < uint.MaxValue ? n + 1 : n;
+                Check(game.Hold.Count == Earn(display.Count, award) &&
+                      game.PaidMask == (game.Run == prior ? receipt | grants : 0) &&
+                      game[0].Trophies == Earn(firstAccount, (grants & 1) != 0) &&
+                      game[1].Trophies == Earn(secondAccount, (grants & 2) != 0),
+                      "wrong payment or hunt display");
+                int skip = display.Visible + secured - game.Hold.Visible;
+                Check(skip == (award && display.Visible == 5 ? 1 : 0), "wrong number of mounts");
+                for (int i = 0; i < game.Hold.Visible; i++)
+                    Check(game.Hold[i] == (i + skip < display.Visible ? display[i + skip] : Site.Seed),
+                          "a mounted trophy changed islands");
+            }
             if (game.Won) Check(Cargo.On(Support.Cradle) && game.Phase == 0 &&
                 Cargo.Position.Distance(Harbor.Cradle) < Mechanics.SeatTolerance &&
                 MathF.Abs(Cargo.Y - Harbor.Deck - Harbor.Lip) < 0.025f, "banked without cradle contact");
