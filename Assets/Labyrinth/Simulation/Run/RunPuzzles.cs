@@ -36,7 +36,10 @@ namespace Labyrinth.Simulation
         {
             Spot s = plan.Spots[spot];
             cues.Clear();
-            Contracts.Puzzles.Use(plan.Puzzles[s.Link], run.Puzzles[s.Link], s.Arg, cues);
+            var puzzle = plan.Puzzles[s.Link];
+            Contracts.Puzzles.Use(puzzle, run.Puzzles[s.Link], s.Arg, cues);
+            if (puzzle.Kind == PuzzleKind.Heads && cues.Count != 0)
+                Tell(VoyageEventKind.Clicked, s.At, s.Y + Puzzles.Grip, seat);
             Answer(s.Link, seat);
         }
 

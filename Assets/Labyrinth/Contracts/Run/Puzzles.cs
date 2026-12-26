@@ -255,6 +255,24 @@ namespace Labyrinth.Contracts
 
         // ---------------------------------------------------------------- heads
         public const int HeadCount = 3;
+        // Metres over each stone and each pull's own bed. The longest
+        // tongue hangs under the crown and sounds the lowest note.
+        public const float Mouth = 1.02f, Grip = 1.06f;
+        public const int Refusal = 90;
+        public static int HeadVoice(int head) => Voice(head * 2);
+        public static float Lip(int head) => head == 1 ? .524f : .469f;
+
+        // The open throat rises on a spindle while the others turn away.
+        // Speech follows the turning mouth even on a second visit.
+        public static (float Turn, float Rise) HeadPose(Puzzle p, PuzzleLive live, int head)
+        {
+            if (!live.Solved) return default;
+            if (Opened(p, live) == head)
+                return (0, .12f * Rules.Ease(Math.Min(1, live.Settled * 2)));
+            float turn = (head == 2 ? -1 : 1) * 2.7f;
+            return (turn * Rules.Ease(Math.Max(0, (live.Settled - .1f) / .9f)), 0);
+        }
+
         // 0: the way is under that one. 1: it is not. 2: that one lies.
         public static (int Says, int About) Speech(Puzzle p, int head) => (p.Data[head] >> 4, p.Data[head] & 15);
         public static int Honest(Puzzle p) => p.Data[HeadCount];
@@ -330,7 +348,7 @@ namespace Labyrinth.Contracts
         }
 
         // Ticks before each will be touched again.
-        const short Slosh = 14, Toll = 60, Laughter = 90, Outcry = 110;
+        const short Slosh = 14, Toll = 60, Outcry = 110;
 
         // The largest value each remembered byte may have, for a careful reader.
         public static int Most(Puzzle p, int cell) => p.Kind switch
@@ -352,7 +370,7 @@ namespace Labyrinth.Contracts
             // A clock runs only while there is something to count.
             int most = p.Kind switch
             {
-                PuzzleKind.Lamps => 3, PuzzleKind.Basin => Slosh, PuzzleKind.Clock => Toll, PuzzleKind.Heads => Laughter, PuzzleKind.Watchers => Outcry,
+                PuzzleKind.Lamps => 3, PuzzleKind.Basin => Slosh, PuzzleKind.Clock => Toll, PuzzleKind.Heads => Refusal, PuzzleKind.Watchers => Outcry,
                 PuzzleKind.Path => live.Mood == 1 ? p.Key.Length * PathBeat + 12 : 0, PuzzleKind.Drum => live.Mood == 1 ? 2 * DrumPeriod(p) : 0,
                 PuzzleKind.Organ => live.Mood != 0 ? Pipes * OrganBeat : 0, PuzzleKind.Echo => live.Step > 0 ? Hush : 0, _ => 0
             };
@@ -488,7 +506,7 @@ namespace Labyrinth.Contracts
                     break;
                 case PuzzleKind.Heads:
                     if (part == p.Key[0]) { Win(live, say, part); break; }
-                    live.Timer = Laughter;
+                    live.Timer = Refusal;
                     Say(PuzzleSound.Wrong);
                     break;
                 case PuzzleKind.Echo: Knock(live, say); break;

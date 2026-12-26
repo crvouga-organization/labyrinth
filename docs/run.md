@@ -108,7 +108,7 @@ on the way in, and on most islands on another beside the harbour road.
 | Organ | Hear four notes, tune four pipes | It plays the wrong song |
 | Stars | Light the five that made a figure | All go dark |
 | Clock | Set an hour and a moon from an account of the flood | It strikes for nothing |
-| Heads | Three heads, some of them liars, and one right chain | They laugh |
+| Heads | Compare three claims with the number of honest speakers. Match the seal to a chain. | The chain snaps back and the strike draws attention |
 | Echo | Knock or shout as often as there are names on a grave | It stays shut |
 | Watchers | Reach the altar while three stone heads look elsewhere | They cry out |
 
@@ -122,6 +122,12 @@ the bars says which puzzle and in which direction. The others fill a coffer,
 light a fire to rest by, let down a ladder between two courts, or light stones
 along the way to the next lock. When the maze wakes all bars go down, so that
 nobody is shut in with the treasure.
+
+In a court of heads, the eye shutters and the metal tongue move while a
+visitor listens. The chime comes from that mouth. Each seal repeats beside
+the matching grip 1.06 m above the ground. A confirmed pull starts there.
+A mistaken choice keeps the catch shut for three seconds. The room keeps
+that timer, so joining again neither erases the wait nor replays the pull.
 
 Puzzles choose their courts while they are bare: after the lofts, ladders and
 rising walls, before the areas furnish the rest (`GrowPuzzles`, called from

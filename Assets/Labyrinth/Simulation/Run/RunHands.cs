@@ -201,7 +201,19 @@ namespace Labyrinth.Simulation
                 case RunHint.Read:
                     v.Speaker = (short)i;
                     v.Page = Talk.None;
-                    if (s.Kind == SpotKind.Riddle) run.Puzzles[s.Link].Read |= s.Arg == 1 || !RunPlan.Remote(plan.Puzzles[s.Link].Kind);
+                    if (s.Kind == SpotKind.Riddle)
+                    {
+                        var puzzle = plan.Puzzles[s.Link];
+                        var live = run.Puzzles[s.Link];
+                        live.Read |= s.Arg == 1 || !RunPlan.Remote(puzzle.Kind);
+                        if (puzzle.Kind == PuzzleKind.Heads && s.Arg >= 2)
+                        {
+                            int head = s.Arg - 2;
+                            var (turn, rise) = Puzzles.HeadPose(puzzle, live, head);
+                            Point lip = s.At + Point.Forward(puzzle.Ahead.Yaw + turn) * Puzzles.Lip(head);
+                            Tell(VoyageEventKind.Chimed, lip, s.Y + rise + Puzzles.Mouth, seat, Puzzles.HeadVoice(head), 45);
+                        }
+                    }
                     else if (s.Kind == SpotKind.Lore) run.Lore |= 1u << s.Arg;
                     else run.Learn(RunStory.Stone(s.Arg).Set);
                     break;

@@ -46,10 +46,95 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckHeads(IIsland island, RunPlan plan, int index)
+        {
+            var riddle = plan.Puzzles[index];
+            var run = new RunState(plan);
+            var live = run.Puzzles[index];
+            PuzzleStage Mount()
+            {
+                var court = new PuzzleStage(plan, index, island);
+                if (riddle.Lamps.Length != 0) court.Milestones(island);
+                return court;
+            }
+            var stage = Mount();
+            var parts = new List<(PuzzleMesh Mesh, int Kind, Matrix At)>();
+            Matrix At(PuzzleMesh mesh, int i) => parts.Single(m => m.Mesh == mesh && m.Kind == i).At;
+            void Pose()
+            {
+                parts.Clear();
+                stage.Pose(plan, live, 0, 0, parts);
+            }
+            stage.Settle(live, run);
+            Pose();
+            var words = new int[Puzzles.HeadCount];
+            foreach (var (mesh, kind, _) in parts)
+                Require(stage.Shapes().Contains((mesh, kind)), "undelivered head fitting");
+            for (int i = 0; i < words.Length; i++)
+            {
+                int speaker = words[i] = Enumerable.Range(0, plan.Spots.Count).Single(k =>
+                    plan.Spots[k].Kind == SpotKind.Riddle && plan.Spots[k].Link == index && plan.Spots[k].Arg == i + 2);
+                var head = plan.Spots[speaker];
+                var pull = plan.Spots[riddle.First + i];
+                var stone = At(PuzzleMesh.Head, i);
+                var chain = At(PuzzleMesh.Chain, i);
+                Require(MathF.Abs(stone.M42 - head.Y) < .001f && MathF.Abs(chain.M42 - pull.Y) < .001f &&
+                    new Point(stone.M41, stone.M43).Distance(head.At) < .001f &&
+                    new Point(chain.M41, chain.M43).Distance(pull.At) < .001f, "a head or pull missed its footing");
+                run.Crew[1].Speaker = (short)speaker;
+                stage.Follow(live, .2f, run);
+                Pose();
+                for (int k = 0; k < words.Length; k++)
+                {
+                    float lift = parts.Where(a => a.Mesh == PuzzleMesh.Lids).ElementAt(k).At.M42 - At(PuzzleMesh.Head, k).M42;
+                    Require((At(PuzzleMesh.Tongue, k).M22 < .91f) == (i == k) &&
+                        (lift > .06f) == (i == k), "a different stone answered");
+                }
+                run.Crew[1].Speaker = -1;
+                stage.Follow(live, .2f, run);
+                Pose();
+            }
+
+            int correct = riddle.Answer(0), wrong = (correct + 1) % words.Length;
+            var handle = plan.Spots[riddle.First + wrong];
+            bool Click(int who, Point at) => stage.Pull(plan,
+                new PlayContact(1, 1, ContactKind.Click, who, at, handle.Y + Puzzles.Grip, .6f));
+            Require(!Click(-1, handle.At) && !Click(1, handle.At + new Point(.1f, 0)) && Click(1, handle.At),
+                "a head took the wrong contact");
+            var cues = new List<PuzzleCue>();
+            Puzzles.Use(riddle, live, wrong, cues);
+            live.Timer -= 6;
+            Pose();
+            for (int i = 0; i < words.Length; ++i)
+                Require((At(PuzzleMesh.Chain, i).M42 < plan.Spots[riddle.First + i].Y - .15f) == (i == wrong),
+                    "all chains shook for one hand");
+            stage = Mount();
+            stage.Settle(live, run);
+            Pose();
+            Require(!live.Solved && MathF.Abs(At(PuzzleMesh.Chain, wrong).M42 - handle.Y) < .001f,
+                "rejoining repeated the missed pull");
+            live.Timer = 0;
+            Puzzles.Use(riddle, live, correct, cues);
+            live.Timer = PuzzleLive.Settling;
+            stage.Settle(live, run);
+            Pose();
+            for (int i = 0; i < words.Length; ++i)
+            {
+                var head = plan.Spots[words[i]];
+                var (turn, rise) = Puzzles.HeadPose(riddle, live, i);
+                var mouth = At(PuzzleMesh.Tongue, i);
+                var lip = head.At + Point.Forward(riddle.Ahead.Yaw + turn) * Puzzles.Lip(i);
+                Require((At(PuzzleMesh.Chain, i).M42 < plan.Spots[riddle.First + i].Y - .2f) == (i == correct) &&
+                    new Point(mouth.M41, mouth.M43).Distance(lip) < .001f &&
+                    MathF.Abs(mouth.M42 - (head.Y + rise + Puzzles.Mouth)) < .001f, "the sound left the mouth");
+            }
+        }
+
         static void CheckCourtDetails(IIsland island, RunPlan plan)
         {
             for (int i = 0; i < plan.Puzzles.Count; i++)
                 if (plan.Puzzles[i].Kind == PuzzleKind.Basin) CheckFloat(island, plan, i);
+                else if (plan.Puzzles[i].Kind == PuzzleKind.Heads) CheckHeads(island, plan, i);
             Point entry = plan.Maze.Bays[plan.Maze.Entry].At;
             float floor = island.Sample(entry).Y;
             Require(!Court.LintelClear(island, entry, Maze.Ways[0], 1.5f, floor + 2) &&

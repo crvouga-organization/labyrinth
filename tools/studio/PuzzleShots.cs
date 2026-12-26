@@ -96,7 +96,7 @@ internal static partial class Shot {
     var run = new RunState(plan); int pieces = 0, corners = 0, still = 0;
     for (int i = 0; i < plan.Puzzles.Count; i++) {
       var stage = new PuzzleStage(plan, i, S); var live = run.Puzzles[i];
-      Bring(plan.Puzzles[i], live, how); stage.Settle(live);
+      Bring(plan.Puzzles[i], live, how); stage.Settle(live, run);
       int before = Airs.Count; stage.Airs(plan, live, 1.3f, Airs);
       if (live.Solved) Warm.Add((stage.HeartAt, stage.Warmth, 9));
       foreach (var a in Airs.Skip(before)) if (a.Kind == AirKind.Fire) { var (range, power) = PuzzleAir.Light(a.Size); Warm.Add((a.At.Translation + System.Numerics.Vector3.UnitY * (PuzzleAir.Middle * a.At.M22), power, range)); }

@@ -303,6 +303,7 @@ namespace Labyrinth.Player
                     district.Hunt.Burst(kind, e.At, e.Y, f.Seconds, kind == 1 ? .5f : kind == 4 ? 3.2f : 2.4f);
                 }
                 else if (e.Kind == ContactKind.Hit) district.Hunt.Burst(3, e.At, e.Y, f.Seconds, .4f);
+                else if (e.Kind == ContactKind.Click) district.Hunt.Pull(e);
             }
             district.Hunt.Show(before, view.Hunt, f.Alpha, f.Seconds, new Vector3(f.Eye.X, f.Height, f.Eye.Z),
                 district.Contacts, harbor, view.Phase, f.Launch, f.Ride);

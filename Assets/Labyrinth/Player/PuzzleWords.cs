@@ -50,7 +50,7 @@ namespace Labyrinth.Player
                 case PuzzleKind.Organ: return "Strike the fork and it hums the old song, four notes long. Set the pipes to it, from the left, then lean on the bellows.";
                 case PuzzleKind.Stars: return "Nine stars fell here. Five of them were a figure once, and only those will burn. The figure is cut on a slab by the way in" + Again(p);
                 case PuzzleKind.Clock: return "Set the bell and the moon to the hour the sea came over the wall, then strike. Those who were there wrote the hour down on a slab by the way in" + Again(p);
-                case PuzzleKind.Heads: return $"One chain opens the way. The other two only make a noise. Ask the heads which. {(Puzzles.Honest(p) == 1 ? "One of the three tells the truth, and two lie." : "Two of the three tell the truth, and one lies.")}";
+                case PuzzleKind.Heads: return $"Each chain bears the seal of a head. One opens the way. The others raise the alarm. Ask the heads which. {(Puzzles.Honest(p) == 1 ? "One of the three tells the truth, and two lie." : "Two of the three tell the truth, and one lies.")}";
                 case PuzzleKind.Echo: return "It hears a knock, or a shout. It opens to the right number of them and a silence after. The number is on a gravestone by the way in" + Again(p);
                 default: return "They turn, and what they see they shout about. Put your hand on the altar while all three look elsewhere.";
             }
@@ -118,7 +118,7 @@ namespace Labyrinth.Player
                 case PuzzleKind.Organ: return part == Puzzles.Fork ? "Strike the fork and listen" : part == Puzzles.Bellows ? "Lean on the bellows" : $"Tune the pipe   /   Collar {live.Cells[part] + 1} of {Puzzles.Notes}";
                 case PuzzleKind.Stars: return "Touch the star";
                 case PuzzleKind.Clock: return part == 0 ? $"Turn the bell wheel   /   The {bells[live.Cells[0]]} bell" : part == 1 ? $"Turn the moon wheel   /   {Capital(moons[live.Cells[1]])}" : "Strike the clock";
-                case PuzzleKind.Heads: return "Pull the chain under " + heads[part];
+                case PuzzleKind.Heads: return "Pull the chain marked with " + heads[part];
                 case PuzzleKind.Echo: return live.Step == 0 ? "Knock on the ear" : "Knock again   /   Or be silent";
                 default: return "Put your hand on the altar";
             }
