@@ -370,6 +370,7 @@ namespace Labyrinth.Checks
 
         static void CheckWildRoutes()
         {
+            CheckWildWeight();
             CheckDrinkingBank();
             CheckLanding();
             CheckMillTrail();

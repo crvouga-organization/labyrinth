@@ -120,12 +120,13 @@ internal static partial class Shot {
   struct WildCorner { public AnimalSkin.Frame Frame; public AnimalSkin.Coating Coat; }
 
   static void Ranges(Pack pack, Fauna_ fauna, int cam, int picture, V look, float diagonal) {
-    var news = fauna.Field.News; var wild = fauna.Wild;
+    var news = fauna.Field.News; var wild = fauna.Wild; var feet = ContactShade.NearFeet();
     V direction = look - news.Eye;
     var horizontal = new Point(direction.X, direction.Z);
     wild.Show(new Point(news.Eye.X, news.Eye.Z), news.Eye.Y, horizontal.Yaw,
       MathF.Atan2(direction.Y, horizontal.Length), news.Clock, (float)news.Seconds, diagonal,
-      surface: Swimmers.On(S, news.Wind, news.Rain));
+      surface: Swimmers.On(S, news.Wind, news.Rain), feet: feet);
+    if (feet.Count > 0) Stands(cam, Math.Max(picture, 0), field => field.Walkers(feet));
     if (wild.IndexCount == 0) return;
     var corners = new WildCorner[wild.Count];
     for (int i = 0; i < corners.Length; i++) corners[i] = new WildCorner { Frame = wild.Frames[i], Coat = wild.Coats[i] };
@@ -161,8 +162,9 @@ internal static partial class Shot {
         foreach (var a in herd) sheet.Put(a(k / rate));
         if (k > 0) fauna.Among(cam, k);
         fauna.Show(eye, day, rain, start, k / rate, sheet);
-        Ranges(pack, fauna, cam, pictures > 1 ? k : -1, look, diagonal);
         sheet.Close(); sheets.Add(sheet);
+        Stands(cam, k, sheet.Press);
+        Ranges(pack, fauna, cam, pictures > 1 ? k : -1, look, diagonal);
       }
       int[] most = Enumerable.Range(0, sheets[0].Copies.Length).Select(l => sheets.Max(s => s.Count[l])).ToArray(); int rows = most.Sum(); if (rows == 0) continue;
       int wide = AnimalSheet.Wide * 4; var texels = new float[rows * pictures * wide]; int first = 0;

@@ -161,6 +161,7 @@ namespace Labyrinth.Player
                         guardian: Guardians.KindOf(hit.Source)));
             }
             crowd.Upload();
+            animals.PressWildlife(district.Contacts);
             district.ShowContacts();
             Wet(f, contacts);
         }

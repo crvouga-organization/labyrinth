@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 
@@ -32,8 +33,20 @@ namespace Labyrinth.Rendering
             Weights = 0;
         }
 
+        // Keep the grass and soft shade with their contact map. The
+        // footprint still reaches over the rim as its centre leaves. A
+        // distant walker must not stretch the light query across the island.
+        float LocalReach(Vector3 p, float reach)
+        {
+            Vector3 d = Vector3.Abs(p - Origin - new Vector3(Span / 2));
+            float edge = Max(d.X, Max(d.Y, d.Z)) - Span / 2;
+            return edge <= 0 ? reach : reach * Rules.Ease(1 - edge / reach);
+        }
+
         void Weigh(Vector3 p, float reach)
         {
+            reach = LocalReach(p, reach);
+            if (reach <= 0) return;
             for (int i = 0; i < Weights; i++)
                 if (Vector3.DistanceSquared(new Vector3(Loads[i].X, Loads[i].Y, Loads[i].Z), p) < .36f)
                 {
@@ -88,6 +101,36 @@ namespace Labyrinth.Rendering
             ahead *= 1.1f * radius;
             Weigh(floor + ahead, MathF.Max(.3f, 1.15f * radius));
             Weigh(floor - ahead, MathF.Max(.3f, 1.15f * radius));
+        }
+
+        public static WildFeet NearFeet() => new WildFeet(Most, Span * .7f);
+
+        // Finish after the crew, residents and working animals. Only
+        // free grass slots can be offered to the approaching wildlife.
+        public void Walkers(WildFeet feet)
+        {
+            for (int i = 0; i < feet.Count && Weights < Most; ++i)
+            {
+                ref readonly var mark = ref feet[i];
+                var load = mark.Load;
+                load.W = LocalReach(new Vector3(load.X,load.Y,load.Z),load.W);
+                if (load.W <= 0) continue;
+                Loads[Weights++] = load;
+                Pad(mark.LeftFore,mark,mark.Front);
+                Pad(mark.RightFore,mark,mark.Front);
+                Pad(mark.LeftHind,mark,mark.Rear);
+                Pad(mark.RightHind,mark,mark.Rear);
+            }
+        }
+
+        void Pad(Vector4 foot, in WildStance mark, float toe)
+        {
+            if (foot.W <= 0) return;
+            // A pad narrower than one texel still covers part of it.
+            float share = Min(1,2 * mark.Width / Cell);
+            Stamp(new Vector3(foot.X,foot.Y,foot.Z), mark.Forward, mark.Slope,
+                  mark.Width + Cell * .5f, toe * .5f + Cell * .5f, Cell * 1.45f,
+                  .82f * share * foot.W);
         }
 
         public void Root(Point at, float bottom, float radius)

@@ -109,6 +109,8 @@ namespace Labyrinth.Player
             news.Add(view.Hunt, field.Places.Maze);
         }
 
+        public void PressWildlife(ContactShade shade) => wildlife?.Press(shade);
+
         public void Show(in ViewFrame frame, ContactShade shade)
         {
             wildlife?.Show(frame);

@@ -12,6 +12,8 @@ namespace Labyrinth.Player
     internal sealed class WildlifeView : IDisposable
     {
         readonly WildBatch batch;
+        readonly WildFeet feet = Rendering.ContactShade.NearFeet();
+        public void Press(Rendering.ContactShade contacts) => contacts.Walkers(feet);
         readonly Camera camera;
         readonly GameObject node;
         readonly Mesh mesh;
@@ -37,7 +39,7 @@ namespace Labyrinth.Player
             float width = height * camera.aspect;
             float diagonal = .95f / Mathf.Sqrt(1 + height * height + width * width);
             batch.Show(frame.Eye, frame.Height, frame.Yaw, frame.Pitch, frame.Clock, (float)frame.Seconds,
-                       diagonal, frame.Passage, Rendering.Swimmers.On(frame.Current.Island, frame.Wind, frame.Rain));
+                       diagonal, frame.Passage, Rendering.Swimmers.On(frame.Current.Island, frame.Wind, frame.Rain), feet);
             if (batch.Count == 0)
             {
                 if (node.activeSelf) node.SetActive(false);

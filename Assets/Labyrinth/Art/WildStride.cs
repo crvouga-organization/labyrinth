@@ -21,10 +21,14 @@ namespace Labyrinth.Art
         }
         Limb[] legs;
 
+        bool Cloven => form == Creature.Deer || form == Creature.Goat || form == Creature.Boar;
+        float PadRise => Cloven ? .084f : .094f;
+        float Toe(bool front) => form == Creature.Hare && !front ? .164f :
+            form == Creature.Rodent || form == Creature.Weasel ? .074f : 2.086f * cut.Flank;
+
         void MakeLegs(bool outline)
         {
             legs = new Limb[4];
-            bool hoof = form == Creature.Deer || form == Creature.Goat || form == Creature.Boar;
             bool shortFoot = form == Creature.Rodent || form == Creature.Weasel;
             float g = cut.Flank, high = cut.High;
             for (int i = 0; i < 4; i++)
@@ -42,7 +46,7 @@ namespace Labyrinth.Art
                 float r = Min(high * .298f, Min(front ? .074f : .106f, cut.Wide * (front ? .577f : .738f)));
                 Section Ring(int b, V at, float wide, float deep, int dye, int other = 0, float share = 0) =>
                     new Section(b, at, X * wide, Z * deep, dye, dye, other, default, share);
-                float toe = form == Creature.Hare && !front ? .164f : shortFoot ? .074f : 2.086f * g;
+                float toe = Toe(front);
                 V foot = ankle - Y * ankle.Y;
                 int pad = bone + 3;
                 if (outline)
@@ -82,10 +86,10 @@ namespace Labyrinth.Art
                         Ring(bone + 1, hock, g * .864f, g, dark),
                         Ring(bone + 2, ankle, g * .721f, g * .822f, dark));
                 if (!fine)
-                    mesh.Loft(4, hoof ? Hide : Fur, ankle + Y * g * .419f, foot + Z * toe * .507f,
+                    mesh.Loft(4, Cloven ? Hide : Fur, ankle + Y * g * .419f, foot + Z * toe * .507f,
                         Ring(pad, ankle, g * .77f, g * .98f, dark),
                         Ring(pad, foot + Y * g * .129f + Z * toe * .357f, g * .879f, toe * .684f, dark));
-                else if (hoof)
+                else if (Cloven)
                 {
                     foreach (int s in Sides)
                     {
@@ -93,7 +97,7 @@ namespace Labyrinth.Art
                         mesh.Loft(6, Hide, ankle + Y * g * .376f, split + Z * .394f * g,
                             Ring(pad, ankle + X * g * .314f * s, .413f * g, .783f * g, dark),
                             Ring(pad, split + Y * g * .443f + Z * g * .337f, .456f * g, 1.081f * g, 0x473628),
-                            Ring(pad, split + Y * g * .084f + Z * g * .553f, .429f * g, 1.224f * g, 0x2e241f));
+                            Ring(pad, split + Y * g * PadRise + Z * g * .553f, .429f * g, 1.224f * g, 0x2e241f));
                     }
                 }
                 else
@@ -101,7 +105,7 @@ namespace Labyrinth.Art
                     mesh.Loft(8, Fur, ankle + Y * g * .708f, foot + Z * toe * .184f,
                         Ring(pad, ankle, g * .902f, g * .955f, dark),
                         Ring(pad, foot + Y * g * .484f + Z * toe * .276f, g, toe * .685f, dark),
-                        Ring(pad, foot + Y * g * .094f + Z * toe * .287f, g * .937f, toe * .632f, dark));
+                        Ring(pad, foot + Y * g * PadRise + Z * toe * .287f, g * .937f, toe * .632f, dark));
                     if (shortFoot) continue;
                     for (int j = -1; j <= 1; ++j)
                     {

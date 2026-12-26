@@ -129,8 +129,9 @@ namespace Labyrinth.Art
         // buffer every time two members pass one another.
         public void Show(Point eye, float y, float yaw, float pitch, float clock, float seconds,
                          float diagonalCosine = 0, in WildPassage passage = default,
-                         in WildSurface surface = default)
+                         in WildSurface surface = default, WildFeet feet = null)
         {
+            if (feet != null) feet.Count = 0;
             int last = Bodies;
             Count = IndexCount = Bodies = Detailed = Omitted = 0;
             Changed = false;
@@ -203,6 +204,7 @@ namespace Labyrinth.Art
                 }
                 var pose = surface.Place(v.Pose, body.Species, seconds, out var floating);
                 body.Pose(pose, seconds, v.Member, Frames, Count, floating);
+                feet?.Record(body, pose, eye, y);
                 var at = new V(pose.At.X, pose.Y, pose.At.Z);
                 var margin = new V(3 * body.Species.Length);
                 low = V.Min(low, at - margin);
