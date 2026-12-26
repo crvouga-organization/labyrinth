@@ -106,12 +106,20 @@ namespace Labyrinth.Checks
                     var ride = TestRide(tick);
                     Point feet = boat.World(new Point(side*.42f,-.76f));
                     var floor = FootSupport.Boat(boat,ride,feet);
-                    float yaw = boat.Yaw + side*.427f;
+                    // Two hold a fixed compass bearing through the
+                    // bend. Two glance nearly 45 degrees off the bow.
+                    float yaw = seat < 2 ? 0 : boat.Yaw + side*.777f;
                     var input = new BodyInput(feet,floor.Y,yaw,default,floor,floor);
                     motion.Bench(ref input,boat,ride,true);
                     var body = motion.Step(input,Rules.Seconds);
                     Require(body.Seated == 1 && input.Gaze.Dot(Point.Forward(yaw)) > .999f,
                         "glancing over the gunwale lost the seat or gaze at "+tick);
+                    if (tick%Rules.Hz == 0)
+                    {
+                        var rise = new BodyInput(feet,floor.Y,boat.Yaw+side*MathF.PI*.5f,default,floor,floor);
+                        motion.Bench(ref rise,boat,ride,true);
+                        Require(rise.Stint == Stint.None,"turning to leave stuck a traveller to the thwart");
+                    }
                     var oar = Tender.Oar(boat,side);
                     if (tick%Rules.Hz != 0 && (oar.Working == 0 || oar.Working > .97f)) continue;
                     rig.Solve(body);

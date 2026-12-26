@@ -89,8 +89,11 @@ namespace Labyrinth.Motion
             int side = q.X < 0 ? -1 : 1;
             bool aft = q.Z < 0;
             float gap = aft ? q.Z-Tender.Stern : Tender.Toe-q.Z;
+            // A sailor may hold the same compass bearing through the
+            // 25-degree bend. Allow a 45-degree glance either way
+            // before turning far enough to stand up.
             if (gap < .26f || gap > .48f || MathF.Abs(q.X) < .327f || MathF.Abs(q.X) > .635f ||
-                facing.Dot(boat.Forward)*(aft ? 1 : -1) < .91f) return;
+                facing.Dot(boat.Forward)*(aft ? 1 : -1) < .7071f) return;
             // The hips stay square on the plank while the head follows
             // the sailor's gaze. Turning the whole body can foul the
             // returning oar with the waist of a coat of mail.
