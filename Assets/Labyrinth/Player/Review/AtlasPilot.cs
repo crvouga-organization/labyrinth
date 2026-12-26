@@ -50,6 +50,7 @@ namespace Labyrinth.Player
             const int Side = 320;
             readonly Point origin;
             readonly float[] top = new float[Side * Side];
+            bool launchRead;
             internal Clearance(Point middle)
             {
                 origin = middle - new Point(Side * .25f, Side * .25f);
@@ -69,8 +70,27 @@ namespace Labyrinth.Player
             internal void Read(Chunk mesh, Harbor harbor, WheelMount wheel)
             {
                 var v = mesh.Vertices;
-                // DistrictView translates the launch in boat space. Reserve
-                // both endpoints and every position between them.
+                // The davits lower the boat off the side. Their meshes
+                // are local to separate pivots, including the moving oars.
+                // Cover the ship hardware and the surveyed swept channel
+                // once even when the art is split into several batches.
+                if (mesh.Davit != TenderPart.None)
+                {
+                    if (launchRead) return;
+                    launchRead = true;
+                    const float roll = .46f; // raised oar edges and gunwale trim
+                    var rig = harbor.Ship + Tender.FallLine;
+                    var gear = new Point(Abs(Tender.Offset - Tender.Foot) + .72f, Tender.HalfLength + roll);
+                    Cover(rig - gear, rig + gear, Harbor.Deck + Tender.Strand + .36f);
+                    foreach (var strip in Fairway.Strips)
+                    {
+                        Point bow = harbor.Toe + new Point(strip.Across, strip.Along);
+                        var pad = new Point(strip.Half + roll, roll);
+                        Cover(bow - pad - new Point(0, strip.Length), bow + pad, Harbor.Deck + Tender.Strand);
+                    }
+                    return;
+                }
+                // Older launches translated on a straight cable.
                 if (mesh.Group == 1)
                 {
                     float x = 0, z = 0, height = Harbor.Sea;

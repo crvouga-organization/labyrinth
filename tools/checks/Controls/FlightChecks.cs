@@ -64,10 +64,30 @@ namespace Labyrinth.Checks
                 if (chunk.Group != 1 && chunk.Group != 3) continue;
                 var surface = new AtlasPilot.Clearance(chunk.Group == 1 ? harbor.Berth : wheel.Center);
                 surface.Read(chunk, harbor, wheel);
+                if (chunk.Davit != TenderPart.None)
+                {
+                    // Both legs, going into the water, heaving in the
+                    // swell, reaching across the pins and taking the load.
+                    var sea = Waters.For(island);
+                    for (int t = 0; t <= 2 * harbor.Crossing; t += 3)
+                    {
+                        var pose = harbor.Passage(t);
+                        var ride = sea.Aboard(harbor, pose, t / (float)Rules.Hz, 1);
+                        var frame = TenderRig.Frame(chunk.Davit, harbor, pose, ride);
+                        foreach (var v in chunk.Vertices)
+                        {
+                            var p = frame.Position(new Vector3(v.X, v.Y, v.Z));
+                            float top = surface.At(new Point(p.X, p.Z), false);
+                            if (!Rules.Finite(top) || top + .001f < p.Y)
+                                throw new InvalidDataException($"Uncovered {chunk.Davit} at {p} phase {t}");
+                        }
+                    }
+                    continue;
+                }
                 for (int step = 0; step <= 4; step++)
                 {
                     var rotation = System.Numerics.Quaternion.CreateFromAxisAngle(axis, step * 1.3f);
-                    var boat = harbor.Boat(step * Harbor.Journey / 4);
+                    var boat = harbor.Boat(step * harbor.Crossing / 4);
                     foreach (var v in chunk.Vertices)
                     {
                         var p = chunk.Group == 1 ? new Vector3(v.X + boat.X, v.Y, v.Z + boat.Z) :
