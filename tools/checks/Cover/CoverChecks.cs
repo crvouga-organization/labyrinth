@@ -133,6 +133,19 @@ namespace Labyrinth.Checks
                     MathF.Abs(Sod(.5f, 0) - .5f) < .0001f,
                     "a clump left a step in the fully closed or trodden margin");
             CheckTrailByte(shader);
+            // The fine map ends after 46 m. The same ground corner
+            // must still respect hoof pressure and the working field.
+            var tuft = new Dictionary<string,float> { ["wide"] = .68f, ["mid"] = .74f };
+            float Stems(float tag, float tilled, float wear) =>
+                shader.Of("StandingGrass",shader.Of("HerbCover",tag / 255),tilled,wear,tuft);
+            Require(Stems(255,0,0) > .95f && Stems(7,0,0) == 0 && Stems(8,0,0) == 0 &&
+                    Stems(255,1,0) == 0 && Stems(255,0,.50f) == 0,
+                    "Distant grass lost an open plot or returned to an old chart, field or track");
+            for (int i = 0; i <= 10; i++)
+            {
+                float hoof = i * .1f;
+                Require(Stems(255,.35f*(1-hoof),hoof) == 0, "Tall grass returned under grazing stock");
+            }
             float Width(float metres) => shader.Of("Wheel", metres / RoadBed.Span * 3, .5f, .5f);
             Require(Width(0) == 0 && Width(RunPlan.AxleHalf) == 1 && Width(1.1f) == 0 &&
                     Width(RunPlan.AxleHalf - .18f) > .2f && Width(RunPlan.AxleHalf + .18f) > .2f,
@@ -160,6 +173,7 @@ namespace Labyrinth.Checks
                 var p = new Dictionary<string, float> { ["x"] = beach.X, ["y"] = beach.Z };
                 Same(shader.Of("HeapAt", p), LandMottle.Heap(beach), "how much weed came ashore");
                 Same(shader.Of("TideMark", p, above, 1f), spot.Height - LandMottle.Tide(beach), "the last high water");
+                Same(shader.Of("RoughGrass", m), RegionalCover.Rough(mottle), "standing tufts");
                 Same(shader.Of("Lushness", spot.Moisture, m), mottle.Lush(spot.Moisture), "how lush the grass is");
 
                 // The fitted corner and the blade map now use the same

@@ -178,7 +178,11 @@ namespace Labyrinth.Rendering
     internal readonly struct DistrictCorner
     {
         public readonly Vector3 Position, Normal;
-        public readonly byte R, G, B, Material;
+        public readonly byte R, G, B;
+        // Family seven has a dedicated ground pass. Keep the whole byte
+        // for standing cover above that family, never an extra attribute.
+        readonly byte finish;
+        public byte Material => Math.Min((byte)7, finish);
         public readonly byte LeafFlex, Pigment, Wheel, Detail;
 
         // Outside the _PLAIN shader variant: water, glass, a wet mill wheel
@@ -199,8 +203,8 @@ namespace Labyrinth.Rendering
             R = MeshPolicy.Channel(v.R);
             G = MeshPolicy.Channel(v.G);
             B = MeshPolicy.Channel(v.B);
-            Material = Finishes.Family((int)v.Material);
-            if (Material == 6)
+            finish = Finishes.Family((int)v.Material);
+            if (finish == 6)
             {
                 var field = new WaterFlow(water,new Point(v.X,v.Z),v.Y);
                 LeafFlex = field.X;
@@ -209,23 +213,25 @@ namespace Labyrinth.Rendering
                 Detail = field.Agitation;
                 return;
             }
-            if (Material == 7)
+            if (finish == 7)
             {
                 var facts = new GroundFacts(water,new Point(v.X,v.Z),v.Y,v.NY);
+                if (water?.Atlas?.StandHistory == true)
+                    finish = (byte)(8 + (int)(RegionalCover.Standing(facts) * 247 + .5f));
                 LeafFlex = WaterBrook.Sounding(water,new Point(v.X,v.Z),v.Y,panel);
                 Pigment = facts.Sand;
                 Wheel = facts.Litter;
                 Detail = facts.Moisture;
                 return;
             }
-            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : cut;
-            Pigment = Material == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B, meadow);
-            if (roofed && Material < 4 && Pigment != 0 && v.Material != Finishes.StillWater) Pigment |= Roofed;
-            Wheel = wheel ? byte.MaxValue : Material == 4 ? leaf : (byte)0;
+            LeafFlex = finish == 4 ? flex : finish == 3 ? hem : cut;
+            Pigment = finish == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B, meadow);
+            if (roofed && finish < 4 && Pigment != 0 && v.Material != Finishes.StillWater) Pigment |= Roofed;
+            Wheel = wheel ? byte.MaxValue : finish == 4 ? leaf : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.
             Detail = (int)v.Material == Finishes.StillWater ? DistrictPanels.Rill :
-                Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
+                finish == 5 ? DistrictPanels.Lamp : bark && finish == 1 ? (byte)17 : finish == 4 && leafCorner != 0
                 ? (byte)(leafCorner | (meadow ? 32 : 0)) : (int)v.Material == Finishes.RopeClad ? Finishes.Lay : panel;
         }
 
@@ -250,10 +256,10 @@ namespace Labyrinth.Rendering
             R = (byte)(v.Color >> 16);
             G = (byte)(v.Color >> 8);
             B = (byte)v.Color;
-            Material = Finishes.Family(v.Material);
-            Pigment = Material == 4 ? dyes.Row(R, G, B) : Finishes.Of(v.Material, v.Detail, false, R, G, B);
+            finish = Finishes.Family(v.Material);
+            Pigment = finish == 4 ? dyes.Row(R, G, B) : Finishes.Of(v.Material, v.Detail, false, R, G, B);
             // A card names its leaf and moves at the tips. Its foot is rooted.
-            bool card = Material == 4 && v.Detail > 0 && v.Detail <= 4;
+            bool card = finish == 4 && v.Detail > 0 && v.Detail <= 4;
             LeafFlex = card ? v.Detail > 2 ? (byte)80 : (byte)0 : v.Lean;
             Wheel = card ? v.Lean : (byte)0;
             Detail = v.Detail;

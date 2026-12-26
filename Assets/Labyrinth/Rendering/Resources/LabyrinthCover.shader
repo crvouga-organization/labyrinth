@@ -283,7 +283,7 @@ Shader "Labyrinth/Cover"
             base = lerp(base, lerp(half3(.035, .060, .018), half3(.115, .135, .045), t) * (.75 + .5 * own.x), isReed);
             // Seen small, pale heads and dead blades lose themselves in the mean
             // colour of the meadow. Otherwise a far bank looks frosted.
-            float merged = smoothstep(7, 30, away) * .85;
+            float merged = smoothstep(7, 30, away) * (.85 - .30 * saturate(tall * 1.7) * (1 - lush));
             base = lerp(base, ground * lerp(.86, 1.22, t) * (.86 + .28 * kin.y), merged * (1 - max(isDune, isReed) * .6));
             half through = (.35 + .55 * t) * (1 - .45 * merged);
             if (flower)

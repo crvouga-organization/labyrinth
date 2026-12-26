@@ -31,7 +31,10 @@ namespace Labyrinth.Rendering
             {
                 ref readonly var plant = ref CoverPlants.At((PlantKind)(part - Scans.Count));
                 Girth = Max(plant.Radius, .5f * plant.Height) * 1.25f * size;
-                Reach = Rules.Clamp(16 + 58 * plant.Height * size, 22, 110);
+                // The broad tufts retain their silhouette after the fine
+                // turf has blended into the ground.
+                float spread = part == Of(PlantKind.Tussock) ? 100 : 58;
+                Reach = Rules.Clamp(16 + spread * plant.Height * size, 22, 110);
                 return;
             }
             ref readonly var scan = ref Scans.At(part);
@@ -248,7 +251,12 @@ namespace Labyrinth.Rendering
                 switch (species.Form)
                 {
                     case GrowthForm.Grass: case GrowthForm.TallGrass:
-                        if (meals != null) SeedHeads(bed, root, key, plant, species.Form == GrowthForm.TallGrass);
+                        if (meals != null)
+                        {
+                            bool tall = species.Form == GrowthForm.TallGrass;
+                            SeedHeads(bed, root, key, plant, tall);
+                            Leaves(bed, root, key, plant, tall);
+                        }
                         break;
                     case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
                     case GrowthForm.Succulent:

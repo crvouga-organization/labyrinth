@@ -105,15 +105,35 @@ float Torn(float turf, float knots)
 // Sun-bleached on dry banks, deep green in the damp. 0 dry, 1 lush.
 float Lushness(float moist, Mottle m)
 {
-    return saturate(moist * 1.15 + .10 + .85 * (m.wide - .5) + .30 * (m.mid - .5));
+    return saturate(moist * 1.33 - .113 + .62 * (m.wide - .5) + .29 * (m.mid - .5));
+}
+
+// Shared footprint of tufted patches, see RegionalCover.Rough.
+float RoughGrass(Mottle m)
+{
+    return .1 + .9 * smoothstep(0, 1, (.35 * m.wide + .65 * m.mid - .33) * 3.65);
+}
+
+// Family seven alone means plain ground on an older chart. New
+// ground vertices pack the living share above it in the same byte.
+float HerbCover(float tag)
+{
+    return saturate((255 * tag - 8) / 247);
+}
+
+// The surveyed grazing station keeps .35 of the ground free of tall
+// leaves, less where the hooves have already worn it away. See Landscape.
+float StandingGrass(float herbs, float tilled, float wear, Mottle m)
+{
+    return smoothstep(.04, .48, herbs) * RoughGrass(m) * saturate(1 - 3 * (tilled + wear));
 }
 
 // Mean colour of a meadow seen from far enough to lose the blades.
 half3 MeadowColor(float lush, Mottle m)
 {
-    half3 straw = half3(.158, .136, .058), olive = half3(.086, .101, .035), green = half3(.050, .079, .024);
+    half3 straw = half3(.233, .155, .068), olive = half3(.093, .102, .039), green = half3(.040, .079, .033);
     half3 c = lush < .5 ? lerp(straw, olive, lush * 2) : lerp(olive, green, lush * 2 - 1);
-    return c * (.82 + .36 * m.mid);
+    return c * (.75 + .50 * m.mid);
 }
 
 // The square of land that CoverMap keeps round the eye.

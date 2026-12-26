@@ -138,7 +138,9 @@ Shader "Labyrinth/Tide and Timber"
             return p;
         }
 
-        uint MaterialId(InputVertex v) { return (uint)round(255.0 * v.tint.a); }
+        // The optional standing cover carried by ground corners is
+        // still family seven in a district fallback.
+        uint MaterialId(InputVertex v) { return min(7u, (uint)round(255.0 * v.tint.a)); }
 
         #if defined(_FOLIAGE)
         float4 PlantCard(float marker, float3 world)

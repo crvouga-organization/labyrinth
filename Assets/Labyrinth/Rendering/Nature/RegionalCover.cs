@@ -17,6 +17,36 @@ namespace Labyrinth.Rendering
         internal static float TurfLoss(float rock, float moist) =>
             rock * (.95f + .65f * rock) + .55f * Rules.Ease((.53f - moist) / .37f);
 
+        // A share of standing herbs at a ground vertex, even beyond
+        // the moving blade map. Grass needs actual living cover and soil.
+        // A leafy canopy and land kept clear suppress a second tall layer.
+        internal static float Standing(in GroundFacts bed)
+        {
+            float roots = Rules.Ease((bed.SoilCm - 1) / 16);
+            float left = 1 - Max(bed.Browsed,bed.Cleared - bed.Opening * roots);
+            float seed = Rules.Ease((bed.Cover - .04f) * 2.13f);
+            float sky = Rules.Ease((bed.Sun - .28f) * 1.85f);
+            float moist = bed.Moisture / 255f;
+            float water = Rules.Ease((moist - .05f) * 3.35f);
+            float blown = Rules.Ease((bed.Wind - .55f) * 2) * (1 - water);
+            return left * seed * sky * roots * (.40f + .60f * water) * (1 - .54f * blown) *
+                   (1 - bed.Salt) * (1 - bed.Litter / 255f);
+        }
+
+        // Standing leaves between clumps of close-growing turf. The
+        // same patch in the blade map and the persistent leaf tufts.
+        internal static float Rough(in LandMottle m) =>
+            .1f + .9f * Rules.Ease((.35f * m.Wide + .65f * m.Mid - .33f) * 3.65f);
+
+        internal static float Leaves(in CoverSpot s, bool tall)
+        {
+            if (s.Room < .65f || s.Grain > 0 || s.Depth > 0 || s.Cropped > .55f ||
+                s.Wear > .2f || s.Tall < .17f || s.Bed.SoilCm < 4 || s.Reed > 0 || s.Dune > 0) return 0;
+            float light = Rules.Ease((s.Bed.Sun - .32f) * 1.8f);
+            return (tall ? .83f : .55f) * (.24f + .48f * s.Tall + .28f * Standing(s.Bed)) * light *
+                   (1 - s.Pressed) * (1 - Rules.Ease(s.Wear * 5));
+        }
+
         internal static void Grow(ref CoverSpot spot, Point p, in Surface surface, bool court, bool pasture,
                                   float passage = 0)
         {
@@ -39,7 +69,10 @@ namespace Labyrinth.Rendering
             if (!court && !pasture && spot.Grain <= 0 && bed.Opening > 0)
                 spot.Regrowth = bed.Opening * roots * rain * (.4f + .6f * bed.Sun) *
                                 (1 - .54f * exposed) * (1 - bed.Salt) * Rules.Ease(surface.Cover * 3);
-            float kept = Max(spot.Cropped, pasture ? .96f : court ? .72f : 0);
+            // Cut seed heads and standing leaves where livestock graze.
+            // The bed's browsing fraction describes wildlife alone.
+            spot.Cropped = Max(Max(bed.Cleared - spot.Regrowth,bed.Browsed),pasture ? .96f : 0);
+            float kept = Max(spot.Cropped,court ? .72f : 0);
             float meadow = (.19f + .32f * surface.Fertility + .34f * rain + .33f * bed.Cover) *
                            (.42f + .58f * roots) * (1 - .45f * exposed) * (1 - .76f * bed.Salt);
             // The axle keeps the crown cropped even between journeys.

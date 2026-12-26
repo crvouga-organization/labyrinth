@@ -33,6 +33,36 @@ namespace Labyrinth.Rendering
             return (eats & Diet.Seeds) != 0 && crop.Seeds > 0 || (eats & Diet.Grass) != 0 && crop.Leaves > 0;
         }
 
+        // The grass remains after seed has gone. Leaves of the living
+        // crown stand in small, rooted tussocks in undisturbed patches.
+        // Growth is limited to the original occupied four-metre plot.
+        void Leaves(Bed bed, Point root, ulong key, in PlantObservation plant, bool tall)
+        {
+            if (plant.Tier != PlantTier.Herb || plant.Cover < 16 || maze != null && maze.Contains(root)) return;
+            float cover = plant.Cover / 255f;
+            var m = new LandMottle(root);
+            float drifts = RegionalCover.Rough(m);
+            int count = (int)((tall ? 7 : 4) * cover * drifts + Rules.Unit(key,26));
+            float turn = 2 * PI * Rules.Unit(key,27);
+            for (int i = 0; i < count; ++i)
+            {
+                ulong id = Rules.Stream(key,(ulong)i + 0xa00);
+                float radius = Min(1.55f,plant.Site.Radius * (1.12f + .55f * Sqrt(i)));
+                Point p = i == 0 ? root : root + Point.Forward(turn + i * 2.40f) * radius *
+                          (.63f + .37f * Rules.Unit(id,1));
+                if (SurveyGrid.Index(island.Frame.ToGeographic(p)) != plant.Sample ||
+                    !Open(p,.38f,out var s) || Brackish(p,s,PlantKind.Tussock) ||
+                    maze != null && maze.Contains(p)) continue;
+                float high = RegionalCover.Leaves(s,tall) * (.77f + .38f * Rules.Unit(id,2));
+                if (high < .18f || !RegionalCover.TakesRoot(layered.Atlas,plant.Sample,s,plant.Site.Subtype))
+                    continue;
+                ref readonly var card = ref CoverPlants.At(PlantKind.Tussock);
+                float size = high / card.Height;
+                if (Hides(p,PlantKind.Tussock,size) || !Seat(p,.14f,.68f,out var at)) continue;
+                Put(bed,at,turn+i*2.4f,size,Strewn.Of(PlantKind.Tussock));
+            }
+        }
+
         // Seed heads rise above the fine turf only on rested ground.
         // The atlas locates each plant in a four-metre plot. Where a
         // forager visits, keep a crown within one patch radius of its

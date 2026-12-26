@@ -5,6 +5,48 @@ namespace Labyrinth.Rendering
 {
     internal static partial class CoverPlants
     {
+        // A tuft keeps a skirt of old leaves round the upright new ones.
+        // Each strip represents several leaves bent together. Their ends
+        // and joints stay put at the change to the broad, distant strips.
+        static void RoughGrass(Sheaf g, bool near)
+        {
+            g.Skin = 128;
+            V root = new V(.029f,.034f,.012f), old = new V(.20f,.14f,.047f);
+            V green = new V(.10f,.12f,.025f), straw = new V(.325f,.238f,.119f);
+            for (int j = 0; j < (near ? 16 : 5); ++j)
+            {
+                var axis = Outward(Golden * j + .57f * g.Draw(j,0));
+                var side = Across(axis);
+                float outer = j == 0 ? .06f : Sqrt(g.Draw(j,1));
+                float reach = .077f + .36f * outer;
+                float length = .73f - .33f * outer + .067f * g.Draw(j,2);
+                var start = axis * (.123f * outer) - V.UnitY * .072f;
+                var knee = start + axis * (.30f * reach) + V.UnitY * (.67f * length);
+                var end = start + axis * reach + V.UnitY * (length - .14f * outer * outer);
+                var shade = V.Lerp(green,old,outer * outer);
+                float wide = (.016f + .021f * g.Draw(j,4)) * (near ? .58f : 1.02f);
+                int at = g.Corners.Count;
+                var normal = V.Normalize(V.UnitY - .6f * axis);
+                g.Flesh(start - side * wide * .47f,normal,side,root);
+                g.Flesh(start + side * wide * .47f,normal,side,root);
+                g.Flesh(knee - side * wide,normal,side,shade);
+                g.Flesh(knee + side * wide,normal,side,shade);
+                var tip = V.Lerp(shade,straw,.35f + .64f * outer);
+                g.Flesh(end,V.UnitY,side,tip);
+                if (!near)
+                    g.Flesh(V.Lerp(knee,end,.67f) + side * (wide * 1.87f),V.UnitY,side,tip);
+                void Face(int a, int b, int c)
+                {
+                    g.Faces.Add((ushort)(at+a));
+                    g.Faces.Add((ushort)(at+b));
+                    g.Faces.Add((ushort)(at+c));
+                }
+                Face(0,2,1);
+                if (near) { Face(1,2,3); Face(2,4,3); }
+                else { Face(1,2,4); Face(1,3,5); }
+            }
+        }
+
         // Short grass bears a loose panicle with hanging grains. On tall
         // tussocks the narrow heads stand nearly upright, with bronze tips.
         // Keep the first two stems and their tips at the second level.

@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     {
         Fern, Buckler, Bracken, Broadleaf, Laurel, Willow, Berry, Nettle, Dock,
         Dandelion, Celandine, Daisy, Thrift, Periwinkle, Sorrel, Reed, Rush, Wrack, Marguerite,
-        Rosette, BeachFig, Saltwort, Oat, Plume, Count
+        Rosette, BeachFig, Saltwort, Oat, Plume, Tussock, Count
     }
 
     // One corner, 24 bytes. Place in quarters of a metre by four, and how far
@@ -71,7 +71,7 @@ namespace Labyrinth.Rendering
                 }
                 // Low herbs drop no shadow worth the draw.
                 all[k] = new Card(high, wide, high > .5f &&
-                    (PlantKind)k is not (PlantKind.Dock or PlantKind.Marguerite or PlantKind.Oat or PlantKind.Plume));
+                    (PlantKind)k is not (PlantKind.Dock or PlantKind.Marguerite or PlantKind.Oat or PlantKind.Plume or PlantKind.Tussock));
             }
             return all;
         }
@@ -208,6 +208,7 @@ namespace Labyrinth.Rendering
                 case PlantKind.Reed: Stand(g, near ? Reed0 : Reed0, Reed1, near ? 6 : 3, near ? 3 : 2, .22f, .92f); break;
                 case PlantKind.Rush: Stand(g, Rush0, Rush0, near ? 5 : 3, near ? 2 : 1, .10f, .95f); break;
                 case PlantKind.Rosette: case PlantKind.BeachFig: case PlantKind.Saltwort: Succulent(g,kind,near); break;
+                case PlantKind.Tussock: RoughGrass(g,near); break;
                 case PlantKind.Oat: case PlantKind.Plume: Meadow(g,kind == PlantKind.Plume,near); break;
                 case PlantKind.Wrack: g.Skin = 255; Tangle(g, near ? 40 : 13, near ? 2 : 1, near ? 1 : 1.9f); break;
                 default:

@@ -17,7 +17,7 @@ namespace Labyrinth.Rendering
         public float Room;      // 0 on floors, in fields and under walls
         public float Pressed;   // flattened area among the standing blades
         public float Regrowth;  // low plants released from shade, excluding tended ground
-        public readonly float Cropped => Max(Bed.Cleared-Regrowth,Bed.Browsed);
+        public float Cropped;   // fraction kept short by clearing, browsing or livestock
         public float Tall;      // from cropped turf to standing hay
         public float Dune;      // marram at the top of a beach
         public float Reed;      // rushes along fresh water
@@ -305,7 +305,7 @@ namespace Labyrinth.Rendering
             return turf * Step(.62f, .40f, slope + .2f * (Mid - .5f));
         }
 
-        public float Lush(float moist) => Rules.Clamp(moist * 1.15f + .10f + .85f * (Wide - .5f) + .30f * (Mid - .5f), 0, 1);
+        public float Lush(float moist) => Rules.Clamp(moist * 1.33f - .113f + .62f * (Wide - .5f) + .29f * (Mid - .5f), 0, 1);
     }
 
     // The same facts on a square of half metres that travels with the eye.
@@ -387,6 +387,10 @@ namespace Labyrinth.Rendering
             float clump = LandMottle.Patch(p.X * .61f + 19, p.Z * .61f + 19), slope = 1 - 1 / Sqrt(1 + east * east + north * north);
             // Taller here, lower there, thin and short under crowns.
             float tall = s.Tall * (.30f + .95f * clump) * (1 - .5f * Rules.Ease((s.Litter - .4f) * 2.2f));
+            // Keep the taller unmanaged patches among the fine sod.
+            if (survey.Regional && s.Grain == 0 && s.Dune == 0 && s.Reed == 0)
+                tall *= 1 + (1.64f * RegionalCover.Rough(m) - .37f) *
+                        Rules.Ease((s.Tall - .14f) * 4) * (1 - s.Cropped);
             float strand = s.Dune * Rules.Ease((clump - .28f) * 2.2f) - s.Reed * Rules.Ease((clump - .25f) * 2.2f);
             if (s.Grain > 0) strand = s.Grain;
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);

@@ -34,7 +34,7 @@ Shader "Labyrinth/Ground"
         {
             float4 position : POSITION;
             float3 normal : NORMAL;
-            float4 facts : COLOR;       // wear, bare rock, tilled, material
+            float4 facts : COLOR;       // wear, bare rock, tilled, family + herb cover
             float4 more : TEXCOORD0;    // depth under still water, sand, litter, moisture
         };
 
@@ -53,6 +53,7 @@ Shader "Labyrinth/Ground"
             o.world = TransformObjectToWorld(v.position.xyz);
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.facts = v.facts;
+            o.facts.w = HerbCover(v.facts.w);
             o.more = v.more;
             o.clip = TransformWorldToHClip(o.world);
             float deep = Paved(o.world);
@@ -332,7 +333,16 @@ Shader "Labyrinth/Ground"
 
                 half lush = Lushness(moist - .35 * edge, spots);
                 // Each scan keeps its grain and takes the island's own colour.
-                half3 meadow = MeadowColor(lush, spots), dust = lerp(half3(.86, .72, .56), 1, saturate(bank * 3));
+                // Past the last individual leaves, the same tall clumps
+                // break the light. Short pasture and wheel bands stay open.
+                float stems = StandingGrass(i.facts.w, tilled, wear, spots);
+                float tips = smoothstep(.16, .85, stems * (.30 + 1.4 * fine));
+                half3 meadow = MeadowColor(lush, spots);
+                // Low stems darken the roots. Only the exposed ends
+                // catch full sun and turn straw on a dry bank.
+                meadow *= (1 + .65 * (fine - .5) * stems) *
+                          lerp(half3(1,1,1), half3(1.92,1.56,1.05), tips * (1 - lush));
+                half3 dust = lerp(half3(.86, .72, .56), 1, saturate(bank * 3));
                 Way way = WayOf(k.one, p, dx, dy, n);
                 float3 rate = _LabSkinRate[(int)k.one % UPRIGHT].xyz;
                 // The further off, the more of the wide copy below shows.
@@ -384,7 +394,7 @@ Shader "Labyrinth/Ground"
                     sward = max(sward, crop);
                 }
                 // The foot of the grass stands in the shade of its own blades.
-                float foot = sward * stand;
+                float foot = sward * max(stand, .84 * stems);
                 ground.albedo *= lerp(1, .62, foot);
                 ground.shelter *= lerp(1, .55, foot);
                 ground.push *= 1 - .6 * sward;
