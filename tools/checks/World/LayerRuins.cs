@@ -336,6 +336,7 @@ namespace Labyrinth.Checks
         {
             var a = island.Atlas;
             var homes = new List<Colony>();
+            var goals = new List<Point>();
             var sites = new List<SiteRecord>();
             var walkers = Enumerable.Range(1, FieldGuide.AnimalCount).Select(i => FieldGuide.Animal(i))
                 .Where(s => s.Form == Creature.Hare || s.Form == Creature.Goat || s.Form == Creature.Rodent)
@@ -347,6 +348,7 @@ namespace Labyrinth.Checks
                 Point reach = log.Along * ((log.HalfLength + .67f) * direction);
                 Point p = island.Frame.ToGeographic(log.Center - reach);
                 Point q = island.Frame.ToGeographic(log.Center + reach);
+                goals.Add(log.Center + reach);
                 int food = SurveyGrid.Index(q), parent = sites.Count + 1;
                 homes.Add(new Colony { Species = s.Id, Home = Refuge.Burrow, Population = 3, Root = p,
                     Cell = SurveyGrid.Index(p), Food = food, Water = -1, RangeMetres = 25 });
@@ -356,7 +358,7 @@ namespace Labyrinth.Checks
             }
             var changed = new AnimalMap(new LayerMap<AnimalCell>(a.Wildlife.Map.Cells.ToArray(), sites.ToArray()), homes.ToArray());
             fitted.Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, a.Ruins, a.Regrowth, changed,
-                                           a.Town, a.JointedRock, a.BeddedRock);
+                                           a.Town, a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
             fitted.Works = island.Works;
             fitted.Port = island.Port;
             fitted.Farm = island.Farm;
@@ -376,6 +378,25 @@ namespace Labyrinth.Checks
                     open |= outward && returning;
                 }
                 Require(open, $"No round trip on {island.Seed} at stem {log.Center.X:f2},{log.Center.Z:f2}");
+                // If the far bank is obstructed, cut the nearest standing
+                // tree in the trial. Keep the original address and test
+                // every foot on the newly reachable tread both ways.
+                for (int j = index - 2 * walkers.Length; j < index; ++j)
+                {
+                    var before = routes.Ranges[j].Food;
+                    if (before.End != TrailEnd.Obstacle || before.Length < log.HalfLength || fitted.Trees.Count == 0)
+                        continue;
+                    var tree = fitted.Trees.OrderBy(t => t.At.Distance(goals[j])).First();
+                    int slot = fitted.Trees.IndexOf(tree);
+                    fitted.Trees.RemoveAt(slot);
+                    var next = new WildlifeRoutes(new SurveyedIsland(fitted)).Ranges[j];
+                    fitted.Trees.Insert(slot, tree);
+                    if (!Crosses(next, log)) continue;
+                    var last = next.Food[next.Food.Count - 1];
+                    Require(SurveyGrid.Index(island.Frame.ToGeographic(last.At)) == homes[j].Food &&
+                            next.Food[0].At.Equals(before[0].At),
+                            $"Removing one root changed the food or burrow on {island.Seed}");
+                }
             }
 
             bool Crosses(WildRange group, LogCrossing log)

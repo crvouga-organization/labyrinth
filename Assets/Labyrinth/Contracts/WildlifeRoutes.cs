@@ -625,7 +625,8 @@ namespace Labyrinth.Contracts
             // A failed leg along a stem needs a different fit from a
             // transverse path. Use the surveyed bearing before a root
             // moved an entrance. A recorded stop can be on the wood.
-            bool AlongTimber(Point from, int k, Point at, float room, out LogCrossing log)
+            bool AlongTimber(Point from, int k, Point at, float room,
+                             out (LogCrossing stem, float from, float to) crossing)
             {
                 Point to = k == corners.Count - 1 ? surveyed[surveyed.Count - 1] : corners[k];
                 for (int i = 0; i < relief.Timber.Count; ++i)
@@ -641,10 +642,13 @@ namespace Labyrinth.Contracts
                     Point reach = slope * ((hi - lo) * .375f);
                     if (!span.Supports(mid, out _) || !span.Supports(mid - reach, out _) ||
                         !span.Supports(mid + reach, out _)) continue;
-                    log = span;
+                    // A root can push a stop sideways into the span.
+                    // Keep the surveyed extent through the embedded
+                    // ends before turning towards the new address.
+                    crossing = (span, a, b);
                     return true;
                 }
-                log = default;
+                crossing = default;
                 return false;
             }
 
@@ -733,7 +737,7 @@ namespace Labyrinth.Contracts
                         if (!Step(next, water - bed, out var stop))
                         {
                             if (steer && relief.Timber.Count != 0 && WalksOnTimber(species) &&
-                                AlongTimber(k == 1 ? root : a, k, prev.At, pad + stride, out var log))
+                                AlongTimber(k == 1 ? root : a, k, prev.At, pad + stride, out var crossing))
                             {
                                 // Leave occupied addresses to the ordinary
                                 // same-cell search. A turn around a root in
@@ -745,7 +749,7 @@ namespace Labyrinth.Contracts
                                 {
                                     Point pinch = hit.Stem != null ? hit.Center :
                                         k == 1 && !launch.At.Equals(root) ? launch.At : goal;
-                                    if (SingleFile(log, start, goal, pinch, out stop)) break;
+                                    if (SingleFile(crossing, start, goal, pinch, out stop)) break;
                                     return stop;
                                 }
                                 hit = obstacle;
@@ -761,10 +765,10 @@ namespace Labyrinth.Contracts
                 // Try progressively wider lines, with the same bend,
                 // grade and shoulder sweeps as every other step. If no
                 // line fits, retain the walk up to the actual obstruction.
-                bool SingleFile(LogCrossing log, int start, Point goal, Point pinch, out TrailEnd stop)
+                bool SingleFile((LogCrossing stem, float from, float to) crossing,
+                                int start, Point goal, Point pinch, out TrailEnd stop)
                 {
-                    float a = (steps[start - 1].At - log.Center).Dot(log.Along);
-                    float b = (goal - log.Center).Dot(log.Along);
+                    var (log, a, b) = crossing;
                     float bend = Rules.Clamp((pinch - log.Center).Dot(log.Along), -log.HalfLength, log.HalfLength);
                     // Turn back to the middle within two body or stem
                     // lengths. The widest line leaves 2% of the tread.

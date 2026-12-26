@@ -142,6 +142,24 @@ too broad for the remaining tread. Check the two bank approaches
 independently and require at least one species to cross in both
 directions, including the actual return trail over water.
 
+Retain the distances along the fallen trunk measured before a standing
+root diverted the walk. Use those same distances to choose the stations
+in `WildlifeRoutes.SingleFile`. A lateral detour can put the new stop
+beside the middle of the last section. Omitting the buried end in that
+case asks the animal to step through the exposed side of the trunk.
+The new stop still has to fit within the original resource cell.
+
+On 7679935856108734578 a 1.03 m goat turning towards its diverted
+feeding place tried to drop 19.4 cm in 3.6 cm. With the buried end
+retained, it reaches the obstructing root after 8.26 m and stops on
+the wood. In the trial, remove only the nearest standing tree to the
+feeding place, a 15.99 m tree at (−116.13, 70.47). From the same
+burrow the goat can now cover 9.27 m to the recorded address and return.
+The hare and rodent could already travel both ways. Repeat with
+`./lab check world --epochs --seed 7679935856108734578`. On 74 pages
+with 127 crossings, two long approaches stopped at a root. Removing
+one tree in each trial restored both, here and on 34.
+
 ## Try to break it
 
 Rebuild the early stages with the original compass. Compare the
