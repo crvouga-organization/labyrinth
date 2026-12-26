@@ -17,7 +17,7 @@ namespace Labyrinth.Audio
         readonly int[] onsets = new int[SoundMix.MaxArrivals];
         AudioPatch patch;
         long cursor;
-        double target;
+        double target, previous, jitter;
         int count, dropped, retained, replace, inserted;
         bool contacts;
 
@@ -36,7 +36,7 @@ namespace Labyrinth.Audio
             count = retained = replace = inserted = 0;
             contacts = false;
             cursor = 0;
-            target = 0;
+            target = previous = jitter = 0;
         }
 
         internal void Begin(in AcousticScene scene, double lead, double elapsed)
@@ -51,10 +51,17 @@ namespace Labyrinth.Audio
             }
             patch ??= new AudioPatch(Rate, seed, timbres);
             patch.Publish(scene);
-            // At normal cadence keep the original one-frame lookahead. Below
-            // 20 frames per second allow for two missed displays. Bursts of
-            // callbacks between stalls must not erase the reserve in a few ms.
+            // A busy display can miss several callbacks before any single
+            // interval crosses 50 ms. Track variation when consecutive frames
+            // consume more than one block. Bound each observation so a single
+            // cadence change cannot trigger the reserve. Stable displays keep
+            // one-frame lookahead and long stalls still use the larger budget.
+            jitter = Math.Min(previous, elapsed) > .020
+                ? .85 * jitter + .15 * Math.Min(.003, Math.Abs(elapsed - previous))
+                : 0;
+            previous = elapsed;
             double forecast = elapsed > .05 ? 3 * elapsed : elapsed;
+            if (jitter > .0005) forecast = Math.Max(forecast, Math.Min(.2, 5 * elapsed));
             double decay = elapsed > .12 ? .985 : 1 - Math.Min(.05, 2 * elapsed);
             target = Math.Min((MaxFrames - Block) / (double)Rate,
                 Math.Max(.045, Math.Max(target * decay, forecast + .02)));

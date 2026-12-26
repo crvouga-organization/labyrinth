@@ -63,7 +63,66 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Browser audio matched {frame} DSP frames, peak mixed lead {peak * 1000:F1} ms.");
             SlowBrowserAudio(timbres);
             BrowserBursts(timbres);
+            MarketCadence(timbres);
             LateBrowserContacts(timbres);
+        }
+
+        static void MarketCadence(ContactTimbres timbres)
+        {
+            // Rounded display intervals preceding the three silent stretches
+            // in the four-seat seed 7 market recording. Display times are a
+            // proxy for submission times. Compare exact and 128-frame clocks.
+            int[][] runs =
+            {
+                new[] { 34, 38, 37, 38, 37, 38, 38, 38, 37, 38, 36, 38, 38, 37, 37, 35, 38, 38, 175 },
+                new[] { 38, 39, 40, 38, 39, 39, 39, 39, 37, 39, 40, 39, 38, 39, 39, 39, 39, 120 },
+                new[] { 24, 24, 25, 26, 28, 27, 26, 27, 28, 28, 28, 30, 27, 29, 27, 26, 29, 28, 27, 27, 31, 32, 30, 35, 85 }
+            };
+            foreach (var run in runs)
+            foreach (int quantum in new[] { 1, 128 })
+            {
+                var browser = new BrowserMix(7, timbres);
+                int clock = 0, until = 0, attack = -1;
+                var step = SoundContact.Step(default, 0, Footing.Timber, 1, 0, 17);
+                var output = new float[2 * BrowserMix.MaxFrames];
+                // Render the same scene updates independently, then add one
+                // uninterrupted strike across all replacement boundaries.
+                var bed = new AudioPatch(MixRate, 7, timbres);
+                var expected = new float[output.Length];
+                for (int i = 0; i < run.Length; ++i)
+                {
+                    int before = clock / quantum * quantum;
+                    clock += run[i] * (MixRate / 1000);
+                    int now = clock / quantum * quantum;
+                    int start = Math.Max(now + MixRate / 200, until);
+                    Require(i == 0 || start == until,
+                        $"market {run[^1]} ms stall, missing {start - until} samples at {i}");
+                    browser.Begin(default, Math.Max(0, until - now) / (double)MixRate, (now - before) / (double)MixRate);
+                    if (i == run.Length - 4)
+                        Require(browser.Emit(step), "market footstep lost");
+                    var stereo = browser.Render(out int frames, out int overlap);
+                    if (frames == 0) continue;
+                    start -= overlap;
+                    if (i == run.Length - 4)
+                    {
+                        attack = start;
+                        Require(attack - now >= MixRate / 200 && attack - now <= MixRate * .081,
+                            "market footstep delayed by reserve");
+                    }
+                    stereo.AsSpan(0, 2 * frames).CopyTo(output.AsSpan(2 * start));
+                    bed.Publish(default);
+                    bed.Read(expected.AsSpan(2 * (start + overlap), 2 * (frames - overlap)), 2, start + overlap);
+                    until = start + frames;
+                    browser.Submitted(1);
+                }
+                var reference = new AudioPatch(MixRate, 7, timbres);
+                reference.Publish(default);
+                Require(attack >= 0 && reference.Emit(step, attack),
+                    "missing reference footstep");
+                int hits = reference.InsertContacts(expected.AsSpan(2 * attack), attack, new int[1]);
+                Require(browser.Dropped == 0 && hits == 1 && expected[2 * attack] != 0 &&
+                    output.AsSpan().SequenceEqual(expected), "market footstep cut or repeated");
+            }
         }
 
         static void LateBrowserContacts(ContactTimbres timbres)
