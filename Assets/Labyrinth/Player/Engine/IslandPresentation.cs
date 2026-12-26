@@ -31,6 +31,7 @@ namespace Labyrinth.Player
         LaunchSound launch;
         BearingSound bearings;
         OutdoorSteps steps;
+        Action<Point, float, ulong> rooting;
         TransferSound transfer;
         AcousticScene scene;
         readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
@@ -109,6 +110,10 @@ namespace Labyrinth.Player
                 bearings = new BearingSound(w, Island.Sample(w.Plate).Y,
                     Island.Sample(w.Latch).Y + District.LeverPivot, District.Sleepers(length));
                 steps = new OutdoorSteps(Island, start.Plan);
+                rooting = (at, height, id) =>
+                {
+                    if (steps.Root(at, height, id, out var contact)) Emit(contact);
+                };
                 sound = Soundscape.Attach(camera, Island.Seed, timbres: start.Game.Timbres);
             }
             district.Open();
@@ -143,7 +148,7 @@ namespace Labyrinth.Player
             district.ShowTrophies(b.EarlierVoyages);
             if (sound != null) Listen(f, contacts);
             people.Show(f, contacts, dt, district.Contacts);
-            animals.Show(f, district.Contacts);
+            animals.Show(f, district.Contacts, rooting);
             if (sound != null)
                 for (int i = 0; i < animals.Cries; i++)
                 {

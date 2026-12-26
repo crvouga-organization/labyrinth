@@ -57,6 +57,27 @@ namespace Labyrinth.Art
                 new Section(Head, gum + outwards * .044f + Y * .057f - Z * .015f, X * .008f, Z * .010f, 0xf1d5a4));
         }
 
+        // A low pass across the litter. Sample the same lip used to
+        // set jaw height once per stroke, even behind the listener.
+        // Do not replay contacts on first sight or after a long pause.
+        internal void Scratch(in WildPose pose, int range, int member, float previous, float now,
+                              System.Action<Point, float, ulong> heard)
+        {
+            if (pose.Action != WildAction.Feed || pose.Support != WildSupport.Ground ||
+                pose.Effort < 1 || pose.Speed != 0 || previous >= now || now - previous > .2f) return;
+            // A quarter of the way through the grounded half, the
+            // rooting snout is sweeping sideways and gathering soil.
+            const float touch = 1.25f * PI;
+            float offset = Phase(member);
+            int stroke = (int)Floor(((now + offset) * ForageRate - touch) / Tau);
+            if (stroke <= Floor(((previous + offset) * ForageRate - touch) / Tau)) return;
+            float seconds = (stroke * Tau + touch) / ForageRate - offset;
+            V anchor = Articulate(pose, seconds, member);
+            V nose = anchor + V.Transform(bind[lip].At, bones[Head]) * Species.Length;
+            ulong id = Rules.Stream(((ulong)(uint)range << 32) | (uint)member, (uint)stroke);
+            heard(new Point(nose.X, nose.Z), nose.Y, id);
+        }
+
         // The snout works sideways through litter before lifting it.
         // Swing about the supported shoulder in the plane of the bank.
         // Neither the feet nor the waterline of a drink take that turn.

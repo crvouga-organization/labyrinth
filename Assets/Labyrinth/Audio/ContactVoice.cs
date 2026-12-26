@@ -178,6 +178,17 @@ namespace Labyrinth.Audio
                     friction = 0.27f + 0.43f * hard;
                     sparkle = water ? 0.42f : 0.24f * damp;
                     break;
+                case Cue.Rooting:
+                    // A push through soil, then the loose tips of stems
+                    // brushing back past the snout. No heel strike.
+                    float litter = hit.Surface == Footing.Grass ? 1 - .69f * damp : 0;
+                    seconds = .44f;
+                    scrape = .119f + .064f * litter;
+                    grit = .62f + .17f * litter;
+                    friction = .197f + .119f * litter - .071f * damp;
+                    sparkle = .117f + .322f * litter;
+                    attack = 1 / (.043f * rate);
+                    break;
                 case Cue.Thrust:
                     a = new Mode(rate, 83 * tuning, 0.064f, 0.49f);
                     b = new Mode(rate, 128 * tuning, 0.018f, 0.37f);

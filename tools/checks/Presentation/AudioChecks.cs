@@ -52,6 +52,13 @@ namespace Labyrinth.Checks
             Require(first == 117 + (int)Math.Round(2 * MixRate / 343.0) + 1, "DSP arrival time");
             var wet = Strike(SoundContact.Step(foot.At, 0, Footing.Timber, 1, 1, 17), scene);
             Require(!wet.AsSpan().SequenceEqual(right), "wet foot kept dry attack");
+            double Scratch(Footing soil, float damp) =>
+                Power(Strike(new SoundContact(Cue.Rooting, foot.At, 0, 1, 17, soil, damp), scene), 1);
+            double leaves = Scratch(Footing.Grass, 0), dampLeaves = Scratch(Footing.Grass, 1);
+            double dirt = Scratch(Footing.Earth, 0), mud = Scratch(Footing.Earth, 1);
+            Console.WriteLine($"Rake power {leaves:E4} {dampLeaves:E4} {dirt:E4} {mud:E4}");
+            Require(leaves > dampLeaves && leaves > dirt && dirt > mud && mud > 0,
+                    "rooting lost the sound of stems or the damping of wet soil");
             var timbres = new HashSet<string>();
             foreach (bool coiled in new[] { false, true })
             {

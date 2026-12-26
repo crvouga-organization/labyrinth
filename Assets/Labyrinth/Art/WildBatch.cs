@@ -23,6 +23,7 @@ namespace Labyrinth.Art
         readonly Flock[] all;
         readonly List<Flock>[] nearby = new List<Flock>[Grid * Grid];
         readonly Visitor[] visitors;
+        float heardAt = float.NegativeInfinity;
         readonly WildBody[] previous;
         readonly int[] heads = new int[Buckets];
         readonly int[] tails = new int[Buckets];
@@ -129,8 +130,11 @@ namespace Labyrinth.Art
         // buffer every time two members pass one another.
         public void Show(Point eye, float y, float yaw, float pitch, float clock, float seconds,
                          float diagonalCosine = 0, in WildPassage passage = default,
-                         in WildSurface surface = default, WildFeet feet = null)
+                         in WildSurface surface = default, WildFeet feet = null,
+                         Action<Point, float, ulong> rooting = null)
         {
+            float previousSound = heardAt;
+            heardAt = rooting == null ? float.NegativeInfinity : seconds;
             if (feet != null) feet.Count = 0;
             int last = Bodies;
             Count = IndexCount = Bodies = Detailed = Omitted = 0;
@@ -159,6 +163,8 @@ namespace Labyrinth.Art
                     // Conservative cone around all four frustum corners.
                     // Roll leaves this angle unchanged.
                     if (square > range * range) continue;
+                    if (rooting != null && r.Species.Form == Creature.Boar && square < 12 * 12)
+                        f.Near.Scratch(p, r.Index, member, previousSound, seconds, rooting);
                     float depth = d.Dot(forward) + dy * lift + f.Radius;
                     if (depth < 0 || depth * depth < square * diagonalCosine * diagonalCosine) continue;
                     float size = square * f.Unit;

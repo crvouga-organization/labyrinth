@@ -111,9 +111,9 @@ namespace Labyrinth.Player
 
         public void PressWildlife(ContactShade shade) => wildlife?.Press(shade);
 
-        public void Show(in ViewFrame frame, ContactShade shade)
+        public void Show(in ViewFrame frame, ContactShade shade, Action<Point, float, ulong> rooting)
         {
-            wildlife?.Show(frame);
+            wildlife?.Show(frame, rooting);
             var before = frame.Previous.Actors;
             var after = frame.Current.Actors;
             Tell(frame);

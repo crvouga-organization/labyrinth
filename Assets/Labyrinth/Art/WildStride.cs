@@ -194,6 +194,7 @@ namespace Labyrinth.Art
         }
 
         float muzzleTilt, muzzle, restPitch, neckLength;
+        int lip;
 
         // Align the nose or lower lip with the feeding plane. The length
         // of the neck and the lowest point of the angled muzzle come
@@ -205,9 +206,13 @@ namespace Labyrinth.Art
             V v = jaw - collar;
             restPitch = Atan2(v.Y, v.Z);
             neckLength = v.Length();
-            foreach (var b in bind)
-                if (b.Joint == Head && b.At.Z > jaw.Z)
-                    muzzle = Min(muzzle, (b.At.Y - jaw.Y) * c - (b.At.Z - jaw.Z) * s);
+            for (int i = 0; i < bind.Length; ++i)
+            {
+                ref readonly var b = ref bind[i];
+                if (b.Joint != Head || b.At.Z <= jaw.Z) continue;
+                float low = (b.At.Y - jaw.Y) * c - (b.At.Z - jaw.Z) * s;
+                if (low < muzzle) { muzzle = low; lip = i; }
+            }
         }
 
         const float ForageRate = 3.78f;

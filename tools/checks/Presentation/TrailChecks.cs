@@ -66,7 +66,7 @@ namespace Labyrinth.Checks
                                  bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null,
                                  bool offCentre = false, bool cellAddress = false, Point? well = null,
                                  Point? trunk = null, bool inlet = false, float crossSlope = 0, bool sill = false,
-                                 bool abrupt = false, byte? shade = null, byte? traffic = null)
+                                 bool abrupt = false, byte? shade = null, byte? traffic = null, ushort topsoil = 0)
             {
                 Frame = new Geography(new Point(offCentre ? 89 : 88, -132), new Point(1, 0));
                 this.inlet = inlet;
@@ -122,6 +122,8 @@ namespace Labyrinth.Checks
                     plants[colony.Food] = new PlantCell
                         { Herb = 26, Nectar = 156, Cover = 180, Source = colony.Food + 1 };
                 }
+                if (topsoil > 0)
+                    for (int i = 0; i < land.Length; ++i) land[i].SoilCm = topsoil;
                 if (shade.HasValue)
                 {
                     for (int i = 0; i < land.Length; ++i)

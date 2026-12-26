@@ -81,6 +81,23 @@ namespace Labyrinth.Player
             return SoundContact.Step(at, y, sound, pressure, deck ? rain : ground.Moisture, id);
         }
 
+        // The low edge of a snout can catch loose litter above the
+        // surveyed soil. A gap, stone or water gives no digging sound.
+        internal bool Root(Point at, float y, ulong id, out SoundContact hit)
+        {
+            hit = default;
+            var ground = island.Sample(at);
+            float gap = y - ground.Y;
+            if (gap > .012f || gap < -.06f || ground.Depth > 0) return false;
+            float rock = GroundFacts.Underfoot(island, at, ground.Y);
+            float? road = RoadCover.Underfoot(island, plan, at, ground, rock);
+            var surface = Natural(ground, rock, null, road);
+            if (surface == Footing.Stone || surface == Footing.Earth && gap > .003f) return false;
+            float force = .93f + .34f * Rules.Ease(-gap / .02f);
+            hit = new SoundContact(Cue.Rooting, at, ground.Y, force, id, surface, ground.Moisture);
+            return true;
+        }
+
         // At an uncertain edge retain the last nearby material, with
         // independent margins on bare rock and soft grass. Traffic wears
         // through grass but cannot turn a deep earth road into paving.

@@ -84,12 +84,14 @@ namespace Labyrinth.Art
         bool Bird => WildRange.HasWingBones(form);
         bool Small => form <= Creature.Snail || form == Creature.Dragonfly || form == Creature.Crab;
 
+        static float Phase(int member) => member * .39f;
+
         V Articulate(in WildPose pose, float seconds, int member, in Buoyancy floating = default)
         {
             for (int i = 0; i < bones.Length; ++i) bones[i] = M.Identity;
             float size = Species.Length;
             float stride = pose.Travel / size;
-            float time = seconds + member * .39f;
+            float time = seconds + Phase(member);
             float rise = 0;
             if (Mammal) rise = Stride(pose, stride, time);
             else if (Bird) rise = Flight(pose, time);

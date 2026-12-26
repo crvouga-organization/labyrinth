@@ -95,6 +95,7 @@ namespace Labyrinth.Checks
         static void CheckWildBodies()
         {
             CheckAllocationCounter();
+            CheckRooting();
             var trials = new List<(WildBody model, WildPose rest, AnimalSkin.Frame[] target)>();
             int close = 0, distant = 0, triangles = 0;
             var forms = new bool[1+(int)Creature.Dragonfly];
