@@ -19,8 +19,73 @@ namespace Labyrinth.Rendering
         }
     }
 
+    // Stance carries these sole positions in the body's new frame.
+    // Once the pad is lifted the leg is free to swing again.
+    internal sealed class PawMarks
+    {
+        public const float Planted = .012f; // metres above the bearing plane
+        public Vector3? FrontL, FrontR, HindL, HindR;
+
+        public static Vector3 Fit(Vector3 destination, Quaternion turn, float rise, Vector3 previous)
+        {
+            // Limit the correction to one pad length in the plane.
+            // The leg still has to reach it in the ordinary solve.
+            var d = previous - Vector3.Transform(FoesForms.PadSole, turn) - destination;
+            d.Y = 0;
+            float length = d.Length();
+            if (length < .0001f) return destination;
+            float weight = 1 - Rules.Ease((rise - Planted) / (FoesForms.PadRadii.Y - Planted));
+            return destination + d * (weight * Min(1, 2 * FoesForms.PadRadii.Z / length));
+        }
+    }
+
     internal sealed partial class FoeActor
     {
+        PawMarks marks;
+        bool contact;
+        float curve, lastYaw;
+
+        // Count the climb and the sweep of the hind feet about the bite
+        // centre. A hound must also take steps when it turns on the spot.
+        float Stride(Vector3 shift, float turn, float yaw, float seconds, bool fresh, out float advance)
+        {
+            float run = Sqrt(shift.X * shift.X + shift.Z * shift.Z);
+            float rise = Rules.Clamp(shift.Y, -run, run);
+            float lever = Behind(kind) - Flesh.Joints[Cat.HindL + 2].Z - FoesForms.PadSole.Z;
+            float stride = Sqrt(run * run + rise * rise + turn * turn * lever * lever);
+            // Smooth a bend over the same time as a change in heading.
+            // A pivot has no forward component to smooth.
+            float weight = fresh ? 1 : 1 - Exp(-14 * seconds);
+            float bend = stride > .002f ? turn / stride : 0;
+            curve += (bend - curve) * (run < .002f && stride > .002f ? 1 : weight);
+            advance = Sqrt(Max(0, 1 - curve * curve * lever * lever));
+            if (run > .002f)
+            {
+                shift.Y = 0;
+                var ahead = Vector3.Transform(shift / run, Quaternion.CreateFromYawPitchRoll(.5f * turn - yaw, 0, 0));
+                way = Vector3.Lerp(way, ahead, weight);
+            }
+            if (fresh) pace = stride / seconds;
+            return stride;
+        }
+
+        PawMarks Plant(Vector3 lastAt, Quaternion lastTurn)
+        {
+            marks ??= new PawMarks();
+            Quaternion undo = Quaternion.Conjugate(Turn);
+            var change = undo * lastTurn;
+            var shift = Vector3.Transform(lastAt - At, undo);
+            Vector3? Before(int leg)
+            {
+                ref readonly var foot = ref Bones[leg + 2];
+                if (foot.At.Y - Flesh.Joints[leg + 2].Y > PawMarks.Planted) return null;
+                return shift + Vector3.Transform(foot.Out(FoesForms.PadSole), change);
+            }
+            marks.FrontL = Before(Cat.FrontL); marks.FrontR = Before(Cat.FrontR);
+            marks.HindL = Before(Cat.HindL); marks.HindR = Before(Cat.HindR);
+            return marks;
+        }
+
         byte lifted;
         public bool MidStride => lifted != 0;
 

@@ -319,6 +319,21 @@ over a ridge can still lift or sink one toe. A deck standing two metres
 clear must stay level. The fight reel and Studio pass the same surveyed
 island to the feet that the trial used for the chase.
 
+Use the two observed positions, yaw and elapsed ticks to enter a run
+already in motion. Along a bend the hind feet sweep a wider arc
+than the shoulders. Include that sweep and the measured climb in
+each stride. Keep the last loaded sole in the new plane until it
+lifts, limited by one pad length and the ordinary reach of the leg.
+This approximates a rolling paw as a single point.
+
+Keep the original arrival and attack measure in `foes --reel`.
+Separately, on a straight or turning approach, count every pad that
+remains down on consecutive poses. Divide its horizontal drift by
+the distance the animal covered in those same intervals. Retain
+both the largest slide and how often any pad touched. The trial
+covers 1.1 to 5 m/s, grades to 42 percent and turns to 3.1 rad/s.
+Observe at 60 Hz with one or three ticks between updates.
+
 The [foot lift and impact analysis in Johansen’s locomotion study](https://runevision.com/thesis/rune_skovbo_johansen_thesis.pdf)
 informs the hound’s landing sounds. A paw must rise by half the pad
 height, then return to within 8 mm of its resting height. Its sole has

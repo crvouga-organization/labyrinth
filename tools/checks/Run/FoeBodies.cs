@@ -98,6 +98,73 @@ namespace Labyrinth.Checks
                 "Bounding and walking did not have distinct, repeatable landings");
         }
 
+        // Measure only the same pad down on both sides of a step.
+        // Keep the fraction of time on the ground as an independent check.
+        static void CheckHoundStride()
+        {
+            int[] legs = { Cat.FrontL, Cat.FrontR, Cat.HindL, Cat.HindR };
+            float most = 0, fewest = 1, longest = 0;
+            foreach (float slope in new[] { -.42f, 0, .42f })
+            foreach (float speed in new[] { 1.1f, 2.8f, 4.2f, 5 })
+            foreach (float bend in new[] { -3.1f, 0, 1.2f, 3.1f })
+            {
+                var hill = new TrailIsland(GuideForm(Creature.Hare), crossSlope: slope);
+                var dog = new Foe { Kind = FoeKind.Hound, Health = 9, Target = -1, State = FoeState.Prowl, At = new Point(14, -25) };
+                dog.Y = hill.Sample(dog.At).Y;
+                var actor = new FoeActor();
+                var last = new Point?[4];
+                int touched = 0, pairs = 0;
+                float drag = 0, track = 0, spike = 0;
+                const int rate = 2 * Rules.Hz, poses = 3 * rate;
+                // Also observe an approach with two updates missing.
+                int ticks = bend < 0 ? 3 : 1;
+                float interval = ticks * Rules.Seconds;
+                for (int t = 0; t < poses; t += 2 * ticks)
+                {
+                    var before = dog;
+                    dog.At += Point.Forward(dog.Yaw + .5f * bend * interval) * (speed * interval);
+                    dog.Yaw += bend * interval;
+                    dog.Y = hill.Sample(dog.At).Y;
+                    for (int k = 1; k <= 2 * ticks; k++)
+                    {
+                        actor.Show(3, before, dog, default, dog.Y, k / (2f * ticks), (t + k) / (float)rate,
+                            1f / rate, null, true, hill, ticksBetween: ticks);
+                        bool down = false;
+                        for (int i = 0; i < 4; ++i)
+                        {
+                            int end = legs[i] + 2;
+                            var foot = actor.Bones[end];
+                            var sole = actor.At + Vector3.Transform(foot.Out(FoesForms.PadSole), actor.Turn);
+                            var at = new Point(sole.X, sole.Z);
+                            if (foot.At.Y > actor.Flesh.Joints[end].Y + .014f || MathF.Abs(sole.Y - hill.Sample(at).Y) > .025f)
+                            {
+                                last[i] = null;
+                                continue;
+                            }
+                            down = true;
+                            if (last[i] is Point old)
+                            {
+                                float drift = at.Distance(old);
+                                drag += drift;
+                                track += speed / rate;
+                                spike = MathF.Max(spike, drift);
+                                ++pairs;
+                            }
+                            last[i] = at;
+                        }
+                        if (down) ++touched;
+                    }
+                }
+                string facts = $"Hound {speed:F1} m/s, {bend:F1} rad/s, grade {slope:F2}, " +
+                    $"{touched}/{poses} on ground, {pairs} holds, {drag / track:F3} m/m, worst {spike:F3} m";
+                Require(touched >= poses / 2 && pairs >= poses / 3 && drag < .1f * track && spike < FoesForms.PadRadii.X, facts);
+                most = MathF.Max(most, drag / track);
+                fewest = MathF.Min(fewest, touched / (float)poses);
+                longest = MathF.Max(longest, spike);
+            }
+            Console.WriteLine($"Hound stride, at least {fewest:P0} grounded, up to {most:F3} m/m, peak slip {longest:F3} m");
+        }
+
         // Every body: that it grows the same twice, keeps to its budget and
         // stays whole in every pose; that its feet hold the ground; that a
         // wind-up can be told from a walk; and that nothing jumps between the two.
@@ -105,6 +172,7 @@ namespace Labyrinth.Checks
         {
             CheckHoundBearing();
             CheckHoundSteps();
+            CheckHoundStride();
             int whole = 0;
             double labour = 0;
             var faults = new System.Collections.Generic.List<string>();

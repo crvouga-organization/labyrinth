@@ -95,7 +95,7 @@ namespace Labyrinth.Rendering
         // False if there is nothing left of it to draw. Where it is and how far
         // it has walked are always kept. Its joints only move if they are seen to.
         public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt,
-                         Vector3? prey, bool bend = true, IIsland land = null, List<HoundStep> steps = null)
+                         Vector3? prey, bool bend = true, IIsland land = null, List<HoundStep> steps = null, int ticksBetween = 1)
         {
             if (!foe.Alive && foe.Timer >= FoeMotion.Remains) { known = false; return false; }
             bool steady = before.Kind == foe.Kind && before.At.Distance(foe.At) < 2;
@@ -120,18 +120,34 @@ namespace Labyrinth.Rendering
             if (foe.Health < health && foe.Alive) jolt = 1;
             health = foe.Health;
 
-            var step = at - last;
-            last = at; step.Y = 0;
-            float moved = step.Length();
-            if (moved < 2 && dt > 0)
+            float yaw = foe.Yaw;
+            if (steady) yaw = before.Yaw + Angle(foe.Yaw - before.Yaw) * alpha;
+            Vector3 step = at - last;
+            last = at;
+            float moved = Sqrt(step.X * step.X + step.Z * step.Z);
+            float advance = 1;
+            bool track = kind == FoeKind.Hound && steady && land != null && state is FoeState.Chase or FoeState.Prowl;
+            if (track)
+            {
+                // A first sighting mid-charge has no rendered history.
+                // Estimate its speed from the two authority snapshots.
+                Vector3 delta = fresh ? Lift(foe) - Lift(before) : step;
+                float turn = Angle(fresh ? foe.Yaw - before.Yaw : yaw - lastYaw);
+                float spanSeconds = fresh ? Max(1, ticksBetween) * Rules.Seconds : dt;
+                moved = Stride(delta, turn, fresh ? foe.Yaw : yaw, spanSeconds, fresh, out advance);
+            }
+            else { curve = 0; contact = false; }
+            lastYaw = yaw;
+            if (!fresh && moved < 2 && dt > 0)
             {
                 // A longer stride at a run must not throw the feet into another
                 // part of the step, so what lies behind it stretches as well.
                 float was = Stretch();
                 pace += (moved / dt - pace) * (1 - Exp(-12 * dt));
                 walked = (walked * Stretch() / was + moved) % 1000;
-                if (moved > .002f)
+                if (!track && moved > .002f)
                 {
+                    step.Y = 0;
                     var ahead = Vector3.Transform(step / moved, Quaternion.CreateFromYawPitchRoll(-foe.Yaw, 0, 0));
                     way = Vector3.Lerp(way, ahead, 1 - Exp(-14 * dt));
                 }
@@ -147,13 +163,12 @@ namespace Labyrinth.Rendering
             }
             bool count = foe.Timer < 0; // a charge under way counts up to nothing
             float ticks = count ? foe.Timer - 1 + alpha : foe.Timer + 1 - alpha;
-            float yaw = foe.Yaw;
-            if (steady) yaw = before.Yaw + Angle(foe.Yaw - before.Yaw) * alpha;
             var stance = new Stance
             {
                 Kind = kind, State = state, Ticks = ticks, Walked = walked, Pace = pace, Seconds = time,
                 Progress = !foe.Alive ? (foe.Timer + alpha) / FoeMotion.Remains : count ? Rules.Clamp(1 + ticks / 26, 0, 1) : Rules.Clamp(1 - ticks / Math.Max(1, span), 0, 1),
-                Drift = Atan2(way.X, way.Z), Phase = mind.Phase, Own = index * .618034f % 1, Lift = at.Y - ground < .3f ? 0 : at.Y - ground
+                Drift = Atan2(way.X, way.Z), Curve = curve, Travel = advance, Phase = mind.Phase,
+                Own = index * .618034f % 1, Lift = at.Y - ground < .3f ? 0 : at.Y - ground
             };
             if (prey is Vector3 p && foe.Alive)
             {
@@ -166,6 +181,27 @@ namespace Labyrinth.Rendering
                 }
             }
             if (mixed < 1) mixed = Min(1, mixed + dt / Blend(state));
+
+            Vector3 prior = At;
+            Quaternion heading = Turn;
+            // On contact the weapon is still against the body. Take
+            // 50 ms to recoil and the next 150 ms to settle again.
+            float back = Rules.Ease((1 - jolt) * 4) * Rules.Ease(jolt / .75f);
+            if (Foes.Boss(kind)) back *= Rules.Ease(.3f);
+            jolt = Max(0, jolt - dt * 5);
+            Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
+            At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back + Behind(kind));
+            bool deck = false;
+            if (kind == FoeKind.Hound && land != null)
+            {
+                // A raised support takes precedence over the ground below.
+                deck = Abs(land.Sample(foe.At).Y - foe.Y) > .02f;
+                if (!deck) Bank(land, foe, yaw);
+                bool loaded = track && mixed >= 1 && bend && moved <= .8f && pace >= .12f;
+                if (loaded && contact && !fresh) stance.Planted = Plant(prior, heading);
+                contact = loaded;
+            }
+
             if (bend || fresh) FoesMotion.Pose(Flesh, stance, Bones);
             if (mixed < 1 && (bend || fresh))
             {
@@ -178,18 +214,8 @@ namespace Labyrinth.Rendering
                     to.Size = Vector3.Lerp(from[i].Size, to.Size, share);
                 }
             }
-            // On contact the weapon is still against the body. Take
-            // 50 ms to recoil and the next 150 ms to settle again.
-            float back = Rules.Ease((1 - jolt) * 4) * Rules.Ease(jolt / .75f);
-            if (Foes.Boss(kind)) back *= Rules.Ease(.3f);
-            jolt = Max(0, jolt - dt * 5);
-            Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
-            At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back + Behind(kind));
             if (kind == FoeKind.Hound && land != null)
             {
-                // A raised support takes precedence over the ground below.
-                bool deck = Abs(land.Sample(foe.At).Y - foe.Y) > .02f;
-                if (!deck) Bank(land, foe, yaw);
                 if (steps == null || fresh || !bend || !foe.Alive || moved > .8f) lifted = 0;
                 else Paws(steps, index, land, deck ? foe.Y : null);
             }

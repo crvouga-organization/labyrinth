@@ -178,9 +178,9 @@ namespace Labyrinth.Rendering
                 // A nearby hound can be heard behind the listener. Its
                 // joints matter even if its mesh need not be uploaded.
                 bool hear = foe.Kind == FoeKind.Hound && away < 16 * 16 &&
-                    (actors[i].MidStride || !foe.At.Equals(last.At));
+                    (actors[i].MidStride || !foe.At.Equals(last.At) || foe.Yaw != last.Yaw);
                 if (!actors[i].Show(i, last, foe, run.Minds[i], ground, alpha, time, dt, prey,
-                    bend || hear, land, hear ? pads : null)) { Hide(puppets, i); continue; }
+                    bend || hear, land, hear ? pads : null, run.Ticks - before.Ticks)) { Hide(puppets, i); continue; }
                 if (puppet == null) puppet = puppets[i] = Dress(foe.Kind, mesh, actors[i].Bones.Length, actors[i].Flesh.Reach);
                 bool wasFar = puppet.Skin.sharedMesh == foeFar[(int)foe.Kind], far = away > (wasFar ? FoeFar - 2 : FoeFar) * (wasFar ? FoeFar - 2 : FoeFar);
                 if (far != wasFar) puppet.Skin.sharedMesh = far ? foeFar[(int)foe.Kind] : mesh;
