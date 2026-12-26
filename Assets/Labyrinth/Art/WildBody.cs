@@ -84,7 +84,7 @@ namespace Labyrinth.Art
         bool Bird => WildRange.HasWingBones(form);
         bool Small => form <= Creature.Snail || form == Creature.Dragonfly || form == Creature.Crab;
 
-        V Articulate(in WildPose pose, float seconds, int member)
+        V Articulate(in WildPose pose, float seconds, int member, in Buoyancy floating = default)
         {
             for (int i = 0; i < bones.Length; ++i) bones[i] = M.Identity;
             float size = Species.Length;
@@ -94,7 +94,7 @@ namespace Labyrinth.Art
             if (Mammal) rise = Stride(pose, stride, time);
             else if (Bird) rise = Flight(pose, time);
             else if (Small) rise = Crawl(pose, stride, time);
-            else rise = Swim(pose, stride, time);
+            else rise = Swim(pose, stride, time, floating);
             float pitch = pose.Pitch;
             // Approach grade belongs to the flight, never the perch.
             if (Bird) pitch *= pose.Speed > 0 ? 1 - foldWeight : 0;
@@ -111,14 +111,19 @@ namespace Labyrinth.Art
                 rise -= .386f * Sin(PI * grip);
             }
             else root = M.CreateRotationX(pitch) * M.CreateRotationY(yaw);
+            var ride = floating.Attitude;
+            if (ride.Pitch != 0 || ride.Roll != 0)
+                root = Hinge(-rise * Y, -ride.Pitch, 0, -ride.Roll) * root;
             V origin = new V(pose.At.X, pose.Y + rise * size, pose.At.Z);
             for (int i = 0; i < bones.Length; ++i) bones[i] *= root;
             return origin;
         }
 
-        public void Pose(in WildPose pose, float seconds, int member, AnimalSkin.Frame[] target, int start = 0)
+        public void Pose(in WildPose pose, float seconds, int member, AnimalSkin.Frame[] target, int start = 0,
+                         in Buoyancy floating = default)
         {
-            V origin = Articulate(pose, seconds, member);
+            V origin = Articulate(pose, seconds, member, floating);
+            if (floating.Shoal != null && Turtle && Marine) ClearBank(floating.Shoal, origin);
             float size = Species.Length;
             for (int i = 0; i < bind.Length; ++i)
             {

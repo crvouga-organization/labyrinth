@@ -110,17 +110,37 @@ exposed a false inland reed bed on such a sounding. The audit compares
 identical sedges beside equally productive ponds, changing only the
 marine designation of one site.
 
-Once a swimmer is visible, [the batch](../../Assets/Labyrinth/Art/WildBatch.cs)
-samples the same [moving sea](../../Assets/Labyrinth/Contracts/Sea/Waters.cs)
-as the boat at the body's position, frame time in seconds and current
-rain. A surface swimmer follows that local level. On a shoal the feet
-stop at the bed, one species-specific draft below the waterline used by
-the rig. The olive sea turtle draws about 14 cm. A single water sample
-per body approximates the swell across the shell. The path, horizontal
-position, activity and time spent feeding stay with the measured route.
-Dry feet, freshwater and the centres of submerged fish keep their own
-support. [The pose checks](../../tools/checks/Presentation/WildBatchChecks.cs)
-hold the traveller fixed through a crest, a trough and a drying shoal.
+After culling, [the batch](../../Assets/Labyrinth/Art/WildBatch.cs)
+and [the survey picker](../../Assets/Labyrinth/Player/AtlasWildlife.cs)
+fit the same visitor to the [moving sea](../../Assets/Labyrinth/Contracts/Sea/Waters.cs)
+at the frame time in seconds. The authority owns the route, activity and
+horizontal position. Dry feet, freshwater and the centres of submerged
+fish keep their own support.
+
+The [olive turtle](../../Assets/Labyrinth/Art/WildRidley.cs) is 84 cm
+long. Its 63 cm shell is broadest near the shoulders. At rest in calm
+water the crown stands 6.7 cm proud and the rim is 6.3 cm below the
+surface. Five central plates, six pairs on the sides and the outer
+band share one continuous skin. The shape and colour follow the
+[NOAA olive ridley description](https://www.fisheries.noaa.gov/species/olive-ridley-turtle).
+The paired shoulder sweep and delayed elbow recovery take cues from
+[measurements of swimming green turtles](https://www.nature.com/articles/s41598-022-21459-y).
+Stroke timing and joint angles are artistic approximations for this animal.
+
+[The supporting water](../../Assets/Labyrinth/Rendering/Nature/Swimmers.cs)
+samples swell and wind across the animal. At each point it blends the same
+eight [wind samples](../../Assets/Labyrinth/Rendering/Nature/WaterTiles.cs)
+as the rendered sea, including the pair of adjacent frames. The slope
+tips the shell about its waterline. The unbroken shoulder of a wave carries
+it and a thrown lip can wash over it. The continuous surface approximates the triangles
+of the visible sea. On a shoal the belly settles on the local bed at a
+draft of 14 cm. Each outstretched foreflipper tests the ground again
+after the shoulder lifts, since the tip now reaches farther up the slope.
+[The motion tests](../../tools/checks/Presentation/TurtleChecks.cs) reverse
+the heading, change the wind, uncover a bank on one side and check the
+same visible animal through the survey picker. Run
+`./lab check presentation motion` to exercise both skin resolutions and
+the moving-water batch.
 
 [AnimalPaths](../../Assets/Labyrinth/World/AnimalPaths.cs) builds separate
 links for walking, flight, shore travel, crawling and the two swimming

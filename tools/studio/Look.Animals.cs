@@ -82,7 +82,7 @@ internal static partial class Shot {
     var horizontal = new Point(direction.X, direction.Z);
     wild.Show(new Point(news.Eye.X, news.Eye.Z), news.Eye.Y, horizontal.Yaw,
       MathF.Atan2(direction.Y, horizontal.Length), news.Clock, (float)news.Seconds, diagonal,
-      waters: Waters.For(S), rain: news.Rain);
+      surface: Swimmers.On(S, news.Wind, news.Rain));
     if (wild.IndexCount == 0) return;
     var corners = new WildCorner[wild.Count];
     for (int i = 0; i < corners.Length; i++) corners[i] = new WildCorner { Frame = wild.Frames[i], Coat = wild.Coats[i] };

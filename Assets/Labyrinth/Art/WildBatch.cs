@@ -129,7 +129,7 @@ namespace Labyrinth.Art
         // buffer every time two members pass one another.
         public void Show(Point eye, float y, float yaw, float pitch, float clock, float seconds,
                          float diagonalCosine = 0, in WildPassage passage = default,
-                         Waters waters = null, float rain = 0)
+                         in WildSurface surface = default)
         {
             int last = Bodies;
             Count = IndexCount = Bodies = Detailed = Omitted = 0;
@@ -201,14 +201,8 @@ namespace Labyrinth.Art
                     for (int t = 0; t < body.Indices.Length; ++t)
                         Indices[IndexCount + t] = (ushort)(Count + body.Indices[t]);
                 }
-                var pose = v.Pose;
-                if (pose.Support == WildSupport.Water && pose.Y <= Harbor.Sea + .06f &&
-                    waters != null && waters.Swell.Charted)
-                {
-                    float draft = WildTrail.Immersion(body.Species.Form) * body.Species.Length;
-                    if (draft > 0) pose = Afloat(pose,draft,waters.At(pose.At,seconds,rain));
-                }
-                body.Pose(pose, seconds, v.Member, Frames, Count);
+                var pose = surface.Place(v.Pose, body.Species, seconds, out var floating);
+                body.Pose(pose, seconds, v.Member, Frames, Count, floating);
                 var at = new V(pose.At.X, pose.Y, pose.At.Z);
                 var margin = new V(3 * body.Species.Length);
                 low = V.Min(low, at - margin);

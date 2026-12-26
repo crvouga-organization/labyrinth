@@ -16,11 +16,12 @@ namespace Labyrinth.Art
 
         void BuildRiver()
         {
+            if (Turtle && Marine) { Ridley(); return; }
             if (Fish) { FishSkin(); return; }
             if (form == Creature.Snake) { Adder(); return; }
             float w = Frog ? .214f : Turtle ? .329f : .068f;
-            float y = Frog ? .167f : Turtle ? (Marine && !fine ? .201f : .214f) : .083f;
-            int back = Frog ? 0x558141 : Turtle ? (Marine ? 0x636043 : 0x544832) : 0x7c6338;
+            float y = Frog ? .167f : Turtle ? .214f : .083f;
+            int back = Frog ? 0x558141 : Turtle ? 0x544832 : 0x7c6338;
             int bib = Frog ? 0xe3d495 : Turtle ? 0xcbad73 : 0xd8bb82;
             float h = Frog ? .137f : Turtle ? .203f : .062f;
             float r = Frog ? .186f : Turtle ? .095f : .08f;
@@ -75,11 +76,6 @@ namespace Labyrinth.Art
                 V foot = new V(s * (w * 1.528f + .065f), .009f, front ? .319f : -.417f);
                 legs[i] = new Limb(at, elbow, foot, foot);
                 float thick = Frog && !front ? .099f : Turtle ? .067f : .021f;
-                if (Turtle && Marine)
-                {
-                    Blade(b, at, new V(.704f * s, .076f, front ? .042f : -.569f), Z * .116f, .036f, back, 0x383527);
-                    continue;
-                }
                 Stem(b, at, elbow + (elbow - at) * .12f, thick, thick * .63f, back);
                 Stem(b + 1, elbow, foot, thick * .58f, thick * .261f, Tint(back, .847f));
                 if (!fine) continue;
@@ -157,8 +153,9 @@ namespace Labyrinth.Art
             return M.CreateTranslation(-pivot) * M.CreateFromQuaternion(rotation) * M.CreateTranslation(joint);
         }
 
-        float Swim(in WildPose pose, float distance, float t)
+        float Swim(in WildPose pose, float distance, float t, in Buoyancy floating)
         {
+            if (Turtle && Marine) return Paddle(pose, distance, t, floating);
             bool wet = pose.Support == WildSupport.Water;
             float moving = Rules.Ease(pose.Speed / (.72f * Species.Length));
             if (Fish)
@@ -198,7 +195,7 @@ namespace Labyrinth.Art
                 int s = Sides[i & 1], b = Leg + i * 2;
                 float sign = Frog ? (i < 2 ? -1 : 1) : (i == 0 || i == 3 ? 1 : -1);
                 float swing = wave * sign;
-                if (!Marine && paddle < 1)
+                if (paddle < 1)
                 {
                     float u = Foot(beat / Tau + (sign > 0 ? .5f : 0), .62f, out float lift);
                     float travel = Frog ? .388f : Turtle ? .366f : .256f;
@@ -207,7 +204,6 @@ namespace Labyrinth.Art
                     if (paddle <= 0) continue;
                 }
                 M upper = Hinge(leg.Top, 0, s * .376f * swing, s * paddle * .532f * swing) * bones[Body];
-                if (Marine) { bones[b] = upper; continue; }
                 M lower = Hinge(leg.Knee, -.19f * swing, -.158f * swing * s) * upper;
                 if (paddle < 1)
                 {

@@ -21,7 +21,8 @@ namespace Labyrinth.Player
             this.supports = supports;
         }
 
-        public AtlasHit Resolve(AtlasHit hit, V vertex, float clock, float seconds, in WildPassage passage = default)
+        public AtlasHit Resolve(AtlasHit hit, V vertex, float clock, float seconds, in WildPassage passage = default,
+                                in WildSurface surface = default)
         {
             var skins = new Dictionary<byte, (WildBody Near, WildBody Far, WildBody Tiny)>();
             AnimalSkin.Frame[] posed = Array.Empty<AnimalSkin.Frame>();
@@ -37,7 +38,9 @@ namespace Labyrinth.Player
                 {
                     if (!passage.Observe(route, j, clock, out int member, out var pose)) continue;
                     if (supports != null) pose = supports.Place(route, pose);
-                    var center = new V(pose.At.X, pose.Y, pose.At.Z);
+                    if ((pose.At - new Point(vertex.X, vertex.Z)).Squared > reach * reach) continue;
+                    var fitted = surface.Place(pose, species, seconds, out var floating);
+                    var center = new V(fitted.At.X, fitted.Y, fitted.At.Z);
                     if (V.DistanceSquared(vertex, center) > reach * reach) continue;
                     if (!skins.TryGetValue(species.Id, out var cut))
                     {
@@ -62,7 +65,7 @@ namespace Labyrinth.Player
                     bool Contains(WildBody skin)
                     {
                         if (posed.Length < skin.Coat.Length) posed = new AnimalSkin.Frame[skin.Coat.Length];
-                        skin.Pose(pose, seconds, member, posed);
+                        skin.Pose(fitted, seconds, member, posed, 0, floating);
                         for (int i = 0; i < skin.Coat.Length; ++i)
                             if (posed[i].At.Equals(vertex)) return true;
                         return false;

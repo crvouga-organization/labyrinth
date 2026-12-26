@@ -37,7 +37,7 @@ namespace Labyrinth.Player
             float width = height * camera.aspect;
             float diagonal = .95f / Mathf.Sqrt(1 + height * height + width * width);
             batch.Show(frame.Eye, frame.Height, frame.Yaw, frame.Pitch, frame.Clock, (float)frame.Seconds,
-                       diagonal, frame.Passage, Waters.For(frame.Current.Island), frame.Rain);
+                       diagonal, frame.Passage, Rendering.Swimmers.On(frame.Current.Island, frame.Wind, frame.Rain));
             if (batch.Count == 0)
             {
                 if (node.activeSelf) node.SetActive(false);
