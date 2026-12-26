@@ -278,9 +278,7 @@ namespace Labyrinth.Life
                 }
             }
             // Two rings of seats by the tavern door, each around its own talk.
-            int inn = -1;
-            for (int i = 0; i < settlement.Homes.Count; i++)
-                if (settlement.Homes[i].Work == Trade.Inn && (inn < 0 || settlement.Homes[i].Trips > settlement.Homes[inn].Trips)) inn = i;
+            int inn = Busiest(settlement, Trade.Inn);
             if (inn >= 0)
             {
                 var tavern = new Home(settlement.Homes[inn], island);
@@ -420,6 +418,7 @@ namespace Labyrinth.Life
         // of their own house there lets them through first.
         bool Doorway(in Resident r, Mind m, bool leaving)
         {
+            if (hall != null && r.Home.Plot == hall.Home.Plot && Crossing(r)) return true;
             for (int i = 0; i < people.Length; i++)
             {
                 if (i == r.Id || i != m.Family && minds[i].Family != m.Family) continue;
@@ -462,6 +461,7 @@ namespace Labyrinth.Life
                 m.Work = 60 * Hz;
                 return;
             }
+            if (VisitHall(ref r, m)) return;
             // A greeting can be answered from a stool. When a shoulder
             // actually presses in, get up and look for a quieter spot.
             if (Seated(r.Job) && r.Errand == Errand.Pastime)
@@ -475,7 +475,7 @@ namespace Labyrinth.Life
             {
                 if (r.Position.Distance(r.Home.Approach) < 2.2f && Doorway(r, m, leaving: false))
                 {
-                    Pause(ref r, m, Job.Rest, r.Home.Door);
+                    WaitInYard(ref r, m);
                     return;
                 }
                 if (!Walk(ref r, m, r.Home.Approach, .045f)) return;

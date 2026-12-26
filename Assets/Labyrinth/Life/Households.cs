@@ -186,20 +186,24 @@ namespace Labyrinth.Life
 
         Point Stance(Point site, Point facing) => ground.Stand(site, facing - site, Shoulder + Basket, 2.6f);
 
+        static int Busiest(ISettlement town, Trade work)
+        {
+            int id = -1;
+            if (town == null) return id;
+            for (int i = 0; i < town.Homes.Count; ++i)
+                if (town.Homes[i].Work == work && (id < 0 || town.Homes[i].Trips > town.Homes[id].Trips)) id = i;
+            return id;
+        }
+
         Point Workplace(Trade trade, Point near, Point fallback)
         {
-            if (settlement != null)
+            int busiest = Busiest(settlement, trade);
+            if (busiest >= 0)
             {
-                int busiest = -1;
-                Point station = default;
-                foreach (var h in settlement.Homes)
-                {
-                    if (h.Work != trade || h.Trips <= busiest) continue;
-                    busiest = h.Trips;
-                    station = trade == Trade.Garden || trade == Trade.Mill && Market.For(island).HasLedger
-                        ? h.Workplace : h.Approach;
-                }
-                if (busiest >= 0) return Stance(station, fallback);
+                var h = settlement.Homes[busiest];
+                Point station = trade == Trade.Garden || trade == Trade.Mill && Market.For(island).HasLedger
+                    ? h.Workplace : h.Approach;
+                return Stance(station, fallback);
             }
             Point best = fallback;
             float distance = float.PositiveInfinity;
@@ -302,7 +306,9 @@ namespace Labyrinth.Life
         void Pause(ref Resident r, Mind m, Job job, Point target)
         {
             if (r.Job != job) r.Motion.Phase = 0;
-            Rest(ref r.Motion, job == Job.Sleep || r.Errand == Errand.Bed ? r.Home : default, r.LoadKg);
+            Home shelter = job == Job.Sleep || r.Errand == Errand.Bed ? r.Home :
+                hall != null && hall.Home.Inside(r.Position) ? hall.Home : default;
+            Rest(ref r.Motion, shelter, r.LoadKg);
             Face(ref r.Motion, target, 3.6f);
             r.Job = job;
             if (job == Job.Tend && r.Errand == Errand.Well)
@@ -355,7 +361,7 @@ namespace Labyrinth.Life
             r.Fatigue = Rules.Clamp(m.Fatigue / 18000f, 0, 1);
             r.Hunger = Rules.Clamp(m.Hunger / (85f * Hz), 0, 1);
             for (int i = 0; i < Places; i++) m.Since[i] = Math.Min(65535, m.Since[i] + 1);
-            AdvanceWork(ref r, m, cargo, ref cutting);
+            if (!ServeHall(ref r, m)) AdvanceWork(ref r, m, cargo, ref cutting);
             r.Metres += r.Position.Distance(before[r.Id].Position);
         }
 

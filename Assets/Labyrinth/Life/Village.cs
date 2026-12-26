@@ -79,6 +79,7 @@ namespace Labyrinth.Life
             }
             Crop = Farmer >= 0 ? Rules.Day : 0;
             Attendant = Settle();
+            hall = Taproom.Open(settlement);
             if (Attendant >= 0 && settlement != null)
                 counter = new CounterWalk(settlement, people[Attendant].Home);
             if (kin != null) { Settle(kin); FindHaunts(kin); }

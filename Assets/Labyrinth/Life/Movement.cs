@@ -147,7 +147,9 @@ namespace Labyrinth.Life
                     if (home.Fitted) path.Points[path.Count++] = home.Turn;
                     path.Points[path.Count++] = goal;
                 }
-                if (path.Index + 1 < path.Count && m.Position.Distance(path.Points[path.Index]) < .065f)
+                // A bedroom turn at an endboard can have only a few
+                // millimetres to spare. Finish the leg in both directions.
+                if (path.Index + 1 < path.Count && m.Position.Distance(path.Points[path.Index]) < .001f)
                 {
                     // A pause beside the opening lasts until both shoulders
                     // will fit on the way back into the lane.
@@ -225,6 +227,8 @@ namespace Labyrinth.Life
             // Follow the certified edge if it is ahead. Never cut a corner or
             // use another resident's private opening.
             Point direction = Point.Forward(m.Yaw);
+            // Keep the first stride of a turn on the certified leg.
+            if (privateWay && direction.Dot(heading) > 0) direction = heading;
             Point next = m.Position + Neighbour.Room(crowd, m.Position, direction * step);
             if (!ground.Clear(m.Position, next, radius, owner, home) || direction.Dot(heading) < 0.5f)
             {

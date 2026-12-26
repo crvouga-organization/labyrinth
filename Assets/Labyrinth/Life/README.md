@@ -46,6 +46,36 @@ Repeat `./lab check journey --seed 5 --inn` on 0 and 13. The first two
 hunts originally trapped departing family members against arriving guests.
 On 13 a later arrival found somebody sitting in their way for a minute.
 
+## Inside the common inn
+
+The most visited kitchen in the chart supplies the outside tables,
+the service shelf and, where the stair leaves room, the indoor bench.
+The keeper walks round the counter from their own bed. Allow 18 seconds
+plus one per household, up to 24 households, before the usual work
+variation and handling time. They still need to buy supplies, eat and
+return home. A hungry visitor who sees the keeper through the entrance
+can go in. A porter can also take a delivery straight to the counter.
+With an occupied aisle they can still use the kitchen shelf at the door.
+Both transactions use the same kitchen stock.
+
+A family member who picks a place outside can look in from the yard.
+They call at the door, look for a free place, walk around the table
+and sit back onto the bench. Keep two shoulder routes open along the
+same piece of furniture. A drink here is a social pose. Only eating
+a meal consumes kitchen stock. A call within the single shared room
+allows someone at the counter or bench to wait while a neighbour passes.
+The remaining bends, job and destination on the saved footpath tell a
+returning guest which way to walk. The room and the observed body
+position supply the seat to the player.
+
+Run `./lab check life --tavern 7 8 38`. Keep every planted village
+running from dawn to dawn. Fork a loaded trip just inside the inn.
+Occupy the receiving spot for nine seconds, reload a second before
+releasing it, then compare the actual delivery, clock, wheel, separation,
+events and final checkpoint. On 38 an early turn by the merchant's
+counter cost a family member 27,931 ticks. Finish private bends to within
+one millimetre and take the first stride along the tested segment.
+
 ## Families
 
 `new Village(island, families: true)` adds everybody else the chart already counts. `Residence.Residents` gives one to three mouths a house, and `Kin.cs` unrolls a mat on the bedroom floor for each further one, clear of the furniture and the way to the door. Whoever finds no room for a mat does not live there. Householders keep their identities, their work and their random streams, so the town without its families stays the control for the town with them. Kin have ids from `Homes.Count` on, no `Role`, no share in the errands of the house and at most `Census` of 64 people in all.

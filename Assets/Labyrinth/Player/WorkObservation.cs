@@ -79,6 +79,11 @@ namespace Labyrinth.Player
             MarketRole role = Market.For(island).Role(actor.Id);
             if (role == MarketRole.None) return default;
             Point at = actor.Body.At;
+            float cycle = continuing ? Walking.Blend(previous.Phase, actor.Phase, alpha) : actor.Phase % 1;
+            if (role == MarketRole.Innkeeper && Interior.TryGet(island, actor.Id, out var bar) && bar.Loft.Built &&
+                at.Distance(bar.Host) < .045f && System.MathF.Abs(actor.Body.Bottom - bar.Floor) < .01f &&
+                actor.Attention.Distance(bar.Caller) < .01f && Point.Forward(actor.Body.Yaw).Dot(bar.Counter.Face) > .97f)
+                return new HandWork(role, cycle, true);
             Point station = town.Homes[actor.Id].Workplace;
             float reach = actor.Id == town.Attendant ? 0.17f : actor.Id == town.Farm.Farmer ? 0.39f : 0.82f;
             // Distant actor positions may be rounded by 1/1024 m per axis.
@@ -92,7 +97,6 @@ namespace Labyrinth.Player
                 role = MarketRole.Innkeeper;
             }
 
-            float cycle = continuing ? Walking.Blend(previous.Phase, actor.Phase, alpha) : actor.Phase % 1;
             return new HandWork(role, cycle, actor.Attention.Distance(at) < 1);
         }
     }

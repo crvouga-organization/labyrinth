@@ -117,7 +117,9 @@ namespace Labyrinth.Life
             bool casting = fishing && r.Destination.Equals(m.Site.Cast);
             if (m.Work == 0)
             {
-                int seconds = shift || casting ? ShiftSeconds(r, m.Site) : here == Errand.Quay ? 6 : 2;
+                int seconds = shift || casting ? ShiftSeconds(r, m.Site) :
+                    hall != null && r.Destination.Equals(hall.Room.Host) ? 18 + Math.Min(24, households) :
+                    here == Errand.Quay ? 6 : 2;
                 m.Random = Rules.Stream(m.Random, 392);
                 m.Work = here == Errand.Well ? DrawTicks(r, m) :
                          seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
@@ -138,6 +140,8 @@ namespace Labyrinth.Life
             Point face = table ? house.Bench :
                          casting ? r.Position + new Point(Math.Sign(r.Position.X - island.Port.Landing.X) * 2, 0) :
                          here == Errand.Well ? ground.Well.Grip :
+                         hall != null && r.Destination.Equals(hall.Room.Host) ? hall.Room.Caller :
+                         hall != null && r.Destination.Equals(hall.Room.Caller) ? hall.Room.Host :
                          shift || lookout ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
                          here == Errand.Quay ? island.Port.Landing - new Point(0, 2) : r.Destination;
             // Short pauses between bouts stay at the same place and leave
