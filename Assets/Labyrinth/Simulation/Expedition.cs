@@ -240,7 +240,7 @@ namespace Labyrinth.Simulation
                     p.Trophies = previous[i].Trophies;
                     // Nothing but knowledge carries over between runs.
                     p.Credit = hunting ? (byte)0 : previous[i].Credit;
-                    if (previous[i].Online) crew.Join(i, Outlook(i));
+                    if (previous[i].Online) crew.Join(i);
                 }
             }
             PaidMask = 0; Holder = Carrier = -1; Grip = Grip.Free;
@@ -301,12 +301,8 @@ namespace Labyrinth.Simulation
             // Whoever comes back to a run finds it loading. It waits for their first step.
             if (run != null && !crew[seat].Occupied) run.Crew[seat] = new Vital();
             else if (run != null && !crew[seat].Online && crew[seat].Life == Condition.Awake) run.Crew[seat].Mercy = RunRules.Returning;
-            crew.Join(seat, Outlook(seat));
+            crew.Join(seat);
         }
-
-        // A treasure hunter wakes with the port and the tower both in view.
-        float Outlook(int seat) => hunting && Maze.For(Island)?.Spire is { } spire
-            ? (spire.At - Harbor.Seat(seat)).Yaw * .5f : Crew.Ahead;
 
         public void Leave(int seat)
         {

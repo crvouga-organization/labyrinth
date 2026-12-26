@@ -245,12 +245,12 @@ namespace Labyrinth.Checks
                 float clear = (spire.Top - Spire.Horizon(island, ship, Harbor.Deck + 1.65f, spire.At, Spire.Canopy)) / ship.Distance(spire.At);
                 Require(clear > .04f && spire.At.Distance(island.Works.Chest) < 30, $"seed {island.Seed} hides its tower from the ship, {clear:F3}");
                 using (var game = new Expedition(island, island == chart.First ? chart.Second : chart.First, new Journey.SurveyContacts(yielding: true), new VillageLife(), hunt: true))
-                {
-                    game.Join(0);
-                    // Half of a wide window at the narrowest setting on offer, 50 degrees upright.
-                    float port = MathF.Abs(game[0].Yaw), tower = MathF.Abs((spire.At - game[0].Position).Yaw - game[0].Yaw);
-                    Require(port < .66f && tower < .66f, $"seed {island.Seed} wakes its crew facing away from the port by {port:F2} and the tower by {tower:F2}");
-                }
+                    for (int seat = 0; seat < 4; seat++)
+                    {
+                        game.Join(seat);
+                        float port = (island.Port.Landing - game[seat].Position).Yaw;
+                        Require(MathF.Abs(game[seat].Yaw - port) < .66f, $"seed {island.Seed} wakes seat {seat} facing away from port");
+                    }
                 Console.WriteLine($"seed {island.Seed}: a tower {spire.Height:F0} m high, {ship.Distance(spire.At):F0} m from the ship and {clear * 57.3f:F1} degrees clear of the trees");
             }
             foreach (var island in new[] { chart.First, chart.Second })
