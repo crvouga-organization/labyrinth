@@ -89,7 +89,7 @@ namespace Labyrinth.Player
                 Point at = spot.PersonAt;
                 var clothes = cast.People[(int)who];
                 int customer = CounterWork.Customer(spot, i, clothes.Shape.Height, view, walls);
-                var support = spot.InShop ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
+                var support = spot.AtCounter ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
                 var input = CounterWork.Observe(spot, clothes.Shape.Identity, frame.Seconds, support, support,
                     customer < 0 ? default : view.Crew[customer].Position - at,
                     customer >= 0 && run.Crew[customer].Speaker == i);

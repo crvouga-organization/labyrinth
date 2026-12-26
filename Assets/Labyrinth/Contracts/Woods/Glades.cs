@@ -70,6 +70,13 @@ namespace Labyrinth.Contracts
             foreach (int i in whole.AtDoors(island)) gone[i] = true;
             foreach (var s in plan.Spots)
             {
+                if (s.Kind == SpotKind.Hut && plan.Hut is WoodlandHut hut)
+                {
+                    Fell(hut.Center, hut.Center, WoodlandHut.Pad + .65f);
+                    Fell(hut.Center, hut.Foot, WoodlandHut.Reach + .4f);
+                    continue;
+                }
+                if (s.AtCounter && s.Arg == (byte)Person.Sedge) continue;
                 // Room to stand round it, and a way to see it from the front.
                 bool house = s.Ring == Ring.None && (s.Kind == SpotKind.Place || s.Kind == SpotKind.Person);
                 Fell(s.At, s.At, s.Solid + (house ? 2.4f : 1.7f));

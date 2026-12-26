@@ -40,6 +40,16 @@ namespace Labyrinth.Player
                 return indoor;
             }
 
+            if (!splash && plan?.Hut is WoodlandHut hut)
+            {
+                float level = hut.Under(at);
+                if (Abs(y - level) < .09f)
+                {
+                    if (crew) sole[source] = null;
+                    bool boards = level == hut.Deck;
+                    return SoundContact.Step(at, y, boards ? Footing.Timber : Footing.Stone, pressure, boards ? 0 : rain, id);
+                }
+            }
             var ground = island.Sample(at);
             var harbor = island.Port.Harbor;
             bool deck = harbor.OnShip(at)

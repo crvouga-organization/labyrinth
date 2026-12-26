@@ -101,7 +101,7 @@ internal static partial class Shot {
   static void Waiting(Being b, Spot spot, float dt, double seconds) {
     var at = b.At = spot.PersonAt;
     FootSupport left, right;
-    if (spot.InShop) left = right = new FootSupport(at, spot.Y);
+    if (spot.AtCounter) left = right = new FootSupport(at, spot.Y);
     else Footing(at, spot.Y, spot.Facing.Yaw, out left, out right);
     b.Last = CounterWork.Observe(spot, b.Wears.Shape.Identity, seconds, left, right);
     b.Pose = b.Motion.Step(b.Last, dt);

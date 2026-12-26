@@ -21,8 +21,8 @@ namespace Labyrinth.Checks
             var harbor = island.Port.Harbor;
             void Rest(Point q, float feet, float expected, int phase = 0)
             {
-                float y = Expedition.GearSupport(island, plan.Lookout, phase, q, feet, out var landed, setting: true);
-                float later = Expedition.GearSupport(island, plan.Lookout, phase, landed, expected, out _);
+                float y = Expedition.GearSupport(island, plan, phase, q, feet, out var landed, setting: true);
+                float later = Expedition.GearSupport(island, plan, phase, landed, expected, out _);
                 if (Abs(y - expected) > .001f || Abs(later - expected) > .001f)
                     throw new InvalidDataException($"seed {island.Seed}: gear at {q} from {feet:F3} m landed at " +
                         $"{y:F3}, settled on {later:F3}, expected {expected:F3}");
@@ -46,7 +46,7 @@ namespace Labyrinth.Checks
                 Point slope = pose.World(new Point(0, (pose.Heel + Tender.Head) * .5f));
                 Rest(slope, pose.Floor(slope), pose.Floor(slope), phase);
                 CheckLooseGear(harbor, new Pile { At = slope, Y = pose.Floor(slope), Ware = Ware.Handbell, Count = 1 }, phase);
-                Require(Expedition.GearSupport(island, plan.Lookout, phase, pose.Center, pose.Sole + .12f, out _) < pose.Sole,
+                Require(Expedition.GearSupport(island, plan, phase, pose.Center, pose.Sole + .12f, out _) < pose.Sole,
                     $"seed {island.Seed}: a passing launch claimed something afloat at phase {phase}");
             }
             var light = QuayFitting.Light(island);

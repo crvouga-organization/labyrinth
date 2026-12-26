@@ -68,7 +68,7 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < run.Piles.Count; i++)
             {
                 var pile = run.Piles[i];
-                float level = GearSupport(Island, plan.Lookout, Phase, pile.At, pile.Y, out _);
+                float level = GearSupport(Island, plan, Phase, pile.At, pile.Y, out _);
                 if (level > float.NegativeInfinity)
                 {
                     if (pile.Y <= level + .001f) continue;

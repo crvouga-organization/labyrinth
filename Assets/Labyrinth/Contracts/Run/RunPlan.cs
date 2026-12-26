@@ -33,6 +33,7 @@ namespace Labyrinth.Contracts
             Coins = coins; A = a; B = b; C = c;
         }
         public bool InShop => Kind == SpotKind.Person && Ring == Ring.None && Arg <= (byte)Person.Keeper && Link >= 0;
+        public bool AtCounter => InShop || Kind == SpotKind.Person && Arg == (byte)Person.Sedge && Link >= 0;
         public Point PersonAt => InShop ? At :
             At + Facing * (Arg <= (byte)Person.Keeper ? -.12f : 0) +
             Facing.Right * ((Person)Arg is Person.Peddler or Person.Quint ? -.25f : 0);
@@ -216,6 +217,7 @@ namespace Labyrinth.Contracts
             GrowIsland(land, new Dice(Seed, 0x4c414e32));
             FitLadders();
             Vaults = VaultRib.Fit(island, this, island.FittedWalls());
+            Hut?.Frame(Built);
         }
 
         // What the second edition adds, each part in its own file and from

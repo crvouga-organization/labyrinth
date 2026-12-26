@@ -270,6 +270,9 @@ namespace Labyrinth.Tests.Journey
             // obstacle, and a low step is.
             foreach (var box in plan.Built.All)
             {
+                // The hut's deck and approach are connected by measured
+                // treads. Its side walls still close the high edge of the bank.
+                if (box.Bay < 0 && box.Kind == BuiltKind.Deck) continue;
                 if (box.Kind == BuiltKind.Riser && !fallen) continue;
                 Cover(box.At, box.Half + new Point(MathF.Abs(box.Travel.X), MathF.Abs(box.Travel.Z)), Stone, (p, y) =>
                     box.Bottom < y + Mechanics.SailorHeight && box.TopAt(p - box.At) > y + Buildings.Step * .8f);

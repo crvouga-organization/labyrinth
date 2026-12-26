@@ -73,7 +73,7 @@ namespace Labyrinth.Simulation
 
         // A short distance across the counter can also be a short
         // distance through the wall behind it. Talk across clear air.
-        bool AcrossCounter(in Sailor p, in Spot s) => !s.InShop ||
+        bool AcrossCounter(in Sailor p, in Spot s) => !s.AtCounter ||
             contacts.Clear(p.Position, p.Y + 1.56f, s.At, s.Y + 1.56f, .03f);
 
         // Next thing left inside, or 3 for the coins, or -1 when empty.

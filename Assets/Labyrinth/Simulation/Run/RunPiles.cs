@@ -9,7 +9,7 @@ namespace Labyrinth.Simulation
         // A pile carries its own altitude, so neither case needs a floor
         // identifier in the chart, run state or checkpoint. Release
         // toward the middle of a tread, never straddling its riser.
-        internal static float GearSupport(IIsland island, TimberLookout watch, int phase,
+        internal static float GearSupport(IIsland island, RunPlan plan, int phase,
                                           Point at, float feet, out Point rest, bool setting = false)
         {
             rest = at;
@@ -37,7 +37,12 @@ namespace Labyrinth.Simulation
                 float deck = boat.Floor(at);
                 if (deck <= limit && (setting || feet - deck < .002f)) return deck;
             }
-            if (watch != null && watch.Deck <= limit && watch.Over(at)) return watch.Deck;
+            if (plan.Hut is WoodlandHut hut)
+            {
+                float board = hut.Under(at);
+                if (board <= limit && board > none) return board;
+            }
+            if (plan.Lookout is TimberLookout watch && watch.Deck <= limit && watch.Over(at)) return watch.Deck;
             if ((island.Port.Beacon - at).Squared <= LightStation.Rim * LightStation.Rim)
             {
                 var light = QuayFitting.Light(island);
@@ -112,13 +117,13 @@ namespace Labyrinth.Simulation
         void SetDown(in Sailor p, out Point at, out float y)
         {
             Point facing = Point.Forward(p.Yaw);
-            y = GearSupport(Island, plan.Lookout, Phase, p.Position, p.Y, out at, setting: true);
+            y = GearSupport(Island, plan, Phase, p.Position, p.Y, out at, setting: true);
             bool built = y > float.NegativeInfinity;
             if (!built) y = GroundBeneath(at, p.Y);
             for (int i = 2; i > 0; i--)
             {
                 Point q = p.Position + facing * (.4f * i);
-                float level = GearSupport(Island, plan.Lookout, Phase, q, p.Y, out var target, setting: true);
+                float level = GearSupport(Island, plan, Phase, q, p.Y, out var target, setting: true);
                 if (level == float.NegativeInfinity)
                 {
                     if (built) continue;

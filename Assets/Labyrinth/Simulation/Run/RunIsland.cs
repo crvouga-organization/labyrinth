@@ -48,7 +48,7 @@ namespace Labyrinth.Simulation
             Sailor p = crew[seat];
             Vital v = Of(seat);
             bool ship = Harbor.OnShip(p.Position) || Harbor.OnBoat(p.Position, Phase);
-            if (ship || Sheltered(p.Position) || ByForge(p.Position))
+            if (ship || plan.Hut?.Inside(p.Position) == true || Sheltered(p.Position) || ByForge(p.Position))
             {
                 run.Warmth[seat] = (ushort)Math.Min(IslandRules.MostWarmth, run.Warmth[seat] + 14);
                 return;

@@ -70,6 +70,11 @@ namespace Labyrinth.Contracts
             var woods = Woods.For(island, plan);
             var harbor = island.Port.Harbor;
             foreach (var spot in plan.Spots) ground.Keep(spot.At, spot.Solid + 2.4f);
+            if (plan.Hut is WoodlandHut hut)
+            {
+                ground.Keep(hut.Center, WoodlandHut.Pad + .35f);
+                ground.Keep(hut.Foot, WoodlandHut.Reach + .55f);
+            }
             foreach (var den in plan.Lairs) ground.Keep(den.At, 2.4f);
             foreach (var p in new[] { plan.Arena, island.Works.Entrance.Center }) ground.Keep(p, 9);
             for (int k = 0; k <= 8; k++) ground.Keep(harbor.Ship * (k / 8f) + harbor.Landing * (1 - k / 8f), 9);

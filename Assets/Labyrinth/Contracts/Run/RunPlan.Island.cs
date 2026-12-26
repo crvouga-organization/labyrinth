@@ -166,6 +166,8 @@ namespace Labyrinth.Contracts
             Beside(SpotKind.Chest, port.Exit, .7f, 0, 3, new Lot(Ware.Flask), new Lot(Ware.Bandage));
         }
 
+        public WoodlandHut Hut { get; private set; }
+
         void Country(Pitches land, Dice dice, bool harbourFirst)
         {
             // Every clear place off the road that can be walked to.
@@ -213,11 +215,32 @@ namespace Labyrinth.Contracts
             Point Face(Point p) => (Nearest(p) - p).Unit;
 
             // The deepest trees hide the hut. The shrine is easier to find.
-            if (Take(p => p.Stems * .35f + p.At.Distance(Nearest(p.At)) * .05f, out var hut))
+            float Clearing(Point p, int stems)
+            {
+                Point road = Nearest(p);
+                float score = stems * .35f + p.Distance(road) * .05f;
+                if (Edition < 3) return score;
+                var home = WoodlandHut.Fit(island, land, p, road, out _);
+                return home == null ? float.NegativeInfinity :
+                    score - 4 * (home.Deck - home.Base) - home.Steps * .45f + home.Front.Dot(Face(p));
+            }
+            if (Take(p => Clearing(p.At, p.Stems), out var hut))
             {
                 Point f = Face(hut);
-                Put(SpotKind.Hut, Ring.None, hut - f * .4f, f, 1.6f);
-                Put(SpotKind.Person, Ring.None, hut + f * 1.9f + f.Right * 1.1f, f, .5f, (int)Person.Sedge);
+                if (Edition < 3)
+                {
+                    Put(SpotKind.Hut, Ring.None, hut - f * .4f, f, 1.6f);
+                    Put(SpotKind.Person, Ring.None, hut + f * 1.9f + f.Right * 1.1f, f, .5f, (int)Person.Sedge);
+                }
+                else
+                {
+                    Hut = WoodlandHut.Fit(island, land, hut, Nearest(hut), out var walk);
+                    trails[trails.Count - 1] = walk;
+                    land.Keep(hut, WoodlandHut.Pad);
+                    spots.Add(new Spot(SpotKind.Hut, Ring.None, hut, Hut.Deck, Hut.Front, 0));
+                    spots.Add(new Spot(SpotKind.Person, Ring.None, Hut.Host, Hut.Deck, Hut.Front, .4f, (byte)Person.Sedge,
+                        (short)(spots.Count - 1)));
+                }
             }
             if (Take(p => p.Stems * .2f, out var shrine))
             {
