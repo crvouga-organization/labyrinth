@@ -542,7 +542,9 @@ namespace Labyrinth.Checks.Run
             return false;
         }
 
-        // Beside a fire, still, for as long as it helps.
+        // A follower can approach a lit hearth from the other side of
+        // its court. Keep their place on the arc if it fits. Otherwise
+        // turn towards the open side before trying the way round.
         bool Warm()
         {
             if (Me.Health >= Me.Most * 3 / 4) return false;
@@ -551,9 +553,23 @@ namespace Labyrinth.Checks.Run
             {
                 Spot s = plan.Spots[i];
                 if (s.Kind != SpotKind.Hearth || s.Ring == Ring.None || !Run.Burning(i) || s.At.Distance(front) > 6 || s.At.Distance(Here) > 9) continue;
-                if (Run.Mending(seat, Here, false)) { Tick(look: Here - s.At); return true; }
-                Go(s.At + (s.Facing + s.Facing.Right * (seat - 1.5f)).Unit * 2.2f, .5f);
-                return true;
+                if (Run.Mending(seat, Here, false, Self.Y) && plan.ByHearth(s, Here, Self.Y, Run))
+                {
+                    Tick(look: Here - s.At);
+                    return true;
+                }
+                Point arc = s.Facing.Right * (seat - 1.5f);
+                for (int step = 0; step <= 3; step++)
+                {
+                    Point place = s.At + (s.Facing + arc * (1 - step * .5f)).Unit * 2.2f;
+                    if (site.FittedWalls().Any(w => w.Contains(place, Mechanics.SailorRadius)) ||
+                        !plan.ByHearth(s, place, null, Run)) continue;
+                    if (step > 0) Say($"turning aside to warm at {s.At} from {Here}, aiming for {place}");
+                    int was = report.Ticks;
+                    Go(place, .5f);
+                    if (report.Ticks > was) return true;
+                }
+                Say($"no clear space by the hearth at {s.At} from {Here}");
             }
             return false;
         }
