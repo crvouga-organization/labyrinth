@@ -9,11 +9,57 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // A known grade rather than a particular shore. The same body can
+        // stand on that soil or on a level surface two metres above it.
+        static void CheckHoundBearing()
+        {
+            var hill = new TrailIsland(GuideForm(Creature.Hare), crossSlope: .42f);
+            var here = new Point(5, 2);
+            float rise = hill.Sample(here).Y;
+            var dog = new Foe { Kind = FoeKind.Hound, State = FoeState.Prowl, Health = 9, Target = -1, At = here };
+            int[] legs = { Cat.FrontL, Cat.FrontR, Cat.HindL, Cat.HindR };
+            float flat = 0, worst = 0;
+            for (int i = 0; i < 16; ++i)
+            {
+                dog.Yaw = i * MathF.PI / 8;
+                dog.Y = rise;
+                flat = MathF.Max(flat, Gap(Pose(null)));
+                worst = MathF.Max(worst, Gap(Pose(hill)));
+                dog.Y += 2;
+                var raised = Pose(hill);
+                var free = Pose(null);
+                Require(raised.At == free.At && raised.Turn == free.Turn, "A hillside tilted the deck above it");
+            }
+            Console.WriteLine($"Hound on a cross slope, worst error {flat:F3} m flat and {worst:F3} m fitted");
+            Require(flat > .22f && worst < .012f, "A hound's paws missed the surveyed bank");
+
+            FoeActor Pose(IIsland island)
+            {
+                var actor = new FoeActor();
+                Require(actor.Show(2, dog, dog, default, dog.Y, 1, 3, Rules.Seconds, null, land: island),
+                    "No hound on the bank");
+                return actor;
+            }
+            float Gap(FoeActor actor)
+            {
+                float error = 0;
+                foreach (int leg in legs)
+                {
+                    // Bottom of the pad in FoesForms.Hound.
+                    var sole = actor.Bones[leg + 2].Out(new Vector3(0, -.046f, .03f));
+                    var p = actor.At + Vector3.Transform(sole, actor.Turn);
+                    error = MathF.Max(error, MathF.Abs(p.Y - hill.Sample(new Point(p.X, p.Z)).Y));
+                }
+                return error;
+            }
+        }
+
         // Every body: that it grows the same twice, keeps to its budget and
         // stays whole in every pose; that its feet hold the ground; that a
         // wind-up can be told from a walk; and that nothing jumps between the two.
         static void CheckBodies()
         {
+            CheckHoundBearing();
             int whole = 0;
             double labour = 0;
             var faults = new System.Collections.Generic.List<string>();

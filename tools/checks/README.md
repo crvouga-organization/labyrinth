@@ -310,6 +310,15 @@ when it can see the first up close. Check the minimum gap, the final
 bearing, stillness and the saved position each heard. The fixture
 reports if it could not find a clear 14 m stretch.
 
+For the hound, `./lab check foes --bodies` measures the bottom of each
+pad at 16 headings across a 42 percent grade. The four rest positions
+give the fore and cross slopes and mean height under the posed body.
+It stands behind its attack centre, so sampling only at that centre
+could bury both hind feet. One plane approximates the patch. A stride
+over a ridge can still lift or sink one toe. A deck standing two metres
+clear must stay level. The fight reel and Studio pass the same surveyed
+island to the feet that the trial used for the chase.
+
 Compare a silent passer, a call from the verge, a second call after a
 reload and a call from the way back. Check whether the second signal
 still carries over the ground from the new stance. The slowing step

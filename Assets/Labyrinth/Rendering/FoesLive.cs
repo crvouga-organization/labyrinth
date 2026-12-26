@@ -94,7 +94,7 @@ namespace Labyrinth.Rendering
 
         // False if there is nothing left of it to draw. Where it is and how far
         // it has walked are always kept. Its joints only move if they are seen to.
-        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt, Vector3? prey, bool bend = true)
+        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt, Vector3? prey, bool bend = true, IIsland land = null)
         {
             if (!foe.Alive && foe.Timer >= FoeMotion.Remains) { known = false; return false; }
             bool steady = before.Kind == foe.Kind && before.At.Distance(foe.At) < 2;
@@ -184,7 +184,48 @@ namespace Labyrinth.Rendering
             jolt = Max(0, jolt - dt * 5);
             Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
             At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back + Behind(kind));
+            if (kind == FoeKind.Hound && land != null) Bank(land, foe, yaw);
             return true;
+        }
+
+        // Four feet span a different patch from the attack centre. Fit
+        // their rest bearings to the local grade, including Behind().
+        void Bank(IIsland land, in Foe foe, float yaw)
+        {
+            // A flat pier, sheet of ice or other raised support takes
+            // precedence over the surveyed ground below it.
+            if (Abs(land.Sample(foe.At).Y - foe.Y) > .02f) return;
+            Point centre = new Point(At.X, At.Z);
+            Point forward = Point.Forward(yaw);
+            Vector3[] joints = Flesh.Joints;
+            Block bridge = land.Port.Bridge;
+            float Pad(int paw)
+            {
+                var v = joints[paw + 2];
+                Point p = centre + forward * v.Z + forward.Right * v.X;
+                return bridge.Contains(p) ? bridge.Top : land.Sample(p).Y;
+            }
+            float fl = Pad(Cat.FrontL), fr = Pad(Cat.FrontR), hl = Pad(Cat.HindL), hr = Pad(Cat.HindR);
+            Vector3 a = joints[Cat.FrontR + 2], b = joints[Cat.HindR + 2];
+            float rise = ((fl + fr) - (hl + hr)) * .5f / (a.Z - b.Z);
+            float side = ((fr - fl) + (hr - hl)) * .5f / (a.X + b.X);
+            float y = (fl + fr + hl + hr) * .25f - rise * (a.Z + b.Z) * .5f;
+            // Do not fit a vertical wall at the edge of a ledge.
+            float tilt = Sqrt(side * side + rise * rise);
+            if (tilt > 1) { side /= tilt; rise /= tilt; }
+            float normal = Sqrt(1 + side * side + rise * rise);
+            Turn *= Quaternion.Normalize(new Quaternion(-rise, 0, side, 1 + normal));
+            float step = Foes.Card(foe.Kind).Height * .5f;
+            At = new Vector3(At.X, At.Y + Rules.Clamp(y - At.Y, -step, step), At.Z);
+        }
+
+        // The body follows the same sounding toy and remembered
+        // position as the feet. No live target after it winds down.
+        internal static Vector3? Heard(in Foe f, in Mind mind, RunState run)
+        {
+            if (f.Kind != FoeKind.Hound || f.State != FoeState.Prowl || f.Target >= 0 ||
+                run.Bird <= 0 || !mind.Aim.Equals(run.BirdAt)) return null;
+            return new Vector3(mind.Aim.X, run.BirdY + .2f, mind.Aim.Z);
         }
 
         // The authority keeps the middle of a foe clear of people. What goes on

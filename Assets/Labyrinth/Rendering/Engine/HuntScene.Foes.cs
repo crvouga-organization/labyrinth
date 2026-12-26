@@ -165,13 +165,13 @@ namespace Labyrinth.Rendering
                 if (mesh == null || away > range * range) { Hide(puppets, i); actors[i].Forget(); continue; }
                 var last = i < before.FoeCount ? before.Foes[i] : foe;
                 float ground = foe.Kind is FoeKind.Crawler or FoeKind.Weaver or FoeKind.BlindKing ? land.Sample(foe.At).Y : foe.Y;
-                N3? prey = foe.Target >= 0 && heads[foe.Target] is Vector3 head ? new N3(head.x, head.y, head.z) : (N3?)null;
+                N3? prey = foe.Target >= 0 && heads[foe.Target] is Vector3 head ? new N3(head.x, head.y, head.z) : FoeActor.Heard(foe, run.Minds[i], run);
                 var puppet = puppets[i];
                 if (puppet != null && puppet.Kind != foe.Kind) { Hide(puppets, i); puppet = null; }
                 // In no picture and no shadow of the last frame, nothing needs to
                 // bend. In the distance every other frame is plenty.
                 bool bend = puppet == null || !puppet.Bent || puppet.Skin.isVisible && (away < FoeFar * FoeFar || (Time.frameCount + i) % 2 == 0);
-                if (!actors[i].Show(i, last, foe, run.Minds[i], ground, alpha, time, dt, prey, bend)) { Hide(puppets, i); continue; }
+                if (!actors[i].Show(i, last, foe, run.Minds[i], ground, alpha, time, dt, prey, bend, land)) { Hide(puppets, i); continue; }
                 if (puppet == null) puppet = puppets[i] = Dress(foe.Kind, mesh, actors[i].Bones.Length, actors[i].Flesh.Reach);
                 bool wasFar = puppet.Skin.sharedMesh == foeFar[(int)foe.Kind], far = away > (wasFar ? FoeFar - 2 : FoeFar) * (wasFar ? FoeFar - 2 : FoeFar);
                 if (far != wasFar) puppet.Skin.sharedMesh = far ? foeFar[(int)foe.Kind] : mesh;

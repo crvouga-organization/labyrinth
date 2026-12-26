@@ -175,6 +175,15 @@ namespace Labyrinth.Rendering
             g.Tail += .5f * wind - .3f * alert; g.Look = .15f * Sin(s.Seconds * 23) * wind;
             g.FrontL = V(0, 0, .1f * wind + .36f * s.Fore); g.FrontR = V(0, 0, .16f * wind + .3f * s.Aft);
             g.HindL = V(0, 0, -.04f * wind - .26f * s.Aft); g.HindR = V(0, 0, .02f * wind - .2f * s.Fore);
+            if (s.Is(FoeState.Prowl))
+            {
+                // Close to the source a hound can lower its head.
+                // It still needs its neck for balance while bounding.
+                float listen = Rules.Ease(1 - s.Pace / Foes.Card(s.Kind).Pace);
+                g.Neck -= .6f * s.Rise * listen;
+                g.Nod -= .35f * s.Rise * listen;
+                g.Look += .7f * s.Look * listen;
+            }
             if (s.Still)
             {
                 // Curled up, with one ear for the passage.

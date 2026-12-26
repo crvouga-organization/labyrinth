@@ -143,8 +143,14 @@ namespace Labyrinth.Checks
                     x0.Distance(r.BirdAt) <= 1.2f + span && y0.Distance(r.BirdAt) <= 1.2f + span &&
                     x0.Equals(r.Foes[tail].At) && y0.Equals(r.Foes[head].At), report);
                 foreach (int id in new[] { tail, head })
-                    Require(r.Minds[id].Aim.Equals(r.BirdAt) &&
+                {
+                    var earshot = FoeActor.Heard(r.Foes[id], r.Minds[id], r);
+                    Require(r.Minds[id].Aim.Equals(r.BirdAt) && earshot.HasValue &&
+                        earshot.Value.X == r.BirdAt.X && earshot.Value.Z == r.BirdAt.Z &&
+                        FoeActor.Heard(r.Foes[id], default, r) == null &&
+                        FoeActor.Heard(r.Foes[id], r.Minds[id], quiet.Hunt) == null &&
                         Point.Forward(r.Foes[id].Yaw).Dot((r.BirdAt - r.Foes[id].At).Unit) > .99f, report);
+                }
                 Console.WriteLine(report);
                 return;
             }
