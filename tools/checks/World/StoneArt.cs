@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Labyrinth.Art;
+using Labyrinth.Audio;
+using Labyrinth.Checks.Journey;
+using Labyrinth.Life;
+using Labyrinth.Simulation;
 using Labyrinth.Contracts;
 using Labyrinth.World;
 using static Labyrinth.Checks.Program;
@@ -279,8 +283,45 @@ namespace Labyrinth.Checks
                 }
             }
 
+            // Test the exposed shelf and its neighbouring bay centre at
+            // the same elevation, exactly between their two upper beds.
+            void Crowns()
+            {
+                var fitted = island.FinishedWalls;
+                if (!Enumerable.Range(0, fitted.Count).Any(i => fitted.Profile(i).Stepped)) return;
+                using var contacts = new SurveyContacts();
+                contacts.Bind(island, new MotionFrame());
+                var ground = new Ground(island, false);
+                for (int i = 0; i < fitted.Count; i++)
+                {
+                    var crown = fitted.Profile(i);
+                    if (!crown.Stepped) continue;
+                    var wall = fitted[i];
+                    var axis = wall.Half.X > wall.Half.Z ? new Point(1, 0) : new Point(0, 1);
+                    Point side = axis * System.Math.Sign(crown.Retreat);
+                    float end = wall.Half.Dot(axis) - Stonework.Thickness;
+                    float cut = (crown.Upper.Center - wall.Center).Dot(side) + crown.Upper.Half.Dot(axis);
+                    Point shelf = wall.Center + side * ((cut + end) * .5f);
+                    Require(crown.Bed.Top >= island.Walls[i].Top &&
+                            Near(shelf, new Point(.08f, .08f)).Any(v => Abs(v.Y - crown.Bed.Top) < .001f),
+                            $"Missing the lower crest of {i} on {island.Seed}");
+                    void Screen(Point at, bool clear)
+                    {
+                        float y = (crown.Bed.Top + wall.Top) * .5f;
+                        Point a = at - axis.Right, b = at + axis.Right;
+                        var call = new SoundContact(Cue.Bird, b, y).Screened(island, new AcousticScene(a, y, 0));
+                        Require(contacts.Clear(a, y, b, y) == clear && ground.Visible(b, y, a, y) == clear &&
+                                (call.Obstruction == 0) == clear,
+                                $"Contact above {at} disagrees with the standing masonry on {island.Seed}");
+                    }
+                    Screen(shelf, true);
+                    Screen(wall.Center, false);
+                }
+            }
+
             public void Verify()
             {
+                Crowns();
                 Clearances();
                 Surfaces();
                 Require(mesh.Group == 0 && mesh.CastsShadow && mesh.LeafFlex.Length == 0 &&

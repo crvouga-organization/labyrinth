@@ -345,6 +345,25 @@ namespace Labyrinth.Checks
 
             public void Corners()
             {
+                // A step exposes the end of the last upper stone. Trace
+                // it from the ledge on both sides of the ridge, including
+                // the narrow reach above the spring of the coping.
+                var walls = island.FinishedWalls;
+                for (int i = 0; i < walls.Count; ++i)
+                {
+                    var crown = walls.Profile(i);
+                    if (!crown.Stepped) continue;
+                    Point along = walls[i].Half.X > walls[i].Half.Z ? new Point(1, 0) : new Point(0, 1);
+                    Point normal = along * Math.Sign(crown.Retreat);
+                    Point end = crown.Upper.Center + normal * crown.Upper.Half.Dot(along);
+                    foreach (int side in Both)
+                    {
+                        Point p = end + normal.Right * (.43f * side);
+                        Require(Abs(Setback(p, crown.Upper.Top - .12f, normal, out _)) < .001f &&
+                                Abs(Setback(p, crown.Bed.Top + .12f, normal, out _)) < .001f,
+                                $"Missing upright between two courses on {island.Seed} at {end}");
+                    }
+                }
                 int joins = 0, projected = 0;
                 foreach (var b in island.FinishedWalls)
                 {
@@ -439,8 +458,10 @@ namespace Labyrinth.Checks
                     return false;
                 }
 
-                foreach (var wall in island.FinishedWalls)
+                var walls = island.FinishedWalls;
+                for (int j = 0; j < walls.Count; ++j)
                 {
+                    var wall = walls[j];
                     if (Max(wall.Half.X, wall.Half.Z) != Stonework.Bay / 2 + r ||
                         Min(wall.Half.X, wall.Half.Z) != r) continue;
                     Point u = wall.Half.X > wall.Half.Z ? new Point(1, 0) : new Point(0, 1);
@@ -448,8 +469,11 @@ namespace Labyrinth.Checks
                     for (int i = -steps; i <= steps; ++i)
                     {
                         Point p = wall.Center + u * (i * r) + u.Right * (r / 2 * sign);
-                        if (!Supported(p, wall.Top))
-                            throw new InvalidOperationException($"Unsupported spring on {island.Seed} at {p}, {wall.Top - r}");
+                        // A stepped top carries the low bearing all the way to
+                        // the end, but the high spring only under the upper run.
+                        float top = walls.Profile(j).Head(p);
+                        if (!Supported(p, top))
+                            throw new InvalidOperationException($"Unsupported spring on {island.Seed} at {p}, {top - r}");
                     }
                 }
             }

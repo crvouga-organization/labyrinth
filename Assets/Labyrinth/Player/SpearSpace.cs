@@ -144,7 +144,8 @@ namespace Labyrinth.Player
                 foreach (var (header, low) in room.Headers(plot.Walls.Top)) Wall(header, low);
                 if (room.Furnished) Wall(room.Bedding);
             }
-            foreach (var wall in island.FittedWalls()) if (!plots.Contains(wall)) Wall(wall);
+            foreach (var (wall, bottom) in island.MasonryBlocks())
+                if (!plots.Contains(wall)) Wall(wall, bottom);
             foreach (var tree in Bole.Of(island, Woods.For(island)))
             {
                 token.ThrowIfCancellationRequested();

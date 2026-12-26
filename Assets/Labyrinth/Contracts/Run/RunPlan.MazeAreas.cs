@@ -310,14 +310,19 @@ namespace Labyrinth.Contracts
             return spots.Count - 1;
         }
 
-        // The highest stone a climb from one side of an edge to the other
-        // has to clear.
-        public float Crest(Point edge, Point along)
+        // Siting a crossing uses the survey, so fitting the surviving
+        // courses cannot move a ladder or displace a later piece of work.
+        public float Crest(Point edge, Point along) => Crest(island.Walls, edge, along);
+
+        static float Crest(IReadOnlyList<Block> walls, Point edge, Point along)
         {
             float top = float.MinValue;
-            foreach (var wall in island.Walls)
+            for (int j = 0; j < walls.Count; j++)
                 for (int i = -1; i <= 1; i++)
-                    if (wall.Contains(edge + along * (i * .5f), .3f)) top = MathF.Max(top, wall.Top);
+                {
+                    Point p = edge + along * (i * .5f);
+                    if (walls[j].Contains(p, .3f)) top = MathF.Max(top, walls.Profile(j).Head(p, .3f));
+                }
             return top;
         }
 
@@ -375,14 +380,15 @@ namespace Labyrinth.Contracts
         {
             Spot b = spots[to], a = spots[b.Link];
             float crest = MathF.Max(a.Y, b.Y) + .12f;
-            return Walled(a, b) ? MathF.Max(crest, Crest((a.At + b.At) * .5f, a.Facing.Right) + .1f) : crest;
+            return Walled(a, b) ? MathF.Max(crest, Crest(island.FittedWalls(), (a.At + b.At) * .5f, a.Facing.Right) + .1f) : crest;
         }
         // The other ladders lead up to a floor. Their foot is number 2.
         static bool Walled(in Spot a, in Spot b) => a.Kind == SpotKind.Hold || a.Arg < 2 && b.Arg < 2;
 
         // Where somebody is, part of the way up a ladder, over a wall or
         // through the air on a rope. The far end is a spot, and so is this one.
-        public void Carry(int to, float u, out Point at, out float y)
+        public void Carry(int to, float u, out Point at, out float y,
+                          Point previous = default, float feet = 0, int ticks = 0)
         {
             Spot b = spots[to], a = spots[b.Link];
             u = Rules.Clamp(u, 0, 1);
@@ -402,6 +408,16 @@ namespace Labyrinth.Contracts
             else if (s < up + over) { at = a.At + span * ((s - up) / over); y = crest; }
             else { at = b.At + b.Facing * reach; y = crest - (s - up - over); }
             if (u >= 1) { at = b.At; y = b.Y; }
+            // An earlier expedition can resume beside a taller fitted wall.
+            // Spread the missing rise over the remaining vertical travel
+            // on that side. On the crossing itself every foot must be clear.
+            if (ticks > 0 && Walled(a, b) && (s < up || s >= up + over) && at.Equals(previous))
+            {
+                float step = all / ticks;
+                float behind = (s < up ? y - step : y + step) - feet;
+                float left = s < up ? up - s : all - s;
+                if (behind > .001f) y -= behind * (left / (left + step));
+            }
             // The ground may bank up towards the foot of the wall.
             y = MathF.Max(y, island.Sample(at).Y + .02f);
         }

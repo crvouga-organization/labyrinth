@@ -41,8 +41,9 @@ namespace Labyrinth.Rendering
             {
                 Point p = portal.Center + portal.Outward.Right * (side * (portal.HalfWidth + .24f));
                 float y = 0;
-                foreach (var wall in island.FittedWalls())
-                    if (wall.Contains(p)) y = Max(y, wall.Top - portal.Base);
+                var walls = island.FittedWalls();
+                for (int i = 0; i < walls.Count; i++)
+                    if (walls[i].Contains(p)) y = Max(y, walls.Profile(i).Head(p) - portal.Base);
                 // Pre-survey gatehouses have their own continuous piers.
                 return y > 0 ? y : size.Height;
             }

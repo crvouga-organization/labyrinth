@@ -24,10 +24,36 @@ namespace Labyrinth.Checks
             var up = new RunState(plan);
             var down = new RunState(plan);
             for (int i = 0; i < plan.Spots.Count; i++) if (plan.Spots[i].Kind == SpotKind.Ladder) down.Spots[i] |= RunState.Opened;
+            var stones = island.MasonryBlocks().Select(b => b.Wall).ToArray();
             int walls = 0, floors = 0, ropes = 0, uneven = 0;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var s = plan.Spots[i];
+                // Loose holds and fitted ladders both have to carry feet
+                // above the dressed stones, including a lintel at the end.
+                if (s.Kind == SpotKind.Hold || s.Kind == SpotKind.Ladder && s.Arg < 2 && plan.Spots[s.Link].Arg < 2)
+                {
+                    Point wallAt = (s.At + plan.Spots[s.Link].At) * .5f;
+                    float clearHeight = plan.Brow(s.Link);
+                    // At a higher fitted brow, reopen partway up the same
+                    // face. The remaining ascent absorbs the extra rise.
+                    float rise = clearHeight - plan.Crest(wallAt, s.Facing.Right) - .1f;
+                    if (rise > .1f && clearHeight - s.Y > 10)
+                    {
+                        int duration = plan.Haul(s.Link);
+                        float nextTime = .25f + 1f / duration;
+                        plan.Carry(s.Link, .25f, out var by, out float ordinary);
+                        plan.Carry(s.Link, nextTime, out var expectedAt, out float expected);
+                        float saved = ordinary - rise * .5f;
+                        plan.Carry(s.Link, nextTime, out var next, out float height, by, saved, duration);
+                        Want(next.Equals(expectedAt) && height > saved && height < expected - .2f * rise,
+                             $"seed {island.Seed}, {s.Kind} at {wallAt} missed its next step from {saved:F2} to {height:F2}");
+                    }
+                    foreach (var stone in stones)
+                        for (int side = -1; side <= 1; side++)
+                            if (stone.Contains(wallAt + s.Facing.Right * (.5f * side), .3f))
+                                Want(clearHeight > stone.Top, $"seed {island.Seed}, {s.Kind} at {wallAt}: {clearHeight:F2} under stone at {stone.Top:F2}");
+                }
                 if (s.Kind is not (SpotKind.Ladder or SpotKind.Swing)) continue;
                 var other = plan.Spots[s.Link];
                 string name = $"seed {island.Seed}, {plan.AreaAt(s.At)}: the {(s.Kind == SpotKind.Swing ? "rope" : "ladder")} at {s.At}";
@@ -66,7 +92,7 @@ namespace Labyrinth.Checks
                 Want(hung.Min(v => v.Y) > s.Y + MathF.Min(2.1f, brow - s.Y - .7f), $"{name} can be reached while it is drawn up");
                 foreach (var (form, how) in new[] { (let, "let down"), (hung, "drawn up") })
                 {
-                    foreach (var w in island.Walls)
+                    foreach (var w in stones)
                         if (w.Contains(s.At, 4) && form.Any(v => v.Y < w.Top && w.Contains(new Point(v.X, v.Z)))) faults.Add($"{name}, {how}, is inside a wall that ends at {w.Top:F2}");
                     foreach (var b in plan.Built.All)
                         if (b.Kind is not (BuiltKind.Riser or BuiltKind.Raft) && b.At.Distance(s.At) < 9 &&

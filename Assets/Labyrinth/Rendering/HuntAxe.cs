@@ -37,8 +37,9 @@ namespace Labyrinth.Rendering
             float Head(Point p)
             {
                 float top = float.NegativeInfinity;
-                foreach (var wall in island.FittedWalls())
-                    if (wall.Contains(p)) top = Max(top, wall.Top);
+                var walls = island.FittedWalls();
+                for (int i = 0; i < walls.Count; i++)
+                    if (walls[i].Contains(p)) top = Max(top, walls.Profile(i).Head(p));
                 return top;
             }
             at = h.At + side * near;

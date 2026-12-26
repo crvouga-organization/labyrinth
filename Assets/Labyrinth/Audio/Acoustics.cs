@@ -236,7 +236,9 @@ namespace Labyrinth.Audio
             {
                 // The vibrating leaf is itself audible on both sides.
                 if ((Kind == Cue.Mechanism || Kind == Cue.Latch) && walls[i].Contains(At)) continue;
-                if (Crosses(walls[i], scene.Listener, scene.Y, path, Y))
+                var crown = walls.Profile(i);
+                if (Crosses(crown.Bed, scene.Listener, scene.Y, path, Y) ||
+                    crown.Stepped && Crosses(crown.Upper, scene.Listener, scene.Y, path, Y))
                     blocked += (1 - blocked) * 0.78f;
             }
             var plots = island.Plots;

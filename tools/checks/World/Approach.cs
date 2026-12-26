@@ -201,15 +201,25 @@ namespace Labyrinth.Checks
                     float cosine = MathF.Cos(angle);
                     Point ray = forward * cosine + forward.Right * MathF.Sin(angle);
                     walls.Clear();
-                    foreach (var wall in fitted)
+                    float u = 1 / (MathF.Abs(ray.X) < 1e-6f ? 1e-6f : ray.X);
+                    float v = 1 / (MathF.Abs(ray.Z) < 1e-6f ? 1e-6f : ray.Z);
+                    bool HitFace(Block wall, out float distance)
                     {
                         Point c = wall.Center - p;
-                        float u = 1 / (MathF.Abs(ray.X) < 1e-6f ? 1e-6f : ray.X);
-                        float v = 1 / (MathF.Abs(ray.Z) < 1e-6f ? 1e-6f : ray.Z);
                         float x = c.X * u, z = c.Z * v, halfX = wall.Half.X * MathF.Abs(u), halfZ = wall.Half.Z * MathF.Abs(v);
-                        float distance = MathF.Max(x - halfX, z - halfZ);
-                        if (distance > 0 && distance <= MathF.Min(x + halfX, z + halfZ))
-                            walls.Add(new Hit(distance, wall.Top));
+                        distance = MathF.Max(x - halfX, z - halfZ);
+                        return distance > 0 && distance <= MathF.Min(x + halfX, z + halfZ);
+                    }
+                    for (int i = 0; i < fitted.Count; ++i)
+                    {
+                        if (!HitFace(fitted[i], out float distance)) continue;
+                        // Project both steps onto the nearer face. A single
+                        // bay still contributes at most one layer.
+                        var crown = fitted.Profile(i);
+                        float top = crown.Bed.Top;
+                        if (crown.Stepped && HitFace(crown.Upper, out float edge))
+                            top = MathF.Max(top, eye + (crown.Upper.Top - eye) * (distance / edge));
+                        walls.Add(new Hit(distance, top));
                     }
                     if (walls.Count < 3) { adjacent = 0; continue; }
                     walls.Sort();

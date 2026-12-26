@@ -183,6 +183,28 @@ namespace Labyrinth.Checks
             Check(free, 26, true);
             Check(held, 30, true);
             Check(free, 2, false);
+
+            // Hold the same returns. Only the measured height of the
+            // adjoining run changes. Its last course can carry one more
+            // coping thickness, without replacing the breast of the wall.
+            var bank = new Block(main.Center, main.Half, 18.5f);
+            var right = new Block(new Point(6, 30), rise, bank.Top);
+            var left = new Block(west.Center, rise, bank.Top);
+            var run = new Block(new Point(12, 24), span, 22);
+            var low = new Yard(walls: new[] { bank, left, right, new Block(run.Center, span, 16) });
+            var tied = new Yard(walls: new[] { bank, left, right, run });
+            var lone = new Yard(walls: new[] { bank, left, new Block(new Point(-6, 18), rise, 22), run });
+            var reversed = new Yard(walls: new[] { run, right, left, bank });
+            float crown = bank.Top + 2 * Stonework.Thickness;
+            Require(MathF.Abs(low.FittedWalls()[0].Top - bank.Top - Stonework.Thickness) < .001f &&
+                    MathF.Abs(tied.FittedWalls()[0].Top - crown) < .001f &&
+                    MathF.Abs(Height(tied) - crown) < .001f && tied.Walls[0].Equals(bank) &&
+                    reversed.FittedWalls()[3].Equals(tied.FittedWalls()[0]) &&
+                    tied.FittedWalls()[1].Equals(low.FittedWalls()[1]) &&
+                    lone.FittedWalls()[0].Equals(bank), "upper bond ignored its load or raised the free end");
+            Check(low, 20.5f, true);
+            Check(tied, 20.5f, false);
+            Check(lone, 20.5f, true);
         }
 
         static void Clearances(Yard yard, Chunk[] chunks)

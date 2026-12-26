@@ -191,7 +191,7 @@ namespace Labyrinth.Life
                 foreach (var (part, low) in room.Headers(plot.Top))
                     Add(new Solid(part, low), part.Center, part.Half);
             }
-            foreach (Block wall in map.FittedWalls())
+            foreach (var (wall, bottom) in map.MasonryBlocks())
             {
                 bool plot = false;
                 for (int i = 0; i < map.Plots.Count; i++)
@@ -200,7 +200,8 @@ namespace Labyrinth.Life
                     if (wall.Center.Equals(shell.Center) && wall.Half.Equals(shell.Half)) { plot = true; break; }
                 }
                 if (!plot && !(wall.Center.Equals(bridge.Center) && wall.Half.Equals(bridge.Half)))
-                    Add(new Solid(wall.Center, wall.Half, wall.Top, north), wall.Center, wall.Half);
+                    Add(new Solid(wall.Center, wall.Half, wall.Top, north, bottom: bottom ?? float.NegativeInfinity),
+                        wall.Center, wall.Half);
             }
             foreach (var part in MillShaft.Contacts(island))
             {

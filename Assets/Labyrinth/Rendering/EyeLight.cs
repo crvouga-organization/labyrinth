@@ -35,9 +35,9 @@ namespace Labyrinth.Rendering
         public EyeLight(IIsland island)
         {
             var fitted = island.FittedWalls();
-            walls = new Block[fitted.Count + island.Plots.Count];
-            for (int i = 0; i < fitted.Count; i++) walls[i] = fitted[i];
-            for (int i = 0; i < island.Plots.Count; i++) walls[fitted.Count + i] = island.Plots[i].Walls;
+            walls = fitted.Screens(island.Plots.Count);
+            int first = walls.Length - island.Plots.Count;
+            for (int i = 0; i < island.Plots.Count; i++) walls[first + i] = island.Plots[i].Walls;
         }
 
         public float Adapt(Vector3 eye, FrameFacts facts, double seconds)

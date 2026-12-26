@@ -120,7 +120,12 @@ namespace Labyrinth.Checks.Journey
                     for (int i = 0; i < InnLoft.Steps; i++) loftBoards.Add(room.Loft.Step(i));
                 }
             }
-            foreach (var wall in site.FittedWalls()) if (!plots.Contains(wall)) Add(wall);
+            foreach (var (wall, bottom) in site.MasonryBlocks())
+            {
+                if (plots.Contains(wall)) continue;
+                Add(wall);
+                if (bottom.HasValue) headers.Add(wall, bottom.Value);
+            }
             foreach (var tree in Bole.Of(site, start.Woods))
             {
                 Add(new Block(tree.At, new Point(tree.Radius, tree.Radius), site.Sample(tree.At).Y + tree.Height), round: true);

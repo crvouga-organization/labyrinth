@@ -274,7 +274,8 @@ namespace Labyrinth.Simulation
                     float side = Rules.Clamp((by.Position - (far.At + near.At) * .5f).Dot(over), -1, 1);
                     return new Body(by.Position + over * (side * .55f), by.Y + Harbor.GripHeight, result.Yaw);
                 }
-                plan.Carry(Of(seat).ClimbTo, 1 - Of(seat).Climb / (float)run.Haul[seat], out Point at, out float height);
+                plan.Carry(Of(seat).ClimbTo, 1 - Of(seat).Climb / (float)run.Haul[seat], out Point at, out float height,
+                           drive.Start.Position, drive.Start.Y, run.Haul[seat]);
                 return new Body(at, height, result.Yaw, support: Support.Other);
             }
             Body start = drive.Start;

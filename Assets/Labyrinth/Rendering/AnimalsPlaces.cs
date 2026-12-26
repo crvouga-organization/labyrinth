@@ -65,7 +65,7 @@ namespace Labyrinth.Rendering
             Fate = Themes.Card(plan?.Theme ?? default);
             Plenty = Rules.Clamp(1 - .75f * Fate.Snow - .7f * Fate.Ash, .2f, 1);
             foreach (var plot in island.Plots) Stand(new Solid(plot.Walls, .35f), plot.Walls.Half);
-            foreach (var wall in island.FittedWalls()) Stand(new Solid(wall, 0), wall.Half);
+            foreach (var (wall, _) in island.MasonryBlocks()) Stand(new Solid(wall, 0), wall.Half);
             foreach (var tree in island.Trees) Stand(new Solid(tree.At, .7f), default);
             if (plan != null) foreach (var spot in plan.Spots) Stand(new Solid(spot.At, spot.Solid + .3f), default);
             var port = island.Port;
@@ -274,11 +274,13 @@ namespace Labyrinth.Rendering
                     for (int turn = 0; turn < 2; turn++, side = -side)
                     {
                         var below = b.Center + (along ? new Point(t, side * (edge + 1.2f)) : new Point(side * (edge + 1.2f), t));
-                        if (!Buried(all, below, b.Top - 1)) break;
+                        float head = all.Profile(walls[n].Wall).Head(b.Center + (along ? new Point(t, 0) : new Point(0, t)));
+                        if (!Buried(all, below, head - 1)) break;
                     }
                     var p = b.Center + (along ? new Point(t, side * edge) : new Point(side * edge, t));
-                    var at = new Vector3(p.X, b.Top, p.Z);
-                    if (Buried(all, p, b.Top) || !Apart(Crows, at, 1.4f)) continue;
+                    float y = all.Profile(walls[n].Wall).Head(p);
+                    var at = new Vector3(p.X, y, p.Z);
+                    if (Buried(all, p, y) || !Apart(Crows, at, 1.4f)) continue;
                     Crows.Add(new Perch(at, along ? side > 0 ? 0 : PI : side * PI / 2));
                 }
             }
@@ -287,7 +289,8 @@ namespace Labyrinth.Rendering
         // Under a higher wall that crosses this one.
         static bool Buried(IReadOnlyList<Block> all, Point p, float top)
         {
-            foreach (var b in all) if (b.Top > top + .02f && b.Contains(p, .3f)) return true;
+            for (int i = 0; i < all.Count; i++)
+                if (all[i].Contains(p, .3f) && all.Profile(i).Head(p) > top + .02f) return true;
             return false;
         }
 

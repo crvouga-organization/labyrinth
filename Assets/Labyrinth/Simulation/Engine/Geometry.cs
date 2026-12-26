@@ -101,10 +101,11 @@ namespace Labyrinth.Simulation
             var plots = new HashSet<Block>();
             foreach (Plot plot in island.Plots)
                 if (plots.Add(plot.Walls)) House(plot);
-            foreach (Block wall in island.FittedWalls())
+            foreach (var (wall, bottom) in island.MasonryBlocks())
             {
                 if (plots.Contains(wall)) continue;
-                Slab(wall.Center, wall.Half, wall.Top, MathF.Max(1, wall.Top + 64), Support.Other);
+                Slab(wall.Center, wall.Half, wall.Top, bottom.HasValue ? wall.Top - bottom.Value :
+                    MathF.Max(1, wall.Top + 64), Support.Other);
             }
             Block bridge = island.Port.Bridge;
             if (bridge.Half.X > 0 && bridge.Half.Z > 0)

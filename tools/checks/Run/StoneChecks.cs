@@ -241,7 +241,7 @@ namespace Labyrinth.Checks
                 for (int e = -1; e <= 1; e += 2)
                 {
                     var (at, top) = Court.AxeSeat(island, plan, h, e);
-                    bool onStone = island.FittedWalls().Any(w => w.Contains(at) && w.Top == top) ||
+                    bool onStone = island.MasonryBlocks().Any(w => w.Wall.Contains(at) && w.Wall.Top == top) ||
                         plan.Built.All.Any(b => b.Kind == BuiltKind.Column && b.At.Equals(at) && b.Top == top);
                     Require(onStone && e * (at - h.At).Dot(h.Along) > h.Throw + Hazard.AxeHalf,
                         $"seed {island.Seed} court {h.Bay} blade has no safe bearing at {at}");

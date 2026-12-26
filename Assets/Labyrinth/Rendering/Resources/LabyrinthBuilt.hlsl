@@ -325,8 +325,12 @@ Clothed Dress(Clad c, half3 turn)
         [branch] if (by.area != 0u && !c.carved && (laid || c.kind >= 12u))
         {
             const half3 see = half3(.2126, .7152, .0722);
-            half own = dot(c.dye, see), theirs = dot(by.stone, see);
-            c.dye = by.stone * lerp(1, clamp(own / .19, .5, 1.5), .5);
+            // Keep the lift's actual dry lip, dark joint and wet face.
+            // The pigment comes from the same court, even high above
+            // the fire and splash marks that colour stone at the floor.
+            half own = dot(c.dye, see);
+            half contrast = saturate(.45 + .17 * by.above);
+            c.dye = by.stone * lerp(1, clamp(own / .23, .18, 1.50), contrast);
             // A sawn wall has gone dull. Whatever was rubbed smooth before it has not.
             if (c.bond == 1u && by.area == WORKS_HALLS) c.dye *= .72;
             if (c.bond == 1u && by.area == WORKS_HALLS) coat = Fresco(c, by, uv, wide, mid, fine, paint);

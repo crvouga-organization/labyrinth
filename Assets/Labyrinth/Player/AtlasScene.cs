@@ -302,8 +302,9 @@ namespace Labyrinth.Player
                 for (int i = 0; i < walls.Count; ++i)
                 {
                     var wall = walls[i];
-                    if (!wall.Contains(world, 0.4f) || hit.Y > wall.Top + 0.8f) continue;
-                    string size = Invariant($"Footprint {wall.Half.X * 2:F2} × {wall.Half.Z * 2:F2} m  ·  fitted top {wall.Top:F2} m");
+                    float head = walls.Profile(i).Head(world);
+                    if (!wall.Contains(world, 0.4f) || hit.Y > head + 0.8f) continue;
+                    string size = Invariant($"Footprint {wall.Half.X * 2:F2} × {wall.Half.Z * 2:F2} m  ·  fitted top {head:F2} m");
                     Point centre = island.Frame.ToGeographic(wall.Center);
                     foreach (var aged in atlas.Ruins.Sites)
                         if (aged.Kind is Feature.Ruin or Feature.Rubble && aged.At.Distance(centre) <= 0.025f)
