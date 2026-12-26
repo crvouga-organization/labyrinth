@@ -6,6 +6,7 @@ using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 using Labyrinth.Motion;
+using Labyrinth.Simulation;
 
 namespace Labyrinth.Checks
 {
@@ -25,10 +26,28 @@ namespace Labyrinth.Checks
             var down = new RunState(plan);
             for (int i = 0; i < plan.Spots.Count; i++) if (plan.Spots[i].Kind == SpotKind.Ladder) down.Spots[i] |= RunState.Opened;
             var stones = island.MasonryBlocks().Select(b => b.Wall).ToArray();
+            var shelter = island.EntranceShelter();
             int walls = 0, floors = 0, ropes = 0, uneven = 0;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var s = plan.Spots[i];
+                if (shelter != null && s.Kind is SpotKind.Hold or SpotKind.Ladder or SpotKind.Swing)
+                {
+                    int ticks = plan.Haul(s.Link);
+                    Point previous = s.At;
+                    float feet = s.Y;
+                    for (int k = 0; k <= ticks; ++k)
+                    {
+                        plan.Carry(s.Link, k / (float)ticks, out Point by, out float y);
+                        if (shelter.Crosses(previous, feet, by, y, Mechanics.SailorRadius, Mechanics.SailorHeight))
+                        {
+                            Want(false, $"seed {island.Seed}, {s.Kind} at {s.At} passes through the outer guide head");
+                            break;
+                        }
+                        previous = by;
+                        feet = y;
+                    }
+                }
                 // Loose holds and fitted ladders both have to carry feet
                 // above the dressed stones, including a lintel at the end.
                 if (s.Kind == SpotKind.Hold || s.Kind == SpotKind.Ladder && s.Arg < 2 && plan.Spots[s.Link].Arg < 2)

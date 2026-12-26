@@ -170,6 +170,46 @@ traffic and sightline controls separate from the fit.
   rain, contact, play and the fitting of climbers still use their existing
   owners.
 
+## At the outer shutter
+
+The eight-metre haul road survives on the chart. On 7 its last stone
+stopped about 3.6 m before the entrance. Inside, the first court had no
+neighbour across the gate. Reading only its graph links left a strip of
+grass across the opening. Keep that graph and the same walk. Fit the
+crossing to the recovered road end and the surviving piers on mount.
+
+* Only a surviving road that ends on the centre of the shutter and
+  approaches along its axis can supply the landing. Dress the last four
+  half-metre rows across the three-metre cart bed. Leave a gutter at each
+  edge. Break the joints in alternating rows. Split a header where one
+  stone cannot follow the grade. The fitted triangles supply the cover
+  mask. Footsteps hear the same stone and snouts find no loose soil there.
+* Leave the leaf's 0.80 m half-depth and the next 0.35 m for the guides
+  and shoes. The unpaved strip carries the pressure of the old traffic.
+  Use the stronger of the surviving road trace and the ancient traffic
+  scaled by the fraction of road depth left. Present traffic can reinforce
+  the outside approach. The centre is worn most. Fade across the shoulders
+  and back to the court's own paths by its centre. The first court keeps
+  its own material and joints. Its normal slab test, sole contacts, terrain
+  and grass share that pressure. Losing the road removes the landing and
+  this source of wear.
+* A timber weather hood bears on both guide cheeks. Above the five-metre
+  lift keep 60 mm clear and 540 mm of stone over each bearing. Take the
+  weaker surviving head at the two edges of each socket. With more stone
+  above it the arm can carry up to three additional courses. Moisture sets
+  the fall away from the shoes. Keep the bracket off a steep bank and
+  omit the span where a seat has gone. The corbels, arms and boards add
+  finite solids to the same contact bank as the stone for movement,
+  sight, weapons and sound. Iron end work fits within the timber profile.
+  This is a dry-fit model. Water runoff and further decay are not simulated.
+
+Remove the recorded road and lower a single bearing in separate trials.
+Check both directions through the open gate and vertically through the
+hood. Check each loaded turning envelope and the full sweep of each
+existing climb. In the court, reject any fitted floor crossing the
+working bed of the shutter. Retain the earlier editions, chart,
+mechanism, travel and alternate routes.
+
 ## The gate watch
 
 The old army chooses a view of the pass and surveys the height needed to

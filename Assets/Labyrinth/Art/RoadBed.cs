@@ -17,6 +17,9 @@ namespace Labyrinth.Art
         public const float WheelEdge = RunPlan.AxleHalf + (Band - Fringe);
         public const float Shoulder = 4, Span = 3 * RunPlan.AxleHalf;
         readonly ulong seed;
+        readonly GateLanding landing;
+
+        public float Passage(Point p) => landing.Tread(p);
         readonly Dictionary<long,List<Leg>> tiles = new Dictionary<long,List<Leg>>();
         static readonly ConditionalWeakTable<IIsland,RoadBed> beds = new ConditionalWeakTable<IIsland,RoadBed>();
         public static RoadBed For(IIsland island) => beds.TryGetValue(island,out var bed) ? bed : beds.GetValue(island,Build);
@@ -82,6 +85,7 @@ namespace Labyrinth.Art
         RoadBed(IIsland island)
         {
             seed = island.Seed;
+            landing = island.EntranceLanding();
             var road = island.Road;
             bool country = false;
             for (int i = 1; i < road.Count; i++)
@@ -126,14 +130,14 @@ namespace Labyrinth.Art
         public float Pressure(Point p, in Surface ground, float lane, float corner)
         {
             float load = ground.Wear;
-            float prior = Rules.Ease(load*1.07f);
-            if (load <= 0 || lane >= Span) return prior;
+            float prior = Rules.Ease(load*1.07f), foot = Passage(p);
+            if (load <= 0 || lane >= Span) return Max(prior, foot);
             float clump = .64f*GroundFacts.Colony(seed,p,.32f)+.36f*GroundFacts.Colony(seed,p,1.07f);
             float open = Rules.Clamp(.20f+.30f*ground.Moisture+1.06f*(clump-.5f),.07f,.81f);
             float wheel = Rules.Ease((Band-Abs(lane-RunPlan.AxleHalf))/Fringe);
             float press = Max(open,Max(corner, wheel*(1.17f+.24f*ground.Moisture)));
             float tread = Min(1,load*press);
-            return prior+(tread-prior)*Rules.Ease((Span-lane)/.57f);
+            return Max(foot, prior+(tread-prior)*Rules.Ease((Span-lane)/.57f));
         }
     }
 }

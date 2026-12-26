@@ -73,6 +73,7 @@ namespace Labyrinth.Contracts
         sealed partial class Fitting
         {
             readonly IIsland island;
+            readonly GateShelter shelter;
             public readonly WildRange.Departures Departures = new WildRange.Departures();
             readonly Geography frame;
             readonly Dictionary<int, SiteRecord> trees = new Dictionary<int, SiteRecord>();
@@ -106,6 +107,7 @@ namespace Labyrinth.Contracts
             public Fitting(IIsland island, IslandAtlas atlas, IReadOnlyList<Colony> colonies)
             {
                 this.island = island;
+                shelter = island.EntranceShelter();
                 frame = island.Frame;
                 this.atlas = atlas;
                 var plants = atlas.Regrowth;
@@ -224,6 +226,7 @@ namespace Labyrinth.Contracts
                 bool walking = start.Support == WildSupport.Ground && end.Support == WildSupport.Ground;
                 float low = walking ? .02f : -pad;
                 if (relief.TimberBlocks(a, start.Y + low, b, end.Y + low, pad, pad * 2)) return true;
+                if (shelter?.Crosses(a, start.Y + low, b, end.Y + low, pad, pad * 2) == true) return true;
                 if (fold.UnderCover(a, b, y, pad)) return true;
                 Point d = (b - a) * .5f, mid = (a + b) * .5f;
                 for (int z = Bin(Min(a.Z, b.Z) - pad); z <= Bin(Max(a.Z, b.Z) + pad); ++z)

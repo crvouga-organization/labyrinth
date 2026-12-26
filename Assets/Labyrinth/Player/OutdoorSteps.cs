@@ -67,6 +67,7 @@ namespace Labyrinth.Player
             Footing sound;
             if (deck || wood || planks || island.Port.Bridge.Contains(at)) sound = Footing.Timber;
             else if (splash || ground.Water > y + .025f) sound = Footing.Water;
+            else if (Abs(y - ground.Y) < .08f && island.EntranceLanding().Paved(at)) sound = Footing.Stone;
             else
             {
                 var court = MazeDrawing.Paved(plan, at);
@@ -92,7 +93,7 @@ namespace Labyrinth.Player
             hit = default;
             var ground = island.Sample(at);
             float gap = y - ground.Y;
-            if (gap > .012f || gap < -.06f || ground.Depth > 0) return false;
+            if (gap > .012f || gap < -.06f || ground.Depth > 0 || island.EntranceLanding().Paved(at)) return false;
             float rock = GroundFacts.Underfoot(island, at, ground.Y);
             float? road = RoadCover.Underfoot(island, plan, at, ground, rock);
             var surface = Natural(ground, rock, null, road);

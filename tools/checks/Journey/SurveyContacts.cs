@@ -120,7 +120,7 @@ namespace Labyrinth.Checks.Journey
                     for (int i = 0; i < InnLoft.Steps; i++) loftBoards.Add(room.Loft.Step(i));
                 }
             }
-            foreach (var (wall, bottom) in site.MasonryBlocks())
+            foreach (var (wall, bottom) in site.WallContacts())
             {
                 if (plots.Contains(wall)) continue;
                 Add(wall);

@@ -234,6 +234,19 @@ namespace Labyrinth.Rendering
             readonly float kept, size, phase, turn;
             readonly ulong seed;
             readonly int links;
+            readonly GateLanding entrance;
+            readonly Point center;
+
+            internal Slabs(RunPlan plan, int bay) : this(plan.AreaOf(bay), Seeded(plan, bay), plan.Maze.Bays[bay].Links)
+            {
+                // A court has no graph neighbour out in the countryside.
+                // Its missing link is still the entrance people used.
+                if (bay == plan.Maze.Entry)
+                {
+                    entrance = plan.Maze.Landing;
+                    center = plan.Maze.Bays[bay].At;
+                }
+            }
 
             internal Slabs(AreaKind area, ulong seed, int links)
             {
@@ -247,6 +260,7 @@ namespace Labyrinth.Rendering
                 };
                 N = (int)Round(5.5f / size); size = 5.5f / N;
                 this.seed = seed; this.links = links;
+                entrance = default; center = default;
                 phase = 6.28f * Rules.Unit(seed, 0x776179); turn = 6.28f * Rules.Unit(seed, 0x776180);
             }
 
@@ -273,12 +287,22 @@ namespace Labyrinth.Rendering
                     near = Min(near, (off - Maze.Ways[d] * along).Length);
                 }
                 float t = Rules.Clamp((2.5f + .5f * Sin(off.X * 1.3f + phase) - near) / 1.7f, 0, 1);
-                return t * t * (3 - 2 * t);
+                float foot = t * t * (3 - 2 * t);
+                return entrance.Road == 0 ? foot : Max(foot, entrance.Tread(center + off));
             }
 
             internal bool Lies(int i, int j)
             {
-                Point off = (Near(i, j) + Far(i, j)) * .5f;
+                Point low = Near(i, j), high = Far(i, j);
+                Point off = (low + high) * .5f;
+                if (entrance.Road != 0)
+                {
+                    Portal gate = entrance.Gate;
+                    Point d = center + off - gate.Center, half = (high - low) * .5f;
+                    if (Abs(d.Dot(gate.Outward)) < PlantSupport.ShutterBed + Abs(half.Dot(gate.Outward)) &&
+                        Abs(d.Dot(gate.Outward.Right)) < gate.HalfWidth + Abs(half.Dot(gate.Outward.Right)))
+                        return false;
+                }
                 float patch = .5f + .5f * Sin(off.X * 1.5f + phase) * Sin(off.Z * 1.3f + turn);
                 float keep = kept - .16f + (1.1f - kept) * Trodden(off) + (kept > .9f ? .16f : 0);
                 return .55f * patch + .45f * Rules.Unit(Id(i, j), 1) <= keep;
@@ -300,13 +324,13 @@ namespace Labyrinth.Rendering
 
         // Whether a slab lies at a place in a court, for whatever would grow there.
         internal static bool Laid(RunPlan plan, int bay, Point p) =>
-            new Slabs(plan.AreaOf(bay), Seeded(plan, bay), plan.Maze.Bays[bay].Links).Under(p - plan.Maze.Bays[bay].At);
+            new Slabs(plan, bay).Under(p - plan.Maze.Bays[bay].At);
 
         // How high the paving lies at a place in a court. Not a number where
         // there is none. Corners that have sunk count as if they had not.
         internal static float PavedAt(RunPlan plan, IIsland island, int bay, Point p)
         {
-            var slabs = new Slabs(plan.AreaOf(bay), Seeded(plan, bay), plan.Maze.Bays[bay].Links);
+            var slabs = new Slabs(plan, bay);
             Point c = plan.Maze.Bays[bay].At, off = p - c;
             if (!slabs.Find(off, out int i, out int j) || !slabs.Lies(i, j)) return float.NaN;
             Point near = c + slabs.Near(i, j), far = c + slabs.Far(i, j);
@@ -368,7 +392,7 @@ namespace Labyrinth.Rendering
         // sunk into the soil at that corner.
         static void Pave(Mason m)
         {
-            var slabs = new Slabs(m.Area, m.Seed, m.Bay.Links);
+            var slabs = new Slabs(m.Plan, m.Index);
             Sills(m, slabs);
             if (Terraced(m)) return;
             byte kind = slabs.Kind;

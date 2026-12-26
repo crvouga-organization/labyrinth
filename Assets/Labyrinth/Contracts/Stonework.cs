@@ -66,7 +66,29 @@ namespace Labyrinth.Contracts
         sealed class Bank : ReadOnlyCollection<Block>
         {
             internal readonly Crown[] Courses;
-            internal Bank(Block[] walls, Crown[] courses) : base(walls) => Courses = courses;
+            internal readonly GateShelter Shelter;
+            internal readonly GateLanding Landing;
+
+            internal Bank(IIsland island, Block[] walls, Crown[] courses) : base(walls)
+            {
+                Courses = courses;
+                Landing = GateLanding.Fit(island, this);
+                Shelter = GateShelter.Fit(island, this);
+            }
+        }
+
+        public static GateLanding EntranceLanding(this IIsland island) =>
+            island.FittedWalls() is Bank bank ? bank.Landing : default;
+
+        public static GateShelter EntranceShelter(this IIsland island) =>
+            (island.FittedWalls() as Bank)?.Shelter;
+
+        public static IEnumerable<(Block Wall, float? Bottom)> WallContacts(this IIsland island)
+        {
+            foreach (var body in island.MasonryBlocks()) yield return body;
+            var shelter = island.EntranceShelter();
+            if (shelter == null) yield break;
+            foreach (var member in shelter.Members) yield return (member.Body, member.Bottom);
         }
 
         public static Crown Profile(this IReadOnlyList<Block> walls, int index)
@@ -241,7 +263,7 @@ namespace Labyrinth.Contracts
                 coursesAt[i] = new Crown(fitted[i], finish < start ? lost : -lost, along);
             }
             if (weathered) Settle(island, atlas, first, fitted, coursesAt, arms);
-            return new Bank(fitted, coursesAt);
+            return new Bank(island, fitted, coursesAt);
         }
         // The survey gives a straight bay the height of its highest
         // foundation. Along a falling bank a cracked, unsupported end

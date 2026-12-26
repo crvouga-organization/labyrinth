@@ -196,7 +196,7 @@ namespace Labyrinth.Life
                 foreach (var (part, low) in room.Headers(plot.Top))
                     Add(new Solid(part, low), part.Center, part.Half);
             }
-            foreach (var (wall, bottom) in map.MasonryBlocks())
+            foreach (var (wall, bottom) in map.WallContacts())
             {
                 bool plot = false;
                 for (int i = 0; i < map.Plots.Count; i++)

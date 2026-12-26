@@ -31,13 +31,16 @@ namespace Labyrinth.Contracts
             return Fairway.Swept(harbor, at, margin);
         }
 
+        // Clear the .8 metre leaf and .35 metres for the shoes and their bed.
+        public const float ShutterBed = GateSize.OuterDepth + .35f;
+
         public static float GateDistance(IIsland island, Point p)
         {
             static float Threshold(Point at, Portal gate)
             {
                 if (gate.HalfWidth <= 0) return 10;
                 Point q = at-gate.Center;
-                return Max(Abs(q.Dot(gate.Outward))-1.15f, Abs(q.Dot(gate.Outward.Right))-gate.HalfWidth);
+                return Max(Abs(q.Dot(gate.Outward))-ShutterBed, Abs(q.Dot(gate.Outward.Right))-gate.HalfWidth);
             }
             var w = island.Works;
             return Min(Min(Threshold(p,w.Entrance),Threshold(p,w.Shortcut)),

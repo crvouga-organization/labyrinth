@@ -29,6 +29,7 @@ namespace Labyrinth.Checks
             var proof = new StoneFit(island, ground, first);
             proof.Verify();
             CheckStoneFinish(island, first);
+            CheckOuterWorks(island, first);
             // Before changing one fracture, prove that the unmodified
             // trial preserves the source survey down to the fitted normals.
             var unchanged = new StoneTrial(island, atlas.Ruins);
@@ -163,7 +164,9 @@ namespace Labyrinth.Checks
             var shop = new Workshop(island);
             ground = shop.Landscape().First();
             shop.Masonry();
-            return shop.Take();
+            var result = shop.Take();
+            result.Flagstones = shop.Flagstones;
+            return result;
         }
 
         sealed class StoneTrial : IIsland, IIslandLevels, IRockSurvey, IStonework, ILayeredIsland, IIslandRelief
@@ -276,7 +279,7 @@ namespace Labyrinth.Checks
             {
                 var solid = new bool[mesh.Vertices.Length];
                 var epsilon = new Point(.001f, .001f);
-                foreach (var (wall, bottom) in island.MasonryBlocks())
+                foreach (var (wall, bottom) in island.WallContacts())
                 foreach (int i in CloseIds(wall.Center, wall.Half + epsilon))
                 {
                     float y = mesh.Vertices[i].Y;

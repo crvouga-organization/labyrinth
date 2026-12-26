@@ -228,7 +228,8 @@ namespace Labyrinth.Audio
                     break;
                 }
             }
-            if (IslandRelief.For(island).TimberBlocks(ear, scene.Y, At, sourceY, 0, 0))
+            if (IslandRelief.For(island).TimberBlocks(ear, scene.Y, At, sourceY, 0, 0) ||
+                island.EntranceShelter()?.Crosses(ear, scene.Y, At, sourceY) == true)
                 blocked += (1 - blocked) * .16f;
             blocked += (1 - blocked) * ShaftScreen(island, scene);
             var walls = island.FittedWalls();

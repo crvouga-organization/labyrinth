@@ -247,6 +247,7 @@ namespace Labyrinth.Art
             float area = 0;
             foreach (var arm in arms) area += 4 * arm.End * ((arm.Profile.Stepped ? arm.Profile.Upper.Top : arm.Wall.Top) - arm.Ruin.Y);
             float highBond = Max(bond, Sqrt(area / 33900));
+            Shelter(island.EntranceShelter());
             foreach (var arm in arms)
             {
                 if (arm.Slab) LightScreen(atlas, arm);

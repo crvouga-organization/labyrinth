@@ -53,7 +53,7 @@ namespace Labyrinth.Rendering
             float lane = road.Lane(p, out float corner);
             float foot = plan != null && lane > RoadBed.WheelEdge
                 ? CoverSurvey.GroundSpace.For(island, plan).Underfoot(p, s, lane) : 0;
-            bool freight = lane < RoadBed.Span && s.Wear > 0;
+            bool freight = lane < RoadBed.Span && s.Wear > 0 || road.Passage(p) > 0;
             if (!freight && CoverMap.Touch(foot) == 0) return null;
             var spot = CoverSpot.Soil(p, s, chart, plan?.Woods, lane, road.Pressure(p, s, lane, corner));
             var mottle = new LandMottle(p);
@@ -206,6 +206,7 @@ namespace Labyrinth.Rendering
             if (above < -.6f || depth > 1.2f) return new CoverSpot { Height = s.Y, Lane = 9 };
             float lane = Min(shoulder, road.Lane(p, out float corner));
             var spot = CoverSpot.Soil(p, s, layered, woods, lane, road.Pressure(p, s, lane, corner));
+            spot.Footpath = road.Passage(p);
             float room = Room(p);
             // The raised drills carry the actual grain. Keep their distant
             // colour in the map, without a second stand of beach grass.
@@ -227,7 +228,7 @@ namespace Labyrinth.Rendering
                 float foot = space.Paths.At(island, p, s, lane);
                 // At a fork the worn shoulder stays in place until the
                 // tread actually exceeds what the cart left behind.
-                if (lane >= RoadBed.Span || foot > spot.Wear) spot.Footpath = foot;
+                if (lane >= RoadBed.Span || foot > spot.Wear) spot.Footpath = Max(spot.Footpath, foot);
                 spot.Wear = Max(spot.Wear, foot);
             }
             if (Regional)

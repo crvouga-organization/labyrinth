@@ -42,6 +42,7 @@ namespace Labyrinth.Contracts
         readonly MazeBay[] bays;
 
         public IReadOnlyList<MazeBay> Bays { get; }
+        public GateLanding Landing { get; }
         public int Entry { get; }  // first bay inside the entrance
         public int Gate { get; }   // inner bay past the weight lock
         public int Heart { get; }  // the bay holding the chest
@@ -74,6 +75,7 @@ namespace Labyrinth.Contracts
             var gaps = new byte[n];
             var flooded = new bool[n];
             for (int i = 0; i < n; i++) flooded[i] = island.Sample(places[i].At).Depth > Wade;
+            Landing = island.EntranceLanding();
             var works = island.Works;
             var doors = new[] { works.Entrance, works.Lock, works.Shortcut, works.Sluice };
             var walls = new Dictionary<long, bool>();

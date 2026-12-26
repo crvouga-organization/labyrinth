@@ -6,7 +6,8 @@ namespace Labyrinth.Contracts
     // bottom leaves the sill. The portal in the chart supplies the width.
     public readonly struct GateSize
     {
-        public static readonly GateSize Outer = new GateSize(6, .8f);
+        public const float OuterTravel = 5, OuterDepth = .8f;
+        public static readonly GateSize Outer = new GateSize(6, OuterDepth);
         public static readonly GateSize Grille = new GateSize(4.4f, .19f, grated: true);
         public static readonly GateSize Sluice = new GateSize(3.6f, .19f);
 

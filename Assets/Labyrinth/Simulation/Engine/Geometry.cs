@@ -101,7 +101,7 @@ namespace Labyrinth.Simulation
             var plots = new HashSet<Block>();
             foreach (Plot plot in island.Plots)
                 if (plots.Add(plot.Walls)) House(plot);
-            foreach (var (wall, bottom) in island.MasonryBlocks())
+            foreach (var (wall, bottom) in island.WallContacts())
             {
                 if (plots.Contains(wall)) continue;
                 Slab(wall.Center, wall.Half, wall.Top, bottom.HasValue ? wall.Top - bottom.Value :

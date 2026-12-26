@@ -52,10 +52,10 @@ namespace Labyrinth.Art
         RoadBed roadBed;
         float Compacted(Point p, in Surface s, bool scatter = false)
         {
-            if (s.Wear <= 0) return 0;
             var bed = roadBed ??= RoadBed.For(island);
+            if (s.Wear <= 0) return bed.Passage(p);
             float lane = bed.Lane(p,out float corner);
-            return scatter && lane >= RoadBed.Span ? s.Wear : bed.Pressure(p,s,lane,corner);
+            return scatter && lane >= RoadBed.Span ? Max(s.Wear,bed.Passage(p)) : bed.Pressure(p,s,lane,corner);
         }
 
         // Skewed, continuous patches in metres keep the dry sward and its

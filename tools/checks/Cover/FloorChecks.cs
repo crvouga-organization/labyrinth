@@ -24,9 +24,19 @@ namespace Labyrinth.Checks
         {
             if (plan.Edition < 2) return;
             var field = new CourtPaving(maze.Paving, Array.Empty<Chunk>());
+            var landing = plan.Maze.Landing;
             int tested = 0;
             foreach (var (near, far) in maze.Paving)
             {
+                if (landing.Road != 0)
+                {
+                    var gate = landing.Gate;
+                    Point d = (near + far) * .5f - gate.Center, half = (far - near) * .5f;
+                    float across = MathF.Abs(d.Dot(gate.Outward.Right)) - MathF.Abs(half.Dot(gate.Outward.Right));
+                    float through = MathF.Abs(d.Dot(gate.Outward)) - MathF.Abs(half.Dot(gate.Outward));
+                    Require(across >= gate.HalfWidth || through >= PlantSupport.ShutterBed - .001f,
+                            $"seed {plan.Seed} gate at {gate.Center} intersects paving {near} to {far}");
+                }
                 if (MathF.Min(far.X - near.X, far.Z - near.Z) < 1f / 16) continue;
                 Require(OnFlag(field, (near + far) * .5f), "grass through a fitted flag or board");
                 tested++;

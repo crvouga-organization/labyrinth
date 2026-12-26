@@ -79,6 +79,7 @@ namespace Labyrinth.Rendering
             if (quay != null && !quay.ClearSight(new System.Numerics.Vector3(a.X, low - .285f, a.Z), b, high))
                 return false;
             if (relief.Blocked(a, low, b, high, 0, 0)) return false;
+            if (island.EntranceShelter()?.Crosses(a, low, b, high) == true) return false;
             for (int j = 0; j < island.Plots.Count; ++j)
                 if (Intercepts(island.Plots[j].Walls, a, low, b, high)) return false;
             var walls = island.FittedWalls();

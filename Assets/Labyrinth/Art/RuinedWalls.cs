@@ -18,6 +18,7 @@ namespace Labyrinth.Art
             if (atlas.Ruins == null) return;
             var roofs = new HashSet<int>();
             BondedWalls(atlas);
+            PaveLanding(atlas, island.EntranceLanding());
             var fall = Overturn(atlas);
             foreach (var s in atlas.Ruins.Sites)
             {
