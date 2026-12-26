@@ -38,6 +38,7 @@ namespace Labyrinth.Rendering
         readonly MarkCorner[] corners = new MarkCorner[Most * 4];
         readonly double[] until = new double[Most];
         readonly struct Seen { public readonly Point At; public readonly float Under; public readonly double Next, When; public Seen(Point at, float under, double next, double when) { At = at; Under = under; Next = next; When = when; } }
+        readonly Seen[] pools = new Seen[2];
         readonly Dictionary<int, Seen> bodies = new Dictionary<int, Seen>();
         int next;
         Point stern;
@@ -156,10 +157,49 @@ namespace Labyrinth.Rendering
             bodies[id] = new Seen(at, under, due, now);
         }
 
+        // Each submerged spoon makes a small standing swirl. It stays
+        // in the water after the boat has gone. The crown belongs to
+        // the catch and the release, never a clock or the dry recovery.
+        void Oars(double now)
+        {
+            for (int i = 0; i < 2; ++i)
+            {
+                var last = pools[i];
+                var oar = Tender.Oar(Cutter,i*2-1);
+                Point at = Cutter.World(oar.Blade+(oar.Pin-oar.Blade)*(.101f*oar.Wet));
+                float past = (float)(now-last.When);
+                bool cut = past <= 0 || past > .38f || at.Distance(last.At) > 1.8f;
+                double due = cut ? now : last.Next;
+                bool under = oar.Wet > .045f, was = last.Under > .045f;
+                if (!cut && under != was)
+                {
+                    Point where = under ? at : last.At;
+                    float force = under ? .85f : .62f;
+                    var drift = (at-last.At).Unit*.11f;
+                    Add(Ring,where,Harbor.Sea,drift,now,1.69f,.059f,.871f,force,true);
+                    Add(Crown,where,Harbor.Sea,drift,now,.37f,.057f,.211f,force,true);
+                }
+                if (under && now >= due)
+                {
+                    float load = .13f+.51f*oar.Drive;
+                    Add(Foam,at,Harbor.Sea,default,now,1.7f,.137f,.46f,load,true);
+                    due = now+.164f;
+                }
+                pools[i] = new Seen(at,oar.Wet,due,now);
+            }
+        }
+
         // The launch under way. Both bows turn a furrow aside and the stern
         // leaves a trail that stays for a while.
         public void Hull(Point middle, Point velocity, double now, float rain)
         {
+            if (cutter && Cutter.Davits)
+            {
+                Oars(now);
+                // While the oar is bearing against the ship the boat
+                // moves sideways and has no advancing bow.
+                if (MathF.Abs(velocity.Dot(Cutter.Forward)) < .24f) { stern = middle; return; }
+            }
             float pace = velocity.Length;
             if (!sailed) { stern = middle; sailed = true; }
             if (middle.Distance(stern) > 6) stern = middle;
@@ -167,7 +207,7 @@ namespace Labyrinth.Rendering
             stern = middle;
             Point way = velocity.Unit, side = way.Right;
             float length = cutter ? Tender.HalfLength : LaunchLayout.HalfHull;
-            float beam = cutter ? Tender.Beam(way.Z*length) : LaunchLayout.Beam(way.Z*length);
+            float beam = cutter ? Tender.Beam((way.Z >= 0 ? .84f : -.84f)*length) : LaunchLayout.Beam(way.Z*length);
             float quick = Min(1, pace / 3.6f), level = Harbor.Sea;
             for (int k = -1; k <= 1; k += 2)
             {

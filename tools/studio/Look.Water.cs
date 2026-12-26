@@ -54,13 +54,53 @@ internal static partial class Shot {
     WaterMarks.Fixed(S, Run, marks, faces); WaterMarks.Falls(Brook.For(S), marks, faces); WaterMarks.Splashes(marks, faces); int still = faces.Count / 3; Marks("mark fixed", marks.ToArray(), faces.ToArray());
     if (!H.Davits) { marks.Clear(); faces.Clear(); WaterMarks.Launch(marks, faces); for (int i = 0; i < marks.Count; i++) { var m = marks[i]; var at = H.Boat(Phase); m.Position += new V(at.X, 0, at.Z); marks[i] = m; } Marks("mark launch", marks.ToArray(), faces.ToArray()); }
     Console.WriteLine($"  marks {still} triangles");
+    if (H.Davits) BoatWake(pack);
     AddWake(Marks);
+  }
+
+  // Sample the same observations as DistrictView. Copy only new cards.
+  // They carry their birth seconds and a lifetime, so one mesh serves a
+  // whole clip without leaving the motion history behind at frame zero.
+  static void BoatWake(Pack pack) {
+    double clock = float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1");
+    for (int cam = 0; cam < Plans.Length; ++cam) {
+      if (!Wanted(cam)) continue;
+      var plan = Plans[cam];
+      var arg = plan.Skip(5).FirstOrDefault(x => x.StartsWith("phase="));
+      if (arg == null) continue;
+      float phase = float.Parse(arg.Substring(6));
+      var (pictures,rate) = Film(cam);
+      float rain = plan.Length > 6 && float.TryParse(plan[6],out float wet) ? wet : 0;
+      var marks = new WaterMarks(S); var corners = new List<MarkCorner>(); var order = new List<int>();
+      int end = (int)MathF.Ceiling((pictures-1)*Rules.Hz/rate);
+      for (int k = -Rules.Hz*9; k <= end; k++) {
+        double t = clock+k/(double)Rules.Hz;
+        var craft = H.Passage(Math.Clamp(phase+k,0,H.Crossing*2));
+        Point last = H.Passage(Math.Clamp(phase+k-1,0,H.Crossing*2)).Center;
+        marks.Cutter = craft;
+        marks.Hull(craft.Center,(craft.Center-last)*Rules.Hz,t,rain);
+        if (!marks.Take()) continue;
+        for (int i = 0; i < marks.Corners.Length; i += 4) {
+          var m = marks.Corners[i];
+          if (m.Kind == 0 || m.Motion.Z != (float)t || m.Motion.Z+m.Motion.W < clock) continue;
+          WaterMarks.Card(order,corners.Count);
+          for (int j = i; j < i+4; j++) corners.Add(marks.Corners[j]);
+        }
+      }
+      if (order.Count > 0) pack.Mesh("oar pools", "mark", corners.ToArray(), order.ToArray(), default,default,
+        "Spray.Spray","water",twosided:true,writes:false,everywhere:true,cam:cam);
+    }
   }
   // The sea as the game draws it: for each camera the parts before it that no wall hides.
   static void AddSea(Pack pack) {
     SeaGrid.Build(out var points, out var faces, out var starts); var sight = new WaterSight(S); float high = MathF.Tan(1.05f / 2), wide = high * Aspect; var drawn = new int[Views.Length];
     var seen = Views.Select((view, cam) => { int parts = 0; var stops = Stops(Plans[cam], view.Eye, view.Look); int steps = stops.Count == 1 ? 1 : 240;
-      for (int k = 0; k < steps; k++) { float at = steps == 1 ? 0 : k / (steps - 1f); V eye = Along(stops, at, x => x.Eye), way = V.Normalize(Along(stops, at, x => x.Look) - eye); int open = sight.Open(eye);
+      var (pictures,rate) = Film(cam);
+      bool travelling = H.Davits && Plans[cam].Any(x => x.StartsWith("follow="));
+      if (travelling) steps = Math.Max(steps,Math.Min(240,pictures));
+      for (int k = 0; k < steps; k++) { float at = steps == 1 ? 0 : k / (steps - 1f); V eye = Along(stops, at, x => x.Eye), look = Along(stops, at, x => x.Look);
+        if (travelling) DeckCamera(Plans[cam],at*(pictures-1)/rate,null,ref eye,ref look);
+        V way = V.Normalize(look - eye); int open = sight.Open(eye);
         for (int i = 0; i < SeaGrid.Parts; i++) if ((open & 1 << i) != 0 && SeaGrid.Seen(i, MathF.Atan2(way.X, way.Z), MathF.Asin(way.Y), wide, high)) parts |= 1 << i; }
       return parts; }).ToArray();
     for (int i = 0; i < SeaGrid.Parts; i++) { var cams = Enumerable.Range(0, Views.Length).Where(c => (seen[c] & 1 << i) != 0).ToArray(); foreach (int c in cams) drawn[c] += (starts[i + 1] - starts[i]) / 3; if (cams.Length == 0) continue;

@@ -305,6 +305,47 @@ namespace Labyrinth.Checks
             wake.Strike(harbor.Boat(harbor.Crossing/2), ShipLayout.Floor, .65f, 2, 0);
             Require(wake.Fresh, "hull suppressed a splash in the fairway");
 
+            if (harbor.Davits)
+            {
+                var launch = harbor.Passage(Tender.UnderWay+10);
+                var coat = new Labyrinth.Motion.Drench();
+                var dry = new WaterMarks(island) { Cutter = launch };
+                for (int j = 0; j < 60; ++j)
+                {
+                    coat.Observe(island,launch.Center,launch.Sole,1f/60,launch);
+                    dry.Body(1,launch.Center,launch.Sole,1.76f,.3f,1+j/60.0,0);
+                }
+                dry.Strike(launch.Center,launch.Sole,.64f,2,0);
+                Require(!dry.Fresh && coat.Amount == 0,"a dry passenger was wading");
+                dry.Cutter = harbor.Passage(0);
+                dry.Strike(launch.Center,launch.Sole,.64f,2.1,0);
+                coat.Observe(island,launch.Center,launch.Sole,1,dry.Cutter);
+                Require(dry.Fresh && coat.Amount > 0,"moving the tender left a dry patch");
+
+                var pool = new WaterMarks(island);
+                int contacts = 0;
+                for (int k = 0; k <= 2*harbor.Crossing; ++k)
+                {
+                    double now = 1+k/(double)Rules.Hz;
+                    var pose = harbor.Passage(k);
+                    pool.Cutter = pose;
+                    pool.Hull(pose.Center,default,now,0);
+                    if (!pool.Take()) continue;
+                    for (int j = 0; j < pool.Corners.Length; j += 4)
+                    {
+                        var c = pool.Corners[j];
+                        if (c.Kind != WaterMarks.Ring || c.Motion.Z != (float)now) continue;
+                        var at = new Point(c.Position.X,c.Position.Z);
+                        int side = pose.Local(at).X > 0 ? 1 : -1;
+                        Require(at.Distance(pose.World(Tender.Oar(pose,side).Blade)) < .379f &&
+                            MathF.Abs(c.Position.Y-Harbor.Sea) < .001f,"oar pool detached from a blade");
+                        contacts++;
+                    }
+                }
+                Require(contacts == 8*Tender.Strokes,"missing or duplicate blade catches or releases");
+                Console.WriteLine($"{contacts} distinct wet blade contacts, dry seats and wet fairway");
+            }
+
             // Move just the hull. A fallen sailor's low eye should meet
             // the very same wave it was protected from a moment earlier.
             var eye = new Vector3(inside.X, ShipLayout.Floor + .56f, inside.Z);
