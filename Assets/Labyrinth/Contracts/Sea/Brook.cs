@@ -118,6 +118,17 @@ namespace Labyrinth.Contracts
             foreach (var head in heads)
             {
                 var cells = new List<int>();
+                // A pond drains from its last wet cell. Without that cell
+                // the outgoing brook starts a whole survey step below it.
+                int outlet = -1;
+                for (int k = 0; k < 9; k++)
+                {
+                    int cell = head.Cell + k % 3 - 1 + (k / 3 - 1) * SurveyGrid.Side;
+                    if ((uint)cell >= count || land[cell].Downstream != head.Cell || land[cell].Depth <= 0 ||
+                        (land[cell].Form & (Landform.Pond | Landform.Lake)) == 0) continue;
+                    if (outlet < 0 || land[cell].Catchment > land[outlet].Catchment) outlet = cell;
+                }
+                if (outlet >= 0) cells.Add(outlet);
                 int at = head.Cell;
                 while ((uint)at < count && Runs(at) && !taken[at])
                 {
@@ -127,7 +138,7 @@ namespace Labyrinth.Contracts
                 }
                 // The water it runs into, a sea, a pool or a larger brook.
                 if ((uint)at < count && land[at].Depth > 0) cells.Add(at);
-                if (cells.Count > 2) all.Add(cells.ToArray());
+                if (cells.Count >= 2) all.Add(cells.ToArray());
             }
             return all;
         }
@@ -152,6 +163,7 @@ namespace Labyrinth.Contracts
                 path.Add(path[path.Count - 1] + way * Reach);
                 speed.Add(.15f);
             }
+            var surveyed = path.ToArray();
             // Take the corners off the grid, no further than the channel is wide.
             for (int pass = 0; pass < 2; pass++)
             {
@@ -167,6 +179,7 @@ namespace Labyrinth.Contracts
 
             var at = new List<Point>();
             var pace = new List<float>();
+            var thread = new List<Point>();
             for (int i = 0; i + 1 < path.Count; i++)
             {
                 Point a = path[Math.Max(0, i - 1)], b = path[i], c = path[i + 1], d = path[Math.Min(path.Count - 1, i + 2)];
@@ -175,9 +188,15 @@ namespace Labyrinth.Contracts
                 {
                     float t = k / (float)steps, t2 = t * t, t3 = t2 * t;
                     at.Add((b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * t2 + (b * 3 - a - c * 3 + d) * t3) * .5f);
+                    thread.Add(surveyed[i] + (surveyed[i + 1] - surveyed[i]) * t);
                     pace.Add(speed[i] + (speed[i + 1] - speed[i]) * t);
                 }
             }
+            // Include the actual receiving point. Stopping one pace short
+            // leaves a gap where a tributary meets a narrow channel.
+            at.Add(path[path.Count - 1]);
+            thread.Add(surveyed[surveyed.Length - 1]);
+            pace.Add(speed[speed.Count - 1]);
             int n = at.Count;
             if (n < 8) return null;
             // Keep to the deep of the channel. The survey's own chain runs from
@@ -211,6 +230,27 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < n; i++)
             {
                 bed[i] = Ground(island, at[i], out float water);
+                // A bend can shortcut across dry gravel, especially where a
+                // feeder is narrower than the smoothing radius. Keep as much
+                // of the turn as fits inside the surveyed wet cross-section.
+                if (water - bed[i] < .06f && bed[i] > Harbor.Sea)
+                {
+                    Point wet = thread[i], dry = at[i];
+                    float depth = water - bed[i], centre = Ground(island, wet, out float stageAtCentre);
+                    if (stageAtCentre - centre > MathF.Max(0, depth))
+                    {
+                        float keep = MathF.Min(.06f, stageAtCentre - centre);
+                        for (int k = 0; k < 5; k++)
+                        {
+                            Point test = (wet + dry) * .5f;
+                            float bottom = Ground(island, test, out float top);
+                            if (top - bottom >= keep) wet = test;
+                            else dry = test;
+                        }
+                        at[i] = wet;
+                        bed[i] = Ground(island, wet, out water);
+                    }
+                }
                 float stage = water > bed[i] ? water : MathF.Min(lowest, bed[i] + .12f);
                 lowest = level[i] = MathF.Max(Harbor.Sea, MathF.Min(lowest, stage));
             }
@@ -270,12 +310,11 @@ namespace Labyrinth.Contracts
             stops.Sort();
 
             var line = new List<Station>();
-            float travel = 0, white = 0, past = -1;
+            float travel = 0, past = -1;
             int step = 0;
             foreach (float s in stops)
             {
                 if (s < 0 || s > length || s - past < .035f) continue;
-                float gone = past < 0 ? 0 : s - past;
                 past = s;
                 while (step + 1 < lips.Count && s >= lips[step].To) step++;
                 int i = Math.Min(n - 1, (int)(s / Pace));
@@ -283,7 +322,7 @@ namespace Labyrinth.Contracts
                 Point p = i + 1 < n ? at[i] * (1 - t) + at[i + 1] * t : at[i];
                 Point way = (at[Math.Min(n - 1, i + 2)] - at[Math.Max(0, i - 2)]).Unit;
                 var own = lips[step];
-                float mean = Read(level, s), y = mean + (own.Level - mean) * own.Steps, quick = Read(paces, s), made = 0;
+                float mean = Read(level, s), y = mean + (own.Level - mean) * own.Steps, quick = Read(paces, s);
                 if (step > 0)
                 {
                     // Still going over the sill behind.
@@ -295,7 +334,6 @@ namespace Labyrinth.Contracts
                         y = own.Level + over.Drop * (1 - fall);
                         quick = MathF.Sqrt(quick * quick + 14 * over.Drop * fall);
                     }
-                    if (over.Drop > .05f && down > .30f && down < 1.3f) made = Rules.Clamp(.10f + over.Drop * 2.1f, 0, .95f) * Rules.Ease((down - .30f) / .5f);
                 }
                 // It gathers pace towards a sill and rests in a pool.
                 float room = own.To - s;
@@ -304,10 +342,10 @@ namespace Labyrinth.Contracts
                 y = MathF.Max(Harbor.Sea + .004f, y);
                 quick = MathF.Max(.15f, quick);
                 float slope = Slope(i);
-                made = MathF.Max(made, .16f * Rules.Ease((slope - .22f) / .3f));
-                white = MathF.Max(made, white * MathF.Exp(-gone / (.20f + .55f * white)));
-                float share = Rules.Ease(s / 2.5f), end = length - s, left, right;
-                if (line.Count % 2 == 1 && gone < .5f) { left = line[line.Count - 1].Left; right = line[line.Count - 1].Right; }
+                // The first surveyed cross-section already carries water.
+                // Only the receiving water at the far end takes the flow away.
+                float share = 1, end = length - s, left, right;
+                if (line.Count % 2 == 1 && s - line[line.Count - 1].Along < .5f) { left = line[line.Count - 1].Left; right = line[line.Count - 1].Right; }
                 else { // A film a hand deep over the grass is no brook.
                     float brim = MathF.Min(y, mean) - .07f, holds = 4.2f / (.6f + Read(paces, s)); left = Bank(island, p, way.Right * -1, brim, holds); right = Bank(island, p, way.Right, brim, holds); }
                 if (sea)
@@ -318,9 +356,22 @@ namespace Labyrinth.Contracts
                     share *= Rules.Ease(end / (Reach * .8f));
                 }
                 else share *= Rules.Ease(end / (joins ? 1.2f : 3.5f));
-                line.Add(new Station(p, way, y, left, right, quick, s, travel, slope, white, share));
-                // Ripples bunch up in slow water, within reason.
-                travel += gone / Rules.Clamp(quick, .45f, 3.2f);
+                // Seconds of travel to this section, including the first step.
+                if (line.Count > 0) travel += line[line.Count - 1].At.Distance(p) / Rules.Clamp(quick, .45f, 3.2f);
+                line.Add(new Station(p, way, y, left, right, quick, s, travel, slope, 0, share));
+            }
+            // A downstream sill backs water up. Work uphill so neither
+            // smoothing nor the transition from a fall to a pool can make
+            // the current climb or bury a wet cross-section under gravel.
+            float held = Harbor.Sea;
+            var wetness = new float[line.Count];
+            for (int i = line.Count - 1; i >= 0; i--)
+            {
+                var s = line[i];
+                float bottom = Ground(island, s.At, out float stage);
+                held = MathF.Max(held, MathF.Max(s.Level, MathF.Min(stage, bottom + .06f)));
+                wetness[i] = Rules.Ease((MathF.Min(held, stage) - bottom) / .12f);
+                line[i] = new Station(s.At, s.Way, held, s.Left, s.Right, s.Speed, s.Along, s.Travel, s.Slope, 0, s.Share);
             }
             // No bank jumps out and back within a few steps.
             var sides = new[] { new float[line.Count], new float[line.Count] };
@@ -351,12 +402,33 @@ namespace Labyrinth.Contracts
                     for (int i = 1; i + 1 < line.Count; i++)
                         open[side][i] = MathF.Max(open[side][i], (open[side][i - 1] + 2 * open[side][i] + open[side][i + 1]) * .25f);
             }
+            // Spray and sill stones belong to the fall that remains after
+            // backwater, not the initial estimate of the drop.
+            int edge = 0;
+            var broken = new float[line.Count];
+            foreach (var lip in lips)
+            {
+                if (lip.Drop <= .05f) continue;
+                while (edge + 1 < line.Count && line[edge + 1].Along <= lip.To) edge++;
+                int foot = edge;
+                while (foot + 1 < line.Count && line[foot].Along < lip.To + lip.Face) foot++;
+                float drop = line[edge].Level - line[foot].Level;
+                if (drop <= .05f) continue;
+                sills.Add((reaches.Count, lip.To, drop));
+                for (int k = edge + 1; k <= foot; k++)
+                {
+                    float fraction = (line[edge].Level - line[k].Level) / drop;
+                    broken[k] = MathF.Min(.95f, drop * 2.1f) * Rules.Ease((fraction - .3f) / .5f);
+                }
+            }
+            float white = 0;
             for (int i = 0; i < line.Count; i++)
             {
                 var s = line[i];
-                line[i] = new Station(s.At, s.Way, s.Level, sides[0][i], sides[1][i], s.Speed, s.Along, s.Travel, s.Slope, s.White, s.Share, open[0][i], open[1][i]);
+                float gone = i == 0 ? 0 : s.At.Distance(line[i - 1].At);
+                white = MathF.Max(broken[i], white * MathF.Exp(-gone / (.20f + .55f * white))) * wetness[i];
+                line[i] = new Station(s.At, s.Way, s.Level, sides[0][i], sides[1][i], s.Speed, s.Along, s.Travel, s.Slope, white, s.Share, open[0][i], open[1][i]);
             }
-            foreach (var lip in lips) if (lip.Drop > .05f) sills.Add((reaches.Count, lip.To, lip.Drop));
             return line.ToArray();
         }
 
@@ -458,7 +530,9 @@ namespace Labyrinth.Contracts
                 foreach (var (r, k) in list)
                 {
                     float d = (reaches[r][k].At - p).Squared;
-                    if (d >= best) continue;
+                    // At a pond outlet the last faded station of an inflow
+                    // can coincide with the first station carrying water out.
+                    if (d > best || d == best && reach >= 0 && reaches[r][k].Share <= reaches[reach][at].Share) continue;
                     best = d; reach = r; at = k;
                 }
             }

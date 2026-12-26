@@ -3,6 +3,37 @@ using Labyrinth.Art; using Labyrinth.Contracts; using Labyrinth.Rendering;
 using V = System.Numerics.Vector3;
 namespace Studio {
 internal static partial class Shot {
+  // @head5/-3 is five metres downstream, three left of the thread of
+  // the brook nearest the wheel. Negative distances look back up its valley.
+  static Point Head(string offset) {
+    var f = offset.Split('/');
+    float along = float.Parse(f[0]), right = float.Parse(f[1]);
+    var land = ((ILayeredIsland)S).Atlas.Land;
+    Point Place(int i) => S.Frame.ToWorld(SurveyGrid.At(i));
+    int cell = Enumerable.Range(0, SurveyGrid.Count).Where(i => (land[i].Form & Landform.Channel) != 0)
+      .OrderBy(i => Place(i).Distance(S.Port.Wheel)).First();
+    // Follow the greatest contributing area through pond breaks too.
+    for (int n = 0; n < SurveyGrid.Count; n++) {
+      int best = -1;
+      for (int k = 0; k < 9; k++) {
+        int i = cell + k % 3 - 1 + (k / 3 - 1) * SurveyGrid.Side;
+        if ((uint)i >= SurveyGrid.Count || land[i].Downstream != cell || land[i].Depth <= 0) continue;
+        if (best < 0 || land[i].Catchment > land[best].Catchment) best = i;
+      }
+      if (best < 0) break;
+      cell = best;
+    }
+    while ((uint)cell < SurveyGrid.Count && (land[cell].Form & Landform.Sea) == 0) {
+      int next = land[cell].Downstream;
+      if ((uint)next >= SurveyGrid.Count || next == cell) break;
+      Point delta = Place(next) - Place(cell);
+      if (along <= delta.Length) return Place(cell) + delta.Unit * along + delta.Unit.Right * right;
+      along -= delta.Length;
+      cell = next;
+    }
+    throw new ArgumentOutOfRangeException(nameof(offset), "Beyond the end of the mill brook");
+  }
+
   static partial void AddWater(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
     var clock = System.Diagnostics.Stopwatch.StartNew(); var loop = WaterTiles.Loop();
     // CRESTS=ANCHOR says when the tallest waves reach a place.

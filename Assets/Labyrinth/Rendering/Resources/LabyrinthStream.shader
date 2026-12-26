@@ -110,8 +110,9 @@ Shader "Labyrinth/Stream"
                 eye /= max(1e-3, away);
                 float2 p = i.world.xz, dx = ddx(p), dy = ddy(p);
                 float edge = smoothstep(-.012, .030, i.flow.z) * smoothstep(.02, .5, i.facts.w), lead = 0;
-                // Where its bed goes under the sea, the sea has taken it in.
-                if (i.flow.w > .01) edge *= smoothstep(-.22, .02, i.world.y - i.flow.z - _LabHaze.w);
+                // An incised channel can have a bed below sea level well
+                // inland. Hand off only when the surface meets the sea.
+                if (i.flow.w > .01) edge *= smoothstep(.004, .055, i.world.y - _LabHaze.w);
                 [branch] if (_LabLand.w > .5)
                 {
                     float4 s = SAMPLE_TEXTURE2D_GRAD(_LabRipple, sampler_LabRipple, p * .23, dx * .23, dy * .23);
@@ -188,8 +189,8 @@ Shader "Labyrinth/Stream"
                 half puff = 1;
                 float froth = 0, lifts = 0, nigh = 0;
                 float slack = smoothstep(.0, .5, 1 - i.more.y) * saturate(1.6 - speed);
-                float lines = .15 * running * saturate(i.more.w * 9) * slack;
-                float hem = smoothstep(.055, .012, deep) * running * saturate(speed);
+                float lines = .15 * running * saturate(white * 5) * slack;
+                float hem = smoothstep(.055, .012, deep) * running * saturate(speed) * saturate(white * 5);
                 [branch] if (white + lines + hem > .02)
                 {
                     float2 u = float2(phase * .265625, across * .234375), v = float2(phase * .90625, across * .71875);

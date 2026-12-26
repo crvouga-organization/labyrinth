@@ -118,7 +118,11 @@ namespace Labyrinth.Rendering
             while (first > 0 && stones[first - 1].Along > reach[from].Along - 3) first--;
             var corners = new List<BrookCorner>((to - from + 1) * Columns);
             float last = -1;
-            int rows = 0;
+            // Follow the wet bed behind the first section to the contact
+            // with the hillside. A pool at the head receives the same seam.
+            int rows = from == 0 ? 1 : 0;
+            if (from == 0)
+                for (int k = 0; k < Columns; k++) corners.Add(default);
             for (int i = from; i <= to; i++)
             {
                 ref readonly var s = ref reach[i];
@@ -135,7 +139,7 @@ namespace Labyrinth.Rendering
                     float inside = Rules.Clamp(1 - share * share, 0, 1);
                     // Read the falls a little further up or down the brook.
                     int near = i;
-                    float along = s.Along + Bow(across, s.Along, island.Seed) * s.Share;
+                    float along = s.Along + Bow(across, s.Along, island.Seed) * s.Share * Min(1, Abs(across));
                     while (near > 0 && reach[near].Along > along) near--;
                     while (near + 2 < reach.Length && reach[near + 1].Along <= along) near++;
                     ref readonly var a = ref reach[near];
@@ -156,14 +160,17 @@ namespace Labyrinth.Rendering
                         white = Max(white, shape * .62f * Rules.Clamp(s.Speed * .8f, 0, 1) * (down < 0 ? Exp(down * 5) : Exp(-down / (.25f + .55f * pull))));
                         level += shape * .035f * pull * pull * (down < 0 ? Exp(down * 4) : -Exp(-down * 3));
                     }
-                    level = Brook.Surface(s, share, level, ground);
+                    // Pin the centre to the physical longitudinal profile.
+                    // A bow or standing wave can turn aside, never dam it.
+                    level = share == 0 ? s.Level : Brook.Surface(s, share, level, ground);
                     if (Abs(share) < .9f) level = Max(level, Min(s.Level, ground + .06f));
                     // The edge goes into the bank and never stands above it.
                     else if (ground > level - .4f) level = Min(level, ground + (Abs(share) < 1 ? .015f : -.14f));
-                    float deep = level - ground;
-                    // Water stands a little higher where it is quick, and a
-                    // brook that ends dives under the water it joins.
-                    float y = level + .012f * s.Speed * inside - (1 - s.Share) * .16f;
+
+                    // A brook dives under the water it joins.
+                    float y = level - (1 - s.Share) * Min(.16f, Max(0, level - ground - .03f));
+                    float deep = y - ground;
+                    white *= Rules.Ease(deep / .08f);
                     corners.Add(new BrookCorner
                     {
                         Position = new V(p.X, y, p.Z), Travel = s.Travel, Across = across, Deep = deep,
@@ -171,6 +178,25 @@ namespace Labyrinth.Rendering
                         White = Part(white * (.6f + .4f * inside)), Share = Part(s.Share), Pitch = Part(pitch * .5f),
                         Bank = Part(1 - Abs(share)), Middle = Part(Rules.Clamp(s.Speed, .45f, 3.2f) * .25f), Valley = Part(s.Slope * 2)
                     });
+                    if (i == 0)
+                    {
+                        var rim = corners[corners.Count - 1];
+                        float distance = 0;
+                        // Stay within the upstream half-cell. Stop at the
+                        // first dry sounding, including a submerged lip.
+                        while (distance < SurveyGrid.Step * .5f)
+                        {
+                            distance += .125f;
+                            Point q = p - s.Way * distance;
+                            var bed = island.Sample(q);
+                            rim.Position = new V(q.X, y, q.Z);
+                            rim.Deep = Min(y, bed.Water) - bed.Y;
+                            if (rim.Deep <= 0) break;
+                        }
+                        rim.Travel -= distance / Max(.45f, s.Speed);
+                        rim.Share = rim.White = rim.Pitch = 0;
+                        corners[k] = rim;
+                    }
                 }
             }
             var faces = new List<ushort>((rows - 1) * (Columns - 1) * 6);

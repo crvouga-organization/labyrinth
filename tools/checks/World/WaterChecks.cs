@@ -20,10 +20,15 @@ namespace Labyrinth.Checks
             // The parts do not need each other: water twin, water ice, water
             // marks, water adrift, water sight, water 7, water 12 and water 40 side by side
             // check what water alone does.
+            if (args.Length == 3 && args[1] == "brook" && ulong.TryParse(args[2], out ulong id))
+            {
+                CheckBrookSurface(Surveyor.Create(id, null, CancellationToken.None).First);
+                return;
+            }
             string only = args.Length == 2 ? args[1] : null;
             var islands = new[] { "7", "12", "40" };
             Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || islands.Contains(only)),
-                    "Use check water [twin|ice|marks|adrift|sight|7|12|40]");
+                    "Use check water [twin|ice|marks|adrift|sight|7|12|40|brook SEED]");
             bool Asked(string part) => only == null || only == part;
             if (Asked("twin")) CheckTwin();
             if (Asked("marks")) CheckMarks();
@@ -120,9 +125,59 @@ namespace Labyrinth.Checks
             Console.WriteLine($"seed {island.Seed}: sea from {low:F2} to {high:F2} m over {n} places, the picture at most {worst * 1000:F0} mm off");
         }
 
+        // Inspect the actual indexed surface. A wet first sounding used to
+        // be sunk and faded exactly like the far end of a reach.
+        static void CheckBrookSurface(IIsland island)
+        {
+            var brook = Brook.For(island);
+            var heads = new System.Collections.Generic.HashSet<Point>();
+            int seams = 0, wet = 0;
+            foreach (var piece in WaterBrook.Build(island))
+            {
+                foreach (var index in piece.Faces)
+                {
+                    ref readonly var c = ref piece.Corners[index];
+                    if (c.Speed <= 0 || c.Across != 0) continue;
+                    var p = new Point(c.Position.X, c.Position.Z);
+                    Require(c.White == 0 || c.Deep > 0, $"foam off the water at {p}");
+                    if (c.Travel < 0)
+                    {
+                        Require(c.Share == 0 && c.White == 0, $"exposed upstream edge at {p}");
+                        seams++;
+                    }
+                    if (c.Travel == 0 && c.Share > 127 && c.Deep > 0 && c.Position.Y > island.Sample(p).Y) heads.Add(p);
+                }
+            }
+            foreach (var line in brook.Reaches)
+            {
+                var head = line[0];
+                var ground = island.Sample(head.At);
+                if (ground.Depth > .01f && ground.Water > Harbor.Sea + .06f)
+                {
+                    Require(head.White == 0 && heads.Contains(head.At), $"seed {island.Seed}: missing head at {head.At}");
+                    // Move just the bank sample above the surface. The
+                    // current stays fixed while the gravel dries.
+                    Point flow = brook.Current(head.At);
+                    Require(brook.Over(head.At, ground.Y) > 0 && brook.Over(head.At, head.Level + .1f) < 0 &&
+                            flow.Equals(brook.Current(head.At)), $"wet bank contact disagrees at {head.At}");
+                    wet++;
+                }
+                for (int i = 1; i < line.Length; i++)
+                {
+                    var a = line[i - 1]; var b = line[i];
+                    Require(b.Level <= a.Level && (b.Travel > a.Travel || a.At.Equals(b.At)),
+                            $"seed {island.Seed}: stalled or uphill current at {b.At}");
+                    if (b.White > 0) Require(island.Sample(b.At).Depth > 0, $"dry fall at {b.At}");
+                }
+            }
+            Require(wet > 0 && seams > 0, $"seed {island.Seed}: no upstream water to inspect");
+            Console.WriteLine($"seed {island.Seed}: {wet} inland starts meet water, {brook.Reaches.Count} reaches run downhill");
+        }
+
         static void CheckBrook(IIsland island, IIsland again)
         {
             var brook = Brook.For(island);
+            CheckBrookSurface(island);
             var twin = Brook.For(again);
             Require(brook.Reaches.Count == twin.Reaches.Count && brook.Stones.Count == twin.Stones.Count, "one island made two brooks");
             var atlas = ((ILayeredIsland)island).Atlas;
@@ -140,8 +195,7 @@ namespace Labyrinth.Checks
                     ref readonly var s = ref line[i];
                     Require(s.Level == twin.Reaches[r][i].Level && s.At.Equals(twin.Reaches[r][i].At), "one island made two brooks");
                     Require(float.IsFinite(s.Level) && s.Way.Finite && s.Left > 0 && s.Right > 0 && s.Speed > 0 && s.Speed < 6 && s.White is >= 0 and <= 1, "a broken brook");
-                    // It may stand a hand high behind a stone, never more.
-                    Require(s.Level <= before + .20f, $"seed {island.Seed}: a brook climbs {s.Level - before:F2} m at {s.At}");
+                    Require(s.Level <= before, $"seed {island.Seed}: a brook climbs {s.Level - before:F2} m at {s.At}");
                     before = MathF.Min(before, s.Level);
                     if (i > 0) fall = MathF.Max(fall, line[i - 1].Level - s.Level);
                 }

@@ -83,6 +83,7 @@ internal static partial class Shot {
     if (s.StartsWith("tree")) return S.Trees[int.Parse(s.Substring(4))].At + off;
     if (s.StartsWith("line")) { var l = Line(); float n = float.Parse(s.Substring(4).Split('/')[0]), d = float.Parse(s.Substring(4).Split('/')[1]); return l.At + l.Side * n + Point.Forward(l.Yaw) * d; }
     if (s.StartsWith("entranceout")) return w.Entrance.Center + w.Entrance.Outward * float.Parse(s.Substring(11));
+    if (s.StartsWith("head")) return Head(s.Substring(4)) + off;
     if (s.StartsWith("mouth")) { // metres along the shore / metres inland, from where the mill stream meets the sea
       var f = s.Substring(5).Split('/'); var m = Mouth(); return m.At + m.Inland.Right * float.Parse(f[0]) + m.Inland * float.Parse(f[1]); }
     if (s.StartsWith("bay")) { // nth court on the way in / court ahead (0..1) / metres to the side

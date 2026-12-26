@@ -288,7 +288,7 @@ namespace Labyrinth.Rendering
                 int i = 0;
                 while (i + 1 < line.Length && line[i].Along < sill.Along + .35f) i++;
                 ref readonly var s = ref line[i];
-                if (s.Share < .9f) continue;
+                if (s.Share < .9f || s.White < .15f) continue;
                 int cards = 1 + (int)(s.Left + s.Right);
                 for (int k = 0; k < Math.Min(4, cards); k++)
                 {
