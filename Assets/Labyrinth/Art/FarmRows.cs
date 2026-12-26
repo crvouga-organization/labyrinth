@@ -117,7 +117,7 @@ namespace Labyrinth.Art
                 planted = true;
                 // Leave stubble where a shallow, salty or heavily worn
                 // section did not carry the rest of the stand.
-                float density = .45f+.72f*strength;
+                float density = .53f+.64f*strength;
                 if (Rules.Unit(stem,5) > density) strength *= .11f;
                 GrainClump(b-Y*.019f,At(row,0),At(offset,0),strength,wet,stem);
             }
@@ -128,9 +128,11 @@ namespace Labyrinth.Art
             float scale = .85f+.21f*Rules.Unit(key,10);
             float h = (.095f+.93f*Sqrt(vigour))*scale;
             int first = vertices.Count;
-            float ripe = Rules.Clamp((.61f-moisture)*1.03f+.28f*Rules.Unit(key,11),0,1);
-            int leaf = Mix(Mix(0x9f9750,0x527832,vigour),0xc0a446,ripe*.8f);
-            int grain = Mix(0xb0bf58,0xe8af48,ripe+.22f*Rules.Unit(key,12));
+            // Dry roots turn first. Even on the same drill a wet pocket
+            // keeps its leaves green after the shoulders have gone gold.
+            float ripe = Rules.Ease((.64f-moisture)*1.23f+.52f*(.42f-vigour)+.19f*(Rules.Unit(key,11)-.5f));
+            int leaf = Mix(Mix(0x93873a,0x386322,vigour),0xb69a3f,ripe*.84f);
+            int grain = Mix(0x94af44,0xe8a939,ripe+.14f*Rules.Unit(key,12));
             V lean = n*((Rules.Unit(key,13)-.5f)*.143f)+u*((Rules.Unit(key,14)-.5f)*.082f);
             float spin = Rules.Unit(key,15)*Tau;
             // Flexible ribbons at the foot, then the last leaf folded
@@ -159,20 +161,40 @@ namespace Labyrinth.Art
             // A fertile stool throws several jointed tillers from one root.
             // Each ear ripens and bends under its own weight. A pair of
             // triangles meets at the full grain, with the awns above.
-            int stems = vigour <= .135f ? 0 : Rules.Unit(key,20) < .37f+.44f*vigour ? 4 : 3;
+            int stems = vigour <= .135f ? 0 : Rules.Unit(key,20) < .34f+.50f*vigour ? 6 : 5;
             for (int i = 0; i < stems; i++)
             {
                 ulong seed = Rules.Stream(key,(ulong)i+21);
                 float angle = spin+i*1.63f+.42f*Rules.Unit(seed,1);
                 V dir = n*Cos(angle)+u*Sin(angle);
-                float spread = .082f+.082f*Rules.Unit(seed,2);
+                float spread = .075f+.068f*Rules.Unit(seed,2);
                 float rise = h*(.77f+.28f*Rules.Unit(seed,3));
-                V foot = root+dir*.021f-Y*.011f;
-                V throat = root+lean+dir*spread+Y*(rise*.81f);
+                V scatter = i < 2 ? V.Zero : n*((i%2 == 0 ? -1 : 1)*(.076f+.076f*Rules.Unit(seed,6)))+
+                                                u*(.069f*(Rules.Unit(seed,7)-.5f));
+                V foot = i < 2 ? root+dir*.021f-Y*.011f : FarmBed(root+scatter,-.013f);
+                V throat = root+scatter+lean+dir*spread+Y*(rise*.81f);
                 V tip = throat+dir*(.016f+.044f*ripe)+Y*(.057f+.145f*rise);
                 V half = V.Cross(dir,Y)*(.017f+.011f*Rules.Unit(seed,4));
                 int husk = Tint(grain,.86f+.20f*Rules.Unit(seed,5));
                 int gold = Mix(husk,0xffe495,.48f);
+                if (i >= 2)
+                {
+                    // Neighbouring shoots fill out a small stand along the
+                    // drill. Share their shoulder edge between blade and ear.
+                    V normal = V.Normalize(V.Cross(throat-foot,half));
+                    int blade = Mix(leaf,husk,.58f);
+                    foreach (int side in Sides)
+                    {
+                        V across = half*side;
+                        int start = Add(foot,normal*side,Tint(leaf,.48f),Leaf);
+                        Add(throat-across,normal*side,blade,Leaf);
+                        Add(throat+across,normal*side,husk,Leaf);
+                        Add(tip,normal*side,gold,Leaf);
+                        Face(start,start+1,start+2);
+                        Face(start+1,start+3,start+2);
+                    }
+                    continue;
+                }
                 foreach (int side in Sides)
                 {
                     Panel(foot-half*.44f,foot+half*.44f,throat+half*.22f,throat-half*.22f,
