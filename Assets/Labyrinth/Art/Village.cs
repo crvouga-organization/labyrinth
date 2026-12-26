@@ -351,7 +351,7 @@ namespace Labyrinth.Art
             Panel(a-sink,b-sink,r-sink,l-sink,-Y,Umber,Wood);
             // Match the exposed end grain to the underside. House the
             // lower edge of each pan inside the rolled lip of the next.
-            Covering(a,b,l,r,down,face,tile,key);
+            Covering(a,b,l,r,down,face.Cover,tile,key);
             Eaves(ridge,heel,end,run,depth,collect);
         }
 

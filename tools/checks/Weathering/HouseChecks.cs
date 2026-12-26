@@ -59,19 +59,19 @@ namespace Labyrinth.Checks
             Require(dark >= 0 && sunny > dark && sunny <= .472f,"the shutter stay ignored its exposure");
             Frontages(site,stock);
             MillSeat(site);
-            ReedHips(art);
+            RoofHips(art);
         }
 
         // The island 8 garden roof split at its hip near x = 511 m.
         // Moving the entire roof must leave its triangles and single
         // point of convergence intact, even as the colour and depth vary.
-        static void ReedHips(Workshop art)
+        static void RoofHips(Workshop art)
         {
             Chunk Roof(V peak)
             {
                 V foot = peak-new V(0,1.753521f,2.05168f);
                 V edge = V.UnitX*4.0355f;
-                art.StrawPlane(peak,peak,foot-edge,foot+edge,-V.UnitZ,0xa47762,54);
+                art.Covering(peak,peak,foot-edge,foot+edge,-V.UnitZ,RoofCover.Thatch,0xa47762,54);
                 var mesh = art.Take();
                 CheckMesh(mesh);
                 float head = mesh.Vertices.Max(v => v.Y);
@@ -84,6 +84,25 @@ namespace Labyrinth.Checks
             Chunk far = Roof(new V(511,6.875102f,-364.27432f));
             Require(local.Indices.AsSpan().SequenceEqual(far.Indices),
                     "reed roof triangulation depended on map coordinates");
+
+            // The inn on 15 had the same fault at its first slate.
+            // Every cut piece in that course must be a whole triangle.
+            foreach (var cover in new[] { RoofCover.Slate,RoofCover.Shake,RoofCover.Clay })
+            {
+                Chunk Hip(V peak)
+                {
+                    V foot = peak+new V(3.02142f,-2.329001f,0);
+                    V edge = V.UnitZ*6.45682f;
+                    art.Covering(peak,peak,foot+edge,foot-edge,V.UnitX,cover,0x534f4c,4411097158905113412UL);
+                    var mesh = art.Take();
+                    CheckMesh(mesh);
+                    return mesh;
+                }
+                Chunk here = Hip(new V(0,12.26532f,0));
+                Chunk there = Hip(new V(-176.99542f,12.26532f,-467));
+                Require(here.Indices.AsSpan().SequenceEqual(there.Indices),
+                        $"{cover} roof triangulation depended on map coordinates");
+            }
         }
 
         static void MillSeat(Yard site)

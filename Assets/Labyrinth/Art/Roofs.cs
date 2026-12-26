@@ -34,9 +34,9 @@ namespace Labyrinth.Art
             }
         }
 
-        void Covering(V a, V b, V l, V r, V down, in Frontage face, int dye, ulong key)
+        internal void Covering(V a, V b, V l, V r, V down, RoofCover cover, int dye, ulong key)
         {
-            switch (face.Cover)
+            switch (cover)
             {
                 case RoofCover.Thatch: StrawPlane(a, b, l, r, down, dye, key); break;
                 case RoofCover.Shake: CoursedPlane(a, b, l, r, down, dye, key, Shake, .39f, .62f, .030f, .045f); break;
@@ -68,7 +68,11 @@ namespace Labyrinth.Art
                     V lift = Y * (butt * (.8f + .5f * Rules.Unit(piece, 3)));
                     int shade = Tint(dye, .84f + .30f * Rules.Unit(piece, 4));
                     V p = V.Lerp(toe, far, x) + longer + lift, q = V.Lerp(toe, far, y) + longer + lift;
-                    Panel(V.Lerp(left, right, x), V.Lerp(left, right, y), q, p, Y, Tint(shade, .85f), cladding, shade);
+                    // The first course on a hip ends at one ridge point.
+                    // A second interpolated corner here can fold a sliver
+                    // back over the face far from the map origin.
+                    if (i == 0 && a == b) Tri(p, q, a, Y, shade, cladding, Tint(shade, .85f));
+                    else Panel(V.Lerp(left, right, x), V.Lerp(left, right, y), q, p, Y, Tint(shade, .85f), cladding, shade);
                     Panel(p, q, q - lift * 1.4f, p - lift * 1.4f, down, Tint(shade, .55f), cladding);
                     x = y;
                 }
@@ -78,7 +82,7 @@ namespace Labyrinth.Art
         // A coat of reed a forearm thick. It is combed round at the eave and
         // at an open verge, and dips a little wherever a rafter has settled.
         // Its depth depends only on the place, so two slopes meet on a hip.
-        internal void StrawPlane(V a, V b, V l, V r, V down, int dye, ulong key)
+        void StrawPlane(V a, V b, V l, V r, V down, int dye, ulong key)
         {
             const int inner = 9, cols = inner + 3;
             V along = V.Normalize(r - l), fall = V.Normalize((l + r - a - b) * .5f);

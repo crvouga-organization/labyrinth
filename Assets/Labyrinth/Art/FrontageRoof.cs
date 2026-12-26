@@ -46,7 +46,7 @@ namespace Labyrinth.Art
                     if (high.Y > a.Y) Panel(a,b,low,high,n,face.Frame,Wood);
                     Batten(foot+Y*(lift*.5f)+n*.057f,across*(2*w),Y*(lift+.056f),n*.079f,face.Frame);
                     Tri(left-Y*.073f,right-Y*.073f,peak-Y*.073f,-n,Umber,Wood);
-                    Covering(peak,peak,left,right,n,face,roof,Rules.Stream(key,(ulong)(s+51)));
+                    Covering(peak,peak,left,right,n,face.Cover,roof,Rules.Stream(key,(ulong)(s+51)));
                     Beam(left-Y*.056f,right-Y*.056f,.166f,face.Frame);
                     Beam(peak-Y*.031f,left-Y*.031f,.163f,face.Frame);
                     Beam(peak-Y*.031f,right-Y*.031f,.163f,face.Frame);
