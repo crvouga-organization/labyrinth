@@ -124,6 +124,76 @@ namespace Labyrinth.Checks
                               $"ashore +{returned} with one miss and replay");
         }
 
+        // The shoal is shared. Another fisher can already be testing
+        // the water while the first successful catcher is still on
+        // the way. Keep that early change and the meeting it causes.
+        static byte[] AtTheLanding(ISettlement town, ISettlement dry, int id, byte[] approach)
+        {
+            var open = Village.Restore(town, approach);
+            var shut = Village.Restore(dry, approach);
+            var ground = new Ground(dry, shut.Farmer >= 0);
+            var site = town.Homes[id].Workplace;
+            var nobody = Array.Empty<Sailor>();
+            int turned = -1;
+            byte[] after = null;
+            Village replay = null;
+            ulong heard = 0;
+            for (int t = 0; t < 30 * Rules.Hz; ++t)
+            {
+                var before = shut.Residents[id];
+                var other = turned < 0 ? default : shut.Residents[turned];
+                LifeTick(town, open, nobody);
+                LifeTick(dry, shut, nobody);
+                if (replay != null)
+                {
+                    LifeTick(dry, replay, nobody);
+                    SameLifeEvents(shut, replay);
+                }
+                var a = open.Residents[id];
+                var b = shut.Residents[id];
+                if (turned < 0)
+                {
+                    foreach (var p in open.Residents)
+                    {
+                        var q = shut.Residents[p.Id];
+                        if (p.Id == id || p.Role != MarketRole.Fisher || p.Errand != Errand.Quay ||
+                            q.Errand != Errand.Market || p.Job != Job.Tend || q.Job != Job.Tend ||
+                            p.Position.Distance(site) > .82f || !p.Position.Equals(q.Position)) continue;
+                        turned = p.Id;
+                        // Close the fishery one decision later as the
+                        // independent approach control. The first worker
+                        // has now chosen a post in both of those runs.
+                        after = open.Save();
+                        replay = Reload(dry, shut);
+                        break;
+                    }
+                }
+                foreach (var e in shut.Events)
+                    if (e.Source == Source.Resident && e.Id == turned && e.Cue == LifeCue.Greet) heard = shut.Tick;
+                if (a.Position.Equals(b.Position) && a.Metres == b.Metres && Tending(a, site) == Tending(b, site))
+                {
+                    if (Tending(a, site)) return approach;
+                    continue;
+                }
+                Point to = other.Position - before.Position;
+                bool reply = false;
+                foreach (var e in shut.Events)
+                    if (e.Source == Source.Resident && e.Id == id && e.Cue == LifeCue.Greet &&
+                        e.Position.Equals(before.Position)) reply = true;
+                Require(turned >= 0 && heard != 0 && heard < shut.Tick && reply && b.Job == Job.Greet &&
+                        a.Job == Job.Walk && other.Job == Job.Greet && b.Gaze.Equals(other.Position) &&
+                        to.Length is > .62f and < 3.75f && Point.Forward(before.Yaw).Dot(to.Unit) > .24f &&
+                        -Point.Forward(other.Yaw).Dot(to.Unit) > .85f &&
+                        ground.Visible(before.Position, before.Y + 1.4f, other.Position, other.Y + 1.45f) &&
+                        shut.Save().AsSpan().SequenceEqual(replay.Save()),
+                        $"unexplained change to the approach at {town.Seed}/{id} on tick {shut.Tick}");
+                Console.WriteLine($"  Fisher {turned} turned back at the landing and called at {heard}, " +
+                                  $"{id} answered at {shut.Tick} from {to.Length:F2} m after reload");
+                return after;
+            }
+            throw new InvalidOperationException($"lost approach for {town.Seed}/{id}");
+        }
+
         static void WorkCause(ISettlement town, ISettlement change, int id, byte[] approach, string cause)
         {
             var a = Village.Restore(town, approach);
@@ -661,7 +731,8 @@ namespace Labyrinth.Checks
             }
             Require(kitchen && called && fisher >= 0, "no observer or physical catch");
             WorkCause(town, new WorkSurvey(town, sailor, dry: true), sailor, approach[sailor], "dry approach");
-            WorkCause(town, new WorkSurvey(town, fisher, dry: true), fisher, approach[fisher], "dry fishery");
+            var dry = new WorkSurvey(town, fisher, dry: true);
+            WorkCause(town, dry, fisher, AtTheLanding(town, dry, fisher, approach[fisher]), "dry fishery");
             WorkCause(town, new WorkSurvey(town, fisher, c => { c.Fish = 0; return c; }),
                       fisher, approach[fisher], "empty shoal");
             WorkCause(town, new WorkSurvey(town, hunter, c => { c.Game = 0; return c; }),
