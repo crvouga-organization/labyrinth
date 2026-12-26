@@ -141,12 +141,12 @@ namespace Labyrinth.Life
 
         internal Identity(ulong seed, int id)
         {
-            People = Rules.Stream(seed, 0x50454f504c45);
-            Face = Rules.Stream(People, (ulong)id + 1);
-            Age = 18 + (int)(Rules.Stream(Face, 1) % 58);
-            Complexion = Rules.Clamp(0.15f + 0.70f * Rules.Unit(People, 90) +
-                                     (Rules.Unit(Face, 2) - 0.5f) * 0.29f, 0, 1);
-            Height = 1.49f + 0.43f * Rules.Unit(Face, 3);
+            var who = ResidentAppearance.Local(seed, (ulong)id);
+            People = who.People;
+            Face = who.Face;
+            Age = who.Age;
+            Complexion = who.Complexion;
+            Height = who.Height;
             Voice = 0.80f + 0.43f * Rules.Unit(Face, 4);
         }
     }

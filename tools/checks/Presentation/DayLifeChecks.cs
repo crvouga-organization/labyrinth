@@ -216,7 +216,7 @@ namespace Labyrinth.Checks
                 for (int i = 0; i < 60; i++) carried = laden.Step(pack, 1 / 60f);
                 Require(DayLife.Have(carried, pack, height, held) == 1 && held[0].What == Chattel.Basket, "a load without a basket");
             }
-            Console.WriteLine($"Day life: seven things in {triangles} triangles; boots within {worstBoot * 1000:F1} mm of the ground, " +
+            Console.WriteLine($"Day life shows {(int)Chattel.Count} objects in {triangles} triangles, boots within {worstBoot * 1000:F1} mm of the ground, " +
                               $"hands within {worstGrip * 100:F1}% of a height of what they hold, never faster than {worstPace:F1} m/s, mug to {nearest * 100:F0}% of a height from the head");
             CheckSkirts();
             Require(worstBoot < .012f, "a boot leaves the ground: " + boot);

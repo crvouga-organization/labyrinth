@@ -237,6 +237,20 @@ namespace Labyrinth.Player
                 new Vector3(site.HalfWidth, h, size.HalfDepth), site.Outward.Yaw, descent: sweep));
         }
 
+        // The static index includes Range metres on either side of a
+        // cell. A line of length 2*Range therefore fits the middle cell,
+        // without disturbing the live spear sweep borrowed for a frame.
+        public bool InSight(Point eye, float eyeY, Point at, float y)
+        {
+            if ((at - eye).Squared > 4 * Range * Range) return false;
+            Point half = (at + eye) * .5f;
+            if (!fixedParts.TryGetValue((Cell(half.X), Cell(half.Z)), out var cell)) return true;
+            Vector3 from = At(eye, eyeY), to = At(at, y);
+            foreach (int i in cell)
+                if (parts[i].Crosses(from, to, 0, 0)) return false;
+            return true;
+        }
+
         public SpearSpace Around(in ViewFrame frame, int seat, Point at)
         {
             origin = at;

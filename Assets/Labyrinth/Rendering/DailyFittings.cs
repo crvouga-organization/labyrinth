@@ -4,7 +4,7 @@ using static System.MathF;
 namespace Labyrinth.Rendering
 {
     // What people have about them on an ordinary day. Metres, for somebody 1.72 m tall.
-    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Count }
+    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Count }
 
     internal sealed partial class Fittings
     {
@@ -14,6 +14,31 @@ namespace Labyrinth.Rendering
             const uint wicker = 0x8a6b43, withy = 0x6d5233, twine = 0x62563f, straw = 0x9b8650, clay = 0x8a5a41, wool = 0x6f5a4c, linen = 0xa99b80;
             switch (kind)
             {
+                case Chattel.Knife:
+                    // The tang lies along +Z from the holding fist to
+                    // the working hand. Keep a blunt spine on top.
+                    f.Rod(-Z * .064f, Z * .077f, .022f, .017f, withy, Wood, 8);
+                    f.Rod(Z * .055f, Z * .073f, .032f, .032f, Brass, Metal, 8);
+                    f.Block(Z * .167f, .014f, .036f, .187f, 0x9ea39b, Metal, .006f);
+                    f.Block(Z * .172f - Y * .015f, .017f, .006f, .178f, 0xe1dac4, Metal);
+                    break;
+                case Chattel.Herbs:
+                    for (int i = -2; i <= 2; ++i)
+                    {
+                        Vector3 tip = Y*(.119f+.027f*Cos(i*2)) + Z*(.076f+i*.034f) + X*(.036f*Sin(i));
+                        f.Rod(-tip*.43f, tip, .005f, .003f, 0x5a703e, Matte, 4, false, false);
+                        f.Lump(tip,new Vector3(.018f,.042f,.022f), i % 2 == 0 ? 0x74904aU : 0x59744bU, Matte, 5, 3);
+                        if (i != 0) f.Lump(tip + Y*.036f,new Vector3(.013f,.018f,.012f),0xceaa79, Matte, 5, 3);
+                    }
+                    f.Rod(Y*.024f+Z*.013f, Y*.039f+Z*.023f, .029f, .026f, twine, Weave, 6);
+                    break;
+                case Chattel.Reel:
+                    f.Rod(-Z*.057f,Z*.162f,.013f,.013f,Ash,Wood,6);
+                    foreach (float z in new[] { .051f,.141f })
+                        f.Rod(Z*z,Z*(z+.012f),.066f,.066f,Oak,Wood,10);
+                    for (int i = 0; i < 6; ++i)
+                        f.Rod(Z*(.063f+i*.013f),Z*(.075f+i*.013f),.053f,.052f,i%2 == 0 ? straw : linen,Weave,10,false,false);
+                    break;
                 case Chattel.Basket:
                 {
                     // Held before the belly by both rims. The origin is midway between the hands.

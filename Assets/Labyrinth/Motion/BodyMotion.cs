@@ -35,7 +35,7 @@ namespace Labyrinth.Motion
             this.shape = shape;
             girth = .1f * shape.Height;
             breathRate = 1.22f + 0.51f * Unit(shape.Identity, 0x45);
-            leadingHand = Unit(shape.Identity, 0x81) < 0.5f ? -1 : 1;
+            leadingHand = HandWork.LeadingSide(shape.Identity);
             habit = (int)(Stream(shape.Identity, 0x82) % 4);
             stance = 2 * Unit(shape.Identity, 0x83) - 1;
             swingRange = 0.49f + 0.22f * Unit(shape.Identity, 0x84);

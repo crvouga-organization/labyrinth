@@ -73,6 +73,19 @@ namespace Labyrinth.Contracts
             Face = face; People = people; Age = age; Height = height;
             Complexion = complexion; Occupation = occupation;
         }
+
+        // Occupation is supplied after the household or tenancy is chosen.
+        // No appearance draw influences prices, abilities or a job.
+        public static ResidentAppearance Local(ulong seed, ulong person, Trade occupation = default)
+        {
+            ulong people = Rules.Stream(seed, 0x50454f504c45);
+            ulong face = Rules.Stream(people, person + 1);
+            int age = 18 + (int)(Rules.Stream(face, 1) % 58);
+            float complexion = Rules.Clamp(.15f + .70f * Rules.Unit(people, 90) +
+                                            (Rules.Unit(face, 2) - .5f) * .29f, 0, 1);
+            return new ResidentAppearance(face, people, age, 1.49f + .43f * Rules.Unit(face, 3),
+                                          complexion, occupation);
+        }
     }
 
     public readonly struct ActorPose

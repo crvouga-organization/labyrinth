@@ -68,6 +68,18 @@ namespace Labyrinth.Player
                 x *= scale; y *= scale; z *= scale;
                 return new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, at.X, at.Y, at.Z, 1);
             }
+            if (input.Work.Seller is Person seller)
+            {
+                int side = input.Work.Leading;
+                var hand = side < 0 ? pose.RightArm.Hand : pose.LeftArm.Hand;
+                var item = seller switch
+                {
+                    Person.Smith => Chattel.Knife, Person.Healer => Chattel.Herbs,
+                    Person.Builder => Chattel.Reel, _ => Chattel.Mug
+                };
+                into[n++] = new Held(item, Frame(hand, up, Ahead(pose.ChestYaw + side * (MathF.PI / 2)), size));
+                return n;
+            }
             if (input.Bed.Active)
             {
                 // Only for a bed the house itself does not have.

@@ -25,15 +25,20 @@ namespace Labyrinth.Player
         readonly RunPlan plan;
         readonly IIsland island;
         readonly Crowd crowd;
+        readonly SpearSpace walls;
+        readonly Mesh[] chattels;
+        readonly DayLife.Held[] held = new DayLife.Held[DayLife.Most];
         readonly Material surface;
         readonly Mesh cudgel, ember;
         readonly Dictionary<int, Standing> shown = new Dictionary<int, Standing>();
         readonly List<Standing> spare = new List<Standing>();
         readonly List<int> gone = new List<int>();
 
-        public HuntFolk(HuntCast cast, RunPlan plan, IIsland island, Crowd crowd, Material surface, Mesh cudgel, Mesh ember)
+        public HuntFolk(HuntCast cast, RunPlan plan, IIsland island, SpearSpace walls, Crowd crowd,
+                        Material surface, Mesh[] chattels, Mesh cudgel, Mesh ember)
         {
-            this.cast = cast; this.plan = plan; this.island = island;
+            this.cast = cast; this.plan = plan; this.island = island; this.walls = walls;
+            this.chattels = chattels;
             this.crowd = crowd; this.surface = surface; this.cudgel = cudgel; this.ember = ember;
         }
 
@@ -56,6 +61,17 @@ namespace Labyrinth.Player
             input.Rain = frame.Rain;
             var pose = figure.Motion.Step(input, dt);
             figure.View.Show(pose, new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z));
+            if (input.Work.Seller.HasValue && (frame.Eye - input.Position).Squared < 25 * 25)
+            {
+                var draw = new RenderParams(surface)
+                {
+                    receiveShadows = true, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On,
+                    lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off
+                };
+                int n = DayLife.Have(pose, input, figure.Motion.Height, held);
+                for (int i = 0; i < n; ++i)
+                    Graphics.RenderMesh(draw, chattels[(int)held[i].What], 0, HuntScene.Convert(held[i].At));
+            }
             shade.Foot(pose.LeftFoot.Sole, pose.LeftFoot.Forward, pose.LeftFoot.Normal, pose.LeftFoot.Pressure);
             shade.Foot(pose.RightFoot.Sole, pose.RightFoot.Forward, pose.RightFoot.Normal, pose.RightFoot.Pressure);
         }
@@ -71,33 +87,13 @@ namespace Labyrinth.Player
                 var who = (Person)spot.Arg;
                 if (!run.Present(i)) continue;
                 Point at = spot.PersonAt;
-                bool speaking = false;
-                Point gaze = spot.Facing * 4;
-                float close = 7 * 7;
-                for (int seat = 0; seat < Rules.Crew; seat++)
-                {
-                    var p = view.Crew[seat];
-                    if (!p.Active) continue;
-                    speaking |= run.Crew[seat].Speaker == i;
-                    if ((p.Position - at).Squared >= close) continue;
-                    close = (p.Position - at).Squared;
-                    gaze = p.Position - at;
-                }
-                float turn = 0;
-                if (close < 25)
-                {
-                    float d = gaze.Yaw - spot.Facing.Yaw;
-                    turn = Rules.Clamp(MathF.Atan2(MathF.Sin(d), MathF.Cos(d)), -.6f, .6f);
-                }
+                var clothes = cast.People[(int)who];
+                int customer = CounterWork.Customer(spot, i, clothes.Shape.Height, view, walls);
                 var support = spot.InShop ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
-                float t = (float)(frame.Seconds % 1000);
-                var input = new BodyInput(at, spot.Y, spot.Facing.Yaw + turn, default, support, support)
-                {
-                    Life = Condition.Awake, Gaze = gaze,
-                    Speaking = speaking ? .12f + .38f * MathF.Abs(MathF.Sin(t * 7.1f) * MathF.Sin(t * 2.3f + i)) : 0,
-                    Cheer = speaking ? .7f : close < 25 ? .35f : 0
-                };
-                Show(Get(i, cast.People[(int)who], null), input, frame, dt, shade);
+                var input = CounterWork.Observe(spot, clothes.Shape.Identity, frame.Seconds, support, support,
+                    customer < 0 ? default : view.Crew[customer].Position - at,
+                    customer >= 0 && run.Crew[customer].Speaker == i);
+                Show(Get(i, clothes, null), input, frame, dt, shade);
             }
 
             var before = frame.Previous.Hunt;

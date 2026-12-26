@@ -95,12 +95,13 @@ internal static partial class Shot {
     b.Pose = b.Motion.Step(input, dt); b.Last = input; if (alpha >= 1) b.Before = now;
   }
   // Whoever a run adds waits at a stall or a landing.
-  static void Waiting(Being b, Spot spot, float dt) {
+  static void Waiting(Being b, Spot spot, float dt, double seconds) {
     var at = b.At = spot.PersonAt;
     FootSupport left, right;
     if (spot.InShop) left = right = new FootSupport(at, spot.Y);
     else Footing(at, spot.Y, spot.Facing.Yaw, out left, out right);
-    b.Pose = b.Motion.Step(new BodyInput(at, spot.Y, spot.Facing.Yaw, default, left, right) { Life = Condition.Awake, Gaze = spot.Facing * 4 }, dt);
+    b.Last = CounterWork.Observe(spot, b.Wears.Shape.Identity, seconds, left, right);
+    b.Pose = b.Motion.Step(b.Last, dt);
   }
 
   static partial void AddPeople(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
@@ -143,7 +144,7 @@ internal static partial class Shot {
           if (village != null) { village.Step(tick, Labyrinth.Simulation.Crew.NextClock(village.Clock, tick, S.Climate.DaylightHours), crew); tick++; }
           for (int half = 1; half <= 2; half++) {
             for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt);
-            foreach (var (b, spot) in stalls) Waiting(b, spot, dt);
+            foreach (var (b, spot) in stalls) Waiting(b, spot, dt, (from - warm + stepped + half * .5) / Rules.Hz);
             foreach (var b in added) {
               if (H.Davits && (b.Doing == "aboard" || b.Doing == "pull")) Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
               else if (H.Davits && b.Doing == "watch") {

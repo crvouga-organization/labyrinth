@@ -147,6 +147,23 @@ namespace Labyrinth.Contracts
 
         public ulong Seed { get; }                      // names this run
 
+        // The specialist renting a counter belongs to this village. A
+        // separate identity at the address leaves the householder free
+        // to make deliveries. Travelling sellers keep their own clothes.
+        public bool AtCounter(Person seller, out ResidentAppearance who)
+        {
+            if (seller <= Person.Keeper)
+                foreach (var spot in spots)
+                    if (spot.InShop && spot.Arg == (byte)seller &&
+                        ServiceBay.TryGet(island, spot.Link, out var bay))
+                    {
+                        who = ResidentAppearance.Local(island.Seed, (1UL << 32) + (uint)spot.Link, bay.Work);
+                        return true;
+                    }
+            who = default;
+            return false;
+        }
+
         RunPlan(IIsland island, uint round, byte edition, Mounted mounted)
         {
             Edition = edition;
