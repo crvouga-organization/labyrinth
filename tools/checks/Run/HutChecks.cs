@@ -64,6 +64,35 @@ namespace Labyrinth.Checks
                 var sample = island.Sample(hut.At(i * .2f, j * .2f));
                 Require(sample.Y < hut.Deck && sample.Depth == 0, name + " has a buried or flooded board");
             }
+            // Check the outside of the physical stone sill, including
+            // the parts hidden by the wall. Keep these probes independent
+            // of the orientation of the natural survey.
+            const float x = WoodlandHut.Half + WoodlandHut.Skin / 2;
+            const float z = WoodlandHut.Depth + WoodlandHut.Skin / 2;
+            for (int side = -1; side <= 1; side += 2)
+            for (int i = -60; i <= 60; i++)
+            {
+                var a = island.Sample(hut.At(x * side, z * i / 60));
+                var b = island.Sample(hut.At(x * i / 60, z * side));
+                Require(a.Y < hut.Deck && b.Y < hut.Deck && a.Depth == 0 && b.Depth == 0,
+                        name + " has a flooded sill or a ridge through the floor");
+            }
+
+            // An isolated wet vertex between timber samples is sufficient.
+            // Move just the water surface. Leave the deck and bank in place.
+            var frame = island.Frame;
+            int cell = SurveyGrid.Index(frame.ToGeographic(hut.Center));
+            Point basin = frame.ToWorld(SurveyGrid.At(cell));
+            if (!hut.Inside(basin)) basin = hut.At(x, z);
+            Surface Soak(Point p)
+            {
+                var s = island.Sample(p);
+                return !p.Equals(basin) ? s : new Surface(s.Y, s.Y + .01f, s.Moisture, s.Fertility,
+                                                         s.Flood, s.Cover, s.Wear, s.Flow);
+            }
+            Require(hut.DryPlate(frame, island.Sample) && !hut.DryPlate(frame, Soak) &&
+                    hut.DryPlate(frame, island.Sample), name + " did not respond to a wet bank");
+
             for (int i = 0; i <= hut.Steps; i++)
             {
                 Point at = i > 0 ? hut.At(0, hut.Along(i)) : hut.Caller;

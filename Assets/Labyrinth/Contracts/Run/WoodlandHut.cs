@@ -61,6 +61,49 @@ namespace Labyrinth.Contracts
             Center = center; Front = front; Deck = deck; Base = foot; Steps = steps;
         }
 
+        // The bank consists of triangles on the north-up survey. Between
+        // two timbers a wet vertex or the tip of a ridge can be missed.
+        // On a clipped triangle the extreme bed and water heights are at
+        // a survey vertex, a sill corner or an edge crossing the sill.
+        internal bool DryPlate(Geography frame, Func<Point, Surface> sample)
+        {
+            const float x = Half + Skin / 2, z = Depth + Skin / 2;
+            const int step = SurveyGrid.Step;
+            bool Dry(Point p)
+            {
+                var s = sample(p);
+                return s.Depth == 0 && s.Y < Deck;
+            }
+            // Include either diagonal. A channel turns the ordinary
+            // triangulation across a bank. Every point remains on the sill.
+            bool Side(Point a, Point b)
+            {
+                Point u = frame.ToGeographic(a), v = frame.ToGeographic(b);
+                bool Cross(float from, float to)
+                {
+                    float end = Max(from, to);
+                    for (float t = Ceiling(Min(from, to) / step) * step; t < end; t += step)
+                        if (!Dry(a + (b - a) * ((t - from) / (to - from)))) return false;
+                    return true;
+                }
+                return Dry(a) && Cross(u.X, v.X) && Cross(u.Z, v.Z) &&
+                       Cross(u.X - u.Z, v.X - v.Z) && Cross(u.X + u.Z, v.X + v.Z);
+            }
+            // The half-diagonal is shorter than one survey interval.
+            int cell = SurveyGrid.Index(frame.ToGeographic(Center));
+            if (cell < 0) return false;
+            Point here = SurveyGrid.At(cell);
+            for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+            {
+                Point p = frame.ToWorld(here + new Point(i, j) * step);
+                Point local = Local(p);
+                if (Abs(local.X) <= x && Abs(local.Z) <= z && !Dry(p)) return false;
+            }
+            Point a = At(-x, -z), b = At(x, -z), c = At(x, z), d = At(-x, z);
+            return Side(a, b) && Side(b, c) && Side(c, d) && Side(d, a);
+        }
+
         // Measure the full timber plate. Try each tread count from the top
         // down. A landing must meet the bank across the width of the doorway.
         internal static WoodlandHut Fit(IIsland island, Pitches land, Point at, Point road, out Point[] trail)
@@ -102,7 +145,7 @@ namespace Labyrinth.Contracts
                         return null;
                 }
                 var hut = new WoodlandHut(at, front, deck, low - .18f, n);
-                if (!land.Walk(hut.Foot, at, 1.1f)) return null;
+                if (!hut.DryPlate(island.Frame, island.Sample) || !land.Walk(hut.Foot, at, 1.1f)) return null;
                 trail = land.Trail(road, hut.Foot);
                 if (trail != null && (trail[trail.Length - 2] - hut.Foot).Dot(front) > 0) return hut;
                 return null;
