@@ -196,7 +196,7 @@ internal static partial class Shot {
       int first = points.Count; foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     }
-    foreach (var b in seen) if (b.Holds != null) Part(b.Holds, System.Numerics.Matrix4x4.CreateRotationY(b.Facing.Yaw) * System.Numerics.Matrix4x4.CreateTranslation(b.At.X + b.Facing.X * .52f, Floor(b.At) + .6f, b.At.Z + b.Facing.Z * .52f));
+    foreach (var b in seen) if (b.Holds != null) DisplayGlass(pack, rows, b.Holds, b.At + b.Facing * .52f, Floor(b.At) + .6f, b.Facing.Yaw, cam, picture);
     foreach (var b in seen) if (b.Pose.Lantern.Carried) Part(lamp ??= Fittings.HandLamp(), b.Pose.Lantern.Place);
     var have = new DayLife.Held[DayLife.Most];
     foreach (var b in seen) for (int i = 0, n = DayLife.Have(b.Pose, b.Last, b.Wears.Shape.Height, have); i < n; i++) Part(Fittings.Daily(have[i].What), have[i].At);
