@@ -13,7 +13,7 @@ namespace Labyrinth.Motion
     {
         public readonly Point Bed, Headward, Pillow;
         public readonly float MatY, PillowY, HalfLength;
-        public readonly bool Issued;
+        public readonly bool Issued, Stacked;
         public readonly float HalfWidth;
         public bool Active => Headward.Squared > 0.5f;
 
@@ -21,19 +21,19 @@ namespace Labyrinth.Motion
             : this(bed, headward, matY, pillow, pillowY, Interior.MatLength, false) { }
 
         BedSupport(Point bed, Point headward, float matY, Point pillow, float pillowY, float length, bool issued,
-                   float halfWidth = 0)
+                   float halfWidth = 0, bool stacked = false)
         {
             if (!bed.Finite || !pillow.Finite || !headward.Finite || Abs(headward.Squared - 1) > 0.001f ||
                 !Finite(matY) || !Finite(pillowY) || pillowY <= matY || !Finite(length) || length <= 0)
                 throw new ArgumentException("Invalid bed support");
             Bed = bed; Headward = headward; Pillow = pillow;
             MatY = matY; PillowY = pillowY;
-            HalfLength = length * 0.5f; Issued = issued;
+            HalfLength = length * 0.5f; Issued = issued; Stacked = stacked;
             HalfWidth = halfWidth > 0 ? halfWidth : issued ? .42f : Interior.MatWidth * .5f;
         }
 
         public static BedSupport Aboard(in ShipBerth berth) => new BedSupport(
-            berth.Center, new Point(0,-1), berth.MatY, berth.Pillow, berth.PillowY, 2 * berth.Half.Z, false, berth.Half.X);
+            berth.Center, new Point(0,-1), berth.MatY, berth.Pillow, berth.PillowY, 2 * berth.Half.Z, false, berth.Half.X, berth.Number > 0);
 
         // StreetFronts.Entry gives issued beds a shorter, narrower roll.
         // The curved bolster sits 212 mm in from the end even in a shallow room.
@@ -156,6 +156,13 @@ namespace Labyrinth.Motion
             float turn = Ease(settling / 0.42f);
             float sit = Ease((settling - 0.09f) / 0.54f);
             float lie = Ease((settling - 0.41f) / 0.59f);
+            if (bed.Stacked)
+            {
+                // A box berth is too low for an upright entry. Roll
+                // lengthwise in the aisle, then slide in under the board.
+                lie = Ease((settling - .20f) / .59f);
+                sit = Ease((settling - .55f) / .45f);
+            }
             float h = shape.Height;
             float face = (-bed.Headward).Yaw;
             // Keep one turn across the +/- pi seam. A breathing shoulder
@@ -194,6 +201,12 @@ namespace Labyrinth.Motion
             var skull = Bend(pose.Head - pose.Neck, head - neck);
             var start = pose.Pelvis;
             pose.Pelvis = Vector3.Lerp(pose.Pelvis, pelvis, sit);
+            if (bed.Stacked)
+            {
+                float liftTo = start.Y + (pelvis.Y - start.Y) * lie;
+                float overhead = Harbor.Deck - ShipLayout.DeckThickness - .18f;
+                pose.Pelvis.Y = Min(liftTo, overhead - shoulders.Y - collar.Y - skull.Y);
+            }
             pose.Chest = pose.Pelvis + shoulders;
             pose.Neck = pose.Chest + collar;
             pose.Head = pose.Neck + skull;
@@ -228,7 +241,9 @@ namespace Labyrinth.Motion
             float run = Min(edge, Run(reach, dy, apart)) - (sign == leadingHand ? 0.013f * h : 0);
             var heel = hip + up * dy + side * apart + forward * run;
             var ankle = Vector3.Lerp(start + Vector3.Transform(foot.Ankle - start, turn), heel, slide);
-            ankle.Y += (bed.MatY - foot.Sole.Y) * Ease(settling / 0.105f) * (1 - slide)
+            float rise = bed.Stacked ? Ease((settling - (sign == leadingHand ? .12f : .22f)) / .49f) :
+                Ease(settling / 0.105f);
+            ankle.Y += (bed.MatY - foot.Sole.Y) * rise * (1 - slide)
                        + 0.19f * slide * (1 - slide);
             var knee = Solve(hip, ref ankle, pole, shape.Thigh, shape.Shin);
             var normal = Vector3.Normalize(Vector3.Lerp(foot.Normal, -forward, slide));

@@ -161,6 +161,8 @@ namespace Labyrinth.Checks
             var harbor = new Harbor(new Point(3,61));
             var fit = new SleepClearance();
             int cases = 0;
+            float headroom = 99;
+            string least = "";
             for (int seat = 0; seat < Rules.Crew; ++seat)
             {
                 var cut = Outfit.Crew(People, seat);
@@ -185,7 +187,19 @@ namespace Labyrinth.Checks
                         input.Bed.Active && input.Bed.Bed.Equals(bunk.Center), "wrong berth");
                     var restored = new BodyMotion(cut).Step(input, Rules.Seconds);
                     BodyPose settled = default;
-                    for (int i = 0; i < 3*Rules.Hz; ++i) settled = rig.Step(input, Rules.Seconds);
+                    for (int i = 0; i < 3*Rules.Hz; ++i)
+                    {
+                        settled = rig.Step(input, Rules.Seconds);
+                        if (n == 0) continue;
+                        bool under = (n == 1 || n == 3) && Abs(settled.Head.X-bunk.Center.X) < bunk.Half.X+.19f;
+                        float clearance = (under ? ShipLayout.Floor + ShipBerth.Frame+ShipBerth.Tier-.071f :
+                                           Harbor.Deck-ShipLayout.DeckThickness) - settled.Head.Y-.158f;
+                        if (clearance < headroom)
+                        {
+                            headroom = clearance;
+                            least = $"seat {seat} bed {n} frame {i}";
+                        }
+                    }
                     Require(settled.Life == Condition.Asleep && settled.Blink == 1 && settled.Recline == 1 &&
                         Vector3.Distance(settled.Head, restored.Head) < .001f &&
                         Vector3.Distance(settled.Pelvis, restored.Pelvis) < .001f, "sleeper changed beds on reload");
@@ -199,6 +213,8 @@ namespace Labyrinth.Checks
                 "a planted foot lost the companionway pitch");
             Console.WriteLine($"Ship sleepers {cases}, end margin {fit.EndMargin*1000:F1} mm, " +
                 $"side margin {fit.SideMargin*1000:F1} mm, lowest {fit.Low*1000:F1} mm at {fit.Lowest}");
+            Console.WriteLine($"Tightest bunk entry {headroom*1000:F1} mm at {least}");
+            Require(headroom > 0, "head passed through another bunk or deck");
             Require(fit.EndMargin > 0 && fit.SideMargin > 0 && fit.Low > -.012f, "crew leaves the bunk");
         }
 

@@ -214,6 +214,13 @@ namespace Labyrinth.Checks
             // contact in the channel must still scatter water.
             var harbor = island.Port.Harbor;
             Point inside = harbor.Ship + new Point(-.75f, 0);
+            var clothes = new Labyrinth.Motion.Drench();
+            clothes.Observe(island, inside, ShipLayout.Floor, 1);
+            Require(clothes.Amount == 0, "the hold soaked a dry coat");
+            clothes.Observe(island, harbor.Boat(Harbor.Journey/2), ShipLayout.Floor, 1);
+            Require(clothes.Amount == 1, "a coat ignored the open water");
+            clothes.Observe(island, inside, ShipLayout.Floor, 1);
+            Require(clothes.Amount > .9f && clothes.Amount < 1, "the hold must let a wet coat dry gradually");
             var wake = new WaterMarks(island);
             for (int j = 0; j < 60; ++j)
                 wake.Body(1, inside + new Point(0, -.02f*j), ShipLayout.Floor, 1.76f, .3f, 1 + j/60.0, 0);
