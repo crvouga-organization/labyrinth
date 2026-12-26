@@ -11,6 +11,11 @@ namespace Labyrinth.Tests.Journey
 {
     public sealed class JourneyTests
     {
+        // Two full crossings and both returns run in one test to preserve
+        // the transfer. Shared Editor runs have taken 182 s including reloads.
+        // JourneyDriver still enforces its own tick limits on every leg.
+        const int TwoIslandMilliseconds = 300_000;
+
         static string ReviewDirectory()
         {
             var args = System.Environment.GetCommandLineArgs();
@@ -20,7 +25,7 @@ namespace Labyrinth.Tests.Journey
             return Path.GetFullPath(Path.Combine(Application.dataPath, "../.local/review"));
         }
 
-        [Test]
+        [Test, TimeoutAttribute(TwoIslandMilliseconds)]
         public void BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce()
         {
             // The Editor and portable survey must record the same rejected bank.
@@ -49,7 +54,7 @@ namespace Labyrinth.Tests.Journey
             recording.Complete(reports);
         }
 
-        [Test]
+        [Test, TimeoutAttribute(TwoIslandMilliseconds)]
         public void ALoadedCrewReturnsAlongTheWorkingPier()
         {
             // A resident passing the quay stores deflected a returning crew
