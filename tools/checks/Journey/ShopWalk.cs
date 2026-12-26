@@ -2,6 +2,7 @@ using System;
 using System.Security.Cryptography;
 using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
+using Labyrinth.Life;
 using Labyrinth.Simulation;
 using Labyrinth.World;
 
@@ -78,9 +79,7 @@ namespace Labyrinth.Tests.Journey
                 }
                 if (spot.InShop)
                 {
-                    Go(bay.Aisle);
-                    Go(bay.Turn);
-                    Go(bay.Approach);
+                    LeaveShop(bay);
                     ++indoors;
                     Console.WriteLine($"Service {Site.Seed} {who} at home {spot.Link} through {bay.Approach}, " +
                                       $"counter {bay.Caller.Distance(spot.At):F2} m, paid {spent}, walked back out.");
@@ -105,6 +104,49 @@ namespace Labyrinth.Tests.Journey
             }
             Check(indoors == available, $"only {indoors} of {available} service counters in use");
             Console.WriteLine($"Shops {Site.Seed} {indoors} indoors and {outdoors} outdoor pitches");
+        }
+
+        // When a housemate is already on the way home, compare a buyer
+        // leaving against one still at the counter. Both are real inputs.
+        void LeaveShop(ServiceBay bay)
+        {
+            int peer = -1;
+            foreach (ref readonly var r in life.Village.Residents)
+                if (r.Home.Approach.Equals(bay.Approach) && r.Errand is Errand.Return or Errand.Bed &&
+                    !r.Home.Inside(r.Position) && r.Position.Distance(bay.Approach) < 2)
+                {
+                    peer = r.Id;
+                    break;
+                }
+            using var stay = peer < 0 ? null : Fork();
+            float moved = 0;
+            int replay = -1;
+            void Watch()
+            {
+                if (peer < 0) return;
+                var r = life.Village.Residents[peer];
+                float flank = MathF.Abs((r.Position - bay.Approach).Dot(r.Home.Outward.Right));
+                if (r.Errand != Errand.Bed || r.Home.Inside(r.Position)) return;
+                moved = MathF.Max(moved, flank);
+                if (replay >= 0 || flank < .23f) return;
+                replay = (int)game.Tick;
+                Reload();
+            }
+            Go(bay.Aisle);
+            Go(bay.Turn, witness: Watch);
+            Go(bay.Approach, witness: Watch);
+            if (replay < 0) return;
+            int delta = (int)(game.Tick - stay.game.Tick);
+            stay.Wait(delta);
+            var free = stay.life.Village.Residents[peer];
+            var held = life.Village.Residents[peer];
+            Check(moved > StreetPassage.Radius(held) && !held.Home.Inside(held.Position),
+                "walker never made space at the door");
+            Check(held.Position.Distance(game[0].Position) + .001f >= StreetPassage.Radius(held) + Mechanics.SailorRadius,
+                "the returning resident overlapped the departing customer");
+            Console.WriteLine($"Entry on {Site.Seed} home {held.Home.Plot}, resident {peer}, replay at {replay}, " +
+                $"side step {moved:F3} m, depth after {delta} ticks occupied {held.Home.Depth(held.Position):F3} m, " +
+                $"clear {free.Home.Depth(free.Position):F3} m.");
         }
 
         int ChooseService(Func<Choice, bool> want)

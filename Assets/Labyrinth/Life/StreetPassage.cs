@@ -43,6 +43,36 @@ namespace Labyrinth.Life
             path.Points[3] = exit;
         }
 
+        // A customer already inside cannot pass a returning householder
+        // head-on. Back out to the actual street approach and leave the
+        // threshold to them. Only the observed, occupied leg is reserved.
+        void YieldEntry(Home home, Motion m, Footpath path, ReadOnlySpan<Neighbour> crowd, float radius)
+        {
+            Point turn = home.Turn, anchor = home.Approach;
+            if (Neighbour.Clear(crowd, m.Position, turn, .03f)) return;
+            Point across = home.Outward.Right;
+            foreach (var other in crowd)
+            {
+                float depth = home.Depth(other.At);
+                if (depth <= home.Depth(m.Position) || depth > home.Depth(turn) + other.Space ||
+                    MathF.Abs((other.At - home.Door).Dot(across)) > other.Space + .03f ||
+                    !ground.Visible(m.Position, m.Y + .96f, other.At, ground.Height(other.At) + .96f)) continue;
+                if (!ground.Clear(m.Position, anchor, radius, home.Plot, home) ||
+                    !Neighbour.Clear(crowd, m.Position, anchor, .03f)) return;
+
+                float sign = (other.At - home.Door).Dot(across) > 0 ? -1 : 1;
+                for (int i = 0; i < 2; ++i, sign = -sign)
+                {
+                    Point aside = anchor + across * (sign * MathF.Max(1, other.Space + .23f));
+                    if (!ground.Clear(anchor, aside, radius) || !ground.Clear(aside, anchor, radius) ||
+                        !Neighbour.Clear(crowd, anchor, aside, .03f)) continue;
+                    WaitBeside(path, anchor, aside, turn, m.Position.Distance(anchor) < .065f);
+                    path.Points[path.Count++] = home.Bed;
+                    return;
+                }
+            }
+        }
+
         // Separate beds can feed the same narrow turn. Before two
         // shoulders meet, give the person nearer that turn room to pass.
         // Both walkers see the same previous positions. A crowded save

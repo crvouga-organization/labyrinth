@@ -132,17 +132,21 @@ namespace Labyrinth.Life
                     path.Points[path.Count++] = goal;
                 }
                 if (source == Source.Resident && !crowd.IsEmpty && home.Fitted && path.Index == 0 &&
-                    path.Count == 2 && path.Points[0].Equals(home.Turn) && goal.Equals(home.Approach))
-                    ShareTurn(id, home, m, path, crowd, radius);
+                    path.Count == 2 && path.Points[0].Equals(home.Turn))
+                {
+                    if (goal.Equals(home.Approach)) ShareTurn(id, home, m, path, crowd, radius);
+                    else if (goal.Equals(home.Bed)) YieldEntry(home, m, path, crowd, radius);
+                }
                 // A bedroom turn at an endboard can have only a few
                 // millimetres to spare. Finish the leg in both directions.
                 if (path.Index + 1 < path.Count && m.Position.Distance(path.Points[path.Index]) < .001f)
                 {
                     // A pause beside the opening lasts until both shoulders
                     // will fit on the way back into the lane.
-                    if (path.Index > 0 && path.Points[path.Index - 1].Equals(path.Points[path.Index + 1]) &&
+                    if (path.Index > 0 && path.Index + 2 < path.Count &&
+                        path.Points[path.Index - 1].Equals(path.Points[path.Index + 1]) &&
                         (!Neighbour.Clear(crowd, m.Position, path.Points[path.Index + 1], .03f) ||
-                         !Neighbour.Clear(crowd, path.Points[path.Index + 1], goal, .03f)))
+                         !Neighbour.Clear(crowd, path.Points[path.Index + 1], path.Points[path.Index + 2], .03f)))
                     {
                         Face(ref m, home.Door, 4.35f);
                         Wait(source, id, ref m, path, home, kg);
@@ -190,6 +194,11 @@ namespace Labyrinth.Life
                 neighbours[crowd.Length] = new Neighbour(glass.Position, Harbor.CargoRadius + .25f, false);
                 crowd = neighbours.AsSpan(0, crowd.Length + 1);
             }
+            // A side step out in the street has no private door jambs.
+            // Both ends of the step must clear the outside of the sill.
+            if (privateWay && home.Fitted && home.Depth(m.Position) < -.2f - radius &&
+                home.Depth(path.Points[path.Index]) < -.2f - radius)
+                owner = -1;
             Point toward = path.Points[path.Index] - m.Position;
             float distance = toward.Length;
             Point heading = toward.Unit;
