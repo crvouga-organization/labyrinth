@@ -111,9 +111,10 @@ namespace Labyrinth.Checks
                 {
                     foreach (int _ in stock.Prepare(new[] { kind })) { }
                     var build = stock[kind];
-                    feet.Add(kind,foot = build.Levels.Max(level => level.Corners.Min(c => c.Position.Y))/build.Habit.Height);
+                    feet.Add(kind,foot = build.Levels.Max(level => level.Corners.Min(c => c.Position.Y)));
                 }
-                float bed = BedHeight(terrain,new V(tree.At.X,0,tree.At.Z)), over = forest.Heights[i]+foot*tree.Height-bed;
+                var fit = new Forest.Fit(tree, stock[kind], woods.RegionalFlora);
+                float bed = BedHeight(terrain,new V(tree.At.X,0,tree.At.Z)), over = forest.Heights[i]+foot*fit.Size-bed;
                 if (over > worst) (worst,where) = (over,$"{tree.Kind} at {tree.At}, ground {ground(tree.At):F2} m, drawn {bed:F2} m");
                 count++;
             }

@@ -35,7 +35,8 @@ namespace Labyrinth.Contracts
     {
         const int Side = SurveyGrid.Side, Span = SurveyGrid.Span, Bin = 8;
         static readonly ConditionalWeakTable<IIsland, Woods> charts = new ConditionalWeakTable<IIsland, Woods>();
-        static readonly ConditionalWeakTable<IIsland, Woods>.CreateValueCallback mount = island => new Woods(Grow(island));
+        static readonly ConditionalWeakTable<IIsland, Woods>.CreateValueCallback mount = island =>
+            new Woods(Grow(island), (island as ILayeredIsland)?.Atlas?.RegionalFlora == true);
         public static Woods For(IIsland island) => charts.GetValue(island, mount);
 
         // Only the stems the chart lists, as runs of the first edition had them.
@@ -46,11 +47,15 @@ namespace Labyrinth.Contracts
         readonly int[] first, listed;
         readonly int left, low, wide, deep;
         public IReadOnlyList<Trunk> Trunks { get; }
+        // Regional surveys record the crown separately from the height.
+        // The first charts used a single scale for the whole tree.
+        public bool RegionalFlora { get; }
         public int Count => trunks.Length;
         public ref readonly Trunk this[int i] => ref trunks[i];
 
-        Woods(Trunk[] all)
+        Woods(Trunk[] all, bool regionalFlora)
         {
+            RegionalFlora = regionalFlora;
             trunks = all;
             Trunks = Array.AsReadOnly(all);
             float x0 = 0, z0 = 0, x1 = 0, z1 = 0;
@@ -149,7 +154,7 @@ namespace Labyrinth.Contracts
         {
             var kept = new List<Trunk>(trunks.Length);
             foreach (var t in trunks) if (!gone(t)) kept.Add(t);
-            return kept.Count == trunks.Length ? this : new Woods(kept.ToArray());
+            return kept.Count == trunks.Length ? this : new Woods(kept.ToArray(), RegionalFlora);
         }
     }
 }

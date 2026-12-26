@@ -136,6 +136,16 @@ represent the history at arrival. There is no annual fruiting simulation.
 Previously issued charts replay their original placement and species rules
 so saved routes and contacts stay intact.
 
+For a [rendered tree](../../Assets/Labyrinth/Rendering/Nature/Trees/Forest.cs)
+fit the envelope of its three baked levels to the measured height and
+spread. The workshop leaves 1% above the highest tip and 2% beyond the
+longest lateral branch. The turn carries that horizontal scale relative to
+height. The variation value carries both its original byte and a fractional
+correction to the nominal butt. The corrections taper out into the limbs.
+Real flares, leaning branches and moving foliage still extend beyond the
+circular contact at the foot. Faraway views use the same envelope on the
+rotating plate. Issued charts keep their original uniform scale.
+
 ## Falsifiable checks
 
 Run `./lab check world --epochs --seed 0 --count 40 --archive` in a private export.
@@ -153,6 +163,11 @@ check suitability and ensure the root is dry and clear of wear.
 On the same occupied island increase hoof traffic on one quadrat. Check
 that the mature recruits leave it, distant trees stay fixed and that
 neither the graded bank nor its original inventory changed.
+Run `./lab check presentation levels` to vary the crown while preserving
+height, butt and all 256 variations. The `surfaces --assets` check also
+measures plate dimensions in the mounted trees and checks a warmed
+all-around view with two shadow lists for allocations. The district root
+check measures actual bark vertices against the fitted ground triangles.
 
 In the offline survey at `b3d0d6b`, seeds 0–39 supported all 74 species
 in each cohort. Brook beard first appeared on seed 21. Its nine original

@@ -153,8 +153,8 @@ namespace Labyrinth.Rendering
             Calls += 4;
         }
 
-        // Turned about its stem and scaled, with the free draw of the tree in a
-        // place that a turn about the vertical leaves empty.
+        // The sine and cosine carry crown width relative to the height.
+        // The draw and butt correction share the unused entry below them.
         static Matrix4x4 Place(float[] from, int i)
         {
             float size = from[i + 3], sine = from[i + 4] * size, cosine = from[i + 5] * size;

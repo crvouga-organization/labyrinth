@@ -68,7 +68,13 @@ internal static partial class Shot {
           var to = placed[d.Build, d.Level]; int pass = ForestPicker.Map(d.List) + 1; var at = lists[d.Build, d.Level][^1][^1]; at[2 * pass] = to.Count / 8; at[2 * pass + 1] = d.Count; to.AddRange(Picker.Placed.Skip(8 * d.From).Take(8 * d.Count));
           sums[d.List] += d.Count * Trees.Stock[d.Build].Triangles[d.Level];
           // How often leaf cards would cover the whole picture, facing every way alike.
-          if (pass == 0) for (int k = d.From; k < d.From + d.Count; k++) { var p = Picker.Placed.AsSpan(8 * k, 4); layers[d.Level] += .5 * Trees.Stock[d.Build].Cards[d.Level] * p[3] * p[3] / Math.Max(9, V.DistanceSquared(new V(p[0], p[1] + 8 * p[3], p[2]), eye)) / (4 * MathF.Pow(MathF.Tan(1.05f / 2), 2) * Aspect); }
+          if (pass == 0) for (int k = d.From; k < d.From + d.Count; k++) {
+            var p = Picker.Placed.AsSpan(8 * k, 8);
+            float across = MathF.Sqrt(p[4] * p[4] + p[5] * p[5]);
+            // Mean area scale for cards facing forward, sideways and up.
+            float area = p[3] * p[3] * (2 * across + across * across) / 3;
+            layers[d.Level] += .5 * Trees.Stock[d.Build].Cards[d.Level] * area / Math.Max(9, V.DistanceSquared(new V(p[0], p[1] + 8 * p[3], p[2]), eye)) / (4 * MathF.Pow(MathF.Tan(1.05f / 2), 2) * Aspect);
+          }
         }
         if (cam.Count == 1) Console.WriteLine($"  forest seen from {eye.X:F0},{eye.Z:F0}: {Picker.Draws.Count} draws, triangles near {sums[0] / 1000:F0}k middle {sums[1] / 1000:F0}k far {sums[2] / 1000:F0}k, casting {sums[3] / 1000:F0}k + {sums[4] / 1000:F0}k + {sums[5] / 1000:F0}k, cards over the picture {layers[0]:F1} + {layers[1]:F1} + {layers[2]:F1}");
       }

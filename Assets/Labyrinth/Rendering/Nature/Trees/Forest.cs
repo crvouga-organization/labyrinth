@@ -43,7 +43,31 @@ namespace Labyrinth.Rendering
         }
 
         public TreeStock.Build Of(in Trunk t) => Stock[TreeSpecies.Index(t)];
-        public float Scale(in Trunk t) => t.Height / Of(t).Habit.Height;
+        // Fit all three axes of the same built tree. A short tree on a
+        // windy shoulder can retain long lateral branches. Use its own
+        // butt radius where the player can bump into it. The eight floats
+        // sent to either renderer still cover the entire instance.
+        internal readonly struct Fit
+        {
+            public readonly float Size, Across, Draw;
+            public Fit(in Trunk tree, TreeStock.Build build, bool regional)
+            {
+                var habit = build.Habit;
+                Size = tree.Height / habit.Height;
+                Across = 1;
+                Draw = tree.Draw / 255f;
+                if (!regional || tree.Kind == Timber.Snag) return;
+                // Use the envelope of all three built levels, including the
+                // longest branch. The workshop pads it 1% above and 2% out.
+                // Across is horizontal scale relative to the fitted height.
+                Size = tree.Height / build.Tall;
+                Across = MathF.Min(tree.Crown / Size, 32) / build.Wide;
+                float butt = tree.Radius / (habit.Bole * Size * Across);
+                // Negative draws carry the original byte in the whole part
+                // and the radial correction at the root in the fraction.
+                Draw = -(tree.Draw + Rules.Clamp(butt * .25f, .001f, .999f)) / 256;
+            }
+        }
 
         static ushort Share(float metres) => (ushort)(Rules.Clamp(metres / 32, 0, 1) * 65535 + .5f);
 
@@ -54,8 +78,13 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < Woods.Count; i++)
             {
                 var t = Woods[i];
+                var build = Of(t);
+                var fit = new Fit(t, build, Woods.RegionalFlora);
+                ushort wide = Share(build.Wide * fit.Across), tall = Share(build.Tall);
                 for (int k = 0; k < 4; k++)
-                    all[4 * i + k] = new PlateCorner { X = t.At.X, Y = Heights[i], Z = t.At.Z, Size = Scale(t), Side = (byte)(k & 1), Rise = (byte)(k >> 1), Form = (byte)Of(t).Index, Draw = t.Turn, Wide = Share(Of(t).Wide), Tall = Share(Of(t).Tall) };
+                    all[4 * i + k] = new PlateCorner { X = t.At.X, Y = Heights[i], Z = t.At.Z, Size = fit.Size,
+                        Side = (byte)(k & 1), Rise = (byte)(k >> 1), Form = (byte)build.Index, Draw = t.Turn,
+                        Wide = wide, Tall = tall };
                 int f = 6 * i, v = 4 * i;
                 faces[f] = v; faces[f + 1] = v + 1; faces[f + 2] = v + 3; faces[f + 3] = v; faces[f + 4] = v + 3; faces[f + 5] = v + 2;
             }

@@ -16,7 +16,7 @@ namespace Labyrinth.Rendering
         readonly Square[] squares;
         readonly int[] order;
         readonly V4[] where;                 // root and scale
-        readonly V4[] turned;                // sine, cosine, unused, draw
+        readonly V4[] turned;                // sine and cosine scaled by crown, unused, draw and butt
         readonly byte[] build;
         readonly float[] tall, wide;
         // Three levels for the eye. Then the nearest shadow map with the middle
@@ -30,13 +30,10 @@ namespace Labyrinth.Rendering
         // every frond is outlined against the sky, even on the second map.
         public static bool SolidShadow(Timber kind, int level) => level == 2 && kind != Timber.Palm;
         readonly float[] away;
-        readonly Nearest nearest;
-        sealed class Nearest : IComparer<int>
-        {
-            readonly float[] away;
-            public Nearest(float[] away) => this.away = away;
-            public int Compare(int a, int b) => away[a] != away[b] ? away[a].CompareTo(away[b]) : a - b;
-        }
+        // Keep the comparison itself. Adapting an IComparer on every Sort
+        // allocates a delegate per visible form and level on the CPU.
+        readonly Comparison<int> nearest;
+        int ByDistance(int a, int b) => away[a] != away[b] ? away[a].CompareTo(away[b]) : a - b;
         readonly List<int>[,] lists;
         public float[] Placed = new float[8 * 1024];
         public readonly struct Draw
@@ -53,15 +50,16 @@ namespace Labyrinth.Rendering
             var woods = forest.Woods;
             int n = woods.Count;
             where = new V4[n]; turned = new V4[n]; build = new byte[n]; tall = new float[n]; wide = new float[n];
-            order = new int[n]; away = new float[n]; nearest = new Nearest(away);
+            order = new int[n]; away = new float[n]; nearest = ByDistance;
             var keys = new long[n];
             for (int i = 0; i < n; i++)
             {
                 var t = woods[i]; var b = forest.Of(t);
-                float size = forest.Scale(t), a = t.Turn * (6.2831853f / 255);
-                where[i] = new V4(t.At.X, forest.Heights[i], t.At.Z, size);
-                turned[i] = new V4(MathF.Sin(a), MathF.Cos(a), 0, t.Draw / 255f);
-                build[i] = (byte)b.Index; tall[i] = b.Tall * size; wide[i] = b.Wide * size + .4f;
+                var fit = new Forest.Fit(t, b, woods.RegionalFlora);
+                float a = t.Turn * (6.2831853f / 255);
+                where[i] = new V4(t.At.X, forest.Heights[i], t.At.Z, fit.Size);
+                turned[i] = new V4(MathF.Sin(a) * fit.Across, MathF.Cos(a) * fit.Across, 0, fit.Draw);
+                build[i] = (byte)b.Index; tall[i] = b.Tall * fit.Size; wide[i] = b.Wide * fit.Size * fit.Across + .4f;
                 order[i] = i;
                 keys[i] = ((long)(MathF.Floor(t.At.Z / Tile) + 4096) << 40) + ((long)(MathF.Floor(t.At.X / Tile) + 4096) << 20);
             }

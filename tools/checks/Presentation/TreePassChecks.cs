@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Numerics;
 using System.Text.RegularExpressions;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
@@ -33,7 +34,80 @@ namespace Labyrinth.Checks
             Require(shared.Contains(FormattableString.Invariant($"TreeReach = float3({Forest.Close}, {Forest.Mid}, {Forest.Far});")), "the shader hands trees over at other distances than the picker");
             Require(!ForestPicker.SolidShadow(Timber.Palm, 2) && !ForestPicker.SolidShadow(Timber.Holm, 1) &&
                     ForestPicker.SolidShadow(Timber.Holm, 2), "A distant palm lost its fronds or close shadows lost their leaves");
+            CheckCrownFit();
             Console.WriteLine($"Trees: depth and colour share {a.Length} lines that make their corners");
+        }
+
+        static void CheckCrownFit()
+        {
+            var habit = TreeSpecies.Habit((int)Timber.Holm * TreeSpecies.Forms);
+            var build = new TreeStock.Build { Habit = habit, Wide = habit.Spread * 1.2f, Tall = habit.Height * 1.1f };
+            for (int draw = 0; draw < 256; draw++)
+            {
+                Trunk Olive(float width) => new Trunk(default, 4.2f, .16f, width, Timber.Holm, 4, 123,
+                                                       (byte)draw, 80, false, true);
+                var tree = Olive(2.5f);
+                var fit = new Forest.Fit(tree, build, true);
+                var narrow = new Forest.Fit(Olive(2), build, true);
+                var issued = new Forest.Fit(tree, build, false);
+                Require(issued.Size == tree.Height / habit.Height && issued.Across == 1 && issued.Draw == draw / 255f,
+                        "An issued tree changed shape");
+                Require(fit.Size == narrow.Size && fit.Across > narrow.Across &&
+                        MathF.Abs(fit.Size * build.Tall - tree.Height) < .0001f &&
+                        MathF.Abs(fit.Across * fit.Size * build.Wide - tree.Crown) < .0001f,
+                        "A wind-pruned olive lost its surveyed spread");
+                foreach (var shape in new[] { fit, narrow })
+                {
+                    // Pass through the actual float precision of m10, then
+                    // recover the bark width at the foot and the draw byte.
+                    float code = -(shape.Draw * .01f * 100) * 256;
+                    float radius = habit.Bole * shape.Across * shape.Size * 4 * (code - MathF.Floor(code));
+                    Require((int)code == draw && MathF.Abs(radius - tree.Radius) < .0001f,
+                            "The rendered butt differs from the contact or changes the leaf tint");
+                }
+            }
+        }
+
+        // Use the stock that the player actually draws. Over a measured
+        // grove the close trees, plate and both shadow lists share the fit.
+        static void CheckForestDraws(Forest forest)
+        {
+            var trees = forest.Woods;
+            if (trees.Count == 0) return;
+            var plates = forest.Plates(out var indices);
+            Require(indices.Length == 6 * trees.Count, "Missing tree plates");
+            for (int i = 0; i < trees.Count; i++)
+            {
+                ref readonly var t = ref trees[i];
+                var plate = plates[4 * i];
+                var build = forest.Of(t);
+                if (!trees.RegionalFlora || t.Kind == Timber.Snag)
+                {
+                    Require(plate.Size == t.Height / build.Habit.Height, "Rescaled an issued tree or snag");
+                    continue;
+                }
+                float unit = 32 * plate.Size / 65535;
+                Require(MathF.Abs(plate.Tall * unit - t.Height) < .002f &&
+                        MathF.Abs(plate.Wide * unit - t.Crown) < .002f, "A tree changed shape at a distance");
+            }
+            var picker = new ForestPicker(forest);
+            int centre = trees.Count / 2;
+            var at = trees[centre].At;
+            var eye = new Vector3(at.X, forest.Heights[centre] + 1.6f, at.Z);
+            var light = Vector3.Normalize(new Vector3(.3f, .8f, -.7f));
+            void Around()
+            {
+                picker.Begin();
+                picker.See(eye, Array.Empty<Vector4>());
+                picker.Cast(0, eye, 15, light, eye);
+                picker.Cast(1, eye, 50, light, eye);
+                picker.End();
+            }
+            Around(); Around();
+            int count = picker.Trees;
+            long bytes = MeasuredBytes(Around);
+            Require(count > 0 && count == picker.Trees && bytes == 0,
+                    $"Tree draw changed from {count} to {picker.Trees} or allocated {bytes} bytes after warm-up");
         }
     }
 }

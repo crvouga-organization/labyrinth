@@ -50,6 +50,20 @@ Shader "Labyrinth/Tree"
             float slice = round(v.normal.w * 127) - 1;
             float3 p = TreeTurned(v.position.xyz * 32) * treePlace.w;
             float3 n = TreeTurned(v.normal.xyz);
+            // On a measured tree the turn already contains the crown's
+            // breadth. The stems taper from their own width into the crown.
+            // Sway is radial distance relative to nominal spread.
+            if (treeTurn.w < 0)
+            {
+                float code = -256 * treeTurn.w;
+                treeTurn.w = floor(code) / 255;
+                float branch = saturate(max(v.facts.y * 3.2 - .40, p.y * .55 - .2));
+                float taper = lerp(4 * frac(code), 1, branch);
+                p.xz *= taper;
+                // Inverse transpose of the local radial and vertical scales.
+                n.y *= dot(treeTurn.xy, treeTurn.xy) * taper;
+                n = normalize(n);
+            }
             float tall = p.y;
             p += Blown(p, n, treePlace.xyz, v.position.w, v.facts.y, v.facts.z);
             o.world = p + treePlace.xyz;
