@@ -250,17 +250,17 @@ namespace Labyrinth.Simulation
             {
                 // Somebody standing on a corner is walking to the one after it.
                 int way = here < there ? 1 : -1, corner = here < there ? here + 1 : here, last = here < there ? there : there + 1;
-                if (here != there && plan.Trails[a][corner].Distance(from) < .6f) corner += way;
-                return here == there || (last - corner) * way < 0 ? goal : plan.Trails[a][corner];
+                if (here != there && plan.Walks[a][corner].Distance(from) < .6f) corner += way;
+                return here == there || (last - corner) * way < 0 ? goal : plan.Walks[a][corner];
             }
-            float to = OnRoad(b >= 0 ? plan.Trails[b][0] : goal, out _), at = OnRoad(from, out float off, to);
+            float to = OnRoad(b >= 0 ? plan.Walks[b][0] : goal, out _), at = OnRoad(from, out float off, to);
             if (off > 2)
             {
                 if (a < 0) return RoadAt(at);
-                Point turn = plan.Trails[a][here];
-                return here > 0 && turn.Distance(from) < 1.2f ? plan.Trails[a][here - 1] : turn;
+                Point turn = plan.Walks[a][here];
+                return here > 0 && turn.Distance(from) < 1.2f ? plan.Walks[a][here - 1] : turn;
             }
-            if (MathF.Abs(to - at) < 1.5f) return b >= 0 ? plan.Trails[b][1] : goal;
+            if (MathF.Abs(to - at) < 1.5f) return b >= 0 ? plan.Walks[b][1] : goal;
             Point next = RoadAt(at + Rules.Clamp(to - at, -3, 3));
             // Round whatever stands at the edge of it, by the middle.
             return off > .5f && !contacts.Clear(from, Floor(from) + .7f, next, Floor(next) + .7f, .35f) ? RoadAt(at) : next;
@@ -306,11 +306,11 @@ namespace Labyrinth.Simulation
         int Track(Point at, out int corner)
         {
             int found = -1;
-            float best = 3.2f;
+            float best = RunPlan.TrailReach;
             corner = 0;
-            for (int i = 0; i < plan.Trails.Count; i++)
+            for (int i = 0; i < plan.Walks.Count; i++)
             {
-                var way = plan.Trails[i];
+                var way = plan.Walks[i];
                 for (int k = 1; way != null && k < way.Length; k++)
                 {
                     Point leg = way[k] - way[k - 1];

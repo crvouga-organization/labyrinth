@@ -21,6 +21,7 @@ namespace Labyrinth.Simulation
             run = null;
             if (!hunting) return;
             plan = begun ?? RunPlan.For(Island, Run) ?? throw new ArgumentException("A hunt needs a surveyed maze");
+            _ = plan.Walks;
             run = saved ?? new RunState(plan);
             if (saved == null) Rouse();
         }

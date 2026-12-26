@@ -9,6 +9,62 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckHutWalk(IIsland island, RunPlan plan)
+        {
+            var walks = plan.Walks;
+            Require(walks.Count == plan.Trails.Count, "a new approach changed the number of trails");
+            int count = 0;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 4096; i++)
+                count += plan.Walks[0].Length + plan.Walks[i % walks.Count].Length;
+            Require(count > 0 && GC.GetAllocatedBytesForCurrentThread() == before && walks == plan.Walks,
+                    "following a path remounted the survey");
+            for (int i = 0; i < walks.Count; i++)
+            {
+                var old = plan.Trails[i];
+                var way = walks[i];
+                if (old == way) continue;
+                Require(plan.Edition >= 3 && way[^1].Equals(plan.Hut.Foot) && way.Where(old.Contains).SequenceEqual(old) &&
+                        way[0].Equals(old[0]) && way.Length > old.Length,
+                        "a detour moved the road, an old turn or the hut steps");
+                var woods = plan.Woods;
+                var stones = Stones.For(island, plan);
+                var land = new Pitches(island);
+                var ranges = WildlifeRoutes.For(island).Ranges;
+                // Remove only the demand for sleeping room. The road,
+                // grades, fitted stands and stone bodies stay installed.
+                var empty = HutApproach.Fit(island, plan, ranges.Where(g => g.BedCount == 0).ToArray());
+                Require(empty == plan.Trails && woods == plan.Woods && stones == Stones.For(island, plan),
+                        "a hut path bent without a resting place or shifted the woodland");
+                for (int j = 1; j < way.Length; j++)
+                {
+                    Point a = way[j-1], b = way[j];
+                    if (old.Contains(a) && old.Contains(b)) continue;
+                    Require(land.Walk(a,b) && !woods.Meets(a,b,.5f,out _), "new hut walk met a tree or a bank");
+                    float y = island.Sample(a).Y;
+                    int steps = (int)MathF.Ceiling(a.Distance(b) / .25f);
+                    for (int k = 1; k <= steps; k++)
+                    {
+                        var p = a + (b-a) * (k/(float)steps);
+                        var s = island.Sample(p);
+                        Require(s.Depth <= .02f && MathF.Abs(s.Y-y) <= .42f * a.Distance(b) / steps + .02f &&
+                                !stones.Blocked(p,s.Y,.5f), "new hut walk faced a wet or blocked step");
+                        y = s.Y;
+                    }
+                    foreach (var range in ranges)
+                    for (int m = 0; m < range.BedCount; m++)
+                    {
+                        var bed = range.Bed(m);
+                        Point p = bed[bed.Count-1].At, d = (b-a).Unit;
+                        Point close = a + d * Rules.Clamp(d.Dot(p-a), 0, a.Distance(b));
+                        Require(p.Distance(close) >= .5f + .5f * range.Species.Length,
+                                "a sleeping animal was left in the middle of a new tread");
+                    }
+                }
+                Console.WriteLine($"seed {island.Seed} skirted occupied beds, added turns {way.Length - old.Length}");
+            }
+        }
+
         static void CheckHut(IIsland island, RunPlan plan)
         {
             string name = $"seed {island.Seed} woodland hut";
@@ -19,6 +75,7 @@ namespace Labyrinth.Checks
             Require(host.AtCounter && door.Kind == SpotKind.Hut && door.Solid == 0 &&
                     host.Y == hut.Deck && host.At.Equals(hut.Host) && door.Y == host.Y, name + " lost its counter");
             Require(plan.Trails.Any(t => t[^1].Distance(hut.Foot) < .01f), name + " lost its approach");
+            CheckHutWalk(island, plan);
             var run = new RunState(plan);
             var built = plan.Built;
             float eye = hut.Deck + 1.56f;

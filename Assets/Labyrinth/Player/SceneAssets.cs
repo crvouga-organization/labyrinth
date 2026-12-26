@@ -80,6 +80,7 @@ namespace Labyrinth.Player
             if (chunks.Count == 0) throw new InvalidDataException("Missing island geometry.");
             Models = (models ?? new DistrictModels(Island, game.Library)).Finish(chunks, Maze);
             routes ??= WildlifeRoutes.For(Island, token);
+            if (Plan != null) _ = Plan.Walks;
             // Picking must use the exact journeys already being drawn. A
             // first click should never rebuild the island's wildlife routes.
             Inspector = new AtlasWildlife(routes, supports);

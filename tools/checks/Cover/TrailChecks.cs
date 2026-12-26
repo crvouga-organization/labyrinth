@@ -50,7 +50,7 @@ namespace Labyrinth.Checks
                 Require(Footpaths.Service(plan,end) == 0, "a hidden approach issued a trail of boot marks");
                 unmarked++;
             }
-            foreach (var route in plan.Trails)
+            foreach (var route in plan.Walks)
             for (int j = 1; j < route.Length; j++)
             {
                 var from = route[j-1];

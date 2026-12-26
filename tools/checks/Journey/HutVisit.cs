@@ -6,6 +6,14 @@ using Labyrinth.Contracts;
 using Labyrinth.Simulation;
 using Labyrinth.World;
 
+namespace Labyrinth.Simulation
+{
+    public sealed partial class Expedition
+    {
+        internal Point CompanionTurn(Point from, Point to) => Guide(from, to);
+    }
+}
+
 namespace Labyrinth.Tests.Journey
 {
     internal sealed partial class JourneyDriver
@@ -24,11 +32,27 @@ namespace Labyrinth.Tests.Journey
         {
             var plan = game.HuntPlan;
             var house = plan.Hut;
-            var trail = plan.Trails.Single(w => w[^1].Distance(house.Foot) < .01f);
+            var trail = plan.Walks.Single(w => w[^1].Distance(house.Foot) < .01f);
             stage = "Follow the trail to Mother Sedge";
             var map = Passages.Country(Site, plan, Mechanics.SailorRadius + .1f, false);
             Route(trail[0], map: map);
-            for (int i = 1; i < trail.Length; i++) Go(trail[i]);
+            var old = plan.Trails.Single(w => w[^1].Distance(house.Foot) < .01f);
+            if (old.Length == 2 && trail.Length == 3 && old[0].Distance(old[1]) > 18)
+            {
+                // A saved companion a metre along the former approach
+                // still knows the way in and can lead us back out.
+                Point from = old[0] + (old[1] - old[0]).Unit;
+                Check(game.CompanionTurn(from,old[1]).Equals(trail[1]) &&
+                      game.CompanionTurn(old[1],from).Equals(trail[1]),
+                      "a companion lost the new turn on an old walk");
+            }
+            for (int i = 1; i < trail.Length; i++)
+            {
+                Go(trail[i]);
+                if (i + 1 >= trail.Length || plan.Walks == plan.Trails) continue;
+                Reload();
+                Check(game.HuntPlan.Walks.Any(w => w.SequenceEqual(trail)), "a hut turn moved on reload");
+            }
             stage = "Step off the bank and visit the counter";
             Point inside = house.At(0, 1.29f);
             Go(inside);

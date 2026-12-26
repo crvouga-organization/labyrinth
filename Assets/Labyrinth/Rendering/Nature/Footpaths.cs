@@ -14,9 +14,9 @@ namespace Labyrinth.Rendering
 
         internal Footpaths(RunPlan plan)
         {
-            for (int i = 0; i < plan.Trails.Count; i++)
+            for (int i = 0; i < plan.Walks.Count; i++)
             {
-                var way = plan.Trails[i];
+                var way = plan.Walks[i];
                 if (i == plan.SalvageTrail || way == null || way.Length < 2) continue;
                 Point end = way[way.Length - 1];
                 bool home = plan.Hut != null && plan.Hut.Foot.Distance(end) < .02f;
