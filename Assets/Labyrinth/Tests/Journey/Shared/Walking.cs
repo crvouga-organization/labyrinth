@@ -112,7 +112,8 @@ namespace Labyrinth.Tests.Journey
             return false;
         }
 
-        void Go(Point target, int seat = 0, Point? face = null, Action witness = null, float pitch = -0.08f)
+        void Go(Point target, int seat = 0, Point? face = null, Action witness = null, float pitch = -0.08f,
+                bool surveyed = false)
         {
             const float arrival = .045f;
             Point origin = game[seat].Position;
@@ -159,11 +160,11 @@ namespace Labyrinth.Tests.Journey
                     }
                 }
                 Point motion = d.Unit * MathF.Min(1, d.Length * 7.45f);
-                // A crossing shoulder can leave us inside a doorway.
-                // Once the crowd clears, first step sideways to regain
-                // the surveyed line so we don't march into the jamb.
+                // A shoulder or a passing animal can push us sideways
+                // against a jamb. Regain the surveyed line before
+                // continuing. Direct interactions keep their own aim.
                 float drift = d.Dot(side);
-                if (pressure >= 0 && !crowded && MathF.Abs(drift) > 2 * arrival)
+                if ((pressure >= 0 || surveyed) && !crowded && MathF.Abs(drift) > 2 * arrival)
                     motion = side * Rules.Clamp(drift * 7.45f, -1, 1);
                 else if (waiting > 0 || backing > 0)
                 {
@@ -193,7 +194,7 @@ namespace Labyrinth.Tests.Journey
         void Route(Point target, int seat = 0, Passages map = null)
         {
             map ??= game.HeldBy(seat) ? loaded : foot;
-            foreach (var p in map.Route(game, target, seat)) Go(p, seat);
+            foreach (var p in map.Route(game, target, seat)) Go(p, seat, surveyed: true);
         }
 
         // Check both complete bodies at the threshold. A route ending on
