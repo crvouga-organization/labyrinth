@@ -10,15 +10,28 @@ namespace Labyrinth.World
     {
         internal sealed partial class Field
         {
+            // On an eight-way grid an easy sloping traverse can look like
+            // a succession of sharp turns. Survey once with the full swing
+            // and once with just the run lost to the elbow. Reuse the same
+            // bank measurements and price both fitted lines in level metres.
+            internal List<Point> Haul(Point start, Point end, CancellationToken token)
+            {
+                var first = Survey(start, end, token, false, out float loaded);
+                if (limits == null || cost[destination] == 0) return first;
+                Array.Clear(cost, 0, count);
+                var second = Survey(start, end, token, true, out float alternative);
+                return second != null && alternative < loaded ? second : first;
+            }
+
             // A diagonal can lose a shoulder between dry nodes. Check
             // both sides of the chosen path at quarter-metre intervals.
             // Retry in the same bank and price field, requiring an exact
             // sweep on edges touching each failed link from then on.
-            internal List<Point> Haul(Point start, Point end, CancellationToken token)
+            List<Point> Survey(Point start, Point end, CancellationToken token, bool projected, out float charge)
             {
                 while (true)
                 {
-                    Search(start, end, token);
+                    Search(start, end, token, projected: projected);
                     if (cost[destination] == 0) break; // A fitted bench joins two fields.
                     bool ready = true;
                     for (int i = destination; previous[i] >= 0; i = previous[i])
@@ -31,7 +44,137 @@ namespace Labyrinth.World
                     if (ready) break;
                     Array.Clear(cost, 0, count);
                 }
-                return To(end, "Loaded approach");
+                charge = 0;
+                if (projected && cost[destination] == 0) return null;
+                var route = To(end, "Loaded approach");
+                if (limits != null && cost[destination] > 0) Ease(route, token, out charge);
+                return route;
+            }
+
+            static float Carry(float length, float rise, float weight) =>
+                length * weight + 3.8f * rise * rise / length + .64f * rise;
+
+            // A bearing is the actual three-dimensional direction taken
+            // by the load, including the grade at the end of this stride.
+            internal readonly struct BearingLine
+            {
+                readonly Point run;
+                readonly float rise, resistance;
+                internal BearingLine(Point axis, float lift, float load = 1)
+                {
+                    float scale = 1 / MathF.Sqrt(axis.Squared + lift * lift);
+                    resistance = load;
+                    run = axis * scale;
+                    rise = lift * scale;
+                }
+
+                internal float Swing(BearingLine next, float arm)
+                {
+                    float pitch = next.rise - rise;
+                    float distance = arm * MathF.Sqrt((next.run - run).Squared + pitch * pitch);
+                    return .5f * (resistance + next.resistance) * distance;
+                }
+            }
+
+            struct Leg
+            {
+                internal float Charge;
+                internal BearingLine Entry, Exit;
+            }
+
+            // Once the two banks are connected, a load need not follow
+            // eight grid headings. Remove only a cheaper, supported bend
+            // whose occupied strip still overlaps the surveyed tread.
+            void Ease(List<Point> route, CancellationToken token, out float charge)
+            {
+                charge = 0;
+                if (route.Count < 2) return;
+                int last = route.Count - 1;
+                var stages = new Leg[last];
+                for (int k = 0; k < last; ++k)
+                    Price(route[k], route[k + 1], false, out stages[k]);
+                int count = 0;
+                BearingLine incoming = default;
+                for (int i = 0; i < last;)
+                {
+                    token.ThrowIfCancellationRequested();
+                    Point a = route[i];
+                    route[count++] = a;
+                    int end = i + 1;
+                    float saving = 0, old = stages[i].Charge;
+                    if (i > 0) old += incoming.Swing(stages[i].Entry, radius);
+                    Leg best = stages[i];
+                    for (int j = i + 2; j <= last; ++j)
+                    {
+                        Point b = route[j];
+                        int k = i + 1;
+                        while (k < j && Segment(route[k], a, b) <= RoadRadius + radius) ++k;
+                        if (k < j) break;
+                        old += stages[j - 1].Charge + stages[j - 2].Exit.Swing(stages[j - 1].Entry, radius);
+                        if (!Price(a, b, true, out Leg leg)) continue;
+                        float gain = old - leg.Charge;
+                        if (i > 0) gain -= incoming.Swing(leg.Entry, radius);
+                        if (j < last) gain += stages[j - 1].Exit.Swing(stages[j].Entry, radius) -
+                                               leg.Exit.Swing(stages[j].Entry, radius);
+                        if (!(gain > saving) || !Clear(a, b)) continue;
+                        saving = gain;
+                        end = j;
+                        best = leg;
+                    }
+                    charge += best.Charge;
+                    if (i > 0) charge += incoming.Swing(best.Entry, radius);
+                    incoming = best.Exit;
+                    i = end;
+                }
+                route[count++] = route[last];
+                route.RemoveRange(count, route.Count - count);
+            }
+
+            bool Price(Point a, Point b, bool newLeg, out Leg price)
+            {
+                price = default;
+                Point axis = b - a;
+                float span = axis.Length;
+                if (newLeg && span < step) return false;
+                int n = Math.Max(1, (int)MathF.Ceiling(span / step));
+                float y = Bearing(a).Y, length = span / n;
+                Point side = axis.Unit.Right * radius;
+                for (int i = 1; i <= n; ++i)
+                {
+                    Point p = a + axis * ((float)i / n);
+                    float high = Bearing(p).Y, rise = high - y;
+                    if (newLeg && MathF.Abs(rise) > .43f * length) return false;
+                    p -= axis * (.5f / n);
+                    var ground = plan.Ground.Apply(plan.NaturalLevels(p), p);
+                    float slope = (Bearing(p + side).Y - Bearing(p - side).Y) / (2 * radius);
+                    float load = town.Access(p, ground.Wear) + town.CountryCost(p, ground.Wear);
+                    var direction = new BearingLine(axis * (1f / n), rise, load);
+                    if (i == 1) price.Entry = direction;
+                    else price.Charge += price.Exit.Swing(direction, radius);
+                    price.Exit = direction;
+                    price.Charge += Carry(length, MathF.Abs(rise), load) + 3.8f * length * slope * slope;
+                    y = high;
+                }
+                return true;
+            }
+
+            bool Clear(Point a, Point b)
+            {
+                Point axis = b - a;
+                if (rails.Crosses(a, b, radius) || ThroughWell(a, b) ||
+                    AcrossPier(plan.Site.Harbor, a, b, radius) || town.ThroughRefuge(a, b, radius)) return false;
+                // Separate the segment from each expanded footprint along
+                // the two map axes and the normal to the new traverse.
+                Point middle = (a + b) * .5f;
+                float dx = MathF.Abs(axis.X), dz = MathF.Abs(axis.Z);
+                foreach (var block in limits)
+                {
+                    Point d = middle - block.Center;
+                    float x = block.Half.X + radius, z = block.Half.Z + radius;
+                    if (MathF.Abs(d.X) <= x + dx * .5f && MathF.Abs(d.Z) <= z + dz * .5f &&
+                        MathF.Abs(d.Dot(axis.Right)) <= x * dz + z * dx) return false;
+                }
+                return Loaded(a, b);
             }
 
             // A disconnected freight field can have a dry contour path

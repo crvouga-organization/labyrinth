@@ -71,33 +71,54 @@ namespace Labyrinth.World
         // A woodland ride is kept wider beside tall, damp stands and at
         // bends. Sun and wind can then dry the tread. At most one survey
         // cell of shoulder is spent turning even on a switchback.
-        internal static float RideEdge(float height, LandCell bank, RuinCell ruin, float turn)
+        internal static float RideEdge(float height, LandCell bank, RuinCell ruin, float turn,
+                                       float sun = 0, float crown = 0)
         {
             float damp = Saturate((bank.Moisture + bank.Flood + ruin.Damp) / 380f);
             float shade = 1 - bank.Sun / 255f;
-            return Travel.RoadRadius + height * (.5f + .35f * damp + .15f * shade) +
-                   MathF.Min(Step, Travel.RoadRadius * turn);
+            // A vertical stem casts a narrow shadow. The horizontal
+            // reach of an elliptical crown adds to its projected length.
+            float half = height * .5f * (.5f + .35f * damp + .15f * shade - sun);
+            return Travel.RoadRadius + MathF.Min(Step, Travel.RoadRadius * turn) +
+                   half + MathF.Sqrt(half * half + crown * crown);
         }
 
-        // Keep the water's edge, steep banks and the timber supply.
-        // Clipping the ride changes clearance and recruitment. It does
-        // not add journeys, level the bed or invent a second road.
+        // Preserve steep and flooded banks and the seed tree. Measure both
+        // directions. A step in the survey or bringing a load back should
+        // leave the same clearance, without adding wear or grading soil.
         internal void WoodlandRide(IReadOnlyList<Point> haul)
         {
-            var cut = new HashSet<int>();
-            for (int k = 1; k < haul.Count; k++)
+            var road = new List<Point>(haul.Count);
+            foreach (var p in haul)
             {
-                Point a = haul[k - 1], b = haul[k];
-                float turn = k > 1 ? 1 - (a - haul[k - 2]).Unit.Dot((b - a).Unit) : 0;
-                int spans = Math.Max(1, (int)MathF.Ceiling(a.Distance(b) / (2 * Step)));
-                Point start = a;
-                for (int n = 1; n <= spans; n++)
-                {
-                    Point end = a + (b - a) * (n / (float)spans);
-                    Verge(start, end, n == 1 ? turn : 0, cut);
-                    start = end;
-                }
+                int k = road.Count;
+                if (k > 0 && p.Equals(road[k - 1])) continue;
+                if (k > 1 && Segment(road[k - 1], road[k - 2], p) < .001f) road[k - 1] = p;
+                else road.Add(p);
             }
+            float tallest = 0, widest = 0;
+            foreach (var tree in Plants.Sites)
+                if (tree.Kind == Feature.Tree)
+                {
+                    tallest = MathF.Max(tallest, tree.Height);
+                    widest = MathF.Max(widest, tree.Radius);
+                }
+            if (tallest == 0) return;
+            // The ride has to dry year round. At the late-season survey the
+            // trees already standing cast their own measured shadows too.
+            float annual = .45f * MathF.Sin(Plan.Land.Climate.Latitude);
+            float noon = .45f * MathF.Sin(Plan.Land.Climate.NoonTilt());
+            float north = MathF.Max(MathF.Abs(annual), MathF.Abs(noon));
+            // Conservative bounds include a full-height wet stand, its
+            // projected crown, a turning bay and half a survey square.
+            float reach = Travel.RoadRadius + tallest * (1 + north) + widest + 1.5f * Step;
+            var heights = new Dictionary<int, (float Height, float Crown)>();
+            var cut = new HashSet<int>();
+            float Turn(int k) => k == 0 || k + 1 == road.Count ? 0 :
+                1 - (road[k] - road[k - 1]).Unit.Dot((road[k + 1] - road[k]).Unit);
+            for (int k = 1; k < road.Count; ++k)
+                Verge(Plan.Site.Frame.ToGeographic(road[k - 1]), Plan.Site.Frame.ToGeographic(road[k]),
+                      Turn(k - 1), Turn(k), reach, annual, noon, heights, cut);
             foreach (var tree in Plants.Sites)
             {
                 if (tree.Kind != Feature.Tree || !cut.Contains(tree.Cell)) continue;
@@ -106,37 +127,62 @@ namespace Labyrinth.World
             }
         }
 
-        void Verge(Point a, Point b, float turn, HashSet<int> cut)
+        (float Height, float Crown) Stand(int i, Dictionary<int, (float Height, float Crown)> heights)
         {
-            int i = Cell((a + b) * .5f);
-            if (i < 0 || Land[i].Depth > 0 || Land[i].Slope > .6f) return;
-            // A grass centre can still lie in the shadow of the stand.
+            if (heights.TryGetValue(i, out var shape)) return shape;
             int x = i % Side, z = i / Side;
-            float high = 0;
             const int stand = 12 / Step;
             for (int v = Math.Max(0, z - stand); v <= Math.Min(Side - 1, z + stand); v++)
             for (int u = Math.Max(0, x - stand); u <= Math.Min(Side - 1, x + stand); u++)
             {
-                var tree = Plants[v * Side + u];
-                if (tree.Tree > 0) high = MathF.Max(high, tree.HeightCm * .01f);
+                int k = v * Side + u;
+                var tree = Plants[k];
+                if (tree.Tree > 0 && tree.HeightCm > Round(shape.Height * 100) && Woodland.TreeAt(Plants, k, out var stem))
+                    shape = (stem.Height, stem.Radius);
             }
-            if (high <= 0) return;
-            float radius = RideEdge(high, Land[i], Ruins[i], turn);
-            // Prefer opening the bank that actually faces the midday
-            // sun. Keep the observation in north-up survey coordinates.
-            Point center = Plan.Site.Frame.ToGeographic((a + b) * .5f);
-            float shadow = high * .45f * MathF.Sin(Plan.Land.Climate.Latitude);
-            int extent = (int)MathF.Ceiling((radius + MathF.Abs(shadow)) / Step) + 2;
-            for (int v = Math.Max(0, z - extent); v <= Math.Min(Side - 1, z + extent); v++)
-            for (int u = Math.Max(0, x - extent); u <= Math.Min(Side - 1, x + extent); u++)
+            heights.Add(i, shape);
+            return shape;
+        }
+
+        void Verge(Point a, Point b, float start, float end, float reach, float annual, float noon,
+                   Dictionary<int, (float Height, float Crown)> heights, HashSet<int> cut)
+        {
+            if (a.X > b.X || a.X == b.X && a.Z > b.Z)
+            {
+                (a, b) = (b, a);
+                (start, end) = (end, start);
+            }
+            int First(float value) => Math.Max(0, SurveyGrid.Half + (int)MathF.Floor((value - reach) / Step));
+            int Last(float value) => Math.Min(Side - 1, SurveyGrid.Half + (int)MathF.Ceiling((value + reach) / Step));
+            int x0 = First(a.X), x1 = Last(b.X);
+            int z0 = First(MathF.Min(a.Z, b.Z)), z1 = Last(MathF.Max(a.Z, b.Z));
+            Point axis = b - a;
+            float length = axis.Length;
+            if (length < .001f) return;
+            float Pressure(Point at, float lean, float height = 0, float crown = 0)
+            {
+                float t = Saturate((at - a).Dot(axis) / axis.Squared);
+                Point center = a + axis * t, delta = at - center;
+                if (delta.Squared >= reach * reach) return 0;
+                int i = Index(center);
+                if (i < 0 || Land[i].Depth > 0 || Land[i].Slope > .6f) return 0;
+                if (height == 0) (height, crown) = Stand(i, heights);
+                if (height <= 0) return 0;
+                float turn = MathF.Max(start * Saturate(1 - t * length / (2 * Step)),
+                                       end * Saturate(1 - (1 - t) * length / (2 * Step)));
+                float edge = RideEdge(height, Land[i], Ruins[i], turn, lean * delta.Unit.Z, crown);
+                return Saturate((edge + Step * .5f - delta.Length) / Step);
+            }
+            for (int v = z0; v <= z1; ++v)
+            for (int u = x0; u <= x1; ++u)
             {
                 int j = v * Side + u;
                 var bank = Land[j];
                 if (bank.Depth > 0 || bank.Slope > .58f || bank.Flood > 195) continue;
-                Point p = World(j);
-                float edge = radius - shadow * (At(j) - center).Unit.Z;
-                float share = Saturate((edge + Step * .5f - Segment(p, a, b)) / Step);
-                if (share <= 0 || SeedTree is Point keeper && keeper.Distance(p) < 2 * Step) continue;
+                float share = Pressure(At(j), annual);
+                if (Plants[j].Tree != 0 && Woodland.TreeAt(Plants, j, out var tree))
+                    share = MathF.Max(share, Pressure(tree.At, noon, tree.Height, tree.Radius));
+                if (share <= 0 || SeedTree is Point keeper && keeper.Distance(World(j)) < 2 * Step) continue;
                 ref var c = ref cells[j];
                 byte mark = Fraction(share * (Plan.Port.Abandoned ? .31f : .65f));
                 // The four-metre tread record may already be stronger

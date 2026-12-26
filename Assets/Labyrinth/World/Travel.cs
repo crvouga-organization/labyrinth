@@ -215,6 +215,7 @@ namespace Labyrinth.World
             readonly byte[] state;
             readonly float[] height, effort;
             readonly Point[] grades;
+            readonly List<Block> limits;
             Point source;
             int destination = -1;
             Dictionary<Point, int> destinations;
@@ -251,7 +252,11 @@ namespace Labyrinth.World
                     }
                 }
                 cells.Prepare(count);
-                if (step == 2 && Freight) grades = cells.Grades();
+                if (step == 2 && Freight)
+                {
+                    grades = cells.Grades();
+                    limits = new List<Block>(plan.Walls.Count + town.Trunks.Count + plan.Plots.Count + 24);
+                }
                 state = cells.State;
                 height = cells.Height;
                 effort = cells.Effort;
@@ -323,6 +328,7 @@ namespace Labyrinth.World
 
             void Obstacle(Block b)
             {
+                limits?.Add(b);
                 var center = (b.Center - origin) * (1f / step);
                 float a = (b.Half.X + radius) / step, c = (b.Half.Z + radius) / step;
                 int x0 = Math.Max(0, (int)MathF.Ceiling(center.X - a));
@@ -449,7 +455,8 @@ namespace Labyrinth.World
                 return result;
             }
 
-            internal void Search(Point from, Point? to, CancellationToken token, IEnumerable<Point> stops = null)
+            internal void Search(Point from, Point? to, CancellationToken token,
+                                 IEnumerable<Point> stops = null, bool projected = false)
             {
                 source = from;
                 int start = Closest(from, false);
@@ -502,10 +509,20 @@ namespace Labyrinth.World
                             Point q = PointAt(i), along = (PointAt(n) - q).Unit;
                             float cross = grades[n].Dot(along.Right);
                             extra = 3.8f * length * cross * cross;
-                            if (previous[i] >= 0 && i - previous[i] != n - i)
-                                extra += radius * (1 - (q - PointAt(previous[i])).Unit.Dot(along));
+                            int k = previous[i];
+                            if (k >= 0)
+                            {
+                                var before = q - PointAt(k);
+                                if (projected) extra += radius * (1 - before.Unit.Dot(along));
+                                else
+                                {
+                                    var entry = new BearingLine(before, height[i] - height[k]);
+                                    var exit = new BearingLine(PointAt(n) - q, height[n] - height[i]);
+                                    extra += entry.Swing(exit, radius);
+                                }
+                            }
                         }
-                        int total = current + Round(1000 * (length * effort[n] + 3.8f * rise * rise / length + 0.64f * rise + extra));
+                        int total = current + Round(1000 * (Carry(length, rise, effort[n]) + extra));
                         if (known != 0 && total >= known) continue;
                         if (rails.Crosses(PointAt(i), PointAt(n), RailRoom)) continue;
                         if ((state[n] == 3 || state[i] == 3) &&
@@ -519,7 +536,7 @@ namespace Labyrinth.World
                 destinations = null;
                 if (Freight && destination >= 0)
                 {
-                    if (step == 2 && Terrace(token)) return;
+                    if (projected || step == 2 && Terrace(token)) return;
                     float nearest = float.MaxValue;
                     Point at = default;
                     for (int k = 0; k < count; k++)

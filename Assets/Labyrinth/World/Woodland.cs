@@ -25,6 +25,21 @@ namespace Labyrinth.World
 
         static ulong Identity(int cell, byte species) => (ulong)(uint)cell << 8 | species;
 
+        internal static bool TreeAt(LayerMap<PlantCell> inventory, int cell, out SiteRecord tree)
+        {
+            // The inventory is in survey order, with the bole before its vine.
+            var sites = inventory.Sites;
+            int lo = 0, hi = sites.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (sites[mid].Cell < cell) lo = mid + 1;
+                else hi = mid;
+            }
+            tree = lo == sites.Count ? default : sites[lo];
+            return tree.Cell == cell && tree.Kind == Feature.Tree;
+        }
+
         internal static bool Supported(SurveyedIsland island, Stem tree)
         {
             var surface = island.Sample(tree.At);
@@ -35,18 +50,7 @@ namespace Labyrinth.World
             byte id = atlas.Regrowth[cell].Tree;
             if (id == 0 || id > FieldGuide.PlantCount || tree.Identity != Identity(cell, id)) return false;
 
-            // The inventory is in survey order, with the bole before its vine.
-            var sites = atlas.Regrowth.Sites;
-            int lo = 0, hi = sites.Count;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) / 2;
-                if (sites[mid].Cell < cell) lo = mid + 1;
-                else hi = mid;
-            }
-            if (lo == sites.Count) return false;
-            var site = sites[lo];
-            if (site.Cell != cell || site.Kind != Feature.Tree || site.Subtype != id ||
+            if (!TreeAt(atlas.Regrowth, cell, out var site) || site.Subtype != id ||
                 site.Height != tree.Height || !island.Frame.ToWorld(site.At).Equals(tree.At) ||
                 !ClearWater(island.Port.Harbor, tree.At, site.Radius)) return false;
             if (surface.Depth == 0) return true;
