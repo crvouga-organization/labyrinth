@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { buyWeapon } from "./hunt-market.mjs";
 import { menuKey, moveMouse } from "./sail.mjs";
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -46,11 +47,14 @@ export async function walk(page, peer, target, tolerance = 0.58, backwards = fal
 }
 
 export async function visitMarket(page, peer, snap, watch) {
-  const { path, seller } = peer.first.course;
+  const hunt = peer.first.huntMarket != null;
+  const { path, seller, spot } = hunt ? peer.first.huntCourse : peer.first.course;
   for (const target of path) await walk(page, peer, target);
   await face(page, peer, seller, -0.23);
   const turned = peer.last.ack;
-  await peer.until("provisions", s => s.offer === "Buy" && s.ack > turned + 16);
+  await peer.until("provisions", s => s.ack > turned + 16 && (hunt
+    ? s.huntMarket.hint === "Talk" && s.huntMarket.target === spot
+    : s.offer === "Buy"));
   await snap("counter");
   if (watch) {
     const start = performance.now();
@@ -63,6 +67,7 @@ export async function visitMarket(page, peer, snap, watch) {
     }
     return;
   }
+  if (hunt) return buyWeapon(peer, key => menuKey(page, key), snap);
   await menuKey(page, "4");
   await peer.until("local work", s => s.selected === 3 && s.offer === "Talk");
   await snap("work");
