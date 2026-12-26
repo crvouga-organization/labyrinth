@@ -40,7 +40,7 @@ namespace Labyrinth.Player
             Cut(People, (int)Person.Ansel, 0x58, 0xe2b48c, 0x452f30, 0x5b5147, 0xb3262e, Garment.Mantle, 41, 0xb3262e);
             Cut(People, (int)Person.Quint, 0x59, 0xdaa577, 0x6f4731, 0x4f6a52, 0xd9a04a, Garment.Jacket, 38);
             Cut(People, (int)Person.Captain, 0x5a, 0xb87452, 0x7a2f1c, 0x23222b, 0xb3262e, Garment.Jacket, 46, 0xd8c9a2);
-            Cut(People, (int)Person.Issa, 0x5b, 0x6b4030, 0x1a1412, 0x5c3b32, 0x9aa0a4, Garment.Vest, 32, 0xc9b99a);
+            Cut(People, (int)Person.Issa, Contracts.Mates.IssaFace, 0x6b4030, 0x1a1412, 0x5c3b32, 0x9aa0a4, Garment.Vest, 32, 0xc9b99a);
             Cut(People, (int)Person.Corin, 0x5c, 0xecbb8f, 0xb98a4a, 0x46603f, 0xa8713a, Garment.Jacket, 27);
             Cut(People, (int)Person.Wren, 0x5d, 0xd79f74, 0x402a22, 0x4a5a78, 0xf4ac50, Garment.Smock, 22);
             Cut(People, (int)Person.Perrin, 0x5e, 0xc48a64, 0x5c372b, 0xb0522f, 0x386183, Garment.Smock, 12, height: 1.38f);

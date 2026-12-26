@@ -29,6 +29,9 @@ namespace Labyrinth.Contracts
         public readonly short Health;
         public readonly byte Harm, Windup, Strike, Recover, Coins;
         public readonly float Pace, Sight, Reach, Lunge, Radius, Height;
+        // Torso above the feet, in metres. Both crews and their
+        // companions aim and check the line of a blow at this height.
+        public float AimHeight => MathF.Min(1, Height * .6f);
         public FoeCard(string name, string tell, short health, byte harm, float pace, float sight, float reach, float lunge,
                        byte windup, byte strike, byte recover, float radius, float height, byte coins)
         {

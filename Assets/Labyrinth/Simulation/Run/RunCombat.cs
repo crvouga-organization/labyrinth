@@ -35,7 +35,7 @@ namespace Labyrinth.Simulation
                 float gap = d.Length;
                 if (gap > card.Reach + it.Radius || MathF.Abs(f.Y - p.Y) > 2.2f ||
                     gap > it.Radius + .4f && d.Dot(face) < card.Arc * gap ||
-                    !contacts.Clear(p.Position, p.Y + 1.2f, f.At, f.Y + MathF.Min(1, it.Height * .6f))) continue;
+                    !contacts.Clear(p.Position, p.Y + 1.2f, f.At, f.Y + it.AimHeight)) continue;
                 hit = true;
                 // Watched, it is stone, and only a maul breaks stone. It is
                 // flesh for as long as it takes to swing and to recover.
