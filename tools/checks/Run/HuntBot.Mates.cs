@@ -173,7 +173,7 @@ namespace Labyrinth.Checks.Run
         {
             Sailor front = game[Head];
             if (Self.Life == Condition.Asleep) { Tick(); return; }
-            if (stage == "Crossing" && game.Phase != Harbor.Crossing) { Board(); return; }
+            if (stage == "Crossing" && game.Phase != Harbor.Crossing) { Submit(Board(seat)); return; }
             bool aboard = Harbor.OnBoat(Here, game.Phase);
             if (aboard && game.Phase % Harbor.Crossing != 0) { Tick(); return; }
             // Nobody swims after a launch that has gone.
@@ -305,34 +305,48 @@ namespace Labyrinth.Checks.Run
         // Everybody has a place in the launch, and it waits for them.
         Point Thwart(int id) => Harbor.Boat(0) + new Point(id < 2 ? -.42f : .42f, id % 2 == 0 ? .82f : -.82f);
 
-        int boarding;
-        void Board()
+        readonly int[] boarding = new int[Rules.Crew];
+
+        // Both the independent hunters and the follower-only trial have
+        // to walk through the gate and leave its moving board clear.
+        Command Board(int id)
         {
             Point place;
+            var sailor = game[id];
             if (Harbor.Davits)
             {
-                // Queue through the narrow port gate. The outside pair
-                // cross first so nobody has to walk through a seated mate.
-                if (game.Phase != 0 || boarding == 0 && game[seat - 1].Position.Distance(Thwart(seat - 1)) > .21f)
-                { Tick(); return; }
-                place = boarding switch
+                int step = boarding[id];
+                if (game.Phase != 0 || step == 0 && game[id - 1].Position.Distance(Thwart(id - 1)) > .21f)
+                    return Idle(id);
+                place = step switch
                 {
                     0 => Harbor.Ship + new Point(-1, 2.16f),
                     1 => Harbor.Ship + new Point(-1.02f, Tender.Station),
-                    2 => Harbor.Boat(0) + new Point(seat < 2 ? -.33f : .33f, 0),
-                    _ => Thwart(seat)
+                    2 => Harbor.Boat(0) + new Point(id < 2 ? -.33f : .33f, 0),
+                    _ => Thwart(id)
                 };
-                if (boarding < 3 && Here.Distance(place) < .14f) boarding++;
+                if (step < 3 && sailor.Position.Distance(place) < .14f) boarding[id]++;
             }
-            else place = Harbor.Boat(0) + new Point(seat % 2 == 0 ? -.7f : .7f, seat < 2 ? 1.6f : -.4f);
-            Point d = place - Here;
-            Tick(game.Phase == 0 && d.Length > .1f ? d.Unit * MathF.Min(1, d.Length * 6) : default, d);
+            else place = Harbor.Boat(0) + new Point(id % 2 == 0 ? -.7f : .7f, id < 2 ? 1.6f : -.4f);
+            Point d = place - sailor.Position;
+            Point walk = game.Phase == 0 && d.Length > .1f ? d.Unit * MathF.Min(1, d.Length * 6) : default;
+            float yaw = sailor.Yaw + (d.Squared > .0001f ? Rules.Clamp(Arc(d.Yaw - sailor.Yaw), -Turn, Turn) : 0);
+            return new Command(sailor.Ack + 1, walk, yaw, -.08f, Verb.None, sailor.Selected);
         }
 
         void Gather()
         {
-            if (company.Length == 0) return;
-            for (int i = 0; i < 20 * Rules.Hz && Enumerable.Range(0, input.Length).Any(k => !Harbor.OnBoat(game[k].Position, 0, .42f, .95f)); i++) Tick();
+            if (input.Length == 1 || !Harbor.Davits && company.Length == 0) return;
+            for (int i = 0; i < 20 * Rules.Hz; ++i)
+            {
+                bool seated = true;
+                for (int id = 0; id < input.Length; ++id)
+                    seated &= Harbor.Davits ? game[id].Position.Distance(Thwart(id)) < .21f :
+                                             Harbor.OnBoat(game[id].Position, 0, .42f, .95f);
+                if (seated) return;
+                Tick();
+            }
+            throw new Blocked($"boarding the ship's boat{Beside()}");
         }
 
         readonly HashSet<int> cramped = new HashSet<int>(); // puzzles with nowhere to stand aside

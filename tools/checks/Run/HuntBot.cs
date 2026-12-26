@@ -280,6 +280,7 @@ namespace Labyrinth.Checks.Run
             Sailor p = game[seat];
             Vital v = Run.Crew[seat];
             Tread();
+            if (Harbor.Davits && stage == "Crossing" && game.Phase != Harbor.Crossing) return Board(seat);
             Point goal = trail[Math.Max(0, trail.Count - 1 - 3 * seat)] - p.Position, look = goal;
             // Catch up along the trail, never across the walls.
             int near = -1;
@@ -953,7 +954,7 @@ namespace Labyrinth.Checks.Run
             Gather();
             Press(UseAction.Ashore);
             Until(() => game.Phase == Harbor.Crossing, 2 * Harbor.Crossing, "launch");
-            if (Harbor.Davits && company.Length > 0) Straight(Harbor.Berth + new Point(0, 1.28f));
+            if (Harbor.Davits && input.Length > 1) Straight(Harbor.Berth + new Point(0, 1.28f));
             Straight(Harbor.Landing);
             if (habit.Prepare) { Toll(); Prepare(); }
             if (habit.Explore && plan.Edition > 1) { Favours(); Company(); Thaw(200 * Rules.Hz); }
@@ -974,7 +975,7 @@ namespace Labyrinth.Checks.Run
             Straight(Harbor.Ship + new Point(-1, 2.16f));
             Straight(Harbor.Ship + new Point(-1.02f, Tender.Station));
             Straight(Harbor.Boat(0));
-            if (company.Length > 0) Straight(Thwart(0));
+            if (input.Length > 1) Straight(Thwart(0));
         }
 
         void BackOnDeck()
