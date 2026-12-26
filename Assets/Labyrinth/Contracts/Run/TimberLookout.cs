@@ -8,13 +8,15 @@ namespace Labyrinth.Contracts
     public sealed class TimberLookout
     {
         public const int Alignment = 6;
-        public const float StandOff = .42f, Brace = .40f, Palm = .159f, GripTop = HandHeight - .07f;
+        public const float StandOff = .42f, Palm = .159f, GripTop = HandHeight - .07f;
         public const int Plant = 4;
         public const float Height = 3.16f, Half = 1.06f, Leg = .82f;
         public const float Rail = .97f, RailRadius = .045f, Gap = .46f, Guard = .94f;
         public const float Table = -.76f, TableLip = -.53f, Work = .81f;
         public const float HandHeight = 1.055f, HandLean = .088f;
         public const float Foot = 1.86f, Landing = .44f, RungBottom = 1.26f, RungTop = 1.07f;
+        // The hands bear weight until the hips have crossed the deck edge.
+        public const float Brace = RungTop + StandOff - Half;
         public readonly int Index;
         public readonly Point Center, Forward;
         public readonly float Floor, Base;
