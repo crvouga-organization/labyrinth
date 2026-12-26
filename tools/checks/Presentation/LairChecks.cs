@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 
@@ -27,8 +28,41 @@ namespace Labyrinth.Checks
             }
         }
 
+        // The meal lies due east, beyond the slope samples near the
+        // beds. Reverse the ground across that trail without changing
+        // the approach, destination or height along the middle.
+        static void CheckFeedingPlane()
+        {
+            var body = new WildBody(GuideForm(Creature.Deer), true);
+            var skin = new AnimalSkin.Frame[body.Coat.Length];
+            foreach (float cross in new[] { 0f, .13f, -.13f })
+            {
+                var bank = new Lair(cross: cross);
+                var range = new WildlifeRoutes(bank).Ranges[0];
+                var reload = new WildlifeRoutes(new Lair(cross: cross)).Ranges[0];
+                bool reached = false;
+                for (int t = 0; t < Rules.Day; ++t)
+                {
+                    if (!range.ObserveSlot(t, 0, out int member, out var p) ||
+                        p.Action != WildAction.Feed || p.Effort != 1) continue;
+                    Require(p.Support == WildSupport.Ground && p.At.Distance(new Point(8, 0)) < .001f &&
+                            Abs(p.Y - 2.64f) < .0001f && Abs(p.Slope - .08f) < .0001f &&
+                            Abs(p.CrossSlope - p.Forward.Right.Z * cross) < .008f &&
+                            reload.ObserveSlot(t, 0, out int again, out var q) && member == again && q.Equals(p),
+                            "a distant meal lost its footing or changed the approach");
+                    body.Pose(p, t * Rules.Seconds, member, skin);
+                    for (int leg = 0; leg < 4; leg++)
+                        Require(Abs(body.Sole(leg, bank, skin, out _)) < .012f, "unplanted hoof at a meal");
+                    reached = true;
+                    break;
+                }
+                Require(reached, "the herd skipped the sidehill meal");
+            }
+        }
+
         static void CheckLairs()
         {
+            CheckFeedingPlane();
             var field = new Lair();
             var after = new Lair(1);
             var before = new WildlifeRoutes(field).Ranges[0];

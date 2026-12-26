@@ -372,7 +372,8 @@ namespace Labyrinth.Contracts
             float rest = Pause(meal);
             if (beds != null)
             {
-                outFood = new Grade(island, food, length, true);
+                outFood = new Grade(island, food, length, true,
+                                    meal: food.End == TrailEnd.Resource && colony.Prey == 0);
                 outBank = new Grade(island, water, length, true);
                 backFood = food.Inbound == food ? outFood : new Grade(island, food.Inbound, length, true);
                 backBank = water.Inbound == water ? outBank : new Grade(island, water.Inbound, length, true);
@@ -703,6 +704,8 @@ namespace Labyrinth.Contracts
             }
             if (action == WildAction.Drink && Bank.HasValue && point.Support == WildSupport.Ground)
                 side += (Bank.Value.CrossSlope - side) * effort;
+            if (action == WildAction.Feed && beds != null && point.Support == WildSupport.Ground)
+                side += (forward.Right.Dot(outFood.Last) - side) * effort;
             byte tucked = 0;
             if (!onFoot && turnRoom > 0 && along < WildTrail.Release * Species.Length)
                 tucked = (byte)(255 * (1 - WildTrail.WingRoom(along / Species.Length)) + .5f);

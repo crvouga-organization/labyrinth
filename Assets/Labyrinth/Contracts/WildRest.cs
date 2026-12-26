@@ -284,13 +284,13 @@ namespace Labyrinth.Contracts
         // The fore and rear feet can be on different levels when the
         // animal turns in place, even though its centre stays fixed.
         // Measure the two components of the slope once at each support
-        // under a resting body or near the fork. No sampling in play.
+        // at the bed, the fork and a feeding stop. No sampling in play.
         readonly struct Grade
         {
             readonly Point[] incline;
             readonly float blendAt, length;
 
-            public Grade(IIsland island, WildTrail line, float size, bool entrance)
+            public Grade(IIsland island, WildTrail line, float size, bool entrance, bool meal = false)
             {
                 blendAt = entrance ? 2 * size : float.PositiveInfinity;
                 length = size;
@@ -300,13 +300,16 @@ namespace Labyrinth.Contracts
                     n = 1;
                     while (n < line.Count && line[n - 1].Along < blendAt + size) n++;
                 }
-                incline = new Point[n];
+                // A long food trail only needs its last support during a
+                // meal. Fit runs inside the first three lengths, so the
+                // missing middle never enters an interpolation.
+                incline = new Point[meal && n < line.Count ? n + 1 : n];
                 float half = WildTrail.HalfStance * size;
                 var x = new Point(half, 0);
                 var z = new Point(0, half);
-                for (int i = 0; i < n; ++i)
+                for (int i = 0; i < incline.Length; ++i)
                 {
-                    Point at = line[i].At;
+                    Point at = line[i < n ? i : line.Count - 1].At;
                     incline[i] = new Point(Level(at + x) - Level(at - x),
                                            Level(at + z) - Level(at - z)) * (.5f / half);
                 }
