@@ -25,7 +25,7 @@ namespace Labyrinth.Contracts
             for (int h = 0; h < harbor.Wharf.Count; h++)
             {
                 var house = harbor.Wharf.House(harbor, h);
-                for (int i = 0; i < PierHouse.Parts; i++) yield return house.Part(i);
+                for (int i = 0; i < house.Parts; i++) yield return house.Part(i);
             }
         }
 
@@ -43,9 +43,12 @@ namespace Labyrinth.Contracts
         public const float Half = 1.5f * Harbor.Bay, Depth = 6.32f, Jamb = 1.10f;
         public const float Front = .52f, Back = 6.01f, Wall = .084f, Window = 1.78f;
         public const float Head = 2.46f, Counter = .88f, Apron = .21f;
-        public const int Parts = 12;
+        public const float RailHeight = 1.05f, Upright = .119f;
+        public const int Frames = 4;
+        public static float Station(int i) => Front + (Back - Front) * i / Frames;
+        public int Parts => Airing ? 12 + 2 * Frames : 12;
         public readonly int Side, First;
-        public readonly bool Fish;
+        public readonly bool Fish, Airing;
         public readonly Point Rail;
         public float Eaves => Fish ? 2.93f : 3.62f;
         public float Ridge => Eaves + (Fish ? 1.42f : 1.97f);
@@ -63,6 +66,9 @@ namespace Labyrinth.Contracts
         {
             Side = side;
             Fish = fish;
+            // Keep freight under cover. The lee-side splitting stage
+            // dries through opposing openings above the splash boards.
+            Airing = fish && harbor.Davits;
             First = fish ? 1 : harbor.Bays - 5;
             Rail = harbor.Toe + new Point(side * Harbor.PierHalfWidth,
                 QuayFitting.Toe + First * Harbor.Bay + Half);
@@ -82,7 +88,7 @@ namespace Labyrinth.Contracts
                 case 2: case 3:
                     return Piece(At(Back, sign * (Half + Window) * .5f), Wall, (Half - Window) * .5f, 0, Eaves);
                 case 4: case 5:
-                    return Piece(At(mid, sign * Half), (Back - Front) * .5f + Wall, Wall, 0, Eaves);
+                    return Piece(At(mid, sign * Half), (Back - Front) * .5f + Wall, Wall, 0, Airing ? RailHeight : Eaves);
                 case 6:
                     return Piece(At(Front), Wall, Jamb, Head, Eaves);
                 case 7:
@@ -95,7 +101,14 @@ namespace Labyrinth.Contracts
                     return Piece(At(mid, -Half + .79f), 1.78f, .64f, 0, Fish ? .77f : 1.55f);
                 case 11:
                     return Piece(At(Back - 1.20f, Half - .92f), .93f, .73f, 0, Fish ? 1.04f : 1.84f);
-                default: throw new ArgumentOutOfRangeException(nameof(index));
+                default:
+                    if (index < 12 || index >= Parts) throw new ArgumentOutOfRangeException(nameof(index));
+                    // Three intervening pairs of posts under the ties,
+                    // followed by the two continuous eave beams.
+                    if (index < Parts - 2)
+                        return Piece(At(Station(1 + (index - 12) / 2), sign * Half),
+                                     Upright, Upright, RailHeight, Eaves);
+                    return Piece(At(mid, sign * Half), (Back - Front) * .5f, Upright, Head, Eaves);
             }
         }
 

@@ -56,6 +56,31 @@ namespace Labyrinth.Checks
                         AcousticScene.Observe(island, from, eye, 0, default, 1, false).Shelter == 0,
                         "Rain and sound did not follow the stage walls");
 
+                // Look through the first open bay on the store side of
+                // the table. Air and sound cross it, a body cannot.
+                float along = PierHouse.Half;
+                float bent = PierHouse.Station(1);
+                float gap = (PierHouse.Station(1) + PierHouse.Station(2)) * .5f;
+                var inside = house.At(gap, along - .71f);
+                var outside = house.At(gap, along + .71f);
+                float low = Harbor.Deck + PierHouse.RailHeight - .21f;
+                bool air = harbor.Davits && house.Fish;
+                Require(house.Airing == air &&
+                        contacts.Clear(inside, eye, outside, eye) == air &&
+                        ground.Visible(inside, eye, outside, eye) == air &&
+                        !contacts.Clear(inside, low, outside, low) &&
+                        !ground.Clear(inside, outside, Mechanics.SailorRadius) &&
+                        !contacts.Clear(house.At(bent, along - .71f), eye, house.At(bent, along + .71f), eye),
+                        $"Open bay, sill or support at {house.Door} on {island.Seed}");
+                if (air)
+                {
+                    var over = new SoundContact(Cue.Foot, outside, eye)
+                        .Screened(island, new AcousticScene(inside, eye, 0)).Obstruction;
+                    var under = new SoundContact(Cue.Foot, outside, low)
+                        .Screened(island, new AcousticScene(inside, low, 0)).Obstruction;
+                    Require(over < under, $"Closing the sight line did not occlude the fish stage on {island.Seed}");
+                }
+
                 var body = new Body(from, Harbor.Deck);
                 for (int leg = 0; leg < 2; leg++)
                 {

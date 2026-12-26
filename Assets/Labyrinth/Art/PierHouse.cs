@@ -70,6 +70,41 @@ namespace Labyrinth.Art
                 Boarding(At(box.Center,low)+n*(Wall+.001f),n,width,h,.238f,siding);
                 Boarding(At(box.Center,low)-n*(Wall+.001f),-n,width,h,.296f,room.Fish ? 0x967553 : Teak);
             }
+            if (room.Airing)
+            {
+                // Wind crosses the full width above the splash boards. The
+                // low ledge carries the ends of the drying poles. Two boards
+                // protect the tie and the hinge of each propped rain flap.
+                for (int i = 0; i < 2; ++i)
+                {
+                    int side = 2*i-1;
+                    V outwards = Z*side;
+                    var (cap,bottom) = room.Part(room.Parts-2+i);
+                    float h = cap.Top-bottom;
+                    Box(At(cap.Center,bottom+h*.5f),cap.Half.X*2,h,cap.Half.Z*2,Umber);
+                    Boarding(At(cap.Center,bottom)+outwards*PierHouse.Upright,outwards,
+                             2*cap.Half.X,h,.224f,siding);
+                    Beam(P(Front,side*Half,RailHeight-.054f),P(Back,side*Half,RailHeight-.054f),
+                         .237f,trim,Wood,.108f);
+                    for (int j = 0; j < PierHouse.Frames; ++j)
+                    {
+                        V a = P(Station(j),side*Half,Head+.065f) + outwards*.158f;
+                        V b = P(Station(j+1),side*Half,Head+.065f) + outwards*.158f;
+                        V fall = outwards*1.056f - Y*.412f;
+                        V up = V.Normalize(outwards*.412f+Y*1.056f);
+                        for (int k = 0; k < 6; k++)
+                            Slab(V.Lerp(a,b,(k+.5f)/6f)+fall*.5f,(b-a)*.16f,up*.056f,fall,
+                                 Tint(siding,.921f+.17f*Rules.Unit(island.Seed,(ulong)(1307+j*6+k))));
+                        Beam(a+fall,b+fall,.082f,trim);
+                        foreach (var end in new[] { V.Lerp(a,b,.126f), V.Lerp(a,b,.874f) })
+                        {
+                            Beam(end-up*.041f,end+fall-up*.041f,.059f,Oak);
+                            Beam(end+fall*.842f-up*.07f,end-Y*.903f,.045f,Pitch);
+                            Spar(end-X*.085f,end+X*.085f,.046f,.046f,Iron,Metal,6);
+                        }
+                    }
+                }
+            }
             foreach (int side in Sides)
             {
                 float d = side < 0 ? Front : Back;
@@ -112,16 +147,16 @@ namespace Labyrinth.Art
 
             // Rafters, ties, open soffits, lapped courses and a weather cap.
             const float start = Front-.334f, endRun = Back+.394f;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i <= PierHouse.Frames; i++)
             {
-                float d = Front+(Back-Front)*i/4;
+                float d = Station(i);
                 Beam(P(d,-Half,eave-.08f),P(d,Half,eave-.08f),.176f,Teak);
                 Beam(P(d,0,eave-.075f),P(d,0,ridge-.067f),.14f,Umber);
                 foreach (int s in Sides)
                 {
                     Beam(P(d,0,ridge-.064f),P(d,(Half+.25f)*s,eave-.19f),.151f,Umber);
                     Beam(P(d,s*Half,eave-.92f),P(d,s*(Half-.88f),eave-.075f),.153f,Teak);
-                    Beam(P(d,s*Half,0),P(d,s*Half,eave-.04f),.238f,Umber);
+                    Beam(P(d,s*Half,0),P(d,s*Half,eave-.04f),2*PierHouse.Upright,Umber);
                 }
             }
             foreach (int s in Sides)

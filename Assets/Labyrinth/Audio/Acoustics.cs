@@ -195,7 +195,7 @@ namespace Labyrinth.Audio
                     MathF.Min(ear.X, At.X) > slab.Center.X + slab.Half.X ||
                     MathF.Max(ear.Z, At.Z) < slab.Center.Z - slab.Half.Z ||
                     MathF.Min(ear.Z, At.Z) > slab.Center.Z + slab.Half.Z) continue;
-                for (int j = 0; j < PierHouse.Parts; j++)
+                for (int j = 0; j < house.Parts; j++)
                 {
                     var (box, bottom) = house.Part(j);
                     if (!new MillPart(box, bottom).Crosses(ear, scene.Y, At, sourceY, 0, 0)) continue;
