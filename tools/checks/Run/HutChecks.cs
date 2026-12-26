@@ -28,6 +28,7 @@ namespace Labyrinth.Checks
                     !Blocked(hut.At(3.8f, 0), hut.At(2, 0)), name + " door, shutter or rear wall is wrong");
             Require(built.Inside(hut.At(WoodlandHut.Trade, WoodlandHut.Counter), hut.Deck, eye, .3f, run, 0) &&
                     !built.Inside(hut.Caller, hut.Deck, eye, Mechanics.SailorRadius, run, 0), name + " bad reach");
+            CheckHutAisle(island, plan);
             var mesh = Fittings.Prop(SpotKind.Hut, 0, plan);
             var lamp = mesh.WorkLight();
             Require(lamp.Lit && lamp.Radius > .04f && lamp.Radius < .18f &&

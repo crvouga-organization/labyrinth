@@ -98,7 +98,13 @@ internal static partial class Shot {
     b.Pose = b.Motion.Step(input, dt); b.Last = input; if (alpha >= 1) b.Before = now;
   }
   // Whoever a run adds waits at a stall or a landing.
-  static void Waiting(Being b, Spot spot, float dt, double seconds) {
+  static void Waiting(Being b, Spot spot, float dt, double seconds, HutLife prior, HutLife now, float alpha) {
+    if (spot.Arg == (byte)Person.Sedge && Run.Hut != null) {
+      b.Last = CounterWork.AtHome(Run.Hut, prior, now, 1, alpha, seconds);
+      b.At = b.Last.Position;
+      b.Pose = b.Motion.Step(b.Last, dt);
+      return;
+    }
     var at = b.At = spot.PersonAt;
     FootSupport left, right;
     if (spot.AtCounter) left = right = new FootSupport(at, spot.Y);
@@ -122,6 +128,18 @@ internal static partial class Shot {
     // All views of one instant branch from the same day. A preceding
     // clip or a second camera's warm-up cannot advance the village.
     int atClock = 0, elapsed = 0;
+    // As with the village, branch from an undisturbed authority clock.
+    // A long shot may run past the start of the next shot.
+    var house = new List<HutLife> { default };
+    int houseClock = 0;
+    HutLife Household(int tick) {
+      if (Run?.Hut == null || tick <= 0) return default;
+      while (house.Count <= tick) {
+        houseClock = Crew.NextClock(houseClock, (ulong)house.Count, S.Climate.DaylightHours);
+        house.Add(new HutLife(house[house.Count - 1].Next(Run, houseClock, false)));
+      }
+      return house[tick];
+    }
     void Advance(Village v) => NextWatch(v, crew);
     foreach (var (cam, day) in Plans.Select((c, i) => (Cam: i, Day: c.Length > 5 ? float.Parse(c[5]) : .25f)).OrderBy(c => c.Day)) {
       if (!Wanted(cam)) continue;
@@ -166,7 +184,9 @@ internal static partial class Shot {
           if (village != null && stepped >= warm - lead) Advance(village);
           for (int half = 1; half <= 2; half++) {
             for (int i = 0; i < residents.Length; i++) Living(residents[i], village.Residents[i], half * .5f, dt, village);
-            foreach (var (b, spot) in stalls) Waiting(b, spot, dt, (elapsed - warm + stepped + half * .5) / Rules.Hz);
+            int dayTick = elapsed - warm + stepped;
+            HutLife prior = Household(dayTick), now = Household(dayTick + 1);
+            foreach (var (b, spot) in stalls) Waiting(b, spot, dt, (dayTick + half * .5) / Rules.Hz, prior, now, half * .5f);
             foreach (var b in added) {
               if (H.Davits && (b.Doing == "aboard" || b.Doing == "pull")) Passenger(b, cam, (stepped + half*.5f - warm)/Rules.Hz, dt);
               else if (H.Davits && b.Doing == "watch") {

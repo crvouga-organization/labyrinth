@@ -88,14 +88,17 @@ namespace Labyrinth.Player
                 if (spot.Kind != SpotKind.Person || (spot.At - frame.Eye).Squared > Near * Near) continue;
                 var who = (Person)spot.Arg;
                 if (!run.Present(i)) continue;
-                Point at = spot.PersonAt;
+                bool home = who == Person.Sedge && plan.Hut != null;
+                Point at = home ? run.Location(spot) : spot.PersonAt;
                 var clothes = cast.People[(int)who];
                 int customer = CounterWork.Customer(spot, i, clothes.Shape.Height, view, walls);
                 var support = spot.AtCounter ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
-                var input = CounterWork.Observe(spot, clothes.Shape.Identity, frame.Seconds, support, support,
-                    customer < 0 ? default : view.Crew[customer].Position - at,
-                    customer >= 0 && run.Crew[customer].Speaker == i,
-                    voices[spot.Arg].Observe(view, who, frame.Seconds, contacts));
+                Point visitor = customer < 0 ? default : view.Crew[customer].Position - at;
+                bool speaking = customer >= 0 && run.Crew[customer].Speaker == i;
+                float voice = voices[spot.Arg].Observe(view, who, frame.Seconds, contacts);
+                var input = home ? CounterWork.AtHome(plan.Hut, frame.Previous.Hunt?.Host ?? run.Host, run.Host,
+                        (int)(view.Tick - frame.Previous.Tick), frame.Alpha, frame.Seconds, visitor, speaking, voice) :
+                    CounterWork.Observe(spot, clothes.Shape.Identity, frame.Seconds, support, support, visitor, speaking, voice);
                 // Her outfit can be handed straight from the quay to the
                 // company. Reserve the same weapon mount in both roles.
                 Show(Get(i, clothes, who == Person.Issa ? spear : null), input, frame, dt, shade);

@@ -917,6 +917,13 @@ namespace Labyrinth.Checks.Run
                 {
                     Go(s.At + d * off, .35f);
                     Face(s.At);
+                    if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Sedge && plan.Hut is WoodlandHut hut &&
+                        hut.Inside(Here) && Run.Host.Step > 0)
+                    {
+                        if (Me.Hint == RunHint.Ring && Me.HintArg == hut.Index) Tick(verb: Verb.Use);
+                        for (int k = 0; k <= HutLife.Asleep && Run.Host.Step > 0; ++k) Wait(1);
+                        if (Run.Host.Step > 0) Say($"Sedge stopped in the aisle at {Run.Host.At(hut)}");
+                    }
                     if (Me.HintArg == i) return true;
                 }
                 catch (Blocked) { }

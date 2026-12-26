@@ -32,6 +32,10 @@ namespace Labyrinth.Motion
             HalfWidth = halfWidth > 0 ? halfWidth : issued ? .42f : Interior.MatWidth * .5f;
         }
 
+        public static BedSupport AtHut(WoodlandHut home) => new BedSupport(
+            home.Bed, home.Front, home.Deck + WoodlandHut.Quilt, home.Roll, home.Deck + WoodlandHut.HeadY,
+            1.864f, false, .492f);
+
         public static BedSupport Aboard(in ShipBerth berth) => new BedSupport(
             berth.Center, new Point(0,-1), berth.MatY, berth.Pillow, berth.PillowY, 2 * berth.Half.Z, false, berth.Half.X, berth.Number > 0);
 
@@ -166,7 +170,7 @@ namespace Labyrinth.Motion
                 aisle = input.Position;
             }
             bool turning = settling > 0 && settling < 0.42f;
-            settling = cut ? (asleep ? 1 : 0) : Clamp(settling + dt * (asleep ? 0.46f : -0.65f), 0, 1);
+            settling = input.BedPhase ?? (cut ? (asleep ? 1 : 0) : Clamp(settling + dt * (asleep ? 0.46f : -0.65f), 0, 1));
             if (settling == 0) return;
 
             float turn = Ease(settling / 0.42f);

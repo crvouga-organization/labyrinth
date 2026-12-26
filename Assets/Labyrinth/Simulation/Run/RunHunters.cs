@@ -90,7 +90,7 @@ namespace Labyrinth.Simulation
         {
             Spot s = plan.Spots[v.Speaker];
             float reach = s.Solid + 2.4f;
-            return (s.At - p.Position).Squared < reach * reach && MathF.Abs(s.Y - p.Y) < 2 && AcrossCounter(p, s);
+            return (run.Location(s) - p.Position).Squared < reach * reach && MathF.Abs(s.Y - p.Y) < 2 && AcrossCounter(p, s);
         }
 
         // Pace, momentum and knocks, before the contact solve.
@@ -330,8 +330,9 @@ namespace Labyrinth.Simulation
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];
-                Point offset = body.Position - s.At;
-                if (s.Solid <= 0 || offset.Squared > 16 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
+                if (s.Solid <= 0 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
+                Point offset = body.Position - run.Location(s);
+                if (offset.Squared > 16) continue;
                 velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
             }
             velocity = AroundStones(body, velocity, girth, id < BodyId.Tideglass);

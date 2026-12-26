@@ -66,8 +66,10 @@ namespace Labyrinth.Checks
             {
                 foreach (string seed in args.Skip(2))
                 {
-                    var pair = Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None);
+                    var pair = seed.EndsWith(".chart", StringComparison.Ordinal) ? Surveyor.Read(File.ReadAllBytes(seed)) :
+                        Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None);
                     CheckHut(pair.First, RunPlan.For(pair.First));
+                    CheckHutLife(pair);
                     Tests.Journey.JourneyDriver.VisitHut(pair);
                 }
                 return;
@@ -98,7 +100,9 @@ namespace Labyrinth.Checks
             galleries += CheckPlans(wrapped);
             CheckStranding();
             Require(galleries > 0, "No surviving vaults to check across the run surveys");
-            CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
+            var ordinary = Surveyor.Create(7, null, CancellationToken.None);
+            CheckHutLife(ordinary);
+            CheckBlows(ordinary);
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
             CheckLifts(Surveyor.Create(12, null, CancellationToken.None));
         }

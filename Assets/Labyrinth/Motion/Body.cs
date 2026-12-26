@@ -156,6 +156,7 @@ namespace Labyrinth.Motion
         public float Sorting;
         public Stint Stint;                // what a resident is busy with where they stand or sit
         public BedSupport Bed;
+        public float? BedPhase;             // resolved fraction of sitting down and lying back
         internal Point? Thwart;
         internal float BenchHeight;
         internal BenchReach Touch;

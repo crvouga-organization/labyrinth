@@ -37,6 +37,9 @@ namespace Labyrinth.Tests.Journey
             Wait(4);
             var v = game.Hunt.Crew[0];
             Check(MathF.Abs(game[0].Y - house.Deck) < .025f, "visitor did not stand on the floorboards");
+            if (v.Hint == RunHint.Ring && v.HintArg == house.Index) Step(Input(0, verb: Verb.Use));
+            for (int t = 0; game.Hunt.Host.Step > 0 && t <= HutLife.Asleep; t++) Wait(1);
+            Check(game.Hunt.Host.Step == 0, $"Sedge stopped at {game.Hunt.Host.At(house)} on her way back");
             Check(v.Hint == RunHint.Talk && plan.Spots[v.HintArg].Arg == (byte)Person.Sedge,
                 $"no talk across the counter at {Here}, {v.Hint} {v.HintArg}");
             Step(Input(0, verb: Verb.Use));

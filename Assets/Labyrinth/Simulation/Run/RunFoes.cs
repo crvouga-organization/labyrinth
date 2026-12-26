@@ -156,6 +156,7 @@ namespace Labyrinth.Simulation
         void StepFoes()
         {
             Hear();
+            StepHut();
             for (int i = 1; i < run.FoeCount; i++)
             {
                 ref Foe f = ref run.Foes[i];

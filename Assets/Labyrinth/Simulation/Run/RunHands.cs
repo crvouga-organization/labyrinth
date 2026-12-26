@@ -40,7 +40,13 @@ namespace Labyrinth.Simulation
                     if (use != RunHint.None && distance < best) { best = distance; offer = use; arg = i; }
                     continue;
                 }
-                Point d = s.At - p.Position;
+                if (s.Kind == SpotKind.Hut && !loaded && AtHandbell(p, face, out float bell) && bell < best)
+                {
+                    best = bell; offer = RunHint.Ring; arg = i;
+                    continue;
+                }
+                if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Sedge && run.Host.Rest > 0) continue;
+                Point d = run.Location(s) - p.Position;
                 float reach = Reach(s);
                 float range = d.Squared;
                 if (range > reach * reach || range >= best || MathF.Abs(s.Y - p.Y) > 1.8f ||
@@ -74,13 +80,14 @@ namespace Labyrinth.Simulation
         void Answer(in Spot s)
         {
             if (s.Kind == SpotKind.Person)
-                Tell(VoyageEventKind.Voice, s.PersonAt, s.Y + 1.5f, target: RunStory.VoiceSource((Person)s.Arg), value: 45);
+                Tell(VoyageEventKind.Voice, s.Arg == (byte)Person.Sedge ? run.Location(s) : s.PersonAt,
+                    s.Y + 1.5f, target: RunStory.VoiceSource((Person)s.Arg), value: 45);
         }
 
         // A short distance across the counter can also be a short
         // distance through the wall behind it. Talk across clear air.
         bool AcrossCounter(in Sailor p, in Spot s) => !s.AtCounter ||
-            contacts.Clear(p.Position, p.Y + 1.56f, s.At, s.Y + 1.56f, .03f);
+            contacts.Clear(p.Position, p.Y + 1.56f, run.Location(s), s.Y + 1.56f, .03f);
 
         // Next thing left inside, or 3 for the coins, or -1 when empty.
         int Left(in Spot s, int i)
@@ -224,7 +231,10 @@ namespace Labyrinth.Simulation
                     run.ChimePlay = 4 * ChimeBeat + 12;
                     run.ChimeStep = 0;
                     break;
-                case RunHint.Ring: RingBell(s, seat); break;
+                case RunHint.Ring:
+                    if (s.Kind == SpotKind.Hut) RingForService(seat);
+                    else RingBell(s, seat);
+                    break;
                 case RunHint.Work: WorkPuzzle(i, seat); break;
                 case RunHint.LetDown: LetDown(s, i, seat); break;
                 case RunHint.Pry: Pry(seat, i); break;
