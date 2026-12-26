@@ -59,17 +59,19 @@ namespace Labyrinth.Art
             float eave = room.Eaves, ridge = room.Ridge;
             // All openings stop at the same posts as the body and sight
             // tests. Keep the splitting shutter open to the water.
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < (room.TakingIn ? 15 : 9); i++)
             {
+                if (i >= 9 && i < 12) continue; // bench and stock
                 var (box,low) = room.Part(i);
                 float h = box.Top-low;
-                bool end = i == 4 || i == 5;
-                V n = end ? (i == 4 ? -Z : Z) : (i < 2 || i == 6 ? -sea : sea);
+                bool end = i == 4 || i == 5 || i >= 12;
+                V n = end ? (i == 5 ? Z : -Z) : (i < 2 || i == 6 ? -sea : sea);
                 float width = 2*(end ? box.Half.X : box.Half.Z);
                 Box(At(box.Center,low+h*.5f),box.Half.X*2,h,box.Half.Z*2,Umber);
                 Boarding(At(box.Center,low)+n*(Wall+.001f),n,width,h,.238f,siding);
                 Boarding(At(box.Center,low)-n*(Wall+.001f),-n,width,h,.296f,room.Fish ? 0x967553 : Teak);
             }
+            if (room.TakingIn) FreightHatch(room, siding);
             if (room.Airing)
             {
                 // Wind crosses the full width above the splash boards. The
@@ -155,6 +157,9 @@ namespace Labyrinth.Art
                 foreach (int s in Sides)
                 {
                     Beam(P(d,0,ridge-.064f),P(d,(Half+.25f)*s,eave-.19f),.151f,Umber);
+                    // The middle tie bears on the lintel over the hoist,
+                    // leaving the full hatch clear down to the roller.
+                    if (room.TakingIn && s < 0 && Abs(d-HatchCentre) < HatchHalf) continue;
                     Beam(P(d,s*Half,eave-.92f),P(d,s*(Half-.88f),eave-.075f),.153f,Teak);
                     Beam(P(d,s*Half,0),P(d,s*Half,eave-.04f),2*PierHouse.Upright,Umber);
                 }
@@ -197,6 +202,71 @@ namespace Labyrinth.Art
                 }
             }
             WharfStock(room);
+        }
+
+        // Goods enter over the end roller. Anchor the jib back into the
+        // middle truss. The idle hook hangs clear of the lifting opening.
+        void FreightHatch(PierHouse room, int siding)
+        {
+            V P(float x, float y, float reach = 0) =>
+                At(room.At(HatchCentre + x, -Half - reach), Harbor.Deck + y);
+            V across = X * room.Side;
+            foreach (int s in Sides)
+            {
+                float jamb = s * (HatchHalf + .094f);
+                Beam(P(jamb,0),P(jamb,room.Eaves),.208f,Teak);
+                var hinge = P(HatchHalf*s,Roller+.027f,.174f);
+                float height = HatchHead-Roller-.05f;
+                V leaf = across*(s*HatchHalf);
+                for (int j = 0; j < 5; j++)
+                    Box(hinge+leaf*((j+.5f)/5)+Y*(height*.5f),HatchHalf*.195f,height,.069f,
+                        Tint(siding,1.13f+.126f*Sin(17*j)));
+                foreach (float y in new[] { .173f, height-.173f })
+                {
+                    V pin = hinge-Z*.067f+Y*y;
+                    Beam(pin,pin+leaf,.083f,Oak);
+                    Beam(pin-Z*.053f,pin+leaf*.72f-Z*.053f,.057f,Iron,Metal);
+                    Spar(pin-Y*.11f,pin+Y*.11f,.042f,.042f,Iron,Metal,6);
+                }
+                Beam(hinge+Y*.19f-Z*.068f,hinge+leaf+Y*(height-.19f)-Z*.068f,.082f,Teak);
+                // Two struts carry the thrust well outside the sash.
+                Beam(P(jamb,HatchHead-.29f,.082f),P(0,Hoist-.08f,1.07f),.142f,Pitch);
+                Box(P(jamb,Roller-.06f,.125f),.159f,.218f,.261f,Iron,Metal);
+            }
+            Beam(P(-1.44f,HatchHead+.087f),P(1.44f,HatchHead+.087f),.237f,Pitch);
+            Spar(P(-HatchHalf,Roller-.047f,.128f),P(HatchHalf,Roller-.047f,.128f),.091f,.091f,Oak,Wood,10);
+            foreach (float x in new[] { -.93f,-.18f,.18f,.93f })
+                Spar(P(x-.037f,Roller-.047f,.128f),P(x+.037f,Roller-.047f,.128f),.097f,.097f,Iron,Metal);
+
+            var arm = room.Part(16).Box;
+            Box(At(arm.Center,Harbor.Deck+Hoist),2*arm.Half.X,.25f,2*arm.Half.Z,Oak);
+            Beam(P(0,Hoist,-arm.Half.Z+.12f),P(0,room.Eaves,-arm.Half.Z+.12f),.18f,Teak);
+            foreach (float z in new[] { -.11f,1.08f,arm.Half.Z-.09f })
+                Box(P(0,Hoist,z),.253f,.271f,.084f,Iron,Metal);
+            V upper = At(room.Part(17).Box.Center,Harbor.Deck+Hoist-.308f);
+            V lower = upper-Y*.42f;
+            Strand(upper+Y*.185f,upper,.04f,Tar);
+            foreach (V hub in new[] { upper, lower })
+            {
+                Spar(hub-X*.084f,hub+X*.084f,.095f,.095f,Iron,Metal,10);
+                foreach (int s in Sides)
+                {
+                    Box(hub+X*(s*.095f),.05f,.241f,.184f,Teak);
+                    Spar(hub+X*(s*.114f),hub+X*(s*.135f),.034f,.034f,Brass,Metal,6);
+                }
+            }
+            foreach (int s in Sides) Strand(upper+Z*(s*.1f),lower+Z*(s*.1f),.022f,Hemp);
+            Hoop(lower-Y*.186f,X,Y,.091f,.022f,Iron,Metal,10);
+            V cleat = P(.947f,Roller+.059f,-.23f);
+            Beam(cleat-Y*.063f,P(1.258f,Roller-.053f),.104f,Teak);
+            Beam(cleat-Y*.098f,cleat+Y*.089f,.091f,Pitch);
+            Beam(cleat+Y*.07f-Z*.19f,cleat+Y*.07f+Z*.19f,.07f,Iron,Metal);
+            // Return the hauling end over the right jamb. The line
+            // remains beside the load through the full height of the door.
+            V lead = P(.964f,HatchHead-.038f,-.142f);
+            Spar(lead-X*.071f,lead+X*.071f,.086f,.086f,Iron,Metal,8);
+            Strand(upper+X*.054f+Z*.073f,lead+Y*.064f,.016f,Hemp);
+            Strand(lead+Z*.078f,cleat+Y*.061f,.016f,Hemp);
         }
 
         void WharfStock(PierHouse room)
@@ -242,7 +312,8 @@ namespace Labyrinth.Art
             {
                 for (int i = -1; i <= 1; i++)
                 {
-                    V at = salt+X*(1.13f*i);
+                    if (room.TakingIn && i == 0) continue;
+                    V at = room.TakingIn ? At(room.Part(i < 0 ? 10 : 15).Box.Center,Harbor.Deck) : salt+X*(1.13f*i);
                     Crate(at,.95f);
                     if (supplied && i != 0) Crate(at+Y*.972f,.564f);
                 }

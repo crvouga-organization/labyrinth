@@ -119,3 +119,37 @@ The pier fixture in `./lab check life` catches a narrower case. A crossing
 but sweeps 3 mm into its shoulder allowance. It must stop both ways.
 The adjacent level landings must stay open and a higher lip must still
 require a detour.
+
+## Receiving a cargo from the water
+
+A sheltered landing can also support a warehouse. The offside fish
+stage has opposing air bays above a 1.05 m splash sill. Its neighbour
+needs a different opening. The taking-in doors and projecting jib draw
+on the river warehouses in [Historic England’s Manchester study, page
+17](https://historicengland.org.uk/images-books/publications/manchester-warehouse-legacy/manchester-the-warehouse-legacy/#page=17).
+Keep both entrances off the loaded way down the pier.
+
+On a new survey, `WorkingShore.Fit` tries both banks of the pier. For
+each candidate, `Coast.FreightClear` tests the whole strip from the
+warehouse apron to half a boat length beyond the pier toe. It uses the
+same tide, hull clearance and terrain intersections as the launch
+survey, with 15 cm beside each gunwale. A sampled control on 0 through
+39 and the largest unsigned seed found 37 stores before this test.
+On 17 a potential loading face had only 27 cm under water. Losing the
+store or changing sides must leave the existing berth, stream, wheel
+and dry grades in place. The chart already records the chosen side and
+whether there is a store. Issued charts keep those values.
+
+The opening and its 89 cm sill, stacked goods, braced lintel and jib
+are fitted from `PierHouse` in metres at mount. Their envelopes feed
+movement, carry clearance, sight, rain cover and acoustic screening.
+The water already calms under the trestle footprint. The deck and
+table remain in use by the actual village supply routes. The tackle
+is shown belayed. It does not simulate a visiting lighter, lift goods
+or create stock. Fine lines and hinge straps share the timber clearances.
+
+Run `./lab check world --epochs --seed 7` and repeat on 17. The controls
+reverse the wind, reduce shelter and raise the submerged bed separately.
+One early frame showed a truss post right across the clear cargo ray.
+The check now tests rendered faces against the load opening as well as
+the walk through the store and hearing on either side of the block.

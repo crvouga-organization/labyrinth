@@ -193,7 +193,7 @@ namespace Labyrinth.Audio
                 var slab = house.Floor;
                 if (MathF.Max(ear.X, At.X) < slab.Center.X - slab.Half.X ||
                     MathF.Min(ear.X, At.X) > slab.Center.X + slab.Half.X ||
-                    MathF.Max(ear.Z, At.Z) < slab.Center.Z - slab.Half.Z ||
+                    MathF.Max(ear.Z, At.Z) < slab.Center.Z - slab.Half.Z - (house.TakingIn ? PierHouse.Overhang : 0) ||
                     MathF.Min(ear.Z, At.Z) > slab.Center.Z + slab.Half.Z) continue;
                 for (int j = 0; j < house.Parts; j++)
                 {

@@ -1,4 +1,5 @@
 using System;
+using Labyrinth.Art;
 using Labyrinth.Audio;
 using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
@@ -17,22 +18,24 @@ namespace Labyrinth.Checks
             // Face east over a level bed. A southerly flow now runs across
             // the pier. Reversing it must exchange the lee and weather sides.
             var frameEast = new Geography(default, new Point(1, 0));
-            Wharf Fit(float wind, float shelter, out Harbor bare)
+            Wharf Fit(float wind, float shelter, out Harbor bare, short bed = -1080)
             {
                 var terrain = new Terrain(island.Seed, 1, default, new Point(0, wind));
-                Array.Fill(terrain.Cells, new Earth { Bed = -1080, Stage = -618 });
+                Array.Fill(terrain.Cells, new Earth { Bed = bed, Stage = -618 });
                 var site = new Offer(frameEast, default, default, default, 1, 1, .35f,
-                                     shelter, .5f, 3, Harbor.WorkingBays);
+                                     shelter, .5f, 3, Harbor.WorkingBays, davits: true);
                 bare = site.Harbor;
                 return WorkingShore.Fit(terrain, site);
             }
             var lee = Fit(1, .65f, out var open);
             var reverse = Fit(-1, .65f, out var other);
             var exposed = Fit(1, 0, out var storm);
+            var shoal = Fit(1, .65f, out var shallow, -682);
             Require(lee.FishSide == 1 && reverse.FishSide == -1 && lee.Store && reverse.Store &&
                     open.Ship.Equals(other.Ship) && open.Berth.Equals(storm.Berth) &&
+                    shoal.FishSide == lee.FishSide && !shoal.Store && shallow.Ship.Equals(open.Ship) &&
                     exposed.FishSide == lee.FishSide && !exposed.Store,
-                    "Unloading did not follow crosswind, shelter and unchanged berth");
+                    "Unloading did not follow crosswind, shelter, depth and unchanged berth");
 
             var harbor = island.Port.Harbor;
             for (int i = 0; i < harbor.Wharf.Count; i++)
@@ -79,6 +82,50 @@ namespace Labyrinth.Checks
                     var under = new SoundContact(Cue.Foot, outside, low)
                         .Screened(island, new AcousticScene(inside, low, 0)).Obstruction;
                     Require(over < under, $"Closing the sight line did not occlude the fish stage on {island.Seed}");
+                }
+
+                if (house.TakingIn)
+                {
+                    Require(Coast.FreightClear(island.Land, island.Site, house),
+                            $"Grounding on the warehouse approach on {island.Seed}");
+                    Point lip = house.At(PierHouse.HatchCentre, -along);
+                    Point before = lip - new Point(0, 1.91f), after = lip + new Point(0, 2.30f);
+                    float shelf = Harbor.Deck + PierHouse.Roller - .19f;
+                    float jib = Harbor.Deck + PierHouse.Hoist;
+                    Require(contacts.Clear(before, eye, after, eye, Harbor.CargoRadius) &&
+                            ground.Visible(before, eye, after, eye) &&
+                            !ground.Clear(before, after, Mechanics.SailorRadius) &&
+                            !contacts.Clear(before, shelf, after, shelf) &&
+                            !contacts.Clear(before, jib, after, jib),
+                            $"Bad taking-in door, sill or jib on {island.Seed}");
+                    Point rig = house.Part(17).Box.Center;
+                    // Below a metre the acoustic estimator keeps near
+                    // contacts dry. Listen from across the lighter.
+                    Point side = new Point(.74f, 0);
+                    float hook = Harbor.Deck + 2.52f;
+                    float Sound(float height) => new SoundContact(Cue.Sheave, rig + side, height)
+                        .Screened(island, new AcousticScene(rig - side, height, 0)).Obstruction;
+                    Require(contacts.Clear(rig - side, eye, rig + side, eye) &&
+                            !contacts.Clear(rig - side, hook, rig + side, hook) && Sound(hook) > Sound(eye),
+                            $"Hoist projects beyond the stage without blocking sight and sound on {island.Seed}");
+                    var shop = new Workshop(island);
+                    shop.PierStage(house);
+                    var shell = shop.Take();
+                    // A centre truss used to span the opening even when
+                    // every simulation ray and the load sweep were clear.
+                    for (int k = 0; k < shell.Indices.Length; k += 3)
+                    {
+                        int disjoint = 63;
+                        for (int j = 0; j < 3; ++j)
+                        {
+                            var v = shell.Vertices[shell.Indices[k+j]];
+                            const float r = Harbor.CargoRadius;
+                            disjoint &= (v.X < lip.X-r ? 1 : v.X > lip.X+r ? 2 : 0) |
+                                       (v.Y < eye-r ? 4 : v.Y > eye+r ? 8 : 0) |
+                                       (v.Z < lip.Z-r ? 16 : v.Z > lip.Z+r ? 32 : 0);
+                        }
+                        Require(disjoint != 0, $"Rendered obstruction in the taking-in door on {island.Seed}, triangle {k/3}");
+                    }
                 }
 
                 var body = new Body(from, Harbor.Deck);

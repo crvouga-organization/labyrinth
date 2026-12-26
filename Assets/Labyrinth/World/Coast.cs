@@ -235,6 +235,17 @@ namespace Labyrinth.World
                                        float length = Harbor.IssuedLength) =>
             StripClear(land, landing, forward, length, Harbor.PierHalfWidth, false);
 
+        // A laden lighter must reach the taking-in door from open water
+        // without crossing the piles or cutting across the landing brow.
+        internal static bool FreightClear(Terrain land, Offer site, PierHouse house)
+        {
+            var inlet = house.At(PierHouse.HatchCentre, -PierHouse.Half - PierHouse.Apron);
+            var north = site.Frame.North;
+            return StripClear(land, site.Frame.ToGeographic(inlet), new Point(-north.X, north.Z),
+                              inlet.Z - site.Harbor.Toe.Z + Tender.HalfLength,
+                              Tender.HalfBeam + .15f, true);
+        }
+
         static bool StripClear(Terrain land, Point landing, Point forward, float length, float half, bool afloat)
         {
             const float pier = Harbor.Deck - .18f; // 17 cm timber depth and 1 cm allowance
