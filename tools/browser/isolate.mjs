@@ -21,7 +21,10 @@ export function isolate(omit) {
     if (program) {
       if (!kinds.has(program)) kinds.set(program, {
         foliage: this.getUniformLocation(program, "_LabPage") !== null,
-        scene: this.getUniformLocation(program, "_ContactMap") !== null,
+        // The district transforms are in a uniform block on WebGL. Their
+        // locations are null even when the program samples the contact map.
+        scene: this.getUniformLocation(program, "_Contacts") !== null ||
+               this.getUniformLocation(program, "_ContactMap") !== null,
       });
       ({ foliage, scene } = kinds.get(program));
     }
