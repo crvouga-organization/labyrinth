@@ -224,12 +224,18 @@ namespace Labyrinth.Simulation
             float reach = din[seat] * sensitivity;
             if (reach <= 0) return 0;
             Sailor p = crew[seat];
-            float gap = p.Position.Distance(here);
-            if (gap >= reach || Harbor.OnPier(p.Position) || Harbor.OnShip(p.Position) ||
-                Harbor.OnBoat(p.Position, Phase)) return 0;
-            if (contacts.Clear(here, y + 1.05f, p.Position, p.Y + 1.35f)) return reach - gap;
+            if (Harbor.OnPier(p.Position) || Harbor.OnShip(p.Position) || Harbor.OnBoat(p.Position, Phase)) return 0;
+            return Carries(here, y, p.Position, p.Y + 1.35f, reach);
+        }
+
+        float Carries(Point here, float y, Point source, float height, float reach)
+        {
+            float gap = source.Distance(here);
+            if (gap >= reach) return 0;
+            if (contacts.Clear(here, y + 1.05f, source, height) &&
+                (plan.Edition < 3 || !Walled(here, source))) return reach - gap;
             var maze = plan.Maze;
-            int from = maze.Find(here), to = maze.Find(p.Position);
+            int from = maze.Find(here), to = maze.Find(source);
             if (from < 0 || to < 0 || from == to) return MathF.Max(0, reach * .45f - gap);
             int next = NextBay(from, to);
             if (next < 0) return 0;
@@ -242,7 +248,7 @@ namespace Labyrinth.Simulation
                 from = next;
                 next = trailBack[from];
             }
-            return MathF.Max(0, reach - last.Distance(p.Position));
+            return MathF.Max(0, reach - last.Distance(source));
         }
 
         int Loudest(Point here, float y)

@@ -36,7 +36,9 @@ namespace Labyrinth.Simulation
             for (int i = 2; i < run.FoeCount; i++)
             {
                 ref Foe f = ref run.Foes[i];
-                if (f.Kind == FoeKind.Listener && f.Alive && f.At.Distance(at) < range) Startle(ref f, i, at);
+                if (f.Kind == FoeKind.Listener && f.Alive && f.At.Distance(at) < range &&
+                    (plan.Edition < 3 || Carries(f.At, f.Y, at, Floor(at) + 1, range) > 0))
+                    Startle(ref f, i, at);
             }
         }
 
@@ -263,6 +265,7 @@ namespace Labyrinth.Simulation
             if (other.Target >= 0 && f.Target < 0 && f.State is FoeState.Rest or FoeState.Prowl)
             {
                 f.Target = other.Target;
+                if (plan.Edition >= 3) run.Minds[index].Aim = run.Minds[mate].Aim;
                 Enter(ref f, FoeState.Notice, 12);
             }
             // The chain is only so long.
@@ -299,7 +302,8 @@ namespace Labyrinth.Simulation
                 float gap = crew[seat].Position.Distance(f.At);
                 if (gap > din[seat] || gap >= best || MathF.Abs(crew[seat].Y - f.Y) > 5) continue;
                 // Stone swallows half of it.
-                if (gap > din[seat] * .5f && !Reaches(f, seat, 1.6f)) continue;
+                if (plan.Edition >= 3 ? Carries(f.At, f.Y, seat, 1) <= 0 :
+                    gap > din[seat] * .5f && !Reaches(f, seat, 1.6f)) continue;
                 best = gap;
                 heard = seat;
             }
@@ -491,7 +495,7 @@ namespace Labyrinth.Simulation
             switch (f.State)
             {
                 case FoeState.Windup:
-                    if (f.Target >= 0) Face(ref f, crew[f.Target].Position, 3);
+                    if (f.Target >= 0) Face(ref f, LastKnown(f, index), 3);
                     if (f.Timer == card.Windup / 2) Tell(VoyageEventKind.Tell, f.At, f.Y + 1.5f, target: index, value: 75);
                     if (f.Timer > 0) return;
                     Tell(VoyageEventKind.Growl, f.At, f.Y + 1.5f, target: index, value: 110);
@@ -504,14 +508,14 @@ namespace Labyrinth.Simulation
                     if (f.Timer == 0) Enter(ref f, FoeState.Flee, 6 * Rules.Hz);
                     return;
                 case FoeState.Flee:
-                    int near = Closest(f.At);
+                    int near = plan.Edition < 3 ? Closest(f.At) : Notice(f, card.Sight);
                     if (f.Timer == 0 || near < 0) { Enter(ref f, FoeState.Prowl, 0); return; }
                     Point away = Retreat(f, crew[near].Position);
                     if (f.At.Distance(crew[near].Position) < 13) Pace(ref f, away, card.Pace);
                     else Face(ref f, crew[near].Position, 5);
                     return;
                 case FoeState.Notice:
-                    if (f.Target >= 0) Face(ref f, crew[f.Target].Position, 7);
+                    if (f.Target >= 0) Face(ref f, LastKnown(f, index), 7);
                     if (f.Timer == 0) Wind(ref f, index, 1.5f, 45);
                     return;
                 case FoeState.Chase:
@@ -608,7 +612,7 @@ namespace Labyrinth.Simulation
             switch (f.State)
             {
                 case FoeState.Windup:
-                    if (f.Target >= 0) Pace(ref f, crew[f.Target].Position, card.Pace * .4f);
+                    if (f.Target >= 0) Pace(ref f, LastKnown(f, index), card.Pace * .4f);
                     if (f.Timer == 0) Burst(ref f, index);
                     return;
                 case FoeState.Chase:

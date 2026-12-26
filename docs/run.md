@@ -327,6 +327,17 @@ moves only the hidden sailor, then compares silence with a runner calling
 round an open corner. It also throws real firepots up or down a measured
 lane and checks that the Hunter remembers a lost quarry.
 
+On third-edition islands the same acoustic route carries a call to the
+ordinary hunters. A click, bell or cry draws them to its source. They
+can hear a footstep between glances. The singing glass gives its carrier
+a 26 m voice, subject to the same walls. Hearing can renew a search,
+but the creature needs a view to aim a fresh blow. After contact ends,
+`Mind.Aim` keeps the last known position across a save. The sound model
+estimates loss from the path through opening centres. It does not model
+reflections. The creature trials compare a single call with silence,
+move the hidden caller, restore the search and repeat the call closer
+on the far side of solid stone.
+
 On third-edition islands a beast that loses the crew walks home. The
 46 m limit on looking for sailors saves sensory work. It does not end a
 fall, finish a rescue or put the animal back at its den. A barred passage

@@ -160,8 +160,8 @@ namespace Labyrinth.Simulation
             return false;
         }
 
-        // A bell carries. It stops the Warden if that is what he fears, and
-        // tells everything else exactly where you are.
+        // A bell carries. It stops the Warden if that is what he fears,
+        // and gives away the place where it rang.
         void Toll(int seat)
         {
             Sailor p = crew[seat];
@@ -180,8 +180,11 @@ namespace Labyrinth.Simulation
             {
                 ref Foe f = ref run.Foes[i];
                 if (!f.Alive || f.State > FoeState.Notice || f.At.Distance(at) > range) continue;
+                if (plan.Edition >= 3 && (i == HunterIndex || Scavenger.Is(f) || Kin(f) || Peaceful(f) ||
+                    Carries(f.At, f.Y, at, Floor(at) + 1.2f, range) <= 0)) continue;
                 if (f.Kind == FoeKind.Listener) { Startle(ref f, i, at); continue; }
                 if (Foes.Boss(f.Kind) || f.Kind is FoeKind.Porter or FoeKind.Sentinel or FoeKind.Doorward or FoeKind.FalseCoffer or FoeKind.Crier) continue;
+                if (plan.Edition >= 3) run.Minds[i].Aim = at;
                 f.Target = (sbyte)seat;
                 Enter(ref f, FoeState.Chase, 240);
             }

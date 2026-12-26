@@ -284,12 +284,12 @@ namespace Labyrinth.Simulation
             if (HeldBy(seat) && plan.Curse == Curse.Burning) range *= 2;
             // The Hunter hears the singing relic through the route between
             // the courts. A sound alone never gives it a clear strike.
-            if (!nesting && (plan.Edition < 2 || f.Kind != FoeKind.Hunter) &&
+            if (plan.Edition < 3 && !nesting && (plan.Edition < 2 || f.Kind != FoeKind.Hunter) &&
                 HeldBy(seat) && plan.Curse == Curse.Singing && gap < 42) return true;
             if (p.Moving && crew.Intent(seat).Walk.Length <= 1 && gap > 3) range *= .85f;
             if (gap > 3.5f && d.Dot(Point.Forward(f.Yaw)) < -.1f * gap) range *= .45f;
             range = MathF.Min(range, 60);
-            return gap < range && MathF.Abs(p.Y - f.Y) < 7 &&
+            return gap < range && MathF.Abs(p.Y - f.Y) < 7 && (plan.Edition < 3 || !Walled(f.At, p.Position)) &&
                 contacts.Clear(f.At, f.Y + MathF.Min(1.5f, Foes.Card(f.Kind).Height * .85f), p.Position, p.Y + 1.35f);
         }
 
@@ -303,6 +303,33 @@ namespace Labyrinth.Simulation
                 best = seat;
             }
             return best;
+        }
+
+        // One footfall, call or scrape can pass between two turns of
+        // the head. Keep the place it came from, not a live bearing.
+        int Overheard(in Foe f)
+        {
+            if (Peaceful(f) || Kin(f)) return -1;
+            float loudest = 0;
+            int heard = -1;
+            for (int seat = 0; seat < Rules.Crew; seat++)
+            {
+                if (din[seat] <= loudest) continue;
+                float left = Carries(f.At, f.Y, seat, 1);
+                if (left <= loudest) continue;
+                loudest = left;
+                heard = seat;
+            }
+            return heard;
+        }
+
+        Point LastKnown(in Foe f, int index)
+        {
+            var position = crew[f.Target].Position;
+            if (plan.Edition < 3) return position;
+            if (Sees(f, f.Target, Foes.Card(f.Kind).Sight) || Carries(f.At, f.Y, f.Target, 1) > 0)
+                run.Minds[index].Aim = position;
+            return run.Minds[index].Aim;
         }
 
         // Eyes on it, near enough to matter and with light enough to see.
@@ -537,6 +564,7 @@ namespace Labyrinth.Simulation
             float pace = card.Pace * RunRules.FoePace(run.Threat);
             bool night = Clock >= Rules.Dusk || run.Awake || plan.Edition > 1 && (plan.Card.Cold || run.Since(Dawn.Hounds));
             bool nesting = Nesting(f);
+            bool listens = plan.Edition >= 3 && !Colony(f);
             if (plan.Edition > 1 && (!nesting || NearNest(f, run.BirdAt)) && Stray(ref f, index, pace, mate)) return;
             if (f.Kind == FoeKind.Hound && !night && f.State == FoeState.Rest && !Watched(f.At, 4)) return;
             if (f.Kind == FoeKind.Sentinel && (f.State == FoeState.Chase || f.State == FoeState.Windup) && Pinned(f))
@@ -556,33 +584,43 @@ namespace Labyrinth.Simulation
             {
                 case FoeState.Rest:
                 case FoeState.Prowl:
-                    if ((run.Ticks + index) % 5 == 0)
+                    int seat = (run.Ticks + index) % 5 == 0 ? Notice(f, card.Sight) : -1;
+                    if (seat < 0 && listens) seat = Overheard(f);
+                    if (seat >= 0)
                     {
-                        int seat = Notice(f, card.Sight);
-                        if (seat >= 0)
-                        {
-                            f.Target = (sbyte)seat;
-                            Enter(ref f, FoeState.Notice, f.Kind == FoeKind.Rat ? 8 : 15);
-                            Tell(VoyageEventKind.Growl, f.At, f.Y + (Colony(f) ? .04f : .8f), target: index, value: 45);
-                            break;
-                        }
+                        f.Target = (sbyte)seat;
+                        if (listens) run.Minds[index].Aim = crew[seat].Position;
+                        Enter(ref f, FoeState.Notice, f.Kind == FoeKind.Rat ? 8 : 15);
+                        Tell(VoyageEventKind.Growl, f.At, f.Y + (Colony(f) ? .04f : .8f), target: index, value: 45);
+                        break;
                     }
-                    if (f.Woken && Quarry(out Point quarry)) Pace(ref f, Waypoint(f.At, quarry), pace * .72f, mate: mate);
+                    if (plan.Edition < 3 && f.Woken && Quarry(out Point quarry)) Pace(ref f, Waypoint(f.At, quarry), pace * .72f, mate: mate);
                     else if (Beat(f, index, out Point post)) { f.State = FoeState.Prowl; Pace(ref f, Waypoint(f.At, post), pace * .45f, mate: mate); }
                     else if (f.At.Distance(f.Anchor) > (nesting ? card.Radius : 1.5f))
                         Pace(ref f, nesting ? f.Anchor : Waypoint(f.At, f.Anchor), pace * .5f, mate: mate);
                     else f.State = FoeState.Rest;
                     break;
                 case FoeState.Notice:
-                    if (f.Target >= 0) Face(ref f, crew[f.Target].Position, 7);
+                    if (f.Target >= 0) Face(ref f, listens ? LastKnown(f, index) : crew[f.Target].Position, 7);
                     if (f.Timer == 0) Enter(ref f, FoeState.Chase, 180);
                     break;
                 case FoeState.Chase:
                     if (f.Target < 0 || f.Timer == 0) { f.Target = -1; Enter(ref f, FoeState.Prowl, 0); break; }
-                    Point prey = crew[f.Target].Position;
+                    bool clear = Sees(f, f.Target, listens ? MathF.Max(12, card.Sight * 1.5f) : 60);
+                    bool sensed = clear || listens && Carries(f.At, f.Y, f.Target, 1) > 0;
+                    if (sensed)
+                    {
+                        f.Timer = 180;
+                        if (listens) run.Minds[index].Aim = crew[f.Target].Position;
+                    }
+                    Point prey = listens ? run.Minds[index].Aim : crew[f.Target].Position;
                     float gap = prey.Distance(f.At);
-                    bool clear = Sees(f, f.Target, 60);
-                    if (clear) f.Timer = 180;
+                    if (listens && !sensed && (gap < 1 || prey.Squared == 0))
+                    {
+                        f.Target = -1;
+                        Enter(ref f, FoeState.Prowl, 0);
+                        break;
+                    }
                     if (f.Kind == FoeKind.Acolyte) { Sling(ref f, index, prey, gap, clear, pace); break; }
                     if (Colony(f) && clear && SlipPast(f, index, prey, card, out var flank))
                     {
@@ -611,10 +649,14 @@ namespace Labyrinth.Simulation
                     Pace(ref f, clear && gap < 12 ? prey : Waypoint(f.At, prey), pace, mate: mate);
                     break;
                 case FoeState.Windup:
-                    if (f.Target >= 0 && f.Timer > card.Windup / 3 && (!nesting || Sees(f, f.Target, card.Sight)))
+                    if (f.Target >= 0 && f.Timer > card.Windup / 3 &&
+                        (!nesting && !listens || Sees(f, f.Target, card.Sight)))
+                    {
+                        if (listens) run.Minds[index].Aim = crew[f.Target].Position;
                         Face(ref f, crew[f.Target].Position, 4);
+                    }
                     if (f.Timer > 0) break;
-                    if (f.Kind == FoeKind.Acolyte) { Loose(ref f); Enter(ref f, FoeState.Recover, card.Recover); }
+                    if (f.Kind == FoeKind.Acolyte) { Loose(ref f, index); Enter(ref f, FoeState.Recover, card.Recover); }
                     else Enter(ref f, FoeState.Strike, card.Strike);
                     break;
                 case FoeState.Strike:
@@ -691,19 +733,21 @@ namespace Labyrinth.Simulation
             else Pace(ref f, Waypoint(f.At, prey), pace);
         }
 
-        void Loose(ref Foe f)
+        void Loose(ref Foe f, int index)
         {
             if (f.Target >= 0)
                 for (int i = 0; i < run.Missiles.Length; i++)
                 {
                     if (run.Missiles[i].Kind != 0) continue;
                     Sailor p = crew[f.Target];
-                    Point from = f.At + Point.Forward(f.Yaw) * .5f, d = p.Position - from;
+                    bool visible = plan.Edition < 3 || Sees(f, f.Target, Foes.Card(f.Kind).Sight);
+                    Point to = visible ? p.Position : run.Minds[index].Aim;
+                    Point from = f.At + Point.Forward(f.Yaw) * .5f, d = to - from;
                     float time = MathF.Max(.15f, d.Length / 9.5f);
                     run.Missiles[i] = new Missile
                     {
                         Kind = 1, Owner = -1, Life = 60, At = from, Y = f.Y + 1.5f,
-                        Velocity = d.Unit * 9.5f, Rise = (p.Y + 1.1f - f.Y - 1.5f) / time
+                        Velocity = d.Unit * 9.5f, Rise = ((visible ? p.Y : Floor(to)) + 1.1f - f.Y - 1.5f) / time
                     };
                     break;
                 }
