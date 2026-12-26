@@ -227,6 +227,17 @@ namespace Labyrinth.Checks
                             Require(Array.Exists(hall.Vertices, v =>
                                 new Point(v.X, v.Z).Distance(guest.Center + guest.Half) < .001f &&
                                 MathF.Abs(v.Y - guest.Top) < .001f), $"Missing guest pallet {j} at {tag}");
+                            // A cover ending flush with the mattress left
+                            // an open seam at the foot and shared a face
+                            // with the straw all the way down the sides.
+                            var foot = guest.Center + loft.Across * (Interior.MatLength * .5f);
+                            Require(Array.Exists(hall.Vertices, v =>
+                            {
+                                var d = new Point(v.X, v.Z) - foot;
+                                float end = d.Dot(loft.Across);
+                                return end > .001f && end < .02f && MathF.Abs(d.Dot(loft.Inward)) < Interior.MatWidth * .5f &&
+                                       v.Y < guest.Top - .02f && v.Y > loft.Level;
+                            }), $"Unfinished guest blanket {j} at {tag}");
                         }
                     }
                 }

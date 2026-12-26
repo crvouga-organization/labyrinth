@@ -141,22 +141,32 @@ namespace Labyrinth.Art
                 V p = At(mat.Center,mat.MatY);
                 V edge = n*(Interior.MatWidth*.5f), end = across*(Interior.MatLength*.5f);
                 int quilt = i == 1 ? Mix(dye,0x254f51,.77f) : Mix(dye,0x933d2a,.22f*i);
+                // The cover turns over the exposed end of the bed.
+                // Keep the side drops a finger outside the mattress to
+                // avoid two plies showing on the same vertical surface.
                 Slab(p-Y*.035f,end*2,Y*.07f,edge*2,Hemp,Cloth);
-                V foot = p+end+Y*.023f, shoulder = p-end*.37f+Y*.031f;
-                Panel(foot-edge,foot+edge,shoulder+edge,shoulder-edge,Y,Tint(quilt,.65f),Cloth,quilt);
-                V weave = foot-across*.208f+Y*.005f;
+                float lofting = .012f+.011f*Rules.Ease((26-island.Climate.HeatC)/26);
+                V skirt = edge+n*.008f, centre = edge*.831f;
+                V foot = p+end+across*.007f+Y*lofting;
+                V shoulder = p-end*.37f+Y*(lofting+.008f);
+                V drop = Y*(lofting+.056f);
+                int fold = Tint(quilt,.68f);
+                Panel(foot-centre,foot+centre,shoulder+centre,shoulder-centre,Y,fold,Cloth,quilt);
+                Panel(foot-centre,foot+centre,foot+centre-drop,foot-centre-drop,across,fold,Cloth,Tint(quilt,.42f));
+                V weave = foot-across*.208f+Y*.004f;
                 foreach (int s in Sides)
                 {
                     V row = weave+across*(s*.059f), width = across*.013f;
-                    Panel(row-edge-width,row-edge+width,row+edge+width,row+edge-width,Y,Hemp,Cloth,Linen);
+                    Panel(row-centre-width,row-centre+width,row+centre+width,row+centre-width,Y,Hemp,Cloth,Linen);
+                    V straight = centre*s, lip = skirt*s;
+                    V corner = foot+lip-Y*.009f;
+                    V hem = foot+lip-drop;
+                    Panel(foot+straight,corner,shoulder+lip,shoulder+straight,Y,fold,Cloth,quilt);
+                    Panel(foot+straight,corner,hem,foot+straight-drop,across,fold,Cloth,Tint(quilt,.42f));
+                    Panel(shoulder+lip,corner,hem,shoulder+lip-drop,n*s,quilt,Cloth,Tint(quilt,.53f));
                 }
-                V band = shoulder-across*.146f-Y*.021f;
-                Panel(shoulder-edge,shoulder+edge,band+edge,band-edge,Y,Linen,Cloth,Gold);
-                foreach (int s in Sides)
-                {
-                    V left = shoulder+edge*s, right = foot+edge*s;
-                    Panel(left,right,right-Y*.078f,left-Y*.084f,n*s,quilt,Cloth,Tint(quilt,.57f));
-                }
+                V band = shoulder-across*.146f-Y*(lofting+.007f);
+                Panel(shoulder-skirt,shoulder+skirt,band+skirt,band-skirt,Y,Linen,Cloth,Gold);
                 Pillow(At(mat.Pillow,mat.MatY),n,-across,mat.PillowY-mat.MatY,1);
             }
         }
