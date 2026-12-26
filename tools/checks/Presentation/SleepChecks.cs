@@ -156,8 +156,55 @@ namespace Labyrinth.Checks
             return motion.Step(supported, dt);
         }
 
+        static void ShipSleep()
+        {
+            var harbor = new Harbor(new Point(3,61));
+            var fit = new SleepClearance();
+            int cases = 0;
+            for (int seat = 0; seat < Rules.Crew; ++seat)
+            {
+                var cut = Outfit.Crew(People, seat);
+                foreach (var (x, z, n) in new[] { (.34f,-7.62f,0), (-.75f,2.86f,1), (-.75f,3.76f,2),
+                                                  (.75f,2.86f,3), (.75f,3.76f,4) })
+                {
+                    var sailor = new Sailor
+                    {
+                        Position = harbor.Ship + new Point(x,z), Y = n == 0 ? Harbor.Deck : ShipLayout.Floor,
+                        Occupied = true, Online = true, Life = Condition.Awake
+                    };
+                    var floor = FootSupport.Ship(harbor, sailor.Position, sailor.Y);
+                    var input = BodyInput.Crew(sailor, default, floor, floor);
+                    input.RestAboard(harbor, sailor);
+                    Require(!input.Bed.Active, "entered the berth without choosing sleep");
+                    var rig = new BodyMotion(cut);
+                    rig.Step(input, Rules.Seconds);
+                    sailor.Life = Condition.Asleep;
+                    input = BodyInput.Crew(sailor, default, floor, floor);
+                    input.RestAboard(harbor, sailor);
+                    Require(ShipBerth.Beside(harbor, sailor, out var bunk) && bunk.Number == n &&
+                        input.Bed.Active && input.Bed.Bed.Equals(bunk.Center), "wrong berth");
+                    var restored = new BodyMotion(cut).Step(input, Rules.Seconds);
+                    BodyPose settled = default;
+                    for (int i = 0; i < 3*Rules.Hz; ++i) settled = rig.Step(input, Rules.Seconds);
+                    Require(settled.Life == Condition.Asleep && settled.Blink == 1 && settled.Recline == 1 &&
+                        Vector3.Distance(settled.Head, restored.Head) < .001f &&
+                        Vector3.Distance(settled.Pelvis, restored.Pelvis) < .001f, "sleeper changed beds on reload");
+                    fit.Observe(cut, settled, input.Bed);
+                    ++cases;
+                }
+            }
+            var mid = harbor.Ship + new Point(1.845f, -1.02f);
+            var stair = FootSupport.Ship(harbor, mid, Harbor.Deck - 1.11f);
+            Require(Abs(stair.Height(mid + new Point(0,.30f)) - stair.Y - 2.22f/14) < .001f,
+                "a planted foot lost the companionway pitch");
+            Console.WriteLine($"Ship sleepers {cases}, end margin {fit.EndMargin*1000:F1} mm, " +
+                $"side margin {fit.SideMargin*1000:F1} mm, lowest {fit.Low*1000:F1} mm at {fit.Lowest}");
+            Require(fit.EndMargin > 0 && fit.SideMargin > 0 && fit.Low > -.012f, "crew leaves the bunk");
+        }
+
         static void CheckSleep()
         {
+            ShipSleep();
             const int residents = 36;
             var fit = new SleepClearance();
             float down = 0, rise = 0, stretch = 0, breath = 1;

@@ -76,11 +76,10 @@ namespace Labyrinth.Motion
             // Nobody sees fingers or eyes move from there. Their bones rest.
             var far = Levels[Levels.Length - 1].Corners;
             for (int i = 0; i < far.Length; i++) far[i].Bones = Joined(far[i].Bones, Mitten);
-            if (!crew)
-            {
-                Bedding = new SleepFit(this);
-                return;
-            }
+            // Fit the back, hands and heels to a real mattress before
+            // the packed outfit can discard its high-resolution corners.
+            Bedding = new SleepFit(this);
+            if (!crew) return;
             Sleeves = new Cut(Body.Corners, Body.Arms);
             var arms = Sleeves.Corners;
             var open = Rim(Sleeves.Faces, arms.Length);

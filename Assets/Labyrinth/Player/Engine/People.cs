@@ -37,11 +37,14 @@ namespace Labyrinth.Player
                     input.LoadKg = Harbor.CargoKg;
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw);
                 }
-                input.Wind = frame.Wind;
-                input.Rain = frame.Rain;
+                Point local = input.Position - frame.Current.Island.Port.Harbor.Ship;
+                bool sheltered = ShipLayout.InCabin(local) ||
+                    ShipLayout.Inside(local, input.Bottom) && !ShipLayout.InHatch(local);
+                input.Wind = sheltered ? default : frame.Wind;
+                input.Rain = sheltered ? 0 : frame.Rain;
                 View.FirstPerson(eye != null);
                 BodyPose pose = Motion.Step(input, dt);
-                Drench.Observe(frame.Current.Island.Sample(input.Position).Water, input.Bottom, dt);
+                Drench.Observe(frame.Current.Island, input.Position, input.Bottom, dt);
                 View.Wet(Drench.Line, Drench.Amount);
                 View.Show(pose, viewer, eye);
                 void Foot(in FootPose boot) => shade.Foot(boot.Sole, boot.Forward, boot.Normal, boot.Pressure);
@@ -117,6 +120,7 @@ namespace Labyrinth.Player
                     input.Lantern = vital.Lit;
                 }
                 input.WalkCycle = frame.CrewCycle(i);
+                input.RestAboard(harbor, sailor);
                 float reach = ViewFrame.ReachProgress(frame.Previous, current, frame.Alpha, i);
                 if (reach > 0)
                     input.Handles = Handholds.Tideglass(frame.Cargo.At, frame.Cargo.Bottom, input.Yaw, reach);
@@ -193,13 +197,19 @@ namespace Labyrinth.Player
                 left = right = FootSupport.Deck(frame.Boat, frame.Ride);
                 return;
             }
-            if (MathF.Abs(bottom - Harbor.Deck) < 0.32f)
+            if (harbor.OnShip(at))
             {
-                if (harbor.OnShip(at) || harbor.OnPier(at))
+                var aboard = FootSupport.Ship(harbor, at, bottom);
+                if (MathF.Abs(bottom - aboard.Y) < .32f)
                 {
-                    left = right = FootSupport.Deck(harbor.Ship, 2);
+                    left = right = aboard;
                     return;
                 }
+            }
+            if (harbor.OnPier(at) && MathF.Abs(bottom - Harbor.Deck) < .32f)
+            {
+                left = right = FootSupport.Deck(harbor.Ship, 2);
+                return;
             }
             var logs = IslandRelief.For(island).Timber;
             for (int i = 0; i < logs.Count; i++)

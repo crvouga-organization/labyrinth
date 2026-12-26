@@ -339,7 +339,7 @@ namespace Labyrinth.Motion
             if (input.Handles.Active || input.Handles.OnRail) railForward = input.Handles.RailForward;
             lantern = cut ? input.Lantern ? 1 : 0 : Clamp(lantern + (input.Lantern ? 4 : -4) * dt, 0, 1);
 
-            if (input.Life != Condition.Awake)
+            if (input.Life != Condition.Awake && !(input.Life == Condition.Asleep && input.Bed.Active))
             {
                 ready = false;
                 cycle = null;

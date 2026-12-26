@@ -14,13 +14,14 @@ namespace Labyrinth.Motion
         public readonly Point Bed, Headward, Pillow;
         public readonly float MatY, PillowY, HalfLength;
         public readonly bool Issued;
-        public float HalfWidth => Issued ? 0.42f : Interior.MatWidth * 0.5f;
+        public readonly float HalfWidth;
         public bool Active => Headward.Squared > 0.5f;
 
         public BedSupport(Point bed, Point headward, float matY, Point pillow, float pillowY)
             : this(bed, headward, matY, pillow, pillowY, Interior.MatLength, false) { }
 
-        BedSupport(Point bed, Point headward, float matY, Point pillow, float pillowY, float length, bool issued)
+        BedSupport(Point bed, Point headward, float matY, Point pillow, float pillowY, float length, bool issued,
+                   float halfWidth = 0)
         {
             if (!bed.Finite || !pillow.Finite || !headward.Finite || Abs(headward.Squared - 1) > 0.001f ||
                 !Finite(matY) || !Finite(pillowY) || pillowY <= matY || !Finite(length) || length <= 0)
@@ -28,7 +29,11 @@ namespace Labyrinth.Motion
             Bed = bed; Headward = headward; Pillow = pillow;
             MatY = matY; PillowY = pillowY;
             HalfLength = length * 0.5f; Issued = issued;
+            HalfWidth = halfWidth > 0 ? halfWidth : issued ? .42f : Interior.MatWidth * .5f;
         }
+
+        public static BedSupport Aboard(in ShipBerth berth) => new BedSupport(
+            berth.Center, new Point(0,-1), berth.MatY, berth.Pillow, berth.PillowY, 2 * berth.Half.Z, false, berth.Half.X);
 
         // StreetFronts.Entry gives issued beds a shorter, narrower roll.
         // The curved bolster sits 212 mm in from the end even in a shallow room.
@@ -137,7 +142,7 @@ namespace Labyrinth.Motion
         // a cut starts at the confirmed endpoint. A wake reverses the arc.
         void Settle(ref BodyPose pose, in BodyInput input, float dt, bool cut)
         {
-            if (shape.Crew.Height > 0 || padding.Skull == 0 || input.LoadKg != 0 || input.Handles.Active)
+            if (padding.Skull == 0 || input.LoadKg != 0 || input.Handles.Active)
             {
                 settling = 0;
                 return;

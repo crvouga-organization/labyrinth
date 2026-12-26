@@ -126,11 +126,11 @@ namespace Labyrinth.Contracts
             Fit(Part.Cabin, -CabinSide + wall, -Window, CabinAft, CabinAft + wall, Sill, Mullion);
             Fit(Part.Cabin, Window, CabinSide - wall, CabinAft, CabinAft + wall, Sill, Mullion);
             Fit(Part.Roof, -CabinSide, CabinSide, CabinAft, CabinFore, Ceiling, 2.68f);
-            Fit(Part.Cot, .89f, 1.82f, -8.70f, -6.56f, 0, .62f);
+            list.Add(ShipBerth.Cabin);
             Fit(Part.Desk, -.93f, 1.57f, -9.84f, -9.12f, 0, .87f);
             Fit(Part.Locker, -1.82f, -1.40f, -9.70f, -8.15f, 0, 1.68f);
-            Fit(Part.Bunks, -2.12f, -1.24f, 2.02f, 4.27f, -Drop, -.34f);
-            Fit(Part.Bunks, 1.24f, 2.12f, 2.02f, 4.27f, -Drop, -.34f);
+            list.Add(ShipBerth.Port);
+            list.Add(ShipBerth.Starboard);
             Fit(Part.Mess, -.84f, .84f, 4.92f, 5.84f, -Drop, -Drop + .76f);
             Fit(Part.Cargo, -2.09f, -1.20f, -5.46f, -1.26f, -Drop, -Drop + 1.66f);
             Fit(Part.Cargo, -1.82f, 1.82f, -7.25f, -6.33f, -Drop, -Drop + 1.22f);

@@ -306,7 +306,7 @@ namespace Labyrinth.Simulation
         {
             Sailor p = crew[seat];
             if (!p.Active || HeldBy(seat) || Holder == seat || run.Awake) return false;
-            if (!Near(p, Harbor.Landing))
+            if (!Near(p, Harbor.Landing) && !AtBerth(seat))
             {
                 bool fire = false;
                 foreach (int i in plan.Fires) fire |= Burning(i) && Near(p, plan.Spots[i].At, plan.Spots[i].Y);

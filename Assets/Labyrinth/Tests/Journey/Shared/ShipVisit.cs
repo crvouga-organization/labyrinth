@@ -45,6 +45,26 @@ namespace Labyrinth.Tests.Journey
                 walk.Check(at.Distance(walk.Here) < .08f && MathF.Abs(level - walk.game[0].Y) < .09f &&
                     walk.game.Seat(0).Body.On(Support.Ship), $"lost footing at {at}, y={walk.game[0].Y:F3}");
             }
+            void Rest(int number)
+            {
+                walk.Check(ShipBerth.Beside(walk.Harbor, walk.game[0], out var bed) &&
+                    bed.Number == number && walk.game.CanSleep(0), $"cannot reach berth {number}");
+                // Change one command from the same checkpoint. The other
+                // sailor still has the choice to keep watch through the night.
+                using var trial = walk.Fork();
+                var sleep = trial.Input(0, verb: Verb.Sleep);
+                trial.Check(trial.game.Step(new[] { sleep, default }) && trial.game[0].Life == Condition.Asleep &&
+                    trial.game[1].Active && trial.game.Clock != 0, "one sleeper forced dawn");
+                trial.Reload();
+                trial.Check(trial.game[0].Life == Condition.Asleep &&
+                    ShipBerth.Beside(trial.Harbor, trial.game[0], out var restored) && restored.Number == number,
+                    "restored sleeper in another berth");
+                trial.Leave(1);
+                trial.Check(trial.game.Step(Array.Empty<Command>()) && trial.game.Clock == 0 &&
+                    trial.game[0].Active && trial.Here.Distance(walk.Here) < .05f, "sleep lost the berth at dawn");
+                walk.Check(walk.game[0].Active && walk.game[1].Active && walk.game.Hold.Count == 0 &&
+                    trial.game.Hold.Count == 0 && trial.Harbor.Ship.Equals(home), "a rest moved the ship or paid out");
+            }
             void Sight()
             {
                 bool Door(float x) => current.Clear(At(x, -5.80f), deck + 1.60f, At(x, -7.55f), deck + 1.60f, .05f);
@@ -56,9 +76,13 @@ namespace Labyrinth.Tests.Journey
             }
             walk.stage = "Stern cabin";
             Sight();
+            walk.Check(!walk.game.CanSleep(0), "a bunk was available through the deck");
             Move(-.89f, 2.10f);
             Move(-.89f, -5.88f);
             Move(-.71f, -7.36f);
+            Move(.34f, -7.62f);
+            Stand(deck);
+            Rest(0);
             Move(.08f, -8.55f);
             Stand(deck);
             walk.Reload();
@@ -77,7 +101,18 @@ namespace Labyrinth.Tests.Journey
             walk.stage = "Cargo and forecastle";
             Move(1.62f, -5.76f);
             Move(-.75f, -5.76f);
-            Move(-.75f, 2.24f);
+            Move(-.75f, 2.86f);
+            Stand(sole);
+            Rest(1);
+            Move(-.75f, 3.76f);
+            Stand(sole);
+            Rest(2);
+            Move(.75f, 3.76f);
+            Stand(sole);
+            Rest(4);
+            Move(.75f, 2.86f);
+            Stand(sole);
+            Rest(3);
             Move(-.05f, 4.18f);
             Stand(sole);
             walk.Reload();
@@ -99,7 +134,7 @@ namespace Labyrinth.Tests.Journey
             walk.Check(walk.Harbor.OnPier(walk.Here) || walk.Here.Distance(walk.Harbor.Landing) < .08f,
                 "launch did not meet the pier");
             return $"Ship {chart.First.Seed}, {aboard:F1} m walked aboard, {lowerSteps} lower footfalls, " +
-                   $"{walk.report.Reloads} reloads through landfall";
+                   $"{walk.report.Reloads} reloads through landfall and five separate overnight berth checks";
         }
     }
 }

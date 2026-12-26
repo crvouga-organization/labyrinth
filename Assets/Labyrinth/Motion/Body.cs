@@ -59,6 +59,15 @@ namespace Labyrinth.Motion
         public static FootSupport Deck(Point origin, ulong id = 1) =>
             new FootSupport(origin, Harbor.Deck, default, id, origin);
 
+        public static FootSupport Ship(Harbor harbor, Point at, float bottom)
+        {
+            Point local = at - harbor.Ship;
+            float y = ShipLayout.Bearing(local, bottom);
+            bool stair = ShipLayout.InHatch(local) && local.Z > ShipLayout.Toe && local.Z < ShipLayout.Head;
+            Point grade = stair ? new Point(0, ShipLayout.Grade) : default;
+            return new FootSupport(at, y, grade, 2, harbor.Ship);
+        }
+
         // A launch under way, tilted as it lies on the water.
         public static FootSupport Deck(Point origin, in Ride ride, ulong id = 1) =>
             new FootSupport(origin, Harbor.Deck + ride.Heave, new Point(-ride.Roll, ride.Pitch), id, origin);
@@ -143,6 +152,17 @@ namespace Labyrinth.Motion
             this = default;
             Position = at; Bottom = bottom; Yaw = yaw; Velocity = velocity;
             Left = left; Right = right;
+        }
+
+        // Other players see the confirmed sleeper settle into the
+        // actual berth. Watching, looking around and waiting do not claim it.
+        public void RestAboard(Harbor harbor, in Sailor sailor)
+        {
+            if (sailor.Life != Condition.Asleep || !ShipBerth.Beside(harbor, sailor, out var berth)) return;
+            Bed = BedSupport.Aboard(berth);
+            Velocity = default;
+            Spear = default;
+            Lantern = false;
         }
 
         public static BodyInput Crew(in Sailor sailor, Point relativeVelocity, FootSupport left, FootSupport right)

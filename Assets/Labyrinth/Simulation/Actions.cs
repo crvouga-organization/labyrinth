@@ -35,7 +35,19 @@ namespace Labyrinth.Simulation
         bool Near(Sailor p, Point q) => Near(p, q, Floor(q));
 
         public bool CanSleep(int seat) => run != null && !Wipe && !Won ? CanCamp(seat) : crew[seat].Active && !Wipe && !Won &&
-            Holder != seat && !HeldBy(seat) && Near(crew[seat], Harbor.Landing);
+            Holder != seat && !HeldBy(seat) && (Near(crew[seat], Harbor.Landing) || AtBerth(seat));
+
+        bool AtBerth(int seat)
+        {
+            var p = crew[seat];
+            if (!this[(BodyId)seat].On(Support.Ship) || !ShipBerth.Beside(Harbor, p, out var bed)) return false;
+            for (int i = 0; i < Rules.Crew; ++i)
+            {
+                if (i == seat || !crew[i].Occupied || crew[i].Life != Condition.Asleep) continue;
+                if (ShipBerth.Beside(Harbor, crew[i], out var other) && other.Number == bed.Number) return false;
+            }
+            return contacts.Clear(p.Position, p.Y + 1.35f, bed.Lip, bed.MatY + .055f, .025f);
+        }
 
         public bool CanResetWeight(int seat)
         {

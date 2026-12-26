@@ -28,19 +28,19 @@ namespace Labyrinth.Art
 
             for (int tier = 0; tier < count; ++tier)
             {
-                float h = .332f+tier*.907f;
+                float h = ShipBerth.Frame+tier*ShipBerth.Tier;
                 V bunk = p+Y*h;
                 Box(bunk,span,.141f,length-.11f,Teak);
                 Box(bunk+Y*.141f,span-.089f,.151f,length-.185f,0xcdb895,Cloth);
                 Box(bunk+across*(half.X-.034f)+Y*.063f,.071f,.254f,length-.103f,frame);
                 Box(bunk+across*(half.X-.028f)+Y*.201f,.083f,.023f,length-.103f,Oak);
-                V head = bunk+Y*.224f-Z*(half.Z-.357f);
+                V head = bunk+Y*ShipBerth.Bolster-Z*(half.Z-ShipBerth.Inset);
                 // Rounded cotton bolster with end bindings.
-                Spar(head-X*.317f,head+X*.317f,.127f,.124f,Linen,Cloth,12);
+                Spar(head-X*.317f,head+X*.317f,ShipBerth.Radius,ShipBerth.Radius,Linen,Cloth,12);
                 foreach (int side in Sides)
                     Hoop(head+X*(side*.263f),Y,Z,.125f,.008f,Hemp,Cloth,12);
                 int dye = count == 1 ? 0x84352b : (inward == 1) == (tier == 1) ? 0x386777 : 0x965039;
-                V cloth = bunk+Y*.228f;
+                V cloth = bunk+Y*ShipBerth.Cover;
                 float wide = half.X-.053f, foot = half.Z-.12f;
                 V Fold(int i, int j)
                 {
@@ -49,7 +49,7 @@ namespace Labyrinth.Art
                     float ripple = Sin(i*2.04f+z*3.7f+tier*1.14f)*.018f +
                                    Sin(j*1.91f-x*1.74f)*.022f;
                     return cloth+across*(x*wide)+Z*(-.391f+z*(foot+.391f)+.025f*(x*x-1))+
-                           Y*((1-edge)*(.063f+ripple) + (j == 0 ? .039f : 0));
+                           Y*((1-edge)*(ShipBerth.Loft+ripple) + (j == 0 ? .039f : 0));
                 }
                 for (int i = 0; i < 8; i++)
                 for (int j = 0; j < 12; j++)
@@ -67,6 +67,20 @@ namespace Labyrinth.Art
             }
 
             if (count < 2) return;
+            V ladder = p+across*(half.X+.041f)+Z*ShipBerth.Ladder;
+            foreach (int side in Sides)
+            {
+                V rail = ladder+Z*(side*.186f);
+                Spar(rail+Y*.132f,rail+Y*1.59f,.023f,.022f,Hemp,Rope,6);
+                Spar(rail+Y*1.568f,rail+Y*1.568f-across*.112f,.027f,.029f,Brass,Metal,7);
+            }
+            for (int i=0; i<5; ++i)
+            {
+                V rung = ladder+Y*(.249f+i*.263f);
+                Box(rung,.079f,.044f,.426f,Oak);
+                foreach (int side in Sides)
+                    Box(rung+Z*(side*.184f)-Y*.038f,.069f,.031f,.065f,Hemp,Cloth);
+            }
             // Reefed privacy curtains leave the pillow and climbing
             // opening visible without hiding the occupant under a flat box.
             V rod = p+across*(half.X-.027f)+Y*1.863f;
