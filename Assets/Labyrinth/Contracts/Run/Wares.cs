@@ -34,6 +34,8 @@ namespace Labyrinth.Contracts
     // the head. The attack card separately includes the hunter's reach.
     public readonly struct WeaponFit
     {
+        // Radius in metres through the grasp, including the binding.
+        public const float HandleRadius = .020f;
         public readonly float Butt, Neck, Tip, Radius;
 
         WeaponFit(float butt, float neck, float tip, float radius)

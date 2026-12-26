@@ -34,7 +34,7 @@ namespace Labyrinth.Checks
                     grip = Math.Max(grip, Vector3.Lerp(a, b, -a.Z / (b.Z - a.Z)).Length());
             }
             Require(mesh.Indices.Count / 3 <= 640 && binding && steel && wood &&
-                    end == Outfitter.SpearLength && Math.Abs(grip - Harbor.RailThickness) < 0.0001f,
+                    end == Outfitter.SpearLength && Math.Abs(grip - WeaponFit.HandleRadius) < 0.0001f,
                     "spear length, bound grip, finish or mesh budget");
 
             var island = new ControlIsland { Seed = 7 };
@@ -156,6 +156,34 @@ namespace Labyrinth.Checks
                 $"{1000 * worst:F3} mm, closest level guard {minEdge:P1} of half width from centre.");
         }
 
+        static float CheckToolGrip(Outfit cut, FigureRig rig, in BodyPose pose)
+        {
+            // The rigid shaft and the skinned distal pads have independent
+            // transforms. Measure the posed vertices at the player's eye.
+            rig.Solve(pose);
+            Span<float> nearest = stackalloc float[5];
+            nearest.Fill(float.PositiveInfinity);
+            foreach (var v in cut.Sleeves.Corners)
+            {
+                int bone = (int)(v.Bones & 255) - (int)Joint.FingersR;
+                if ((uint)bone >= 15 || bone % 3 != 2) continue;
+                Dressed.Skin(rig, v, out var at, out _);
+                var offset = at + rig.Origin - pose.RightArm.Hand;
+                float along = Vector3.Dot(offset, pose.SpearAxis);
+                if (MathF.Abs(along) > .06f) continue;
+                float gap = (offset - pose.SpearAxis * along).Length() - WeaponFit.HandleRadius;
+                nearest[bone / 3] = MathF.Min(nearest[bone / 3], gap);
+            }
+            float worst = 0;
+            for (int digit = 0; digit < nearest.Length; digit++)
+            {
+                worst = MathF.Max(worst, MathF.Abs(nearest[digit]));
+                Require(MathF.Abs(nearest[digit]) < .003f,
+                        $"crew {cut.Shape.Identity}, digit {digit} off the handle by {nearest[digit] * 1000:F2} mm");
+            }
+            return worst;
+        }
+
         static void CheckBoardingTools()
         {
             int tools = 0;
@@ -176,6 +204,23 @@ namespace Labyrinth.Checks
                 }
                 Require(Math.Abs(first + fit.Butt) < .003f && Math.Abs(last - fit.Tip) < .003f &&
                         tool.Indices.Count / 3 <= 1024, $"{ware} end fit or triangle count");
+                // Measure the shaft at both edges of the palm, excluding
+                // the cutlass knuckle bow outside the closed hand.
+                foreach (float z in new[] { -.04f, .04f })
+                {
+                    float radius = 0;
+                    for (int i = 0; i < tool.Indices.Count; i++)
+                    {
+                        var a = tool.Vertices[tool.Indices[i]].Position;
+                        var b = tool.Vertices[tool.Indices[i % 3 == 2 ? i - 2 : i + 1]].Position;
+                        if ((a.Z - z) * (b.Z - z) >= 0) continue;
+                        var p = Vector3.Lerp(a, b, (z - a.Z) / (b.Z - a.Z));
+                        float r = MathF.Sqrt(p.X * p.X + p.Y * p.Y);
+                        if (r < .04f) radius = Math.Max(radius, r);
+                    }
+                    Require(MathF.Abs(radius - WeaponFit.HandleRadius) < .0001f,
+                            $"{ware} handle radius {radius:F4} m at {z:F2} m");
+                }
                 if (ware == Ware.Count) continue;
 
                 // Lay the actual prop down. Both sides of its centre have
@@ -198,16 +243,19 @@ namespace Labyrinth.Checks
 
             var axe = Fittings.Weapon(Ware.Axe);
             var support = new FootSupport(default, 0);
-            float lowest = 0, closest = 1;
+            float lowest = 0, closest = 1, gap = 0;
             for (int seat = 0; seat < Rules.Crew; ++seat)
             {
-                var motion = new BodyMotion(Outfit.Crew(People, seat, Ware.None));
+                var cut = Outfit.Crew(People, seat, Ware.None);
+                var rig = new FigureRig(People, cut.Body);
+                var motion = new BodyMotion(cut);
                 var input = new BodyInput(default, 0, 0, default, support, support)
                     { Spear = SpearMotion.Swing(0, 0) };
                 var pose = motion.Step(input, 0);
                 for (int i = 0; i < 120; ++i)
                 {
                     pose = motion.Step(input, 1f / 60);
+                    if (i % 30 == 0) gap = MathF.Max(gap, CheckToolGrip(cut, rig, pose));
                     var grip = pose.RightArm.Hand - Vector3.UnitY * 1.6f;
                     var wrist = new Forearm(pose, true);
                     var right = Vector3.Cross(wrist.PalmUp, wrist.PalmForward);
@@ -228,7 +276,7 @@ namespace Labyrinth.Checks
                 }
             }
             Console.WriteLine($"{tools} tools resting on both ends. At level, lowest fist {lowest:P1} down, " +
-                              $"closest edge {closest:P1} of half width from centre.");
+                              $"closest edge {closest:P1} of half width from centre, fingertip gap at most {gap * 1000:F2} mm.");
         }
     }
 }

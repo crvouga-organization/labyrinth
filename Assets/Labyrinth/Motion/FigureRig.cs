@@ -20,6 +20,7 @@ namespace Labyrinth.Motion
 
         readonly Quaternion[] turn = new Quaternion[Figure.Bones];
         readonly Curled leftFist = new Curled(Held), rightFist = new Curled(Held), hook = new Curled(0);
+        readonly Curled toolFist = new Curled(WeaponFit.HandleRadius);
         Vector3 leftElbow, rightElbow, leftShoulder, rightShoulder;
         readonly Vector3 hips, shoulders, skull, eyes;
         readonly Side left, right;
@@ -28,6 +29,7 @@ namespace Labyrinth.Motion
         // What never changes about one side of the body.
         readonly struct Side
         {
+            public readonly Vector3 Handle;
             public readonly int Clav, Arm, Fore, Twist, Hand, Thigh, Shin, Foot, Toe, Fingers, Tip;
             public readonly float Upper, Lower, Sole;
             public readonly Quaternion ArmFrame, ForeFrame, HandFrame, ThighFrame, ShinFrame;
@@ -62,6 +64,9 @@ namespace Labyrinth.Motion
                 Little = Vector3.Dot(Vector3.Cross(-wrist, palm), knuckles) > 0 ? -1 : 1;
                 Palm = palm;
                 Grip = middle + wrist * (.010f * h) + palm * (Held + .0112f * h);
+                // A narrower shaft seats against the pads just ahead of the
+                // palm crease. The fingers can close further than on a rail.
+                Handle = middle + wrist * (.009f * h) + palm * (WeaponFit.HandleRadius + .0127f * h);
                 // Fingers close about the line of the knuckles.
                 Curl = right ? -knuckles : knuckles;
                 Curl = Vector3.Dot(Vector3.Cross(Curl, -wrist), palm) > 0 ? Curl : -Curl;
@@ -272,7 +277,8 @@ namespace Labyrinth.Motion
             var wrist = new Forearm(pose, isRight);
             var hand = From(side.HandFrame, Frame(wrist.PalmForward, wrist.PalmUp));
             // Unloaded hands hang a little in front of the sleeve, thumbs inward.
-            float hold = Math.Max(pose.Grip, isRight && pose.SpearAxis.LengthSquared() > .5f ? 1 : 0);
+            bool armed = isRight && pose.SpearAxis.LengthSquared() > .5f;
+            float hold = armed ? 1 : pose.Grip;
             if (pose.Tool.Hold > 0 && (pose.Tool.Hand != 0 ? (pose.Tool.Hand > 0) == isRight :
                     isRight || pose.Doing != Stint.Drink)) hold = Math.Max(hold, pose.Tool.Hold);
             bool lamp = !isRight && pose.Lantern.Hold > pose.Grip;
@@ -284,7 +290,8 @@ namespace Labyrinth.Motion
                 hand = Quaternion.Slerp(loose, hand, hold);
             }
             // A rod lies in the palm, a ring in the crook of the fingers.
-            var grip = lamp ? Vector3.Lerp(side.Grip, hook.Crook(side, rest, h), pose.Lantern.Hold - pose.Grip) : side.Grip;
+            var grip = armed ? side.Handle : lamp ?
+                Vector3.Lerp(side.Grip, hook.Crook(side, rest, h), pose.Lantern.Hold - pose.Grip) : side.Grip;
             var knuckle = arm.Hand + Vector3.Transform(rest[side.Hand] - grip, hand);
 
             // The collar bone follows a reach. At ease the shoulders keep their own width.
@@ -325,14 +332,12 @@ namespace Labyrinth.Motion
             if (isRight) { rightElbow = elbow; rightShoulder = shoulder; }
             else { leftElbow = elbow; leftShoulder = shoulder; }
             if (far) return;
-            var fist = isRight ? rightFist : lamp ? hook : leftFist;
+            var fist = armed ? toolFist : isRight ? rightFist : lamp ? hook : leftFist;
             fist.Close(side, rest, h, hold, Motion.Fingers.Opening(pose));
             for (int i = 0; i < 15; i++)
                 Compose(Bones, side.Hand * Stride, fist.Bones, i * Stride, Bones, (side.Fingers + i) * Stride);
         }
 
-        // The rail of the Tideglass and the wrapped grip of a weapon are both
-        // about five centimetres through.
         const float Held = Harbor.RailThickness;
 
         // Fingers against their own hand. They seldom change, so keep them.
@@ -387,10 +392,12 @@ namespace Labyrinth.Motion
             {
                 fitted = true;
                 if (thick <= 0) { Hook(side, rest, h); return; }
+                bool handle = thick == WeaponFit.HandleRadius;
+                var center = handle ? side.Handle : side.Grip;
                 float around = thick + .0076f * h;
                 for (int f = 1; f < 5; f++)
                 {
-                    var from = rest[side.Fingers + 3 * f] - side.Grip;
+                    var from = rest[side.Fingers + 3 * f] - center;
                     float x = Vector3.Dot(from, side.Out), y = Vector3.Dot(from, side.Palm), before = 0;
                     for (int k = 0; k < 3; k++)
                     {
@@ -398,13 +405,21 @@ namespace Labyrinth.Motion
                         var bone = (k < 2 ? rest[side.Fingers + i + 1] : rest[side.Tip + f]) - rest[side.Fingers + i];
                         float ahead = Vector3.Dot(bone, side.Out), down = Vector3.Dot(bone, side.Palm);
                         float length = Sqrt(ahead * ahead + down * down), was = Atan2(down, ahead);
-                        float away = Sqrt(x * x + y * y), clear = f == 1 ? around + .0012f * h : around;
+                        float away = Sqrt(x * x + y * y), clear = f == 1 ? around + (handle ? .0008f : .0012f) * h : around;
                         float turn = Atan2(-y, -x) - Asin(Math.Min(1, clear / away)) - was - before;
                         turn = Math.Max(0, Math.Min(1.75f, BodyMotion.Delta(turn)));
                         closed[i] = turn;
                         before += turn;
                         x += length * Cos(was + before);
                         y += length * Sin(was + before);
+                    }
+                    if (handle)
+                    {
+                        // The tangents fit the bones. Bring the pads round
+                        // them together. The index starts furthest spread,
+                        // the shorter little finger needs more at its base.
+                        closed[3 * f + 1] += f == 1 ? .28f : f == 4 ? .18f : .12f;
+                        closed[3 * f + 2] += f == 1 ? .24f : .14f;
                     }
                 }
                 // The thumb comes round the other way until it touches. Try
@@ -413,15 +428,17 @@ namespace Labyrinth.Motion
                 Span<float> angles = stackalloc float[3];
                 var axis = Vector3.Cross(side.Out, side.Palm);
                 var along = Vector3.Normalize(rest[side.Fingers + 2] - rest[side.Fingers + 1]);
-                around = thick + .0066f * h;
+                around = thick + (handle ? .008f : .0066f) * h;
                 float best = 9;
-                for (int way = 0; way < 12; way++)
+                int ways = handle ? 24 : 12;
+                for (int way = 0; way < ways; way++)
                 {
-                    var toward = side.Palm * Cos(way * .2f - .6f) + axis * (side.Little * Sin(way * .2f - .6f));
+                    float bearing = way * (2.4f / ways) - .6f;
+                    var toward = side.Palm * Cos(bearing) + axis * (side.Little * Sin(bearing));
                     var hinge = Vector3.Normalize(Vector3.Cross(along, toward));
                     var swing = About(hinge, .05f);
                     float miss = 0;
-                    for (int k = 0; k < 4; k++) at[k] = (k < 3 ? rest[side.Fingers + k] : rest[side.Tip]) - side.Grip;
+                    for (int k = 0; k < 4; k++) at[k] = (k < 3 ? rest[side.Fingers + k] : rest[side.Tip]) - center;
                     for (int k = 0; k < 3; k++)
                     {
                         float angle = 0, most = k == 0 ? .7f : 1.2f, near = Clearance(at[k], at[k + 1]);

@@ -904,35 +904,6 @@ namespace Labyrinth.Rendering
         }
 
         // Both cut on the pull. +Z runs out through the fist.
-        void Hooked(Ware ware)
-        {
-            bool sea = ware == Ware.Cutlass;
-            float hilt = sea ? .1f : .34f, reach = sea ? .74f : .3f;
-            Rod(-Z * (sea ? .08f : .14f), Z * hilt, .021f, .02f, sea ? Dark : Ash, Wood);
-            if (sea)
-            {
-                Rod(-Z * .1f, -Z * .06f, .02f, .03f, Brass, Metal, 8);
-                for (int i = 0; i < 7; i++) { float a = PI * i / 7, b = PI * (i + 1) / 7; Rod(new Vector3(0, -.075f * Sin(a), .1f - .18f * i / 7f), new Vector3(0, -.075f * Sin(b), .1f - .18f * (i + 1) / 7f), .009f, .009f, Brass, Metal, 5); }
-                Rod(Z * .1f, Z * .115f, .05f, .046f, Brass, Metal, 10);
-            }
-            else Rod(Z * (hilt - .05f), Z * (hilt + .02f), .028f, .03f, Iron, Metal, 8);
-            const int parts = 7;
-            Vector3 Edge(int i, bool back)
-            {
-                float t = i / (float)parts, wide = sea ? .042f * (1 - .45f * t) : .055f + .02f * Sin(PI * t);
-                float bend = sea ? -.13f * t * t : .2f * t * t * t;
-                if (!sea && !back) bend -= .02f * (1 - t);
-                return new Vector3(0, bend + (back ? .4f : -.6f) * wide * (i == parts && !sea ? .3f : 1) * (sea ? -1 : 1), hilt + reach * (sea ? t - .04f * t * t : Sin(t * 1.45f)));
-            }
-            for (int i = 0; i < parts; i++)
-                foreach (int s in Sides)
-                {
-                    var off = X * (s * .004f);
-                    Vector3 a = Edge(i, true) + off, b = Edge(i, false), c = Edge(i + 1, false), d = Edge(i + 1, true) + off;
-                    Sheer(a, b, c, i % 2 == 0 ? 0xb9c4c2u : 0xaeb9b8u, Metal, d);
-                }
-        }
-
         // The new things, as they lie on the ground.
         bool Keepsake(Ware ware)
         {

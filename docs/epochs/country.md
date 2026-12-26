@@ -83,6 +83,31 @@ collapse states. Repeating the same change before site selection lets
 the compiler choose a different approach. The static survey checks a
 bare sailor on the spur. It does not prove a loaded crossing there.
 
+## In the right hand
+
+[WeaponFit](../../Assets/Labyrinth/Contracts/Run/Wares.cs) measures butt,
+neck, tip and swept radius in metres from the hand. The blade, shaft and
+guard must fit that envelope. A wall, moving gate or chest can make the
+sailor bring the elbow in and raise the tool before its head touches.
+Fallen tools lie on the common tangent of the actual handle and working
+end. The attack still uses the room's windup, recovery and reach.
+
+The original forms draw on the [Rijksmuseum boarding axe](https://www.rijksmuseum.nl/en/collection/object/Boarding-axe--d16a1a82ab6d727583078362a850c885)
+for the pick and flared edge and the [Greenwich brass half-basket](https://www.rmg.co.uk/collections/objects/rmgc-object-79025)
+for the widening knuckle bow. No museum image or model is included.
+The 40 mm diameter lies at the upper end of the comfortable sizes in
+[Kong and Lowe's cylinder study](https://stacks.cdc.gov/view/cdc/197408).
+[Measurements of finger flexion](https://pmc.ncbi.nlm.nih.gov/articles/PMC6339738/)
+informed the separate bends at the middle and end joints. The pad offsets
+are fits to our four skinned hands. A bronze carrying rail and the small
+lantern loop keep their own grips.
+
+The old index tip missed the axe by 14–19 mm. The new test measures each
+distal pad against the shaft, at both edges of the grip for the mesh and
+at four instants per sailor for the pose. The largest absolute pad gap
+was 1.8 mm. This approximates a cylinder through the binding. It does
+not test soft tissue, the angle of the wrist or the entire attack arc.
+
 ## A gap in the cellar
 
 In the Empty Houses three rats could pile up at one ankle. Each now
@@ -107,6 +132,8 @@ Run from the repository root with the portable suite available.
 ```sh
 ./lab check run hut 7 14 3 8
 ./lab check run salvage 3 7 8 14
+./lab check presentation counter hands fittings
+./lab check surfaces 7
 ./lab check presentation counter fittings
 ./lab check hunt --ways --seed 8
 ./lab check foes --trials --seed 7
