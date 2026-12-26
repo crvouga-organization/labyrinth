@@ -12,7 +12,8 @@ namespace Labyrinth.Baking
         internal static void Equipment(IngredientFamily family)
         {
             var gear = family.Model("davits").Geometry.Vertices;
-            var room = family.Model("quarters").Geometry.Vertices;
+            var quarters = family.Model("quarters").Geometry;
+            var room = quarters.Vertices;
             bool Near(Vertex[] points, V at, float radius) => points.Any(p => V.DistanceSquared(new V(p.X,p.Y,p.Z),at) < radius*radius);
             foreach (int side in new[] {-1,1})
             {
@@ -20,11 +21,36 @@ namespace Labyrinth.Baking
                     throw new InvalidDataException("Windlass spindle missing at bitt " + side);
                 if (!Near(room,new V(side*1.666f,ShipLayout.Floor+.41f,5.154f),.101f))
                     throw new InvalidDataException("Missing cushioned mess seat " + side);
+                Hollow(quarters, side*.515f, 5.479f, .11f, .169f, .01f, .034f, "plate");
+                Hollow(quarters, side*.614f, 5.781f, .056f, .078f, .103f, .141f, "cup");
             }
             if (!Near(gear,new V(2.91f,Harbor.Deck+.88f,7.32f),.13f) ||
                 !Near(gear,new V(.67f,Harbor.Deck+.382f,10.48f),.23f) ||
                 !gear.Any(p => p.Z > 13 && p.Y < Harbor.Sea-.7f))
                 throw new InvalidDataException("Spare kedge, starboard hawse or rode missing");
+        }
+
+        // The inside of a hollow profile must face upwards and back
+        // towards its centre. Look for the return in all four quadrants.
+        static void Hollow(Chunk mesh, float x, float z, float inner, float outer, float low, float high, string name)
+        {
+            var origin = new V(x, ShipLayout.Floor+.76f, z);
+            var index = mesh.Indices;
+            V At(int i) => Position(mesh.Vertices[index[i]]) - origin;
+            int quadrants = 0;
+            for (int i = 0; i < index.Length; i += 3)
+            {
+                if (mesh.Vertices[index[i]].Material != 2) continue;
+                V a = At(i), b = At(i+1), c = At(i+2);
+                V mid = (a+b+c)/3;
+                float r = mid.X*mid.X + mid.Z*mid.Z;
+                if (mid.Y < low || mid.Y > high || r < inner*inner || r > outer*outer) continue;
+                V n = V.Cross(b-a, c-a);
+                if (n.Y > 0 && n.X*mid.X+n.Z*mid.Z < 0)
+                    quadrants |= 1 << ((mid.X > 0 ? 1 : 0) + (mid.Z > 0 ? 2 : 0));
+            }
+            if (quadrants != 15)
+                throw new InvalidDataException($"Missing inside of mess {name} at {x:F3}, {z:F3}");
         }
 
         // Test the finished ship independently of the station table. A

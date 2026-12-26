@@ -134,6 +134,34 @@ namespace Labyrinth.Art
             Hoop(catchPin+forward*.026f-Y*.012f,Y,Z,.041f,.008f,Gold,Metal,9);
         }
 
+        // A dish turns over the rim and comes back towards the floor.
+        // Keep one set of spokes all the way round. The signed change
+        // of height gives the radial part of the outward normal, so a
+        // descending return faces into the cup even at an odd side count.
+        void Dish(V p, int mat, int count, params (float h, float r, int color)[] profile)
+        {
+            V a = Z;
+            for (int i = 1; i <= count; ++i)
+            {
+                V b = i == count ? Z : Rad(i*Tau/count);
+                var ring = profile[0];
+                V foot = p+Y*ring.h;
+                Tri(foot+a*ring.r,foot+b*ring.r,foot,-Y,ring.color,mat);
+                for (int j = 1; j < profile.Length; ++j)
+                {
+                    var next = profile[j];
+                    V axis = p+Y*next.h;
+                    V outward = (a+b)*(.5f*(next.h-ring.h))+Y*(ring.r-next.r);
+                    Panel(foot+a*ring.r,foot+b*ring.r,axis+b*next.r,axis+a*next.r,
+                        outward,Tint(next.color,.84f),mat,next.color);
+                    ring = next;
+                    foot = axis;
+                }
+                Tri(foot+a*ring.r,foot+b*ring.r,foot,Y,ring.color,mat);
+                a = b;
+            }
+        }
+
         void Mess(V p, Point half, float height)
         {
             V top = p+Y*height;
@@ -151,15 +179,16 @@ namespace Labyrinth.Art
                 Box(top+Z*(side*(half.Z-.021f)),half.X*2,.09f,.044f,Teak);
                 Box(top+X*(side*.294f)+Y*.005f,.031f,.002f,half.Z*2-.084f,0xd7bc7d,Cloth);
                 V plate = top+X*(side*.515f)-Z*.061f;
-                Turn(plate,Metal,14,(.006f,.126f,Iron),(.03f,.176f,0x858780),(.036f,.171f,0xc0bcab),
-                    (.011f,.108f,0xa29b87));
+                Dish(plate,Metal,14,(.0005f,.118f,Iron),(.028f,.175f,0x858780),(.033f,.177f,Iron),
+                    (.037f,.172f,0xc0bcab),(.032f,.16f,Brass),(.008f,.104f,0xa29b87));
                 V spoon = plate-Z*.205f;
                 Spar(spoon+X*(side*.127f)+Y*.012f,spoon-X*(side*.075f)+Y*.016f,.011f,.007f,Brass,Metal,6);
-                Turn(spoon-X*(side*.096f)+Y*.01f,Metal,8,(0,.018f,Iron),(.015f,.039f,Brass));
+                Dish(spoon-X*(side*.096f),Metal,8,(.0005f,.013f,Iron),(.014f,.039f,Brass),
+                    (.017f,.035f,Copper),(.004f,.011f,Brass));
                 V cup = top+X*(side*.614f)+Z*.241f;
-                Turn(cup,Metal,9,(.003f,.073f,Pine),(.138f,.081f,0x7b928a),(.145f,.081f,0xb7b393),
-                     (.143f,.07f,0x9c9b7c),(.101f,.06f,Pitch));
-                Hoop(cup-X*(side*.079f)+Y*.079f,X,Y,.044f,.012f,Copper,Metal,9);
+                Dish(cup,Metal,9,(.0005f,.073f,Iron),(.133f,.081f,0x7b928a),(.143f,.084f,Copper),
+                     (.149f,.079f,0xb7b393),(.145f,.072f,0x9c9b7c),(.095f,.067f,Pitch));
+                Hoop(cup-X*(side*.117f)+Y*.079f,X,Y,.044f,.009f,Copper,Metal,10);
                 // Shelf and fiddle rail hold a nested stack of spare
                 // dinnerware on one side, a stoppered jug on the other.
                 V shelf = back+X*(side*.767f)+Y*1.426f-Z*.148f;
@@ -174,7 +203,8 @@ namespace Labyrinth.Art
                 if (side > 0)
                 {
                     for (int i = 0; i < 4; ++i)
-                        Turn(shelf-X*.117f+Y*(.022f+.026f*i),Metal,10,(0,.091f,Iron),(.044f,.13f,0xc6b995));
+                        Dish(shelf-X*.117f+Y*(.022f+.026f*i),Metal,10,(0,.091f,Iron),
+                            (.044f,.13f,0xc6b995),(.046f,.121f,Brass),(.011f,.083f,Iron));
                 }
                 else
                 {
@@ -191,7 +221,7 @@ namespace Labyrinth.Art
                 Hoop(pan-Z*.062f,Y,X,.149f,.012f,Brass,Metal,12);
             }
             V bowl = top+Z*.047f;
-            Turn(bowl,Wood,12,(.005f,.105f,Umber),(.109f,.227f,Oak),(.155f,.241f,Teak),
+            Dish(bowl,Wood,12,(.005f,.105f,Umber),(.109f,.227f,Oak),(.155f,.241f,Teak),
                  (.161f,.217f,Hemp),(.052f,.126f,Teak));
             for (int i = 0; i < 6; ++i)
             {
