@@ -51,6 +51,25 @@ namespace Labyrinth.Checks
             var wet = Strike(SoundContact.Step(foot.At, 0, Footing.Timber, 1, 1, 17), scene);
             Require(!wet.AsSpan().SequenceEqual(right), "wet foot kept dry attack");
             var timbres = new HashSet<string>();
+            foreach (bool coiled in new[] { false, true })
+            {
+                var cue = SoundContact.Rat(foot.At, coiled ? .26f : .04f, coiled, .5f, 417);
+                var warning = Strike(cue, scene);
+                // Reflections persist after the claws stop scratching. Bound
+                // the direct voice by the motion, and test pan in the room.
+                var dry = new SoundMix(MixRate, 33);
+                dry.SetScene(scene);
+                var direct = new float[warning.Length];
+                var onset = new int[1];
+                Require(dry.Schedule(cue, 117) && dry.InsertContacts(direct, 0, onset) == 1,
+                    "Lost the warning in an already mixed block");
+                int end = Array.FindLastIndex(direct, x => Math.Abs(x) > .0001f) / 2;
+                Require(Power(warning, 1) > 1e-6 && Power(warning, 1) > 4 * Power(warning) &&
+                    onset[0] == 117 + (int)Math.Round(cue.Distance(scene) * MixRate / 343.0) &&
+                    end > onset[0] && end - onset[0] < MixRate * (coiled ? .32f : .26f) &&
+                    timbres.Add(AudioHash(warning)) && Strike(cue, scene).AsSpan().SequenceEqual(warning),
+                    $"Cellar rat warning misdirected, inaudible, late or repeated, coiled {coiled}");
+            }
             foreach (var ground in Enum.GetValues<Footing>())
             {
                 var footfall = Strike(SoundContact.Step(default, 0, ground, 1, 0, 17), scene);

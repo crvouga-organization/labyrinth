@@ -131,6 +131,11 @@ namespace Labyrinth.Audio
                                         float moisture, ulong id) =>
             new SoundContact(Cue.Foot, at, y, pressure, id, surface, moisture);
 
+        internal const byte Scratching = 4, Chattering = 5;
+        public static SoundContact Rat(Point at, float y, bool coiled, float loudness, ulong id) =>
+            new SoundContact(Cue.Growl, at, y, .68f + .65f * loudness, id,
+                tone: coiled ? Chattering : Scratching);
+
         internal float Distance(in AcousticScene scene)
         {
             float rise = Y - scene.Y;

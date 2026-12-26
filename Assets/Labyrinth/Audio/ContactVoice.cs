@@ -238,7 +238,20 @@ namespace Labyrinth.Audio
                     seconds = 0.3f; scrape = 0.034f; grit = 0.6f; friction = hit.Tone > 0 ? 0.7f : 0.3f;
                     break;
                 case Cue.Growl:
-                    // Tone is the size of the chest. Zero is a rat, three the Warden.
+                    if (hit.Tone is SoundContact.Scratching or SoundContact.Chattering)
+                    {
+                        // Claws on stone at notice, a short tooth rattle as
+                        // it gathers itself for the lunge. Each ends within
+                        // its own part of the warning.
+                        bool coiled = hit.Tone == SoundContact.Chattering;
+                        seconds = coiled ? .262f : .237f;
+                        pitch = (coiled ? 1620 : 925) * tuning;
+                        scrape = seconds; grit = 0; friction = .25f;
+                        attack = 1 / (.003f * rate);
+                        amount = .39f * hit.Energy;
+                        break;
+                    }
+                    // Zero is a small chest, three the Warden.
                     pitch = (hit.Tone switch { 0 => 310f, 1 => 118f, 2 => 71f, _ => 39f }) * tuning;
                     seconds = hit.Tone switch { 0 => 0.24f, 1 => 0.62f, 2 => 0.95f, _ => 1.7f };
                     scrape = seconds; grit = 0; friction = 0.13f;
@@ -359,6 +372,19 @@ namespace Labyrinth.Audio
         float Growl()
         {
             float t = age / (float)frames;
+            if (contact.Tone is SoundContact.Scratching or SoundContact.Chattering)
+            {
+                bool coiled = contact.Tone == SoundContact.Chattering;
+                float pull = coiled ? t * (2.75f + 1.25f * t) : t * (3.47f - .47f * t);
+                float u = pull - MathF.Floor(pull);
+                float grip = Ease(12 * u) * Ease(1 - u);
+                float speed = coiled ? 1.24f - .52f * u - .17f * t : .67f + u * .53f;
+                pressure += 2 * MathF.PI * pitch / rate * speed * (1 + .24f * dry);
+                if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
+                float tooth = MathF.Sin(pressure), rasp = dry * (1 + tooth * .63f);
+                float cry = coiled ? .48f * tooth + .19f * MathF.Sin(2 * pressure) : .067f * tooth;
+                return grip * (coiled ? 1 - t * .37f : .68f + .32f * t) * (rasp + cry);
+            }
             float sag = 1 + 0.22f * MathF.Sin(MathF.PI * t) - 0.2f * t;
             pressure += 2 * MathF.PI / rate * pitch * sag * (1 + 0.8f * dry);
             if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;

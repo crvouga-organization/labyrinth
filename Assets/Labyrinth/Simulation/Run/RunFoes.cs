@@ -514,7 +514,7 @@ namespace Labyrinth.Simulation
                         {
                             f.Target = (sbyte)seat;
                             Enter(ref f, FoeState.Notice, f.Kind == FoeKind.Rat ? 8 : 15);
-                            Tell(VoyageEventKind.Growl, f.At, f.Y + .8f, target: index, value: 45);
+                            Tell(VoyageEventKind.Growl, f.At, f.Y + (Colony(f) ? .04f : .8f), target: index, value: 45);
                             break;
                         }
                     }
@@ -556,7 +556,7 @@ namespace Labyrinth.Simulation
                         Face(ref f, prey, 9);
                         if ((prey - f.At).Unit.Dot(Point.Forward(f.Yaw)) < .8f) break;
                         Enter(ref f, FoeState.Windup, card.Windup);
-                        Tell(VoyageEventKind.Tell, f.At, f.Y + .8f, target: index, value: 50);
+                        Tell(VoyageEventKind.Tell, f.At, f.Y + (Colony(f) ? card.Height * .65f : .8f), target: index, value: 50);
                         break;
                     }
                     Pace(ref f, clear && gap < 12 ? prey : Waypoint(f.At, prey), pace, mate: mate);

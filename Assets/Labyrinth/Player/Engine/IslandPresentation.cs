@@ -339,6 +339,12 @@ namespace Labyrinth.Player
         void Fight(PlayContact e, PlaySnapshot view)
         {
             void Say(Cue cue, float energy, byte tone = 0) => Emit(new SoundContact(cue, e.At, e.Y, energy, e.Sequence, tone: tone));
+            if (e.Kind is ContactKind.Growl or ContactKind.Tell && view.Hunt != null &&
+                (uint)e.Source < (uint)view.Hunt.FoeCount && view.Hunt.Foes[e.Source].Kind == FoeKind.Rat)
+            {
+                Emit(SoundContact.Rat(e.At, e.Y, e.Kind == ContactKind.Tell, e.Loudness, e.Sequence));
+                return;
+            }
             FoeKind Who(int i) => view.Hunt != null && (uint)i < (uint)view.Hunt.FoeCount ? view.Hunt.Foes[i].Kind : FoeKind.Rat;
             static byte Chest(FoeKind kind) => kind switch
             {
