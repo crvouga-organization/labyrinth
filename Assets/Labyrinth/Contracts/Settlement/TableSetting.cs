@@ -6,6 +6,7 @@ namespace Labyrinth.Contracts
     public readonly struct TableSetting
     {
         public const float Board = .238f; // above the seat
+        public const float Fold = .019f; // thickness of the doubled wiping cloth on the bar
         public const float HalfCup = .055f;
         public const float Handle = .066f;
         public const float Inset = .380f;
@@ -23,5 +24,9 @@ namespace Labyrinth.Contracts
 
         // Height relative to the floor at the seated speaker's feet.
         public static float Voice(in DiningPlace place, float height) => place.Height + .414f * height;
+
+        // Sight and gaze use the same two eye levels in world metres.
+        public static float Eyes(in DiningPlace place, float floor, float height) => floor + Voice(place, height) + .06f;
+        public static float StandingEyes(float floor, float height) => floor + .86f * height;
     }
 }

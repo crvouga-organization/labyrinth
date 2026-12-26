@@ -46,14 +46,39 @@ namespace Labyrinth.Player
             return new DayLife.Held(water ? Chattel.Water : Chattel.Beaker, frame);
         }
 
-        // Two places on a bench share the same offset from feet to
-        // seat. Match the observed attention to a particular neighbour,
-        // then use the height of the actual pair to aim the eyes.
-        public static void Listen(ref BodyInput input, float height, Point feet, float neighbour)
+        public static bool Listening(in BodyInput input) =>
+            input.Sip == 0 && (input.Dining.Height > 0 || input.Work.LookingUp);
+
+        // A guest looks from the bench with feet in the aisle.
+        // Resolve only the neighbour they addressed.
+        public static void Listen(ref BodyInput input, float height, Point feet, float bottom,
+                                  float neighbour, byte pose, IIsland island)
         {
+            if (MathF.Abs(bottom - input.Bottom) > .14f || input.Sip > 0) return;
+            bool seated = pose is DayLife.Sitting or DayLife.Drinking;
             var place = input.Dining;
-            if (input.Sip > 0 || (place.At + input.Gaze).Distance(feet) >= .086f) return;
-            float rise = TableSetting.Voice(place, neighbour) - TableSetting.Voice(place, height);
+            float rise;
+            if (place.Height > 0)
+            {
+                if (seated)
+                {
+                    // Two places on this bench have the same offset.
+                    if ((place.At + input.Gaze).Distance(feet) >= .086f) return;
+                    rise = TableSetting.Eyes(place, bottom, neighbour) - TableSetting.Eyes(place, input.Bottom, height);
+                }
+                else
+                {
+                    if (pose != DayLife.Greeting || (place.Seat + input.Gaze).Distance(feet) >= .086f) return;
+                    rise = TableSetting.StandingEyes(bottom, neighbour) - TableSetting.Eyes(place, input.Bottom, height);
+                }
+            }
+            else
+            {
+                if (!input.Work.LookingUp || !seated || (input.Position + input.Gaze).Distance(feet) >= 1 ||
+                    !DiningPlace.AtTable(island, feet, bottom, out place) ||
+                    (input.Position + input.Gaze).Distance(place.Seat) >= .086f) return;
+                rise = TableSetting.Eyes(place, bottom, neighbour) - TableSetting.StandingEyes(input.Bottom, height);
+            }
             input.Pitch = MathF.Atan2(rise, input.Gaze.Length);
         }
 

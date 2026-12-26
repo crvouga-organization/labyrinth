@@ -216,13 +216,6 @@ namespace Labyrinth.Player
                 WorkObservation.Bedroom(current.Island, actor, ref input);
                 DayLife.Observe(current.Island, actor, ref input,
                     prior < before.Count ? before[prior] : default, frame.Alpha, (float)frame.Seconds, current.Rain);
-                if (input.Dining.Height > 0 && input.Sip == 0)
-                    for (int j = 0; j < current.Actors.Count; ++j)
-                    {
-                        var guest = current.Actors[j];
-                        if (guest.Pose is DayLife.Drinking or DayLife.Sitting && guest.Appearance is ResidentAppearance who)
-                            CommonTable.Listen(ref input, person.Motion.Height, guest.Body.At, who.Height);
-                    }
                 var worn = residentOutfits[actor.Id];
                 if (actor.Velocity.Squared > 0)
                     input.WalkCycle = prior < before.Count && before[prior].Id == actor.Id &&
@@ -231,6 +224,14 @@ namespace Labyrinth.Player
                 else
                     input.Work = WorkObservation.Observe(current.Island, actor,
                         prior < before.Count ? before[prior] : default, frame.Alpha);
+                if (CommonTable.Listening(input))
+                    for (int j = 0; j < current.Actors.Count; ++j)
+                    {
+                        var guest = current.Actors[j];
+                        if (guest.Appearance is ResidentAppearance who)
+                            CommonTable.Listen(ref input, person.Motion.Height, guest.Body.At, guest.Body.Bottom,
+                                               who.Height, guest.Pose, current.Island);
+                    }
                 var shown = person.Solve(input, carrying, frame, passed);
                 person.View.Wear(person.Motion.Clothing(worn));
                 person.Draw(shown, null, frame, shade);

@@ -15,6 +15,8 @@ namespace Labyrinth.Motion
         public int Hand;        // one-sided grip, or zero for a shared tool
         public Vector3 Handle;
         internal float Lift, Reach;
+        public float Cloth;
+        internal float Brace, Press;
         public float Hold;       // 0 not there, 1 firmly in hand
     }
 

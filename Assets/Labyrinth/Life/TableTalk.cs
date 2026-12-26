@@ -23,7 +23,7 @@ namespace Labyrinth.Life
         }
 
         static float Eyes(in Resident guest, in DiningPlace place) =>
-            guest.Y + TableSetting.Voice(place, guest.Identity.Height) + .06f;
+            TableSetting.Eyes(place, guest.Y, guest.Identity.Height);
 
         int Company(in Resident r, in DiningPlace seat, out DiningPlace place)
         {
@@ -116,7 +116,8 @@ namespace Labyrinth.Life
             float gap = to.Length;
             if (gap > 9 - Weather.Rain || to.Dot(Point.Forward(host.Yaw)) < -.1f * gap ||
                 to.Dot(place.Facing) > .1f * gap) return false;
-            return ground.Visible(host.Position, host.Y + .86f * host.Identity.Height, place.Seat, Eyes(guest, place));
+            return ground.Visible(host.Position, TableSetting.StandingEyes(host.Y, host.Identity.Height),
+                                  place.Seat, Eyes(guest, place));
         }
 
         // Leave the conversation to a visitor the keeper can see at

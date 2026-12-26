@@ -366,7 +366,7 @@ namespace Labyrinth.Checks
                             {
                                 Require(WorkObservation.Observe(town, actor, actor, 1).Role == MarketRole.Innkeeper,
                                         $"lost the keeper's hands on {town.Seed}");
-                                working++;
+                                if (working++ == 0) AtTheBar(town, r, room);
                             }
                         }
                         if (!replay && r.LoadKg > 0 && r.Destination.Equals(room.Caller) &&
@@ -399,6 +399,7 @@ namespace Labyrinth.Checks
                                 Require(prior[seatedGuest.Id].Phase >= .86f && server.LoadKg == 0 &&
                                         server.Job == Job.Greet && seatedGuest.Gaze.Equals(server.Position),
                                         $"Greeting before the cup went down on {town.Seed}");
+                                TaproomEyes(town, server, seatedGuest, bench);
                                 invited = seatedGuest.Id;
                                 invitation = v.Tick;
                                 if (!interrupted) interrupted = InterruptedService(town, v, host, invited, room);

@@ -12,15 +12,24 @@ namespace Labyrinth.Motion
         public readonly MarketRole Role;
         public readonly float Phase;
         readonly float stroke, lift, reach, grip;
+        internal float Across => stroke;
+        internal float Forward => lift;
         public bool Drawing => reach > 0;
         readonly bool lookingDown;
         public readonly Person? Seller;
         public readonly int Leading;
+        internal readonly Point Edge, Face;
+        internal readonly float Surface;
+        internal bool AtBar => Face.Squared > 0;
+        public bool LookingUp => AtBar && !lookingDown;
+
         public static int LeadingSide(ulong identity) => Rules.Unit(identity, 0x81) < .5f ? -1 : 1;
 
         public HandWork(MarketRole role, float phase, bool low)
         {
             Seller = null;
+            Edge = Face = default;
+            Surface = 0;
             Leading = 0;
             reach = grip = 0;
             Active = role != MarketRole.None;
@@ -30,6 +39,16 @@ namespace Labyrinth.Motion
             float angle = phase * (2 * MathF.PI);
             stroke = MathF.Sin(angle);
             lift = MathF.Cos(angle);
+        }
+
+        public HandWork(in Interior hall, float phase, bool scrubbing) :
+            this(MarketRole.Innkeeper, phase, scrubbing)
+        {
+            var board = hall.Counter;
+            Face = board.Face;
+            Edge = board.Center - Face * (.5f * board.Depth);
+            Surface = hall.Floor + board.Height;
+            Leading = hall.Table.Face.Dot(Face.Right) < 0 ? -1 : 1;
         }
 
         // The off hand keeps the workpiece while a customer has the

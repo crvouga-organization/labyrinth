@@ -187,6 +187,11 @@ namespace Labyrinth.Player
                 }
                 return n;
             }
+            if (pose.Tool.Cloth > 0)
+            {
+                into[n++] = new Held(Chattel.Linen, Frame(pose.Tool.At, up, pose.Tool.Axis, pose.Tool.Cloth));
+                return n;
+            }
             if (input.Work.Seller is Person seller)
             {
                 int side = input.Work.Leading;

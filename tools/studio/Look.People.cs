@@ -95,11 +95,11 @@ internal static partial class Shot {
     Footing(b.At = body.At, body.Bottom, body.Yaw, out var left, out var right);
     var input = new BodyInput(body.At, body.Bottom, body.Yaw, now.Velocity, left, right) { Gaze = now.Attention - body.At, LoadKg = now.LoadKg };
     WorkObservation.Bedroom(S, now, ref input); DayLife.Observe(S, now, ref input, before, alpha, village.Tick * Rules.Seconds, village.Weather.Rain);
-    if (input.Dining.Height > 0 && input.Sip == 0)
-      foreach (ref readonly var guest in village.Residents)
-        if (guest.Job is Job.Sit or Job.Drink) CommonTable.Listen(ref input, r.Identity.Height, guest.Position, guest.Identity.Height);
     if (now.Velocity.Squared > 0) input.WalkCycle = before.Velocity.Squared > 0 ? Walking.Blend(before.Phase, now.Phase, alpha) : now.Phase % 1;
     else input.Work = WorkObservation.Observe(S, now, before, alpha);
+    if (CommonTable.Listening(input))
+      foreach (ref readonly var guest in village.Residents)
+        CommonTable.Listen(ref input, r.Identity.Height, guest.Position, guest.Y, guest.Identity.Height, (byte)guest.Posture, S);
     b.Pose = b.Motion.Step(input, dt); b.Last = input; if (alpha >= 1) b.Before = now;
     Wear(b);
   }

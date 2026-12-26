@@ -6,7 +6,7 @@ using static System.MathF;
 namespace Labyrinth.Rendering
 {
     // What people have about them on an ordinary day. Metres, for somebody 1.72 m tall.
-    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Beaker, Water, Catch, Hoop, Staff, Twine, Float, Bridle, Count }
+    public enum Chattel : byte { Basket, Stool, Net, Mug, Broom, Rod, Mat, Knife, Herbs, Reel, Beaker, Water, Catch, Hoop, Staff, Twine, Float, Bridle, Linen, Count }
 
     internal sealed partial class Fittings
     {
@@ -16,6 +16,13 @@ namespace Labyrinth.Rendering
             const uint wicker = 0x8a6b43, withy = 0x6d5233, twine = 0x62563f, straw = 0x9b8650, clay = 0x8a5a41, wool = 0x6f5a4c, linen = 0xa99b80;
             switch (kind)
             {
+                case Chattel.Linen:
+                    f.Block(Y * .006f, .153f, .012f, .105f, 0xada38f, Weave, .004f);
+                    float fold = TableSetting.Fold;
+                    f.Block(Y * (fold - .0035f) + X * .005f, .132f, .007f, .102f, 0xdcd3ba, Weave, .002f);
+                    for (int i = -1; i <= 1; i += 2)
+                        f.Block(Y * fold + X * (.005f + i * .05f), .008f, .002f, .10f, 0x6e5450, Weave);
+                    break;
                 case Chattel.Float:
                     f.Lump(Vector3.Zero, new Vector3(.035f, .051f, .035f), 0xb76e36, Wood, 8, 6);
                     f.Rod(Y * .02f, Y * .038f, .036f, .026f, linen, Weave, 8);

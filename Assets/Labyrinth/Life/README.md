@@ -133,6 +133,22 @@ The guest waits a second and checks again before answering. Seeing a
 visitor at the table or hearing a new call can change that decision.
 The existing partner, glance and attention carry it through a save.
 
+The counter edge, finished height and position of the bench come from
+the fitted room. The keeper works from the kitchen side with one hand
+on a doubled cloth. The other hand can lift to a guest while the keeper
+turns. The work phase drives the stroke. The observed voice shapes the
+gesture and mouth. Both people aim at the same eye levels that allowed
+the exchange, once the guest finishes drinking. The cloth and the
+gesture are local to the pose. They consume no stock or saved time.
+
+The hand targets use the existing two-joint solve, informed by
+[Holden’s account of two-joint IK](https://theorangeduck.com/page/simple-two-joint).
+A relaxed grip placed at the board still left an air gap on 8. Fit the
+open fingertips to the 19 mm fold and the supporting hand to the wood.
+The tavern check samples the skinned fingers, watches the planted hand
+through a turn and verifies release on taking a load. It exercises the
+full stroke at 30, 60 and 120 Hz and both ends of a real exchange.
+
 For a visiting family member the remembered amount at the inn counts
 helpings received at the current place. Zero means none, one means
 their own portion and two includes one for a companion. An unfinished

@@ -58,6 +58,7 @@ namespace Labyrinth.Motion
             railForward = reachLean = default;
             reachDrop = railTime = 0;
             workTime = work = stoop = 0;
+            serving = answering = asking = wipe = press = 0;
             settling = 0;
             spearLift = elbowTurn = 0;
             down = 0;
@@ -78,7 +79,7 @@ namespace Labyrinth.Motion
         bool Attend(in BodyInput input, float dt, bool cut)
         {
             var task = input.Work;
-            bool active = task.Active && shape.Crew.Height == 0 && input.Life == Condition.Awake &&
+            bool active = task.Active && !task.AtBar && shape.Crew.Height == 0 && input.Life == Condition.Awake &&
                           input.LoadKg == 0 && input.Velocity.Squared == 0 && !input.Handles.Active;
             if (!active && workTime == 0) return false;
             // A glance from spoor up to a ridge can change the desired
@@ -299,6 +300,7 @@ namespace Labyrinth.Motion
             SetBasket(input, laden, dt, cut);
             Fishing(input, dt, cut);
             bool attending = Attend(input, dt, cut);
+            Bar(input, dt, cut);
             float h = shape.Height, speed = input.Velocity.Length;
             float moving = Ease(speed / 0.93f);
             if (!ready)
@@ -329,8 +331,13 @@ namespace Labyrinth.Motion
             eyeYaw = Turn(eyeYaw, input.Yaw + attention + glance.X + correction.X, 34, dt);
             headYaw = Turn(headYaw, input.Yaw + 0.83f * attention + glance.X * 0.36f, 10, dt);
             shoulderYaw = Turn(shoulderYaw, input.Yaw + 0.28f * attention * (1 - grip), 6, dt);
-            hipYaw = Turn(hipYaw, input.Yaw, 12, dt);
+            hipYaw = Turn(hipYaw, serving > 0 ? FeetAtBoard(input.Yaw) : input.Yaw, 12, dt);
             float pitch = attending ? input.Work.Pitch : Clamp(input.Pitch, -0.94f, 0.94f);
+            if (serving > 0)
+            {
+                float counterAngle = MathF.Atan2(counter.Surface - input.Bottom + ClothGrip - h * .87f, .58f);
+                pitch += (counterAngle + (input.Pitch - counterAngle) * Ease(answering) - pitch) * AtBoard;
+            }
             if (touch.Side != 0 && input.Thwart is Point workSeat)
             {
                 float eyes = HouseBench.Eyes(benchHeight, h, touch.Amount);
@@ -388,6 +395,8 @@ namespace Labyrinth.Motion
             // Sit back on the heels as the knees bend to gather, keeping
             // the working shoulders over the support between the feet.
             if (work > 0) offset -= ahead * (h * stoop * work);
+            if (serving > 0)
+                offset += (counter.Face.Right * (.02f * wipe * counter.Leading) - offset * .65f) * AtBoard;
             Point center = input.Position + offset + benchShift * sat;
             float rise = (left.Rise + right.Rise) / h;
             // Straighten the supporting knee at rest. Let the waist take up
@@ -397,6 +406,7 @@ namespace Labyrinth.Motion
                                                0.004f * MathF.Abs(restShift) -
                                                0.018f * Clamp(input.Fatigue, 0, 1) - stoop * work +
                                                0.013f * walking * over * (1 - grip) - 0.018f * lame - 0.03f * input.Blow.Length);
+            if (serving > 0) hips -= h * (.032f + .007f * press - .01f * Ease(answering)) * AtBoard;
             hips += (input.Bottom + Knelt * h - hips) * knelt;
             float seat = benchHeight > 0 ? benchHeight : shape.Crew.Height > 0 ? LaunchLayout.SeatHeight : Stool * h;
             float perch = seat + (Perched - Stool) * h;
@@ -436,6 +446,7 @@ namespace Labyrinth.Motion
                 bend = ahead*input.Lean;
                 extension += .278f-MathF.Sqrt(.278f*.278f-bend.Squared);
             }
+            if (serving > 0) LeanOnBar(ref torsoYaw, ref bend, ref extension);
             if (work > 0) bend -= (bend + offset * (1 / h)) * (0.82f * work);
             var chest = pelvis + XYZ(bend, spine - extension) * h;
             if (railTime > 0) RailPosture(input, dt, ref torsoYaw, ref pelvis, ref chest, ref bend);
@@ -485,6 +496,7 @@ namespace Labyrinth.Motion
             if (lantern > 0) steady += (chest - XYZ(input.Position) - steady) * (cut || !hung ? 1 : Follow(3, dt));
             pose.LeftArm = Arm(-1, pose, input.Handles, legSwing, ref leftReach);
             pose.RightArm = Arm(1, pose, input.Handles, legSwing, ref rightReach);
+            if (serving > 0) BarCloth(ref pose);
             Mug(ref pose, XYZ(ahead));
             if (guardTime > 0 && grip < 1) SpearArm(ref pose, input, legSwing, armed, cut || draw, dt);
             else spearLift = elbowTurn = 0;
@@ -949,6 +961,7 @@ namespace Labyrinth.Motion
                 float weight = Ease(workTime * 1.8f) * (1 - grip) * (1 - speaking) * (1 - Ease(exertion * 2));
                 pole = Vector3.Lerp(pole, under, weight);
             }
+            if (serving > 0) BarHand(side, pose, ref hand, ref pole);
             var elbow = Solve(shoulder, ref hand, pole, shape.Arm, shape.Forearm);
             return new ArmPose(shoulder, elbow, hand, handles.Active ? Vector3.Distance(hand, target) : 0);
         }
