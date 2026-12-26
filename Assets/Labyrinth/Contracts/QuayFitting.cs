@@ -83,12 +83,15 @@ namespace Labyrinth.Contracts
             Kind.Lamp => .215f * LampSize,
             _ => HeelRadius
         };
-        public int Count => kind == Kind.Tower ? 10 : kind == Kind.Spar ? 3 : kind == Kind.Pile ? 2 : 1;
+        public int Count => kind == Kind.Tower ? LightStation.Lower + 6 : kind == Kind.Spar ? 3 : kind == Kind.Pile ? 2 : 1;
         // Only the pile head spans the walking level. The buried toe,
         // rising spar and glass still intercept flight and sloping rays.
         public bool WalkingSection(int index) =>
-            kind == Kind.Pile || kind == Kind.Spar ? index == 1 : kind != Kind.Lamp;
-        public int FootSections => kind == Kind.Tower ? 4 : Count;
+            kind == Kind.Pile || kind == Kind.Spar ? index == 1 : kind != Kind.Lamp &&
+            (kind != Kind.Tower || index < LightStation.Lower);
+        public Point SectionCenter(int index) => kind == Kind.Tower && index < LightStation.Lower
+            ? Center + LightStation.Offset(index) : Center;
+        public int FootSections => kind == Kind.Tower ? LightStation.Lower : Count;
 
         // Conservative circular envelopes around the closed sections.
         // The gallery does not widen the ground-level foot or its shadow.
@@ -103,18 +106,22 @@ namespace Labyrinth.Contracts
                 if (index == 1) return (PileRadius, Datum, head);
                 return (MastRadius, head, Datum + MastHeight);
             }
-            return index switch
+            if (index < LightStation.Walls)
+                return (FoundationRadius - LightStation.SillRadius, Datum - FoundationDepth, Datum + Plinth);
+            if (index < 2 * LightStation.Walls)
+                return (LightStation.ShaftPad, Datum + Plinth, Datum + LightStation.Soffit);
+            if (index < LightStation.Bench)
+                return (LightStation.Cheek, Datum - FoundationDepth, Datum + LightStation.Soffit);
+            if (index == LightStation.Bench)
+                return (LightStation.BenchRadius, Datum - FoundationDepth, Datum + LightStation.BenchHeight);
+            return (index - LightStation.Lower) switch
             {
-                0 => (FoundationRadius, Datum - FoundationDepth, Datum + Foot),
-                1 => (FootRadius, Datum + Foot, Datum + Knee),
-                2 => (KneeRadius, Datum + Knee, Datum + Shoulder),
-                3 => (ShoulderRadius, Datum + Shoulder, Datum + Plinth),
-                4 => (ShaftRadius(Plinth), Datum + Plinth, Datum + 7),
-                5 => (ShaftRadius(7), Datum + 7, Datum + 13.55f),
-                6 => (GalleryRadius, Datum + 13.55f, Datum + 15.16f),
-                7 => (1.39f, Datum + 15.16f, Datum + 18.017f),
-                8 => (1.81f, Datum + 18.017f, Datum + 19.84f),
-                9 => (.061f, Datum + 19.84f, Datum + Pinnacle),
+                0 => (ShaftRadius(LightStation.Soffit), Datum + LightStation.Soffit, Datum + 7),
+                1 => (ShaftRadius(7), Datum + 7, Datum + 13.55f),
+                2 => (GalleryRadius, Datum + 13.55f, Datum + 15.16f),
+                3 => (1.39f, Datum + 15.16f, Datum + 18.017f),
+                4 => (1.81f, Datum + 18.017f, Datum + 19.84f),
+                5 => (.061f, Datum + 19.84f, Datum + Pinnacle),
                 _ => throw new ArgumentOutOfRangeException(nameof(index))
             };
         }
@@ -129,7 +136,7 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < Count; ++i)
             {
                 var s = Section(i);
-                if (Crosses(Center, s.Radius, s.Bottom, s.Top, a, from, b, to, pad, height)) return true;
+                if (Crosses(SectionCenter(i), s.Radius, s.Bottom, s.Top, a, from, b, to, pad, height)) return true;
             }
             return false;
         }

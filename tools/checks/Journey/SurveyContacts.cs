@@ -561,7 +561,7 @@ namespace Labyrinth.Checks.Journey
                         var s = part.Section(j);
                         if (s.Top <= floor || s.Top > b.Y) continue;
                         reach = s.Radius + d.Radius;
-                        if (distance >= reach * reach) continue;
+                        if ((q - part.SectionCenter(j)).Squared >= reach * reach) continue;
                         floor = s.Top;
                         surface = Support.Other;
                     }
