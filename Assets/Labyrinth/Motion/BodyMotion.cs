@@ -845,7 +845,10 @@ namespace Labyrinth.Motion
                 // A fixed pole can go parallel to the reach and flip the elbow.
                 Vector3 around = Vector3.Cross(up, hand - shoulder) * side;
                 Vector3 guide = around.LengthSquared() < .0001f ? -forward : Vector3.Normalize(around);
-                pole = Vector3.Lerp(pole, guide + up * .315f, Ease(seated));
+                // Let the elbow descend beside the rail as the arm
+                // folds. Keep it clear until the hips reach the stool.
+                float supported = Ease((seated - .8f) * 5) * (1 - touch.Amount);
+                pole = Vector3.Lerp(pole, guide + up * (.315f - .44f * supported), Ease(seated));
             }
             // Draw the elbow down and back under the serving hand.
             // Tuck long forearms slightly further in at the sides.

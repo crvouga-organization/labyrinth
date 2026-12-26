@@ -57,8 +57,11 @@ namespace Labyrinth.Motion
             // handle the hand can rest beside it instead of over it.
             float slope = MathF.Abs(bench.Piece.Start - bench.Piece.End) / bench.Piece.A.Distance(bench.Piece.B);
             float lift = .024f - .006f * Ease(slope * 2);
+            // Fingers curl over the lip. Leave the heel of the hand
+            // and the hanging sleeve on the outer side of the rail.
+            Point wrist = bench.Edge + bench.Outward * .042f;
             input.Touch = new BenchReach(XYZ(at, y), side, working ? pressure : 0,
-                                         XYZ(bench.Edge, bench.Board), working, lift);
+                                         XYZ(wrist, bench.Board), working, lift);
         }
 
         // Reach from the shoulder on the table side. The seat carries the
@@ -205,7 +208,7 @@ namespace Labyrinth.Motion
                 // knee instead would swing the sleeve through the tabletop.
                 float u = touch.Amount * Ease((seated - .8f) * 5);
                 // Raise the hand a little when turning to answer.
-                float lift = .037f + .024f * MathF.Max(0, cheer);
+                float lift = .042f + .019f * MathF.Max(0, cheer);
                 var rest = touch.Rest + Vector3.UnitY * (lift * shape.Height);
                 lap = Vector3.Lerp(rest, touch.Palm(shape.Height), u) + Vector3.UnitY * (.34f * u * (1 - u));
             }
