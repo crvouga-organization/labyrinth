@@ -37,14 +37,30 @@ namespace Labyrinth.Tests.Journey
             var seat = new Point(.3f, 0);
             if (staffed)
             {
-                town.Approach(0, 0, seat);
-                town.Approach(0, 1, seat * .5f);
+                // At the mouth of the pier two workers can turn together.
+                // The incoming boot already presses the second worker even
+                // while the sailor's centre is a further 27 cm back.
+                var worker = town.Residents[0];
+                worker.Motion.Position = site.Port.Landing - new Point(0, 4);
+                worker.Motion.Y = Harbor.Deck;
+                Point visitor = worker.Position + along * (width + .27f);
+                Point step = -along * (4 * Rules.Seconds);
+                Point pressure = step - Slide(visitor - worker.Position, step);
+                float gap = visitor.Distance(worker.Position);
+                float eye = worker.Y + 1.45f;
+                Require(pressure.Length > .01f && town.StillApproaching(worker, visitor, eye, pressure, gap) &&
+                    !town.StillApproaching(worker, visitor + along * .04f, eye, pressure, gap) &&
+                    !town.StillApproaching(worker, visitor, eye, -pressure, gap),
+                    "missed an approaching foot or kept yielding to a retreat");
+                town.Approach(0, 0, seat, 1.1f);
+                town.Approach(0, 1, seat * .5f, .9f);
             }
             foreach (var bad in new Action[]
             {
-                () => town.Approach(-1, 0, seat), () => town.Approach(town.Residents.Length, 0, seat),
-                () => town.Approach(0, -2, seat), () => town.Approach(0, Rules.Crew, seat),
-                () => town.Approach(0, 0, new Point(float.NaN, 0))
+                () => town.Approach(-1, 0, seat, 1.1f), () => town.Approach(town.Residents.Length, 0, seat, 1.1f),
+                () => town.Approach(0, -2, seat, 1.1f), () => town.Approach(0, Rules.Crew, seat, 1.1f),
+                () => town.Approach(0, 0, new Point(float.NaN, 0), 1.2f),
+                () => town.Approach(0, 0, seat, -1), () => town.Approach(0, 0, seat, float.NaN)
             })
             {
                 bool threw = false;

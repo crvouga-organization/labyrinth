@@ -19,15 +19,16 @@ namespace Labyrinth.Life
         // This step's observation from the voyage. An inactive observation
         // replaces it whenever the coffer is shut or the item has been banked.
         CargoObservation glass;
-        readonly (int seat, Point pressure)[] approaches;
+        readonly (int seat, Point pressure, float separation)[] approaches;
 
         // One observation per person for the approaching solve only.
         // Stronger contact takes precedence, with seat order breaking ties.
-        public void Approach(int id, int seat, Point pressure)
+        public void Approach(int id, int seat, Point pressure, float separation)
         {
-            if ((uint)id >= people.Length || seat < -1 || seat >= Rules.Crew || !pressure.Finite)
+            if ((uint)id >= people.Length || seat < -1 || seat >= Rules.Crew || !pressure.Finite ||
+                !Rules.Finite(separation) || separation < 0)
                 throw new ArgumentOutOfRangeException();
-            if (pressure.Squared > approaches[id].pressure.Squared) approaches[id] = (seat, pressure);
+            if (pressure.Squared > approaches[id].pressure.Squared) approaches[id] = (seat, pressure, separation);
         }
 
         // Only one person fits between the jambs. Someone leaving a
@@ -68,9 +69,15 @@ namespace Labyrinth.Life
             }
         }
 
+        // The planted foot leads the hips. Contact can already slow a
+        // sailor a full stride from the resident. A millimetre absorbs
+        // rounding in the settled pose. A retreat cancels the invitation.
+        internal bool StillApproaching(in Resident person, Point at, float eye, Point pressure, float separation) =>
+            pressure.Dot(person.Position - at) > 0 && Seen(person, at, eye, separation + .001f);
+
         bool GiveWay(ref Resident r, Mind m)
         {
-            var (seat, pressure) = approaches[r.Id];
+            var (seat, pressure, separation) = approaches[r.Id];
             if (pressure.Squared == 0 || m.Pursuing || r.Load == Goods.Tideglass ||
                 glass.Present && glass.Grip == Grip.Resident && glass.Holder == r.Id) return false;
 
@@ -91,14 +98,13 @@ namespace Labyrinth.Life
                 at = s.Position;
                 y = s.Y + 1.45f;
             }
-            Point away = r.Position - at;
-            if (pressure.Dot(away) <= 0 || !Seen(r, at, y, StreetPassage.Radius(r) + .50f)) return false;
+            if (!StillApproaching(r, at, y, pressure, separation)) return false;
 
             // Prefer the near side of the incoming path. In a head-on
             // encounter step to one's right. Try the other side at an edge.
             float radius = Shoulder + (r.LoadKg > 0 ? Basket : 0);
             var crowd = Nearby(Source.Resident, r.Id, r.Motion, radius);
-            Point normal = away.Unit;
+            Point normal = (r.Position - at).Unit;
             Point side = -normal.Right;
             if (pressure.Dot(side) > 0) side = -side;
             for (int i = 0; i < 2; i++, side = -side)

@@ -29,8 +29,8 @@ namespace Labyrinth.Session
         public byte[] Save() => Village.Save();
         public byte Stock => Village.Stock;
         ReadOnlySpan<Resident> IVoyagePedestrians.Residents => Village.Residents;
-        void IVoyagePedestrians.Approach(int id, BodyId source, Point pressure) =>
-            Village.Approach(id, source == BodyId.Tideglass ? -1 : (int)source, pressure);
+        void IVoyagePedestrians.Approach(int id, BodyId source, Point pressure, float separation) =>
+            Village.Approach(id, source == BodyId.Tideglass ? -1 : (int)source, pressure, separation);
 
         public int ResidentCount => Village.Residents.Length;
         public bool CanAnswer(int id, Sailor visitor) => Village.CanAnswer(id, visitor);

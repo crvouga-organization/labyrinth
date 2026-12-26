@@ -9,7 +9,7 @@ namespace Labyrinth.Simulation
     public interface IVoyagePedestrians
     {
         ReadOnlySpan<Resident> Residents { get; }
-        void Approach(int id, BodyId source, Point pressure);
+        void Approach(int id, BodyId source, Point pressure, float separation);
     }
 
     public sealed partial class Expedition
@@ -21,7 +21,7 @@ namespace Labyrinth.Simulation
             // Use the pressure actually checked by contact. A glance or an
             // idle visitor conveys no direction to the resident.
             float checkedSpeed = (velocity - slide).Length;
-            if (checkedSpeed > .16f) town.Approach(id, source, velocity.Unit * checkedSpeed);
+            if (checkedSpeed > .16f) town.Approach(id, source, velocity.Unit * checkedSpeed, offset.Length);
             return slide;
         }
 

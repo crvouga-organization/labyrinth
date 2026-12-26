@@ -69,7 +69,7 @@ namespace Labyrinth.Life
             priorSheep = new Sheep[sheep.Length];
             flock = new Ewe[sheep.Length];
             neighbours = new Neighbour[count + Ewes + Rules.Crew];
-            approaches = new (int, Point)[count];
+            approaches = new (int, Point, float)[count];
             events = new LifeEvent[count * 6 + 64];
             Stock = island.Port.Stock;
             if (settlement != null)
