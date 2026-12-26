@@ -14,6 +14,8 @@ namespace Labyrinth.Art
         // except root depth in cm and local temperature in degrees Celsius.
         public readonly float SoilCm, HeatC, Salt, Wind, Sun, Bank, Rubble;
         public readonly float Cover, Light, Cleared, Browsed;
+        // Share opened to sunlight by felling beyond the maintained tread.
+        public readonly float Opening;
         readonly float stripping;
 
         static byte Fraction(float x) => (byte)(Rules.Clamp(x,0,1)*255+.5f);
@@ -139,8 +141,15 @@ namespace Labyrinth.Art
                 var ruins = atlas.Ruins;
                 Moisture = (byte)Max(Moisture,Fraction(Blend(ruins[a].Damp,ruins[b].Damp,ruins[c].Damp,ruins[d].Damp)));
                 var town = atlas.Town;
-                static float Cut(TownCell t) => Max(t.Clearing,Max(t.Cultivation,t.Traffic));
+                static float Used(TownCell t) => Max(t.Cultivation,t.Traffic);
+                static float Cut(TownCell t) => Max(t.Clearing,Used(t));
+                // Felling beside the haul opens at most 65% of a cell.
+                // A complete clearance under a building or landing leaves
+                // the bed stripped. Fade out at the edge of those works.
+                static float Release(TownCell t) =>
+                    Max(0,t.Clearing-Used(t)) * Rules.Ease((255-t.Clearing)/(.35f*255));
                 Cleared = Blend(Cut(town[a]),Cut(town[b]),Cut(town[c]),Cut(town[d]));
+                Opening = Blend(Release(town[a]),Release(town[b]),Release(town[c]),Release(town[d]));
                 // Sweep only what was lying on the trampled corner. A path
                 // beside a grove cannot remove leaves under its neighbour.
                 float Left(int node) => plants[node].Litter * (1 - Cut(town[node])/255f);
@@ -162,6 +171,7 @@ namespace Labyrinth.Art
             // Leaves lie where the crowns that dropped them stand. A lone
             // tree lets enough light in from the side to keep its grass.
             float crowns = chart is IIsland island ? (woods ?? Woods.For(island)).Canopy(world) : plants[a].Canopy/255f;
+            Opening *= 1-Rules.Ease(crowns);
             Litter = Fraction(Max(fallen,.94f*Rules.Ease(crowns*1.45f-.45f)));
         }
     }

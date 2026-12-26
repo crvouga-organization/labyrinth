@@ -16,16 +16,29 @@ namespace Labyrinth.Rendering
         internal static float TurfLoss(float rock, float moist) =>
             rock * (.95f + .65f * rock) + .55f * Rules.Ease((.53f - moist) / .37f);
 
-        internal static void Grow(ref CoverSpot spot, Point p, in Surface surface, bool court, bool pasture)
+        internal static void Grow(ref CoverSpot spot, Point p, in Surface surface, bool court, bool pasture,
+                                  float passage = 0)
         {
             ref readonly var bed = ref spot.Bed;
             float depth = surface.Water - surface.Y;
             spot.Depth = Max(depth, 0);
-            float kept = Max(Max(bed.Cleared, bed.Browsed), pasture ? .96f : court ? .72f : 0);
-            float unworn = (1 - Rules.Ease(spot.Wear * 2.6f)) * Rules.Ease((spot.Lane - 1.2f) * .55f);
+            // Repeated walking bends the blades without changing the
+            // soil's wear, which the turf and ground shader both read.
+            // A busy run leaves a mat of bent grass between the remaining
+            // clumps. A lone visitor can lower blades without opening gaps.
+            spot.Pressed = .72f * Rules.Ease((passage-.10f) / .16f);
+            float unworn = (1 - Rules.Ease(Max(spot.Wear,passage) * 2.6f)) *
+                           Rules.Ease((spot.Lane - 1.2f) * .55f);
             float roots = Rules.Ease((bed.SoilCm - 1) / 16);
             float rain = Rules.Ease((spot.Moisture - .10f) * 2);
             float exposed = Rules.Ease((bed.Wind - .52f) * 2.2f);
+            // Felling a tree admits light. Only traffic, grazing and
+            // cultivation keep a verge cropped. Leave thin, exposed banks
+            // and beds beneath surviving crowns slower to recover.
+            if (!court && !pasture && spot.Grain <= 0 && bed.Opening > 0)
+                spot.Regrowth = bed.Opening * roots * rain * (.4f + .6f * bed.Sun) *
+                                (1 - .54f * exposed) * (1 - bed.Salt) * Rules.Ease(surface.Cover * 3);
+            float kept = Max(spot.Cropped, pasture ? .96f : court ? .72f : 0);
             float meadow = (.19f + .32f * surface.Fertility + .34f * rain + .33f * bed.Cover) *
                            (.42f + .58f * roots) * (1 - .45f * exposed) * (1 - .76f * bed.Salt);
             spot.Tall = Min(1, meadow) * (1 - .86f * kept) * (1 - .56f * spot.Litter) * unworn;
@@ -83,6 +96,7 @@ namespace Labyrinth.Rendering
             if (s.Room < .3f || s.Wear > .26f || s.Grain > 0 || bed.SoilCm < 1 ||
                 bed.Cleared > .80f || bed.Browsed > .82f) return PlantKind.Count;
             float rest = 1 - Max(bed.Cleared, bed.Browsed);
+            float verge = 1 - s.Cropped;
             float rain = Rules.Ease((s.Moisture - .28f) * 2.15f);
             float lee = 1 - Rules.Ease((bed.Wind - .38f) * 1.83f);
             float warm = Rules.Ease((bed.HeatC - 17) * .14f);
@@ -148,7 +162,7 @@ namespace Labyrinth.Rendering
             }
             // Grazing and traffic cut back the taller plants. On fertile
             // verges the last unmown strip carries docks and nettles.
-            if (s.Lane < Shoulder && s.Lane > 1.8f && draw < .24f * rest)
+            if (s.Lane < Shoulder && s.Lane > 1.8f && draw < .24f * verge)
             {
                 if (s.Lane > 2.1f && water.Fertility > .43f && rain > .38f)
                 {

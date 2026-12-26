@@ -15,6 +15,9 @@ namespace Labyrinth.Rendering
         public float Height, Wear, Sand, Litter, Moisture;
         public float Depth;     // metres of standing water above the root
         public float Room;      // 0 on floors, in fields and under walls
+        public float Pressed;   // flattened area among the standing blades
+        public float Regrowth;  // low plants released from shade, excluding tended ground
+        public readonly float Cropped => Max(Bed.Cleared-Regrowth,Bed.Browsed);
         public float Tall;      // from cropped turf to standing hay
         public float Dune;      // marram at the top of a beach
         public float Reed;      // rushes along fresh water
@@ -23,7 +26,7 @@ namespace Labyrinth.Rendering
     }
 
     // Reads the chart for the plants underfoot. No clock, no camera.
-    internal sealed class CoverSurvey
+    internal sealed partial class CoverSurvey
     {
         const int Tile = 8;
         readonly IIsland island;
@@ -76,7 +79,11 @@ namespace Labyrinth.Rendering
                 Tread(watch.Entry, watch.RoadEnd);
             }
             var stand = Woods.For(island, plan);
-            if (layered?.Atlas?.RegionalFlora == true) woods = stand;
+            if (layered?.Atlas?.RegionalFlora == true)
+            {
+                woods = stand;
+                tracks = new FootTracks(WildlifeRoutes.For(island).Ranges);
+            }
             shoulder = Regional ? RegionalCover.Shoulder : 3;
             foreach (var tree in stand.Trunks) Mark(tree.At, tree.Radius * 1.2f);
             Pave(island);
@@ -241,7 +248,9 @@ namespace Labyrinth.Rendering
             spot.Room = Min(1, room);
             if (Regional)
             {
-                RegionalCover.Grow(ref spot, p, s, ruin, browsed);
+                float track = room > 0 && depth <= 0 && spot.Grain <= 0 && spot.Wear < .3f ?
+                              tracks.At(p) : 0;
+                RegionalCover.Grow(ref spot, p, s, ruin, browsed, track);
                 return spot;
             }
             // Beasts crop a lawn between tussocks that they leave alone.
@@ -387,7 +396,7 @@ namespace Labyrinth.Rendering
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
             float rock = s.Bed.Rock(survey.Seed, p, slope);
             Facts[k] = Byte(m.Turf(s, slope, rock)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
-            Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(tall); Sward[k + 2] = Byte(.5f + .5f * strand); Sward[k + 3] = Byte(s.Lane / 2.55f);
+            Sward[k] = Byte(s.Room * (1 - s.Pressed)); Sward[k + 1] = Byte(tall); Sward[k + 2] = Byte(.5f + .5f * strand); Sward[k + 3] = Byte(s.Lane / 2.55f);
         }
 
         static byte Byte(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);

@@ -80,7 +80,7 @@ namespace Labyrinth.Rendering
 
         internal static float HeadHeight(float crown, in CoverSpot spot)
         {
-            float stress = Max(spot.Bed.Cleared,spot.Bed.Browsed);
+            float stress = spot.Cropped;
             if (spot.Grain > 0 || spot.Tall < .15f || spot.Depth > 0 || stress > .65f ||
                 spot.Bed.SoilCm < 1 || spot.Wear >= .3f) return 0;
             return crown * (.68f + .32f * spot.Tall) * (1 - .63f * stress);

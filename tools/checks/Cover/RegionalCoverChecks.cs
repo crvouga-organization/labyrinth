@@ -100,7 +100,7 @@ namespace Labyrinth.Checks
             public IslandAtlas Atlas { get; }
             public Geography Frame => new Geography(default, new Point(0, 1));
             public readonly int Forest, Cool, Dark, Gale, Cut, Trail, Bank, Estuary, Dune, Shingle, Dry;
-            public readonly int Sand, Brine, Cliff, Moist;
+            public readonly int Sand, Brine, Cliff, Moist, Fell, Crown, Path, Crops, Thin, Dust;
 
             public CoverBeds()
             {
@@ -129,6 +129,18 @@ namespace Labyrinth.Checks
                 Dark = Bed(); plants[Dark].Light = 64;
                 Gale = Bed(); land[Gale].Wind = 234;
                 Cut = Bed(); town[Cut].Clearing = 248;
+                int Open()
+                {
+                    int i = Bed(false);
+                    town[i].Clearing = 162;
+                    return i;
+                }
+                Fell = Open();
+                Crown = Open(); plants[Crown].Canopy = 255;
+                Path = Open(); town[Path].Traffic = 162;
+                Crops = Open(); town[Crops].Cultivation = 162;
+                Thin = Open(); land[Thin].SoilCm = 2;
+                Dust = Open(); land[Dust].Moisture = 25;
                 Trail = Bed(); wildlife[Trail].Trail = 236;
                 Bank = Bed(false); land[Bank].Form = Landform.Channel;
                 Estuary = Bed(false); land[Estuary] = land[Bank]; land[Estuary].Salt = 145;
@@ -173,6 +185,7 @@ namespace Labyrinth.Checks
             static Surface Soil(float water, float speed = 0, float y = 0) =>
                 new Surface(y,water,.8f,.68f,0,.8f,0,new Point(speed,0));
             var dry = Soil(Harbor.Sea);
+            CheckGroundTracks(beds,dry);
             var warm = beds.Read(beds.Forest,dry);
             var cool = beds.Read(beds.Cool,dry);
             var windy = beds.Read(beds.Gale,dry);

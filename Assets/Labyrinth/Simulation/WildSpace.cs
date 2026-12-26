@@ -29,14 +29,7 @@ namespace Labyrinth.Simulation
                 Creature.Turtle => .75f,
                 _ => .55f
             };
-            float width = form switch
-            {
-                Creature.Turtle => .94f,
-                Creature.Snake => .14f,
-                Creature.Wolf => .39f,
-                Creature.Deer or Creature.Goat => .31f,
-                _ => .36f
-            };
+            float width = WildRange.HalfBreadth(form);
             // The brush sweeps out to one side while settling.
             if (pose.Action == WildAction.Rest && reach > .83f)
                 width = Max(width, reach * .56f * pose.Effort);
