@@ -38,23 +38,37 @@ namespace Labyrinth.Checks
                 int count = DayLife.Have(pose, input, height, held);
                 Require(pose.Line.Active && count > 0 && !pose.Catch,
                     $"{town.Seed} fisher {id} absent or claimed the catch early at {stand} t{i}");
-                if (count == 1) continue;
                 line = input.Net.Angling;
-                Require(count == (line ? 6 : 4) && held[0].What == Chattel.Hoop &&
-                        held[1].What == Chattel.Staff && held[count - 1].What == Chattel.Twine, "lost a fitting");
+                Require(held[0].What == Chattel.Hoop && held[1].What == Chattel.Staff, "changed the hoop");
                 Vector3 At(int j, float y = 0) => Vector3.Transform(new Vector3(0, y, 0), held[j].At);
                 void Joined(Vector3 a, Vector3 b) => Require(Vector3.Distance(a, b) < .0004f, "detached line");
                 Joined(At(1), pose.RightArm.Hand);
+                float width = WickerBasket.Palm * 2 * height / WickerBasket.Bearer;
+                Require(MathF.Abs(Vector3.Distance(At(1), At(1, 1)) - width) < .0004f,
+                    "staff changed length as it crossed the rim");
+                if (count == 2)
+                {
+                    Require(Vector3.Distance(At(1, 1), pose.LeftArm.Hand) < .015f,
+                        $"missed the closed left hand by {Vector3.Distance(At(1, 1), pose.LeftArm.Hand):F4} m");
+                    Require(Vector3.Distance(At(1), Vector3.Transform(Vector3.UnitX * WickerBasket.Palm, held[0].At)) < .015f &&
+                            Vector3.Distance(At(1, 1), Vector3.Transform(-Vector3.UnitX * WickerBasket.Palm, held[0].At)) < .015f,
+                            "shipped the staff across the wrong grips");
+                    Require(input.Net.Extended == 0, "line vanished before the hands closed");
+                    continue;
+                }
+                Require(count == (line ? 7 : 5) && held[2].What == Chattel.Bridle &&
+                        held[count - 1].What == Chattel.Twine, "lost a fitting");
                 Joined(At(1, 1), At(count - 1, 1));
                 Joined(At(1, 1), At(count - 2));
                 Joined(At(count - 1), pose.LeftArm.Hand);
-                Joined(At(2, 1), At(0, LiftNet.Branch));
-                if (line) { Joined(At(2), pose.LeftArm.Hand); Joined(At(4, 1), At(3)); }
+                Joined(At(2), At(0));
+                Joined(At(3, 1), At(2, LiftNet.Branch));
+                if (line) { Joined(At(3), pose.LeftArm.Hand); Joined(At(5, 1), At(4)); }
                 for (int j = 0; j < count; j++)
                     Require(held[j].At.GetDeterminant() > 0, "folded a cord through zero length");
                 worst = MathF.Max(worst, MathF.Max(pose.LeftArm.GripError, pose.RightArm.GripError));
                 if (phase < .33f || phase > .53f) continue;
-                var foot = line ? At(3, -LiftNet.Hook) : At(0, -WickerBasket.Depth);
+                var foot = line ? At(4, -LiftNet.Hook) : At(0, -WickerBasket.Depth);
                 var position = new Point(foot.X, foot.Z);
                 var water = Waters.For(town).At(position, time, 1, true);
                 margin = MathF.Min(margin, MathF.Min(foot.Y - water.Bed, water.Level - foot.Y));
@@ -110,6 +124,14 @@ namespace Labyrinth.Checks
         // The two observers stand still on the same boards. Only one calls.
         static void HoldTheLine(ISettlement town, Village start, int id)
         {
+            // The unloaded geometry must survive the pickup intact. Only
+            // the shipped bar and confirmed catch may appear on top.
+            var empty = Fittings.Daily(Chattel.Hoop).Vertices;
+            var loaded = Fittings.Daily(Chattel.Catch).Vertices;
+            Require(empty.Count < loaded.Count, "nothing in the creel after pickup");
+            for (int i = 0; i < empty.Count; i++)
+                Require(empty[i].Position == loaded[i].Position && empty[i].Normal == loaded[i].Normal,
+                    "changed the basket as it entered the carrier's hands");
             var quiet = Reload(town, start);
             var called = Reload(town, start);
             var fisher = start.Residents[id];

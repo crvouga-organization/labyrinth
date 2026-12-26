@@ -13,7 +13,7 @@ namespace Labyrinth.Player
     {
         // Resident poses in ActorPose, checked against Life.Job.
         internal const byte Sleeping = 0, Resting = 1, Tending = WickerBasket.Tending, Greeting = 4, Startled = 5, Mending = 6, Sweeping = 7, Sitting = 8, Drinking = 9, Angling = 10;
-        internal const int Most = 6;
+        internal const int Most = 7;
 
         internal readonly struct Held
         {
@@ -149,12 +149,17 @@ namespace Labyrinth.Player
             {
                 Vector3 rim = pose.Line.Rim(pose);
                 Vector3 eye = pose.Line.Eye(pose);
-                Vector3 line = rim + up * (LiftNet.Branch * size);
-                bool opened = pose.Line.Net.Progress <= .93f;
-                into[n++] = new Held(opened ? Chattel.Hoop : Chattel.Basket, Frame(rim, up, Ahead(pose.ChestYaw), size));
-                if (opened)
+                var creel = Frame(rim, up, Ahead(pose.ChestYaw), size);
+                into[n++] = new Held(Chattel.Hoop, creel);
+                into[n++] = new Held(Chattel.Staff, Between(pose.RightArm.Hand, eye));
+                if (pose.Line.Spread > 0)
                 {
-                    into[n++] = new Held(Chattel.Staff, Between(pose.RightArm.Hand, eye));
+                    // The attachment points remain on the lip. Only the
+                    // knot drops as the hand takes the advancing bight.
+                    var sling = creel;
+                    sling.M22 *= MathF.Max(.015f, pose.Line.Spread);
+                    into[n++] = new Held(Chattel.Bridle, sling);
+                    Vector3 line = rim + up * (LiftNet.Branch * sling.M22);
                     if (pose.Line.Net.Angling)
                     {
                         into[n++] = new Held(Chattel.Twine, Between(pose.LeftArm.Hand, line));

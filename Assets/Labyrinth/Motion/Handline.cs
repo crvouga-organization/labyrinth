@@ -13,6 +13,7 @@ namespace Labyrinth.Motion
         public readonly float Hold, Draw;
         readonly float height;
         public bool Active => Hold > 0;
+        public float Spread => Rules.Ease(Net.Extended * 2);
         internal Handline(in LiftNet net, float hold, float height)
         {
             this.height = height;
@@ -77,7 +78,11 @@ namespace Labyrinth.Motion
             // Carry the short staff across the hoop on the return.
             var shut = -BodyMotion.XYZ(Point.Forward(pose.ChestYaw).Right);
             var along = Vector3.Normalize(Vector3.Lerp(shut, Vector3.Normalize(delta), Net.Extended));
-            return hand + along * (.23f * height);
+            // Keep the bar rigid. Both grips close on the same span of
+            // the rim that will support the catch.
+            float length = 2 * WickerBasket.Palm * (height / WickerBasket.Bearer);
+            var grip = Vector3.Lerp(pose.LeftArm.Hand - hand, along * length, Spread);
+            return hand + (grip.LengthSquared() > 1e-6f ? Vector3.Normalize(grip) : along) * length;
         }
     }
 
