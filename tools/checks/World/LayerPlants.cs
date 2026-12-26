@@ -242,6 +242,10 @@ namespace Labyrinth.Checks
                         !s.Fertility.Allows(l.Fertility / 255f)) Verify(false, i, $"Unsuitable habitat for {s.Name}");
                     if (tree || p.Shrub == id)
                         Verify(r.WallCm == 0 && r.Road < 96 && r.Debris < 128, i, "Woody plant on blocked soil");
+                    if (tree && s.Form != GrowthForm.Mangrove && island.Atlas.StandHistory)
+                        Verify((l.Salt <= 2 || Trunk(i).Y - Harbor.Sea > .77f) &&
+                               (s.Form != GrowthForm.Conifer || l.Temperature10 <= 190 + 20 * l.Wind / 255),
+                               i, "Tree rooted below the wrack line or without a cool season");
                     if (s.Form == GrowthForm.Moss)
                         Verify((s.Support & support & (Rooting.Rock | Rooting.Masonry)) != 0 &&
                                Math.Max(l.Moisture, r.Damp) >= 128 && light <= 127, i, "Unsupported moss");
@@ -333,6 +337,7 @@ namespace Labyrinth.Checks
         {
             const int adult = Count / 2, edge = adult + 3, isolated = adult + 24, wall = adult + 48;
             const int nurse = adult + 72, cove = adult + 36;
+            const int strand = adult + 96, bar = adult - 120;
             const int pond = adult - 24, stone = adult - 48, flat = adult - 72, ridge = adult - 96;
             static LandCell Bed(int elevation = 1300, int depth = 0) => new LandCell
             {
@@ -355,6 +360,17 @@ namespace Labyrinth.Checks
             samples[isolated] = samples[edge];
             samples[cove] = Bed();
             samples[cove].Temperature10 = 205;
+            samples[strand] = Bed(95);
+            samples[strand].Temperature10 = 248;
+            samples[strand].Form = Landform.Beach;
+            samples[strand].Salt = 100;
+            samples[strand].Sun = 211;
+            samples[bar] = Bed(950);
+            samples[bar].SoilCm = 45;
+            samples[bar].Fertility = 105;
+            samples[bar].Moisture = 86;
+            samples[bar].Sun = 198;
+            samples[bar].Form = Landform.Beach;
             samples[nurse] = Bed();
             samples[nurse].Sun = 249;
             samples[nurse].Fertility = 165;
@@ -407,6 +423,21 @@ namespace Labyrinth.Checks
             Require(Form(p[cove].Tree) == GrowthForm.Palm && Form(windy[cove].Tree) != GrowthForm.Palm &&
                     windy[ridge].Equals(p[ridge]) && windy[adult].Equals(p[adult]),
                     "A palm produced seed in a cold wind or a distant stand changed");
+
+            var low = original.Cells.ToArray();
+            low[strand].BedCm -= 30;
+            low[strand].WaterCm -= 30;
+            var wet = Succession.Grow(0, new LayerMap<LandCell>(low), null, null, default);
+            Require(Form(p[strand].Tree) == GrowthForm.Palm && wet[strand].Tree == 0 &&
+                    wet[flat].Equals(p[flat]) && wet[cove].Equals(p[cove]),
+                    "The 65 cm beach grew a tree in the swash or flooding changed another bank");
+
+            var warm = original.Cells.ToArray();
+            warm[bar].Temperature10 = 235;
+            var pine = Succession.Grow(0, new LayerMap<LandCell>(warm), null, null, default);
+            Require(Form(p[bar].Tree) == GrowthForm.Conifer && Form(pine[bar].Tree) == GrowthForm.Broadleaf &&
+                    pine[ridge].Equals(p[ridge]) && pine[strand].Equals(p[strand]),
+                    "A temperate pine still set seed on a hot sand bar or another stand changed");
             var changed = original.Cells.ToArray();
             changed[pond].Vx = 1;
             changed[stone].Sun = 240;

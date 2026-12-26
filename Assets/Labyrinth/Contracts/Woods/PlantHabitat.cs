@@ -10,7 +10,11 @@ namespace Labyrinth.Contracts
         public readonly Rooting Ground;
         public readonly byte Sun;
         public readonly bool TidalMud;
-        readonly bool warmSeason;
+        readonly bool warmSeason, coolSeason;
+
+        // Metres above mean sea level. The last line of wrack follows
+        // the swash. Roots on a saline shore must survive its crest.
+        public const float HighWater = .70f, Swash = .07f;
 
         // A dry sounding can meet flooded neighbours. Reuse the exact bank
         // test after rotation into the harbour frame, including high tide
@@ -36,6 +40,7 @@ namespace Labyrinth.Contracts
             // Compare in tenths of a degree before rounding. Fruiting
             // needs 19.5°C in the lee, up to 2.5°C more on a windy bank.
             warmSeason = (land.Temperature10 - 195) * 255 >= 25 * land.Wind;
+            coolSeason = (land.Temperature10 - 190) * 255 <= 20 * land.Wind;
             Depth = MathF.Max(land.Depth, ruin.FloodCm * .01f);
             Slope = land.Slope;
             Wind = land.Wind / 255f;
@@ -69,8 +74,19 @@ namespace Labyrinth.Contracts
         // A seedling may tolerate a colder season than a fruiting stand.
         // On a windy shore a palm needs a warmer year to set viable seed.
         // A sheltered alluvial pocket can support it on a cooler island.
-        public bool Reproduces(in PlantSpecies plant) =>
-            plant.Form != GrowthForm.Palm || warmSeason;
+        // The temperate conifers need a cool season. A wind-swept
+        // saddle can retain it after the sheltered bay loses it.
+        public bool Reproduces(in PlantSpecies plant, bool standHistory = true)
+        {
+            if (plant.Form == GrowthForm.Palm && !warmSeason) return false;
+            if (!standHistory) return true;
+            if (plant.Form == GrowthForm.Conifer && !coolSeason) return false;
+            return plant.Form is not (GrowthForm.Palm or GrowthForm.Conifer or GrowthForm.Broadleaf) ||
+                   AboveTide(Elevation, Salt);
+        }
+
+        public static bool AboveTide(float metresAboveSea, float salt) =>
+            salt <= .01f || metresAboveSea > HighWater + Swash;
 
         public bool Fits(in PlantSpecies plant, byte light, Rooting extra = Rooting.None)
         {

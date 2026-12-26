@@ -273,7 +273,8 @@ namespace Labyrinth.Rendering
         static float Step(float from, float to, float x) => Rules.Ease((x - from) / (to - from));
 
         // Where the last high water turned back, and how much weed it left.
-        public static float Tide(Point p) => Harbor.Sea + .70f + .07f * Sin(p.X * .53f + 1.7f * Sin(p.Z * .37f));
+        public static float Tide(Point p) => Harbor.Sea + PlantHabitat.HighWater +
+            PlantHabitat.Swash * Sin(p.X * .53f + 1.7f * Sin(p.Z * .37f));
         public static float Heap(Point p) => .5f + .25f * (Sin(p.X * 1.9f + 2.1f * Sin(p.Z * 1.3f)) + Sin(p.Z * 2.3f + 1.3f * Sin(p.X * 1.1f)));
 
         public float Edge(in CoverSpot s)

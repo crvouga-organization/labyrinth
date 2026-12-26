@@ -95,7 +95,7 @@ namespace Labyrinth.Contracts
                     ref readonly var plant = ref species[k];
                     bool under = (plant.Support & Rooting.Litter) != 0 && plant.Light.Max < 1;
                     byte light = under ? atlas.Regrowth[i].Light : bed.Sun;
-                    if (!bed.Fits(plant, light) || !bed.Reproduces(plant)) continue;
+                    if (!bed.Fits(plant, light) || !bed.Reproduces(plant, atlas.StandHistory)) continue;
                     int stress = Math.Abs(soil.Temperature10 - (Habits[k].Cool + Habits[k].Warm) * 5) / 5 +
                                  Math.Abs(2 * Math.Max(soil.Moisture, atlas.Ruins[i].Damp) -
                                           Niches[k].WetSum) / 6 +

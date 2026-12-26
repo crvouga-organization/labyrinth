@@ -45,7 +45,7 @@ namespace Labyrinth.Checks
                 var herd = new AnimalMap(new LayerMap<AnimalCell>(animals, a.Wildlife.Map.Sites.ToArray()),
                                          a.Wildlife.Homes.ToArray());
                 Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, a.Ruins, a.Regrowth,
-                                        herd, a.Town, a.JointedRock, a.BeddedRock, a.RegionalFlora);
+                                        herd, a.Town, a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
             }
         }
 
@@ -81,6 +81,9 @@ namespace Labyrinth.Checks
                 var bed = PlantHabitat.Measure(atlas.Land, atlas.Ruins, i);
                 if (species.Form == GrowthForm.Palm) palms++;
                 if (species.Form == GrowthForm.Conifer) needles++;
+                if (atlas.StandHistory && species.Form != GrowthForm.Mangrove && atlas.Land[i].Salt > 2)
+                    Require(island.Sample(trunk.At).Y - Harbor.Sea > .77f,
+                        $"High water reaches a {species.Name} on {island.Seed} at {i}");
                 if (trunk.Surveyed)
                 {
                     Require(!roots[i] && atlas.Regrowth[i].Tree == trunk.Species && bed.Reproduces(species),

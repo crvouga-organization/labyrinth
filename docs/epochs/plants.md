@@ -101,7 +101,20 @@ this with an annual temperature of at least 19.5 °C in the lee, rising to
 22 °C in full exposure. [FAO's coconut profile](https://ecocrop.apps.fao.org/ecocrop/srv/en/dataSheet?id=744)
 distinguishes optimal and absolute growing temperatures. The flowering
 threshold and the effect of wind are assumptions for our fictional palms.
-Mangroves only occupy measured tidal mud.
+
+On charts with stand history, the temperate conifers need a cool season
+to seed a stand. [US Forest Service observations of pitch pine](https://research.fs.usda.gov/silvics/pitch-pine)
+describe strong seasonal temperature contrasts in its native range. Our
+proxy for the island conifers uses a mean annual temperature at most
+19 °C in shelter, up to 21 °C on a fully exposed slope. This leaves room
+for a cool ridge above a warm bay. The thresholds are design assumptions.
+
+On saline ground, the 70 cm high-water mark and its 7 cm swash give
+the lowest safe height for a terrestrial tree. Check both the survey
+node and the displaced root. Salinity below 1% of the chart scale
+allows a fresh stream mouth at the same elevation. Mangroves instead
+require measured tidal mud. The renderer follows the last local wave
+within this range when laying the wrack.
 
 At mount time each retained inland tree contributes seed to nearby 4 m
 squares. [Seed supply](../../Assets/Labyrinth/Contracts/Woods/Nursery.cs)

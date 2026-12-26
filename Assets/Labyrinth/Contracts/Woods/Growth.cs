@@ -343,12 +343,13 @@ namespace Labyrinth.Contracts
             // A 4 m sounding can be dry even when its far corner meets
             // a brook or a trodden terrace. Seat the actual root before
             // it can occupy space or shade a neighbour.
-            bool Rooted(Point root, byte id)
+            bool Rooted(Point root, int i)
             {
                 if (nursery == null) return true;
                 Surface surface = island.Sample(root);
                 return surface.Y > surface.Water + .01f && surface.Wear == 0 &&
-                       FieldGuide.Plant(id).Elevation.Allows(surface.Y - Harbor.Sea);
+                       FieldGuide.Plant(species[i]).Elevation.Allows(surface.Y - Harbor.Sea) &&
+                       (!atlas.StandHistory || PlantHabitat.AboveTide(surface.Y - Harbor.Sea, land[i].Salt / 255f));
             }
 
             for (int pass = 0; pass < 2; pass++)
@@ -382,7 +383,7 @@ namespace Labyrinth.Contracts
                     int share = (habit.Kind == Timber.Fir ? 84 : 66) - Math.Max(0, -pasture[i]) * 3 / 10;
                     if (!Room(x, z, crown, share, 330 + height / 20)) continue;
                     var root = open.World(x, z);
-                    if (!Rooted(root, species[i])) continue;
+                    if (!Rooted(root, i)) continue;
                     bool dead = nursery == null ? d < 7 : d < hard[i] / 4;
                     Stand(new Trunk(root, height * .01f, height * habit.Bole * 1e-5f, crown * .01f,
                         dead ? Timber.Snag : habit.Kind, species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, false, false), x, z);
@@ -400,7 +401,7 @@ namespace Labyrinth.Contracts
                         height * (habit.Crown + 4) / 100;
                     if (!Room(x, z, crown, 34, 290)) continue;
                     var root = open.World(x, z);
-                    if (!Rooted(root, species[i])) continue;
+                    if (!Rooted(root, i)) continue;
                     Stand(new Trunk(root, height * .01f, Math.Max(3, height * 13 / 1000) * .01f, crown * .01f,
                         habit.Kind, species[i], (byte)(draw >> 24), (byte)(draw >> 32), 0, true, false), x, z);
                 }

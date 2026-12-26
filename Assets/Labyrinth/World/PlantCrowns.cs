@@ -44,7 +44,8 @@ namespace Labyrinth.World
                                    Anchorage(land[i+Side]) - Anchorage(land[i-Side]));
             Point root = at + pull * (RootShift / (.18f + pull.Length));
             float y = Ground(root, out float water);
-            return water > y || !s.Elevation.Allows(y - Harbor.Sea) ? at : root;
+            return water > y || !s.Elevation.Allows(y - Harbor.Sea) ||
+                   !PlantHabitat.AboveTide(y - Harbor.Sea, h.Salt) ? at : root;
         }
 
         // Read the same bank facet that holds the root, in game datum.
