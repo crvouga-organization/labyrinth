@@ -98,6 +98,17 @@ namespace Labyrinth.Rendering
                                           Harbor.Deck - ShipLayout.DeckThickness);
         }
 
+        BoatPose cutter;
+        public void ShelterLaunch(in BoatPose boat)
+        {
+            cutter = boat;
+            if (!boat.Davits) { ShelterLaunch(boat.Center); return; }
+            // A cutter has no awning. Reuse those coordinates for the
+            // bilge mask, with a negative half width to mark an open boat.
+            Values[Awning] = boat.Paid < .65f ? default :
+                new Vector4(boat.Center.X,boat.Center.Z,boat.Forward.X-2,boat.Forward.Z);
+        }
+
         public void ShelterLaunch(Point boat)
         {
             Values[Awning] = new Vector4(boat.X, boat.Z + (LaunchLayout.Aft + LaunchLayout.Fore) * .5f,
@@ -108,7 +119,7 @@ namespace Labyrinth.Rendering
         {
             if (eye.Y > Harbor.Sea + 3) return 0;
             Point at = new Point(eye.X, eye.Z);
-            if (Values[Hold].Z > 0 && ShipLayout.Inside(at - ship, eye.Y)) return 0;
+            if (Values[Hold].Z > 0 && ShipLayout.Inside(at - ship, eye.Y) || cutter.Dry(at,eye.Y)) return 0;
             return MathF.Max(0, waters.Sea(at, seconds, rain) - eye.Y);
         }
 

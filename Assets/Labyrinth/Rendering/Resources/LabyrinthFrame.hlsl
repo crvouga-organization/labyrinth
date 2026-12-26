@@ -46,6 +46,20 @@ bool InHull(float2 p)
     return InShipBox(p, _LabHold) || InShipBox(p, _LabWing);
 }
 
+// The open cutter has no weather cloth. Its negative half width
+// contains the heading instead. Match Tender.Beam at the waterline,
+// leaving the sea visible outside the lapstrake planks.
+bool DryBilge(float2 p)
+{
+    if (InHull(p)) return true;
+    if (_LabAwning.z >= 0) return false;
+    float2 heading = _LabAwning.zw + float2(2,0);
+    float2 d = p - _LabAwning.xy;
+    float z = dot(d,heading);
+    float width = 1.22 - .47*smoothstep(1.56,3.15,-z) - .58*smoothstep(1.38,2.93,z);
+    return abs(z) < 3.045 && abs(dot(d,float2(heading.y,-heading.x))) < width * .963;
+}
+
 // Work a few centimetres into the space facing the board. This leaves
 // the outside planks exposed to rain. The companionway admits daylight.
 bool UnderDeck(float3 p)

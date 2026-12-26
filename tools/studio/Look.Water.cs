@@ -52,7 +52,7 @@ internal static partial class Shot {
     void Marks(string name, MarkCorner[] at, int[] order) => pack.Mesh(name, "mark", at, order, default, default, "Spray.Spray", "water", twosided: true, writes: false, everywhere: true);
     var marks = new List<MarkCorner>(); var faces = new List<int>();
     WaterMarks.Fixed(S, Run, marks, faces); WaterMarks.Falls(Brook.For(S), marks, faces); WaterMarks.Splashes(marks, faces); int still = faces.Count / 3; Marks("mark fixed", marks.ToArray(), faces.ToArray());
-    marks.Clear(); faces.Clear(); WaterMarks.Launch(marks, faces); for (int i = 0; i < marks.Count; i++) { var m = marks[i]; var at = H.Boat(Phase); m.Position += new V(at.X, 0, at.Z); marks[i] = m; } Marks("mark launch", marks.ToArray(), faces.ToArray());
+    if (!H.Davits) { marks.Clear(); faces.Clear(); WaterMarks.Launch(marks, faces); for (int i = 0; i < marks.Count; i++) { var m = marks[i]; var at = H.Boat(Phase); m.Position += new V(at.X, 0, at.Z); marks[i] = m; } Marks("mark launch", marks.ToArray(), faces.ToArray()); }
     Console.WriteLine($"  marks {still} triangles");
     AddWake(Marks);
   }

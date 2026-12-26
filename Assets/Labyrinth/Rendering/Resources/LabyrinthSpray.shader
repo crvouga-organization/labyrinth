@@ -101,7 +101,7 @@ Shader "Labyrinth/Spray"
                 float2 c = i.more.xy, p = i.world.xz;
                 // A wake can travel under the ship even when its source
                 // was outside. The dry lower deck displaces those cards.
-                if (InHull(p)) discard;
+                if (DryBilge(p)) discard;
                 float r = length(c), white = 0, now = _LabWind.w;
                 float3 eye = normalize(_WorldSpaceCameraPos - i.world);
                 half3 light = _LabKey.rgb * KeyShade(i.world, float3(0, 1, 0)) * (.24 + .60 * saturate(_LabSun.y)) + AmbientLight(float3(0, 1, 0), .92);

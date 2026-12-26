@@ -95,6 +95,20 @@ namespace Labyrinth.Contracts
         // Where the keel touches the bed it lies still, and lines and fenders
         // hold it at a berth.
         public Ride Aboard(Point middle, float halfLength, float halfWidth, float seconds, float rain, float held = 0)
+            => Aboard(middle, new Point(0,1), halfLength, halfWidth, seconds, rain, held);
+
+        public Ride Aboard(Harbor harbor, in BoatPose boat, float seconds, float rain)
+        {
+            // The hoisting tackles share the ship's motion. The boat is
+            // allowed to ride freely as it draws clear of the hooks.
+            if (boat.Gathered == 0) return default;
+            float free = boat.Gathered * Rules.Ease((boat.Center.Z-harbor.Ship.Z-Tender.Station)/3);
+            float held = 1 - Rules.Ease(boat.Center.Distance(harbor.Berth)/2.7f);
+            var ride = Aboard(boat.Center, boat.Forward, Tender.HalfLength, Tender.HalfBeam, seconds, rain, held);
+            return Ride.Between(default,ride,free);
+        }
+
+        Ride Aboard(Point middle, Point forward, float halfLength, float halfWidth, float seconds, float rain, float held)
         {
             float size = Size(rain), sum = 0, bow = 0, side = 0;
             const int along = 5;
@@ -103,7 +117,7 @@ namespace Labyrinth.Contracts
                 float z = (i / (along - 1f) * 2 - 1) * .8f;
                 for (int k = -1; k <= 1; k += 2)
                 {
-                    float h = Swell.Height(middle + new Point(k * halfWidth, z * halfLength), seconds, size);
+                    float h = Swell.Height(middle + forward.Right*(k * halfWidth) + forward*(z * halfLength), seconds, size);
                     sum += h;
                     bow += h * z;
                     side += h * k;

@@ -104,7 +104,7 @@ internal static partial class Shot {
     pack.Texture("_LabNoise", "3d", "rgba8", NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billow, NatureTiles.Billows());
     Lap("tiles");
     facts.Moor(S.Port.Harbor);
-    facts.ShelterLaunch(H.Boat(Phase));
+    facts.ShelterLaunch(H.Passage(Phase));
     var swell = Swell.For(S); const int side = Swell.Side; var coast = new float[side * side * 4];
     if (swell.Charted) for (int i = 0; i < side * side; i++) swell.Copy(i, out coast[4 * i], out coast[4 * i + 1], out coast[4 * i + 2], out coast[4 * i + 3]);
     pack.Texture("_LabCoast", "2d", "rgba16f", side, side, 1, Bytes(coast), "clamp", generate: false);
@@ -145,6 +145,7 @@ internal static partial class Shot {
     foreach (var chunk in Environment.GetEnvironmentVariable("SPECIMENS") == null ? chunks.SelectMany(District.VisibleSections) : Array.Empty<Chunk>()) {
       var source = new ChunkCorners(chunk, rows, pennants, S as ILayeredIsland); var corners = new DistrictCorner[source.Length]; bool cards = chunk.LeafCorners.Length > 0;
       for (int i = 0; i < corners.Length; i++) corners[i] = source[i];
+      if (chunk.Davit != TenderPart.None) { MovingTender(pack,chunk,corners); continue; }
       if (chunk.Group == 1) {
         var b = H.Boat(Phase); var ride = Afloat(b); var bytes = MemoryMarshal.AsBytes(corners.AsSpan());
         var axle = new V(LaunchLayout.Wheel.X, LaunchLayout.Axle, LaunchLayout.Wheel.Z);
@@ -204,8 +205,10 @@ internal static partial class Shot {
       Seen.Add(new List<(V, M, V, V)>());
       pack.Camera(c[0], Enumerable.Range(0, count).Select(k => {
         float t = count > 1 ? k / (count - 1f) : 0, ease = t * t * (3 - 2 * t);
-        var at = Along(ease, x => x.Eye); for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
-        var (seen, facts1) = Frame(at, Along(ease, x => x.Look), day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
+        var at = Along(ease, x => x.Eye); var gaze = Along(ease, x => x.Look);
+        if (H.Davits) DeckCamera(c,k/rate,facts,ref at,ref gaze);
+        for (int i = 0; i < shown.Length; i++) shown[i] = Levels.At(Levels.Metres(at, surfaces[i].Low, surfaces[i].High), focus, shown[i]);
+        var (seen, facts1) = Frame(at, gaze, day * Rules.Day + k / rate * Rules.Hz, rain, float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1") + k / rate, facts, lamps, swell);
         // What the hills hide is left out as in the game: 128 is gone, 64 throws its shadow only, 32 throws none.
         var land = Land; land.Look(new V(1e9f)); land.Look(at); var sun = new V(facts1[0], facts1[1], facts1[2]);
         var marked = new byte[shown.Length]; for (int i = 0; i < marked.Length; i++) marked[i] = (byte)(shown[i] | (!land.Hides(surfaces[i].Low, surfaces[i].High) ? 0 : land.Shades(surfaces[i].Low, surfaces[i].High, sun, 170) ? 64 : 128)

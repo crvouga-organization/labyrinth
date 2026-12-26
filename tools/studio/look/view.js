@@ -84,6 +84,11 @@ function mesh(m) {
   // Constants of one draw, in the order the shader declares them.
   let own = null
   if (m.extras) { own = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, own); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(bin, m.extra, m.extras), gl.STATIC_DRAW) }
+  if (m.motion) {
+    const data = new Uint8Array(bin, m.vo, m.vb)
+    m.source = new Float32Array(bin, m.vo, m.vb >> 2)
+    m.moved = new Float32Array(data.slice().buffer)
+  }
   meshes.push({ ...m, vb, ib, inst, own, arrays: {} })
 }
 const layouts = { corner: { stride: 32, position: [3, gl.FLOAT, false, 0], normal: [3, gl.FLOAT, false, 12], tint: [4, gl.UNSIGNED_BYTE, true, 24], facts: [4, gl.UNSIGNED_BYTE, true, 24], surface: [4, gl.UNSIGNED_BYTE, true, 28], more: [4, gl.UNSIGNED_BYTE, true, 28], flow: [4, gl.UNSIGNED_BYTE, true, 28] },
@@ -278,10 +283,27 @@ const blank = m => tune.solid && [...skip].some(k => k.startsWith('colour:') && 
 const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (named(m, k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || named(m, k) || m.program.toLowerCase().startsWith(k + '.'))
+// Refit one shared district mesh before both the eye and shadow passes.
+// The last two words of a corner are packed material and colour.
+function fitMoving(m) {
+  const mat = new Float32Array(bin, m.motion[now.cam] + 128 * now.frame, 32)
+  const a = m.source, b = m.moved
+  for (let i = 0; i < a.length; i += 8) {
+    for (let j = 0; j < 3; ++j) {
+      b[i+j] = mat[j]*a[i] + mat[j+4]*a[i+1] + mat[j+8]*a[i+2] + mat[j+12]
+      b[i+j+3] = mat[j+16]*a[i+3] + mat[j+20]*a[i+4] + mat[j+24]*a[i+5]
+    }
+    const k = 1 / Math.sqrt(b[i+3]**2 + b[i+4]**2 + b[i+5]**2)
+    b[i+3] *= k; b[i+4] *= k; b[i+5] *= k
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.vb)
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, b)
+}
 function render(cam, index, seconds) {
   current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
   now = { cam, frame: Math.min(index, c.frames.length - 1), pass: 0 }
+  for (const mesh of meshes) if (mesh.motion) fitMoving(mesh)
   view.set(new Float32Array(bin, F.view, 72))
   view.fill(0, 72)
   const lit = new Float32Array(bin, F.view + 288, 1)[0]
