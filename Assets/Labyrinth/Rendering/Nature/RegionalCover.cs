@@ -1,3 +1,4 @@
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 
@@ -8,7 +9,7 @@ namespace Labyrinth.Rendering
     internal static class RegionalCover
     {
         // The last strip of verge ends four metres from the road centre.
-        internal const float Shoulder = 4;
+        internal const float Shoulder = RoadBed.Shoulder;
 
         // A thin mantle breaks closed sod into clumps. Where roots
         // cannot draw water even deep loam has open patches. Use the
@@ -41,7 +42,10 @@ namespace Labyrinth.Rendering
             float kept = Max(spot.Cropped, pasture ? .96f : court ? .72f : 0);
             float meadow = (.19f + .32f * surface.Fertility + .34f * rain + .33f * bed.Cover) *
                            (.42f + .58f * roots) * (1 - .45f * exposed) * (1 - .76f * bed.Salt);
-            spot.Tall = Min(1, meadow) * (1 - .86f * kept) * (1 - .56f * spot.Litter) * unworn;
+            // The axle keeps the crown cropped even between journeys.
+            // A little low grass can return before tall verge plants do.
+            float cropped = .24f * (1 - Rules.Ease(Max(spot.Wear,passage) * 2.6f));
+            spot.Tall = Min(1, meadow) * (1 - .86f * kept) * (1 - .56f * spot.Litter) * Max(cropped,unworn);
             if (!court && spot.Grain <= 0)
             {
                 // Coarse grass catches sand just above high water. Rain
@@ -189,8 +193,13 @@ namespace Labyrinth.Rendering
         // actual grade and the mapped foot of a scree slope in the test.
         internal static float Gravel(in CoverSpot s, float grade)
         {
-            if (s.Lane < 2.4f) return s.Lane > 1.25f ? .16f : .015f;
             float exposed = Max(s.Bed.Rubble, Rules.Ease((25 - s.Bed.SoilCm) / 23));
+            if (s.Lane < 2.4f)
+            {
+                float margin = Rules.Ease((s.Lane - RunPlan.AxleHalf - .22f) * 2.6f);
+                float wash = Rules.Ease((grade - .06f) * 3) * s.Moisture;
+                return .01f + margin * (.04f + .11f * exposed + .23f * wash + .08f * s.Wear);
+            }
             return .008f + exposed * (.16f + .17f * Rules.Ease((grade - .23f) * 3));
         }
     }

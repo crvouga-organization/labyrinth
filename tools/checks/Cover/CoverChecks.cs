@@ -32,6 +32,7 @@ namespace Labyrinth.Checks
             CheckRegionalCover();
             CheckSharedSums();
             CheckRoadRoughness();
+            DistrictChecks.CheckTurningWear();
             CheckMeshesEnd();
             for (int n = 0; n < count; n++)
             {
@@ -103,7 +104,11 @@ namespace Labyrinth.Checks
         static void CheckSharedSums()
         {
             var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthLand.hlsl"));
-            float widest = 0; int strips = 0;
+            float Width(float metres) => shader.Of("Wheel", metres / RoadBed.Span * 3, .5f, .5f);
+            Require(Width(0) == 0 && Width(RunPlan.AxleHalf) == 1 && Width(1.1f) == 0 &&
+                    Width(RunPlan.AxleHalf - .18f) > .2f && Width(RunPlan.AxleHalf + .18f) > .2f,
+                    "wheel marks missed their axle or merged across the crown");
+            float widest = 0;
             for (int i = 0; i < 8000; i++)
             {
                 float Draw(int n) => Rules.Unit(0x7475726673756d73, (ulong)(16 * i + n));
@@ -128,18 +133,16 @@ namespace Labyrinth.Checks
                 Same(shader.Of("TideMark", p, above, 1f), spot.Height - LandMottle.Tide(beach), "the last high water");
                 Same(shader.Of("Lushness", spot.Moisture, m), mottle.Lush(spot.Moisture), "how lush the grass is");
 
-                // On a cart road the map holds more, and the shader takes it
-                // off again. What is left has to be what the ground paints.
-                spot.Lane = 1.6f * Draw(11); spot.Sand = 0; spot.Litter *= .4f;
-                spot.Wear = .84f * Rules.Ease((1.94f - spot.Lane) * .79f);
-                float strip = shader.Of("Strip", spot.Lane), hump = shader.Of("HumpAt", spot.Lane, m), full = mottle.Turf(spot, 0, rock);
-                if (full <= 0 || full >= 1) continue;
-                float stands = Math.Clamp(full - strip * (1 - hump), 0, 1);
-                float painted = shader.Of("TurfShare", shader.Of("WornAt", spot.Wear, spot.Lane, m), 0f, spot.Litter, shader.Of("ShoreEdge", 0f, above, m), 0f, loss, m);
-                widest = MathF.Max(widest, MathF.Abs(stands - painted)); strips++;
+                // The fitted corner and the blade map now use the same
+                // pressure before either clips the cover to a unit fraction.
+                spot.Lane = RoadBed.Span * Draw(11); spot.Sand = 0; spot.Litter *= .4f;
+                float full = mottle.Turf(spot, 0, rock);
+                float painted = shader.Of("TurfShare", spot.Wear, 0f, spot.Litter,
+                    shader.Of("ShoreEdge", 0f, above, m), 0f, loss, m);
+                widest = MathF.Max(widest, MathF.Abs(full - painted));
             }
-            Require(strips > 2000 && widest < .12f, $"blades and ground disagree by {widest:F2} on the strip between the wheels, in {strips} places");
-            Console.WriteLine($"ground and blades grow the same turf, within {widest:F3} between the wheels");
+            Require(widest < .0002f, $"blades and ground disagree by {widest:F5} on the cart road");
+            Console.WriteLine($"ground and blades grow the same turf, within {widest:F5} between the wheels");
 
             static void Same(float shader, float code, string what) =>
                 Require(MathF.Abs(shader - code) < 2e-4f, $"{what} is {shader:F4} in the shader and {code:F4} in the map");
@@ -312,6 +315,56 @@ namespace Labyrinth.Checks
         {
             Point ab = b - a, d = p - a;
             return (d - ab * Rules.Clamp(d.Dot(ab) / MathF.Max(1e-5f, ab.Squared), 0, 1)).Length;
+        }
+    }
+
+    internal static partial class DistrictChecks
+    {
+        // Same two six-metre legs and the same old wheel marks. Only
+        // change the support in the middle of the shorter pedestrian line.
+        sealed class FreightBend : Yard, IIsland
+        {
+            readonly float pool, shelf;
+            readonly Point[] road;
+            public FreightBend(float pool = 0, float shelf = 0)
+            {
+                this.pool = pool;
+                this.shelf = shelf;
+                road = new[] { Port.Exit, Port.Exit + new Point(6, 0), Port.Exit + new Point(6, 6) };
+            }
+
+            public Point Inside => road[1] + new Point(-1, 1) * Rules.FreightRadius;
+            IReadOnlyList<Point> IIsland.Road => road;
+            Surface IIsland.Sample(Point p)
+            {
+                bool centre = p.Distance(Inside) < .25f;
+                return new Surface(3 + (centre ? shelf : 0), 3 + (centre ? pool : 0),
+                                   .4f, .6f, 0, .5f, .98f, default);
+            }
+        }
+
+        internal static void CheckTurningWear()
+        {
+            var dry = new FreightBend();
+            var flooded = new FreightBend(pool: .15f);
+            var steep = new FreightBend(shelf: .40f);
+
+            float Print(IIsland bend, Point p)
+            {
+                var road = RoadBed.For(bend);
+                float lane = road.Lane(p, out float cut);
+                Program.Require(MathF.Abs(lane - Rules.FreightRadius) < .0001f,
+                                "cutting a bend on foot moved the cart road");
+                return road.Pressure(p, bend.Sample(p), lane, cut);
+            }
+
+            Point inside = dry.Inside;
+            Point outside = inside - new Point(0, 2 * Rules.FreightRadius);
+            Program.Require(Print(dry, inside) > Print(flooded, inside) &&
+                            Print(steep, inside) == Print(flooded, inside) &&
+                            Print(dry, outside) == Print(flooded, outside) &&
+                            Print(steep, outside) == Print(dry, outside),
+                            "a shortcut ignored water or grade, or altered the far shoulder");
         }
     }
 }

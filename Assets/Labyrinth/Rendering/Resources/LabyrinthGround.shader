@@ -203,16 +203,17 @@ Shader "Labyrinth/Ground"
 
                 // The map round the eye knows what stands here and how far off
                 // the middle of the path is.
-                float lane = 9, stand = 0, sown = 0;
+                float margin = 0, rut = 0, stand = 0, sown = 0;
                 [branch] if (away < 46)
                 {
                     float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, flat / COVER_METRES, 0);
-                    lane = sward.w > .98 ? 9 : sward.w * 2.55;
-                    wear = WornAt(wear, lane, spots);
+                    float lane = sward.w * 3, near = smoothstep(46, 30, away);
+                    margin = saturate(3 - lane) * near;
+                    rut = Wheel(lane, mid, fine) * near * saturate(wear * 6);
                     // A fitted drill reserves the soil from walking
                     // grass. Keep its distant colour on tilled ground.
                     sown = smoothstep(.55, .8, sward.z) * step(.6, tilled);
-                    stand = sward.x * saturate(.35 + 1.6 * sward.y) * smoothstep(46, 30, away);
+                    stand = sward.x * saturate(.35 + 1.6 * sward.y) * near;
                     // Nothing grows under the boards of a library. Trodden earth
                     // lies there, as far as its own court goes and no farther.
                     float4 works = SAMPLE_TEXTURE2D_LOD(_LabWorks, sampler_LabWorks, (floor(flat / 12 + .5) + 32.5) / 64, 0);
@@ -233,7 +234,10 @@ Shader "Labyrinth/Ground"
                 float sod = Torn(turf, (1.5 + 2.2 * cut) * knot + .9 * crumb + .4 * (fine - .5));
                 // It ends in a low step, and the step shows its roots.
                 float close = smoothstep(24, 12, away);
-                float2 rise = float2(ddx(sod), ddy(sod));
+                // Measure the lip of a wheel print with the same gradient
+                // as the edge of the sod. Damp earth yields up to 5 cm.
+                float profile = sod - rut * wear * (.34 + .66 * moist);
+                float2 rise = float2(ddx(profile), ddy(profile));
                 float square = dx.x * dy.z - dx.z * dy.x;
                 rise = float2(rise.x * dy.z - rise.y * dx.z, rise.y * dx.x - rise.x * dy.x) / (abs(square) < 1e-9 ? 1e-9 : square);
                 rise *= .05 * close / max(1, length(rise) * .05);
@@ -250,7 +254,7 @@ Shader "Labyrinth/Ground"
                 float scree = smoothstep(.42, 1.05, bare * (.76 + .24 * steep) + .45 * steep + .62 * (wide - .5) + .55 * (mid - .5) + .30 * (fine - .5)) * (1 - wear) * (1 - .62 * cut);
                 // Eroded() is 0 up to .1, so what is rarer than that is passed over.
                 Pick k; k.one = SKIN_SOIL; k.two = SKIN_SOIL; k.w1 = k.w2 = 0;
-                float left = 1, bank = 0, rut = 0, path = 0, loose = 0;
+                float left = 1, bank = 0, path = 0, loose = 0;
                 [branch] if (cliff > .1)
                 {
                     float rock = Eroded(cliff, grain);
@@ -259,15 +263,18 @@ Shader "Labyrinth/Ground"
                 }
                 // Wheels and feet: two worn ruts, a hump between them that
                 // keeps its stones, and a loose edge where the sod breaks off.
-                [branch] if (wear > .07 || lane < 2)
+                [branch] if (wear > .07 || rut > 0)
                 {
-                    rut = lane < 2 ? exp(-14 * (lane - .56 - .10 * (mid - .5)) * (lane - .56 - .10 * (mid - .5))) : 0;
-                    path = Eroded(1.35 * wear, grain);
+                    // Wheel contact compresses the soil. Repeated journeys
+                    // close the bands first, leaving the crown of a little
+                    // used road open to the same sod as its shoulders.
+                    path = Eroded(wear * (1.35 + rut * .54), grain);
                     float verge = saturate(4 * path * (1 - path) + smoothstep(.25, .5, wear) * smoothstep(.80, .55, wear));
-                    loose = saturate(.75 * verge + (lane < .4 ? .5 - lane : 0) + 1.5 * (mid - .62)) * (1 - rut);
+                    float runoff = steep * moist * margin;
+                    loose = saturate(.58 * verge + .4 * runoff + 1.5 * (mid - .62)) * (1 - rut);
                     // Trodden ground hides the step and the roots of what it buried.
                     roots *= 1 - path;
-                    rise *= 1 - path;
+                    rise *= 1 - path * (1 - saturate(4 * rut));
                 }
                 [branch] if (shore > .02)
                 {
@@ -376,9 +383,9 @@ Shader "Labyrinth/Ground"
                     ground.albedo = lerp(ground.albedo, half3(.050, .036, .019) * (.6 + 1.2 * ground.height), .9 * strewn);
                     ground.rough = lerp(ground.rough, .55, strewn);
                 }
-                // Trodden ruts are smooth and a little darker.
-                float packed = rut * path;
-                ground.albedo *= 1 - .30 * packed;
+                // Moisture darkens the packed wheel bands first.
+                float packed = rut * tread;
+                ground.albedo *= 1 - (.23 + .19 * moist) * packed;
                 ground.push *= 1 - .5 * packed;
                 float3 bumped = ground.push;
 
@@ -386,6 +393,9 @@ Shader "Labyrinth/Ground"
                 // runs off leaves: turf darkens as little as the blades on it.
                 float soak = saturate(max(wash, max(smoothstep(-.32, .04, under), _LabWet.y * saturate(.4 + n.y))));
                 float pool = saturate(film + _LabWet.y * smoothstep(.62, .3, ground.height + .3 * (mid - .5)) * smoothstep(.93, .985, n.y) * .9);
+                float mud = tread * smoothstep(.46, .82, moist) * (1 - steep) * margin;
+                soak = max(soak, .6 * mud);
+                pool = max(pool, _LabWet.y * mud * rut);
                 float gone = saturate(drowned * 6);
                 ground.albedo *= lerp(1, lerp(.46 + .16 * ground.albedo, .74, sward), soak);
                 ground.rough = RoadRoughness(ground.rough, tread, rut, soak);
@@ -425,8 +435,9 @@ Shader "Labyrinth/Ground"
                 }
                 else
                 {
-                    // The sea licks the beach bare, and carts keep a road half open.
-                    _Swept = saturate(max(1.4 * wash, max(.55 * path + .30 * rut, .35 * smoothstep(1.2, .6, lane))));
+                    // A buried track retains its shape. Only sustained pressure
+                    // keeps windblown snow off the lane. The sea sweeps the beach.
+                    _Swept = saturate(max(1.4 * wash, wear * max(.55 * path + .30 * rut, .35 * margin)));
                     // Ash is lighter than snow, and wheels and wind carry it off.
                     _Swept = max(_Swept, .80 * path * saturate(2 * _LabLand.y));
                     // Snow drifts against the ice of a brook and rounds its bank.

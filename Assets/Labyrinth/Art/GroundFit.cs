@@ -415,7 +415,7 @@ namespace Labyrinth.Art
                 if (added.Find(key,out int id)) return id;
                 V up = Gradient(point);
                 var s = island.Sample(point);
-                id = GroundCorner(s,point,up,LaneDistance(point,2));
+                id = GroundCorner(s,point,up);
                 added.Add(key,id);
                 return id;
             }

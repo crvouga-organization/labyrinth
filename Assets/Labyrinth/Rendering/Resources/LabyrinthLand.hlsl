@@ -37,18 +37,13 @@ float HeapAt(float2 p)
     return .5 + .25 * (sin(p.x * 1.9 + 2.1 * sin(p.y * 1.3)) + sin(p.y * 2.3 + 1.3 * sin(p.x * 1.1)));
 }
 
-// Wear across a cart road. Weeds come up on the hump between the wheels
-// where the road is little used, thin at first. lane in metres from its middle.
-float HumpAt(float lane, Mottle m)
+// Road distance is in half axles, with a wheel centred on one.
+// A contact repeated over soft earth polishes the bed between its lips.
+float Wheel(float lane, float mid, float fine)
 {
-    return smoothstep(.46, .04, lane + .26 * (m.fine - .5)) * smoothstep(.36, .74, m.wide * .6 + m.mid * .4);
+    float side = lane - 1 + .19 * (mid - .5) + .14 * (fine - .5);
+    return smoothstep(.48, .075, max(side, -side));
 }
-float WornAt(float wear, float lane, Mottle m) { return wear * (1 - .70 * HumpAt(lane, m)); }
-
-// The hump is narrower than two readings of CoverMap. So the map holds the
-// turf as if the hump were everywhere near the middle of the road, and
-// whatever stands there takes the rest off again.
-float Strip(float lane) { return 1.23 * saturate((1.3 - lane) / .6); }
 
 // Where exposed rock breaks the root mat and the next patch dries out.
 // Also evaluated at half-metre intervals by RegionalCover.
