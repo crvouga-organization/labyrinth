@@ -21,6 +21,7 @@ namespace Labyrinth.Art
             int paint = mill ? Iron : Mix(dye,Jade,.52f);
             Batten(front-Y*.203f,2*width,Y*.226f,n*.064f,paint);
             Batten(front-Y*.291f,2*width,Y*.022f,n*.073f,mill ? Pitch : Brass);
+            ShopMark(bay.Work,front-Y*.189f+n*.036f,n,.61f,wear);
             if (mill)
             {
                 ColdHearth(bay);

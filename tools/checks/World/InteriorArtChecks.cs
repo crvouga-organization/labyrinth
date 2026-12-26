@@ -71,6 +71,28 @@ namespace Labyrinth.Checks
                 var role = market.Role(i);
                 Block shell = town.Plots[home.Plot].Walls;
                 string tag = $"seed {town.Seed} home {i} {role}";
+                // Drop the roof to its lowest legal plate. The cut board
+                // still needs timber behind it, a clear cap and a full door.
+                const float low = 2.61f;
+                workshop.ShopBoard(room, low, 0x368681, .35f);
+                var sign = workshop.Take();
+                bool shop = ServiceBay.TryGet(town, i, out _);
+                Require((sign.Indices.Length > 0) == shop, $"Wrong service sign at {tag}");
+                if (shop)
+                {
+                    CheckMesh(sign);
+                    bool fixedToLintel = false;
+                    foreach (ref readonly var v in sign.Vertices.AsSpan())
+                    {
+                        Point at = new Point(v.X, v.Z) - home.Door;
+                        float d = at.Dot(home.Outward), h = v.Y - home.Sill;
+                        Require(MathF.Abs(at.Dot(home.Outward.Right)) <= .60f &&
+                                d > .15f && d < .30f && h > 2.18f && h <= low - .259f,
+                                $"Sign reaches the roof, jamb or opening at {tag}");
+                        if (d < .174f && h <= 2.346f) fixedToLintel = true;
+                    }
+                    Require(fixedToLintel, $"Sign misses its lintel at {tag}");
+                }
                 const float height = 2.395f;
                 Chunk Fit(Residence h, float eave = height)
                 {

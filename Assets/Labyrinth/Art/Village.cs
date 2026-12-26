@@ -306,6 +306,7 @@ namespace Labyrinth.Art
             else if (drive != -outwards)
                 HouseLight(back+Y*1.454f,-outwards,false,2*w-.15f,face,room,flowers:plot.Use == Trade.Garden ? key : null);
             Entry(door,across,outwards,face.Paint,key,Traffic(home,yard));
+            ShopBoard(room,eave,face.Paint,face.Wear);
             if (shaft.Grist.Fitted)
                 GrindingFloor(shaft.Grist,sill+eave,face.Frame,face.Paint,home);
             if (room.Loft.Built) GalleryFrame(room.Loft,face.Frame,dye);

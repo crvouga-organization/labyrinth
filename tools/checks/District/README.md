@@ -67,6 +67,14 @@ blocked a loaded caller. Test the changed wind in
 and disused hearth are against the dry wall opposite the moving wheel.
 The blackened hearth remains cold while the mill grinds.
 
+The [cut signs](../../../Assets/Labyrinth/Art/ShopSigns.cs) carry the
+partner's cup, the builder's square, the herbalist's mortar or the
+ironworker's anvil. Match the device above the door to one panel facing
+the caller. Reduce the relief to fit under the eaves. The low roof test
+sets the plate at 2.61 m, checks the timber is let into the lintel and
+leaves all 2.18 m of the opening clear. It also checks a home without a
+fitted bay has no service sign.
+
 The [Ulster County taproom](https://clerk.ulstercountyny.gov/archives/matthewis-persen-house-museum-phase-4-upstairs)
 and [Vermont tavern exhibits](https://historicsites.vermont.gov/constitution-house/exhibits)
 informed the public table, serving vessels and shared domestic work.

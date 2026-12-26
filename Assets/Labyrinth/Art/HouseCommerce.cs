@@ -26,6 +26,8 @@ namespace Labyrinth.Art
             Batten(top+edge-Y*.083f,span*2,Y*.037f,n*.021f,Brass);
             int panels = (int)Ceiling(bar.Length/.85f);
             V step = span*(2f/panels);
+            var bay = room.Service;
+            int marked = !bay.Fitted ? -1 : (int)((.5f+V.Dot(At(bay.Counter.Center,0)-foot,u)/bar.Length)*panels);
             for (int i = 0; i < panels; ++i)
             {
                 V basePoint = toe-span+step*i+u*.067f+Y*.25f;
@@ -33,7 +35,8 @@ namespace Labyrinth.Art
                 Panel(basePoint,basePoint+width,basePoint+width+height,basePoint+height,n,
                       Tint(dye,.74f),Wood,dye);
                 V peak = basePoint+width*.5f+n*.003f;
-                Tri(peak-width*.4f+height,peak,peak+width*.4f+height,n,Brass,Wood,dye);
+                if (i == marked) ShopMark(bay.Work,peak+height*.5f,n,1.04f,wear);
+                else Tri(peak-width*.4f+height,peak,peak+width*.4f+height,n,Brass,Wood,dye);
             }
             // The light at the inner end is beside the serving hands.
             WorkLight(top-span+u*.176f-n*.253f,u,n);
