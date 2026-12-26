@@ -17,7 +17,7 @@ start one. Voyages saved before that keep the rules they began with.
 | An area of the maze: its name, rule and lane | a row in [MazeAreas.cs](../Assets/Labyrinth/Contracts/Run/MazeAreas.cs), its filling in [RunPlan.MazeFill.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFill.cs), its look in [HuntMaze.cs](../Assets/Labyrinth/Rendering/HuntMaze.cs) |
 | What hurts there, and when | [MazeHazards.cs](../Assets/Labyrinth/Contracts/Run/MazeHazards.cs), placed by [RunPlan.MazeWays.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeWays.cs) and [RunPlan.MazeDials.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeDials.cs) |
 | Who lives in the maze, and what they say | [RunPlan.MazeFolk.cs](../Assets/Labyrinth/Contracts/Run/RunPlan.MazeFolk.cs), [RunStory.Maze.cs](../Assets/Labyrinth/Contracts/Run/RunStory.Maze.cs), and what comes of it in [RunMazeFolk.cs](../Assets/Labyrinth/Simulation/Run/RunMazeFolk.cs) |
-| The tower over the heart | [Spire.cs](../Assets/Labyrinth/Contracts/Run/Spire.cs) for its height, [HuntSpire.cs](../Assets/Labyrinth/Rendering/HuntSpire.cs) for its look |
+| The cistern gallery | [VaultRib.cs](../Assets/Labyrinth/Contracts/Run/VaultRib.cs) for the bearings and clearance, [HuntVaults.cs](../Assets/Labyrinth/Rendering/HuntVaults.cs) for the cut stone |
 | What kind of trouble an island is in | a row in [Themes.cs](../Assets/Labyrinth/Contracts/Run/Themes.cs) |
 | An errand, or a place worth a walk | a row in [Errands.cs](../Assets/Labyrinth/Contracts/Run/Errands.cs) |
 | A companion, a sign of a liar, what a night does | [Mates.cs](../Assets/Labyrinth/Contracts/Run/Mates.cs) |
@@ -153,9 +153,17 @@ only if every court still has a way out afterwards. The flooded cistern is not
 counted as a way. A sailor can swim it, but nobody should have to with the
 treasure, and nothing that hunts there can follow.
 
-The tower and the hedges are only looked at. The tower stands on joints of the
-surveyed walls and is as tall as it needs to be to show over the hills and
-woods from the anchorage. Contacts, sight lines and routes ignore both.
+Each sailor wakes facing the harbor. The ground and trees can hide the
+entire maze. Neither the opening gaze nor a building height depends on
+what the crew has come to find.
+
+The cistern and its supply channel locate the remains of a covered gallery.
+A row of arches can survive only where two whole walls face each other.
+A gap, a weak bearing, a raised floor or a ladder can leave an open bay.
+The arches share the court's mesh, distance limits and shadows. They are
+overhead fragments with no walkable upper floor or separate contact body.
+The corresponding wall still blocks sight, reach and movement. The old
+hedges are visual cover.
 
 A sailor whose connection returns is left alone until they first move or act.
 The room keeps one save, always the latest, so there is nothing to go back to.

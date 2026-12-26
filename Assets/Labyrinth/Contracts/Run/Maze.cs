@@ -40,7 +40,6 @@ namespace Labyrinth.Contracts
         public int Entry { get; }  // first bay inside the entrance
         public int Gate { get; }   // inner bay past the weight lock
         public int Heart { get; }  // the bay holding the chest
-        public Spire Spire { get; } // the tower over it, if its walls will bear one
         public static bool Raised(IIsland island) => island is ILayeredIsland { Atlas: { Ancients: { } } };
         public static Maze For(IIsland island) => Raised(island) ? charts.GetValue(island, mount) : null;
 
@@ -120,7 +119,6 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < n; i++)
                 bays[i] = new MazeBay(places[i].At, island.Sample(places[i].At).Y, places[i].Ring, links[i], gates[i], gaps[i], depth[i]);
             Bays = Array.AsReadOnly(bays);
-            Spire = Spire.For(island, bays);
         }
 
         int Inside(Portal door, List<(Point At, Ring Ring)> places)

@@ -66,15 +66,17 @@ namespace Labyrinth.Checks
             CheckStory();
             CheckJournal();
             CheckErrands();
+            int galleries = 0;
             var wrapped = Surveyor.Create(ulong.MaxValue, null, CancellationToken.None);
             foreach (ulong seed in new ulong[] { 0, 7, 32 })
             {
                 var chart = Surveyor.Create(seed, null, CancellationToken.None);
                 CheckClimate(chart);
                 CheckDoors(chart.First); CheckDoors(chart.Second);
-                CheckPlans(chart);
+                galleries += CheckPlans(chart);
             }
-            CheckPlans(wrapped);
+            galleries += CheckPlans(wrapped);
+            Require(galleries > 0, "No surviving vaults to check across the run surveys");
             CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
             CheckLifts(Surveyor.Create(12, null, CancellationToken.None));
@@ -149,11 +151,59 @@ namespace Labyrinth.Checks
             Require(journal.Pages().Count() == 5 && Journal.Line(journal.Runs[1]).Contains("Warden"), "journal pages");
         }
 
+        // A damaged district can have no sound pair of walls. A surviving
+        // arch must reach both banks and lose its span when one goes away.
+        static void CheckGallery(IIsland island, RunPlan plan)
+        {
+            var arches = plan.Vaults;
+            Console.WriteLine($"seed {island.Seed}: {arches.Count} supported arches in {arches.Select(r => r.Bay).Distinct().Count()} courts");
+            if (arches.Count == 0) return;
+            var tank = ((ILayeredIsland)island).Atlas.Ancients.Sites.Single(s => s.Kind == Feature.Cistern);
+            Point water = island.Frame.ToWorld(tank.At);
+            var maze = plan.Maze;
+            int[] home = plan.Route(maze.Heart, maze.Entry);
+            string supplies = Print(plan);
+            Require(arches.GroupBy(a => a.Bay).All(g => g.Count() <= 2), $"seed {island.Seed} overbuilt a gallery");
+            foreach (var arch in arches)
+            {
+                Point bay = maze.Bays[arch.Bay].At;
+                Require(bay.Distance(water) <= Stonework.Bay * 1.5f && (arch.At - bay).Dot(arch.Across) == 0 &&
+                    arch.Left.Center.Equals(bay - arch.Across * (Stonework.Bay / 2)) &&
+                    arch.Right.Center.Equals(bay + arch.Across * (Stonework.Bay / 2)) &&
+                    arch.Spring <= MathF.Min(arch.Left.Top, arch.Right.Top) - Stonework.Thickness / 2 &&
+                    arch.Spring - arch.Floor >= 4.90f && arch.Crown - arch.Floor < 13,
+                    $"seed {island.Seed} arch at {arch.At} lost a bearing or headroom");
+                foreach (int side in new[] { -1, 1 })
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        Point seat = arch.Bearing(side) + arch.Across.Right * (k * VaultRib.Width / 2);
+                        Require((side < 0 ? arch.Left : arch.Right).Contains(seat), $"seed {island.Seed} lost support at {seat}");
+                    }
+            }
+            var walls = island.FittedWalls();
+            var first = arches[0];
+            var broken = VaultRib.Fit(island, plan, walls.Where(b => !b.Center.Equals(first.Left.Center)).ToArray());
+            Require(!broken.Any(other => other.At.Equals(first.At) && other.Across.Equals(first.Across)) &&
+                !broken.Any(other => other.Left.Center.Equals(first.Left.Center) || other.Right.Center.Equals(first.Left.Center)) &&
+                Print(plan) == supplies && home.SequenceEqual(plan.Route(maze.Heart, maze.Entry)),
+                $"seed {island.Seed} removing an abutment left a span, moved supplies or changed the way home");
+            Require(VaultRib.Fit(island, plan, Array.Empty<Block>()).Count == 0, "A gallery survived all its walls");
+        }
+
         // Leaves are for looking at. They have to stay cheap, and out of the way.
         static void CheckLeaves(IIsland island, RunPlan plan)
         {
             var maze = new Labyrinth.Rendering.MazeDrawing(plan, island).Finish();
             var beds = maze.Beds;
+            foreach (var rib in plan.Vaults)
+            {
+                var bed = beds[rib.Bay];
+                Require(bed.Core.Vertices.Any(v =>
+                {
+                    var p = v.Position + bed.Origin;
+                    return MathF.Abs(p.Y - rib.Crown) < .02f && new Point(p.X, p.Z).Distance(rib.At) < 1;
+                }), $"seed {island.Seed} lost the keystone at {rib.At}");
+            }
             CheckStone(island, plan, beds);
             CheckLadders(island, plan, maze.Live);
             int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Close.Faces.Count / 3);
@@ -228,8 +278,9 @@ namespace Labyrinth.Checks
             Require(drawn[1][^1] < 210000, $"seed {island.Seed} draws {drawn[1][^1]} triangles of growth for somebody outside the maze");
         }
 
-        static void CheckPlans(Chart chart)
+        static int CheckPlans(Chart chart)
         {
+            int galleries = 0;
             CheckWays(chart.First);
             CheckWays(chart.Second);
             CheckCastaway(chart, false);
@@ -238,12 +289,8 @@ namespace Labyrinth.Checks
             {
                 var plan = RunPlan.For(island);
                 CheckLeaves(island, plan);
-                // Whoever sails in has to be able to see what they have come for.
-                var spire = plan.Maze.Spire;
-                Require(spire != null && spire.Feet.Count >= 6, $"seed {island.Seed} has no tower over the heart");
-                Point ship = island.Port.Harbor.Ship;
-                float clear = (spire.Top - Spire.Horizon(island, ship, Harbor.Deck + 1.65f, spire.At, Spire.Canopy)) / ship.Distance(spire.At);
-                Require(clear > .04f && spire.At.Distance(island.Works.Chest) < 30, $"seed {island.Seed} hides its tower from the ship, {clear:F3}");
+                CheckGallery(island, plan);
+                if (plan.Vaults.Count > 0) galleries++;
                 using (var game = new Expedition(island, island == chart.First ? chart.Second : chart.First, new Journey.SurveyContacts(yielding: true), new VillageLife(), hunt: true))
                     for (int seat = 0; seat < 4; seat++)
                     {
@@ -251,7 +298,6 @@ namespace Labyrinth.Checks
                         float port = (island.Port.Landing - game[seat].Position).Yaw;
                         Require(MathF.Abs(game[seat].Yaw - port) < .66f, $"seed {island.Seed} wakes seat {seat} facing away from port");
                     }
-                Console.WriteLine($"seed {island.Seed}: a tower {spire.Height:F0} m high, {ship.Distance(spire.At):F0} m from the ship and {clear * 57.3f:F1} degrees clear of the trees");
             }
             foreach (var island in new[] { chart.First, chart.Second })
             {
@@ -284,6 +330,7 @@ namespace Labyrinth.Checks
                                 $"seed {island.Seed} overlaps {plan.Spots[i].Kind} and {plan.Spots[j].Kind}");
                 }
             }
+            return galleries;
         }
 
         static string Print(RunPlan p) => string.Join(";", p.Spots.Select(s => $"{s.Kind} {s.At} {s.Arg} {s.Coins} {s.A.Ware}{s.A.Count} {s.B.Ware}{s.B.Count} {s.C.Ware}{s.C.Count}"));

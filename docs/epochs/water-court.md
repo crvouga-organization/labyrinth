@@ -146,3 +146,34 @@ checkpoint digests on replay. Its loaded returns saved 28.73 s and
 was 23.93 s on 16. The separate 93 control still saved only 4.73 s.
 These measurements use portable contacts. Hardware frame time, sound
 and the in-game view have separate acceptance checks.
+
+## A roof lost over time
+
+The communicating water chambers and repeated masonry supports of
+[Piscina Mirabilis](https://www.mdpi.com/2571-9408/7/8/208)
+informed the gallery. Its dimensions come from this island. The canal
+and tank in the ancient survey supply the axis and centre. Only stone
+courts within one and a half bays of the tank are candidates. Turn across
+the flow first. Keep the arena free for the chains, and leave daylight
+in front of the main carving in a blind court.
+
+On mounting a second-edition run, fit two spans per candidate to the actual
+12 m wall grid. A wall must be solid from joint to joint. Each ring is
+620 mm deep in a 1.30 m thick wall, leaving room for the back of a ring
+from the next court. Keep 650 mm of the wall above the spring before
+dressing the coping. Each surviving rib clears the highest sampled floor by
+at least 4.91 m at the spring. Test the travel and rise of the later
+timbers and the sweep of each ladder. The absence of a gallery is legal.
+Removing an abutment never creates ground, adds a step or relocates an exit.
+
+The 23 blocks in each ring meet along radial beds. Fracture widens the
+recess at the joint. The damp map darkens the haunches, while local bedrock
+sets the stone colour. These are surviving overhead ribs. The lost roof
+supplies no shelter, dry footing, room tone or barrier for a thrown object.
+The wall still supplies all four where appropriate. This is a geometric
+fit, with no calculation of mortar strength or progressive failure.
+
+Use `./lab check run` for the paired wall removal, unchanged route,
+headroom and deck bearings. `tools/studio/maze7.cams` includes the
+cistern approach at walking height. The gallery and other fittings share
+the ordinary court budget and the same camera-independent fit.

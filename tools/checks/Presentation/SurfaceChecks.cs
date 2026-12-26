@@ -168,7 +168,6 @@ namespace Labyrinth.Checks
                 }
             }
             for (int i = 0; i < plan.Bars.Count; i++) { var bar = plan.Bars[i]; all.See($"bar jambs {i}", () => Fittings.BarFrame(bar.Wall, island, plan.Puzzles[bar.Puzzle])); all.See($"bars {i}", () => Fittings.Bars(bar.Wall, island)); }
-            if (plan.Maze.Spire != null) all.See("spire", () => Fittings.Spire(plan.Maze.Spire, island.Seed));
 
             var maze = new MazeDrawing(plan, island).Finish();
             for (int i = 0; i < maze.Live.Shapes.Count; i++) { var shape = maze.Live.Shapes[i]; all.See("maze piece " + i, () => shape); }

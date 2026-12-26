@@ -129,6 +129,7 @@ namespace Labyrinth.Contracts
 
         public byte Edition { get; }
         public Maze Maze { get; }
+        public IReadOnlyList<VaultRib> Vaults { get; } = Array.Empty<VaultRib>();
         public Theme Theme { get; }
         public Curse Curse { get; }
         public byte Weakness { get; }
@@ -214,6 +215,7 @@ namespace Labyrinth.Contracts
             GrowFoes(land, new Dice(Seed, 0x464f4532));
             GrowIsland(land, new Dice(Seed, 0x4c414e32));
             FitLadders();
+            Vaults = VaultRib.Fit(island, this, island.FittedWalls());
         }
 
         // What the second edition adds, each part in its own file and from

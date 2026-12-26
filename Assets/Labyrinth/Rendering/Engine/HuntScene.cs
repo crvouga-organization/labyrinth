@@ -146,9 +146,6 @@ namespace Labyrinth.Rendering
                 yield return "trails";
                 Trail(plan.Trails[i], island, meshes, parent);
             }
-            var spire = plan.Maze.Spire;
-            if (spire != null) meshes.Still(meshes.Place(meshes.Upload("Spire", Fittings.Spire(spire, island.Seed)), parent, At(spire.At, spire.Floor)));
-            yield return "spire";
             maze = (drawing ?? new MazeDrawing(plan, island)).Finish();
             foreach (var bed in maze.Beds)
             {

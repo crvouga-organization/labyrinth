@@ -88,7 +88,7 @@ walls: without them everything behind comes into the picture and the price.
 `*prop` is any name that contains it.
 
 The maze has its own views and list. This times every view, then takes apart
-the spire and the slowest others until it has three:
+the cistern and the slowest others until it has three.
 
 ```sh
 MAC=ssh-alias tools/studio/air.sh 7 tools/studio/maze7.cams "$(cat tools/studio/maze.json)"

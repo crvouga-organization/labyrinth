@@ -19,13 +19,9 @@ namespace Studio { internal static partial class Shot {
       ulong seed = ulong.Parse(System.IO.Path.GetFileNameWithoutExtension(file));
       var chart = Labyrinth.World.Surveyor.Read(System.IO.File.ReadAllBytes(file), seed);
       foreach (var island in new IIsland[] { chart.First, chart.Second }) {
-        var h = island.Port.Harbor; var maze = Maze.For(island); var heart = maze.Bays[maze.Heart];
-        // Height a point must have to be seen over the ground between.
-        float Need(Point eye, float y, Point at) { float d = eye.Distance(at), rise = -1; for (float s = 20; s < d - 8; s += 4) rise = MathF.Max(rise, (island.Sample(eye + (at - eye) * (s / d)).Y - y) / s); return y + rise * d; }
-        var ship = h.Ship; float deck = Harbor.Deck + 1.65f; int seen = 0; float loom = 0;
-        foreach (var w in island.FittedWalls()) { if (maze.Find(w.Center) < 0) continue; float need = Need(ship, deck, w.Center); if (w.Top > need + 1) { seen++; loom = MathF.Max(loom, (w.Top - need) / ship.Distance(w.Center)); } }
-        float top = island.FittedWalls().Where(w => w.Center.Distance(heart.At) < 10).Max(w => w.Top);
-        var t = maze.Spire; if (t == null) { Console.WriteLine($"{island.Seed} NO SPIRE"); continue; }
-        float d = ship.Distance(t.At); Console.WriteLine($"{island.Seed,20} spire {t.Height,5:F0} m, {t.Feet.Count} feet, {t.At.Distance(island.Works.Chest),4:F0} m from the coffer, {d,4:F0} m from the ship, stands {57.3f * (t.Top - Spire.Horizon(island, ship, deck, t.At, Spire.Canopy)) / d,4:F1} deg over the trees");
+        var plan = RunPlan.For(island);
+        var span = plan.Vaults;
+        Console.WriteLine($"{island.Seed,20} gallery has {span.Count} ribs across {span.Select(r => r.Bay).Distinct().Count()} courts. " +
+          string.Join(" / ", span.Select(r => $"{r.At}, spring {r.Spring:F1} m, clearance {r.Spring-r.Floor:F1} m")));
       } } }
 }}
