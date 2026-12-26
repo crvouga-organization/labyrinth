@@ -6,40 +6,45 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        static (V start, V end) OnBoard(V p, V u, V n, in BenchPiece tool) =>
+            (p + u * tool.A.X + n * tool.A.Z + Y * tool.Start,
+             p + u * tool.B.X + n * tool.B.Z + Y * tool.End);
+
         // A tool in use needs a support, a free edge to work from and
         // enough light to see what the blade, needle or scale is doing.
         // p is the top of the bench. The worker sits nearer the -u end.
         void HandTools(MarketRole role, V p, V u, V n, int dye, float wear, Residence h)
         {
+            p -= u * BenchPiece.Offset(role);
             switch (role)
             {
                 case MarketRole.Fisher:
-                    Mend(p-u*.125f,u,n);
+                    Mend(p,u,n);
                     break;
                 case MarketRole.Sailor:
-                    SailLoft(p-u*.12f,u,n,dye);
+                    SailLoft(p,u,n,dye);
                     break;
                 case MarketRole.Farmer:
-                    Thresh(p-u*.18f,u,n,wear,h);
+                    Thresh(p,u,n,wear,h);
                     break;
                 case MarketRole.Gardener:
-                    Nursery(p-u*.09f,u,n);
+                    Nursery(p,u,n);
                     break;
                 case MarketRole.Miller:
-                    Sift(p-u*.27f,u,n);
+                    Sift(p,u,n);
                     break;
                 case MarketRole.Hunter:
-                    Bowyer(p-u*.118f,u,n);
+                    Bowyer(p,u,n);
                     break;
                 case MarketRole.Forester:
-                    Split(p-u*.179f,u,n);
+                    Split(p,u,n);
                     break;
                 case MarketRole.Shopkeeper:
                 case MarketRole.Merchant:
-                    Weigh(p-u*.236f,u,n,role == MarketRole.Merchant,dye);
+                    Weigh(p,u,n,role == MarketRole.Merchant,dye);
                     break;
                 case MarketRole.Innkeeper:
-                    Serve(p-u*.113f,u,n);
+                    Serve(p,u,n);
                     break;
             }
         }
@@ -77,8 +82,7 @@ namespace Labyrinth.Art
             V hub = p+u*.39f+n*.129f;
             Spar(hub,hub+Y*.194f,.033f,.033f,Umber,Wood,6);
             Spar(hub+Y*.022f,hub+Y*.161f,.081f,.081f,0xebc275,Cloth,7);
-            V tip = p+n*.151f-u*.266f+Y*.012f;
-            V heel = tip+u*.24f+n*.042f;
+            var (tip,heel) = OnBoard(p,u,n,BenchPiece.Needle);
             Slab((tip+heel)*.5f,heel-tip,Y*.018f,n*.040f,0xe6be7d);
             Slab((tip+heel)*.5f+Y*.01f,u*.128f+n*.022f,Y*.011f,n*.022f,Pitch,Cloth);
             Strand(tip,Net(-4,6),.0048f,Linen);
@@ -95,11 +99,10 @@ namespace Labyrinth.Art
                 Spar(tie-u*.041f,tie+u*.041f,.122f,.122f,paint,Cloth,9,false);
             }
             V a = p-u*.55f+Y*.009f;
-            V b = p+u*.51f+Y*.01f;
-            V clew = p+n*.318f-u*.271f+Y*.013f;
+            var (b,clew) = OnBoard(p,u,n,BenchPiece.Seam);
             Tri(a,b,clew,Y,0xdba85f,Cloth,Linen);
             Tri(a,clew,clew+u*.108f+Y*.002f,Y,paint,Cloth);
-            Strand(b,clew,.014f);
+            Strand(b,clew,BenchPiece.Seam.Radius);
             Strand(a,clew,.014f);
             Hoop(clew+Y*.01f+n*.036f,u,n,.062f,.013f,Gold,Metal,9);
             V mallet = p+u*.521f+n*.173f+Y*.036f;
@@ -131,8 +134,8 @@ namespace Labyrinth.Art
             }
             Earthenware(p+u*.677f,0xd27340,.236f,.135f);
             Spar(p+u*.677f+Y*.12f,p+u*.677f+Y*.177f,.192f,.086f,0xffdea0,Matte,9);
-            V handle = p+u*.573f+Y*.158f;
-            Beam(handle,handle-u*.26f+Y*.156f+n*.109f,.04f,Teak);
+            var (handle,end) = OnBoard(p,u,n,BenchPiece.Scoop);
+            Beam(handle,end,BenchPiece.Scoop.Radius*2,Teak);
         }
 
         void Thresh(V p, V u, V n, float wear, Residence h)
@@ -158,8 +161,8 @@ namespace Labyrinth.Art
                 WaterJug(p+u*.302f-n*.141f,u,.318f,0x9d5630);
             }
             // Worn hook with a bright inner cutting edge.
-            V hook = p+n*.131f+u*.107f+Y*.028f;
-            Beam(hook-u*.33f,hook,.045f,Umber);
+            var (grip,hook) = OnBoard(p,u,n,BenchPiece.Sickle);
+            Beam(grip,hook,BenchPiece.Sickle.Radius*2,Umber);
             V c = hook+u*.18f;
             V Edge(int j, float r) => c+(u*Cos(PI+j*.49f)+n*Sin(PI+j*.49f))*r;
             for (int i = 0; i < 8; ++i)
@@ -219,8 +222,8 @@ namespace Labyrinth.Art
                     }
                 }
             }
-            V grip = p+u*.328f+n*.21f+Y*.027f;
-            Beam(grip,grip-u*.204f,.048f,Oak);
+            var (grip,heel) = OnBoard(p,u,n,BenchPiece.Trowel);
+            Beam(grip,heel,BenchPiece.Trowel.Radius*2,Oak);
             Tri(grip-u*.183f-n*.071f,grip-u*.183f+n*.071f,grip-u*.384f,Y,Iron,Metal,0xcaac80);
         }
     }

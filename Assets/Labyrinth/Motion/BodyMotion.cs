@@ -326,6 +326,12 @@ namespace Labyrinth.Motion
             shoulderYaw = Turn(shoulderYaw, input.Yaw + 0.28f * attention * (1 - grip), 6, dt);
             hipYaw = Turn(hipYaw, input.Yaw, 12, dt);
             float pitch = attending ? input.Work.Pitch : Clamp(input.Pitch, -0.94f, 0.94f);
+            if (touch.Working && input.Thwart is Point workSeat)
+            {
+                var aim = new Point(touch.Palm.X, touch.Palm.Z) - workSeat;
+                float eyes = input.Bottom + benchHeight + h * .476f;
+                pitch = MathF.Atan2(touch.Palm.Y - eyes, aim.Length);
+            }
             headPitch += (pitch * 0.72f + glance.Y * 0.32f - 0.039f * speaking - headPitch) * Follow(9, dt);
             eyePitch += (pitch + glance.Y + correction.Y - eyePitch) * Follow(34, dt);
             exertion += (load - exertion) * Follow(7, dt);
@@ -403,6 +409,7 @@ namespace Labyrinth.Motion
                                   0.024f * Clamp(input.Fatigue, 0, 1) + stoop * work + .042f * hurt + .10f * knelt +
                                   sat * (doing == Stint.Mend ? .105f : habit is 0 or 3 ? .125f : .035f) + .055f * swept)
                        + side * (.045f * Bad * lame) + input.Blow * .15f + Momentum(input.Velocity, dt) * (1 - grip);
+            if (touch.Amount > 0) ReachBoard(ref bend, ref extension, center, torsoYaw);
             if (input.PullLeft.HasValue)
             {
                 // Hinge from the hips. Shorten the vertical projection as
@@ -828,6 +835,14 @@ namespace Labyrinth.Motion
             // forward around the ribs before the forearm folds up.
             if (side > 0 && doing == Stint.Drink && busy > 0)
                 pole = Vector3.Lerp(pole, forward * .64f + across * .52f - up, Ease(busy) * Ease(Sip / .63f));
+            if (touch.Side == side)
+            {
+                // Turn around the wrist as it comes across the rail.
+                // A fixed pole can go parallel to the reach and flip the elbow.
+                Vector3 around = Vector3.Cross(up, hand - shoulder) * side;
+                Vector3 guide = around.LengthSquared() < .0001f ? -forward : Vector3.Normalize(around);
+                pole = Vector3.Lerp(pole, guide + up * .315f, Ease(seated));
+            }
             // Draw the elbow down and back under the serving hand.
             // Tuck long forearms slightly further in at the sides.
             if (work > 0)

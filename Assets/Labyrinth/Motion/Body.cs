@@ -156,6 +156,7 @@ namespace Labyrinth.Motion
         public BedSupport Bed;
         internal Point? Thwart;
         internal float BenchHeight;
+        internal BenchReach Touch;
         internal Vector3? PullLeft, PullRight;
         internal float Lean;
         public DiningPlace Dining;         // measured bench, or height zero on a loose stool

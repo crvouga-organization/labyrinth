@@ -85,6 +85,28 @@ events and final checkpoint. On 38 an early turn by the merchant's
 counter cost a family member 27,931 ticks. Finish private bends to within
 one millimetre and take the first stride along the tested segment.
 
+## At the window after work
+
+A returning resident who is free of cargo can stop at the workbench inside
+their own door. The walk there and back has to fit in the time remaining
+before dusk at the resident’s pace, allowing for fatigue and wet ground.
+A packed room or a late homecoming can leave no time. The walk follows the
+same clearances as the rest of the household. A visitor at the stool can
+cut the visit short. The resident retraces the bends already walked and
+leaves the remaining aisle open to the family.
+
+The room supplies the bench, opening, seat and trade. The owner uses the
+same safe length of handle or shaft that the workshop builds. The working
+hand leaves the front rail to follow it. The other hand rests on a thigh.
+A spell of work uses the resident’s ordinary pace and deliveries. Between
+spells they look outside. This personal work makes no sale and consumes
+no supplies. It uses the existing destination, path, phase and work count
+in the checkpoint. There is no inventory of unfinished pieces.
+
+Use `./lab check life --benches 5 7 8 16 19` to follow the walk, stool,
+hands and bedtime through a day and night. The paired trip occupies the
+actual stance, waits for the resident’s response and reloads during it.
+
 ## Families
 
 `new Village(island, families: true)` adds everybody else the chart already counts. `Residence.Residents` gives one to three mouths a house, and `Kin.cs` unrolls a mat on the bedroom floor for each further one, clear of the furniture and the way to the door. Whoever finds no room for a mat does not live there. Householders keep their identities, their work and their random streams, so the town without its families stays the control for the town with them. Kin have ids from `Homes.Count` on, no `Role`, no share in the errands of the house and at most `Census` of 64 people in all.

@@ -31,6 +31,7 @@ namespace Labyrinth.Life
         sealed class Mind
         {
             public Workshop Site;
+            public BenchVisit Bench;
             public readonly Footpath Path = new Footpath();
             public readonly int[] Since = new int[Places], Seen = new int[Places];
             public readonly float[] Interest = new float[Places];
@@ -369,6 +370,7 @@ namespace Labyrinth.Life
         {
             if (r.Errand == Errand.Bed)
             {
+                if (AtBench(ref r, m)) return;
                 if (!Walk(ref r, m, r.Home.Bed, 0.05f, true)) return;
                 if (!m.Up && Clock >= m.Wake + (m.Site?.FieldDelay ?? 0) && Clock < Rules.Dusk / 2)
                 {
@@ -400,7 +402,7 @@ namespace Labyrinth.Life
             }
             if (r.Errand == Errand.Return)
             {
-                if (Walk(ref r, m, r.Home.Approach, 0.045f)) Assign(ref r, m, Errand.Bed, r.Home.Bed);
+                if (Walk(ref r, m, r.Home.Approach, 0.045f)) ComeInside(ref r, m);
                 return;
             }
             if (r.LoadKg > 0 && Clock >= Rules.Dusk) Miss(ref r, m);

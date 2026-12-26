@@ -88,7 +88,7 @@ internal static partial class Shot {
     var before = b.Before.Body.Visible ? b.Before : now; var body = ViewFrame.Interpolate(before.Body, now.Body, alpha);
     Footing(b.At = body.At, body.Bottom, body.Yaw, out var left, out var right);
     var input = new BodyInput(body.At, body.Bottom, body.Yaw, now.Velocity, left, right) { Gaze = now.Attention - body.At, LoadKg = now.LoadKg };
-    WorkObservation.Bedroom(S, now, ref input); DayLife.Observe(S, now, ref input);
+    WorkObservation.Bedroom(S, now, ref input); DayLife.Observe(S, now, ref input, before, alpha);
     var worn = input.Bed.Active ? b.Day.Night : b.Day; if (worn != b.Wears) { b.Wears = worn; b.Rig = new FigureRig(worn.Figure, worn.Body); }
     if (now.Velocity.Squared > 0) input.WalkCycle = before.Velocity.Squared > 0 ? Walking.Blend(before.Phase, now.Phase, alpha) : now.Phase % 1;
     else input.Work = WorkObservation.Observe(S, now, before, alpha);

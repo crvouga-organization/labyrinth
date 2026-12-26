@@ -83,6 +83,7 @@ namespace Labyrinth.Life
             if (Attendant >= 0 && settlement != null)
                 counter = new CounterWalk(settlement, people[Attendant].Home);
             if (kin != null) { Settle(kin); FindHaunts(kin); }
+            for (int i = 0; i < households; i++) minds[i].Bench = SurveyBench(people[i]);
             if (Farmer >= 0) GrazeSites();
             Perch();
         }

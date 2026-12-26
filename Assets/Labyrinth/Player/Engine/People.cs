@@ -203,7 +203,8 @@ namespace Labyrinth.Player
                     Speaking = person.Voice.Observe(current, actor, frame.Seconds, contacts)
                 };
                 WorkObservation.Bedroom(current.Island, actor, ref input);
-                DayLife.Observe(current.Island, actor, ref input);
+                DayLife.Observe(current.Island, actor, ref input,
+                    prior < before.Count ? before[prior] : default, frame.Alpha);
                 var worn = residentOutfits[actor.Id];
                 person.View.Wear(input.Bed.Active ? worn.Night : worn);
                 if (actor.Velocity.Squared > 0)

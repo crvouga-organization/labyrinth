@@ -11,7 +11,7 @@ namespace Labyrinth.Player
     internal static class DayLife
     {
         // Resident poses in ActorPose, checked against Life.Job.
-        internal const byte Sleeping = 0, Greeting = 4, Startled = 5, Mending = 6, Sweeping = 7, Sitting = 8, Drinking = 9, Angling = 10;
+        internal const byte Sleeping = 0, Resting = 1, Tending = 3, Greeting = 4, Startled = 5, Mending = 6, Sweeping = 7, Sitting = 8, Drinking = 9, Angling = 10;
         internal const int Most = 2;
 
         internal readonly struct Held
@@ -21,12 +21,30 @@ namespace Labyrinth.Player
             public Held(Chattel what, Matrix4x4 at) { What = what; At = at; }
         }
 
-        public static void Observe(IIsland island, in ActorPose actor, ref BodyInput input)
+        public static void Observe(IIsland island, in ActorPose actor, ref BodyInput input,
+                                   in ActorPose previous = default, float alpha = 1)
         {
             if (actor.Kind != ActorKind.Resident) return;
             input.Cheer = actor.Pose switch { Greeting => 1, Drinking => .6f, Sitting => .3f, _ => 0 };
             input.Alarm = actor.Pose == Startled ? 1 : 0;
             if (actor.Velocity.Squared > 0 || actor.LoadKg > 0) return;
+            if ((actor.Pose == Tending || actor.Pose == Resting) && island is ISettlement homes &&
+                (uint)actor.Id < homes.Homes.Count && homes.Plots[homes.Homes[actor.Id].Plot].Walls.Contains(actor.Body.At) &&
+                Interior.TryGet(island, actor.Id, out var room) && room.Furnished &&
+                System.MathF.Abs(actor.Body.Bottom - room.Floor) < .01f)
+            {
+                var bench = new HouseBench(room, Market.For(island).Role(actor.Id));
+                bool working = actor.Pose == Tending;
+                Point focus = working ? bench.Surface(.5f, out _) : bench.Window;
+                if (actor.Body.Visible && actor.Body.At.Distance(bench.At) < .03f && actor.Attention.Distance(focus) < .01f)
+                {
+                    bool continuing = previous.Id == actor.Id && previous.Kind == actor.Kind &&
+                                      previous.Pose == actor.Pose && previous.LoadKg == 0 && previous.Velocity.Squared == 0;
+                    float phase = continuing ? Walking.Blend(previous.Phase, actor.Phase, alpha) : actor.Phase;
+                    BodyMotion.AtWorkbench(ref input, bench, working, phase);
+                    return;
+                }
+            }
             input.Stint = actor.Pose switch
             {
                 Mending => Stint.Mend, Sweeping => Stint.Sweep, Sitting => Stint.Sit,

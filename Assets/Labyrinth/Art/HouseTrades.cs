@@ -26,11 +26,11 @@ namespace Labyrinth.Art
             }
             for (int i = 0; i < 3; ++i)
             {
-                V tail = p+u*.43f+n*(.059f+.075f*i)+Y*.019f;
-                V head = tail-u*.792f;
-                Strand(tail,head,.009f,Oak);
-                Tri(tail,tail-u*.138f,tail-u*.035f+Y*.037f,n,i == 0 ? Red : Hemp,Cloth,Linen);
-                Tri(tail,tail-u*.138f,tail-u*.035f+Y*.037f,-n,i == 0 ? Red : Hemp,Cloth,Linen);
+                var shaft = BenchPiece.Shaft(i);
+                var (tail,head) = OnBoard(p,u,n,shaft);
+                Strand(tail,head,shaft.Radius,0xe6b86e);
+                Tri(tail,tail-u*.138f,tail-u*.035f+Y*.037f,n,i == 2 ? Red : Hemp,Cloth,Linen);
+                Tri(tail,tail-u*.138f,tail-u*.035f+Y*.037f,-n,i == 2 ? Red : Hemp,Cloth,Linen);
                 Tri(head+n*.025f,head-n*.025f,head-u*.064f,Y,Iron,Metal,0xd9cab8);
             }
         }
@@ -55,9 +55,10 @@ namespace Labyrinth.Art
             }
             for (int i = 0; i < 3; ++i)
             {
-                V log = p+u*.474f+Y*(i == 2 ? .245f : .09f)+u*(i == 2 ? 0 : (i*2-1)*.094f);
-                Spar(log-n*.255f,log+n*.255f,.092f,.092f,0x875131,Wood,6);
-                Spar(log+n*.255f,log+n*.264f,.074f,.074f,0xeead58,Wood,6);
+                var log = BenchPiece.Log(i);
+                var (cut,endGrain) = OnBoard(p,u,n,log);
+                Spar(cut,endGrain,log.Radius,log.Radius,0x875131,Wood,6);
+                Spar(endGrain,endGrain+n*.009f,.074f,.074f,0xeead58,Wood,6);
             }
         }
 

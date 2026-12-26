@@ -33,6 +33,7 @@ namespace Labyrinth.Checks
         {
             ReciprocalSteps();
             if (args.Length > 2 && args[1] == "--quay") { QuayDays(args[2..]); return; }
+            if (args.Length > 2 && args[1] == "--benches") { BenchDays(args[2..]); return; }
             if (args.Length > 2 && args[1] == "--tavern") { TavernDays(args[2..]); return; }
             if (args.Length == 2 && args[1] == "--occupations") { OccupationChecks(); return; }
             if (args.Length > 2 && args[1] == "--families") { FamilyDays(args[2..]); return; }

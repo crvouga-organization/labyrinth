@@ -26,7 +26,7 @@ from longer surveys. Some options select a different check.
 | `contracts` | Unsigned seed identity and wrap, coordinate frame, command bounds, launch stations, input acknowledgments and empty-room pause |
 | `world` | Survey generation, chart damage and cancellation, repeat builds, rainfall, settlement, mill and crossing geometry, connected districts and shortcuts |
 | `foundations` | Contact height, seam and grade measurements on generated landfalls. Use `--seed ID`, `--extended` or `--index PATH`. |
-| `life` | A normal day, an obstructed walk from the same checkpoint, market and rack calls, deliveries, sight, loads, pasture, weather and trade. Use `--trace` for individual events, `--families SEED` for whole households. |
+| `life` | A normal day, an obstructed walk from the same checkpoint, market and rack calls, deliveries, sight, loads, pasture, weather and trade. Use `--trace` for individual events, `--families SEED` for whole households and `--benches 5 7 8 16 19` for the walk home, tool contact and a blocked stool after reload. |
 | `voyage` | Measured landing and command traces, two bankings and wrap, save damage, alternative mechanism solutions, night, recovery, handoff, supplies and swimming |
 | `island` | Run sites, inventory, sight and footing. Add `--seed ID --count 1 --lookout` to climb a surveyed timber lookout in both directions. Use `--gear` for the full trip with its chart, including a mid-crossing pickup, or `--charts DIRECTORY` to replay saved surveys. |
 | `journey` | Two generated islands with the shared driver, carried shortcut both ways, reloads, departure, two crew accounts and display |
