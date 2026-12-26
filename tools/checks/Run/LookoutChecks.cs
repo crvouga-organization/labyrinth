@@ -81,8 +81,19 @@ namespace Labyrinth.Checks.Run
                 for (int n = 0; n < 2 * Rules.Hz && At(RunHint.Crowded); n++) Tick();
                 if (!At(RunHint.Climb)) throw new Blocked(Where() + " cannot take the ladder");
                 Tick(verb: Verb.Use);
-                int start = Me.Climb, impacts = 0;
+                int start = Me.Climb, impacts = 0, ends = 0;
                 Require(start > 0 && t.OccupiedBy(Me), Where() + " did not take the ladder");
+                if (proof)
+                {
+                    int first = 0;
+                    foreach (var e in game.Events)
+                    {
+                        if (e.Seat != seat || e.Kind != VoyageEventKind.Foot) continue;
+                        Require(t.OnTimber(e.At, e.Y), Where() + " made a sound off the wood on mounting");
+                        first++;
+                    }
+                    Require(first == 1, Where() + " missing or repeated contact on mounting");
+                }
                 for (int k = 0; k <= start && Me.Climb > 0; k++)
                 {
                     Point before = Here;
@@ -90,15 +101,28 @@ namespace Labyrinth.Checks.Run
                     Tick();
                     if (!proof) continue;
                     foreach (var e in game.Events)
-                        if (e.Seat == seat && e.Kind == VoyageEventKind.Foot && t.OnTimber(e.At, e.Y) && e.Y < t.Deck - .1f)
+                    {
+                        if (e.Seat != seat || e.Kind != VoyageEventKind.Foot) continue;
+                        if (Me.Climb > 0)
+                        {
+                            Require(t.OnTimber(e.At, e.Y) && e.Y < t.Deck - .1f, Where() + " heard a footstep in midair");
                             impacts++;
+                        }
+                        else
+                        {
+                            Require(e.At.Distance(up ? t.Head : t.Toe) < .001f && t.OnTimber(e.At, e.Y) == up,
+                                Where() + " step missed the landing");
+                            ends++;
+                        }
+                    }
                     Require(before.Distance(Here) < .155f && Abs(Self.Y - y) < .16f, Where() + " skipped a rung");
                     if (Me.Climb != 0)
                         Require(!At(RunHint.Search) && !game.CanLay(seat) && t.OccupiedBy(Me), Where() + " used occupied hands");
                     if (k == 3 || k == start / 2 || k == start - 4) Reload();
                 }
                 Tick();
-                if (proof) Require(impacts == (t.Ladder.Count + 1) / 2, Where() + $" heard {impacts} ladder steps");
+                if (proof) Require(ends == 1 && impacts == (t.Ladder.Count + 1) / 2,
+                    Where() + $" heard {impacts} ladder steps and {ends} landings");
                 Require(!t.OccupiedBy(Me) && t.Above(Self.Y) == up && Here.Distance(up ? t.Head : t.Toe) < .1f &&
                     game.Seat(seat).Body.On(up ? Support.Other : Support.Ground), Where() + " missed the landing");
             }

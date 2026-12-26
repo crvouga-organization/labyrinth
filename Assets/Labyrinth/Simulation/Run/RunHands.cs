@@ -358,8 +358,9 @@ namespace Labyrinth.Simulation
                 Point hand = to.At + (to.At - plan.Spots[to.Link].At).Unit * .55f;
                 bodies[(int)BodyId.Tideglass] = new Body(hand, p.Y + Harbor.GripHeight, item.Yaw);
             }
+            Point planted = plan.Lookout?.Index == v.ClimbTo ? p.Position : from;
             v.ClimbTo = -1;
-            Tell(VoyageEventKind.Foot, from, p.Y, seat, value: 3);
+            Tell(VoyageEventKind.Foot, planted, p.Y, seat, value: 3);
         }
 
         const int ChimeBeat = 24;

@@ -55,7 +55,7 @@ namespace Labyrinth.Motion
             float h = shape.Height, yaw = f.Forward.Yaw;
             Vector3 ahead = XYZ(f.Forward), right = XYZ(f.Forward.Right), up = Vector3.UnitY;
             float phase = (rise - f.First - f.Radius) / f.Step;
-            float handPhase = phase + h * .69f / f.Step - .23f;
+            float handPhase = phase + LadderFlight.HandRise(h) / f.Step - .23f;
             float balance = Cos(PI * phase) * .026f;
             var center = XYZ(f.Axis(input.Bottom), input.Bottom);
             // Short wall ladders end just above the coping. Gather the

@@ -219,7 +219,10 @@ namespace Labyrinth.Simulation
                     crew.Contact(i, result.Position, result.Y, Drift(drive.Start));
                     ref Sailor p = ref crew.Mutable(i);
                     float distance = result.Position.Distance(drive.Start.Position + Drift(drive.Start));
-                    if (!p.Active || !p.Moving || distance > 1.4f) stride[i] = 0;
+                    // A change in the lean of the ladder is not a walking
+                    // stride. Its rungs already sound at the weight transfers.
+                    if (!p.Active || !p.Moving || distance > 1.4f ||
+                        plan?.Lookout?.OccupiedBy(Of(i)) == true) stride[i] = 0;
                     else if (result.Support != Support.None)
                     {
                         float speed = distance * Rules.Hz;

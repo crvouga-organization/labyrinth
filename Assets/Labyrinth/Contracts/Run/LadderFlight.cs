@@ -20,6 +20,7 @@ namespace Labyrinth.Contracts
             Ground = ground; Edge = edge;
         }
 
+        public static float HandRise(float height) => height * .69f;
         public float Level(int rung) => First + Step * rung;
         public float Offset(float rise) => Lean * rise / Height;
         public Point Axis(float y) => Foot + Forward * Offset(y - Bottom);
