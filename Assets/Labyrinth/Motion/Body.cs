@@ -12,6 +12,9 @@ namespace Labyrinth.Motion
         internal readonly CrewReach Crew;
         public float Ankle => Height * 0.048f;
 
+        // Side of the renderer's cube about the pelvis, in metres.
+        public float DrawSize => Height * 1.7f;
+
         public BodyShape(ulong identity, float height, float breadth = 1f)
         {
             if (!(height >= .98f && height <= 2.25f && breadth >= 0.75f && breadth <= 1.35f))

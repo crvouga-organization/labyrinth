@@ -39,11 +39,11 @@ namespace Labyrinth.Motion
             root = new GameObject("Islander " + cut.Shape.Identity);
             root.SetActive(false);
             shell = root.AddComponent<MeshFilter>();
-            skin = Renderer(root, crowd.Material, cut.Shape.Height);
+            skin = Renderer(root, crowd.Material, cut.Shape.DrawSize);
             shade = new GameObject("Shadow");
             shade.transform.SetParent(root.transform, false);
             outline = shade.AddComponent<MeshFilter>();
-            caster = Renderer(shade, crowd.Material, cut.Shape.Height);
+            caster = Renderer(shade, crowd.Material, cut.Shape.DrawSize);
             caster.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             if (spearMesh)
             {
@@ -61,16 +61,16 @@ namespace Labyrinth.Motion
                 arms = new GameObject("Own arms");
                 arms.transform.SetParent(root.transform, false);
                 armShell = arms.AddComponent<MeshFilter>();
-                Renderer(arms, crowd.Material, cut.Shape.Height).shadowCastingMode = ShadowCastingMode.Off;
+                Renderer(arms, crowd.Material, cut.Shape.DrawSize).shadowCastingMode = ShadowCastingMode.Off;
                 arms.SetActive(false);
             }
         }
 
-        static MeshRenderer Renderer(GameObject owner, Material material, float height)
+        static MeshRenderer Renderer(GameObject owner, Material material, float drawSize)
         {
             var renderer = owner.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            renderer.localBounds = new Bounds(Vector3.zero, Vector3.one * (height * 1.7f));
+            renderer.localBounds = new Bounds(Vector3.zero, Vector3.one * drawSize);
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
             return renderer;

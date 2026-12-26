@@ -198,6 +198,10 @@ const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256)
 // first. {"lamps":256} gives every draw every lamp, to show what the lists leave out.
 const lamps = { all: [], stamp: '', lists: new Map(), bound: null }
 function extent(m, list) {
+  if (m.lampBox !== undefined) {
+    const [x, y, z, r] = new Float32Array(bin, m.lampBox + 16 * now.frame, 4)
+    return [x - r, y - r, z - r, x + r, y + r, z + r]
+  }
   if (m.box || !m.inst) return m.box
   // Copies share one box about where they stand, with room for a tree or a tuft.
   const [side, up] = m.lists ? [7, 22] : [2, 2], from = list?.[0] ?? 0, n = list?.[1] ?? m.placed, at = new Float32Array(bin, m.no + from * 32, n * 8), b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]

@@ -64,6 +64,15 @@ A texture or mesh given a `cam` belongs to that camera only (maps and tiles
 around the eye). `extra` on a mesh fills the constants a shader declares
 outside the frame, in the order it declares them.
 
+People share the shadow draw and bone texture. Each lit body has its own
+`lampBox` offset into the scene, with four floats per frame. The pelvis
+position and half of `BodyShape.DrawSize` in metres reproduce the game's
+[renderer bounds](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Renderer-localBounds.html).
+Studio ranks the lights reaching that box and keeps up to
+[eight per object](https://docs.unity3d.com/6000.0/Documentation/Manual/urp/lighting/light-limits-in-urp.html).
+This approximates Forward light selection. Check it in a crowd with more
+than eight lamps in view and a fire beside one person, then at midday.
+
 ## Time it on a Mac
 
 ```sh
