@@ -147,8 +147,23 @@ namespace Labyrinth.Life
                     if (home.Fitted) path.Points[path.Count++] = home.Turn;
                     path.Points[path.Count++] = goal;
                 }
-                if (path.Index + 1 < path.Count && m.Position.Distance(home.Turn) < .065f)
+                if (path.Index + 1 < path.Count && m.Position.Distance(path.Points[path.Index]) < .065f)
+                {
+                    // A pause beside the opening lasts until both shoulders
+                    // will fit on the way back into the lane.
+                    if (path.Index > 0 && path.Points[path.Index - 1].Equals(path.Points[path.Index + 1]) &&
+                        (!Neighbour.Clear(crowd, m.Position, path.Points[path.Index + 1], .03f) ||
+                         !Neighbour.Clear(crowd, path.Points[path.Index + 1], goal, .03f)))
+                    {
+                        Face(ref m, home.Door, 4.35f);
+                        Wait(source, id, ref m, path, home, kg);
+                        return false;
+                    }
                     path.Index++;
+                }
+                if (home.Fitted && goal.Equals(home.Approach) && path.Index + 1 == path.Count &&
+                    !Neighbour.Clear(crowd, m.Position, goal, .03f))
+                    YieldDoor(home, m, path, crowd, radius);
             }
             else
             {

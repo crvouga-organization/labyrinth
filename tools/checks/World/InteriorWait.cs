@@ -34,7 +34,7 @@ namespace Labyrinth.Checks
             visitor.Y = home.Sill;
             var blocked = new[] { crew[0], visitor };
             int start = (int)ordinary.Tick, first = 0, second = 0;
-            float clearance = float.PositiveInfinity;
+            float clearance = float.PositiveInfinity, aside = 0;
             Village replay = null;
             for (int i = 1; i <= Rules.Hz * 15; ++i)
             {
@@ -52,7 +52,11 @@ namespace Labyrinth.Checks
                 var b = waiting.Residents[id];
                 if (first == 0 && !home.Inside(a.Position)) first = i;
                 if (second == 0 && !home.Inside(b.Position)) second = i;
-                if (hold) clearance = MathF.Min(clearance, b.Position.Distance(home.Door));
+                if (hold)
+                {
+                    clearance = MathF.Min(clearance, b.Position.Distance(home.Door));
+                    aside = MathF.Max(aside, MathF.Abs((b.Position - home.Door).Dot(home.Outward.Right)));
+                }
                 if (second > 0 && b.Position.Distance(home.Approach) < .05f) break;
             }
             Require(first > 0 && second > first && second > Rules.Hz * 5 && clearance > .56f &&
@@ -60,8 +64,10 @@ namespace Labyrinth.Checks
                     waiting.Save().AsSpan().SequenceEqual(replay.Save()),
                     $"Door replay {island.Seed} resident {id}, departed {first}/{second}, " +
                     $"gap {clearance} final {waiting.Residents[id].Position.Distance(home.Approach)}");
+            if (Interior.TryGet(island, id, out var room) && room.HalfWidth >= 4.5f)
+                Require(aside > .75f, $"No passing room at {home.Door}, resident {id} on {island.Seed}");
             Console.WriteLine($"Door replay {island.Seed} resident {id} at {start}, " +
-                              $"departure {first}/{second} ticks, {clearance:F3} m gap");
+                              $"departure {first}/{second} ticks, {clearance:F3} m gap, {aside:F3} m aside");
         }
     }
 }

@@ -462,9 +462,11 @@ namespace Labyrinth.Life
                 m.Work = 60 * Hz;
                 return;
             }
-            // Somebody sitting looks up. They only get to their feet for work of their own.
+            // A greeting can be answered from a stool. When a shoulder
+            // actually presses in, get up and look for a quieter spot.
             if (Seated(r.Job) && r.Errand == Errand.Pastime)
             {
+                if (GiveWay(ref r, m)) { Wander(ref r, m); return; }
                 if (m.Glance == 0 && Tick >= m.Cooldown && (Tick + (ulong)r.Id * 3) % 7 == 0) Notice(ref r, m);
                 if (m.Glance > 0) m.Glance--;
             }

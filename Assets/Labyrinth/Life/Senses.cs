@@ -107,6 +107,11 @@ namespace Labyrinth.Life
 
         void Notice(ref Resident r, Mind m)
         {
+            // Finish crossing a doorstep before stopping for a chat.
+            // Calls, collisions and a deliberate conversation still count.
+            if (settlement != null)
+                for (int i = 0; i < settlement.Homes.Count; ++i)
+                    if ((settlement.Homes[i].Approach - r.Position).Squared < .90f) return;
             bool busy = r.Job == Job.Tend || r.LoadKg > 0;
             float best = MathF.Min(3.75f, 2.1f + 0.15f * r.Curiosity);
             int partner = -1;

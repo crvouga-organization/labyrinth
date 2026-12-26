@@ -30,6 +30,42 @@ namespace Labyrinth.Life
             if (pressure.Squared > approaches[id].pressure.Squared) approaches[id] = (seat, pressure);
         }
 
+        // Only one person fits between the jambs. Someone leaving a
+        // furnished house can step back, wait off the line of the door
+        // and return to the opening after the incoming person passes.
+        // The bends use the usual saved path and the usual foot solver.
+        void YieldDoor(Home home, Motion m, Footpath path, ReadOnlySpan<Neighbour> crowd, float radius)
+        {
+            Point across = home.Outward.Right;
+            float depth = home.Depth(m.Position);
+            if (depth < home.Depth(home.Approach) + .10f) return;
+            float inset = MathF.Max(1.14f, depth);
+            Point turn = home.Door - home.Outward * inset;
+            foreach (var other in crowd)
+            {
+                Point offset = other.At - home.Door;
+                float flank = offset.Dot(across), along = -offset.Dot(home.Outward);
+                if (along >= depth || along < home.Depth(home.Approach) - other.Space ||
+                    MathF.Abs(flank) >= other.Space + .03f ||
+                    !ground.Visible(m.Position, m.Y + .96f, other.At, ground.Height(other.At) + .96f)) continue;
+                if (!ground.Clear(m.Position, turn, radius, home.Plot, home)) return;
+                float side = flank < 0 ? 1 : -1;
+                for (int i = 0; i < 2; ++i, side = -side)
+                {
+                    Point wait = turn + across * (side * MathF.Max(1, other.Space + .22f));
+                    if (!ground.Clear(turn, wait, radius, home.Plot, home) ||
+                        !ground.Clear(wait, turn, radius, home.Plot, home) ||
+                        !Neighbour.Clear(crowd, turn, wait, .03f)) continue;
+                    path.Count = 4;
+                    path.Index = m.Position.Distance(turn) < .065f ? 1 : 0;
+                    path.Points[0] = path.Points[2] = turn;
+                    path.Points[1] = wait;
+                    path.Points[3] = home.Approach;
+                    return;
+                }
+            }
+        }
+
         bool GiveWay(ref Resident r, Mind m)
         {
             var (seat, pressure) = approaches[r.Id];

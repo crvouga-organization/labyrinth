@@ -30,6 +30,22 @@ Call `TryBuy(seat, ref buyer)` once per admitted use in seat order. A successful
 
 In Unity, retain the disposable returned by `village.Attach(world)` on the simulation thread. This mounts `Inhabitant` plus `Villager`, `Livestock` or `Martin` per body in the authority's Entities world. The same step publishes component data without a second clock. Dispose the lease at island changes and on cancellation.
 
+## Passing at the door
+
+A walker leaving a fitted home checks the last leg against the people
+in view. If someone occupies the single opening, look for room a metre
+to either side of its centreline, at least 1.14 m inside. Walk to the
+clear side and wait there until the return to the opening and the way
+out both clear. Keep those bends on the existing saved footpath.
+A casual greeting can wait until clear of the doorstep. Someone meeting
+actual shoulder pressure on a stool can get up and seek another place.
+
+In `./lab check world --epochs --seed 7`, obstruct the first departure
+for five seconds, reload during the wait and compare the two departures.
+Repeat `./lab check journey --seed 5 --inn` on 0 and 13. The first two
+hunts originally trapped departing family members against arriving guests.
+On 13 a later arrival found somebody sitting in their way for a minute.
+
 ## Families
 
 `new Village(island, families: true)` adds everybody else the chart already counts. `Residence.Residents` gives one to three mouths a house, and `Kin.cs` unrolls a mat on the bedroom floor for each further one, clear of the furniture and the way to the door. Whoever finds no room for a mat does not live there. Householders keep their identities, their work and their random streams, so the town without its families stays the control for the town with them. Kin have ids from `Homes.Count` on, no `Role`, no share in the errands of the house and at most `Census` of 64 people in all.
