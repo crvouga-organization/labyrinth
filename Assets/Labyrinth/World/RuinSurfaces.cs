@@ -60,14 +60,20 @@ namespace Labyrinth.World
             }
         }
 
+        Point RoofBay(SiteRecord roof, out Point through)
+        {
+            Point centre = Snap(frame.ToWorld(roof.At));
+            through = Cardinal(frame.ToWorld(roof.At + roof.Direction) - centre);
+            return centre;
+        }
+
         void Roofs()
         {
             for (int j = 0; j < built.Sites.Count; j++)
             {
                 var roof = built.Sites[j];
                 if (roof.Kind != Feature.Roof) continue;
-                Point centre = Snap(frame.ToWorld(roof.At));
-                Point through = Cardinal(frame.ToWorld(roof.At + roof.Direction) - centre);
+                Point centre = RoofBay(roof, out Point through);
                 float damage = 0;
                 int supports = 0;
                 foreach (Run r in runs)
