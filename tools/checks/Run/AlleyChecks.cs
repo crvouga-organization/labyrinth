@@ -15,6 +15,13 @@ namespace Labyrinth.Checks
             Require(!built.All.Any(b => b.Kind == BuiltKind.House && b.Area == AreaKind.Alleys),
                     $"solid house in the alleys of {island.Seed}");
             var run = new RunState(plan);
+            foreach (var street in plan.Alleys.GroupBy(h => h.Lot.Bay))
+            {
+                int looms = street.Count(r => r.Use == AlleyUse.Loom), winders = street.Count(r => r.Use == AlleyUse.Winder);
+                Require(looms <= 1 && winders <= looms && (winders > 0 || !street.Any(r => r.Use == AlleyUse.Cloth)) &&
+                        street.Count(r => !r.Upstairs && r.Use == AlleyUse.Shelter) <= 1,
+                        $"empty or duplicated household work in {street.Key} on {island.Seed}");
+            }
             foreach (var h in plan.Alleys)
             {
                 if (h.Window >= 0) CheckWindow(plan, h, run);
@@ -48,6 +55,22 @@ namespace Labyrinth.Checks
                     Require(!built.Crosses(at, h.High + 1.75f, at, h.Rear.Top + 1, run, 0) &&
                             built.Crosses(h.Interior, h.Rack.Top - .5f, h.Rack.At, h.Rack.Top - .5f, run, 0),
                             $"{place} has no light on its relief or no backing");
+                if (h.Use is AlleyUse.Loom or AlleyUse.Winder or AlleyUse.Cloth)
+                {
+                    float y = h.Table.Top + .16f;
+                    Require(MathF.Abs(h.Rack.Bottom - h.Table.Top) < .001f &&
+                            !built.Crosses(h.Interior, y, h.Rack.At + h.Out * .45f, y, run, 0) &&
+                            built.Crosses(h.Interior, y, h.Rack.At, y, run, 0),
+                            $"{place} has no visible work or backing");
+                }
+                if (h.Gable)
+                {
+                    float y = h.Cheek.Top - .1f;
+                    Require(h.King.Top < h.Lot.Top && h.King.Bottom <= h.Left.Top && h.Cheek.Bottom == h.Left.Top &&
+                            built.Crosses(h.Approach, y, h.Cheek.At, y, run, 0) &&
+                            built.Crosses(h.Approach, y, h.King.At, y, run, 0),
+                            $"{place} truss disconnected from the gable");
+                }
                 if (!h.Upstairs) continue;
                 float upper = Walk(h.Foot, h.Head, Ground(h.Foot));
                 float far = Walk(h.Head, h.Balcony, upper);

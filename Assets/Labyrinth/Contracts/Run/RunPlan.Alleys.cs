@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Labyrinth.Contracts
 {
-    public enum AlleyUse : byte { Broken, Windlass, Shelter, Loom, Stores }
+    public enum AlleyUse : byte { Broken, Windlass, Shelter, Loom, Stores, Winder, Cloth }
 
     // One former dwelling in the Empty Houses. Its X runs along the
     // mouth, Z in from the lane. The footprints are in metres and levels
@@ -22,6 +22,10 @@ namespace Labyrinth.Contracts
         public int Window { get; internal set; } = -1;
         public Built Lintel { get; internal set; }
         public Built Rack { get; internal set; }
+        public Built King { get; internal set; }
+        public Built Cheek { get; internal set; }
+        public float Damp { get; internal set; }
+        public bool Gable => King.Kind == BuiltKind.Frame;
         public int Spans => (int)MathF.Ceiling(Width / .7f);
         public bool OpenRoof => Use == AlleyUse.Windlass;
         public Built Table { get; internal set; }
@@ -90,12 +94,68 @@ namespace Labyrinth.Contracts
             }
             Workshop(island.Works.Pan);
             Workshop(island.Works.Ballast);
+            ShareWork();
             for (int i = 0; i < lots.Count; i++)
             {
                 AlleyHouse room = alleys[i];
                 RaiseHouse(room, lots[i]);
                 FitWindow(room);
+                KeepGable(room);
             }
+        }
+
+        // A street of interdependent households. Keep the loom at the
+        // widest dry opening with even, indirect light. Wind yarn at the
+        // next driest bench; neighbouring benches fold and bind the cloth.
+        // In a blind court keep the best shelter instead of putting bedding
+        // in every shed. A stair is already a separate place of refuge.
+        void ShareWork()
+        {
+            var looms = new Dictionary<int, AlleyHouse>();
+            var winders = new Dictionary<int, AlleyHouse>();
+            var beds = new Dictionary<int, AlleyHouse>();
+            float Light(AlleyHouse h) => h.Out.Dot(island.Frame.North) * MathF.Sin(island.Climate.Latitude);
+            float Room(AlleyHouse h) => h.Width + .32f * Light(h) - h.Damp;
+            float Dry(AlleyHouse h) => h.Depth - h.Damp - (h.High - h.Floor);
+            void Keep(Dictionary<int, AlleyHouse> trades, AlleyHouse h)
+            {
+                if (!trades.TryGetValue(h.Lot.Bay, out var was) ||
+                    (trades == looms ? Room(h) > Room(was) : Dry(h) > Dry(was))) trades[h.Lot.Bay] = h;
+            }
+            foreach (var h in alleys)
+            {
+                var sill = island.Sample(h.At(0, h.Depth - .49f));
+                h.Damp = Rules.Clamp(.6f * sill.Moisture + .4f * sill.Flood, 0, 1);
+                if (h.Use == AlleyUse.Loom) Keep(looms, h);
+                if (h.Use == AlleyUse.Shelter && !h.Upstairs) Keep(beds, h);
+            }
+            foreach (var h in alleys)
+            {
+                int court = h.Lot.Bay;
+                if (h.Use == AlleyUse.Loom && looms[court] != h)
+                {
+                    h.Use = AlleyUse.Cloth;
+                    Keep(winders, h);
+                }
+                if (h.Use == AlleyUse.Shelter && !h.Upstairs && beds[court] != h) h.Use = AlleyUse.Stores;
+            }
+            foreach (var h in winders.Values) h.Use = AlleyUse.Winder;
+        }
+
+        // Only the weaving rooms retain a tall truss. One half survives,
+        // borne at the front on the king post and the higher side pier.
+        // Keep the casement's swing and the light on the keys clear.
+        void KeepGable(AlleyHouse h)
+        {
+            if (h.Use is not (AlleyUse.Loom or AlleyUse.Winder)) return;
+            if (h.Window >= 0 && hazards[h.Window].Along.Dot(h.Out) > .5f) return;
+            float baseY = h.Left.Top;
+            float rise = MathF.Min(h.Lot.Top - baseY - .12f, h.Width * (h.Use == AlleyUse.Loom ? .46f : .34f));
+            if (rise < .91f) return;
+            h.King = h.Box(0, .14f, .17f, .20f, baseY - .05f, baseY + rise);
+            h.Cheek = h.Box(h.Hand * h.Width * .154f, .14f, h.Width * .26f, .13f, baseY, baseY + rise * .42f);
+            Built.Add(h.King);
+            Built.Add(h.Cheek);
         }
 
         // The old pot targets were set out from the original fronts. A
@@ -325,11 +385,16 @@ namespace Labyrinth.Contracts
             float top = island.Sample(h.At(bench, d - .48f)).Y + (h.Use == AlleyUse.Shelter ? .48f : .84f);
             h.Table = h.Box(bench, d - .49f, MathF.Min(1.54f, width), .56f, lot.Bottom, top);
             Built.Add(h.Table);
-            if (h.Use == AlleyUse.Loom || h.Use == AlleyUse.Windlass)
+            if (h.Use is AlleyUse.Loom or AlleyUse.Windlass or AlleyUse.Winder or AlleyUse.Cloth)
             {
-                bool loom = h.Use == AlleyUse.Loom;
-                h.Rack = h.Box(bench, d - (loom ? .49f : .43f),
-                    MathF.Min(1.54f, width) - (loom ? .2f : 0), loom ? .14f : .3f, top, top + (loom ? 1.08f : 1.02f));
+                float span = MathF.Min(1.54f, width);
+                h.Rack = h.Use switch
+                {
+                    AlleyUse.Windlass => h.Box(bench, d - .43f, span, .30f, top, top + 1.02f),
+                    AlleyUse.Loom => h.Box(bench, d - .49f, span - .20f, .14f, top, top + 1.08f),
+                    AlleyUse.Winder => h.Box(bench, d - .49f, 1.15f, .30f, top, top + 1.03f),
+                    _ => h.Box(bench, d - .49f, span - .16f, .44f, top, top + .28f)
+                };
                 Built.Add(h.Rack);
             }
         }
