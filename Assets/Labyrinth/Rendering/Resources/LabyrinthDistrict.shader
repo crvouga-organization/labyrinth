@@ -493,13 +493,20 @@ Shader "Labyrinth/Tide and Timber"
                 #endif
                 if (kind == 15u && family == 2u)
                 {
-                    // Rain that stands in a stone bowl, with leaves gone to mud
-                    // below. It mirrors the sky and hardly ever moves.
+                    // Open basins mirror the sky. A sharpening trough on
+                    // the mill floor sees the warm, shaded ceiling above it.
+                    float2 uv = p.xz * _LabShelterMap.xy + _LabShelterMap.zw;
+                    half covered = smoothstep(.62, .72, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, uv, 0).r);
+                    if (covered > 0 && CourtOf(p) != 0u) covered = 0;
                     float2 at = p.xz * 5 + _LabWind.w * float2(.05, .04);
                     m.albedo = baseColor * (.20 + .25 * Patch(p.xz * 2.3));
                     m.normal = n = normalize(n + float3(Patch(at) - .5, 0, Patch(at.yx + 3.7) - .5) * .035);
-                    m.shine = .03;
-                    m.rough = .10;
+                    m.shelter *= 1 - .48 * covered;
+                    m.shine = .03 - .018 * covered;
+                    // Use the diffuse room term once the roof fills the
+                    // reflected cone. Let a close lamp glint on the surface.
+                    m.rough = .10 + .60 * covered;
+                    if (covered > 0) sheen += LampGlint(p, i.clip, n, eye) * covered;
                 }
                 else if (skin != 0u)
                 {
