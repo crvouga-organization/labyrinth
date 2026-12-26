@@ -32,13 +32,15 @@ namespace Labyrinth.Contracts
         public const int Journey = 9 * Rules.Hz, Open = Rules.Hz + Rules.Hz / 4;
         public readonly Point Landing;
         public readonly Wharf Wharf;
-        public Harbor(Point landing, int bays = IssuedBays, Wharf wharf = default)
+        public readonly bool Davits;
+        public Harbor(Point landing, int bays = IssuedBays, Wharf wharf = default, bool davits = false)
         {
             if (!landing.Finite) throw new ArgumentException("Invalid landing");
             if (bays != IssuedBays && (bays < WorkingBays || bays > MaxBays))
                 throw new ArgumentOutOfRangeException(nameof(bays));
             if (bays == IssuedBays && wharf.Count != 0) throw new ArgumentException("No working frontage");
             Wharf = wharf;
+            Davits = davits;
             addedBays = (byte)(bays - IssuedBays);
             Landing = landing;
         }
