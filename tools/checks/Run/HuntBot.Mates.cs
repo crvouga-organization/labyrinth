@@ -176,6 +176,25 @@ namespace Labyrinth.Checks.Run
             if (stage == "Crossing" && game.Phase != Harbor.Crossing) { Submit(Board(seat)); return; }
             bool aboard = Harbor.OnBoat(Here, game.Phase);
             if (aboard && game.Phase % Harbor.Crossing != 0) { Tick(); return; }
+            if (stage == "Launch" && Harbor.Davits && game.Phase == Harbor.Crossing &&
+                Harbor.OnBoat(front.Position, game.Phase) && (aboard || Harbor.OnPier(Here)))
+            {
+                // On the way back, leave room for the load at centre.
+                // Waiting at normal following distance would leave the
+                // last sailor straddling the hinge when the brow lifts.
+                var bow = Harbor.Passage(game.Phase);
+                Point local = bow.Local(Here);
+                if (local.Z < Tender.HalfLength + 1.2f)
+                {
+                    int rank = seat - Head;
+                    Point target = rank >= 3 ? new Point(0, Tender.Toe + .53f) :
+                        new Point(local.Z > 1.022f ? 0 : rank == 1 ? -.39f : .39f, .73f);
+                    Point d = bow.World(target) - Here;
+                    if (d.Length > .09f) Tick(d.Unit * MathF.Min(1, d.Length * 5), d);
+                    else Tick(look: front.Position - Here);
+                    return;
+                }
+            }
             // Nobody swims after a launch that has gone.
             if (stage == "Launch" && !aboard && game.Phase != Harbor.Crossing) { if (!Defend()) Tick(); return; }
             if (front.Life == Condition.Asleep)
