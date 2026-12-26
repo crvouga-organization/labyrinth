@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Checks.Run;
 using Labyrinth.Contracts;
+using Labyrinth.Life;
 using Labyrinth.World;
 
 namespace Labyrinth.Checks
@@ -26,10 +27,36 @@ namespace Labyrinth.Checks
         {
             int courts = 0;
             Point landing = island.Port.Harbor.Landing;
+            Ground indoors = null;
+            Point Destination(Spot s)
+            {
+                if (!s.InShop) return s.At;
+                // The country grid deliberately seals roofs. Join the
+                // public route to the surveyed doorway, and prove the
+                // remaining walk all the way to the customer position.
+                Require(ServiceBay.TryGet(island, s.Link, out var bay) && s.At.Equals(bay.Host),
+                        $"Lost counter at {s.At} on {island.Seed}");
+                var town = (ISettlement)island;
+                var residence = town.Homes[s.Link];
+                var home = new Home(residence, town);
+                indoors ??= new Ground(town, !town.Port.Abandoned);
+                var walk = new[] { bay.Approach, bay.Turn, bay.Aisle, bay.Caller };
+                for (int i = 1; i < walk.Length; i++)
+                {
+                    Point a = walk[i - 1], b = walk[i];
+                    Require(indoors.Clear(a, b, .315f, residence.Plot, home) &&
+                            indoors.Clear(b, a, .315f, residence.Plot, home),
+                            $"Blocked shop aisle {a} to {b} on {island.Seed}");
+                }
+                float eye = bay.Floor + 1.56f;
+                Require(indoors.Visible(bay.Caller, eye, bay.Host, eye) && bay.Caller.Distance(s.At) <= s.Solid + 1.75f,
+                        $"No visible host at {s.At} on {island.Seed}");
+                return bay.Approach;
+            }
             foreach (uint visit in new uint[] { 0, 2 })
             {
                 var plan = RunPlan.For(island, visit);
-                var places = plan.Maze.Bays.Where(b => b.Depth >= 0).Select(b => b.At).Concat(plan.Spots.Select(s => s.At)).ToList();
+                var places = plan.Maze.Bays.Where(b => b.Depth >= 0).Select(b => b.At).Concat(plan.Spots.Select(Destination)).ToList();
                 courts = places.Count - plan.Spots.Count;
                 Require(plan.Maze.Heart >= 0 && plan.Maze.Bays[plan.Maze.Heart].Depth >= 0, $"seed {island.Seed} has no way to the heart");
                 foreach (bool fallen in new[] { false, true })
