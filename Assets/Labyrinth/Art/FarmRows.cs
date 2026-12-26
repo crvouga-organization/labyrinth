@@ -91,10 +91,10 @@ namespace Labyrinth.Art
                 }
                 V basePoint = At(at,0);
                 float wet = .57f*soil.Moisture+.43f*soil.Flood;
-                int earth = Mix(0x99653e,0x563223,wet+.24f*soil.Fertility);
-                float crust = .72f+.34f*Rules.Unit(stem,6);
-                float crest = .028f+wet*.035f+.043f*Rules.Unit(stem,3);
-                V edge = At(offset,0)*(.161f+.096f*Rules.Unit(stem,4));
+                int earth = Mix(0x75553a,0x412c20,wet+.24f*soil.Fertility);
+                float crust = .81f+.19f*Rules.Unit(stem,6);
+                float crest = .014f+wet*.021f+.019f*Rules.Unit(stem,3);
+                V edge = At(offset,0)*(.104f+.078f*Rules.Unit(stem,4));
                 V a = FarmBed(basePoint-edge,-.014f);
                 V b = FarmBed(basePoint,crest);
                 V c = FarmBed(basePoint+edge,-.014f);
@@ -117,7 +117,7 @@ namespace Labyrinth.Art
                 planted = true;
                 // Leave stubble where a shallow, salty or heavily worn
                 // section did not carry the rest of the stand.
-                float density = .31f+.78f*strength;
+                float density = .45f+.72f*strength;
                 if (Rules.Unit(stem,5) > density) strength *= .11f;
                 GrainClump(b-Y*.019f,At(row,0),At(offset,0),strength,wet,stem);
             }
@@ -125,63 +125,63 @@ namespace Labyrinth.Art
 
         void GrainClump(V root, V n, V u, float vigour, float moisture, ulong key)
         {
-            float scale = .72f+.28f*Rules.Unit(key,10);
-            float h = (.123f+.67f*Sqrt(vigour))*scale;
+            float scale = .85f+.21f*Rules.Unit(key,10);
+            float h = (.095f+.93f*Sqrt(vigour))*scale;
             int first = vertices.Count;
-            float ripe = Rules.Clamp((.64f-moisture)*1.12f+.28f*Rules.Unit(key,11),0,1);
-            int leaf = Mix(Mix(0xb7a557,0x518038,vigour),0xc69f4a,ripe);
-            int grain = Mix(0xb8bd5c,0xe6ab42,ripe+.24f*Rules.Unit(key,12));
-            V lean = n*((Rules.Unit(key,13)-.5f)*.22f)+u*((Rules.Unit(key,14)-.5f)*.125f);
+            float ripe = Rules.Clamp((.61f-moisture)*1.03f+.28f*Rules.Unit(key,11),0,1);
+            int leaf = Mix(Mix(0x9f9750,0x527832,vigour),0xc0a446,ripe*.8f);
+            int grain = Mix(0xb0bf58,0xe8af48,ripe+.22f*Rules.Unit(key,12));
+            V lean = n*((Rules.Unit(key,13)-.5f)*.143f)+u*((Rules.Unit(key,14)-.5f)*.082f);
             float spin = Rules.Unit(key,15)*Tau;
-            // The lower blades arch over the furrow. A short leaf
-            // encloses the foot of a three-sided culm, visible end on too.
-            for (int i = 0; i < 4; i++)
+            // Flexible ribbons at the foot, then the last leaf folded
+            // over the culm. They sink a little way into the loose earth.
+            for (int i = 0; i < 3; i++)
             {
                 float a = 2.4f*i+spin;
                 V dir = n*Cos(a)+u*Sin(a);
                 float t = Rules.Unit(key,(ulong)i+16);
-                V foot = root+dir*(.011f*i)-Y*.012f;
-                float reach = .091f+.089f*t+.031f*vigour;
-                V mid = root+dir*(reach*.45f)+Y*(h*(.43f+.22f*t))+lean*.28f;
-                V tip = root+dir*reach+lean*.29f+Y*(h*(.22f+.50f*t));
-                V half = V.Cross(dir,Y)*(.017f+.018f*vigour);
-                int shade = Tint(leaf,.49f+.046f*i);
+                V foot = root+dir*(.012f*i)-Y*.016f;
+                float reach = .132f+.074f*t+.022f*vigour;
+                V mid = root+dir*(reach*.44f)+Y*(h*(.42f+.19f*t))+lean*.28f;
+                V tip = root+dir*reach+lean*.29f+Y*(h*(.20f+.42f*t));
+                V half = V.Cross(dir,Y)*(.018f+.015f*vigour);
+                int shade = Tint(leaf,.43f+.069f*i);
                 foreach (int side in Sides)
                 {
-                    if (i < 3)
+                    if (i < 2)
                     {
-                        Panel(foot-half*.55f,foot+half*.55f,mid+half,mid-half,dir*side,
-                              shade,Leaf,leaf);
-                        Tri(mid-half,mid+half,tip,Y*side,leaf,Leaf,Tint(leaf,1.38f));
+                        Panel(foot-half*.57f,foot+half*.57f,mid+half,mid-half,dir*side,shade,Leaf,leaf);
+                        Tri(mid-half,mid+half,tip,Y*side,leaf,Leaf,Tint(leaf,1.34f));
                     }
                     else Tri(foot-half,foot+half,tip,dir*side,shade,Leaf,Tint(leaf,1.17f));
                 }
             }
-            if (vigour > .135f)
+            // A fertile stool throws several jointed tillers from one root.
+            // Each ear ripens and bends under its own weight. A pair of
+            // triangles meets at the full grain, with the awns above.
+            int stems = vigour <= .135f ? 0 : Rules.Unit(key,20) < .37f+.44f*vigour ? 4 : 3;
+            for (int i = 0; i < stems; i++)
             {
-                V neck = root+lean+Y*(h*.80f);
-                V head = root+lean*1.58f+Y*h;
-                V swell = V.Lerp(neck,head,.37f);
-                V tip = head+(head-neck)*.27f;
-                V Edge(int i) => Rad(spin+i*Tau/3);
-                for (int i = 0; i < 3; ++i)
+                ulong seed = Rules.Stream(key,(ulong)i+21);
+                float angle = spin+i*1.63f+.42f*Rules.Unit(seed,1);
+                V dir = n*Cos(angle)+u*Sin(angle);
+                float spread = .082f+.082f*Rules.Unit(seed,2);
+                float rise = h*(.77f+.28f*Rules.Unit(seed,3));
+                V foot = root+dir*.021f-Y*.011f;
+                V throat = root+lean+dir*spread+Y*(rise*.81f);
+                V tip = throat+dir*(.016f+.044f*ripe)+Y*(.057f+.145f*rise);
+                V half = V.Cross(dir,Y)*(.017f+.011f*Rules.Unit(seed,4));
+                int husk = Tint(grain,.86f+.20f*Rules.Unit(seed,5));
+                int gold = Mix(husk,0xffe495,.48f);
+                foreach (int side in Sides)
                 {
-                    V a = Edge(i), b = Edge((i+1)%3);
-                    // The nodes are shared across stem and ear. Their
-                    // positions and wind weights must agree in a gust.
-                    V node = neck+a*.012f, next = neck+b*.012f;
-                    Panel(root+a*.016f,root+b*.016f,next,node,a+b,Tint(leaf,.54f),Leaf,Tint(grain,.81f));
-                    V left = swell+a*.028f, right = swell+b*.028f;
-                    Panel(node,next,right,left,a+b,Tint(grain,.81f),Leaf,grain);
-                    int bright = Mix(grain,0xffd997,.68f);
-                    Tri(left,right,tip,a+b,grain,Leaf,bright);
-                    // The small raised husks continue past the upper
-                    // spikelets. Keep their roots welded to the ear.
-                    V awn = tip+a*.038f+(tip-swell)*(.12f+.21f*Sin(i*2.1f));
-                    Tri(left,V.Lerp(left,right,.29f),awn,a+b,grain,Leaf,bright);
+                    Panel(foot-half*.44f,foot+half*.44f,throat+half*.22f,throat-half*.22f,
+                          dir*side,Tint(leaf,.54f),Leaf,Tint(husk,.83f));
+                    Tri(throat-half,throat+half,throat-(tip-throat)*.26f,dir*side,husk,Leaf,Tint(husk,.65f));
+                    Tri(throat-half,throat+half,tip,dir*side,husk,Leaf,gold);
                 }
             }
-            Bend(first,root,Y,h,.55f);
+            Bend(first,root,Y,h,.57f);
         }
 
         void Margin(Point from, Point to, FoldStock stock, FieldMargin bed)

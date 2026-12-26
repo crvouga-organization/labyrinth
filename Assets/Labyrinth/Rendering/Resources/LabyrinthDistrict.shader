@@ -222,7 +222,10 @@ Shader "Labyrinth/Tide and Timber"
             #else
                 uint body = (uint)round(max(0, -v.surface.z));
                 uint detail = (uint)round(v.surface.w * 255.0), corner = detail & 3u, kind = (detail >> 2u) & 15u;
-                uint skin = body != 0u ? 0u : (uint)round(255.0 * saturate(v.surface.y)) & 31u;
+                // On uncut leaves, ears of grain and market fruit, the same
+                // byte names a pigment row. A rigid scan would dress a stalk
+                // in timber or metal and bypass its translucent leaf response.
+                uint skin = body != 0u || family == 4u ? 0u : (uint)round(255.0 * saturate(v.surface.y)) & 31u;
                 uint cut = family < 3u && !Worn(v, family) ? (uint)round(255.0 * saturate(v.surface.x)) : 0u;
                 // A separate piece is measured in the plane of its own face.
                 // Everything else projects along the dominant axis, so that

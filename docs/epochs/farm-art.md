@@ -90,6 +90,14 @@ or grass verge yields underfoot. Keep route probes and cameras in checks.
   renderer reserves both banks so a blade of marram cannot stand in for
   a grain head. The current room snapshot carries no standing crop mass.
   An ear in the field cannot tell a joining player how much has been cut.
+* The [University of Minnesota guide to spring wheat](https://extension.umn.edu/agriculture/crop-production/small-grains/spring-wheat-growth-and-development-guide)
+  informs the cluster of stems from a single crown. Each standing plant
+  carries three or four ears as space and fertility permit. The number
+  and widths approximate the stand at walking distance. The lower leaves
+  lean over the furrow while the weighted tips respond to the wind. In the
+  [district shader](../../Assets/Labyrinth/Rendering/Resources/LabyrinthDistrict.shader)
+  the second surface byte carries a dye row on this foliage. Only rigid
+  finishes use that byte to address the building material scans.
 * [FarmContacts](../../Assets/Labyrinth/Simulation/FarmContacts.cs) binds
   the frame and its roof together, the tub separately and a standing hurdle
   separately again. A crew member or Tideglass occupying an old gap defers
