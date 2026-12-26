@@ -9,6 +9,11 @@ namespace Labyrinth.Checks
         {
             var center = new Point(6, 4);
             var half = new Point(.3f, .5f);
+            // Headers and boards share footprints at different heights.
+            var boards = new System.Collections.Generic.HashSet<Block> { new Block(center, half, 1) };
+            Require(!boards.Add(new Block(center, half, 1)) && boards.Add(new Block(center, half, 2)) &&
+                    boards.Add(new Block(center, half * 2, 1)) && boards.Add(new Block(-center, half, 1)),
+                    "clearance lookup lost a floor, size or location");
             var frame = new MotionFrame();
             void Sailor(Point p) => frame.Bodies[3] = new BodyDrive(new Body(p, 1), Mechanics.SailorKg,
                 Mechanics.SailorRadius, Mechanics.SailorHeight, default, 0);

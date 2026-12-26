@@ -95,7 +95,7 @@ namespace Labyrinth.Contracts
             FormattableString.Invariant($"({ToCentimetrePrecision(X):F2}, {ToCentimetrePrecision(Z):F2})");
     }
 
-    public readonly struct Block
+    public readonly struct Block : IEquatable<Block>
     {
         public readonly Point Center, Half;
         public readonly float Top;
@@ -107,6 +107,11 @@ namespace Labyrinth.Contracts
             Half = half;
             Top = top;
         }
+
+        public bool Equals(Block other) => Center.Equals(other.Center) && Half.Equals(other.Half) && Top == other.Top;
+        public override bool Equals(object obj) => obj is Block other && Equals(other);
+        public override int GetHashCode() =>
+            unchecked((Center.GetHashCode() * 397 ^ Half.GetHashCode()) * 397 ^ Top.GetHashCode());
 
         public bool Contains(Point p, float pad = 0) =>
             MathF.Abs(p.X - Center.X) < Half.X + pad && MathF.Abs(p.Z - Center.Z) < Half.Z + pad;

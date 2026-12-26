@@ -15,6 +15,7 @@ namespace Labyrinth.Life
         readonly IIslandLevels levels;
         readonly Harbor harbor;
         readonly Block bridge;
+        readonly List<HistoricalSlab> spans = new List<HistoricalSlab>();
         readonly BridgeRails rails;
         readonly Dictionary<long, List<Solid>> cells = new Dictionary<long, List<Solid>>();
         const int Cell = 8;
@@ -141,6 +142,10 @@ namespace Labyrinth.Life
         {
             map = island;
             relief = IslandRelief.For(island);
+            // Only intact spans supply a deck. Preserve survey order at
+            // overlapping supports, including the precedence of the wharf.
+            foreach (var slab in relief.Masonry)
+                if (slab.Kind == Feature.Bridge) spans.Add(slab);
             levels = island as IIslandLevels;
             Port port = island.Port;
             Well = new Wellhead(island);
@@ -282,10 +287,10 @@ namespace Labyrinth.Life
         {
             if (bridge.Contains(p)) { y = bridge.Top; return true; }
             if (harbor.OnPier(p)) { y = Harbor.Deck; return true; }
-            for (int i = 0; i < relief.Masonry.Count; i++)
+            for (int i = 0; i < spans.Count; i++)
             {
-                var slab = relief.Masonry[i];
-                if (slab.Kind == Feature.Bridge && slab.Contains(p)) { y = slab.Top; return true; }
+                var slab = spans[i];
+                if (slab.Contains(p)) { y = slab.Top; return true; }
             }
             y = 0;
             return false;
