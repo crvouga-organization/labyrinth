@@ -153,12 +153,13 @@ namespace Labyrinth.Checks
                         Turning(town);
                         homes += town.Homes.Count;
                         if (town.Attendant < 0) boats++;
-                        // Look downstream from the paddles. The boat frame can
-                        // turn the whole coastline without changing the bank.
-                        Point mill = island.Plots[0].Walls.Center - town.Drive.Center;
-                        float across = mill.Dot(town.Drive.Flow.Unit.Right);
-                        Require(MathF.Abs(across) > town.Drive.HalfSpan, $"Mill over the wheel on {island.Seed}");
-                        if (across > 0) rightBank++;
+                        // Measure along the axle to the actual bank wall.
+                        // In a bend, projecting the centre of the room onto
+                        // a local cross-current can place it over the wheel.
+                        var shaft = MillShaft.For(town);
+                        float run = (shaft.Wall - shaft.Start).Dot(shaft.Axis);
+                        Require(run > .256f && shaft.Connected, $"Mill shaft ends short on {island.Seed}, span {run:F3} m");
+                        if (shaft.Axis.Dot(town.Drive.Flow.Unit.Right) > 0) rightBank++;
                         var w = island.Works;
                         var travel = Proof.Verify(island, CancellationToken.None);
                         int halfMetreArea = Walks.District(island);
