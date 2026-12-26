@@ -223,6 +223,7 @@ namespace Labyrinth.Contracts
                 FitAlleys(land);
                 SetHearths();
                 Carts = FitCarts(land);
+                Supply = Scavenger.Fit(island, this, land);
             }
         }
 

@@ -353,6 +353,8 @@ namespace Labyrinth.Rendering
             ShowIsland(before, run, alpha, time, eye, dt);
         }
 
+        public void Bundle(Ware ware, in N4 pose) => Draw(piles[(int)ware], Convert(pose));
+
         // Row vectors there, column vectors here.
         public static Matrix4x4 Convert(in N4 m) => new Matrix4x4(
             new Vector4(m.M11, m.M12, m.M13, m.M14), new Vector4(m.M21, m.M22, m.M23, m.M24),

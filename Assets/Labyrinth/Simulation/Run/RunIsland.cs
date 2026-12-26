@@ -122,19 +122,25 @@ namespace Labyrinth.Simulation
             if (running) range *= Theme.Noise * (fog ? 1.3f : 1);
             if (Of(seat).Armour == Ware.Cloak) range *= .72f;
             if (Theme.Pools > 0 && Wading(seat)) range *= 1.5f;
-            foreach (var cloud in run.Clouds)
-            {
-                if (cloud.Life == 0) continue;
-                Point d = p.Position - f.At;
-                float u = Rules.Clamp((cloud.At - f.At).Dot(d) / MathF.Max(.01f, d.Squared), 0, 1);
-                if ((f.At + d * u).Distance(cloud.At) < 3.2f) return 0;
-            }
+            if (SmokeBetween(f.At, p.Position)) return 0;
             if (f.Home == Hiding && f.State == FoeState.Rest) range = MathF.Min(range, IslandRules.AmbushSight);
             return range;
         }
 
+        bool SmokeBetween(Point from, Point to)
+        {
+            foreach (var cloud in run.Clouds)
+            {
+                if (cloud.Life == 0) continue;
+                Point d = to - from;
+                float u = Rules.Clamp((cloud.At - from).Dot(d) / MathF.Max(.01f, d.Squared), 0, 1);
+                if ((from + d * u).Distance(cloud.At) < 3.2f) return true;
+            }
+            return false;
+        }
+
         // Tollmen keep their word until the glass comes through.
-        bool Peaceful(in Foe f) => f.Kind == FoeKind.Rival && plan.Tolled && !f.Woken &&
+        bool Peaceful(in Foe f) => f.Kind == FoeKind.Rival && !Scavenger.Is(f) && plan.Tolled && !f.Woken &&
             (run.Knows(Mark.Truce) || !run.Awake && !run.Knows(Mark.TollRun) && f.Anchor.Distance(plan.Gate) < 12);
 
         void Provoke(in Foe f, int seat) { if (seat >= 0 && plan.Tolled && Peaceful(f)) run.Learn(Mark.TollRun); }
@@ -227,7 +233,7 @@ namespace Labyrinth.Simulation
             if (night < plan.Dawns.Count)
                 switch (plan.Dawns[night])
                 {
-                    case Dawn.Thief:
+                    case Dawn.Thief when plan.Edition < 3:
                         int i = plan.Looted;
                         if (i >= 0 && !run.Has(i, RunState.Opened)) run.Spots[i] |= RunState.Opened | RunState.CoinsTaken | RunState.Cut | 7;
                         break;

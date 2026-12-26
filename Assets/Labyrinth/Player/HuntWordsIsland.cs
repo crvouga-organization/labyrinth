@@ -50,6 +50,8 @@ namespace Labyrinth.Player
         static string Tomorrow(RunPlan plan, RunState run)
         {
             int next = run.Day - 1;
+            if (plan.Edition >= 3 && next < plan.Dawns.Count && plan.Dawns[next] == Dawn.Thief)
+                return "Travellers may reach the stores first. The maze will be stronger.";
             string price = next < plan.Dawns.Count ? "By then " + plan.Overnight(Dawns.Card(plan.Dawns[next]).Will) : "It only gets worse";
             return price + ". The maze will be stronger.";
         }
@@ -61,7 +63,9 @@ namespace Labyrinth.Player
             if (plan.Edition < 2 || day < 2) return "";
             var text = new StringBuilder(256);
             int now = day - 2;
-            text.Append(now < plan.Dawns.Count ? plan.Overnight(Dawns.Card(plan.Dawns[now]).Was) : "Nothing new came in the night. Nothing old left.");
+            if (plan.Edition >= 3 && now < plan.Dawns.Count && plan.Dawns[now] == Dawn.Thief)
+                text.Append("Travellers take provisions back to camp. A shout may send them running.");
+            else text.Append(now < plan.Dawns.Count ? plan.Overnight(Dawns.Card(plan.Dawns[now]).Was) : "Nothing new came in the night. Nothing old left.");
             int woken = 0;
             foreach (var l in plan.Lairs) if (!l.Woken && l.Threat == day) woken++;
             text.Append("\nIn the maze ").Append(woken == 0 ? "everything" : woken == 1 ? "one more thing is up, and everything" : woken + " more things are up, and everything")

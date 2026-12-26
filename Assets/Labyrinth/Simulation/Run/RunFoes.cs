@@ -41,6 +41,15 @@ namespace Labyrinth.Simulation
                     run.Foes[run.FoeCount] = f;
                     Nest(run.FoeCount++);
                 }
+                // Only at the start of an expedition. Existing checkpoints
+                // keep every index and never acquire an unseen traveller.
+                if (plan.Supply is Scavenger supplies && run.FoeCount < RunState.MostFoes - 8)
+                {
+                    Point at = supplies.Turns[0].At;
+                    int k = run.FoeCount++;
+                    run.Foes[k] = Fresh(FoeKind.Rival, at, Scavenger.Camp, false, (supplies.Turns[1].At - at).Yaw);
+                    run.Minds[k].Step = 1;
+                }
                 return;
             }
             int n = 2;
@@ -101,7 +110,7 @@ namespace Labyrinth.Simulation
         {
             if (run.FoeCount < RunState.MostFoes) return run.FoeCount++;
             for (int i = 2; i < run.FoeCount; i++)
-                if (!run.Foes[i].Alive) { run.Minds[i] = default; return i; }
+                if (!run.Foes[i].Alive && !(Scavenger.Is(run.Foes[i]) && run.Minds[i].Laden)) { run.Minds[i] = default; return i; }
             return -1;
         }
 
@@ -161,6 +170,11 @@ namespace Labyrinth.Simulation
             for (int i = 1; i < run.FoeCount; i++)
             {
                 ref Foe f = ref run.Foes[i];
+                if (Scavenger.Is(f) && plan.Supply != null)
+                {
+                    Provision(ref f, ref run.Minds[i], i);
+                    continue;
+                }
                 if (!f.Alive) { if (f.Timer < 300) f.Timer++; continue; }
                 if (f.Timer > 0) f.Timer--;
                 if (f.Kind == FoeKind.Porter) { if (plan.Edition < 2) Follow(ref f); else Attend(ref f, i); continue; }
@@ -338,7 +352,7 @@ namespace Labyrinth.Simulation
             // Deep water stops them. A bridge over it does not.
             if (MathF.Abs(y - f.Y) > .45f || bed.Depth > .7f && y < bed.Y + .4f || Walled(f.At, probe) || Barring(f.At, probe) || Boxed(f.At, probe) || Boulder(f.At, at, f.Y, card.Radius) ||
                 f.Kind == FoeKind.Hound && Freezing && y == Ice(at) && f.Y != Ice(f.At) || // wolves know better
-                f.Kind != FoeKind.Porter && Sheltered(at) && !Sheltered(f.At) ||
+                f.Kind != FoeKind.Porter && !Scavenger.Is(f) && Sheltered(at) && !Sheltered(f.At) ||
                 !contacts.Clear(f.At, knee, probe, Floor(probe) + knee - f.Y, MathF.Min(card.Radius * .6f, .3f))) return false;
             f.At = at;
             f.Y = y;

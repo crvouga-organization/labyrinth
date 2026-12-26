@@ -71,6 +71,7 @@ namespace Labyrinth.Simulation
             f.Health = (short)Math.Max(0, f.Health - harm);
             if (seat >= 0 && f.Target < 0) f.Target = (sbyte)seat;
             Tell(VoyageEventKind.Hit, f.At, f.Y + 1, seat, i, 45 + 8 * harm);
+            if (Scavenger.Is(f)) SetDown(ref f, ref run.Minds[i]);
             if (f.Health == 0) { Fell(i, seat); return; }
             if (Flinch(ref f, i, harm)) return;
             // Only a heavy blow breaks an attack. With a light weapon the

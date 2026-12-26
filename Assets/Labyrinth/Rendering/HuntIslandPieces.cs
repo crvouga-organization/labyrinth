@@ -76,6 +76,19 @@ namespace Labyrinth.Rendering
                                     run => !run.Has(index, (byte)(1 << slot)));
                             }
                         }
+                        else if (plan.Edition >= 3 && Scavenger.Table(spot))
+                        {
+                            Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Provisions(spot).Footed(Fall(island, spot)));
+                            Point tray = Scavenger.Counter(spot);
+                            for (int k = 0; k < 2; ++k)
+                            {
+                                int slot = k;
+                                var lot = spot.Lot(k);
+                                if (lot.Empty || !Scavenger.Food(lot.Ware)) continue;
+                                list.Add(new IslandPiece("Provisions " + lot.Ware, () => Fittings.Pile(lot.Ware), tray,
+                                    spot.Y + Scavenger.Shelf(slot), yaw, run => !run.Has(index, (byte)(1 << slot))));
+                            }
+                        }
                         else Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Footed(Fall(island, spot)));
                         break;
                     case SpotKind.Errand:

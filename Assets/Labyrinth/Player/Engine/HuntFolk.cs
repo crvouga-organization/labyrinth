@@ -24,6 +24,7 @@ namespace Labyrinth.Player
         readonly HuntCast cast;
         internal HuntCast Cast => cast;
         readonly VoiceObservation[] voices = new VoiceObservation[(int)Person.Count];
+        VoiceObservation provisioner;
         readonly RunPlan plan;
         readonly IIsland island;
         readonly Crowd crowd;
@@ -57,12 +58,13 @@ namespace Labyrinth.Player
             return figure;
         }
 
-        void Show(Standing figure, BodyInput input, in ViewFrame frame, float dt, ContactShade shade)
+        void Show(Standing figure, BodyInput input, in ViewFrame frame, float dt, ContactShade shade, HuntScene scene = null, Ware food = Ware.None)
         {
             input.Wind = frame.Wind;
             input.Rain = frame.Rain;
             var pose = figure.Motion.Step(input, dt);
             figure.View.Show(pose, new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z));
+            if (food != Ware.None) scene.Bundle(food, HuntScavenger.Held(pose, food));
             if (input.Work.Seller.HasValue && (frame.Eye - input.Position).Squared < 25 * 25)
             {
                 var draw = new RenderParams(surface)
@@ -142,6 +144,14 @@ namespace Labyrinth.Player
                     Fatigue = f.State == FoeState.Stunned ? 1 : 0
                 };
                 float left = f.Timer + 1 - frame.Alpha;
+                if (Scavenger.Is(f) && plan.Supply != null)
+                {
+                    var traveller = Get(1000 + i, outfit, cudgel);
+                    HuntScavenger.Observe(island, traveller.Motion, plan, run, i, frame.Alpha, ref input, before?.Minds[i].Clock ?? 0);
+                    input.Speaking = provisioner.Rival(view, i, frame.Seconds, contacts);
+                    Show(traveller, input, frame, dt, shade, scene, run.Minds[i].Loot);
+                    continue;
+                }
                 if (f.Alive && kind > MateKind.Bram)
                 {
                     var space = kind == MateKind.Issa ? walls.AroundCompanion(frame, i, at, y) : null;

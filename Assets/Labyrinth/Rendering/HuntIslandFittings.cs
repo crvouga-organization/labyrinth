@@ -849,6 +849,28 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // A two-tier sorting stand. Its feet follow the slope with the
+        // rest of the landmark. The loose goods use the actual inventory.
+        public Fittings Provisions(in Spot s)
+        {
+            Point p = Scavenger.Tray(s);
+            Vector3 here = X * p.X + Z * p.Z;
+            foreach (int side in Sides)
+            {
+                Vector3 rail = here + X * (side * .178f);
+                foreach (int face in Sides)
+                    Block(rail + Y * .4f + Z * (face * .102f), .034f, .8f, .035f, Oak, Wood);
+                Rod(rail - Z * .1f + Y * .15f, rail + Z * .1f + Y * .51f, .016f, .016f, Dark, Wood, 5);
+            }
+            for (int i = 0; i < 2; ++i)
+            {
+                float y = Scavenger.Shelf(i);
+                Block(here + Y * (y - .02f), .40f, .04f, .268f, Cedar, Wood, .009f);
+                Block(here - Z * .126f + Y * (y + .02f), .4f, .04f, .015f, Dark, Wood);
+            }
+            return this;
+        }
+
         // Legs, walls and barrels on a slope reach down to it.
         public Fittings Footed(Func<float, float, float> fall)
         {

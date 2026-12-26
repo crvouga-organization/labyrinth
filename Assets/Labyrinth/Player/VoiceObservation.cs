@@ -14,6 +14,10 @@ namespace Labyrinth.Player
 
         public static SoundContact Sound(PlaySnapshot view, in PlayContact call, HuntCast cast = null)
         {
+            int rival = call.Source - RunStory.FirstRival;
+            if (cast != null && (uint)rival < cast.RivalVoice.Length)
+                return new SoundContact(Cue.Call, call.At, call.Y, call.Loudness, call.Sequence,
+                    tone: CallShape.Tone(cast.RivalVoice[rival]));
             Person speaker = RunStory.VoiceOwner(call.Source);
             if (speaker != Person.Count && cast != null)
                 return new SoundContact(Cue.Call, call.At, call.Y, call.Loudness, call.Sequence,
@@ -48,6 +52,9 @@ namespace Labyrinth.Player
 
         public float Observe(PlaySnapshot view, Person speaker, double seconds, IReadOnlyList<PlayContact> contacts) =>
             Mouth(view, RunStory.VoiceSource(speaker), default, seconds, contacts, false);
+
+        public float Rival(PlaySnapshot view, int index, double seconds, IReadOnlyList<PlayContact> contacts) =>
+            Mouth(view, RunStory.FirstRival + index % 2, default, seconds, contacts, false);
 
         float Mouth(PlaySnapshot view, int source, in ActorPose resident, double seconds,
                     IReadOnlyList<PlayContact> contacts, bool local)

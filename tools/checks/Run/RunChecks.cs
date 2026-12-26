@@ -65,6 +65,11 @@ namespace Labyrinth.Checks
             static Chart Survey(string input) => input.EndsWith(".chart", StringComparison.Ordinal)
                 ? Surveyor.Read(File.ReadAllBytes(input))
                 : Surveyor.Create(ulong.Parse(input), null, CancellationToken.None);
+            if (args.Length > 2 && args[1] == "stores")
+            {
+                foreach (string seed in args.Skip(2)) CheckStores(Survey(seed));
+                return;
+            }
             if (args.Length > 2 && args[1] == "carts")
             {
                 foreach (string seed in args.Skip(2)) CheckPeddlers(Survey(seed));
@@ -110,6 +115,7 @@ namespace Labyrinth.Checks
             var ordinary = Surveyor.Create(7, null, CancellationToken.None);
             CheckHutLife(ordinary);
             CheckPeddlers(ordinary);
+            CheckStoreRoutes(ordinary);
             CheckBlows(ordinary);
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
             CheckLifts(Surveyor.Create(12, null, CancellationToken.None));

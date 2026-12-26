@@ -352,7 +352,7 @@ namespace Labyrinth.Simulation
         bool SeesThreat(in Foe observer, in Foe other)
         {
             if (!other.Alive || other.Kind is FoeKind.Porter or FoeKind.Hunter ||
-                other.State is FoeState.Rest or FoeState.Prowl || Foes.Hidden(other)) return false;
+                other.State is FoeState.Rest or FoeState.Prowl || Scavenger.Is(other) || Foes.Hidden(other)) return false;
             Point d = other.At - observer.At;
             if (d.Squared > 2 * 2 && d.Dot(Point.Forward(observer.Yaw)) < 0) return false;
             return contacts.Clear(observer.At, observer.Y + 1.45f, other.At, other.Y + Foes.Card(other.Kind).AimHeight);

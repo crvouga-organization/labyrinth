@@ -85,6 +85,7 @@ namespace Labyrinth.Contracts
         // Voice contacts already carry the source in a byte. Named people
         // follow the two guardians and keep the same identity on the road.
         const int FirstVoice = Guardians.Orro + 1;
+        public const int FirstRival = FirstVoice + (int)Person.Count;
         public static int VoiceSource(Person who) => who < Person.Count ? FirstVoice + (int)who : -1;
         public static Person VoiceOwner(int source) =>
             (uint)(source - FirstVoice) < (uint)Person.Count ? (Person)(source - FirstVoice) : Person.Count;

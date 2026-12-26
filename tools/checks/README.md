@@ -221,6 +221,42 @@ Body checks at 60 Hz compare the laden feet against ground heights at
 the individual soles and both hands against the fixed bindings.
 Previously issued plans keep their original trading positions and fires.
 
+## A rival at the provisions table
+
+Run `./lab check run stores 7 8 14` or pass paths to saved charts.
+The first page of each pair runs from the camp, including failed
+searches. Keep both the issued and current surveys. On the earlier 7
+a hive held two lots of honey. The first dawn used to remove both
+with the nearest player 158 m away. On a later survey the same seed
+brought the traveller home empty-handed.
+
+In edition three, `Scavenger.Fit` joins the camp and store spurs to
+the actual bends of the freight road. An existing byte identifies the
+next turn, so the last complete junction bounds a long search. The plan
+supplies a walk, without telling its walker where food remains. The
+sightline, fog, smoke, noise and the traveller’s own position determine
+what is noticed. Only a clear reach at the upper shelf can transfer its
+lot. The lower shelf, coins, footpath access and the Tideglass keep
+their own rules. Older editions retain their original dawns. Loading
+an occupied expedition never inserts another person.
+
+The existing rival mind records the observed place, travel, load and
+count. Its signed clock saves the walking cycle when positive and
+blocked ticks when negative. The 30 Hz room uses measured travel, grade
+and step length in metres for footing and sound. In the 60 Hz body
+check, compare the soles with the terrain, the two palms with the
+parcel and the dropped lot with its floor. Replay one checkpoint with
+and without a call, then let the visitor get there first. Block the
+return, leave, and recover a load after a blow with open and full
+storage. The same parcel must change hands just once.
+
+On the old 8 a sleeping traveller occupied an entire turn. Keep the
+unrewarded visit to the guarded store and check passage past the
+sleeper as separate outcomes. Approach braking and the tangent around
+a resting neighbour adapt the arrival and obstacle avoidance in Craig
+Reynolds’ [Steering Behaviors for Autonomous Characters](https://www.red3d.com/cwr/steer/gdc99/).
+Each step still has to clear the terrain, bodies and walls.
+
 ## Shipped pages and session diagnostics
 
 ```sh
