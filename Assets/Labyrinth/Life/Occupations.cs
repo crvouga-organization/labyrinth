@@ -14,6 +14,7 @@ namespace Labyrinth.Life
         sealed class Workshop
         {
             public readonly Residence Lease;
+            public Point Cast;
             public int FieldDelay; // ticks of overlap at a shared drill
             public readonly Point Resource;
             public readonly Errand Stop;
@@ -114,6 +115,60 @@ namespace Labyrinth.Life
                 points[points.Count - 1] = home.Workplace;
             }
             ShareDrills();
+            ShareRails();
+        }
+
+        // Cast between piles on the open side of the walk. Keep the
+        // centre clear for through traffic, including a loaded return.
+        void ShareRails()
+        {
+            var harbor = island.Port.Harbor;
+            if (harbor.Wharf.Count == 0) return;
+            var rails = new List<Point>();
+            for (int bay = 0; bay < harbor.Bays; bay++)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Point rail = QuayFitting.Station(harbor, side, bay) + new Point(0, Harbor.Bay / 2);
+                bool covered = false;
+                for (int j = 0; j < harbor.Wharf.Count; j++)
+                    covered |= harbor.Wharf.House(harbor, j).Floor.Contains(rail);
+                Point at = rail - new Point(side * .53f, 0);
+                if (!covered && ground.Clear(new Point(harbor.Landing.X, at.Z), at, Shoulder + Basket))
+                    rails.Add(at);
+            }
+            int next = 0;
+            for (int i = 0; i < households && rails.Count > 0; i++)
+                if (people[i].Role == MarketRole.Fisher)
+                    minds[i].Site.Cast = rails[next++ % rails.Count];
+        }
+
+        bool PierWork(in Resident r, Mind m) => island.Port.Harbor.Wharf.Count > 0 &&
+            r.Errand == Errand.Quay && r.Role == MarketRole.Fisher && m.Site != null;
+
+        // The slab projects .56 m from its centre. Stand .77 m from
+        // its near edge with room to turn a basket back into the aisle.
+        static Point TableStance(PierHouse house) => house.Bench - new Point(house.Side * 1.33f, 0);
+
+        bool AtTable(in Resident r, out PierHouse house)
+        {
+            house = default;
+            var harbor = island.Port.Harbor;
+            if (harbor.Wharf.Count == 0) return false;
+            bool fish = r.Load == Goods.Fish && r.Errand == Errand.Market && r.Role == MarketRole.Fisher;
+            if (!fish && !(harbor.Wharf.Store && r.Errand == Errand.Quay))
+                return false;
+            house = harbor.Wharf.House(harbor, fish ? 0 : 1);
+            return r.Destination.Equals(TableStance(house));
+        }
+
+        void ToTable(ref Resident r, Mind m, int index)
+        {
+            var harbor = island.Port.Harbor;
+            var house = harbor.Wharf.House(harbor, index);
+            Assign(ref r, m, house.Fish ? Errand.Market : Errand.Quay, TableStance(house));
+            m.Path.Goal = r.Destination;
+            m.Path.Points[m.Path.Count++] = new Point(harbor.Landing.X, house.Rail.Z);
+            m.Path.Points[m.Path.Count++] = r.Destination;
         }
 
         // Estimate when each helper could first reach the drill. Let

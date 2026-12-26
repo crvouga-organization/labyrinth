@@ -112,12 +112,16 @@ namespace Labyrinth.Life
             Errand here = r.Errand;
             int site = (int)here;
             bool shift = AtWorkshop(r, m);
+            bool table = AtTable(r, out var house);
+            bool fishing = !table && PierWork(r, m);
+            bool casting = fishing && r.Destination.Equals(m.Site.Cast);
             if (m.Work == 0)
             {
-                int seconds = shift ? ShiftSeconds(r, m.Site) : here == Errand.Quay ? 6 : 2;
+                int seconds = shift || casting ? ShiftSeconds(r, m.Site) : here == Errand.Quay ? 6 : 2;
                 m.Random = Rules.Stream(m.Random, 392);
                 m.Work = here == Errand.Well ? DrawTicks(r, m) :
                          seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
+                if (fishing && !casting) m.Work = Hz + 1; // check the lines at the landing
                 if (here == Errand.Serve)
                 {
                     m.Work = Math.Max(1, (int)Stock * (r.Role == MarketRole.Merchant ? 3 : 2) * Hz);
@@ -131,7 +135,9 @@ namespace Labyrinth.Life
                     Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
             }
             bool lookout = r.Role == MarketRole.Sailor && here == Errand.Quay;
-            Point face = here == Errand.Well ? ground.Well.Grip :
+            Point face = table ? house.Bench :
+                         casting ? r.Position + new Point(Math.Sign(r.Position.X - island.Port.Landing.X) * 2, 0) :
+                         here == Errand.Well ? ground.Well.Grip :
                          shift || lookout ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
                          here == Errand.Quay ? island.Port.Landing - new Point(0, 2) : r.Destination;
             // Short pauses between bouts stay at the same place and leave
@@ -150,6 +156,34 @@ namespace Labyrinth.Life
             }
             else if (--m.Work > 0) return;
 
+            if (table && house.Fish)
+            {
+                // The parcel is still in hand. Neither a sale nor a new trip.
+                bool missed = m.Missed;
+                Assign(ref r, m, Errand.Market);
+                m.Missed = missed;
+                return;
+            }
+            // The guild shares freight. A returning fisher checking lines
+            // or a market hand at the landing can relieve a non-carrier.
+            if (here == Errand.Quay && !table && !casting && (!shift || fishing && m.Trips > 0) &&
+                island.Port.Harbor.Wharf.Store && r.CapacityKg > 0 &&
+                Inventory(here, Goods.Meal) > 0 && Fits(r, m, Errand.Market, 1))
+            {
+                ToTable(ref r, m, 1);
+                return;
+            }
+            if (fishing && !casting)
+            {
+                if (CanKeepWatch(r, m) && !m.Site.Cast.Equals(default(Point)))
+                    Assign(ref r, m, Errand.Quay, m.Site.Cast);
+                else
+                {
+                    m.Since[site] = 0;
+                    Next(ref r, m);
+                }
+                return;
+            }
             m.Trips++;
             m.Since[site] = 0;
             if (here == Errand.Serve && counter != null)
@@ -262,7 +296,7 @@ namespace Labyrinth.Life
         bool Collecting(in Resident r) => r.LoadKg == 0 && r.CapacityKg > 0 && Clock < Rules.Dusk &&
             !FieldStop(r, minds[r.Id]) &&
             (r.Errand == Errand.Well || r.Errand == Errand.Garden || r.Errand == Errand.Mill ||
-             r.Errand == Errand.Quay && r.Occupation == Trade.Fish && r.Role != MarketRole.Sailor ||
+             r.Errand == Errand.Quay && (AtTable(r, out _) || r.Occupation == Trade.Fish && r.Role != MarketRole.Sailor) ||
              r.Errand == Errand.Market && (r.Occupation == Trade.Inn || r.Occupation == Trade.Market ||
                                           MissedMeal(minds[r.Id])));
 
@@ -280,6 +314,12 @@ namespace Labyrinth.Life
                     destination = WaterFor(r, m);
                     break;
                 case Errand.Quay:
+                    if (AtTable(r, out _))
+                    {
+                        goods = Goods.Meal;
+                        destination = Errand.Market;
+                        break;
+                    }
                     goods = Goods.Fish; shelf = false;
                     destination = Errand.Market;
                     count = Math.Min(count, (int)(Rules.Stream(m.Random, (ulong)m.Trips) % 8));
@@ -308,7 +348,9 @@ namespace Labyrinth.Life
             if (shelf) stores[(int)here, (int)goods] -= count;
             r.Load = goods;
             r.LoadKg = count;
-            Assign(ref r, m, destination);
+            if (here == Errand.Quay && goods == Goods.Fish && PierWork(r, m))
+                ToTable(ref r, m, 0);
+            else Assign(ref r, m, destination);
             Cue(Source.Resident, r.Id, LifeCue.Collect, r.Motion, 0.55f, count, goods);
         }
     }

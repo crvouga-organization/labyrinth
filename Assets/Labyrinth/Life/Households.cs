@@ -157,7 +157,10 @@ namespace Labyrinth.Life
                     nearest = walk;
                     seller = i;
                 }
-                OpenStore(trade);
+                // A sailor's opening surplus is freight awaiting collection.
+                if (r.Role == MarketRole.Sailor && p.Harbor.Wharf.Store)
+                    stores[(int)Errand.Quay, (int)Goods.Meal]++;
+                else OpenStore(trade);
             }
             MountWork(market);
             sites[(int)Errand.Mill] = Workplace(Trade.Mill, p.Wheel, p.Center);
@@ -420,7 +423,8 @@ namespace Labyrinth.Life
                 if (AtBucket(ref r, m)) Service(ref r, m);
                 return;
             }
-            float reach = r.Errand == Errand.Serve ? 0.17f : 0.82f;
+            float reach = AtTable(r, out _) || PierWork(r, m) && r.Destination.Equals(m.Site.Cast)
+                ? .12f : r.Errand == Errand.Serve ? 0.17f : 0.82f;
             if (!ApproachWork(ref r, m, r.Destination, reach, Collecting(r))) return;
             if (!Contact(r, r.Destination, reach))
             {

@@ -143,12 +143,13 @@ namespace Labyrinth.Checks
                     if (Tending(x, site)) arrival = n;
                 }
                 if (arrival == 0) continue;
-                if (first == 0 && !x.Destination.Equals(site))
+                bool fishing = original.Role == MarketRole.Fisher && town.Port.Harbor.Wharf.Count > 0;
+                if (first == 0 && (fishing ? x.Errand != Errand.Quay : !x.Destination.Equals(site)))
                 {
                     first = n;
                     if (x.Load == Goods.Fish) landed = x.LoadKg;
                 }
-                if (other == 0 && !y.Destination.Equals(site))
+                if (other == 0 && (fishing ? y.Errand != Errand.Quay : !y.Destination.Equals(site)))
                 {
                     other = n;
                     if (y.Load == Goods.Fish) changed = y.LoadKg;
@@ -250,7 +251,7 @@ namespace Labyrinth.Checks
             var replay = Reload(town, late);
             int delivered = 0;
             var previous = first;
-            for (int n = 2; n <= 180 * Rules.Hz; n++)
+            for (int n = 2; n <= Rules.Day && late.Clock != 0; n++)
             {
                 LifeTick(town, late, crew);
                 LifeTick(town, replay, crew);
@@ -262,7 +263,7 @@ namespace Labyrinth.Checks
                 {
                     if (e.Source != Source.Resident || e.Id != id || e.Cue != LifeCue.Deliver) continue;
                     Require(delivered == 0 && e.Goods == start.Load && e.Amount == start.LoadKg &&
-                            e.Position.Distance(start.Destination) <= 0.82f, "late shipment changed or paid twice");
+                            e.Position.Distance(town.Port.Market) <= 0.82f, "late shipment changed or paid twice");
                     delivered = n;
                 }
                 if (delivered == 0)
@@ -273,7 +274,8 @@ namespace Labyrinth.Checks
             var end = late.Residents[id];
             Require(delivered > 0 && end.InBed && end.LoadKg == 0 && end.Deliveries == start.Deliveries + 1 &&
                     end.Misses == start.Misses + 1 && late.Save().AsSpan().SequenceEqual(replay.Save()),
-                    "late delivery lost its miss, return or replay");
+                    $"late {id} delivery +{delivered}, {end.Errand}, {end.LoadKg}kg, {end.Misses - start.Misses} misses, " +
+                    $"{end.DelayedTicks} delayed, {end.Position.Distance(end.Destination):F2}m to go");
             Console.WriteLine($"  {start.Role} {id} at night, {start.LoadKg}kg delivered +{delivered}, " +
                               $"home +{late.Tick - morning.Tick}, one miss, {end.DelayedTicks} delayed ticks with replay");
         }
@@ -284,6 +286,13 @@ namespace Labyrinth.Checks
         {
             var crew = Array.Empty<Sailor>();
             var start = village.Residents[id];
+            // A neighbouring diner can take the control portion during
+            // service. Fork immediately before this diner finishes.
+            var probe = Reload(town, village);
+            for (int n = 0; n < 10 * Rules.Hz && probe.Residents[id].Errand == Errand.Inn; n++)
+                LifeTick(town, probe, crew);
+            village = Reload(town, village);
+            while (village.Tick + 1 < probe.Tick) LifeTick(town, village, crew);
             Village Kitchen(int portions)
             {
                 var save = village.Save();
@@ -301,11 +310,8 @@ namespace Labyrinth.Checks
             }
             var empty = Kitchen(0);
             var fed = Kitchen(1);
-            for (int n = 0; n < 10 * Rules.Hz && empty.Residents[id].Errand == Errand.Inn; n++)
-            {
-                LifeTick(town, empty, crew);
-                LifeTick(town, fed, crew);
-            }
+            LifeTick(town, empty, crew);
+            LifeTick(town, fed, crew);
             var diner = empty.Residents[id];
             Require(diner.Errand == Errand.Market && diner.Meals == start.Meals &&
                     fed.Residents[id].Meals == start.Meals + 1 && diner.Position.Equals(fed.Residents[id].Position) &&
@@ -339,6 +345,110 @@ namespace Labyrinth.Checks
                     $"kitchen trip {id} gesture {handled}, parcel {picked}, ended {end.Errand}, meals {end.Meals - start.Meals}");
             Console.WriteLine($"  {start.Role} {id} fetched 1kg and ate after {end.Metres - start.Metres:F1}m, " +
                               $"two reloads, supplied control ate on site");
+        }
+
+        static void OccupiedTable(ISettlement town, Village morning, int id)
+        {
+            var blocked = Reload(town, morning);
+            var start = blocked.Residents[id];
+            var witness = LifeWitness(town, start.Destination);
+            witness.Y = Harbor.Deck;
+            while (blocked.Residents[id].Position.Distance(start.Destination) > 1.25f &&
+                   blocked.Tick - morning.Tick < 45 * Rules.Hz)
+                LifeTick(town, blocked, Array.Empty<Sailor>());
+            var crew = new[] { witness };
+            int near = 0;
+            while (near < 3 * Rules.Hz && blocked.Tick - morning.Tick < 60 * Rules.Hz)
+            {
+                LifeTick(town, blocked, crew);
+                var r = blocked.Residents[id];
+                float gap = r.Position.Distance(witness.Position);
+                if (gap < 2 && r.DelayedTicks > start.DelayedTicks) near++;
+                Require(gap >= .59f && r.LoadKg == start.LoadKg && r.Destination.Equals(start.Destination) &&
+                        r.Deliveries == start.Deliveries, "worked through occupied bench");
+            }
+            Require(near >= 3 * Rules.Hz, "visitor never intercepted the basket");
+            var resumed = Reload(town, blocked);
+            crew = Array.Empty<Sailor>();
+            for (int n = 0; n < 20 * Rules.Hz && blocked.Residents[id].Destination.Equals(start.Destination); n++)
+            {
+                LifeTick(town, blocked, crew);
+                LifeTick(town, resumed, crew);
+                SameLifeEvents(blocked, resumed);
+            }
+            var end = blocked.Residents[id];
+            Require(!end.Destination.Equals(start.Destination) && end.LoadKg == start.LoadKg &&
+                    end.Deliveries == start.Deliveries && resumed.Save().AsSpan().SequenceEqual(blocked.Save()),
+                    "failed to resume at cleared bench");
+        }
+
+        static void QuayDays(string[] seeds)
+        {
+            foreach (string seed in seeds)
+            {
+                var town = (ISettlement)Surveyor.Survey(ulong.Parse(seed), 1, null, default);
+                var v = new Village(town);
+                var h = town.Port.Harbor;
+                var crew = Array.Empty<Sailor>();
+                int freight = v.Inventory(Errand.Quay, Goods.Meal);
+                Console.WriteLine($"{seed} houses {h.Wharf.Count}, abandoned {town.Port.Abandoned}, freight {freight}");
+                if (town.Port.Abandoned)
+                    Require(v.Residents.Length == 0 && v.Stock > 0 && freight == 0, "deserted wharf employed a carrier");
+                var carried = new int[v.Residents.Length];
+                var split = new bool[carried.Length];
+                int caught = 0, packed = 0, unloaded = 0, delivered = 0;
+                bool replay = false;
+                do
+                {
+                    LifeTick(town, v, crew);
+                    foreach (var e in v.Events)
+                    {
+                        if (e.Source != Source.Resident || h.Wharf.Count == 0) continue;
+                        var r = v.Residents[e.Id];
+                        if (e.Cue == LifeCue.Work && r.Load == Goods.Fish && carried[e.Id] > 0 && !split[e.Id])
+                        {
+                            Require(r.Position.Distance(h.Wharf.House(h, 0).At(3.97f)) <= .12f, "split away from table");
+                            split[e.Id] = true;
+                            packed += r.LoadKg;
+                        }
+                        if (e.Cue == LifeCue.Collect && r.Errand == Errand.Market && r.Load == Goods.Fish)
+                        {
+                            Require(h.OnPier(r.Position) && MathF.Abs(r.Position.X - h.Landing.X) > .9f &&
+                                    r.Role == MarketRole.Fisher, "fishing in the aisle");
+                            caught += r.LoadKg;
+                            carried[e.Id] = r.LoadKg;
+                            if (!replay)
+                            {
+                                if (town.Seed == 7) OccupiedTable(town, v, r.Id);
+                                LateParcel(town, v, r.Id);
+                                replay = true;
+                            }
+                        }
+                        if (e.Cue == LifeCue.Collect && r.Load == Goods.Meal && r.Errand == Errand.Market && h.OnPier(r.Position))
+                        {
+                            Require(r.Position.Distance(h.Wharf.House(h, 1).At(3.97f)) <= .12f,
+                                    "freight away from store");
+                            unloaded += r.LoadKg;
+                            carried[e.Id] = r.LoadKg;
+                        }
+                        if (e.Cue == LifeCue.Deliver && carried[e.Id] > 0)
+                        {
+                            Require(e.Amount == carried[e.Id] && e.Position.Distance(town.Port.Market) <= .82f &&
+                                    (e.Goods != Goods.Fish || split[e.Id]), "lost or bypassed parcel");
+                            delivered += carried[e.Id];
+                            carried[e.Id] = 0;
+                            split[e.Id] = false;
+                        }
+                    }
+                } while (v.Clock != 0 && v.Tick < 3 * Rules.Day);
+                foreach (var r in v.Residents)
+                    if (r.Role is MarketRole.Fisher or MarketRole.Sailor)
+                        Console.WriteLine($"  {r.Role} {r.Id} {r.Metres:F1}m, {r.Deliveries} deliveries, {r.Misses} misses, " +
+                                          $"{r.DelayedTicks} delayed ticks, {r.LoadKg}kg {r.Errand}");
+                Console.WriteLine($"  fish {caught}kg, split {packed}, freight carried {unloaded}, market received {delivered}, meals {v.Meals}");
+                Require(unloaded + v.Inventory(Errand.Quay, Goods.Meal) == freight &&
+                        caught == packed && delivered == caught + unloaded, "unfinished quay trip");
+            }
         }
 
         static void OccupationChecks()
@@ -404,7 +514,8 @@ namespace Labyrinth.Checks
                             continue;
                         }
                         Require(carrier.Role == MarketRole.Fisher && carrier.Errand == Errand.Market &&
-                                e.Position.Distance(town.Port.Landing) <= 0.82f, "catch away from its landing");
+                                (town.Port.Harbor.Wharf.Count == 0 ? e.Position.Distance(town.Port.Landing) <= 0.82f :
+                                 town.Port.Harbor.OnPier(e.Position)), "catch away from its landing");
                         if (fisher < 0 && day == 1)
                         {
                             fisher = e.Id;
