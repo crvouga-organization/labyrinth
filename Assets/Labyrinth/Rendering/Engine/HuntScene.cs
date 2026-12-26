@@ -117,7 +117,7 @@ namespace Labyrinth.Rendering
                         else Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
                         coals = Shape(kind + 1, Fittings.CampCoals);
                         var bed = root.position + Vector3.up * stand.Lift;
-                        hearths.Add((i, bed, Fire(bed + Vector3.up * .8f, 11, 3.4f)));
+                        hearths.Add((i, bed, Fire(bed + Vector3.up * HearthLight.Height, HearthLight.Range, HearthLight.Power)));
                         break;
                     case SpotKind.Hold:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hold, 0, plan)));
@@ -139,7 +139,7 @@ namespace Labyrinth.Rendering
                 light.transform.position = at;
                 light.type = LightType.Point;
                 light.shadows = LightShadows.None;
-                light.color = new Color(1, .62f, .28f);
+                light.color = new Color(1, HearthLight.Green, HearthLight.Blue);
                 light.range = range;
                 fires.Add((light, power));
                 return light;
@@ -271,7 +271,7 @@ namespace Labyrinth.Rendering
                 float t = Mathf.Clamp01((run.AwakeTicks - 1 + alpha) / 45f);
                 falls[i].localPosition = At(plan.Falls[i].At, plan.Falls[i].Y - 4.4f * (1 - t * t));
             }
-            float flicker = 1 + .1f * Mathf.Sin(time * 11.3f) + .07f * Mathf.Sin(time * 17.9f + 1);
+            float flicker = HearthLight.Flicker(time);
             for (int i = 0; i < fires.Count; i++) fires[i].Source.intensity = fires[i].Power * flicker;
             foreach (var (spot, at, source) in hearths)
             {
@@ -280,7 +280,7 @@ namespace Labyrinth.Rendering
                 if (source.enabled != burns) source.enabled = burns;
                 if (!burns || (at - eye).sqrMagnitude >= PropRange * PropRange) continue;
                 Draw(coals, Matrix4x4.Translate(at));
-                Burn(AirKind.Fire, at + Vector3.up * .10f, .75f, .95f, time + at.x);
+                Burn(AirKind.Fire, at + Vector3.up * HearthLight.Flame, HearthLight.Width, HearthLight.Rise, time + at.x);
             }
 
             if (run.Piles.Count > 0)

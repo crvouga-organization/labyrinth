@@ -309,12 +309,24 @@ internal static partial class Shot {
     data.AddRange(new[] { eye.X, eye.Y, eye.Z, 0, reach[0], reach[1], reach[2], 1f / map });
     // The lamps the game would light for this picture, and with a share of 0 the others that reach it.
     Span<Vector4> sides = stackalloc Vector4[4]; ForestPicker.Planes(view, sides); Pick.Choose(lamps.Select(x => (x.Center, x.Range)).ToList(), eye, sides);
-    var share = Pick.Share; var touching = new List<int>(); for (int i = 0; i < lamps.Count; i++) { bool on = true; foreach (var p in sides) on &= p.X * lamps[i].Center.X + p.Y * lamps[i].Center.Y + p.Z * lamps[i].Center.Z + p.W > -lamps[i].Range; if (on) touching.Add(i); }
+    var share = Pick.Share; var touching = new List<int>();
+    for (int i = 0; i < lamps.Count; i++)
+      if (LampPick.Touches(lamps[i].Center, lamps[i].Range, sides)) touching.Add(i);
     float dusk = Math.Clamp((.16f - s.Sun.Y) * 4, 0, 1), amount = MathF.Max(dusk, .5f * rain);
     if (amount <= .005f) touching.Clear();
     if (Seen[^1].Count == 1) Console.WriteLine($"  view {Seen.Count}: {touching.Count} of {lamps.Count} lamps reach the picture, {touching.Count(i => share[i] > 0)} are lit");
     // The viewer chooses from them for each draw.
-    var own = Burning(Seen.Count - 1, Seen[^1].Count - 1); data.AddRange(new[] { (float)touching.Count + Warm.Count + own.Count, 0, 0, 0 });
+    var own = Burning(Seen.Count - 1, Seen[^1].Count - 1);
+    int lampCount = data.Count;
+    data.AddRange(new[] { (float)touching.Count + Warm.Count + own.Count, 0, 0, 0 });
+    // As in HuntScene, fires remain lit independently of the window lamps.
+    float powerOfFire = HearthLight.Power * HearthLight.Flicker(seconds % 4096);
+    V fire = FireTint * powerOfFire;
+    foreach (var at in Hearths) {
+      if (!LampPick.Touches(at, HearthLight.Range, sides)) continue;
+      data[lampCount]++;
+      data.AddRange(new[] { at.X, at.Y, at.Z, 1 / (HearthLight.Range * HearthLight.Range), fire.X, fire.Y, fire.Z, 1 });
+    }
     foreach (var (at, power, range) in Warm) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / (range * range), power, power * .448f, power * .119f, 1 });
     foreach (var at in own) data.AddRange(new[] { at.X, at.Y, at.Z, 1 / (15f * 15), 4.6f, 4.6f * .477f, 4.6f * .119f, 1 }); // HuntScene.Lantern
     foreach (int i in touching) { var x = lamps[i]; float p = x.Strength * amount; data.AddRange(new[] { x.Center.X, x.Center.Y, x.Center.Z, 1 / (x.Range * x.Range), p, p * .434f, p * .084f, share[i] }); }

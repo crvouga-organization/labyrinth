@@ -161,7 +161,15 @@ internal static partial class Shot {
     Part(Fittings.Coffer(false), w.Chest, chest, w.Sluice.Outward.Yaw);
     Part(Fittings.Coffer(true), Chest.Hinge(w), chest + Chest.Rim, w.Sluice.Outward.Yaw);
     var plan = Run = ThisRun();
-    void Prop(Spot q) {
+    // The island as it is on the first morning, or as DAY and DONE=1 leave it.
+    var run = new RunState(plan);
+    if (Environment.GetEnvironmentVariable("DAY") is string day) run.Day = byte.Parse(day);
+    if (Environment.GetEnvironmentVariable("DONE") == "1") {
+      run.Planked = 255;
+      for (int i = 0; i < plan.Spots.Count; i++) run.Spots[i] |= RunState.Opened | RunState.Cut;
+    }
+    void Prop(int index) {
+      var q = plan.Spots[index];
       switch (q.Kind) {
         case SpotKind.Person:
           if (q.AtCounter || q.Arg == (byte)Person.Sedge) break;
@@ -187,28 +195,21 @@ internal static partial class Shot {
         case SpotKind.Hearth:
           var stand = plan.SupportAt(q);
           Part(stand.Lift > 0 ? Fittings.FireStand(stand) : Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw);
-          if (q.Ring == Ring.Heart) break; // the end of the Warden lights that one
+          if (!run.Burning(index)) break;
           float bed = plan.EmberY(q);
-          Part(Fittings.CampCoals(), q.At, bed, 0); Burn(AirKind.Fire, q.At.X, bed + .10f, q.At.Z, .75f, .95f, .4f); break;
+          Part(Fittings.CampCoals(), q.At, bed, 0); Hearth(q.At, bed); break;
         case SpotKind.Hold: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw); Part(Fittings.HungRope(), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break;
         default: Part(Fittings.Prop(q.Kind, q.Arg, plan), q.At, q.Y, q.Facing.Yaw); break;
       }
     }
-    foreach (var q in plan.Spots) Prop(q);
+    for (int i = 0; i < plan.Spots.Count; i++) Prop(i);
     PuzzleFixtures(plan, (shape, m) => {
       Pieces.Add((points.Count, ids.Count)); int first = points.Count;
       foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail, v.Lean), rows));
       foreach (int i in shape.Indices) ids.Add(i + first);
     });
 
-    // The island as it is on the first morning, or as DAY and DONE=1 leave it.
-    var run = new RunState(plan);
-    if (Environment.GetEnvironmentVariable("DAY") is string day) run.Day = byte.Parse(day);
-    if (Environment.GetEnvironmentVariable("DONE") == "1") {
-      run.Planked = 255;
-      for (int i = 0; i < plan.Spots.Count; i++) run.Spots[i] |= RunState.Opened | RunState.Cut;
-    }
     foreach (var piece in IslandPieces.For(plan, S))
       if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
     Blocks.Clear(); Beds.Clear();
