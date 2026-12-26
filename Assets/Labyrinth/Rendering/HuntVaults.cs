@@ -22,23 +22,31 @@ namespace Labyrinth.Rendering
             const float shoulder = VaultRib.Width * .5f;
             const int cuts = 23;
             const float pitch = PI / cuts;
+            const float recessed = .087f, clearance = 6, rim = .052f;
+            float rise = 0;
 
             // The impost is cut back into a wall. It never projects into
             // the opposite aisle or down as far as a head or raised load.
             for (int s = -1; s <= 1; s += 2)
             {
+                if (m.Area == AreaKind.Heart)
+                {
+                    var foot = rib.At + rib.Across * (s * (radius - recessed));
+                    for (int j = -1; j <= 1; j++)
+                        rise = Max(rise, m.Ground(foot + rib.Across.Right * (j * (shoulder + rim))) + clearance - rib.Spring);
+                }
                 void Course(float y, float height, float nose, float width, uint color)
                 {
                     // The survey measures the aisle. In the king's hall the
                     // full six metres must also clear the projecting course
                     // at the wall, where the ground can be markedly higher.
                     const float bevel = .009f;
-                    if (rib.Spring - rib.Floor < 6.62f) nose = Min(nose, .087f);
+                    if (rib.Spring - rib.Floor < 6.62f) nose = Min(nose, recessed);
                     else if (m.Area == AreaKind.Heart)
                     {
                         var outwards = rib.Across * s;
                         var toe = rib.At + outwards * (radius - nose);
-                        float limit = rib.Spring + y - height * .5f - 6;
+                        float limit = rib.Spring + y - height * .5f - clearance;
                         bool high = m.Ground(toe) > limit;
                         for (int end = -1; end <= 1 && !high; end += 2)
                         {
@@ -46,7 +54,7 @@ namespace Labyrinth.Rendering
                             high = m.Ground(toe + along * (width * .5f - bevel)) > limit ||
                                    m.Ground(toe + along * (width * .5f) + outwards * bevel) > limit;
                         }
-                        if (high) nose = Min(nose, .087f);
+                        if (high) nose = Min(nose, recessed);
                     }
                     float longSide = depth + nose;
                     var at = origin + x * (s * (radius + (depth - nose) / 2)) + Y * y;
@@ -59,7 +67,19 @@ namespace Labyrinth.Rendering
                 Course(-.07f, .14f, .36f, 1.76f, Dye(rock, 0xe2d8bc, .17f));
             }
 
-            Vector3 Stone(float a, float r, float w) => origin + (x * Cos(a) + Y * Sin(a)) * r + z * w;
+            // A low spring lets a round soffit turn into the aisle before
+            // clearing the bank. Widen the inner ellipse just enough for
+            // the recessed line at that height. Leave the outer curve, half
+            // the bearing depth, the spring and the crown where they were.
+            float room = Sqrt(Max(0, 1 - rise * rise / (radius * radius)));
+            float spread = room > 0 ? Rules.Clamp((radius - recessed) / room - radius, 0, depth * .5f) : depth * .5f;
+            Vector3 Stone(float a, float r, float w)
+            {
+                var p = origin + (x * Cos(a) + Y * Sin(a)) * r + z * w;
+                if (spread <= 0) return p;
+                float inner = Rules.Clamp((radius + depth - r) / depth, 0, 1);
+                return p + x * (Cos(a) * spread * inner);
+            }
             for (int i = 0; i < cuts; i++)
             {
                 bool key = i == cuts / 2;
@@ -98,8 +118,8 @@ namespace Labyrinth.Rendering
                                 tone, Matte, Corner(j, next, reach * side), panel);
                         }
                     }
-                    Rim(0, half, chip, half + .052f, edge);
-                    float seat = half + .052f, face = seat, inset = chip;
+                    Rim(0, half, chip, half + rim, edge);
+                    float seat = half + rim, face = seat, inset = chip;
                     if (key)
                     {
                         Rim(chip, seat, chip + .067f, seat, stone);
