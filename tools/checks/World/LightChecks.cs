@@ -38,6 +38,14 @@ namespace Labyrinth.Checks
                     !light.Blocks(edge,watch+1.2f,edge,watch+1.5f,0,0), "Missing landing guard or sight over it");
             Body keeper = new Body(c, light.Datum + LightStation.Floor);
             const float r = Mechanics.SailorRadius, offset = LightStation.Pace;
+            Point last = LightStation.Radial(LightStation.Steps - .5f) * offset;
+            Point dash = -last.Right.Unit * 4;
+            var guided = Expedition.StairVelocity(last, dash);
+            float feet = LightStation.Watch - .5f * LightStation.Rise;
+            float speed = (LightStation.Bearing(last + guided * Rules.Seconds, feet) - feet) * Rules.Hz;
+            Require(speed > 0 && speed * speed / (2 * Mechanics.Gravity) < .025f &&
+                    Expedition.StairVelocity(last, last.Unit * 4).Equals(last.Unit * 4),
+                "Stair throws a running sailor over the landing or checks a step across the store");
             void Go(Point to, string place)
             {
                 for (int i = 0; i < 60; ++i)

@@ -39,6 +39,9 @@ namespace Labyrinth.Simulation
                 {
                     if (b.On(Support.Ship) && ShipLayout.InHatch(b.Position - Harbor.Ship) && v.Squared > 9)
                         v = v.Unit * 3;
+                    Point turn = b.Position - Island.Port.Beacon;
+                    if (turn.Squared <= LightStation.Rim * LightStation.Rim && QuayFitting.Light(Island).Winding)
+                        v = StairVelocity(turn, v);
                     if (b.On(Support.Boat) && frame.Launch.Slope > 0 && frame.Launch.Local(b.Position).Z > frame.Launch.Heel - .25f &&
                         v.Squared > 9) v = v.Unit * 3;
                     v += Drift(b) * Rules.Hz;
@@ -100,6 +103,18 @@ namespace Labyrinth.Simulation
             float wish = next.Local(feet+velocity*Rules.Seconds).Z;
             float correction = wish-MathF.Max(edge,here-.04f);
             return correction > 0 ? velocity-next.Forward*(correction*Rules.Hz) : velocity;
+        }
+
+        // At a run across the landing, the slope would send a capsule
+        // upwards at over 2 m/s. Follow at most four nosings per second
+        // around the spindle. A radial step in the store stays unrestricted.
+        internal static Point StairVelocity(Point offset, Point velocity)
+        {
+            float radius2 = offset.Squared;
+            if (radius2 <= LightStation.Core * LightStation.Core || radius2 > LightStation.Rim * LightStation.Rim) return velocity;
+            float sweep = MathF.Abs(velocity.Dot(offset.Right));
+            float limit = 4 * LightStation.StepArc * radius2;
+            return sweep > limit ? velocity * (limit / sweep) : velocity;
         }
 
         static Point Towards(Point d, float response, float max) =>

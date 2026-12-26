@@ -50,7 +50,9 @@ namespace Labyrinth.Tests.Journey
                 Point target = c + LightStation.Radial(step) * LightStation.Pace;
                 walk.Go(target, witness: StepHeight);
                 float expect = floor + Math.Min(step, LightStation.Steps) * LightStation.Rise;
-                walk.Check(MathF.Abs(previous - expect) < .14f, $"wrong height on step {step} of pass {way}");
+                walk.Check(MathF.Abs(previous - expect) < .14f,
+                    $"step {step} of pass {way} at {previous - floor:F3} m, expected {expect - floor:F3} m, " +
+                    $"vertical {walk.game.Seat(0).Body.Vertical:F3} m/s, support {walk.game.Seat(0).Body.Support}");
                 if (i == LightStation.Steps + 2 || step == 29)
                 {
                     var at = walk.Here;
