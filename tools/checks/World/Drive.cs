@@ -92,6 +92,7 @@ namespace Labyrinth.Checks
                             $"Freight crosses the mill on {town.Seed} at {i}");
             }
             CheckSpindle(town, ground, shaft);
+            DistrictChecks.CheckGrist(town, art, shaft, ground);
             Console.WriteLine($"Drive {town.Seed} run={Abs(start - wall):F3}m seat={d.Axle - shaft.Floor:F3}m " +
                               $"bank={side} moving={moving.Length} fixed={fixedParts.Length}");
         }

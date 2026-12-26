@@ -167,6 +167,22 @@ namespace Labyrinth.Checks
                     throw new InvalidOperationException($"Sailor still falling at {b} on {tag}");
                 }
                 To(room.Turn);
+                if (h.Work == Trade.Mill)
+                {
+                    var mill = MillShaft.For(town).Grist;
+                    if (mill.Fitted)
+                    {
+                        Point turn = mill.Turn(room), stance = mill.Stance(room);
+                        To(turn);
+                        To(stance);
+                        Require(stance.Distance(mill.Outlet) < Harbor.Reach &&
+                                contacts.Clear(stance, eye, mill.Outlet + mill.Axis * .015f, room.Floor + .67f) &&
+                                !contacts.Clear(stance, eye, mill.Center, room.Floor + .67f),
+                                $"Missing working stance at the meal spout on {tag}");
+                        To(turn);
+                        To(room.Turn);
+                    }
+                }
                 bool hall = h.Work == Trade.Inn && room.HalfWidth >= 5 && room.Depth >= 8;
                 bool shop = h.Work == Trade.Market && room.HalfWidth >= 4.5f && room.Depth >= 7;
                 Require((room.Counter.Length > 0) == (hall || shop),

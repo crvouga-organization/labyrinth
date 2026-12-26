@@ -76,6 +76,26 @@ one timber deck between floors. The fitted room retains its 3,600
 triangle limit. Check the additional structural frame separately at
 1,800 triangles and 3,800 vertices, inside the same district budget.
 
+### Grinding floor
+
+The [wheel train at Cobham Mill](https://www.cobhammill.org.uk/mill-machinery/)
+and [Renfrewshire’s mill interpretation](https://www.romhc.org.uk/our-projects/renovation-of-the-old-mill/completion-and-the-interpretation-boards/)
+informed the right-angle drive, covered stone and gravity feed. The island
+sets the wheel immersion, river speed, wet bank and dry mill floor.
+The pit wheel keeps 77 mm below the moving rim, up to a 668 mm radius.
+Its hardwood teeth turn on the same shaft, in the same draw batch and
+at the same angle as the waterwheel. River spray stops at the end journal.
+The output gearing and runner are inside the case. Its wooden feed rises
+to the ceiling beneath the loading hoist. The stock and departure ledger
+belong to the village. A bag and filling at the hopper are dressing, with
+no independent grain balance.
+
+Run `./lab check world --epochs --seed 7` and repeat for abandoned seed 11.
+Raising the floor without changing the race reduces the pit wheel and tooth
+count. Check the full sweep and measure the screen through the stationary
+case. The wheel has at most 700 moving triangles and the casing at most
+850 fixed triangles. The mill stays within the district budget.
+
 ### Lane and low growth
 
 Observed wear above 0.68 allows setts where the port is still in use.

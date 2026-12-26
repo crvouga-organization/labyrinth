@@ -125,6 +125,15 @@ namespace Labyrinth.World
                 // on the wheel. HousePads requires a seat at a new mill.
                 if (shaft.Connected && !Fits(shaft.Sleeve.Box)) return false;
                 if (shaft.Bearing && !Fits(shaft.Pedestal.Box)) return false;
+                if (shaft.Grist.Fitted && (!Fits(shaft.Grist.Pit.Box) || !Fits(shaft.Grist.Frame.Box))) return false;
+                if (shaft.Grist.Fitted)
+                {
+                    var mill = shaft.Grist;
+                    Point turn = mill.Turn(room), stance = mill.Stance(room);
+                    if (stance.Distance(mill.Outlet) > Harbor.Reach) return false;
+                    foreach (var part in room.Solids(plot.Walls))
+                        if (Cuts(room.Turn, turn, part) || Cuts(turn, stance, part)) return false;
+                }
             }
             return true;
         }

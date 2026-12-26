@@ -155,6 +155,7 @@ namespace Labyrinth.Art
             bool upperFloor = plot.Use == Trade.Inn && height > 4.8f;
             float eave = face.Plate(height,Min(w,d),upperFloor);
             if (shaft.Bearing) eave = Max(eave,shaft.Axle-sill+Cheek+.15f);
+            if (shaft.Grist.Fitted) eave = Max(eave,shaft.Grist.Crown-sill+.234f);
             V front = basePoint+outwards*d;
             V door = At(at,sill);
             int hand = drive == outwards ? (V.Dot(At(shaft.Wall,sill)-door,across) > 0 ? -1 : 1) :
@@ -305,6 +306,8 @@ namespace Labyrinth.Art
             else if (drive != -outwards)
                 HouseLight(back+Y*1.454f,-outwards,false,2*w-.15f,face,room,flowers:plot.Use == Trade.Garden ? key : null);
             Entry(door,across,outwards,face.Paint,key,Traffic(home,yard));
+            if (shaft.Grist.Fitted)
+                GrindingFloor(shaft.Grist,sill+eave,face.Frame,face.Paint,home);
             if (room.Loft.Built) GalleryFrame(room.Loft,sill+eave,face.Frame,dye);
             if (occupied)
                 Furnish(home.Value,room,job,eave,finish,trim);

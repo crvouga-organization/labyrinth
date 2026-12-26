@@ -54,6 +54,7 @@ namespace Labyrinth.Life
         List<Relative> Kin(ISettlement town, int most)
         {
             var kin = new List<Relative>();
+            var shaft = MillShaft.For(town);
             for (int i = 0; i < town.Homes.Count; i++)
             {
                 var lease = town.Homes[i];
@@ -67,7 +68,7 @@ namespace Labyrinth.Life
                     var own = new Home(home, at);
                     return ground.Clear(at, home.Turn, Shoulder, home.Plot, own) && ground.Clear(home.Turn, at, Shoulder, home.Plot, own);
                 }
-                foreach (var (bed, headward) in Beds(lease, home, new Interior(lease, home.Walls), Open))
+                foreach (var (bed, headward) in Beds(lease, home, new Interior(lease, home.Walls), Open, shaft))
                     if (kin.Count < most)
                         kin.Add(new Relative(i, AgeOf(island.Seed, i, 1 + Place(kin, i)), new Home(home, bed), headward));
             }
@@ -84,7 +85,7 @@ namespace Labyrinth.Life
         // Unroll a mat clear of the walls, the furniture and the other mats,
         // with nobody asleep in the way from the door to another bed.
         internal static List<(Point Bed, Point Headward)> Beds(in Residence lease, in Home home, in Interior room,
-                                                                    Func<Point, bool> open)
+                                                                    Func<Point, bool> open, MillShaft shaft = default)
         {
             var found = new List<(Point, Point)>();
             Point n = home.Outward, u = n.Right, door = home.Door;
@@ -100,6 +101,12 @@ namespace Labyrinth.Life
             Take(home.Bedding); Take(room.Bench.On(home.Floor)); Take(room.Seat.On(home.Floor)); Take(room.Cupboard.On(home.Floor));
             foreach (var piece in room.PublicFittings()) Take(piece.On(home.Floor));
             if (room.Loft.Built) Take(room.Loft.Flight);
+            if (lease.Work == Trade.Mill && shaft.Grist.Fitted)
+            {
+                Take(shaft.Pedestal.Box);
+                Take(shaft.Grist.Pit.Box);
+                Take(shaft.Grist.Frame.Box);
+            }
             var ways = new List<(Point From, Point To)> { (door, home.Turn), (home.Turn, home.Bed) };
             if (room.Counter.Length > 0)
             {

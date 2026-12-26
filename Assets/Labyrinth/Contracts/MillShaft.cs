@@ -19,6 +19,7 @@ namespace Labyrinth.Contracts
         public readonly Point Start, Axis, Wall;
         public readonly float Axle, Floor;
         public readonly bool Connected, Bearing;
+        public readonly GristMill Grist;
         public float Inset => Bearing ? Inside : Socket;
         public Point Tip => Connected ? Wall + Axis * (Bearing ? End : Socket) : Start;
 
@@ -80,6 +81,7 @@ namespace Labyrinth.Contracts
             Bearing = Connected && axle - floor >= Headroom && axle + .232f <= room.Top &&
                 room.Contains(Wall + axis * Pin, -.56f) &&
                 (Abs(offset.Dot(normal.Right)) >= .41f + .566f || -offset.Dot(normal) >= door.Distance(bed) + 1.36f);
+            Grist = Bearing && normal.X == 0 ? new GristMill(Wall, axis, floor, axle, room) : default;
         }
 
         MillPart Section(float a, float b, float half, float lower, float upper)
@@ -123,6 +125,12 @@ namespace Labyrinth.Contracts
             yield return shaft.Timber;
             yield return shaft.Sleeve;
             if (shaft.Bearing) yield return shaft.Pedestal;
+            if (shaft.Grist.Fitted)
+            {
+                yield return shaft.Grist.Pit;
+                yield return shaft.Grist.Frame;
+                yield return shaft.Grist.Feed;
+            }
         }
     }
 

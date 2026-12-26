@@ -19,6 +19,15 @@ namespace Labyrinth.Rendering
         readonly Vector3[] round;
         public int Length => chunk.Vertices.Length;
 
+        // The dry pit wheel shares the waterwheel's angle. Only timber
+        // between the two outer journals can pick up river spray.
+        internal static bool InSpray(ILayeredIsland island, float x)
+        {
+            if (!(island is ISettlement site) || site.Drive.Radius <= 0) return true;
+            var drive = site.Drive;
+            return MathF.Abs(x - drive.Center.X) <= drive.HalfSpan + MillShaft.Projection + .0001f;
+        }
+
         public ChunkCorners(Chunk chunk, PigmentRows pigments, in Pennants pennants, ILayeredIsland water)
         {
             if (chunk.LeafFlex.Length != 0 && chunk.LeafFlex.Length != chunk.Vertices.Length)
@@ -58,7 +67,8 @@ namespace Labyrinth.Rendering
             get
             {
                 ref readonly var source = ref chunk.Vertices[i];
-                var corner = new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], chunk.Group == 3,
+                bool wetWheel = chunk.Group == 3 && InSpray(water, source.X);
+                var corner = new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], wetWheel,
                     chunk.LeafCorners.Length == 0 ? (byte)0 : chunk.LeafCorners[i], chunk.Bark, !chunk.CastsShadow,
                     panels.Length == 0 ? (byte)0 : panels[i], source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0,
                     water, cuts.Length == 0 ? (byte)0 : cuts[i], quarry,

@@ -284,12 +284,14 @@ namespace Labyrinth.Audio
             Point ear = scene.Listener;
             float left = MathF.Min(ear.Z, At.Z) - d.Center.Z;
             float right = MathF.Max(ear.Z, At.Z) - d.Center.Z;
-            if (!(d.Radius > 0) || left > d.Radius || right < -d.Radius) return 0;
+            float half = MathF.Max(d.Radius, GristMill.Largest);
+            if (!(d.Radius > 0) || left > half || right < -half) return 0;
             if (MillShaft.Wheel(d).Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.HalfWidth;
-            if (left > MillShaft.HalfWidth || right < -MillShaft.HalfWidth) return 0;
+            if (left > GristMill.Largest || right < -GristMill.Largest) return 0;
             var shaft = MillShaft.For(town);
             if (!shaft.Connected) return 0;
             // Approximate coverage as diameter divided by a two-metre span.
+            if (shaft.Grist.Screens(ear, scene.Y, At, Y)) return GristMill.Half;
             if (shaft.Bearing && shaft.Pedestal.Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.HalfWidth;
             if (shaft.Sleeve.Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.SleeveRadius;
             return shaft.Timber.Crosses(ear, scene.Y, At, Y, 0, 0) ? MillShaft.Radius : 0;

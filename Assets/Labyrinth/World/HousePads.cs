@@ -137,6 +137,7 @@ namespace Labyrinth.World
             Unless(mill.Use == Trade.Mill && shaft.Connected && MathF.Abs(d.Center.Z - b.Center.Z) <= b.Half.Z - 1,
                    "Mill axle misses the long wall");
             Unless(shaft.Bearing, "Mill axle misses its bearing");
+            Unless(shaft.Grist.Fitted, "No clearance at the milling stones");
             var join = shaft.Wall - shaft.Axis * MillShaft.Outside;
             Check(shaft.Start, join, shaft.Timber);
             Check(join, shaft.Wall, shaft.Sleeve);

@@ -163,6 +163,7 @@ namespace Labyrinth.Art
             var mount = Wheel(island);
             foreach (var street in art.Village(mount, groupByStreet)) yield return street;
             art.Mill(mount);
+            if (island is ISettlement town) art.PitWheel(MillShaft.For(town).Grist);
             yield return art.Take(3);
             // The accommodation is a separate, stationary batch. Keep
             // the launch and wheel in their own moving frames.
