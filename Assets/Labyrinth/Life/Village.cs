@@ -69,7 +69,7 @@ namespace Labyrinth.Life
             priorSheep = new Sheep[sheep.Length];
             flock = new Ewe[sheep.Length];
             neighbours = new Neighbour[count + Ewes + Rules.Crew];
-            approaches = new (int, Point)[count];
+            approaches = new (int, Point, float)[count];
             events = new LifeEvent[count * 6 + 64];
             Stock = island.Port.Stock;
             if (settlement != null)
@@ -79,9 +79,11 @@ namespace Labyrinth.Life
             }
             Crop = Farmer >= 0 ? Rules.Day : 0;
             Attendant = Settle();
+            hall = Taproom.Open(settlement);
             if (Attendant >= 0 && settlement != null)
                 counter = new CounterWalk(settlement, people[Attendant].Home);
             if (kin != null) { Settle(kin); FindHaunts(kin); }
+            for (int i = 0; i < households; i++) minds[i].Bench = SurveyBench(people[i]);
             if (Farmer >= 0) GrazeSites();
             Perch();
         }

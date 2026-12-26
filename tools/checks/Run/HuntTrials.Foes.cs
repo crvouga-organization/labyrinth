@@ -148,6 +148,122 @@ namespace Labyrinth.Checks.Run
             return (Lost(false), Lost(true), strayed);
         }
 
+        // A leading body keeps its ground. The following two must get room
+        // beside it by walking there, before a mouth can reach the boot.
+        internal float Colony()
+        {
+            using var scene = Stage(FoeKind.Rat);
+            int first = scene.Foe, second = Friend(scene, FoeKind.Rat, scene.It.At + scene.Ahead);
+            int last = second - 1;
+            scene.Run.Foes[last] = scene.Run.Foes[second];
+            scene.Run.Minds[last] = default;
+            ref var rear = ref scene.Run.Foes[last];
+            rear.At = rear.Anchor = scene.It.At + scene.Ahead * 2;
+            rear.Y = chart.First.Sample(rear.At).Y;
+            for (int i = last; i <= second; i++)
+            {
+                ref var f = ref scene.Run.Foes[i];
+                f.State = FoeState.Chase;
+                f.Timer = 180;
+                f.Target = 0;
+                f.Yaw = scene.It.Yaw;
+            }
+            var start = scene.Game.Checkpoint();
+            float nearest = float.PositiveInfinity;
+            const int stop = 18, witness = 29, end = Rules.Hz * 5;
+            foreach (bool interrupt in new[] { false, true })
+            {
+                using var g = Mount(start);
+                byte[] saved = null;
+                Point fixedAt = default;
+                int strikes = 0, hit = 0;
+                for (int t = 0; t < end; t++)
+                {
+                    if (interrupt && t == stop)
+                    {
+                        ref var lead = ref g.Hunt.Foes[first];
+                        fixedAt = lead.At;
+                        lead.State = FoeState.Stunned;
+                        lead.Timer = 30;
+                    }
+                    if (t == witness) saved = g.Checkpoint();
+                    Tick(g);
+                    if (interrupt && t >= stop && t < stop + 29 && !g.Hunt.Foes[first].At.Equals(fixedAt))
+                        throw new InvalidOperationException("A follower pushed through the stunned rat");
+                    for (int i = last; i <= first; i++)
+                    {
+                        ref var f = ref g.Hunt.Foes[i];
+                        if (f.State == FoeState.Strike) strikes |= 1 << (i - last);
+                        if (f.Hits != 0) hit |= 1 << (i - last);
+                        for (int j = i + 1; j <= first; j++)
+                            nearest = MathF.Min(nearest, f.At.Distance(g.Hunt.Foes[j].At));
+                    }
+                }
+                if (strikes != 7 || hit == 0)
+                    throw new InvalidOperationException($"Rats stalled or never reached a boot. Interrupt {interrupt}, strikes {strikes}, hit {hit}.");
+                using var restored = Mount(saved);
+                for (int t = witness; t < end; t++) Tick(restored);
+                if (!restored.Checkpoint().AsSpan().SequenceEqual(g.Checkpoint()))
+                    throw new InvalidOperationException("The colony changed its approach on reload");
+            }
+            return nearest;
+        }
+
+        // Give both members of a pair the same quarry, one directly
+        // behind the other, and let them choose their own approach.
+        internal float SideBySide()
+        {
+            using var s = Stage(FoeKind.Tethered);
+            int mate = Friend(s, FoeKind.Tethered, s.It.At + s.Ahead * 1.2f);
+            s.Run.Minds[s.Foe].Mate = (byte)mate;
+            s.Run.Minds[mate].Mate = (byte)s.Foe;
+            ref var other = ref s.Run.Foes[mate];
+            other.Target = 0;
+            other.Timer = 180;
+            other.State = FoeState.Chase;
+            other.Yaw = s.It.Yaw;
+            var start = s.Game.Checkpoint();
+            float least = 2 * Foes.Card(FoeKind.Tethered).Radius + 1;
+            foreach (bool interrupt in new[] { false, true })
+            {
+                using var g = Mount(start);
+                ref var left = ref g.Hunt.Foes[s.Foe];
+                ref var right = ref g.Hunt.Foes[mate];
+                bool a = false, b = false, hurt = false;
+                Point stopped = default;
+                const int witness = 22, end = 5 * Rules.Hz;
+                byte[] saved = null;
+                void Wait(Expedition visit)
+                {
+                    visit.Hunt.Crew[0].Health = visit.Hunt.Crew[0].Most;
+                    Tick(visit);
+                }
+                for (int t = 0; t < end; t++)
+                {
+                    if (interrupt && t == 12)
+                    {
+                        stopped = left.At;
+                        left.State = FoeState.Stunned;
+                        left.Timer = 24;
+                    }
+                    if (t == witness) saved = g.Checkpoint();
+                    Wait(g);
+                    if (interrupt && t >= 12 && t < 35 && !left.At.Equals(stopped))
+                        throw new InvalidOperationException("Tethered pushed their stationary partner");
+                    a |= left.State == FoeState.Strike;
+                    b |= right.State == FoeState.Strike;
+                    hurt |= g.Hunt.Crew[0].Health < g.Hunt.Crew[0].Most;
+                    least = MathF.Min(least, left.At.Distance(right.At));
+                }
+                if (!a || !b || !hurt) throw new InvalidOperationException($"Tethered stalled. Struck {a} and {b}, reached crew {hurt}");
+                using var restored = Mount(saved);
+                for (int t = witness; t < end; t++) Wait(restored);
+                if (!restored.Checkpoint().AsSpan().SequenceEqual(g.Checkpoint()))
+                    throw new InvalidOperationException("Tethered changed their approach after reload");
+            }
+            return least;
+        }
+
         // Fell one of a pair. Is it up again later? Fell both. Do they stay down?
         internal (bool Alone, bool Both) Raised()
         {
@@ -258,31 +374,54 @@ namespace Labyrinth.Checks.Run
 
         // ------------------------------------------------------------ the Hunter
 
-        static void Put(Expedition game, BodyId who, Point at, float y, float yaw)
-        {
-            const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var bodies = (Body[])typeof(Expedition).GetField("bodies", own).GetValue(game);
-            bodies[(int)who] = new Body(at, y, yaw);
-        }
-
-        // Two courts of the stone ring with a wall between them and a way round.
+        // Choose a pair of occupied courts joined by real openings. The
+        // generation route may itself cross a gate still shut at this hour.
         Expedition Hunted(int apart, out Point here, out Point there)
         {
             var g = Mount(start);
-            for (int i = 1; i < g.Hunt.FoeCount; i++) g.Hunt.Foes[i].State = FoeState.Dead;
             var maze = g.HuntPlan.Maze;
             var way = g.HuntPlan.Way;
-            int at = 0;
-            // Round a corner, so that neither can see the other.
-            bool Straight(int i) { Point d = maze.Bays[way[i + apart]].At - maze.Bays[way[i]].At; return MathF.Abs(d.X) < 1 || MathF.Abs(d.Z) < 1; }
-            while (maze.Bays[way[at]].Ring != Ring.Stone || maze.Bays[way[at + apart]].Ring != Ring.Stone || apart > 1 && Straight(at)) at++;
-            here = maze.Bays[way[at]].At;
-            there = maze.Bays[way[at + apart]].At;
-            Put(g, 0, here, chart.First.Sample(here).Y + .02f);
-            Put(g, BodyId.Hunter, there, chart.First.Sample(there).Y + .02f, 0);
-            g.Hunt.Foes[0].State = FoeState.Prowl;
-            g.Hunt.Foes[0].Home = (short)way[at + apart];
-            return g;
+            bool Open(int a, int b)
+            {
+                for (int d = 0; d < 4; d++)
+                    if (maze.Open(a, d) && maze.Beside(a, d) == b) return g.Lets(a, d);
+                return false;
+            }
+            for (int i = 0; i + apart < way.Count; i++)
+            {
+                int a = way[i], b = way[i + apart];
+                if (maze.Bays[a].Ring != Ring.Stone || maze.Bays[b].Ring != Ring.Stone ||
+                    g.Lit(a) || g.Lit(b) || !Open(a, way[i + 1]) || apart == 2 && !Open(way[i + 1], b)) continue;
+                here = maze.Bays[a].At;
+                there = maze.Bays[b].At;
+                Point d = there - here;
+                if (apart == 2 && (MathF.Abs(d.X) < 1 || MathF.Abs(d.Z) < 1 || g.Glimpse(there, here))) continue;
+                if (apart == 1 && !g.Glimpse(here, there)) continue;
+                if (!g.Room(here) || !g.Fits(there)) continue;
+                g.Place(0, here, chart.First.Sample(here).Y);
+                g.Loose(there, b);
+                return g;
+            }
+            g.Dispose();
+            throw new InvalidOperationException($"No open stone courts {apart} apart on {chart.First.Seed}");
+        }
+
+        // Move only a silent, concealed person. With no sight, noises
+        // or memory there is nothing new for the Hunter to act on.
+        void CheckPatrol()
+        {
+            using var g = Hunted(2, out Point here, out Point there);
+            int before = g.PatrolFrom(there);
+            int comparisons = 0;
+            foreach (var bay in g.HuntPlan.Maze.Bays)
+            {
+                if (bay.At.Equals(here) || g.Glimpse(there, bay.At) || !g.Room(bay.At)) continue;
+                Put(g, 0, bay.At, bay.Y + .02f);
+                if (g.PatrolFrom(there) != before)
+                    throw new InvalidOperationException("A hidden player steered the patrol");
+                if (++comparisons >= 16) break;
+            }
+            if (comparisons == 0) throw new InvalidOperationException("No concealed second location");
         }
 
         internal readonly struct Chase
@@ -295,6 +434,7 @@ namespace Labyrinth.Checks.Run
 
         internal Chase Hunter()
         {
+            CheckPatrol();
             bool Comes(bool loud)
             {
                 using var g = Hunted(2, out Point here, out _);
@@ -314,11 +454,24 @@ namespace Labyrinth.Checks.Run
             bool burned = false;
             v.Pocket[0] = Ware.Firepot;
             v.Count[0] = 6;
-            Put(burn, BodyId.Hunter, me + (beyond - me).Unit * 9, chart.First.Sample(me + (beyond - me).Unit * 9).Y + .02f, (me - beyond).Yaw);
+            // Face down an unobstructed lane. Wait until the person has
+            // actually turned before throwing, as yaw is rate limited.
+            var cat = run.Foes[0];
+            cat.At = cat.Anchor = me + (beyond - me).Unit * 9;
+            cat.Y = chart.First.Sample(cat.At).Y;
+            cat.Yaw = (me - beyond).Yaw;
+            burn.Loose(0, cat);
             for (int t = 0; t < 20 * Rules.Hz && !burned; t++)
             {
                 v.Health = v.Most;
-                Tick(burn, look: run.Foes[0].At - burn[0].Position, verb: t % 24 == 1 ? Verb.Consume : Verb.None);
+                Point aim = run.Foes[0].At - burn[0].Position;
+                bool ready = aim.Unit.Dot(Point.Forward(burn[0].Yaw)) > .998f;
+                // Allow for the rise of the ground, gravity and the
+                // upward component of the throw. Aim a little above its feet.
+                float flight = MathF.Max(.1f, (aim.Length - .5f) / 11.5f);
+                float rise = (run.Foes[0].Y - burn[0].Y - .8f) / flight + 4.9f * flight;
+                float pitch = MathF.Asin(Rules.Clamp((rise - 3.2f) / 11.5f, -.75f, .75f));
+                Tick(burn, look: aim, verb: ready && t % 6 == 1 ? Verb.Consume : Verb.None, pitch: pitch);
                 burned = run.Foes[0].State == FoeState.Flee;
             }
             int after = run.Foes[0].Health;
@@ -440,6 +593,14 @@ namespace Labyrinth.Checks
     {
         static void CheckHabits(HuntTrials trials)
         {
+            trials.Company();
+            trials.Retreat();
+            trials.Pursuit();
+            trials.Departure();
+            float nearest = trials.Colony();
+            Require(nearest >= 2 * Foes.Card(FoeKind.Rat).Radius, $"Cellar rats overlapped at {nearest:F4} m");
+            float apart = trials.SideBySide();
+            Require(apart >= 2 * Foes.Card(FoeKind.Tethered).Radius, $"Tethered passed through each other at {apart:F3} m");
             foreach (var (kind, least) in new[] { (FoeKind.Pilferer, 1), (FoeKind.Tethered, 3), (FoeKind.Listener, 3), (FoeKind.Lurker, 2),
                                                   (FoeKind.Crawler, 3), (FoeKind.Doorward, 3), (FoeKind.FeverSac, 1), (FoeKind.FalseCoffer, 3) })
             {

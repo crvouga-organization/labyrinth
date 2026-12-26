@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     // methods run on the main thread. Player retains camera position and look.
     public sealed class DistrictView : IDisposable
     {
-        public const float VerticalFov = 1.17f;
+        public const float VerticalFov = FrameFacts.VerticalFov;
         const float NearShadow = .088f, MiddleShadow = .282f;     // shares of the shadow distance
         static readonly int GlassDimensions = Shader.PropertyToID("_Tideglass");
         static readonly int MillWater = Shader.PropertyToID("_MillWater");
@@ -43,13 +43,19 @@ namespace Labyrinth.Rendering
         readonly Works works;
         readonly Climate climate;
         readonly Point north;
-        Transform boat, wheel, cargo, lid, ballast, barrel, pan, plate, slides, fruit, lever, drawbar;
+        Transform boat, traction, wheel, cargo, lid, ballast, barrel, pan, plate, slides, fruit, lever, drawbar;
+        readonly Transform[] gear = new Transform[(int)TenderPart.Drums+1];
         readonly Lift[] leaves = new Lift[4];
         Quaternion runnerYaw, cofferYaw;
         readonly Transform[] gallery = new Transform[Fittings.Mounts];
         readonly Mesh[] marks = new Mesh[Fittings.Marks];
         readonly MeshFilter[] seals = new MeshFilter[Fittings.Mounts];
         readonly ulong?[] displayed = new ulong?[Fittings.Mounts];
+        readonly Mesh[] stamps = new Mesh[Fittings.Marks];
+        readonly MeshFilter[] lines = new MeshFilter[PilotSheet.Rows];
+        readonly ulong?[] written = new ulong?[PilotSheet.Rows];
+        Mesh emptyPlate;
+        Transform receipt;
         Vector3 axis;
         float plateY;
         PropPose lastFruit;
@@ -92,7 +98,7 @@ namespace Labyrinth.Rendering
             savedFov = camera.fieldOfView; savedNear = camera.nearClipPlane;
             savedFar = camera.farClipPlane; savedClear = camera.clearFlags;
             savedSky = RenderSettings.skybox; savedSun = RenderSettings.sun;
-            harbor = new Harbor(island.Port.Landing);
+            harbor = island.Port.Harbor;
             works = island.Works;
             climate = island.Climate;
             north = island.Frame.North;
@@ -129,8 +135,8 @@ namespace Labyrinth.Rendering
         public void Open()
         {
             camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
-            camera.nearClipPlane = 0.052f;
-            camera.farClipPlane = Mathf.Max(savedFar, 6000);
+            camera.nearClipPlane = FrameFacts.NearClip;
+            camera.farClipPlane = Mathf.Max(savedFar, FrameFacts.FarClip);
             camera.clearFlags = CameraClearFlags.Skybox;
             RenderSettings.skybox = nature.Sky;
             RenderSettings.sun = key;
@@ -201,6 +207,14 @@ namespace Labyrinth.Rendering
             wheel = Group("Wheel");
             wheel.localPosition = axle;
             boat = Group("Landing boat");
+            if (harbor.Davits)
+            {
+                gear[(int)TenderPart.Cutter] = boat;
+                for (TenderPart part = TenderPart.Shutter; part <= TenderPart.Drums; part++)
+                    gear[(int)part] = Group(TenderRig.Name(part));
+            }
+            else traction = Group("Launch wheel");
+            var drive = At(LaunchLayout.Wheel, LaunchLayout.Axle);
             nature.Follow(island, water, root.transform, boat);
             for (int i = 0; i < prepared.Count; ++i)
             {
@@ -208,10 +222,11 @@ namespace Labyrinth.Rendering
                 if (chunk.Group == 2) continue; // SeaAndSky draws all water.
                 yield return "land";
                 if (chunk.Group > 3) throw new ArgumentException("Unknown district motion group");
-                Transform parent = chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
+                Transform parent = chunk.Davit != TenderPart.None ? gear[(int)chunk.Davit] :
+                    chunk.HaulWheel ? traction : chunk.Group == 1 ? boat : chunk.Group == 3 ? wheel : root.transform;
                 // The launch vertices have global Y. The wheel arrives in
                 // absolute coordinates, translated back under its own axle.
-                Vector3 offset = chunk.Group == 3 ? -axle : Vector3.zero;
+                Vector3 offset = chunk.HaulWheel ? -drive : chunk.Group == 3 ? -axle : Vector3.zero;
                 int lamps = meshes.Lamps;
                 var levels = models?.Take(chunk);
                 var pieces = levels == null ? null : meshes.Upload("Land " + i, levels);
@@ -282,17 +297,33 @@ namespace Labyrinth.Rendering
             }
             var glass = meshes.Upload("Tideglass", Fittings.Tideglass());
             cargo = meshes.Place(glass, root.transform, basePoint + Vector3.up * Chest.Rest);
+            emptyPlate = meshes.Upload("Vacant seal socket", Fittings.Socket());
             for (int i = 0; i < marks.Length; ++i)
+            {
                 marks[i] = meshes.Upload("Maker's seal " + i, Fittings.Seal(i));
+                stamps[i] = meshes.Upload("Log impression " + i, Fittings.Impression(i,false));
+            }
             for (int i = 0; i < gallery.Length; ++i)
             {
                 Point rack = harbor.Ship + Fittings.Mount(i);
                 gallery[i] = meshes.Place(glass, root.transform, At(rack, Harbor.Deck + Fittings.Shelf));
-                seals[i] = meshes.Place(marks[0], root.transform,
-                    At(rack + new Point(0.37f, 0), Harbor.Deck + 0.403f)).GetComponent<MeshFilter>();
+                seals[i] = meshes.Place(emptyPlate, root.transform,
+                    At(harbor.Ship + Fittings.Escutcheon(i), Harbor.Deck + Fittings.SealHeight)).GetComponent<MeshFilter>();
                 gallery[i].gameObject.SetActive(false);
-                seals[i].gameObject.SetActive(false);
             }
+            var desk = new PilotSheet(harbor);
+            meshes.Place(meshes.Upload("Ship's log",Fittings.Logbook()),root.transform,At(desk.Journal,desk.Y));
+            for (int i = 0; i < lines.Length; ++i)
+            {
+                Point row = desk.Journal + new Point(0,PilotSheet.Line(i));
+                lines[i] = meshes.Place(stamps[0],root.transform,At(row,desk.Y+PilotSheet.Paper),shadows:false).GetComponent<MeshFilter>();
+                lines[i].gameObject.SetActive(false);
+            }
+            receipt = meshes.Place(meshes.Upload("Working slip",Fittings.Impression(Fittings.Mark(island.Seed),true)),
+                root.transform,At(desk.Receipt,desk.Y+PilotSheet.Slate),shadows:false);
+            receipt.gameObject.SetActive(false);
+            var pilot = new PilotChart(island);
+            meshes.Place(meshes.Upload("Pilot chart",pilot.Sheet),root.transform,At(pilot.At,pilot.Y),shadows:false);
             yield return "trophies";
             foreach (bool _ in TreeShelf.For(ingredients).Need(woods)) yield return "trees";
             forest = new ForestView(island, woods, ingredients, depth != null);
@@ -301,8 +332,11 @@ namespace Labyrinth.Rendering
             yield return "maze stone";
             if (plan != null)
             {
+                maze ??= new MazeDrawing(plan, island);
+                var slabs = maze.Paving; // Keep the cuts while Hunt uploads and releases the courts.
                 Hunt = new HuntScene(plan, SurfaceMaterial);
                 foreach (object part in Hunt.Steps(island, meshes, root.transform, maze)) yield return part;
+                if (slabs != null) cover.Pave(new CourtPaving(slabs, prepared));
             }
             meshes.Finish();
         }
@@ -413,20 +447,42 @@ namespace Labyrinth.Rendering
         }
 
         public void Show(int phase, int clock, double seconds, Point wind, float rain) =>
-            Show(harbor.Boat(phase), clock, seconds, wind, rain);
+            Show(harbor.Boat(phase), clock, seconds, wind, rain, launch: harbor.Passage(phase));
 
-        public void Show(Point boat, float clock, double seconds, Point wind, float rain, Ride ride = default)
+        public void Show(Point boat, float clock, double seconds, Point wind, float rain,
+                         Ride ride = default, BoatPose? launch = null)
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
             if (webPipeline) FitViewport();
             var light = new Daylight(clock, north, climate, rain);
             if (!forest.Settle(3)) parts.Share(scans, 3);
             nature.Show(light, wind, seconds, camera);
-            // The launch keeps its heights in the world, so it turns about its deck.
-            var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);
-            var pivot = new Vector3(0, Harbor.Deck, 0);
-            this.boat.localPosition = At(boat, ride.Heave) + pivot - tilt * pivot;
-            this.boat.localRotation = tilt;
+            var craft = launch ?? (harbor.Davits ? harbor.Passage(0) : new BoatPose(boat,Harbor.Deck));
+            TenderRig hull = default;
+            if (harbor.Davits)
+            {
+                for (TenderPart part = TenderPart.Cutter; part <= TenderPart.Drums; part++)
+                {
+                    var frame = TenderRig.Frame(part, harbor, craft, ride);
+                    if (part == TenderPart.Cutter) hull = frame;
+                    Transform t = gear[(int)part];
+                    t.localPosition = new Vector3(frame.At.X,frame.At.Y,frame.At.Z);
+                    t.localRotation = new Quaternion(frame.Turn.X,frame.Turn.Y,frame.Turn.Z,frame.Turn.W);
+                    t.localScale = new Vector3(frame.Scale.X,frame.Scale.Y,frame.Scale.Z);
+                }
+            }
+            else
+            {
+                // The launch keeps its heights in the world, so it turns about its deck.
+                var tilt = Quaternion.Euler(-ride.Pitch * Mathf.Rad2Deg, 0, -ride.Roll * Mathf.Rad2Deg);
+                var pivot = new Vector3(0, Harbor.Deck, 0);
+                this.boat.localPosition = At(boat, ride.Heave) + pivot - tilt * pivot;
+                this.boat.localRotation = tilt;
+                traction.localPosition = At(boat + LaunchLayout.Wheel, LaunchLayout.Axle);
+                traction.localRotation = Quaternion.AngleAxis(LaunchLayout.Turn(harbor, boat) * Mathf.Rad2Deg, Vector3.right);
+            }
+            nature.Canopy(craft, hull);
+            nature.Trails.Marks.Cutter = craft;
             wheel.localRotation = Quaternion.AngleAxis((float)(WheelAngle(seconds) % (2 * Math.PI)) *
                                                       Mathf.Rad2Deg, axis);
             // The shaders take the colour of the light from the same facts.
@@ -518,23 +574,28 @@ namespace Labyrinth.Rendering
             if (cargo.gameObject.activeSelf != visible) cargo.gameObject.SetActive(visible);
         }
 
-        public void ShowTrophies(IReadOnlyList<ulong> earlierVoyages) => ShowTrophies(earlierVoyages, false);
-
         // For a full ordered hold, withhold its newest entry while that very
         // same item still rests in the jaws of the cradle.
-        public void ShowTrophies(IReadOnlyList<ulong> ordered, bool currentInCradle)
+        public void ShowTrophies(IReadOnlyList<ulong> ordered, bool currentInCradle = false, bool observed = false)
         {
-            int start = Fittings.FirstTrophy(ordered.Count, currentInCradle);
-            int end = ordered.Count - (currentInCradle ? 1 : 0);
+            var page = new Fittings.LogPage(ordered,currentInCradle);
+            if (receipt.gameObject.activeSelf != observed) receipt.gameObject.SetActive(observed);
+            for (int i = 0; i < lines.Length; ++i)
+            {
+                var id = page.Line(i);
+                if (written[i] == id) continue;
+                written[i] = id;
+                lines[i].gameObject.SetActive(id.HasValue);
+                if (id.HasValue) lines[i].sharedMesh = stamps[Fittings.Mark(id.Value)];
+            }
             for (int i = 0; i < gallery.Length; ++i)
             {
-                ulong? id = start + i < end ? ordered[start + i] : (ulong?)null;
+                var id = page.Mounted(i);
                 if (displayed[i] == id) continue;
                 displayed[i] = id;
                 gallery[i].gameObject.SetActive(id.HasValue);
-                seals[i].gameObject.SetActive(id.HasValue);
-                if (!id.HasValue) continue;
-                gallery[i].localRotation = Yaw(Rules.Unit(id.Value, 94) * Mathf.PI / 3);
+                if (!id.HasValue) { seals[i].sharedMesh = emptyPlate; continue; }
+                gallery[i].localRotation = Yaw(Fittings.TrophyYaw(id.Value));
                 seals[i].sharedMesh = marks[Fittings.Mark(id.Value)];
             }
         }

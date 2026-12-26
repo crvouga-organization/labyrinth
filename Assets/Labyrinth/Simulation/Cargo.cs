@@ -39,7 +39,9 @@ namespace Labyrinth.Simulation
             // An expedition lets go of it on stairs, on banks and against
             // walls. Whoever reaches it there takes it as it lies, a step
             // lower or at their own feet.
-            if (run != null) return (item.Position - who.Position).Squared <= Grasp * Grasp;
+            if (run != null)
+                return plan.Lookout?.OccupiedBy(Of(seat)) != true &&
+                       (item.Position - who.Position).Squared <= Grasp * Grasp;
             Point forward = Point.Forward(who.Yaw);
             var reach = new CrewReach((ulong)seat);
             float railY = item.Y + Harbor.CargoHalfHeight;
@@ -188,7 +190,9 @@ namespace Labyrinth.Simulation
             return true;
         }
 
-        static Point CarryOffset(Point facing) => facing * 0.89f + facing.Right * 0.19f;
+        bool CloseCarry => plan != null && plan.Edition >= 3;
+        Point CarryOffset(Point facing) => CloseCarry ? Harbor.CarryAt(facing) :
+            facing * 0.89f + facing.Right * 0.19f;
 
         bool HandTarget(Body item, out Point at, out float bottom, out float liftSpeed)
         {
@@ -198,7 +202,7 @@ namespace Labyrinth.Simulation
             {
                 at = Harbor.Cradle;
                 bottom = Harbor.Deck + Harbor.Lip - 0.05f;
-                return Aboard(who) && who.Position.Distance(at) < 1.78f;
+                return Aboard(who) && who.Position.Distance(at) < Harbor.StowReach;
             }
             Point face = Point.Forward(who.Yaw);
             Point hand = Grip == Grip.Resident ? face * 0.66f : CarryOffset(face);
@@ -208,7 +212,7 @@ namespace Labyrinth.Simulation
             if (from.Length > Harbor.CargoRadius && MathF.Abs(turn) > 0.68f)
                 hand = Point.Forward(from.Yaw + MathF.Sign(turn) * 0.68f) * hand.Length;
             at = who.Position + hand;
-            bottom = who.Y + Harbor.GripHeight;
+            bottom = who.Y + (Grip == Grip.Player && CloseCarry ? Harbor.CarryBottom : Harbor.GripHeight);
 
             bool braced = item.Support != Support.None;
             Point d = item.Position - Island.Works.Chest, forward = Island.Works.Sluice.Outward;
@@ -249,6 +253,7 @@ namespace Labyrinth.Simulation
             {
                 if (HandTarget(item, out Point goal, out float y, out float liftSpeed))
                 {
+                    const float response = 16;
                     float speed = 7.6f, lowerSpeed = 3.2f;
                     if (Grip == Grip.Player)
                     {
@@ -258,6 +263,10 @@ namespace Labyrinth.Simulation
                         BodyDrive carrier = frame[(BodyId)Carrier];
                         Point turn = CarryOffset(Point.Forward(carrier.Start.Yaw)) -
                                      CarryOffset(Point.Forward(bodies[Carrier].Yaw));
+                        // The palms travel with the feet. A spring aimed
+                        // only at the current hands trails by v / response
+                        // metres, enough to put the rim inside the runner.
+                        if (CloseCarry) goal += carrier.Velocity * (1 / response);
                         // A step can end while the load is still catching up.
                         // Keep only existing speed towards the target.
                         float coast = item.Velocity.Dot((goal - item.Position).Unit);
@@ -267,8 +276,10 @@ namespace Labyrinth.Simulation
                         liftSpeed = MathF.Min(liftSpeed, MathF.Max(item.Vertical, rise));
                         lowerSpeed = MathF.Min(lowerSpeed, MathF.Max(-item.Vertical, rise));
                     }
-                    velocity = Grip == Grip.Player && BracedOnTimber(item, y)
-                        ? frame[(BodyId)Carrier].Velocity : Towards(goal - item.Position, 16, speed);
+                    bool braced = Grip == Grip.Player && BracedOnTimber(item, y);
+                    velocity = braced ? frame[(BodyId)Carrier].Velocity : Towards(goal - item.Position, response, speed);
+                    if (Grip == Grip.Player && CloseCarry && !braced)
+                        velocity = AroundCarrier(item, velocity, speed);
                     vertical = Rules.Clamp((y - item.Y) * 15, -lowerSpeed, liftSpeed) + 0.19f;
                 }
                 else
@@ -282,6 +293,20 @@ namespace Labyrinth.Simulation
             }
             return new BodyDrive(item, Harbor.CargoKg, Harbor.CargoRadius, Harbor.CargoHalfHeight * 2,
                                  velocity, vertical, Won);
+        }
+
+        // A sudden turn can still send the rim across the sailor's body.
+        // Preserve the angle of the proposed step and clear the capsule,
+        // subject to the same draw speed and all ordinary contacts.
+        Point AroundCarrier(Body item, Point velocity, float speed)
+        {
+            var carrier = frame[(BodyId)Carrier];
+            Point relative = item.Position - carrier.Start.Position;
+            Point end = relative + (velocity - carrier.Velocity) * Rules.Seconds;
+            const float radius = Mechanics.SailorRadius + Harbor.CargoRadius + .012f;
+            if (end.Squared >= radius * radius || relative.Squared <= .0001f) return velocity;
+            Point front = end.Squared < .0001f ? relative.Unit : end.Unit;
+            return Towards(carrier.Velocity + (front * radius - relative) * Rules.Hz, 1, speed);
         }
 
         void ResidentClaim()
@@ -321,7 +346,7 @@ namespace Labyrinth.Simulation
             }
             if (Grip == Grip.Free) return;
             if (!TryCarrier(out Body who) || !Reach(who, item, Harbor.Reach + 0.16f) ||
-                (Grip == Grip.Stowing && (!Aboard(who) || who.Position.Distance(Harbor.Cradle) >= 1.78f)))
+                (Grip == Grip.Stowing && (!Aboard(who) || who.Position.Distance(Harbor.Cradle) >= Harbor.StowReach)))
             {
                 DropCargo();
                 return;

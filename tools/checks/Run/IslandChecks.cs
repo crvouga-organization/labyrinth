@@ -55,6 +55,10 @@ namespace Labyrinth.Checks
         // inside the footprint they were given, at a price a browser can pay.
         static int CheckPieces(RunPlan plan, IIsland island)
         {
+            foreach (var spot in plan.Spots)
+                if (spot.Ring == Ring.None && spot.Kind is SpotKind.Board or SpotKind.Barrel or SpotKind.Chest)
+                    Require(!PlantSupport.OnTimber(island.Port.Harbor, spot.At, spot.Solid),
+                        $"seed {plan.Seed} {spot.Kind} in the working pier at {spot.At}");
             var meshes = new Dictionary<string, int>();
             foreach (var piece in Labyrinth.Rendering.IslandPieces.For(plan, island))
             {
@@ -72,6 +76,35 @@ namespace Labyrinth.Checks
             return all;
         }
 
+        static void CheckDens(RunPlan plan, string at)
+        {
+            int n = 2 + plan.Lairs.Count(l => !l.Woken);
+            if (plan.Edition < 3)
+            {
+                Require(n <= RunState.MostFoes - 8, $"{at} starts with {n} foes");
+                return;
+            }
+            // Even a full company fits. The quay watch is one of those
+            // five people, already here, before any help has been earned.
+            int company = Mates.Party - plan.Dens.Count(d => d.Bay == RunPlan.QuayWatch);
+            n += plan.Dens.Count + (plan.Supply == null ? 0 : 1);
+            Require(n + company <= RunState.MostFoes, $"{at} has {n} inhabitants and needs {company} free places");
+            var beds = new HashSet<Point>();
+            foreach (var den in plan.Dens)
+            {
+                Require(beds.Add(den.At), $"{at} assigned the same bed twice at {den.At}");
+                if (den.Bay >= 0)
+                    Require(plan.Maze.Find(den.At) == den.Bay && !plan.Way.Contains(den.Bay),
+                        $"{at} filled a passage with a second den at {den.At}");
+                if (den.Kind == FoeKind.Tethered)
+                    Require(plan.Dens.Count(d => d.Kind == den.Kind && d.Bay == den.Bay) == 2,
+                        $"{at} separated a tethered pair at {den.At}");
+                if (den.Bay == RunPlan.WatchHome)
+                    Require(!plan.WatchPost(den.At, 0, out _) && plan.WatchPost(den.At, Rules.Night, out var post) &&
+                        den.At.Distance(post) is >= 4.99f and <= 8.01f, $"{at} has no night walk from {den.At}");
+            }
+        }
+
         static void CheckIsland(RunPlan plan)
         {
             string at = $"seed {plan.Seed} ({plan.Card.Name})";
@@ -86,7 +119,7 @@ namespace Labyrinth.Checks
                         Require(plan.Woods[i].Surveyed || plan.Woods[i].At.Distance(spot.At) > spot.Solid + 2.3f, $"{at} has a tree in the way at {spot.At}");
             Require(!plan.Card.Toll || plan.Tolled, $"{at} has no gate to keep");
             int away = plan.Spots.Count(s => s.Ring == Ring.None && s.Kind != SpotKind.Person);
-            Require(plan.Lairs.Count(l => !l.Woken) + 2 <= RunState.MostFoes - 8, $"{at} has {plan.Lairs.Count(l => !l.Woken)} lairs, {plan.Lairs.Count(l => !l.Woken && l.Bay >= 0)} of them in the maze");
+            CheckDens(plan, at);
             foreach (var job in plan.Jobs)
                 Require(job.Card.Kind != QuestKind.Clear || job.Foes > 0 && job.FirstFoe + job.Foes <= plan.Lairs.Count(l => !l.Woken) + 2, $"{at}: nothing to clear for {job.Quest}");
 
@@ -157,7 +190,7 @@ namespace Labyrinth.Checks
             ulong first = 0;
             int count = 12;
             string charts = null, only = null;
-            bool play = false, log = false;
+            bool play = false, log = false, lookout = false, gear = false;
             for (int i = 1; i < args.Length; i++)
                 switch (args[i])
                 {
@@ -166,8 +199,10 @@ namespace Labyrinth.Checks
                     case "--charts": charts = args[++i]; break;
                     case "--only": only = args[++i]; break;
                     case "--play": play = true; break;
+                    case "--lookout": lookout = true; break;
+                    case "--gear": gear = lookout = true; break;
                     case "--log": log = true; break;
-                    default: throw new ArgumentException("Use island [--seed ID] [--count N] [--charts DIRECTORY] [--play] [--only ERRAND] [--log]");
+                    default: throw new ArgumentException("Use island [--seed ID] [--count N] [--charts DIRECTORY] [--play] [--lookout] [--gear] [--only ERRAND] [--log]");
                 }
             CheckErrands();
             var themes = new int[(int)Theme.Count];
@@ -179,7 +214,7 @@ namespace Labyrinth.Checks
                 ulong seed = unchecked(first + (ulong)n);
                 string saved = charts == null ? null : Path.Combine(charts, seed + ".chart");
                 var chart = saved != null && File.Exists(saved) ? Surveyor.Read(File.ReadAllBytes(saved), seed) : Surveyor.Create(seed, null, CancellationToken.None);
-                foreach (var island in play ? new[] { chart.First } : new[] { chart.First, chart.Second })
+                foreach (var island in play || lookout ? new[] { chart.First } : new[] { chart.First, chart.Second })
                 {
                     Maze.For(island);
                     var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -187,6 +222,14 @@ namespace Labyrinth.Checks
                     double ms = clock.Elapsed.TotalMilliseconds;
                     if (n > 0) slowest = Math.Max(slowest, ms);
                     CheckIsland(plan);
+                    CheckLookout(plan, island);
+                    CheckGearFloors(island, plan);
+                    if (lookout && plan.Lookout != null)
+                    {
+                        using var bot = new HuntBot(chart, false, Players[0]);
+                        bot.VisitLookout();
+                        if (gear) bot.CarryChart();
+                    }
                     int triangles = CheckPieces(plan, island);
                     themes[(int)plan.Theme]++;
                     foreach (var job in plan.Jobs) asked[job.Quest] = (asked.GetValueOrDefault(job.Quest).Seen + 1, asked.GetValueOrDefault(job.Quest).Done);

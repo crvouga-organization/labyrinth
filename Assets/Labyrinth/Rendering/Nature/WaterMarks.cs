@@ -32,9 +32,13 @@ namespace Labyrinth.Rendering
         public const byte Ring = 1, Crown = 2, Foam = 3, Hem = 4, Mist = 5, Rain = 6;
 
         readonly Waters waters;
+        readonly Point ship;
+        readonly bool cutter;
+        public BoatPose Cutter { get; set; }
         readonly MarkCorner[] corners = new MarkCorner[Most * 4];
         readonly double[] until = new double[Most];
         readonly struct Seen { public readonly Point At; public readonly float Under; public readonly double Next, When; public Seen(Point at, float under, double next, double when) { At = at; Under = under; Next = next; When = when; } }
+        readonly Seen[] pools = new Seen[2];
         readonly Dictionary<int, Seen> bodies = new Dictionary<int, Seen>();
         int next;
         Point stern;
@@ -43,7 +47,13 @@ namespace Labyrinth.Rendering
 
         // Nothing marks ice.
         readonly bool cold;
-        public WaterMarks(Waters waters, bool cold = false) { this.waters = waters; this.cold = cold; }
+        public WaterMarks(IIsland island, bool cold = false)
+        {
+            waters = Waters.For(island);
+            ship = island.Port.Harbor.Ship;
+            cutter = island.Port.Harbor.Davits;
+            this.cold = cold;
+        }
 
         public MarkCorner[] Corners => corners;
         // Something was written since the last look.
@@ -93,6 +103,7 @@ namespace Labyrinth.Rendering
 
         Met Meet(Point at, float y, double now, float rain)
         {
+            if (ShipLayout.Inside(at - ship, y) || Cutter.Dry(at,y)) return default;
             var water = waters.At(at, (float)now, rain, cold);
             if (water.Frozen) return default;
             if (!cold)
@@ -146,24 +157,65 @@ namespace Labyrinth.Rendering
             bodies[id] = new Seen(at, under, due, now);
         }
 
+        // Each submerged spoon makes a small standing swirl. It stays
+        // in the water after the boat has gone. The crown belongs to
+        // the catch and the release, never a clock or the dry recovery.
+        void Oars(double now)
+        {
+            for (int i = 0; i < 2; ++i)
+            {
+                var last = pools[i];
+                var oar = Tender.Oar(Cutter,i*2-1);
+                Point at = Cutter.World(oar.WaterContact);
+                float past = (float)(now-last.When);
+                bool cut = past <= 0 || past > .38f || at.Distance(last.At) > 1.8f;
+                double due = cut ? now : last.Next;
+                bool under = oar.Wet > Scull.Immersion, was = last.Under > Scull.Immersion;
+                if (!cut && under != was)
+                {
+                    Point where = under ? at : last.At;
+                    float force = under ? .85f : .62f;
+                    var drift = (at-last.At).Unit*.11f;
+                    Add(Ring,where,Harbor.Sea,drift,now,1.69f,.059f,.871f,force,true);
+                    Add(Crown,where,Harbor.Sea,drift,now,.37f,.057f,.211f,force,true);
+                }
+                if (under && now >= due)
+                {
+                    float load = .13f+.51f*oar.Drive;
+                    Add(Foam,at,Harbor.Sea,default,now,1.7f,.137f,.46f,load,true);
+                    due = now+.164f;
+                }
+                pools[i] = new Seen(at,oar.Wet,due,now);
+            }
+        }
+
         // The launch under way. Both bows turn a furrow aside and the stern
         // leaves a trail that stays for a while.
         public void Hull(Point middle, Point velocity, double now, float rain)
         {
+            if (cutter && Cutter.Davits)
+            {
+                Oars(now);
+                // While the oar is bearing against the ship the boat
+                // moves sideways and has no advancing bow.
+                if (MathF.Abs(velocity.Dot(Cutter.Forward)) < .24f) { stern = middle; return; }
+            }
             float pace = velocity.Length;
             if (!sailed) { stern = middle; sailed = true; }
             if (middle.Distance(stern) > 6) stern = middle;
             if (pace < .25f || middle.Distance(stern) < .8f) return;
             stern = middle;
             Point way = velocity.Unit, side = way.Right;
+            float length = cutter ? Tender.HalfLength : LaunchLayout.HalfHull;
+            float beam = cutter ? Tender.Beam((way.Z >= 0 ? .84f : -.84f)*length) : LaunchLayout.Beam(way.Z*length);
             float quick = Min(1, pace / 3.6f), level = Harbor.Sea;
             for (int k = -1; k <= 1; k += 2)
             {
-                Point bow = middle + way * (Harbor.BoatHalfLength * .80f) + side * (k * Harbor.BoatHalfWidth * .62f);
+                Point bow = middle + way * (length * .94f) + side * (k * beam * .83f);
                 Add(Foam, bow, level, side * (k * (.28f + .16f * pace)) + way * (.12f * pace), now, 3.2f + 2 * quick, .22f, .55f + .75f * quick, .30f + .55f * quick, true);
                 if (quick > .3f && (dice & 1) == 0)
                     Add(Crown, bow + way * .3f, level, side * (k * .5f * pace) + way * (.6f * pace), now, .42f, .10f, .20f + .34f * quick, .7f * quick, true);
-                Add(Foam, middle - way * Harbor.BoatHalfLength + side * (k * .7f), level, side * (k * .10f), now, 5.5f + 3 * quick, .55f, 1.2f + .6f * quick, .20f + .30f * quick, true);
+                Add(Foam, middle - way * length + side * (k * (cutter ? .42f : .7f)), level, side * (k * .10f), now, 5.5f + 3 * quick, .55f, 1.2f + .6f * quick, .20f + .30f * quick, true);
             }
         }
 
@@ -214,8 +266,8 @@ namespace Labyrinth.Rendering
             var hull = new Point[2 * n];
             for (int i = 0; i < n; i++)
             {
-                float z = Harbor.BoatHalfLength * (i / (n - 1f) * 2 - 1);
-                hull[i] = new Point(Harbor.LaunchBeam(z) * .897f, z * .988f);
+                float z = LaunchLayout.HalfHull * (i / (n - 1f) * 2 - 1);
+                hull[i] = new Point(LaunchLayout.Beam(z) * .897f, z * .988f);
                 hull[2 * n - 1 - i] = new Point(-hull[i].X, hull[i].Z);
             }
             Collar(corners, faces, hull, .55f, .9f, 3);
@@ -224,7 +276,7 @@ namespace Labyrinth.Rendering
         // Everything fixed that the sea washes round.
         public static void Fixed(IIsland island, RunPlan plan, List<MarkCorner> corners, List<int> faces)
         {
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var hull = new Point[34];
             for (int i = 0; i < 17; i++)
             {
@@ -236,9 +288,9 @@ namespace Labyrinth.Rendering
             Array.Reverse(hull);
             Collar(corners, faces, hull, .6f, .7f, 11);
             for (int side = -1; side <= 1; side += 2)
-            for (int i = 0; i <= QuayFitting.Bays; i++)
+            for (int i = 0; i <= harbor.Bays; i++)
             {
-                Point post = harbor.Landing + new Point(side * QuayFitting.Rail, QuayFitting.Toe + QuayFitting.Span * i - Harbor.PierLength);
+                Point post = QuayFitting.Station(harbor, side, i);
                 if (island.Sample(post).Y < Harbor.Sea + .3f) Collar(corners, faces, Round(post, .12f), .34f, .9f, (byte)(i * 16 + side + 1));
             }
             foreach (var stone in Stones.For(island, plan).All)
@@ -280,7 +332,7 @@ namespace Labyrinth.Rendering
                 int i = 0;
                 while (i + 1 < line.Length && line[i].Along < sill.Along + .35f) i++;
                 ref readonly var s = ref line[i];
-                if (s.Share < .9f) continue;
+                if (s.Share < .9f || s.White < .15f) continue;
                 int cards = 1 + (int)(s.Left + s.Right);
                 for (int k = 0; k < Math.Min(4, cards); k++)
                 {

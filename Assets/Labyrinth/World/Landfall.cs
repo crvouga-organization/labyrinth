@@ -47,6 +47,7 @@ namespace Labyrinth.World
             var town = new TownSurvey(plan, land, regrowth, wildlife, ancients, ruins) { Routes = scratch };
             Settlement.Found(town, token);
             Settlement.SeatBuildings(plan);
+            Settlement.FitApproaches(town);
             plan.Drive = Millrace.Fit(plan);
             Settlement.CheckShaft(plan);
             Holding.Graze(plan, town);

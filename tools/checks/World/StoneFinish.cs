@@ -23,10 +23,14 @@ namespace Labyrinth.Checks
             test.Passage(w.Shortcut, GateSize.Grille, Mechanics.LockTravel);
             test.Passage(w.Sluice, GateSize.Sluice, Mechanics.SluiceTravel);
             test.Light(w.Sluice);
-            test.Transfer(w.Lock, w.Pan, -1);
-            test.Transfer(w.Shortcut, w.Lock.Center, 1);
+            foreach (int face in new[] { -1, 1 })
+            {
+                test.Transfer(w.Lock, w.Pan, face);
+                test.Transfer(w.Shortcut, w.Lock.Center, face);
+            }
             test.Corners();
             test.Obstructions();
+            test.Bearings();
             test.Headers();
             test.Piers();
             test.Fracture();
@@ -142,7 +146,7 @@ namespace Labyrinth.Checks
 
             // The first surface looking inward must be the only skin.
             // Count a hit on a shared triangle edge just once.
-            float Setback(Point p, float y, Point n, out float material, float limit = .4f)
+            float Setback(Point p, float y, Point n, out float material, float limit = .4f, bool passage = false)
             {
                 float hit = float.NaN;
                 material = -1;
@@ -167,6 +171,11 @@ namespace Labyrinth.Checks
                         throw new InvalidOperationException($"Double face on {island.Seed} at {p}, {y}, {hit} and {depth} m");
                     hit = depth;
                     material = a.Material;
+                }
+                if (passage)
+                {
+                    Require(float.IsNaN(hit), $"Blocked opening on {island.Seed} at {p}, {y}, depth {hit} m");
+                    return hit;
                 }
                 if (float.IsNaN(hit)) throw new InvalidOperationException($"Open face on {island.Seed} at {p}, {y}");
                 return hit;
@@ -195,6 +204,14 @@ namespace Labyrinth.Checks
                 {
                     Point into = across * side, edge = gate.Center + into * gate.HalfWidth;
                     float head = island.FinishedWalls.Single(b => b.Contains(edge + into * .2f)).Top;
+                    // The first half-metre cut must read from the true sill
+                    // on both banks, even when their feet are at different levels.
+                    foreach (int face in Both)
+                    {
+                        Point mark = edge + into * .218f + normal * (.61f * face);
+                        Require(mesh.Vertices.Any(v => v.Material == 2 && At(v).Distance(mark) < .001f &&
+                            Abs(v.Y - gate.Base - .512f) < .001f), $"Missing half-metre graduation at {mark}");
+                    }
                     foreach (float y in new[] { gate.Base + .27f, Min(head, gate.Base + travel + size.Height) - .13f })
                     foreach (int face in Both)
                     {
@@ -328,6 +345,30 @@ namespace Labyrinth.Checks
 
             public void Corners()
             {
+                // A step exposes the end of the last upper stone. Trace
+                // it from the ledge on both sides of the ridge, including
+                // the narrow reach above the spring of the coping.
+                var walls = island.FinishedWalls;
+                for (int i = 0; i < walls.Count; ++i)
+                {
+                    var crown = walls.Profile(i);
+                    if (!crown.Stepped) continue;
+                    Point along = walls[i].Half.X > walls[i].Half.Z ? new Point(1, 0) : new Point(0, 1);
+                    Point normal = along * Math.Sign(crown.Retreat);
+                    for (int k = 1; k <= crown.Steps; ++k)
+                    {
+                        var step = crown.Course(k);
+                        Point end = step.Center + normal * step.Half.Dot(along);
+                        foreach (int side in Both)
+                        {
+                            Point p = end + normal.Right * (.43f * side);
+                            Require(Abs(Setback(p, step.Top - .12f, normal, out _)) < .001f &&
+                                    Abs(Setback(p, crown.Course(k - 1).Top + .12f, normal, out _)) < .001f,
+                                    $"Missing upright between two courses on {island.Seed} at {end}");
+                        }
+                    }
+                }
+
                 int joins = 0, projected = 0;
                 foreach (var b in island.FinishedWalls)
                 {
@@ -403,6 +444,45 @@ namespace Labyrinth.Checks
                 }
             }
 
+            // Each half of the full bed can carry a spring independently.
+            // Test the actual triangles along both load lines, without
+            // relying on any particular room or on the peak at midspan.
+            public void Bearings()
+            {
+                const float r = Stonework.Thickness / 2;
+                const int steps = (int)((Stonework.Bay / 2 - r) / r);
+                bool Supported(Point p, float top)
+                {
+                    if (!sides.TryGetValue((Bin(p.X), Bin(p.Z)), out var list)) return false;
+                    foreach (int k in list)
+                    {
+                        if (Get(k).Material != 0) continue;
+                        float y = CapAt(mesh, k, p);
+                        if (y <= top + .001f && y >= top - r) return true;
+                    }
+                    return false;
+                }
+
+                var walls = island.FinishedWalls;
+                for (int j = 0; j < walls.Count; ++j)
+                {
+                    var wall = walls[j];
+                    if (Max(wall.Half.X, wall.Half.Z) != Stonework.Bay / 2 + r ||
+                        Min(wall.Half.X, wall.Half.Z) != r) continue;
+                    Point u = wall.Half.X > wall.Half.Z ? new Point(1, 0) : new Point(0, 1);
+                    foreach (int sign in Both)
+                    for (int i = -steps; i <= steps; ++i)
+                    {
+                        Point p = wall.Center + u * (i * r) + u.Right * (r / 2 * sign);
+                        // A stepped top carries the low bearing all the way to
+                        // the end, but the high spring only under the upper run.
+                        float top = walls.Profile(j).Head(p);
+                        if (!Supported(p, top))
+                            throw new InvalidOperationException($"Unsupported spring on {island.Seed} at {p}, {top - r}");
+                    }
+                }
+            }
+
             public void Headers()
             {
                 foreach (var s in island.Atlas.Ruins.Sites)
@@ -425,8 +505,10 @@ namespace Labyrinth.Checks
                         (z < 0 ? first : second).Add((int)Round(x * 100));
                         Point n = z < 0 ? axis.Right : -axis.Right;
                         Point p = center + axis * x - n * (s.Radius - Stonework.Thickness / 2);
-                        Require(Setback(p, s.Y - .033f, n, out float material) < .02f && material == 0,
-                            "Header without a stone seat");
+                        float depth = Setback(p, s.Y - .033f, n, out float material);
+                        if (!(depth < .02f && material == 0))
+                            throw new InvalidOperationException(
+                                $"Header without a stone seat on {island.Seed} at {p}, {s.Y}, depth {depth}");
                     }
                     Require(first.Count >= 4 && second.SetEquals(first), "Short or unpaired header");
                     // A blind end meets the fascia. Probe between its
@@ -462,15 +544,27 @@ namespace Labyrinth.Checks
                     Point p = pier.Center + n * pier.Half.X;
                     if (site.Kind == Feature.Watchtower)
                     {
-                        // The blind slit ends in the same stone as before.
-                        // Recover its half-width independently at both sides.
-                        float y = pier.Top - .92f;
-                        foreach (int sign in Both)
+                        // Recover each opening from the triangles themselves.
+                        // Probe the reveal from both ends. Outward rays stop
+                        // short of the added mouldings around the outside.
+                        var watch = island.Relief.Watch;
+                        void Reveal(Point normal, float width, float y)
                         {
-                            float inside = Setback(p + n.Right * (.275f * sign), y, n, out float mat, Span);
-                            float edge = Setback(p + n.Right * (.285f * sign), y, n, out _);
-                            Require(mat == 0 && Abs(inside - .492f) < .001f && edge < .24f, "Blocked lookout");
+                            Point left = watch.Center + normal * watch.Half;
+                            Point right = watch.Center + normal * GateWatch.Bore;
+                            foreach (int sign in Both)
+                            {
+                                Point inner = normal.Right * ((width - .012f) * sign);
+                                Point outer = normal.Right * ((width + .012f) * sign);
+                                Setback(left + inner, y, normal, out _, watch.Half - GateWatch.Bore, true);
+                                Setback(right + inner, y, -normal, out _, watch.Half - GateWatch.Bore, true);
+                                Require(Setback(right + outer, y, -normal, out _, .09f) < .002f,
+                                    $"Missing watch reveal on {island.Seed} beside {right}");
+                            }
                         }
+                        Reveal(watch.Door, GateWatch.Jamb, watch.Floor + GateWatch.Lintel * .51f);
+                        foreach (var opening in watch.Openings)
+                            Reveal(opening.Normal, GateWatch.Arrow, opening.Foot + GateWatch.Light * .43f);
                     }
                     else
                     {
@@ -483,23 +577,26 @@ namespace Labyrinth.Checks
                 }
             }
 
+            static float CapAt(Chunk stone, int k, Point p)
+            {
+                Vertex Corner(int i) => stone.Vertices[stone.Indices[i]];
+                var a = Corner(k);
+                if (a.NY <= 0) return float.NegativeInfinity;
+                var b = Corner(k + 1);
+                var c = Corner(k + 2);
+                Point ab = At(b) - At(a), ac = At(c) - At(a), d = p - At(a);
+                float area = ab.Dot(ac.Right);
+                if (Abs(area) < .000001f) return float.NegativeInfinity;
+                float u = d.Dot(ac.Right) / area, v = ab.Dot(d.Right) / area;
+                if (Min(u, v) < 0 || u + v > 1) return float.NegativeInfinity;
+                return a.Y + u * (b.Y - a.Y) + v * (c.Y - a.Y);
+            }
+
             static float Cap(Chunk stone, Point p)
             {
                 float high = float.NegativeInfinity;
-                Vertex Corner(int i) => stone.Vertices[stone.Indices[i]];
                 for (int k = 0; k < stone.Indices.Length; k += 3)
-                {
-                    var a = Corner(k);
-                    if (a.NY <= 0) continue;
-                    var b = Corner(k + 1);
-                    var c = Corner(k + 2);
-                    Point ab = At(b) - At(a), ac = At(c) - At(a), d = p - At(a);
-                    float area = ab.Dot(ac.Right);
-                    if (Abs(area) < .000001f) continue;
-                    float u = d.Dot(ac.Right) / area, v = ab.Dot(d.Right) / area;
-                    if (Min(u, v) < 0 || u + v > 1) continue;
-                    high = Max(high, a.Y + u * (b.Y - a.Y) + v * (c.Y - a.Y));
-                }
+                    high = Max(high, CapAt(stone, k, p));
                 Require(Rules.Finite(high), "Missing stone below the parapet sample");
                 return high;
             }

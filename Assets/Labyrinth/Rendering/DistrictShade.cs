@@ -46,7 +46,7 @@ namespace Labyrinth.Rendering
             int trees = 0;
             foreach (var tree in woods.Trunks)
             {
-                field.Crown(tree);
+                field.Crown(tree, woods);
                 if (++trees % 64 == 0) yield return field;
             }
             foreach (var chunk in prepared)
@@ -79,9 +79,11 @@ namespace Labyrinth.Rendering
         internal void Shelter(Block block) => Paint(block.Center, block.Half, 2.45f, 188);
 
         // A crown takes the sky over all it covers, a bole what lies at its foot.
-        void Crown(in Trunk tree)
+        void Crown(in Trunk tree, Woods woods)
         {
-            Paint(tree.At, default, tree.Crown * 1.35f, tree.Kind == Timber.Snag ? 24 : tree.Young ? 84 : 176);
+            int cover = tree.Kind == Timber.Snag ? 24 :
+                woods.StandHistory ? (int)Round(205 * woods.Interception(tree)) : tree.Young ? 84 : 176;
+            Paint(tree.At, default, tree.Crown * 1.35f, cover);
             Paint(tree.At, default, Min(2.6f, .4f + tree.Radius * 3.2f), 203);
         }
 

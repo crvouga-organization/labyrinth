@@ -68,20 +68,38 @@ namespace Labyrinth.Contracts
                 for (var kind = PuzzleKind.Lamps; kind < PuzzleKind.Count; kind++)
                     if (ring == Ring.Hedge ? kind < PuzzleKind.Mirrors : kind >= PuzzleKind.Mirrors) pool.Add(kind);
                 dice.Shuffle(pool);
-                if (!BarTheWay(land, dice, ring, pool, taken, used))
+                // Two equally small cuts can leave very different courts open.
+                // If no controls fit on the entrance side, fill from the goal
+                // to find the cut with the larger approach. Try dry ground first.
+                for (int side = 0; side < (Edition >= 3 ? 2 : 1); side++)
                 {
-                    // Better a lock where the flood comes by than no lock.
+                    if (BarTheWay(land, dice, ring, pool, taken, used, side == 1)) break;
                     taken.ExceptWith(wet);
-                    BarTheWay(land, dice, ring, pool, taken, used);
+                    bool barred = BarTheWay(land, dice, ring, pool, taken, used, side == 1);
                     taken.UnionWith(wet);
+                    if (barred) break;
                 }
                 int set = 0;
-                foreach (var kind in pool)
+                void Trials(int count, bool flood)
                 {
-                    if (set == Optional) break;
-                    if (used.Contains(kind) || !Settle(land, dice, kind, ring, gifts[(set + (ring == Ring.Stone ? Optional : 0)) % gifts.Count], taken, null)) continue;
-                    used.Add(kind);
-                    set++;
+                    foreach (var kind in pool)
+                    {
+                        if (set == count) break;
+                        var gift = flood ? PuzzleGift.Lights : gifts[(set + (ring == Ring.Stone ? Optional : 0)) % gifts.Count];
+                        if (used.Contains(kind) || !Settle(land, dice, kind, ring, gift, taken, null)) continue;
+                        used.Add(kind);
+                        set++;
+                    }
+                }
+                Trials(Optional, false);
+                // Keep two side trials even where the dry courts are full of
+                // rubble. Flood chambers can take light, but no ladder or fire.
+                if (Edition >= 3 && set < 2)
+                {
+                    wet.RemoveAll(Puzzling);
+                    taken.ExceptWith(wet);
+                    Trials(2, true);
+                    taken.UnionWith(wet);
                 }
             }
             // The picture beside the bars is read from either side, so nothing
@@ -129,7 +147,7 @@ namespace Labyrinth.Contracts
         // than four. All that lies near the entrance counts as the way in, or
         // all that lies near the end as the way on, so there is a choice of
         // places to bar.
-        bool BarTheWay(Pitches land, Dice dice, Ring ring, List<PuzzleKind> pool, HashSet<int> taken, HashSet<PuzzleKind> used)
+        bool BarTheWay(Pitches land, Dice dice, Ring ring, List<PuzzleKind> pool, HashSet<int> taken, HashSet<PuzzleKind> used, bool fromGoal)
         {
             var bays = Maze.Bays;
             int count = bays.Count, goal = ring == Ring.Hedge ? Maze.Gate : Maze.Heart;
@@ -142,10 +160,12 @@ namespace Labyrinth.Contracts
             }
             var cuts = new List<(int Off, List<int> Edges, bool[] Near)>();
             int[] into = Steps(room, Maze.Entry), onward = Steps(room, goal);
-            for (int k = 0; k < 2 * into[goal]; k++)
+            int distance = into[goal];
+            if (fromGoal) (into, onward) = (onward, into);
+            for (int k = 0; k < 2 * distance; k++)
             {
                 bool even = k % 2 == 0;
-                var edges = Part(room, into, even ? k / 2 : 0, onward, even ? 0 : k / 2, out var near);
+                var edges = Part(room, into, even ? k / 2 : 0, onward, even ? 0 : k / 2, fromGoal, out var near);
                 if (edges == null) continue;
                 int inside = 0, all = 0;
                 for (int i = 0; i < count; i++) if (bays[i].Ring == ring && bays[i].Depth >= 0) { all++; if (near[i]) inside++; }
@@ -183,7 +203,7 @@ namespace Labyrinth.Contracts
 
         // Smallest cut by filling the passages until no way is left. Each edge
         // is a court and a way out of it, seen from the near side.
-        List<int> Part(byte[] room, int[] into, int first, int[] onward, int last, out bool[] near)
+        List<int> Part(byte[] room, int[] into, int first, int[] onward, int last, bool fromGoal, out bool[] near)
         {
             int count = Maze.Bays.Count;
             var flow = new sbyte[count * 4];
@@ -224,7 +244,9 @@ namespace Labyrinth.Contracts
                 }
             }
             near = new bool[count];
-            for (int i = 0; i < count; i++) near[i] = back[i] != -1;
+            // Always describe the bars from the entrance, including their
+            // normals. Ignore any disconnected court on the far side.
+            for (int i = 0; i < count; i++) near[i] = fromGoal ? back[i] == -1 && onward[i] >= 0 : back[i] != -1;
             var edges = new List<int>();
             for (int i = 0; i < count; i++)
                 for (int d = 0; near[i] && d < 4; d++)

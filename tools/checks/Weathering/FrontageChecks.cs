@@ -17,7 +17,7 @@ namespace Labyrinth.Checks
         sealed class StreetLot : Yard, ISettlement, IRockSurvey
         {
             readonly float rock;
-            public Point PrevailingWind => default;
+            public Point PrevailingWind { get; set; }
             public Bedrock RockAt(Point p) => new Bedrock(rock,.37f,0);
             public readonly Plot House;
             IReadOnlyList<Plot> IIsland.Plots => new[] { House };
@@ -28,15 +28,17 @@ namespace Labyrinth.Checks
             public IReadOnlyList<Point> Grazing => Array.Empty<Point>();
             public Point FarmTrailhead => default;
 
-            public StreetLot(Trade use, bool rear, float offset = 0, bool mirror = false, float rock = .5f)
+            public StreetLot(Trade use, bool rear, float offset = 0, bool mirror = false, float rock = .5f,
+                             bool full = false)
             {
                 this.rock = rock;
                 bool mill = use == Trade.Mill;
                 var half = mill ? new Point(3.3f,3.2f) :
                     use == Trade.Inn ? new Point(3.35f,3.25f) : new Point(2.95f,2.65f);
+                if (full) half = mill ? new Point(4.05f,4.60f) : new Point(5.60f,4.65f);
                 var door = new Point(offset,-half.Z);
                 var n = new Point(0,-1);
-                House = new Plot(new Block(default,half,mill ? 6.36f :
+                House = new Plot(new Block(default,half,full ? 7.645f : mill ? 6.36f :
                     use == Trade.Inn || use == Trade.Market ? 5.58f : 4.34f),door+n,use);
                 Drive = new MillDrive(new Point(6,.43f),1.34f,.82f,.64f,new Point(0,.6f),.3f,.28f,.26f,.25f,16);
                 Point bed = rear ? new Point(half.X-.77f,half.Z-1.49f) : new Point(half.X-1.5f,half.Z-.79f);
@@ -174,6 +176,7 @@ namespace Labyrinth.Checks
 
         static void Frontages(Yard site, IngredientLibrary stock)
         {
+            RoofFittings();
             var parts = new DistrictParts(stock);
             Rebate(parts.Casement);
             Rebate(parts.Loft);

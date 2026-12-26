@@ -8,8 +8,31 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckTidalSupport()
+        {
+            var turtle = GuideForm(Creature.Turtle);
+            float draft = WildTrail.Immersion(turtle.Form)*turtle.Length;
+            var swim = new WildPose(new Point(3,4), Harbor.Sea, new Point(0,1), 0, .13f, 7,
+                                    WildAction.Outward, WildSupport.Water, 0);
+            var walk = new WildPose(swim.At, Harbor.Sea, swim.Forward, 0, .13f, 7,
+                                    WildAction.Outward, WildSupport.Ground, 0);
+            var wave = new Water(Harbor.Sea+.23f, Harbor.Sea-1, default, 0, true);
+            var ebb = new Water(Harbor.Sea-.18f, wave.Bed, default, 0, true);
+            var shoal = new Water(ebb.Level, ebb.Level-.4f*draft, default, 0, true);
+            var pool = new Water(wave.Level, wave.Bed, default, 0, false);
+            var crest = WildBatch.Afloat(swim,draft,wave);
+            Require(crest.Y == wave.Level && WildBatch.Afloat(swim,draft,ebb).Y == ebb.Level &&
+                    MathF.Abs(WildBatch.Afloat(swim,draft,shoal).Y-shoal.Bed-draft) < .00001f &&
+                    crest.WithHeight(swim.Y).Equals(swim), "swimming body left the swell, seabed or route");
+            Require(WildBatch.Afloat(swim,draft,pool).Equals(swim) && WildBatch.Afloat(walk,draft,wave).Equals(walk) &&
+                    WildBatch.Afloat(swim,0,wave).Equals(swim), "swell lifted a river, dry or submerged body");
+        }
+
         static void CheckWildBatch()
         {
+            CheckTidalSupport();
+            CheckFlyby();
+            CheckRidley();
             var island = new TrailIsland(GuideForm(Creature.Deer), population: 23);
             CheckDistance(island.Frame);
             var routes = new WildlifeRoutes(island);

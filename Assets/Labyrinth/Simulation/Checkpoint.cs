@@ -178,11 +178,11 @@ namespace Labyrinth.Simulation
             Valid(run == null || voyage == Run, "run");
             Run = voyage;
             Valid(r.ReadUInt64() == Island.Seed, "landfall");
-            crew = new Crew(new Harbor(Island.Port.Landing));
+            crew = new Crew(Island.Port.Harbor);
             crew.Restore(r.ReadUInt64(), r.ReadInt32(), r.ReadInt32());
             eventSequence = r.ReadUInt64();
             Valid(eventSequence < ulong.MaxValue - (ulong)events.Length, "event sequence");
-            Valid(Tick < ulong.MaxValue && (uint)Clock < Rules.Day && (uint)Phase < 2 * Harbor.Journey, "clock");
+            Valid(Tick < ulong.MaxValue && (uint)Clock < Rules.Day && (uint)Phase < 2 * Harbor.Crossing, "clock");
             Lid = r.ReadInt32(); byte stock = r.ReadByte();
             Holder = r.ReadInt32(); Carrier = r.ReadInt32(); Grip = (Grip)r.ReadByte();
             Found = Flag(r); Wipe = Flag(r); Latched = Flag(r); Feeding = Flag(r); fear = r.ReadInt32();
@@ -273,6 +273,8 @@ namespace Labyrinth.Simulation
             ValidateManifest();
             life.Bind(Island, r.ReadBytes(remaining));
             Valid(life.Stock == stock, "village stock");
+            earlyEvening = run != null && plan.Edition >= 3 && run.Awake && Clock < Rules.Dusk &&
+                life is IVoyageCalendar hours && hours.Clock == Rules.Dusk;
             Weather = Conditions();
             BindContacts(waiting);
             if (reaching) Valid(ReachValid(), "unreachable pending grip");
@@ -306,7 +308,7 @@ namespace Labyrinth.Simulation
             float rise = 0.18f + MathF.Abs(b.Vertical) * Rules.Seconds;
             if (b.On(Support.Boat))
                 Valid(Harbor.OnBoat(b.Position, Phase, -pad, -pad) &&
-                      MathF.Abs(b.Y - Harbor.Deck) <= rise, "launch support");
+                      MathF.Abs(b.Y - Harbor.BoatStanding(b.Position, Phase)) <= rise, "launch support");
             if (b.On(Support.Cradle))
                 Valid(b.Position.Distance(Harbor.Cradle) < Mechanics.CradleRadius + pad &&
                       MathF.Abs(b.Y - Harbor.Deck - Harbor.Lip) <= rise, "cradle support");

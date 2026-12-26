@@ -28,7 +28,7 @@ namespace Labyrinth.Checks
         static PlaySnapshot OnDeck(IIsland island, ulong tick, uint run = 0)
         {
             var sailors = new Sailor[Rules.Crew];
-            sailors[0] = new Sailor { Online = true, Occupied = true, Position = new Harbor(island.Port.Landing).Seat(0),
+            sailors[0] = new Sailor { Online = true, Occupied = true, Position = island.Port.Harbor.Seat(0),
                 Y = Harbor.Deck, Yaw = 0.125f, Pitch = 0.008f, Ack = 19, Purse = 5 };
             return new PlaySnapshot { Island = island, Crew = sailors, Tick = tick, Run = run };
         }
@@ -123,7 +123,7 @@ namespace Labyrinth.Checks
         static void CameraChecks()
         {
             var island = new ControlIsland { Seed = ulong.MaxValue };
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var settings = new Preferences { DeckMotion = 0 };
             var start = OnDeck(island, 10);
             var look = new Controls();
@@ -204,6 +204,8 @@ namespace Labyrinth.Checks
             string Text(OfferKind kind) => Prompts.Describe(new PlayOffer(kind, 1, 3, 4, "bread"), view.Crew[0]);
             Require(Text(OfferKind.Buy).Contains("3 coins") && Text(OfferKind.Buy).Contains("4 left") &&
                     Text(OfferKind.Buy).Contains("Purse 5"), "offer terms");
+            Require(Text(OfferKind.GripWeight).Contains("Grip the barrel") &&
+                    Text(OfferKind.RecoverWeight).Contains("Recover the barrel"), "barrel confused with the sledge");
             foreach (var kind in new[] { OfferKind.SoldOut, OfferKind.TooDear, OfferKind.Opening, OfferKind.Lowering })
                 Require(!Text(kind).StartsWith("E "), "unavailable action");
             Require(Text(OfferKind.Stow).StartsWith("E ") && Text(OfferKind.Rescue).StartsWith("E ") &&
@@ -391,7 +393,7 @@ namespace Labyrinth.Checks
             Require(Prompts.Status(view) == "", "stuck in recovery");
             view.Offers = new[] { new PlayOffer(OfferKind.Rescue, 1), new PlayOffer(OfferKind.RecoverWeight) };
             lines.Update(view, Outfitter.FoodSlot, 5, true);
-            Require(lines.Action.Contains("Help up") && lines.Action.Contains("Recover the weight"),
+            Require(lines.Action.Contains("Help up") && lines.Action.Contains("Recover the barrel"),
                 "changing gear hid a rescue");
             view.Offers = new[] { new PlayOffer(OfferKind.Pass, 1), new PlayOffer(OfferKind.DropCargo) };
             lines.Update(view, Outfitter.FoodSlot, 6, true);

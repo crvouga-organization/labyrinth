@@ -137,12 +137,15 @@ namespace Labyrinth.Rendering
                 else if (!flat) kind = Drum;
                 else if (up > .001f && up < .01f && y >= 1.8f && head.R > .62f && head.G > .52f)
                     kind = Plaster;
-                // A wet lining can have the same blue gradient as glass.
-                // The smallest casement light stands 330 mm high. Measure
-                // both jambs, since a sloping paving edge can rise end to end.
+                // The smallest casement light stands 330 mm high and
+                // the widest reveal spans 449 mm to the mullion. Require
+                // a narrow, level pane. Wet slate can reflect the same
+                // gradient across a broad ashlar or a sloping cut.
                 else if (up < .01f && foot.B > foot.R && head.B > head.R &&
                          head.G - foot.G > .24f && head.B - foot.B > .22f &&
-                         v[d].Y - foot.Y >= .30f && head.Y - v[b].Y >= .30f)
+                         v[d].Y - foot.Y >= .30f && head.Y - v[b].Y >= .30f &&
+                         foot.Y == v[b].Y && head.Y == v[d].Y &&
+                         x*x + z*z <= .45f*.45f)
                     kind = Pane;
                 else if (foot.NY > .49f && foot.NY < .9999f && y < .42f &&
                          head.G > foot.G && head.R > foot.R)
@@ -175,27 +178,38 @@ namespace Labyrinth.Rendering
     internal readonly struct DistrictCorner
     {
         public readonly Vector3 Position, Normal;
-        public readonly byte R, G, B, Material;
+        public readonly byte R, G, B;
+        // Family seven has a dedicated ground pass. Keep the whole byte
+        // for standing cover above that family, never an extra attribute.
+        readonly byte finish;
+        public byte Material => Math.Min((byte)7, finish);
         public readonly byte LeafFlex, Pigment, Wheel, Detail;
+        // The occupied surface uses 0..89 for grazing and 255 for crop.
+        // Exposed stone can name its mineral and intact fraction in 96..223,
+        // only when tillage was zero. Read blue as paint on everything else.
+        const int Bed = 96;
+        public byte PaintBlue => finish >= 8 && B >= Bed && B < Bed+128 ? (byte)0 : B;
 
         // Outside the _PLAIN shader variant: water, glass, a wet mill wheel
         // and the window finish. Tailored bodies have their own upload.
         // Pigment names the scan of a built surface, one above its slice.
+        // Rigid scans keep bit 7 for a fitted roof over this face.
+        public const byte Roofed = 128;
         // LeafFlex holds the cut and lean of its grain where nothing sways.
         // On a leaf card Wheel names the scanned leaf.
         public bool Plain => Material != 5 && Material != 6 && Material != 7 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
                               bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0,
-                              ILayeredIsland water = null, byte cut = 0, byte quarry = 0, byte leaf = 0)
+                              ILayeredIsland water = null, byte cut = 0, byte quarry = 0, byte leaf = 0, bool roofed = false)
         {
             Position = new Vector3(v.X, v.Y, v.Z);
             Normal = new Vector3(v.NX, v.NY, v.NZ);
             R = MeshPolicy.Channel(v.R);
             G = MeshPolicy.Channel(v.G);
             B = MeshPolicy.Channel(v.B);
-            Material = Finishes.Family((int)v.Material);
-            if (Material == 6)
+            finish = Finishes.Family((int)v.Material);
+            if (finish == 6)
             {
                 var field = new WaterFlow(water,new Point(v.X,v.Z),v.Y);
                 LeafFlex = field.X;
@@ -204,21 +218,34 @@ namespace Labyrinth.Rendering
                 Detail = field.Agitation;
                 return;
             }
-            if (Material == 7)
+            if (finish == 7)
             {
-                var facts = new GroundFacts(water,new Point(v.X,v.Z),v.Y,v.NY);
-                LeafFlex = WaterBrook.Sounding(water,new Point(v.X,v.Z),v.Y,panel);
+                var p = new Point(v.X,v.Z);
+                var facts = new GroundFacts(water,p,v.Y,v.NY);
+                if (water?.Atlas?.StandHistory == true)
+                {
+                    finish = (byte)(8 + (int)(RegionalCover.Standing(facts) * 247 + .5f));
+                    // A clip through the turned field can leave a partial
+                    // value in this range. Keep the ordinary field encoding
+                    // there. StandingGrass is already zero above one third.
+                    if (B >= Bed && B < Bed+128) finish = 7;
+                    else if (B == 0 && G != 0 && GroundFacts.Outcrop(water,p,v.Y,out var rock,out float intact))
+                        B = (byte)(Bed + 16*(int)rock + (int)(intact*15+.5f));
+                }
+                LeafFlex = WaterBrook.Sounding(water,p,v.Y,panel);
                 Pigment = facts.Sand;
                 Wheel = facts.Litter;
                 Detail = facts.Moisture;
                 return;
             }
-            LeafFlex = Material == 4 ? flex : Material == 3 ? hem : cut;
-            Pigment = Material == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B);
-            Wheel = wheel ? byte.MaxValue : Material == 4 ? leaf : (byte)0;
+            LeafFlex = finish == 4 ? flex : finish == 3 ? hem : cut;
+            Pigment = finish == 4 ? dyes.Row(R, G, B) : quarry != 0 && v.Material == 0 ? quarry : Finishes.Of((int)v.Material, panel, bark, R, G, B, meadow);
+            if (roofed && finish < 4 && Pigment != 0 && v.Material != Finishes.StillWater) Pigment |= Roofed;
+            Wheel = wheel ? byte.MaxValue : finish == 4 ? leaf : (byte)0;
             // Card corners 1–16 and tree bark 17 share a byte. Bit 5 marks
             // non-shadowing ground cover, including broadleaves and ferns.
-            Detail = Material == 5 ? DistrictPanels.Lamp : bark && Material == 1 ? (byte)17 : Material == 4 && leafCorner != 0
+            Detail = (int)v.Material == Finishes.StillWater ? DistrictPanels.Rill :
+                finish == 5 ? DistrictPanels.Lamp : bark && finish == 1 ? (byte)17 : finish == 4 && leafCorner != 0
                 ? (byte)(leafCorner | (meadow ? 32 : 0)) : (int)v.Material == Finishes.RopeClad ? Finishes.Lay : panel;
         }
 
@@ -243,10 +270,10 @@ namespace Labyrinth.Rendering
             R = (byte)(v.Color >> 16);
             G = (byte)(v.Color >> 8);
             B = (byte)v.Color;
-            Material = Finishes.Family(v.Material);
-            Pigment = Material == 4 ? dyes.Row(R, G, B) : Finishes.Of(v.Material, v.Detail, false, R, G, B);
+            finish = Finishes.Family(v.Material);
+            Pigment = finish == 4 ? dyes.Row(R, G, B) : Finishes.Of(v.Material, v.Detail, false, R, G, B);
             // A card names its leaf and moves at the tips. Its foot is rooted.
-            bool card = Material == 4 && v.Detail > 0 && v.Detail <= 4;
+            bool card = finish == 4 && v.Detail > 0 && v.Detail <= 4;
             LeafFlex = card ? v.Detail > 2 ? (byte)80 : (byte)0 : v.Lean;
             Wheel = card ? v.Lean : (byte)0;
             Detail = v.Detail;

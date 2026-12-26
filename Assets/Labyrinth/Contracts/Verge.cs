@@ -15,9 +15,24 @@ namespace Labyrinth.Contracts
         public static bool OnTimber(in Harbor harbor, Point at, float margin)
         {
             Point local = at-harbor.Landing;
-            return Abs(local.X) <= Harbor.PierHalfWidth+margin &&
-                local.Z >= -Harbor.PierLength-margin && local.Z <= ApronDepth+margin;
+            return harbor.OnPier(at, margin) || Abs(local.X) <= Harbor.PierHalfWidth + margin &&
+                   local.Z >= 0 && local.Z <= ApronDepth + margin;
         }
+
+        // Include the outside of the launch's turn, the schooner's
+        // widest station and the short gangway between the two hulls.
+        public static bool BlocksBerth(in Harbor harbor, Point at, float margin)
+        {
+            Point ship = at - harbor.Ship;
+            if (Abs(ship.Z) <= Harbor.ShipHalfLength + margin && Abs(ship.X) <= Harbor.Beam(0) + margin)
+                return true;
+            if (harbor.Davits && ship.X <= margin && ship.X >= Tender.Offset + Tender.HalfBeam - margin &&
+                Abs(ship.Z - Tender.Station) <= Tender.Gap + margin) return true;
+            return Fairway.Swept(harbor, at, margin);
+        }
+
+        // Clear the .8 metre leaf and .35 metres for the shoes and their bed.
+        public const float ShutterBed = GateSize.OuterDepth + .35f;
 
         public static float GateDistance(IIsland island, Point p)
         {
@@ -25,7 +40,7 @@ namespace Labyrinth.Contracts
             {
                 if (gate.HalfWidth <= 0) return 10;
                 Point q = at-gate.Center;
-                return Max(Abs(q.Dot(gate.Outward))-1.15f, Abs(q.Dot(gate.Outward.Right))-gate.HalfWidth);
+                return Max(Abs(q.Dot(gate.Outward))-ShutterBed, Abs(q.Dot(gate.Outward.Right))-gate.HalfWidth);
             }
             var w = island.Works;
             return Min(Min(Threshold(p,w.Entrance),Threshold(p,w.Shortcut)),
@@ -99,11 +114,7 @@ namespace Labyrinth.Contracts
                 at.Distance(port.Well) < Wellhead.Apron+reach || at.Distance(port.Market) < 1.58f+reach ||
                 at.Distance(port.Counter) < .65f+reach || at.Distance(port.Seller) < .65f+reach ||
                 at.Distance(port.Beacon) < 2.2f+reach) return false;
-            if (Abs(at.X-harbor.Landing.X) <= Harbor.BoatHalfWidth+reach &&
-                at.Z <= harbor.Berth.Z+Harbor.BoatHalfLength+reach &&
-                at.Z >= harbor.Boat(0).Z-Harbor.BoatHalfLength-reach) return false;
-            Point ship = at-harbor.Ship;
-            if (Abs(ship.Z) <= Harbor.ShipHalfLength+reach && Abs(ship.X) <= Harbor.Beam(0)+reach) return false;
+            if (BlocksBerth(harbor, at, reach)) return false;
             return !AtDoor(island,at,reach);
         }
     }

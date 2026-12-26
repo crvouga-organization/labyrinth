@@ -72,6 +72,31 @@ for a return trip. Swimmers need a stretch at least a quarter of the
 radius long. These are minimum room tests. Fragmenting a large range can
 sometimes leave separate viable groups on opposite sides of a wall.
 
+A nest also needs time for the return. The survey and each mounted
+[range](../../Assets/Labyrinth/Contracts/WildRange.cs) share the species'
+walking pace in metres per second, waking hours, meal and pause lengths,
+and 0.42 s for acceleration and braking on each leg. Measure the steps
+over the grade to the dry bank. Rank suitable shelters by whether the
+group can finish both return trips, only the food trip, or neither.
+Compare cover, exposure and distance within the same class.
+
+If even the best shelter cannot reach the richest plant harvest and
+return in time, try the other available crops inside the original
+territory. Test the path and area again from each candidate. Charge
+the chosen harvest once and derive the population from its actual
+yield. Without a viable alternative, retain the original search. A
+predator still depends on its own prey. Queues, fitted crossings, heat
+and later occupation can still delay or prevent visits.
+
+A wood snail can cross less than a metre each way before sleeping.
+Four metres separate adjacent samples. For a ground hollow sharing a
+food sample, allow up to half the feeding reach towards a connected
+neighbour with more shade and moisture, limited by the distance left
+to water. Interpolate the entrance height along the same slope. With
+no better side, keep the shelter and food together. This estimates a
+crevice inside a sample. It adds no food to the survey. The original
+sealed charts keep their recorded roots and paths.
+
 [AnimalGround](../../Assets/Labyrinth/World/AnimalGround.cs) measures
 temperature, moisture, canopy, cover, rooting surface and water at a
 possible refuge. A hive needs a tree with a crown. Hollows and roosts
@@ -84,6 +109,38 @@ An exposed sea sample at exactly zero depth is still tidal. Seed 20
 exposed a false inland reed bed on such a sounding. The audit compares
 identical sedges beside equally productive ponds, changing only the
 marine designation of one site.
+
+After culling, [the batch](../../Assets/Labyrinth/Art/WildBatch.cs)
+and [the survey picker](../../Assets/Labyrinth/Player/AtlasWildlife.cs)
+fit the same visitor to the [moving sea](../../Assets/Labyrinth/Contracts/Sea/Waters.cs)
+at the frame time in seconds. The authority owns the route, activity and
+horizontal position. Dry feet, freshwater and the centres of submerged
+fish keep their own support.
+
+The [olive turtle](../../Assets/Labyrinth/Art/WildRidley.cs) is 84 cm
+long. Its 63 cm shell is broadest near the shoulders. At rest in calm
+water the crown stands 6.7 cm proud and the rim is 6.3 cm below the
+surface. Five central plates, six pairs on the sides and the outer
+band share one continuous skin. The shape and colour follow the
+[NOAA olive ridley description](https://www.fisheries.noaa.gov/species/olive-ridley-turtle).
+The paired shoulder sweep and delayed elbow recovery take cues from
+[measurements of swimming green turtles](https://www.nature.com/articles/s41598-022-21459-y).
+Stroke timing and joint angles are artistic approximations for this animal.
+
+[The supporting water](../../Assets/Labyrinth/Rendering/Nature/Swimmers.cs)
+samples swell and wind across the animal. At each point it blends the same
+eight [wind samples](../../Assets/Labyrinth/Rendering/Nature/WaterTiles.cs)
+as the rendered sea, including the pair of adjacent frames. The slope
+tips the shell about its waterline. The unbroken shoulder of a wave carries
+it and a thrown lip can wash over it. The continuous surface approximates the triangles
+of the visible sea. On a shoal the belly settles on the local bed at a
+draft of 14 cm. Each outstretched foreflipper tests the ground again
+after the shoulder lifts, since the tip now reaches farther up the slope.
+[The motion tests](../../tools/checks/Presentation/TurtleChecks.cs) reverse
+the heading, change the wind, uncover a bank on one side and check the
+same visible animal through the survey picker. Run
+`./lab check presentation motion` to exercise both skin resolutions and
+the moving-water batch.
 
 [AnimalPaths](../../Assets/Labyrinth/World/AnimalPaths.cs) builds separate
 links for walking, flight, shore travel, crawling and the two swimming
@@ -99,6 +156,38 @@ water. The budget still includes the whole step. A dry round trip adds
 twice the population times squared body length in metres, rounded to a
 byte and saturated, to every visited dry sample. This contact proxy
 leaves negligible wear for tiny insects. Flight and swimming add none.
+
+## Gulls at work on the quay
+
+[Researchers at Exeter](https://news-archive.exeter.ac.uk/2020/february/title_779427_en.html)
+found that seeing a person handle food can inform a gull's choice.
+A working fisher with a basket on the pier is a visible opportunity here.
+The published resident pose supplies identity, load in kg, height, position,
+heading and velocity. The market supplies the fisher's role. The flock
+cannot inspect the goods inside and takes nothing out of the village.
+
+The wicker rim is 41.4 cm across on a 1.72 m bearer. The hands close over
+both ends even on a light errand. Weight still changes effort and gait.
+A bird outside the view can use the same signal. It estimates the centre
+of the moving hands from the measured stride. The 1.25 degree threshold
+is a design choice, about 19 m in clear daylight at that size. Rain and
+dusk shorten it. People, posts, ground and the pier rooms screen the load.
+A conservative box encloses each pitched roof.
+
+One gull at a time can call and approach an empty post. It checks the
+flight and the carrier's direction, turning back if the perch fills.
+It can remember the last visible bearing for 1.8 seconds. This short
+memory lives with the rendered flock. A joining guest starts afresh.
+Studio observes up to 30 seconds of actual village history on a roofed
+pier before drawing the first picture.
+
+Use `./lab check animals --quay --seed 7 --minutes 5` to follow two
+landfalls. The check covers the loads in one view, puts a crew member
+on the intended post in another and replays the village from a checkpoint.
+It checks sight, calls, clearance, landings, allocations and unaffected
+crows. A quiet port can go the whole watch without a visit.
+`./lab check presentation day motion` checks both grips over different
+heights, walking speeds and loads.
 
 ## Reading the records
 

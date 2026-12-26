@@ -52,9 +52,15 @@ namespace Labyrinth.Art
     // and can go there, from the picture and from the far shadows.
     public sealed class Chunk
     {
-        // 0 fixed world, 1 translate by Harbor.Boat(phase) in XZ only, 2 water,
+        // 0 fixed world, 1 moving boat or associated gear, 2 water,
         // 3 rotate in world space about District.Wheel(island).
         public readonly byte Group;
+        public TenderPart Davit { get; private set; }
+        internal Chunk Rigged(TenderPart part) => new Chunk(1, Vertices, Indices) { Davit = part };
+        // One part in the boat frame rides the straight cable. Its axle
+        // translates with the launch, without taking the wave roll.
+        public bool HaulWheel { get; private set; }
+        internal Chunk TurningOnLine() => new Chunk(1, Vertices, Indices) { HaulWheel = true };
         public Vertex[] Vertices { get; private set; }
         public int[] Indices { get; private set; }
         // Per-vertex wind response, 0 pinned to 255 fully exposed. An empty
@@ -74,6 +80,9 @@ namespace Labyrinth.Art
         // The stone the old works were cut from, all their walls taken
         // together. Zero for a mesh that nobody laid in courses.
         public int Quarry { get; internal set; }
+        // Footprints of flags that survived the final cut. Their roots
+        // and joints matter even after LetGo releases the high detail.
+        public IReadOnlyList<(Point A, Point B, Point C)> Flagstones { get; internal set; }
 
         internal Chunk(byte group, Vertex[] vertices, int[] indices, byte[] leafFlex = null,
                        bool castsShadow = true, byte[] leafCorners = null, bool bark = false,
@@ -131,8 +140,8 @@ namespace Labyrinth.Art
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
             var art = new Workshop(island, new DistrictParts(ingredients)) { Undergrowth = undergrowth };
             art.SurveyRefuges(wildlife, supports);
-            foreach (var chunk in ingredients.Fleet(new Harbor(island.Port.Landing))) yield return chunk;
-            foreach (var chunk in Shore(island, art, groupByStreet)) yield return chunk;
+            foreach (var chunk in ingredients.Fleet(island.Port.Harbor)) yield return chunk;
+            foreach (var chunk in Shore(island, art, ingredients, groupByStreet)) yield return chunk;
         }
 
 #if !UNITY_5_3_OR_NEWER
@@ -144,13 +153,22 @@ namespace Labyrinth.Art
             var art = new Workshop(island);
             art.Schooner();
             yield return art.Take();
-            art.Launch();
-            yield return art.Take(1);
-            foreach (var chunk in Shore(island, art)) yield return chunk;
+            if (island.Port.Harbor.Davits)
+            {
+                art.ShipTender();
+                yield return art.Take(1).Rigged(TenderPart.Cutter);
+            }
+            else
+            {
+                art.Launch();
+                yield return art.Take(1);
+            }
+            foreach (var chunk in Shore(island, art, null)) yield return chunk;
         }
 #endif
 
-        static IEnumerable<Chunk> Shore(IIsland island, Workshop art, bool groupByStreet = false)
+        static IEnumerable<Chunk> Shore(IIsland island, Workshop art, IngredientLibrary ingredients,
+                                        bool groupByStreet = false)
         {
             art.Quay();
             yield return art.Take();
@@ -158,13 +176,52 @@ namespace Labyrinth.Art
             var mount = Wheel(island);
             foreach (var street in art.Village(mount, groupByStreet)) yield return street;
             art.Mill(mount);
+            if (island is ISettlement town) art.PitWheel(MillShaft.For(town).Grist);
             yield return art.Take(3);
+            // The accommodation is a separate, stationary batch. Keep
+            // the launch and wheel in their own moving frames.
+#if !UNITY_5_3_OR_NEWER
+            if (ingredients == null)
+            {
+                art.Quarters();
+                yield return art.Take();
+                if (island.Port.Harbor.Davits)
+                {
+                    art.DavitPair();
+                    yield return art.Take();
+                    for (TenderPart part = TenderPart.Shutter; part <= TenderPart.Drums; part++)
+                    {
+                        art.RiggingPiece(part);
+                        yield return art.Take(1).Rigged(part);
+                    }
+                }
+                else
+                {
+                    art.TractionWheel();
+                    yield return art.Take(1).TurningOnLine();
+                }
+            }
+            else
+#endif
+            {
+                yield return ingredients.Quarters(island.Port.Harbor);
+                if (island.Port.Harbor.Davits)
+                    foreach (var part in ingredients.Tackle(island.Port.Harbor)) yield return part;
+                else yield return ingredients.HaulWheel();
+            }
+            var harbor = island.Port.Harbor;
+            for (int i = 0; i < harbor.Wharf.Count; i++)
+            {
+                art.PierStage(harbor.Wharf.House(harbor,i));
+                yield return art.Take();
+            }
             foreach (var vine in art.Vines) yield return vine;
 
             art.Masonry();
             if (art.HasMesh)
             {
                 var stone = art.Take();
+                stone.Flagstones = art.Flagstones;
                 art.PlantWalls(stone);
                 // The walls of an issued chart are modelled stone by stone.
                 if (island is ILayeredIsland { Atlas: { } }) stone.Quarry = Workshop.OneQuarry(stone);
@@ -184,6 +241,8 @@ namespace Labyrinth.Art
         // Fired is clay out of a kiln, for a tile that is not one flat panel.
         // See Finishes.cs.
         const int Shake = 8, Reed = 9, Slate = 10, Rubble = 11, Rope = 12, Fired = 13;
+        // A reflecting surface held in a basin has no river flow field.
+        const int StillWater = 14;
         // Earth, lime, tar and iron. The few paints are old and thin, the way
         // ochre, red oxide and verdigris look after some winters by the sea.
         const int Tar = 0x2b2a28, Iron = 0x3b3e41, Pine = 0x3f4d45, Jade = 0x5f7f70,
@@ -201,7 +260,7 @@ namespace Labyrinth.Art
         internal Workshop(IIsland island, DistrictParts parts = null)
         {
             this.island = island;
-            harbor = new Harbor(island.Port.Landing);
+            harbor = island.Port.Harbor;
             this.parts = parts;
         }
 

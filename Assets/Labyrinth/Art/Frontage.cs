@@ -4,6 +4,43 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
+    // Weather reaches a roof long before it reaches the hearth below.
+    // Measure only the protected volume between the lining and the plate.
+    // The exposed eaves and the gable above the plate stay in the open.
+    public readonly struct HouseShelter
+    {
+        public readonly Block Walls;
+        public readonly float Sill, PlateY;
+
+        public HouseShelter(IIsland island, Plot plot, in Interior room)
+        {
+            Walls = plot.Walls;
+            Sill = room.Sill;
+            float height = Max(3.05f,Walls.Top-Sill);
+            float exposure = (island as IRockSurvey)?.RockAt(Walls.Center).Exposure ?? .37f;
+            PlateY = room.Loft.Built ? room.Loft.Tie : Sill + Plate(plot.Use,exposure,height,
+                Min(Walls.Half.X,Walls.Half.Z),plot.Use == Trade.Inn && height > 4.8f);
+        }
+
+        public bool Covers(V centre) =>
+            centre.Y >= Sill && centre.Y < PlateY &&
+            Walls.Contains(new Point(centre.X,centre.Z),-Interior.WallThickness*.5f);
+
+        internal static float Plate(Trade shell, float exposure, float height, float span, bool upper)
+        {
+            float pitch = shell switch
+            {
+                Trade.Mill => .79f,
+                Trade.Grain => .705f,
+                Trade.Market => .56f,
+                Trade.Fish => .595f,
+                _ => .51f
+            };
+            if (upper) return InnLoft.Plate(height,span);
+            return Rules.Clamp(height-span*(pitch-.166f*exposure),2.61f,height-.43f);
+        }
+    }
+
     internal sealed partial class Workshop
     {
         // The walls belong to the plot. Its working gear belongs to the
@@ -12,7 +49,7 @@ namespace Labyrinth.Art
         {
             public readonly Trade Shell;
             public readonly MarketRole Job;
-            public readonly bool Open, Timber, Stores, Hides;
+            public readonly bool Open, Timber, Stores, Hides, Outfitter;
             public readonly float Exposure, Wear;
             public readonly V Wind;
             readonly V walk;
@@ -26,9 +63,10 @@ namespace Labyrinth.Art
             public int Facing => Stone ? Rubble : Matte;
 
             public Frontage(IIsland site, Plot plot, MarketRole role, bool vacant, int wash, int dye, float wear,
-                            Residence? home = null)
+                            Residence? home = null, bool outfitter = false)
             {
                 Shell = plot.Use;
+                Outfitter = outfitter;
                 Stores = home?.Stores > 0;
                 walk = home.HasValue ? At(home.Value.Workplace-home.Value.Door,0) : default;
                 Job = role == MarketRole.None ? (MarketRole)plot.Use : role;
@@ -77,8 +115,11 @@ namespace Labyrinth.Art
                 return along < 0 ? -1 : 1;
             }
 
-            // Hips and shutters protect the weather face. Keep the pitch
-            // within the surveyed crown and the soffit above the passage.
+            // The shade and the clerestory meet at the same lintel.
+            public float Transom(float eave) =>
+                Shell == Trade.Market && eave > 3.84f ? Max(3.224f,eave-.826f) : eave;
+
+            // Hips and shutters protect the weather face.
             public bool Weather(V n) => V.Dot(n,Wind) < -.32f;
             public bool Crosswise(float width, float depth) => width > depth &&
                 (Shell == Trade.Fish || Shell == Trade.Market || Shell == Trade.Garden ||
@@ -92,20 +133,8 @@ namespace Labyrinth.Art
                 _ => false
             };
 
-            public float Plate(float height, float span, bool upper)
-            {
-                float pitch = Shell switch
-                {
-                    Trade.Mill => .79f,
-                    Trade.Grain => .705f,
-                    Trade.Market => .56f,
-                    Trade.Fish => .595f,
-                    _ => .51f
-                };
-                float target = upper ? Max(3.91f,height-.48f*span) :
-                    height-span*(pitch-.166f*Exposure);
-                return Rules.Clamp(target,2.61f,height-.43f);
-            }
+            public float Plate(float height, float span, bool upper) =>
+                HouseShelter.Plate(Shell,Exposure,height,span,upper);
         }
 
         // When the short wall faces the street, slide the fixed light
@@ -136,7 +165,7 @@ namespace Labyrinth.Art
             bool plant = face.Job == MarketRole.Gardener ? !lamp || !face.Weather(n) :
                          !lamp && (face.Job == MarketRole.Innkeeper || face.Job == MarketRole.Shopkeeper);
             HouseLight(p,n,narrow,clear,face,room,flowers:plant ? Rules.Stream(key,(ulong)(41+side)) : null);
-            if (upper) HouseLight(panel+Y*3.12f,n,true,clear,face,room,true);
+            if (upper) HouseLight(panel+Y*room.UpperLight,n,true,clear,face,room,true);
             if (!face.Open) return;
             if (rail) PegRail(panel,n,width,side,face);
             if (!lamp && !narrow && face.Job == MarketRole.Forester) Billets(panel,n,face);
@@ -169,6 +198,7 @@ namespace Labyrinth.Art
             bool box = face.Open && flowers.HasValue && clear >= 1.161f;
             float depth = upper || !face.Open ? 1 : box ? .24f :
                 face.Shell == Trade.Mill || face.Shell == Trade.Garden ? .32f : .51f;
+            if (upper && room.Loft.Built) p += n*GalleryFace;
             Window(p,n,face.Paint,!face.Open,narrow,clear,depth:depth);
             if (box) WindowBox(p,n,flowers.Value);
             if (!face.Open || room.Outward.Length == 0) return;
@@ -241,7 +271,7 @@ namespace Labyrinth.Art
                 Batten(foot+n*.101f,u*(width+.215f),Y*.042f,n*.069f,face.Paint);
             }
             Light(shift,.934f);
-            if (face.Job != MarketRole.Shopkeeper) return;
+            if (face.Job != MarketRole.Shopkeeper && !face.Outfitter) return;
             foreach (int s in Sides)
             {
                 float start = Interior.HalfOpening+.162f;

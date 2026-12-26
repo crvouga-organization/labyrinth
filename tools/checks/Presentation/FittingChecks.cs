@@ -42,6 +42,10 @@ namespace Labyrinth.Checks
             map.Foot(heel, f, up, 1);
             Require(dark == Read(p), "plant changed with the view");
             map.Begin(eye);
+            map.Foot(heel, f, up, .5f);
+            Require(Read(p - f*(cell*2)) > .85f && Read(p + f*(cell*2)) > .85f,
+                    "a standing boot has a gap below the heel or toe");
+            map.Begin(eye);
             map.Foot(heel, f, up, 0);
             Require(Read(p) < dark * .6f, "load did not affect the contact");
             map.Begin(eye);
@@ -130,6 +134,7 @@ namespace Labyrinth.Checks
         static void CheckFittings()
         {
             CheckContactShade();
+            CheckPilotChart();
             CheckTrim();
             int total = 0;
             void Mesh(Fittings part)
@@ -177,6 +182,25 @@ namespace Labyrinth.Checks
             Require(radius <= Harbor.CargoRadius && radius > Harbor.CargoRadius - 0.005f &&
                     MathF.Abs(lowest) < 0.0001f && MathF.Abs(highest - 2 * Harbor.CargoHalfHeight) < 0.0001f,
                     "Tideglass escaped its contact bounds");
+            for (int i = 0; i < 6; ++i)
+            {
+                // A long point over each stay. Only the impact rim may
+                // touch the top plane when the vessel is laid upside down.
+                Point ray = Point.Forward(i * MathF.PI / 3);
+                bool point = false, rim = false;
+                foreach (var v in glass.Vertices)
+                {
+                    Vector3 p = v.Position;
+                    Point flat = new Point(p.X, p.Z);
+                    float depth = highest - p.Y;
+                    if (flat.Length < .19f) Require(depth >= .0009f, "Exposed enamel");
+                    if (MathF.Abs(flat.Dot(ray.Right)) > .001f) continue;
+                    float along = flat.Dot(ray);
+                    if (depth < .001f && along > .21f) rim = true;
+                    if (depth > .005f && depth < .015f && along > .13f && along < .15f) point = true;
+                }
+                Require(point && rim, "Tideglass point or protective rim missing over stay");
+            }
             for (int i = 0; i < 64; ++i)
             {
                 var grip = Handholds.Tideglass(default, 0, i * MathF.PI / 32);
@@ -294,28 +318,55 @@ namespace Labyrinth.Checks
                 foreach (var v in lever.Vertices)
                     Require(Vector3.Transform(v.Position, q).Y + Art.District.LeverPivot > .03f, "lever strikes socket");
             }
+            CheckLogbook(Mesh);
             var marks = new bool[Fittings.Marks];
             for (ulong i = 0; i < 128; ++i) marks[Fittings.Mark(ulong.MaxValue - i)] = true;
             Require(Array.TrueForAll(marks, used => used), "high island IDs lost their seals");
-            for (int i = 0; i < marks.Length; ++i) Mesh(Fittings.Seal(i));
+            for (int i = 0; i < marks.Length; ++i)
+            {
+                var seal = Fittings.Seal(i);
+                Mesh(seal);
+                for (int slot = 0; slot < Fittings.Mounts; slot++)
+                {
+                    var baseAt = Fittings.Escutcheon(slot)-Fittings.Mount(slot);
+                    int raised = 0;
+                    foreach (var corner in seal.Vertices)
+                    {
+                        var p = corner.Position;
+                        // Against the independently measured outer face
+                        // of the blackened 469 mm plate on the rack.
+                        var front = baseAt.X+p.X;
+                        Require(front >= .379f && front < .402f && MathF.Abs(baseAt.Z+p.Z) < .2345f &&
+                            MathF.Abs(Fittings.SealHeight+p.Y-.403f) <= .068f, "maker's seal buried outside its plate");
+                        if (front > .392f) raised++;
+                    }
+                    Require(raised > 15,"maker's relief lies under the plate");
+                }
+            }
             Require(GateSize.Outer.HalfDepth == .80f && GateSize.Outer.Height == 6 &&
                     GateSize.Grille.HalfDepth == .19f && GateSize.Grille.Height == 4.4f &&
                     GateSize.Sluice.HalfDepth == .19f && GateSize.Sluice.Height == 3.6f,
                     "existing portal section changed");
             Require(Fittings.RailStop == Simulation.Mechanics.RailStop && Fittings.Tooth == Simulation.Mechanics.Tooth &&
                     Hoist.Gap == Simulation.Mechanics.Jamb, "runner stop or jamb clearance");
-            var driveWheel = Fittings.TransferWheel();
+            var drive = Fittings.TransferWheel();
             var roller = Fittings.Follower();
-            Mesh(driveWheel); Mesh(roller);
-            foreach (var v in driveWheel.Vertices)
+            Mesh(drive); Mesh(roller);
+            int ends = 0;
+            foreach (var v in drive.Vertices)
             {
                 float r = new Point(v.Position.X, v.Position.Y).Length;
-                Require(r <= Art.District.TransferRadius + .00001f && v.Position.Z >= 0 &&
+                float z = v.Position.Z + Art.District.TransferBack;
+                float depth = MathF.Abs(z) - Art.District.TransferBack;
+                Require(r <= Art.District.TransferRadius + .00001f && depth >= -.00001f &&
                         (r <= Art.District.TransferAxle + .00001f ||
-                            v.Position.Z >= .01399f && v.Position.Z <= .08201f) &&
-                        v.Position.Z + Art.District.TransferBack <= Stonework.Thickness * .5f,
-                        "release wheel struck the socket or overhung the jamb");
+                            depth >= .01399f && depth <= .08201f) &&
+                        MathF.Abs(z) <= Stonework.Thickness * .5f,
+                        "release shaft struck the socket or overhung the jamb");
+                if (r >= Art.District.TransferRadius - .00001f && MathF.Abs(v.Position.Y) < .001f)
+                    ends |= 1 << ((z > 0 ? 2 : 0) + (v.Position.X > 0 ? 1 : 0));
             }
+            Require(ends == 15, "opposed transfer keys missing at a shaft end");
             foreach (float turn in new[] { 0f, 1.172f, -1.172f, MathF.PI })
             {
                 var forward = new Point(MathF.Sin(turn), MathF.Cos(turn));

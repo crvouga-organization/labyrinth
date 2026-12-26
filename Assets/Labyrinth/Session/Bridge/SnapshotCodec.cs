@@ -88,7 +88,7 @@ namespace Labyrinth.Session
             };
             view.Won = view.Grip == Grip.Secured;
             Check(Rules.ValidHunter(view.HunterHealth, view.HunterStun));
-            Check(view.Phase < 2 * Harbor.Journey && view.Clock < Rules.Day && view.LidTicks <= Harbor.Open &&
+            Check(view.Phase < 2 * island.Port.Harbor.Crossing && view.Clock < Rules.Day && view.LidTicks <= Harbor.Open &&
                   view.Grip <= Grip.Secured && !(view.Wipe && view.Won) &&
                   view.Cargo.Visible == (view.LidTicks > 0) &&
                   (view.Grip == Grip.Free || view.LidTicks == Harbor.Open));

@@ -10,7 +10,7 @@ The generated Startup scene is empty. `DesktopPlayer` builds its camera, panel a
 | 1, 2, 3 | Select food, spear or foot wraps at the counter |
 | 4 | Face a resident or the counter’s job box to ask about work or report back |
 | F | Call out |
-| R, Z, N | Recover the weight, sleep, start the next voyage or retry |
+| R, Z, N | Recover the barrel, sleep, start the next voyage or retry |
 | F1 | Read controls, change settings or leave for the title screen. The session continues with neutral input. |
 | Escape | Release the mouse in the browser |
 
@@ -21,6 +21,10 @@ Gear lasts one expedition and draws on credit before coins. A local supply of sh
 Work is optional. Select 4 to ask about the local request or read it again. Follow the road to the works and catch the weight lock. A gardener may want to see the apple near the pen. Salvagers need the barrel left on the plate with the sluice fully raised. A threatened port may ask you to stop the hunting cat. For any of these requests you can instead leave a permanent passage by setting the return lever with the sluice fully raised. An older chart keeps its original terms, which require the lock on the first trip and the lever as well on later voyages.
 
 Report in port before securing the Tideglass aboard. Pass it to a crewmate or set it aside with Q. If E still offers to lift it, step away and face a resident or the job box. Select 4 and press E when offered a report. An apple can stay in its slot. A report earns up to 2 port credit, with a limit of 9. Only securing the Tideglass aboard banks the voyage.
+
+Walk into the sledge to push it along its rails. At the waterworks, use E to
+grip the barrel or let it go. Near the barrel’s starting bed, R brings back a
+loose barrel if the bed is clear.
 
 ## Native review harness
 
@@ -55,7 +59,8 @@ The title screen shows launcher status and offers retry and previous-build recov
 | --- | --- | --- |
 | [Input System](https://docs.unity3d.com/Packages/com.unity.inputsystem@6.7/manual/index.html) pixels, held keys, press edges | Controls uses 0.0024 radians per pixel at 100%, a ±1.48 radian pitch limit and the shared world-walk transform. Voyage submits one sequenced command at 30 Hz. | Vary display rate from 15 to 240 Hz. Keep the command count, final look and one-shot actions fixed. Lose focus and verify neutral input. |
 | Two ordered authority snapshots | The camera, motion, sound and district share world metres, boat drift, wind in m/s and rain fraction. Eye height is 1.60 m standing and 0.56 m down. Run, seat and large position discontinuities cut interpolation. | Move the boat under a passenger. Relative velocity stays zero. Change the carrier and the cargo takes the new confirmed pose without interpolating through another grip. |
-| Crew travel relative to the deck or ground | The authority computes a step length in metres from height, resolved speed, load, rain and grade. Each half-cycle emits one foot contact. The public sample uses 127 subdivisions per foot, with zero reserved for no walking phase. The body transfers weight on the same crossing. Residents supply their own travel phase. | Walk the same distance on dry and wet decks at 30, 60 and 120 Hz. Rain shortens steps. Check sole positions at every strike and repeat a late sample during each swing. |
+| Resting on a seat or fitted bed | People solves the crew once before the lens, listener, hands and district are drawn. BodyMotion eases the standing view to the midpoint of the dressed eye joints by halfway through settling. The same solved head already follows the boat or pillow. Looking around retains the player's yaw, pitch and horizon. | `./lab check presentation sleep day` compares the lens to both skinned eye joints. Change a passenger to a returning carrier, wake in each tier, and reload asleep. Check breast hook, overhead clearance, standing recovery and a fall separately. |
+| Crew travel relative to the deck or ground | The authority computes a step length in metres from height, resolved speed, load, rain and grade. Each half-cycle emits one foot contact. The public sample uses 127 subdivisions per foot, with zero reserved for no walking phase. The body transfers weight on the same crossing. The grade under the hips shapes the stride. On surveyed ground the knees and pelvis share the height measured under each chosen foot. Built surfaces supply their own planes. Residents supply their own travel phase. | Walk the same distance on dry and wet decks at 30, 60 and 120 Hz. Rain shortens steps. Go both ways over a rise with and without the Tideglass. Check sole positions at every strike and repeat a late sample during each swing. |
 | Offers, seat condition and ordered contacts | The session supplies admitted choices and status. The HUD formats these, including price, stock, passing and rescue. Crew and resident footfalls and birdsong come from confirmed contacts. The district wheel supplies the same angle and entry used by the sound observer. | Withhold an offer or repeat a packet. No replacement prompt or duplicate sound appears. Grip alone never reports banking. |
 | Occupation, prior trophies, local credit and strike recovery in ticks | The room identifies the speaker and publishes the offer and balances. The mounted workshop names the occupation. Road safety, garden cover and access determine the job. Earlier charts use prior voyages. Only a local recovering strike displays the hunter’s reaction. | In the seed 7 controls fixture change the trade and keep the job fixed. In the market walk remove a resource, replay the order and rejoin after a report. Vary credit without changing the price. Remove local recovery and keep a remote stun. |
 | Spear length, crew reach, hand pose and thrust contact | Motion uses the right shoulder and arm reach supplied by the same crew proportions as the authority. The confirmed contact supplies the impact point in metres. The guard, thrust and recovery move one mesh on the same hand for both first person and other crew. | Run `./lab check presentation` for all four rigs on the seed 7 landing fixture. Change the selected slot and keep the planted foot fixed. Confirm a hit and remove the hunter. Measure the tip at maximum reach, then check recovery and occupied hands. |
@@ -69,6 +74,12 @@ For the resting hold, `SceneAssets` indexes fixed work on the island load thread
 `SpearSpace` adds the displayed gates, lid, loads and nearby bodies immediately before each armed sailor’s pose.
 `BodyMotion` borrows that query for one step, folding the arm and raising the rigid shaft into clear space.
 The right palm still owns the grip in both views. A confirmed thrust takes precedence.
+When the authority offers conversation, the sailor eases the tool to their side.
+The merchant at the fire and the keeper at home follow their interpolated feet,
+with a shorter clearance while kneeling and a low box on the occupied quilt.
+These are posture estimates. Only a present person occupies that spot.
+The `presentation counter` check changes the offer, the weapon and the
+keeper's location independently, including an attack and a conversation.
 The guard has no authority over movement, offers or impact. See [Room for the spear](../../../docs/epochs/spear-guard.md)
 for approximations and controls.
 

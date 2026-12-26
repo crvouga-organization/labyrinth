@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 
@@ -32,8 +33,20 @@ namespace Labyrinth.Rendering
             Weights = 0;
         }
 
+        // Keep the grass and soft shade with their contact map. The
+        // footprint still reaches over the rim as its centre leaves. A
+        // distant walker must not stretch the light query across the island.
+        float LocalReach(Vector3 p, float reach)
+        {
+            Vector3 d = Vector3.Abs(p - Origin - new Vector3(Span / 2));
+            float edge = Max(d.X, Max(d.Y, d.Z)) - Span / 2;
+            return edge <= 0 ? reach : reach * Rules.Ease(1 - edge / reach);
+        }
+
         void Weigh(Vector3 p, float reach)
         {
+            reach = LocalReach(p, reach);
+            if (reach <= 0) return;
             for (int i = 0; i < Weights; i++)
                 if (Vector3.DistanceSquared(new Vector3(Loads[i].X, Loads[i].Y, Loads[i].Z), p) < .36f)
                 {
@@ -59,7 +72,12 @@ namespace Labyrinth.Rendering
             var face = new Point(forward.X, forward.Z).Unit;
             var center = sole + forward * .054f;
             var slope = new Point(-normal.X / normal.Y, -normal.Z / normal.Y);
-            Stamp(center, face, slope, .061f, .136f, .174f, .49f + .43f * Rules.Clamp(pressure, 0, 1));
+            // One stationary boot carries half the weight. Keep the
+            // shade full directly under the leather, then soften beyond
+            // the heel and toe. A departing heel unloads before it rises.
+            // Allow half a cell for the bilinear sample across an edge.
+            Stamp(center, face, slope, .054f + Cell * .5f, .128f + Cell * .5f,
+                  .139f, .49f + .50f * Rules.Clamp(2 * pressure, 0, 1), box: true);
         }
 
         public void Animal(ActorKind kind, in PropPose body, float slope)
@@ -83,6 +101,61 @@ namespace Labyrinth.Rendering
             ahead *= 1.1f * radius;
             Weigh(floor + ahead, MathF.Max(.3f, 1.15f * radius));
             Weigh(floor - ahead, MathF.Max(.3f, 1.15f * radius));
+        }
+
+        public static WildFeet NearFeet() => new WildFeet(Most, Span * .7f);
+
+        // Finish after the crew, residents and working animals. Only
+        // free grass slots can be offered to the approaching wildlife.
+        public void Walkers(WildFeet feet)
+        {
+            bool Press(Vector4 load)
+            {
+                load.W = LocalReach(new Vector3(load.X,load.Y,load.Z),load.W);
+                if (load.W <= 0) return false;
+                Loads[Weights++] = load;
+                return true;
+            }
+
+            int first = feet.Count;
+            for (int i = 0; i < feet.Count && Weights < Most; ++i)
+            {
+                ref readonly var mark = ref feet[i];
+                if (!Press(mark.Load)) continue;
+                if (mark.Snout.W > 0 && i < first) first = i;
+                Pad(mark.LeftFore,mark,mark.Front);
+                Pad(mark.RightFore,mark,mark.Front);
+                Pad(mark.LeftHind,mark,mark.Rear);
+                Pad(mark.RightHind,mark,mark.Rear);
+            }
+            // All weight-bearing contacts take precedence. A feeding
+            // snout may part the grass but cannot leave a hoof print.
+            for (int i = first; i < feet.Count && Weights < Most; ++i)
+                if (feet[i].Snout.W > 0) Press(feet[i].Snout);
+        }
+
+        void Pad(Vector4 foot, in WildStance mark, float toe)
+        {
+            if (foot.W <= 0) return;
+            // A pad narrower than one texel still covers part of it.
+            float share = Min(1,2 * mark.Width / Cell);
+            Stamp(new Vector3(foot.X,foot.Y,foot.Z), mark.Forward, mark.Slope,
+                  mark.Width + Cell * .5f, toe * .5f + Cell * .5f, Cell * 1.45f,
+                  .82f * share * foot.W);
+        }
+
+        // Direct light follows the moving caster. A falling crock also
+        // cuts out a patch of sky. Its upright radius is 21 cm and the
+        // centre of the bowl moves forward as the foot tips off the ledge.
+        // Never use one of the slots reserved for feet pressing the grass.
+        internal void Crockery(in Matrix4x4 pose, float paving)
+        {
+            var centre = Vector3.Transform(Vector3.UnitY * .17f, pose);
+            float gap = Max(0, centre.Y - paving - .21f);
+            float spread = .075f + .15f * gap;
+            float shade = .91f / (1 + 1.42f * gap * gap);
+            centre.Y = paving;
+            Stamp(centre, Point.Forward(0), default, .21f, .21f, spread, shade);
         }
 
         public void Root(Point at, float bottom, float radius)

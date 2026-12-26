@@ -45,13 +45,13 @@ namespace Labyrinth.Tests.Journey
         Point Here => game[0].Position;
 
         JourneyDriver(Chart chart, byte[] digest, Func<VillageLife, IVoyageContacts> contacts,
-                      JourneyObserver observer, byte[] saved = null)
+                      JourneyObserver observer, byte[] saved = null, bool hunt = false)
         {
             this.chart = chart;
             this.digest = digest;
             this.contacts = contacts;
             this.observer = observer;
-            Load(saved);
+            Load(saved, hunt);
         }
 
         internal static JourneyReport[] Run(Chart chart, Func<VillageLife, IVoyageContacts> contacts,
@@ -81,11 +81,11 @@ namespace Labyrinth.Tests.Journey
             return new[] { first, second };
         }
 
-        void Load(byte[] saved)
+        void Load(byte[] saved, bool hunt = false)
         {
             life = new VillageLife();
             game = saved == null
-                ? new Expedition(chart.First, chart.Second, contacts(life), life, chartDigest: digest)
+                ? new Expedition(chart.First, chart.Second, contacts(life), life, chartDigest: digest, hunt: hunt)
                 : Expedition.Restore(saved, chart.First, chart.Second, contacts(life), life, chartDigest: digest);
         }
 
@@ -145,9 +145,13 @@ namespace Labyrinth.Tests.Journey
             uint prior = game.Run;
             ulong tick = game.Tick;
             Point from = Here;
+            Point recoil = game.Hunt == null ? default : game.Hunt.Crew[0].Push * (1f / Rules.Hz);
             Body before = Cargo;
             bool carrying = game.Grip == Grip.Player;
             bool banked = game.Won;
+            var display = game.Hold;
+            uint firstAccount = game[0].Trophies, secondAccount = game[1].Trophies;
+            byte receipt = game.PaidMask;
             int phase = game.Phase;
             Check(game.Step(inputs), "authority stopped");
             Observe(JourneyOperation.Step);
@@ -160,15 +164,19 @@ namespace Labyrinth.Tests.Journey
                     Check(false, $"dropped cargo moving from {from}, item {before.Position} at {before.Y:F3} m, " +
                         $"feet {game[0].Y:F3} m, coffer rim {Site.Sample(Works.Chest).Y + Chest.Rim:F3} m");
                 Check(game.Tick == tick + 1, "skipped fixed step");
-                float distance = from.Distance(Here);
+                // A blow on the last tick can carry the sailor farther in
+                // that direction. A wall can arrest some or all of it.
+                Point moved = Here - from;
+                float used = recoil.Squared > 0 ? Rules.Clamp(moved.Dot(recoil) / recoil.Squared, 0, 1) : 0;
+                float stride = (moved - recoil * used).Length;
                 float drift = Harbor.Boat(phase).Distance(Harbor.Boat(game.Phase));
-                Check(distance <= 0.17f + drift && before.Position.Distance(Cargo.Position) < 0.32f,
+                Check(stride <= 0.17f + drift && before.Position.Distance(Cargo.Position) < 0.32f,
                     "unbounded displacement");
                 Body grazer = game[BodyId.Grazer];
                 if (grazer.Active && MathF.Abs(grazer.Y - game[0].Y) < 0.2f)
                     Check(Here.Distance(grazer.Position) >= Mechanics.SailorRadius + Passages.GrazerRadius - 0.02f,
                         "walk intersects a moving grazer");
-                if (drift == 0) walked += distance;
+                if (drift == 0) walked += moved.Length;
             }
 
             int grants = 0, secured = 0;
@@ -186,10 +194,30 @@ namespace Labyrinth.Tests.Journey
             Check(secured == (award ? 1 : 0) && grants == (award ? 3 : 0), "premature or repeated award");
             banks += secured;
             paid |= grants;
-            uint count = game.Run + (game.Won ? 1u : 0u);
-            Check(game.PaidMask == (game.Won ? 3 : 0) && game.Hold.Count == count && game.Hold.Visible == count &&
-                game[0].Trophies == count && game[1].Trophies == count, "crew account or display mismatch");
-            if (count > 0) Check(game.Hold[0] == chart.First.Seed, "lost first trophy");
+            if (game.Hunt == null)
+            {
+                uint count = game.Run + (game.Won ? 1u : 0u);
+                Check(game.PaidMask == (game.Won ? 3 : 0) && game.Hold.Count == count && game.Hold.Visible == count &&
+                    game[0].Trophies == count && game[1].Trophies == count, "crew account or display mismatch");
+                if (count > 0) Check(game.Hold[0] == chart.First.Seed, "lost first trophy");
+            }
+            else
+            {
+                // A new hand can board a ship with another crew's prizes.
+                // Count this seat's actual awards and keep every mount
+                // until a new trophy displaces the oldest of the five.
+                static uint Earn(uint n, bool won) => won && n < uint.MaxValue ? n + 1 : n;
+                Check(game.Hold.Count == Earn(display.Count, award) &&
+                      game.PaidMask == (game.Run == prior ? receipt | grants : 0) &&
+                      game[0].Trophies == Earn(firstAccount, (grants & 1) != 0) &&
+                      game[1].Trophies == Earn(secondAccount, (grants & 2) != 0),
+                      "wrong payment or hunt display");
+                int skip = display.Visible + secured - game.Hold.Visible;
+                Check(skip == (award && display.Visible == 5 ? 1 : 0), "wrong number of mounts");
+                for (int i = 0; i < game.Hold.Visible; i++)
+                    Check(game.Hold[i] == (i + skip < display.Visible ? display[i + skip] : Site.Seed),
+                          "a mounted trophy changed islands");
+            }
             if (game.Won) Check(Cargo.On(Support.Cradle) && game.Phase == 0 &&
                 Cargo.Position.Distance(Harbor.Cradle) < Mechanics.SeatTolerance &&
                 MathF.Abs(Cargo.Y - Harbor.Deck - Harbor.Lip) < 0.025f, "banked without cradle contact");

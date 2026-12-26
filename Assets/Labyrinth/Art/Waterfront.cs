@@ -75,14 +75,14 @@ namespace Labyrinth.Art
         internal void Quay()
         {
             V landing = At(harbor.Landing,Harbor.Deck);
-            V toe = landing-Z*Harbor.PierLength;
-            const int boards = 50;
-            float step = Harbor.PierLength/boards;
-            Box((landing+toe)*.5f-Y*.103f,2*Harbor.PierHalfWidth,.135f,Harbor.PierLength,Umber);
+            V toe = landing-Z*harbor.PierLength;
+            int boards = harbor.Bays * 10;
+            float step = harbor.PierLength/boards;
+            Box((landing+toe)*.5f-Y*.103f,2*Harbor.PierHalfWidth,.135f,harbor.PierLength,Umber);
             for (int i = 0; i < boards; i++)
             {
                 int color = Mix(0x865d48,0xc18d60,Rules.Unit(island.Seed,(ulong)i));
-                Point middle = harbor.Landing-new Point(0,Harbor.PierLength-step*(i+.5f));
+                Point middle = harbor.Landing-new Point(0,harbor.PierLength-step*(i+.5f));
                 Surface support = island.Sample(middle);
                 float dirt = Rules.Ease((support.Y-Harbor.Deck+.42f)/.42f);
                 color = Mix(color,0xbd9668,dirt*(.22f+.42f*support.Wear));
@@ -93,22 +93,29 @@ namespace Labyrinth.Art
             {
                 V start = FirstPile(toe,s);
                 const float span = PileSpan;
-                Beam(start-Y*.246f, start+Z*(QuayFitting.Bays*span)-Y*.246f,.275f,Pitch);
-                for (int i = 0; i <= QuayFitting.Bays; i++)
+                Beam(start-Y*.246f, start+Z*(harbor.Bays*span)-Y*.246f,.275f,Pitch);
+                for (int i = 0; i <= harbor.Bays; i++)
                 {
                     V p = start+Z*(span*i);
                     V q = p+Z*span;
                     float h = QuayFitting.Head(island.Seed,s,i);
                     float bed = island.Sample(new Point(p.X,p.Z)).Y;
                     Pile(p,bed,h,s);
-                    if (i >= QuayFitting.Bays) continue;
+                    if (i >= harbor.Bays) continue;
+                    Beam(p-Y*.85f,q-Y*.225f,.128f,Umber);
+                    bool opening = false;
+                    for (int j = 0; j < harbor.Wharf.Count; j++)
+                    {
+                        var stage = harbor.Wharf.House(harbor,j);
+                        if (stage.Side == s && i == stage.First+1) opening = true;
+                    }
+                    if (opening) continue;
                     V from = p+Y*Lashing+Z*.15f, to = q+Y*Lashing-Z*.15f;
                     if (i == 1 && s == 1 || i == 3 && s == -1)
                         Net(from,to,1.065f);
                     else Headrope(from,to,.212f,.028f);
-                    Beam(p-Y*.85f,q-Y*.225f,.128f,Umber);
                 }
-                V post = start+Z*(QuayFitting.Mast(s)*span);
+                V post = start+Z*(QuayFitting.Mast(harbor, s)*span);
                 Spar(post,post+Y*QuayFitting.MastHeight,QuayFitting.MastRadius,.082f,Teak);
                 V arm = post+Y*QuayFitting.Yard-X*(s*QuayFitting.Inset);
                 Beam(post+Y*QuayFitting.Yard+X*(s*.24f),arm,.123f,Pine);

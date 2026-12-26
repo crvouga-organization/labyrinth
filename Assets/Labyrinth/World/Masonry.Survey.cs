@@ -267,7 +267,7 @@ namespace Labyrinth.World
                 foreach (var b in cuts)
                 {
                     int direct = lower[b.From] + upper[b.To];
-                    if (full - direct < 8 || a.Center.Distance(b.Center) < 24 ||
+                    if (full - direct < Maze.MinimumSaving || a.Center.Distance(b.Center) < 24 ||
                         b.Center.Distance(sluice.Center) < 18) continue;
                     // A useful second passage beats the slow service way.
                     // Beyond twelve bays saved, prefer cheaper foundations.

@@ -24,7 +24,8 @@ assert.ok(seed && (sight || sound || ["deck", "crossing"].includes(scenario)), "
 const dir = resolve(output);
 mkdirSync(dir, { mode: 0o700 });
 const { browserHost } = await import(pathToFileURL(resolve(source, "platform/cloudflare/browser-host.mjs")));
-let cleanup, browser, peer, report;
+const shots = {};
+let cleanup, browser, peer, report, recording;
 const viewport = { width: 800, height: 500 };
 const save = (file, bytes) => writeFileSync(join(dir, file), bytes, { flag: "wx", mode: 0o600 });
 try {
@@ -40,12 +41,10 @@ try {
   const clock = () => page.evaluate(() => performance.now());
   const frame = () => page.evaluate(() => new Promise(done =>
     requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-  const shots = {};
-  let recording;
-  const snap = async name => {
+  const snap = async (name, streamed = streamStills) => {
     await frame();
     const mark = shots[name] = { ms: await clock(), tick: peer.last.tick };
-    if (streamStills && recording) {
+    if (streamed && recording) {
       const { ms, jpeg } = await recording.still(mark.ms);
       mark.imageMs = ms;
       save(name + ".jpg", jpeg);
@@ -106,11 +105,10 @@ try {
   const endMs = await clock();
   const endMemory = await memory();
   const mix = await recording?.finish();
-  recording = undefined;
   if (!sound) await page.screencast.stop();
   if (market) {
     await page.setViewportSize({ width: 480, height: 300 });
-    await snap("small");
+    await snap("small", false);
   }
   const frames = await page.evaluate(() => window.readDraws());
   const measured = frames.filter(row => row.ms >= startMs && row.ms <= endMs);
@@ -123,6 +121,9 @@ try {
     startMs, endMs, shots, mix, view, ...summarize(measured) };
   save("frames.json", JSON.stringify(frames));
   await context.close();
+} catch (error) {
+  await recording?.failed(shots).catch(() => console.error("Could not finish the failed capture"));
+  throw error;
 } finally {
   try { await browser?.close(); }
   finally {

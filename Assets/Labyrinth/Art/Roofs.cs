@@ -34,9 +34,9 @@ namespace Labyrinth.Art
             }
         }
 
-        void Covering(V a, V b, V l, V r, V down, in Frontage face, int dye, ulong key)
+        internal void Covering(V a, V b, V l, V r, V down, RoofCover cover, int dye, ulong key)
         {
-            switch (face.Cover)
+            switch (cover)
             {
                 case RoofCover.Thatch: StrawPlane(a, b, l, r, down, dye, key); break;
                 case RoofCover.Shake: CoursedPlane(a, b, l, r, down, dye, key, Shake, .39f, .62f, .030f, .045f); break;
@@ -68,7 +68,11 @@ namespace Labyrinth.Art
                     V lift = Y * (butt * (.8f + .5f * Rules.Unit(piece, 3)));
                     int shade = Tint(dye, .84f + .30f * Rules.Unit(piece, 4));
                     V p = V.Lerp(toe, far, x) + longer + lift, q = V.Lerp(toe, far, y) + longer + lift;
-                    Panel(V.Lerp(left, right, x), V.Lerp(left, right, y), q, p, Y, Tint(shade, .85f), cladding, shade);
+                    // The first course on a hip ends at one ridge point.
+                    // A second interpolated corner here can fold a sliver
+                    // back over the face far from the map origin.
+                    if (i == 0 && a == b) Tri(p, q, a, Y, shade, cladding, Tint(shade, .85f));
+                    else Panel(V.Lerp(left, right, x), V.Lerp(left, right, y), q, p, Y, Tint(shade, .85f), cladding, shade);
                     Panel(p, q, q - lift * 1.4f, p - lift * 1.4f, down, Tint(shade, .55f), cladding);
                     x = y;
                 }
@@ -90,7 +94,15 @@ namespace Labyrinth.Art
             System.ReadOnlySpan<float> steps = stackalloc float[] { 0, .15f, .32f, .5f, .68f, .84f, .95f, 1 };
             int rows = steps.Length;
             float Across(int i) => i == 0 ? 0 : i == cols - 1 ? 1 : inset + (1 - 2 * inset) * (i - 1) / inner;
-            V Bed(float x, float t) => V.Lerp(V.Lerp(a, b, x), V.Lerp(l, r, x), t);
+            // At a hip a and b are the very same ridge point. A weighted
+            // sum of two large map coordinates can move that point by
+            // one unit in the last place, inverting the first strip.
+            // Interpolate distances from a common origin, preserving zero.
+            V Bed(float x, float t)
+            {
+                V ridge = a + (b - a) * x;
+                return ridge + (l + (r - l) * x - ridge) * t;
+            }
             float Depth(V p) => StrawDepth + .021f * Sin(p.X * 1.7f + p.Z * 1.1f + p.Y * .9f) + .014f * Sin(p.Z * 3.7f - p.X * 2.9f);
             var top = new V[cols * rows];
             for (int j = 0; j < rows; j++)

@@ -21,8 +21,10 @@ namespace Labyrinth.Art
         readonly Geography frame;
         readonly WildSupports supports;
         readonly Flock[] all;
+        readonly Flock workers;
         readonly List<Flock>[] nearby = new List<Flock>[Grid * Grid];
         readonly Visitor[] visitors;
+        float heardAt = float.NegativeInfinity;
         readonly WildBody[] previous;
         readonly int[] heads = new int[Buckets];
         readonly int[] tails = new int[Buckets];
@@ -48,10 +50,10 @@ namespace Labyrinth.Art
             public Flock(WildRange route, WildBody near, WildBody far, WildBody tiny)
             {
                 Route = route; Near = near; Far = far; Tiny = tiny;
-                float length = route.Species.Length;
+                float length = near.Species.Length;
                 // Keep wing tips and the full arch of a leaping animal.
                 Radius = 3 * length;
-                Limit = Min(120, (length < .013f ? 295 : route.Flying ? 244 : 176) * length);
+                Limit = Min(120, (length < .013f ? 295 : WildRange.Flies(near.Species.Form) ? 244 : 176) * length);
                 Unit = 1 / (length * length);
                 // A mammal can keep all four load-bearing legs beyond
                 // 28 lengths. Reserve the insect outline for 120.
@@ -68,7 +70,8 @@ namespace Labyrinth.Art
 
         // Whoever is drawn elsewhere is left out.
         public WildBatch(Geography frame, WildlifeRoutes routes, CancellationToken token = default,
-                         WildSupports supports = null, Predicate<AnimalSpecies> elsewhere = null)
+                         WildSupports supports = null, Predicate<AnimalSpecies> elsewhere = null,
+                         Apiary yard = null)
         {
             this.frame = frame;
             this.supports = supports;
@@ -90,6 +93,18 @@ namespace Labyrinth.Art
                 occupants += r.Slots;
                 vertices = Math.Min(Budget, vertices + r.Slots * fine[id].Coat.Length);
                 Index(flock);
+            }
+            // Managed bees share the native rig, culling and draw budget.
+            // Their journey is to the hive stand rather than a tree hollow.
+            if (yard != null && yard.Flights.Count > 0)
+            {
+                int id = yard.Bee.Id, count = yard.Flights.Count * Apiary.Workers;
+                fine[id] ??= new WildBody(yard.Bee, true);
+                coarse[id] ??= new WildBody(yard.Bee, false);
+                tiny[id] ??= coarse[id].Silhouette();
+                workers = new Flock(null, fine[id], coarse[id], tiny[id]);
+                occupants += count;
+                vertices = Math.Min(Budget, vertices + count * fine[id].Coat.Length);
             }
             all = flocks.ToArray();
             visitors = new Visitor[occupants];
@@ -115,12 +130,29 @@ namespace Labyrinth.Art
                 (nearby[j * Grid + i] ??= new List<Flock>()).Add(f);
         }
 
+        // A marine route measures the still waterline. The skin rides the
+        // wave under it. As the sea ebbs the belly can settle on the bed.
+        // The swim rig lowers the feet by exactly one draft in either case.
+        internal static WildPose Afloat(in WildPose pose, float draft, in Water water)
+        {
+            if (pose.Support != WildSupport.Water || draft <= 0 || !water.Marine) return pose;
+            return pose.WithHeight(Max(water.Level,water.Bed+draft));
+        }
+
         // Stable angular size bands give nearby animals priority at the
         // vertex budget without sorting a crowd or reshuffling its coat
         // buffer every time two members pass one another.
+        public delegate WildPose FlightObservation(WildRange route, int member, in WildPose pose, float prior, float now);
+
         public void Show(Point eye, float y, float yaw, float pitch, float clock, float seconds,
-                         float diagonalCosine = 0, in WildPassage passage = default)
+                         float diagonalCosine = 0, in WildPassage passage = default,
+                         in WildSurface surface = default, WildFeet feet = null,
+                         Action<Point, float, ulong> rooting = null,
+                         IReadOnlyList<(int Member, WildPose Pose)> bees = null, FlightObservation flight = null)
         {
+            float previousSound = heardAt;
+            heardAt = rooting == null && flight == null ? float.NegativeInfinity : seconds;
+            if (feet != null) feet.Count = 0;
             int last = Bodies;
             Count = IndexCount = Bodies = Detailed = Omitted = 0;
             Changed = false;
@@ -142,28 +174,45 @@ namespace Labyrinth.Art
                 {
                     if (!passage.Observe(r, j, clock, out int member, out var p)) continue;
                     if (supports != null) p = supports.Place(r, p);
-                    var d = p.At - eye;
-                    float dy = p.Y - y;
-                    float square = d.Squared + dy * dy;
-                    // Conservative cone around all four frustum corners.
-                    // Roll leaves this angle unchanged.
-                    if (square > range * range) continue;
-                    float depth = d.Dot(forward) + dy * lift + f.Radius;
-                    if (depth < 0 || depth * depth < square * diagonalCosine * diagonalCosine) continue;
-                    float size = square * f.Unit;
-                    // Resolve a full-body turn at four lengths before
-                    // sharing detail with more distant animals. Stable
-                    // bands keep companions from exchanging skins as
-                    // their shoulder positions cross.
-                    int k = size < 16 ? 0 : size < 36 ? 1 : size < 100 ? 2 : size < 196 ? 3 :
-                            size < 784 ? 4 : size < 3600 ? 5 : size < 14400 ? 6 : 7;
-                    var coarse = k >= f.Outline ? f.Tiny : f.Far;
-                    visitors[used] = new Visitor { Near = f.Near, Far = coarse, Member = member, Pose = p, Next = -1 };
-                    remaining -= coarse.Coat.Length;
-                    if (heads[k] < 0) heads[k] = used;
-                    else visitors[tails[k]].Next = used;
-                    tails[k] = used++;
+                    // A nearby bird is audible behind the listener too.
+                    if (flight != null && p.Support == WildSupport.Air &&
+                        WildRange.HasWingBones(r.Species.Form) && (p.At - eye).Squared < 24 * 24)
+                        p = flight(r, member, p, previousSound, seconds);
+                    Offer(f, p, member);
                 }
+            }
+            if (workers.Near != null && bees != null)
+                for (int i = 0; i < bees.Count && used < visitors.Length; ++i)
+                {
+                    var visitor = bees[i];
+                    Offer(workers, visitor.Pose, visitor.Member);
+                }
+
+            void Offer(in Flock f, in WildPose p, int member)
+            {
+                var d = p.At - eye;
+                float dy = p.Y - y;
+                float square = d.Squared + dy * dy;
+                // Conservative cone around all four frustum corners.
+                // Roll leaves this angle unchanged.
+                if (square > f.Limit * f.Limit) return;
+                if (rooting != null && f.Near.Species.Form == Creature.Boar && square < 12 * 12)
+                    f.Near.Scratch(p, f.Route.Index, member, previousSound, seconds, rooting);
+                float depth = d.Dot(forward) + dy * lift + f.Radius;
+                if (depth < 0 || depth * depth < square * diagonalCosine * diagonalCosine) return;
+                float size = square * f.Unit;
+                // Resolve a full-body turn at four lengths before
+                // sharing detail with more distant animals. Stable
+                // bands keep companions from exchanging skins as
+                // their shoulder positions cross.
+                int k = size < 16 ? 0 : size < 36 ? 1 : size < 100 ? 2 : size < 196 ? 3 :
+                        size < 784 ? 4 : size < 3600 ? 5 : size < 14400 ? 6 : 7;
+                var coarse = k >= f.Outline ? f.Tiny : f.Far;
+                visitors[used] = new Visitor { Near = f.Near, Far = coarse, Member = member, Pose = p, Next = -1 };
+                remaining -= coarse.Coat.Length;
+                if (heads[k] < 0) heads[k] = used;
+                else visitors[tails[k]].Next = used;
+                tails[k] = used++;
             }
 
             var low = new V(float.MaxValue);
@@ -191,8 +240,10 @@ namespace Labyrinth.Art
                     for (int t = 0; t < body.Indices.Length; ++t)
                         Indices[IndexCount + t] = (ushort)(Count + body.Indices[t]);
                 }
-                body.Pose(v.Pose, seconds, v.Member, Frames, Count);
-                var at = new V(v.Pose.At.X, v.Pose.Y, v.Pose.At.Z);
+                var pose = surface.Place(v.Pose, body.Species, seconds, out var floating);
+                body.Pose(pose, seconds, v.Member, Frames, Count, floating);
+                feet?.Record(body, pose, eye, y);
+                var at = new V(pose.At.X, pose.Y, pose.At.Z);
                 var margin = new V(3 * body.Species.Length);
                 low = V.Min(low, at - margin);
                 high = V.Max(high, at + margin);

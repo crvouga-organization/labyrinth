@@ -94,6 +94,16 @@ namespace Labyrinth.Contracts
         {
             var s = plan.Spots[spot];
             if (s.Kind != SpotKind.Person) return true;
+            // The glass and the date cannot remove someone at a distant
+            // counter. A hire or a challenge transfers the same person.
+            if (plan.Edition >= 3 && (Person)s.Arg != Person.Perrin)
+                return !Has(spot, Left) && (Person)s.Arg switch
+                {
+                    Person.Issa => !Knows(Mark.IssaHired),
+                    Person.Corin => !Knows(Mark.CorinHired),
+                    Person.Wren => !Knows(Mark.WrenHired),
+                    _ => true
+                };
             switch ((Person)s.Arg)
             {
                 case Person.Ansel: return !Knows(Mark.AnselTrusted) && !Knows(Mark.AnselExposed);
@@ -109,6 +119,9 @@ namespace Labyrinth.Contracts
                 default: return !Has(spot, Left);
             }
         }
+
+        public int Wage(MateKind kind) =>
+            kind == MateKind.Issa && plan.FalseMate == kind ? 0 : Mates.Card(kind).Wage;
 
         public int Company()
         {

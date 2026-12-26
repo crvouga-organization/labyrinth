@@ -2,20 +2,33 @@ import assert from "node:assert/strict";
 import { menuKey } from "./sail.mjs";
 import { walk, face } from "./market.mjs";
 
-// Keep a clear aisle from launch to cradle. The three crew each walk to
-// their own rail under ordinary pointer lock. Their clients stay in the room.
+// Keep the loaded aisle clear, even on a hull where the anchor hand
+// already starts beside the rail. Older paired decoders omit the radii.
+export function outsideAisle(guest, trip) {
+  const through = [...(trip.through ?? []), trip.ship, trip.cradle];
+  const clearance = trip.clearance ?? 1.30 + .31;
+  for (let i = 1; i < through.length; ++i) {
+    const a = through[i - 1], b = through[i];
+    const x = b.x - a.x, z = b.z - a.z, dx = guest.x - a.x, dz = guest.z - a.z;
+    const t = Math.min(1, Math.max(0, (dx * x + dz * z) / (x * x + z * z || 1)));
+    if (Math.hypot(dx - x * t, dz - z * t) < clearance) return false;
+  }
+  return true;
+}
+
 export async function clearDeck(guest, peer, captain) {
   const seat = peer.seat;
   assert.ok(seat > 0 && seat < 4);
   const side = seat === 2 ? -1 : 1;
   const key = side < 0 ? "a" : "d";
   await captain.until("crew on deck", s => s.state.players.length === 4);
-  const start = captain.last.state.players[seat].x;
+  const clear = s => outsideAisle(s.state.players[seat], captain.first.trip);
+  if (clear(captain.last)) return;
   await guest.locator("#unity-canvas").click();
   await guest.waitForFunction(() => document.pointerLockElement === document.getElementById("unity-canvas"));
   await guest.keyboard.down(key);
   try {
-    await captain.until("walking to rail", s => (s.state.players[seat].x - start) * side >= 1.12);
+    await captain.until("clearing the loaded aisle", clear);
   } finally { await guest.keyboard.up(key); }
 }
 
@@ -125,6 +138,15 @@ export async function bringHome(page, peer, mark) {
   await peer.until("ship alongside", s => s.phase === 0, 60_000);
   carried();
   await mark("alongside");
+  if (trip.through) {
+    // Swing the Tideglass between the jambs before walking off the boat.
+    await face(page, peer, trip.through[0]);
+    await rest(16);
+    for (const point of trip.through) {
+      await walk(page, peer, point, .14);
+      carried();
+    }
+  }
   await walk(page, peer, trip.ship, 0.15);
   await face(page, peer, trip.cradle, -0.62);
   await rest(16);

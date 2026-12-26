@@ -92,6 +92,102 @@ against grading, clearing, traffic, buildings and the swept boat lane.
 Only the remaining stems enter the physical inventory. The old chart
 recipe remains callable separately.
 
+## From the inventory to the woods on foot
+
+On a regional chart the [same root test](../../Assets/Labyrinth/Contracts/Woods/PlantHabitat.cs)
+serves establishment in the survey and recruitment between the surviving
+trees. Fruiting palms require a warm growing season. The model approximates
+this with an annual temperature of at least 19.5 °C in the lee, rising to
+22 °C in full exposure. [FAO's coconut profile](https://ecocrop.apps.fao.org/ecocrop/srv/en/dataSheet?id=744)
+distinguishes optimal and absolute growing temperatures. The flowering
+threshold and the effect of wind are assumptions for our fictional palms.
+
+On charts with stand history, the temperate conifers need a cool season
+to seed a stand. [US Forest Service observations of pitch pine](https://research.fs.usda.gov/silvics/pitch-pine)
+describe strong seasonal temperature contrasts in its native range. Our
+proxy for the island conifers uses a mean annual temperature at most
+19 °C in shelter, up to 21 °C on a fully exposed slope. This leaves room
+for a cool ridge above a warm bay. The thresholds are design assumptions.
+
+On saline ground, the 70 cm high-water mark and its 7 cm swash give
+the highest unsafe height for a terrestrial tree. Test both the survey
+node and the displaced root in whole centimetres. A root at exactly
+77 cm is on the crest, even after the harbour frame rotates.
+Salinity below 1% of the chart scale
+allows a fresh stream mouth at the same elevation. Mangroves instead
+require measured tidal mud. The renderer follows the last local wave
+within this range when laying the wrack.
+
+At mount time each retained inland tree contributes seed to nearby 4 m
+squares. [Seed supply](../../Assets/Labyrinth/Contracts/Woods/Nursery.cs)
+falls as the square of the remaining fraction of squared reach. Reserve
+2.83 m of the guide's dispersal distance for a root at the far corner.
+The byte sum saturates in a closed grove. Heat, moisture, soil thickness
+and wind reduce competitive success. A narrow gap in shade can admit a
+litter-tolerant tree. A denser stand can reach a poor bank, but its seed
+cannot cross a physiological limit. Check the actual root against graded
+ground, paths, the water surface and the species' elevation band before
+the stem can claim space. The survey and the charts retain no seed arrays.
+
+With stand history, a donor's height relative to a mature specimen and
+its seed or fruit yield scale that contribution. A beach can carry new
+trees only if their roots can hold loose sand. In the woods, use the
+light remaining below the surveyed crowns and shrubs. Discard candidates
+receiving less than half the minimum light needed by a mature specimen.
+The rest compete for room in two passes. Older trees take the larger
+gaps first. Shade-tolerant saplings can stay closer to them and survive
+under thinner crowns. [Beckage and colleagues](https://research.fs.usda.gov/treesearch/31587)
+describe how gaps in different layers influence recruitment. The age
+distribution, half-light cutoff and relative spread of neighbours are
+design approximations.
+
+The [pasture](../../Assets/Labyrinth/Contracts/Woods/Pasture.cs) reads
+wildlife use, hoof traffic, farming, felling and human traffic in that same
+square. A sheltered hollow can close over again. A busy drinking trail can
+keep it open. Relief measures centimetres above the mean in a 48 m reach,
+with flooded sea cells held at sea level. Grazing has less effect under a
+dense canopy. The pressure weights and the extra growth in deep sheltered
+soil are approximations of years of use. The farm also reserves the actual
+grazing stations and the livestock run between shelter and water.
+
+Existing trees keep the surveyed height and crown radius in metres and the
+butt radius shared with [perch and root support](../../Assets/Labyrinth/Contracts/PlantSupport.cs).
+For younger cohorts use the field guide's mature dimensions as an upper
+bound. A wind-pruned crown retains more of its spread than its height. A
+sapling starts narrower. Stem spacing, canopy shade and the next
+generation all see the same dimensions. The fraction of light intercepted
+by a mature tree follows leaf yield in both the atlas and the mounted
+wood. A young tree catches 62% of that fraction. The ground beneath
+overlapping crowns receives the product of the remaining light from each.
+The district's soft shade uses the same leaf yield over a wider footprint.
+
+The resulting `Woods` supplies both trunks on screen and contacts in play.
+Run clearings can remove trees for a doorway or a work site. These cohorts
+represent the history at arrival. There is no annual fruiting simulation.
+Previously issued charts replay their original placement and species rules
+so saved routes and contacts stay intact.
+
+For a [rendered tree](../../Assets/Labyrinth/Rendering/Nature/Trees/Forest.cs)
+fit the envelope of its three baked levels to the measured height and
+spread. The workshop leaves 1% above the highest tip and 2% beyond the
+longest lateral branch. The turn carries that horizontal scale relative to
+height. The variation value carries both a leaf tone byte and a fractional
+correction to the nominal butt. The corrections taper out into the limbs.
+Real flares, leaning branches and moving foliage still extend beyond the
+circular contact at the foot. Faraway views use the same envelope on the
+rotating plate. Issued charts keep their original uniform scale.
+
+Resolve [leaf tone](../../Assets/Labyrinth/Rendering/Nature/Trees/Forest.cs)
+once at mount. A younger tree uses the light below the canopy. Mature
+leaves see the surveyed sun softened by the neighbouring crowns. The
+greater of soil moisture and damp retained by old works offsets the
+bleaching effect of heat, salt and dry wind. These are artistic colour
+weights. The near mesh and distant plate use the same byte. In a plate
+the low bit of each corner coordinate still locates the corner. Seven
+bits above the horizontal coordinate and one above the vertical carry
+the tone. Bearing still selects the two views to blend as the player
+turns. Earlier recipes use the individual tree's original colour draw.
+
 ## Falsifiable checks
 
 Run `./lab check world --epochs --seed 0 --count 40 --archive` in a private export.
@@ -102,6 +198,18 @@ and check its lilies. Verify donors, crown separation, height, light,
 resources and the final exclusions against the actual maps. Keep the first
 survey byte-for-byte intact across regrowth and retries. Report both
 growth costs separately from the full two-island creation ceiling of 20 s.
+Change only exposure around a warm cove. Check that a palm stand loses
+its source of seed and the distant ridge still carries the same trees.
+For every mounted recruit, measure distance to an actual retained adult,
+check suitability and ensure the root is dry and clear of wear.
+On the same occupied island increase hoof traffic on one quadrat. Check
+that the mature recruits leave it, distant trees stay fixed and that
+neither the graded bank nor its original inventory changed.
+Run `./lab check presentation levels` to vary the crown while preserving
+height, butt and all 256 variations. The `surfaces --assets` check also
+measures plate dimensions in the mounted trees and checks a warmed
+all-around view with two shadow lists for allocations. The district root
+check measures actual bark vertices against the fitted ground triangles.
 
 In the offline survey at `b3d0d6b`, seeds 0–39 supported all 74 species
 in each cohort. Brook beard first appeared on seed 21. Its nine original

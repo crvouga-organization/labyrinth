@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Labyrinth.Checks.Run;
 using Labyrinth.Contracts;
+using Labyrinth.Life;
 using Labyrinth.World;
 
 namespace Labyrinth.Checks
@@ -20,23 +21,115 @@ namespace Labyrinth.Checks
             new Habits("clumsy", .35f, true, false),
         };
 
+        // Compare a clear place beside each fire, the same place a storey
+        // higher, and any part of the nominal reach across intact stone.
+        static void CheckHearths(IIsland island, RunPlan plan)
+        {
+            var run = new RunState(plan);
+            run.Crew[0].Health = 2;
+            for (int i = 0; i < plan.Spots.Count; i++)
+            {
+                var fire = plan.Spots[i];
+                if (fire.Kind != SpotKind.Hearth || fire.Ring == Ring.None || !run.Burning(i)) continue;
+                bool open = false;
+                for (int j = 0; j < 24; j++)
+                {
+                    Point way = Point.Forward(j * MathF.PI / 12);
+                    Point near = fire.At + way * 1.7f;
+                    float y = island.Sample(near).Y;
+                    if (!open && !plan.Built.Inside(near, y, y + 1.7f, Simulation.Mechanics.SailorRadius, run, 0) &&
+                        plan.ByHearth(fire, near, y, run))
+                    {
+                        Require(plan.ReachesEmbers(fire, near, y + 1, RunRules.FireReach + 1, run) &&
+                                !plan.ReachesEmbers(fire, near, y + 10, RunRules.FireReach + 1, run),
+                            $"The ember ray missed its sheltered seat at {near} on {island.Seed}");
+                        Require(run.Mending(0, near, false, y) && !run.Mending(0, near, true, y) &&
+                            !plan.ByHearth(fire, near, y + 6, run),
+                            $"Failed the standing or floor check by the fire at {fire.At} on {island.Seed}");
+                        open = true;
+                    }
+                    Point far = fire.At + way * (RunRules.FireReach - .1f);
+                    float ground = island.Sample(far).Y;
+                    // Adjacent courts can each have a fire against this
+                    // partition. Trace the heat from the bowl under test.
+                    if (!plan.ByHearth(fire, far, ground, run)) continue;
+                    Require(run.Mending(0, far, false, ground), $"Missed an open hearth on {island.Seed}");
+                    foreach (var wall in island.FittedWalls())
+                    {
+                        if (!wall.Contains(fire.At, RunRules.FireReach) || wall.Top <= MathF.Max(fire.Y, ground) + 1) continue;
+                        for (int k = 1; k < 16; k++)
+                            Require(!wall.Contains(fire.At + (far - fire.At) * (k / 16f)),
+                                $"Heat crossed {wall.Center} from {fire.At} to {far} on {island.Seed}");
+                    }
+                }
+                Require(open, $"No clear place to rest by the fire at {fire.At} on {island.Seed}");
+            }
+        }
+
         // Whatever the plan calls a court, somebody has to be able to walk to,
         // with their arms full, before and after the walls come down.
         static int CheckWays(IIsland island)
         {
             int courts = 0;
-            Point landing = new Harbor(island.Port.Landing).Landing;
+            Point landing = island.Port.Harbor.Landing;
+            Ground indoors = null;
+            Point Destination(Spot s)
+            {
+                if (!s.InShop) return s.At;
+                // The country grid deliberately seals roofs. Join the
+                // public route to the surveyed doorway, and prove the
+                // remaining walk all the way to the customer position.
+                Require(ServiceBay.TryGet(island, s.Link, out var bay) && s.At.Equals(bay.Host),
+                        $"Lost counter at {s.At} on {island.Seed}");
+                var town = (ISettlement)island;
+                var residence = town.Homes[s.Link];
+                var home = new Home(residence, town);
+                indoors ??= new Ground(town, !town.Port.Abandoned);
+                var walk = new[] { bay.Approach, bay.Turn, bay.Aisle, bay.Caller };
+                for (int i = 1; i < walk.Length; i++)
+                {
+                    Point a = walk[i - 1], b = walk[i];
+                    Require(indoors.Clear(a, b, .315f, residence.Plot, home) &&
+                            indoors.Clear(b, a, .315f, residence.Plot, home),
+                            $"Blocked shop aisle {a} to {b} on {island.Seed}");
+                }
+                float eye = bay.Floor + 1.56f;
+                Require(indoors.Visible(bay.Caller, eye, bay.Host, eye) && bay.Caller.Distance(s.At) <= s.Solid + 1.75f,
+                        $"No visible host at {s.At} on {island.Seed}");
+                return bay.Approach;
+            }
             foreach (uint visit in new uint[] { 0, 2 })
             {
                 var plan = RunPlan.For(island, visit);
-                var places = plan.Maze.Bays.Where(b => b.Depth >= 0).Select(b => b.At).Concat(plan.Spots.Select(s => s.At)).ToList();
+                CheckHearths(island, plan);
+                CheckAlleys(island, plan);
+                var places = plan.Maze.Bays.Where(b => b.Depth >= 0).Select(b => b.At).Concat(plan.Spots.Select(Destination)).ToList();
                 courts = places.Count - plan.Spots.Count;
+                foreach (var house in plan.Alleys)
+                    if (house.Use != AlleyUse.Broken) places.Add(house.Approach);
                 Require(plan.Maze.Heart >= 0 && plan.Maze.Bays[plan.Maze.Heart].Depth >= 0, $"seed {island.Seed} has no way to the heart");
+                var maze = plan.Maze;
+                int oldWay = plan.Route(maze.Heart, maze.Entry, shortcut: false).Length;
+                int early = plan.Route(maze.Heart, maze.Entry).Length;
+                int late = plan.Route(maze.Heart, maze.Entry, fallen: true).Length;
+                Require(early > 0 && late > 0 && oldWay > early &&
+                        oldWay - late >= Math.Min(Maze.MinimumSaving, oldWay - early),
+                    $"seed {island.Seed} visit {visit} lost its shortcut, {oldWay - early} crossings saved before waking, {oldWay - late} after");
                 foreach (bool fallen in new[] { false, true })
                 foreach (float pad in new[] { .42f, .55f })
                 {
                     var walk = Labyrinth.Tests.Journey.Passages.Country(island, plan, pad, fallen);
                     var cut = walk.Beyond(landing, places);
+                    foreach (var spot in plan.Spots)
+                        if (spot.Kind == SpotKind.Wreck && cut.Contains(spot.At) && walk.AcrossShoal(plan, fallen, spot))
+                            cut.Remove(spot.At);
+                    if (pad == .55f)
+                        foreach (bool reverse in new[] { false, true })
+                        {
+                            float direct = walk.ReturnLength(true, reverse), full = walk.ReturnLength(false, reverse);
+                            Require(direct < full && float.IsFinite(full),
+                                $"seed {island.Seed} visit {visit}, fallen {fallen}, reverse {reverse}: return {direct:F2} vs {full:F2} m");
+                        }
                     if (cut.Count > 0) Console.WriteLine(walk.Sketch(cut[0], 9));
                     Require(cut.Count == 0, $"seed {island.Seed} visit {visit}, {(fallen ? "awake" : "asleep")}: no walk with {pad} m to {string.Join(" ", cut.Take(4))}");
                 }

@@ -52,17 +52,18 @@ namespace Labyrinth.Contracts
         }
     }
 
-    // World coordinates of the low lip, height above the support in
+    // World coordinates of the low lip and its wet source, height above the support in
     // metres, any small change of heading in radians and the lateral
     // rise per metre under the feet on a solid bank.
     internal readonly struct BankContact
     {
-        public readonly Point At;
+        internal const float MinimumDepth = .002f;
+        public readonly Point At, Source;
         public readonly float Level, Turn, CrossSlope;
 
-        public BankContact(Point at, float level, float turn, float crossSlope = 0)
+        public BankContact(Point at, Point source, float level, float turn, float crossSlope = 0)
         {
-            At = at; Level = level; Turn = turn; CrossSlope = crossSlope;
+            At = at; Source = source; Level = level; Turn = turn; CrossSlope = crossSlope;
         }
     }
 
@@ -70,11 +71,10 @@ namespace Labyrinth.Contracts
     {
         sealed partial class Fitting
         {
-            bool NextBank(AnimalSpecies s, int cell, out Point lip)
+            bool NextBank(AnimalSpecies s, Point source, out Point lip)
             {
                 lip = default;
                 var at = surveyed[surveyed.Count - 1];
-                var source = frame.ToWorld(SurveyGrid.At(cell));
                 if (at.Distance(source) > SurveyGrid.Step) return false;
                 float y = TrailLevel(s, at, out float level);
                 var foot = Footing(s, at, y, level);
@@ -103,18 +103,17 @@ namespace Labyrinth.Contracts
                 return a.At.Distance(edge.At) > .01f && depth > -.04f * s.Length;
             }
 
-            BankContact? Drink(AnimalSpecies s, Point facing, int cell)
+            BankContact? Drink(AnimalSpecies s, Point facing, Point source)
             {
                 float size = s.Length;
                 var mouth = WildMuzzle.For(s.Form);
-                var source = frame.ToWorld(SurveyGrid.At(cell));
                 int last = steps.Count - 1;
                 TrailPoint end = steps[last];
                 var previous = steps[last > 0 ? last - 1 : 0];
                 float draft = WildTrail.Immersion(s.Form) * size;
                 // The visible sheet starts one millimetre above its bed.
                 // Leave room for the two survey heights to be fitted.
-                float best = .002f;
+                float best = BankContact.MinimumDepth;
                 int stop = -1;
                 TrailPoint step = default;
                 BankContact? contact = null;
@@ -160,7 +159,7 @@ namespace Labyrinth.Contracts
                     float half = WildTrail.HalfStance * size;
                     Point across = (bank.At - step.At).Unit.Right * half;
                     float side = (Level(step.At + across, out _) - Level(step.At - across, out _)) / (2 * half);
-                    return new BankContact(bank.At, bank.Level, bank.Turn, side);
+                    return new BankContact(bank.At, bank.Source, bank.Level, bank.Turn, side);
                 }
                 return contact;
 
@@ -195,7 +194,7 @@ namespace Labyrinth.Contracts
                     best = depth;
                     stop = index;
                     step = b;
-                    contact = new BankContact(tip, level, angle);
+                    contact = new BankContact(tip, source, level, angle);
                 }
             }
         }

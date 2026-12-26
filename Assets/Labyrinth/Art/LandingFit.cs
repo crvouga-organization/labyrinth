@@ -18,7 +18,7 @@ namespace Labyrinth.Art
             Point at = harbor.Landing;
             if (Max(p.X, Max(q.X, r.X)) < at.X - Harbor.PierHalfWidth ||
                 Min(p.X, Min(q.X, r.X)) > at.X + Harbor.PierHalfWidth ||
-                Max(p.Z, Max(q.Z, r.Z)) < at.Z - Harbor.PierLength ||
+                Max(p.Z, Max(q.Z, r.Z)) < at.Z - harbor.PierLength ||
                 Min(p.Z, Min(q.Z, r.Z)) > at.Z + ApronDepth)
             {
                 Face(a, b, c);
@@ -37,7 +37,7 @@ namespace Labyrinth.Art
                 {
                     0 => harbor.Landing.X - Harbor.PierHalfWidth,
                     1 => harbor.Landing.X + Harbor.PierHalfWidth,
-                    2 => harbor.Landing.Z - Harbor.PierLength,
+                    2 => harbor.Landing.Z - harbor.PierLength,
                     3 => harbor.Landing.Z + ApronDepth,
                     _ => harbor.Landing.Z - ApronOverlap
                 };

@@ -8,29 +8,29 @@ namespace Labyrinth.World
 {
     internal static partial class Travel
     {
-        internal const float Load = Rules.FreightRadius;
+        internal const float Load = Rules.FreightRadius, RoadRadius = 2.45f;
         internal const int RoadLimit = 1024, StreetLimit = 256;
 
-        // Only the twelve pile heads and the cask occupy the walking
+        // Only the pile heads and the cask occupy the walking
         // surface. Reserve these before the port has issued its addresses.
-        internal static Block PierFoot(Point landing, int index)
+        internal static Block PierFoot(Harbor harbor, int index)
         {
-            if (index == QuayFitting.Piles)
+            if (index == harbor.Piles)
             {
-                var cask = QuayFitting.Cask(landing);
+                var cask = QuayFitting.Cask(harbor.Landing);
                 return new Block(cask.Center, new Point(cask.Radius, cask.Radius), Harbor.Deck + QuayFitting.CaskHeight);
             }
-            int side = index <= QuayFitting.Bays ? -1 : 1;
-            var at = QuayFitting.Station(landing, side, index % (QuayFitting.Bays + 1));
+            int side = index <= harbor.Bays ? -1 : 1;
+            var at = QuayFitting.Station(harbor, side, index % (harbor.Bays + 1));
             return new Block(at, new Point(QuayFitting.PileRadius, QuayFitting.PileRadius), Harbor.Deck);
         }
 
-        static bool AcrossPier(Point landing, Point a, Point b, float radius)
+        static bool AcrossPier(Harbor harbor, Point a, Point b, float radius)
         {
-            if (!QuayFitting.NearPier(landing, a, b, radius)) return false;
-            for (int i = 0; i <= QuayFitting.Piles; i++)
+            if (!QuayFitting.NearPier(harbor, a, b, radius)) return false;
+            for (int i = 0; i <= harbor.Piles; i++)
             {
-                var foot = PierFoot(landing, i);
+                var foot = PierFoot(harbor, i);
                 if (Segment(foot.Center, a, b) < radius + foot.Half.X) return true;
             }
             return false;
@@ -94,12 +94,12 @@ namespace Labyrinth.World
             var maximum = new Point(MathF.Max(end.X, port.Exit.X), MathF.Max(end.Z, port.Exit.Z));
             var room = new Point(180, 180);
             var country = new Field(plan, minimum - room, maximum + room, 2, Load, town, town.Routes.Country);
-            country.Search(port.Exit, end, token);
-            var inland = country.To(end, "Loaded approach");
+            var inland = country.Approach(country.Haul(port.Exit, end, token), portal.Center, token);
             for (int i = 1; i < inland.Count; i++) plan.Road.Add(inland[i]);
-            plan.Road.Add(portal.Center);
             SiteRejected.Unless(plan.Road.Count <= RoadLimit, "Road exceeds chart budget");
-            town.Walk(plan.Road, TownSurvey.Present, 2.45f, port.Abandoned ? 0.32f : 0.98f);
+            town.Walk(plan.Road, TownSurvey.Present, RoadRadius, port.Abandoned ? 0.32f : 0.98f);
+            inland.RemoveAt(inland.Count - 1); // The portal itself needs no woodland clearing.
+            town.WoodlandRide(inland);
             SiteRejected.Unless(town.FirstCrossing > 0, "No household or supply journey needed the span");
         }
 
@@ -214,6 +214,8 @@ namespace Labyrinth.World
             readonly int[] delta, previous, cost;
             readonly byte[] state;
             readonly float[] height, effort;
+            readonly Point[] grades;
+            readonly List<Block> limits;
             Point source;
             int destination = -1;
             Dictionary<Point, int> destinations;
@@ -250,6 +252,11 @@ namespace Labyrinth.World
                     }
                 }
                 cells.Prepare(count);
+                if (step == 2 && Freight)
+                {
+                    grades = cells.Grades();
+                    limits = new List<Block>(plan.Walls.Count + town.Trunks.Count + plan.Plots.Count + 24);
+                }
                 state = cells.State;
                 height = cells.Height;
                 effort = cells.Effort;
@@ -273,7 +280,7 @@ namespace Labyrinth.World
                 foreach (var refuge in town.Refuges) Obstacle(refuge);
                 foreach (var pier in town.Piers) Obstacle(pier);
                 foreach (var trunk in town.Trunks) Obstacle(trunk);
-                for (int i = 0; i <= QuayFitting.Piles; i++) Obstacle(PierFoot(plan.Site.Landing, i));
+                for (int i = 0; i <= plan.Site.Harbor.Piles; i++) Obstacle(PierFoot(plan.Site.Harbor, i));
                 if (town.Headwall is Wellhead well) Obstacle(new Block(well.Center, Wellhead.Bounds, 0));
                 if (plan.Port.Stock > 0)
                 {
@@ -321,6 +328,7 @@ namespace Labyrinth.World
 
             void Obstacle(Block b)
             {
+                limits?.Add(b);
                 var center = (b.Center - origin) * (1f / step);
                 float a = (b.Half.X + radius) / step, c = (b.Half.Z + radius) / step;
                 int x0 = Math.Max(0, (int)MathF.Ceiling(center.X - a));
@@ -358,6 +366,7 @@ namespace Labyrinth.World
                 {
                     if (MathF.Abs(p.Z - bridge.Center.Z) > bridge.Half.Z - radius) return false;
                     height[i] = bridge.Top;
+                    if (grades != null) grades[i] = default;
                     effort[i] = 1;
                     state[i] = Freight ? (byte)2 : (byte)3;
                     return true;
@@ -371,16 +380,20 @@ namespace Labyrinth.World
                     MathF.Abs(ground.Y - bridge.Top) > 0.28f) return false;
                 if (Freight)
                 {
+                    Point rise = default;
                     foreach (var axis in Axes)
                     {
                         var q = p + axis * radius;
                         if (bridge.Contains(q)) continue;
                         var s = Levels(q);
                         if (s.Depth > 0 || MathF.Abs(s.Y - ground.Y) > radius * 0.6f) return false;
+                        if (grades != null) rise += axis * (s.Y - ground.Y);
                     }
+                    if (grades != null) grades[i] = rise * (.5f / radius);
                 }
                 height[i] = ground.Y;
                 effort[i] = town.Access(p, ground.Wear);
+                if (grades != null) effort[i] += town.CountryCost(p, ground.Wear);
                 if (!Rules.Finite(effort[i])) return false;
                 state[i] = !Freight && ground.Water > ground.Y - 0.4f ? (byte)3 : (byte)2;
                 return true;
@@ -433,7 +446,7 @@ namespace Labyrinth.World
                     // The unsnapped last metres can cross an axle even
                     // when the grid node itself has clear shoulders.
                     if (distance < best && Visit(i) && !shaft.Obstructs(p, PointAt(i), radius) &&
-                        !AcrossPier(plan.Site.Landing, p, PointAt(i), radius) &&
+                        !AcrossPier(plan.Site.Harbor, p, PointAt(i), radius) &&
                         (rotor.Box.Half.X == 0 || !rotor.Crosses(p, plan.Drive.Axle, PointAt(i), plan.Drive.Axle, radius, 0)) &&
                         !ThroughWell(p, PointAt(i)) && !town.ThroughRefuge(p, PointAt(i), radius) &&
                         !rails.Crosses(p, PointAt(i), RailRoom) &&
@@ -442,7 +455,8 @@ namespace Labyrinth.World
                 return result;
             }
 
-            internal void Search(Point from, Point? to, CancellationToken token, IEnumerable<Point> stops = null)
+            internal void Search(Point from, Point? to, CancellationToken token,
+                                 IEnumerable<Point> stops = null, bool projected = false)
             {
                 source = from;
                 int start = Closest(from, false);
@@ -486,10 +500,33 @@ namespace Labyrinth.World
                         if (Centered(i) != Centered(n)) length = PointAt(i).Distance(PointAt(n));
                         float rise = MathF.Abs(height[i] - height[n]);
                         if (rise > (Freight ? 0.43f : 0.62f) * length) continue;
-                        int total = current + Round(1000 * (length * effort[n] + 3.8f * rise * rise / length + 0.64f * rise));
+                        // The centre grade already charges the climb.
+                        // Add only the slope across the load. A bend also
+                        // needs room to swing its tail around the corner.
+                        float extra = 0;
+                        if (grades != null)
+                        {
+                            Point q = PointAt(i), along = (PointAt(n) - q).Unit;
+                            float cross = grades[n].Dot(along.Right);
+                            extra = 3.8f * length * cross * cross;
+                            int k = previous[i];
+                            if (k >= 0)
+                            {
+                                var before = q - PointAt(k);
+                                if (projected) extra += radius * (1 - before.Unit.Dot(along));
+                                else
+                                {
+                                    var entry = new BearingLine(before, height[i] - height[k]);
+                                    var exit = new BearingLine(PointAt(n) - q, height[n] - height[i]);
+                                    extra += entry.Swing(exit, radius);
+                                }
+                            }
+                        }
+                        int total = current + Round(1000 * (Carry(length, rise, effort[n]) + extra));
                         if (known != 0 && total >= known) continue;
                         if (rails.Crosses(PointAt(i), PointAt(n), RailRoom)) continue;
-                        if ((state[n] == 3 || state[i] == 3) && !Footing(PointAt(i), PointAt(n))) continue;
+                        if ((state[n] == 3 || state[i] == 3) &&
+                            !(Freight ? Loaded(PointAt(i), PointAt(n)) : Footing(PointAt(i), PointAt(n)))) continue;
                         previous[n] = i;
                         cost[n] = total;
                         int lower = destination < 0 ? 0 : (int)(PointAt(n).Distance(target) * 999);
@@ -499,7 +536,7 @@ namespace Labyrinth.World
                 destinations = null;
                 if (Freight && destination >= 0)
                 {
-                    if (step == 2 && Terrace(token)) return;
+                    if (projected || step == 2 && Terrace(token)) return;
                     float nearest = float.MaxValue;
                     Point at = default;
                     for (int k = 0; k < count; k++)
@@ -550,7 +587,7 @@ namespace Labyrinth.World
                 if (path.Count > keep) path.RemoveRange(keep, path.Count - keep);
                 for (int j = 1; j < path.Count; j++)
                 {
-                    SiteRejected.Unless(!AcrossPier(plan.Site.Landing, path[j - 1], path[j], radius),
+                    SiteRejected.Unless(!AcrossPier(plan.Site.Harbor, path[j - 1], path[j], radius),
                                         "Route strikes the pier fittings");
                     SiteRejected.Unless(!rails.Crosses(path[j - 1], path[j], RailRoom), "Route strikes the bridge rail");
                     SiteRejected.Unless(!ThroughWell(path[j - 1], path[j]), "Route cuts the well");

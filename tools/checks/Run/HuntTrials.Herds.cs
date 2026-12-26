@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Labyrinth.Contracts;
 using Labyrinth.Simulation;
+using Labyrinth.Checks.Journey;
+using Labyrinth.Session;
 
 namespace Labyrinth.Checks.Run
 {
@@ -79,17 +81,69 @@ namespace Labyrinth.Checks.Run
                     }
                 }
                 if (only != null) continue;
-                // Left alone, all of them go back to where they were going.
+                // The visitor goes back to the harbour. A townsperson
+                // may still be walking through the sleeping place.
                 game.Place(0, site.Port.Exit, site.Sample(site.Port.Exit).Y);
-                for (int i = 0; i < 20 * Rules.Hz; i++) Tick();
-                int off = game.Encounters.ToArray().Count(e => e.Range == herd.Index && (e.Aside || e.Push > 0));
-                yield return ("back to its lanes", off == 0 || site.Port.Exit.Distance(herd.Food[0].At) < 40, $"{herd.Species.Form} {herd.Index}: {off} still stand aside");
+                var touched = new int[herd.Slots];
+                float room = 4;
+                for (int i = 1; i <= patience; ++i)
+                {
+                    Tick();
+                    game.Disturbances(herd.Index, touched, i);
+                    room = MathF.Min(room, game.GrazingRoom(herd));
+                }
+                int[] off = game.Encounters.ToArray()
+                    .Where(e => e.Range == herd.Index && (e.Aside || e.Push > 0)).Select(e => (int)e.Slot).ToArray();
+                int unprompted = off.Count(slot => touched[slot] == 0);
+                int pending = off.Length;
+                if (pending != 0 && unprompted == 0)
+                {
+                    pending = Rejoin(herd, touched, patience, ref room);
+                    Say($"{herd.Species.Form} {herd.Index}: after twenty seconds {off.Length} still reacting, {pending} did not settle");
+                }
+                if (room < 4)
+                    yield return ("grazer clearance", room >= -.01f,
+                        $"{herd.Species.Form} {herd.Index}: nearest resident {room:F3} m from its body");
+                yield return ("back to its lanes", pending == 0,
+                    $"{herd.Species.Form} {herd.Index}: {pending} still stand aside, {unprompted} without a fresh disturbance");
             }
             // Sooner or later a herd moves on by itself, and whoever turns often enough gets out of it without any
             // help. So it has to be the rare one who needs that: 1 in 270 at most where they give way, 1 in 20 where they don't.
             if (only == null)
                 yield return ("herds give way", slow <= 1 + walks / 50, $"{slow} of {walks} got out of a herd only after ten seconds or by turning");
             Say($"stood in {rings} herds and walked off {walks} times, {slow} of them only after ten seconds or by turning");
+        }
+
+        // Retain the ordinary twenty-second reading for every undisturbed
+        // animal. Follow an interrupted one from that exact checkpoint on
+        // its own clock. This cannot shift the next herd's start.
+        int Rejoin(WildRange herd, int[] touched, int patience, ref float room)
+        {
+            var saved = game.Checkpoint();
+            using var after = Expedition.Restore(saved, site, second ? chart.First : chart.Second,
+                new SurveyContacts(yielding: true), new VillageLife(), chartDigest: digest);
+            if (!saved.SequenceEqual(after.Checkpoint())) throw new InvalidOperationException("a displaced animal changed on reload");
+            var command = new Command[1];
+            int pending = 0;
+            for (int i = patience + 1; i <= 2 * patience; ++i)
+            {
+                var p = after[0];
+                command[0] = new Command(p.Ack + 1, default, p.Yaw, p.Pitch, Verb.None, p.Selected);
+                after.Step(command);
+                after.Mend(0);
+                after.Disturbances(herd.Index, touched, i);
+                room = MathF.Min(room, after.GrazingRoom(herd));
+                // Keep observing after the first return. Someone
+                // else may follow on the same path a few seconds later.
+                pending = 0;
+                foreach (ref readonly var e in after.Encounters)
+                {
+                    if (e.Range != herd.Index || !e.Aside && e.Push == 0) continue;
+                    ++pending;
+                    if (i - touched[e.Slot] >= patience) return pending;
+                }
+            }
+            return pending;
         }
 
         // To one side of a rock, to the other, and back out of a corner of it.

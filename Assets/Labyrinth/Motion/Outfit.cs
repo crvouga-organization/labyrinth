@@ -15,7 +15,7 @@ namespace Labyrinth.Motion
         internal readonly SleepFit Bedding;
         internal readonly bool IsCrew;
         internal readonly float Hide;       // skin, red + 256 green + 65536 blue
-        // The same person in bed. Somebody without a hat goes as they are.
+        // Only a change in what is worn in bed needs a second cut.
         public Outfit Night { get; private set; }
 
         // Corners a level of detail uses, renumbered so that a distant
@@ -49,6 +49,12 @@ namespace Labyrinth.Motion
 
         public Outfit(Figure figure, BodyShape shape, in Wardrobe wardrobe) : this(figure, shape, Look.Of(figure, shape, wardrobe), false) { }
 
+        internal static Outfit Watch(Figure figure, BodyShape shape) =>
+            new Outfit(figure,shape,Look.Watch(figure,shape),false);
+
+        internal static Outfit BoatKeeper(Figure figure, BodyShape shape) =>
+            new Outfit(figure,shape,Look.BoatKeeper(figure,shape),false);
+
         public static Outfit Resident(Figure figure, BodyShape shape, in Wardrobe wardrobe)
         {
             Look day = Look.Of(figure, shape, wardrobe), night = Look.Of(figure, shape, wardrobe, forBed: true);
@@ -61,7 +67,11 @@ namespace Labyrinth.Motion
         {
             if ((uint)seat >= Rules.Crew) throw new ArgumentOutOfRangeException(nameof(seat));
             var shape = BodyShape.For((ulong)seat);
-            return new Outfit(figure, shape, Look.Crew(figure, shape, seat, armour), true);
+            var day = Look.Crew(figure, shape, seat, armour);
+            var outfit = new Outfit(figure, shape, day, true);
+            if (day.Wears.Contains("satchel"))
+                outfit.Night = new Outfit(figure, shape, Look.Crew(figure, shape, seat, armour, forBed: true), true);
+            return outfit;
         }
 
         Outfit(Figure figure, BodyShape shape, Look look, bool crew)
@@ -76,11 +86,10 @@ namespace Labyrinth.Motion
             // Nobody sees fingers or eyes move from there. Their bones rest.
             var far = Levels[Levels.Length - 1].Corners;
             for (int i = 0; i < far.Length; i++) far[i].Bones = Joined(far[i].Bones, Mitten);
-            if (!crew)
-            {
-                Bedding = new SleepFit(this);
-                return;
-            }
+            // Fit the back, hands and heels to a real mattress before
+            // the packed outfit can discard its high-resolution corners.
+            Bedding = new SleepFit(this);
+            if (!crew) return;
             Sleeves = new Cut(Body.Corners, Body.Arms);
             var arms = Sleeves.Corners;
             var open = Rim(Sleeves.Faces, arms.Length);

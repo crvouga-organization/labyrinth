@@ -79,7 +79,7 @@ followed by `Model(name)`, `Tile(name)` or `Sound(name)` for a single part.
 | --- | --- |
 | ashlar | `block-N` has a flat 0.295 m course, a centred bed and chipped arrises. Fit between surveyed joints. |
 | bower | `near-N` and `far-N` share the same three primary shoots, basal pivot and top. The nearer tier adds three spreading shoots. Fit height and spread separately inside the stem's clearance. `frond-N` roots at the petiole. Increasing moisture lengthens the stem and leaf pairs. |
-| flagship | `schooner` group 0 moves to the surveyed berth. `launch` group 1 stays in boat space. Both retain the authority's absolute deck height. |
+| flagship | `coastal`, `davits` and `quarters` mount at the sounded berth. The clinker boat, planks, purchase and sweeps follow the live passage. Issued charts retain `schooner`, `launch` and `traction`. |
 | foliage | Fourteen coded 1024² pages of leaves, fronds, tufts and flowers. `Contracts/Leaves.cs` lists the cells and their size in life. See [Materials](Materials/README.md). |
 | houses | `casement`, `shutter` and `loft` pivot at window centres. `awning`, `fishmonger` and `inn` hang from wall brackets. Local +Z faces out. `russets`, `pears` and `greens` rest on the base of a 626 × 479 mm crate in an occupied market. |
 | pigments | `wetness` has 32 dry-to-wet samples per sRGB row. Rows follow tar, iron, pine, jade, gold, brass, copper, red, linen, hemp, teak, oak, pitch, umber and glow. |
@@ -102,6 +102,131 @@ also checks both deck spans, mesh and colour-space budgets, posed garment
 seams, crown tiers and every coded slice. These tests cover the reusable parts.
 Placement, occupation, collision, animation and artistic review belong to the
 assembled game.
+
+### Fitting the ship and launch
+
+The bow points along +Z toward the landing. [ShipLayout](../../Assets/Labyrinth/Contracts/ShipLayout.cs)
+owns the openings, supports and fitted furniture in metres from the weather
+deck. The 21 m ship has a 2.22 m drop to its lower sole through 14 treads over
+4.20 m. The stair bearing follows the line of the nosings. Walkers use that
+pitch and the same beam, headers and room intervals used for sight and reach.
+Small details such as the cordage and chart dividers have no separate
+colliders. Occupied fixtures wait for a returning player to step clear.
+A five-bay issued berth gets a 1.58 m keel. A newly sounded berth permits
+1.80 m. This changes the bottom strakes while the floor and crew seats stay put.
+
+On new charts [Tender](../../Assets/Labyrinth/Contracts/Tender.cs) keeps a
+5.76 m clinker boat alongside at the schooner's port rail. The four-part
+purchases let it down 0.91 m. Both hooks turn clear before the falls
+gather. The keeper pushes off, ships the sweeps and backs water on return.
+The gate folds twice and the cleated brow runs flat between the fore
+thwarts until the last 3.8 m of the approach. Arm, sleeve, eye, shutter,
+plank and hull are baked in local metres. The live pose comes from the current
+phase of the crossing.
+
+At observation time [Rowing](../../Assets/Labyrinth/Contracts/Rowing.cs)
+fits a pair of oars to their rowlocks. Each 30 s crossing includes eleven
+pulls with feathered recovery. The loaded spoon, grip and 0.045 immersion
+threshold serve the keeper's pose, blade pools and sounds. The store of
+water displaced by the flared planks is approximated by an inset bilge
+in the sea shader. The authority drives movement from bell orders and
+elapsed ticks. The course is kinematic, with the catch and recovery
+redistributing travel within each stroke. Waves affect the ride and
+the bodies above it. They leave the authority's reference sole level.
+The keeper has no player seat, inventory, vote or part of a payout.
+Any volunteer aboard can initiate a crossing. An empty boat answers the
+opposite bell.
+
+The after brake, fixed breast hook, moving brow and two lifting eyes use
+the same coordinates for hand contact, installation and passage. With
+the boat at the pier a boot straddling the sill delays departure. During
+separation the sill's contact at the round toe depends on how far the
+plank has dropped. A blocked rider shares the moving hull's drift. The
+forward bridle bears on the solid stem beyond the sill, leaving the way
+aft clear after hoisting. The keeper and the standing watch share none
+of the four player accounts.
+
+[The standing watch](../../Assets/Labyrinth/Motion/ShipWatch.cs) attends
+the brake, watches the approach, checks the case lashings below and reads
+the chart. At midday and in the second half of the watch a free chest
+at the mess table gives them somewhere to sit. Face across the table
+and stand still between table and chest to use the seat yourself. Walking
+or using your hands releases the posture. The clerk follows the measured stair and door and yields to
+crew and cargo. A return interrupts an inspection. At night the watch
+can take a free berth and rises for the boat. These ambient duties use
+observed game time. The observer starts at the brake on mounting the
+scene and is outside the authority's inventory and checkpoint. Pausing,
+looking at a person or moving the camera never selects a duty. The
+offline study advances the ordinary watch from dawn. The test in
+`./lab check presentation day` compares a delivery to the same empty
+cradle and replays an obstruction from a copy of the watch state.
+
+The foredeck windlass, ratchet and cheeks take their arrangement from
+[the Rijksmuseum windlass study](https://www.rijksmuseum.nl/en/collection/object/Model-of-a-Windlass--aa175b2a61e416848ad5914188ebe5f4).
+This one has handspike sockets at both ends. The spare anchor hangs
+under a separate cathead, while four turns of the loaded cable lead
+to the starboard hawse. This is stationary gear. The cable ends below
+water, without simulating a buried anchor. The two chests and the
+windlass use the same measurements for reach, contact and construction.
+Walk through both mess places and sight across the drum in `--ship`.
+`presentation day` occupies the port seat and checks that the clerk
+walks to the other. The compiler reads back the tops of the cushions,
+the spindle, the ring, the hawse and the submerged cable.
+
+The [pilot's sheet](../../Assets/Labyrinth/Rendering/PilotChart.cs)
+mounts once when the island comes into view. It uses the settled bed,
+geographic north, the pier and its wharf. At a scale of 1 to 250, the
+printed area covers 225 by 120 metres. Each of the 2013 stations sounds
+the bed relative to mean sea level. The clipped washes mark the shore
+and both clearance limits from [Harbor](../../Assets/Labyrinth/Contracts/Harbor.cs).
+The davit boat needs 1.00 m and the schooner 1.96 m. Earlier launches
+keep 0.57 m and original short piers keep 1.60 m for the ship. The
+[metre and decimetre convention in U.S. Chart No. 1](https://nauticalcharts.noaa.gov/publications/docs/us-chart-1/ChartNo1.pdf#page=6)
+uses a smaller digit for tenths below ten metres. Deeper soundings
+give whole metres. Round down in both cases. A rule has five ten-metre
+divisions. A figure beside the dividers must belong to an actual nearby
+station with space for the pen.
+
+This is a generalization at 3.75 m spacing. Smaller rocks may disappear.
+The sailing survey still checks the whole swept path. Inland detail,
+routes and player positions are absent. The [watch](../../Assets/Labyrinth/Motion/ShipWatch.cs)
+follows the pier across the same [paper](../../Assets/Labyrinth/Art/PilotSheet.cs)
+with a fingertip. Run `./lab check presentation day fittings` for hand
+contact, a changed launch on the same shoal, a submerged skerry and the
+bearing of both red arrows. The district check reads back a surveyed
+island. Studio prints the time to assemble and counts of depth stations,
+labels and triangles beside the matching 3D view.
+
+Issued charts keep [LaunchLayout](../../Assets/Labyrinth/Contracts/LaunchLayout.cs),
+the 0.88 m transfer decks, fixed warp, 0.365 m wheel pitch radius and their
+measured crossing time. No new survey installs that equipment.
+
+The workshop reads the decoded hull, stair and door openings, oar and eye
+dimensions. It mounts all moving parts every half tick on both passages.
+Changing the number of pier bays translates the anchorage and fairway
+without changing the landing, local stroke or routing. The swept strips
+cover handles, blades and hull. Use `./lab check journey --seed 7 --ship`
+and `ShipVisitTests` for the player route. `./lab check presentation day`
+measures the four seats and keeper's hands. `./lab check water marks`
+counts wet contacts and moves a hull away from a low eye without moving
+the ocean.
+
+The arrangement draws on the [Ernestina survey](https://npgallery.nps.gov/NRHP/GetAsset/NHLS/85000022_text#page=5)
+and [Adventure survey](https://npgallery.nps.gov/GetAsset/2e98a3bb-6125-4b43-b749-0163e881a8d0#page=4)
+for the relation between aft cabin, work hold and forecastle. The
+[Britannia Sailing Trust](https://britanniasailingtrust.org/nibs-and-joggles-laying-a-deck-the-good-old-fashioned-way/)
+explains why the planks have blunt ends where they meet the covering board.
+The [Royal Museums Greenwich cutter](https://www.rmg.co.uk/collections/objects/rmgc-object-66733)
+shows the relationship between clinker planking, bottom boards and thwarts.
+The [seamanship manual](https://legacy.maritime.org/doc/pdf/seaman.pdf#page=89)
+informed the lifting tackle. [Royal Museums Greenwich](https://www.rmg.co.uk/stories/maritime-history/what-are-watches-on-board-ship)
+describes the division between shipboard work and rest. The small
+anchored crew keeps shorter rounds in the game's compressed day. [British Rowing](https://www.britishrowing.org/knowledge/rower-development/british-rowing-technique/water-rowing-technique/)
+informed the catch, drive, extraction and recovery, here adapted to a fixed seat.
+For the issued vessel, the [Medina ferry study](https://maritimearchaeologytrust.org/wp-content/uploads/2021/02/Forton-Lake-Popular-Publication.pdf#page=14)
+and [Torpoint refit](https://www.tamarcrossings.org.uk/wp-content/uploads/2020/11/Tamar-Crossings-Newsletter-November-2020.pdf#page=2)
+informed the two-ended boarding route, fairleads and tensioned drive.
+All geometry is original. No external drawings or photographs are distributed.
 
 ### Fitting the wood and verge
 

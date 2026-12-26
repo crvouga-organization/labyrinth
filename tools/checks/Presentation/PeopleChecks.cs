@@ -36,7 +36,7 @@ namespace Labyrinth.Checks
             var faces = new HashSet<(int, int, int, int)>();
             float stretch = 0, skirt = 0;
             string worst = "";
-            int count = 0;
+            int count = 0, slings = 0;
             void Take(Outfit cut, string who)
             {
                 count++;
@@ -58,7 +58,9 @@ namespace Labyrinth.Checks
                 float height = id % 3 == 0 ? 1.49f : id % 3 == 1 ? 1.70f : 1.92f;
                 ulong face = Rules.Stream(id, 5);
                 var shape = BodyShape.Resident(face, height);
-                var cut = new Outfit(People, shape, Wardrobe.For(face, 47, age, .08f, (Trade)(id % 6)));
+                var clothes = Wardrobe.For(face, 47, age, .08f, (Trade)(id % 6));
+                var cut = Outfit.Resident(People, shape, clothes);
+                if (CheckSling(cut, Labyrinth.Motion.Look.Of(People, shape, clothes))) slings++;
                 Take(cut, $"resident {id}");
                 if (id % 6 != 0) continue;
                 // Changing complexion dyes skin and leaves everything else.
@@ -90,12 +92,15 @@ namespace Labyrinth.Checks
                 foreach (var armour in new[] { Ware.None, Ware.Jerkin, Ware.Mail })
                 {
                     var cut = Outfit.Crew(People, seat, armour);
+                    if (CheckSling(cut, Labyrinth.Motion.Look.Crew(People, cut.Shape, seat, armour))) slings++;
                     Take(cut, $"sailor {seat} in {armour}");
                     int metal = 0;
                     foreach (var v in cut.Body.Corners) if ((v.Kind >> 8 & 255) == (uint)Stuff.Mail) metal++;
                     Require(armour == Ware.Mail == metal > 300, "mail bought at a stall is not worn");
                     if (armour == Ware.None) sailors.Add((Mean(cut, .56f, .80f), Mean(cut, .1f, .45f), cut.Shape.Height));
                 }
+            Require(slings > 4, "missing ordinary satchel wearers");
+            Console.WriteLine($"Sling fit and lower lip through {slings} greetings and departures");
             // At forty metres a sailor is a coat, a pair of legs and a height.
             float alike = 9;
             string pair = "";

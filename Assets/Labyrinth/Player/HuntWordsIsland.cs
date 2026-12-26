@@ -27,7 +27,8 @@ namespace Labyrinth.Player
                 case RunHint.Tear: return "E   Tear the brambles apart   /   Costs a heart. An axe or a fire would not";
                 case RunHint.Bridge: return "E   Lay planks across   /   They stay";
                 case RunHint.NeedPlanks: return "Slow, and loud   /   Planks would bridge it for good";
-                case RunHint.Pull: return "E   Pull the blind apart   /   Nobody can wait here then";
+                case RunHint.Pull: return plan.Edition < 3 ? "E   Pull the blind apart   /   Nobody can wait here then" :
+                    "E   Rip out the brush   /   The branches will crack";
                 case RunHint.Crowded: return "Two is company   /   Hesper can send somebody home";
                 case RunHint.Refused: return "Nothing to do there";
                 default: return "";
@@ -50,6 +51,14 @@ namespace Labyrinth.Player
         static string Tomorrow(RunPlan plan, RunState run)
         {
             int next = run.Day - 1;
+            if (plan.Edition >= 3)
+            {
+                if (next < plan.Dawns.Count && plan.Dawns[next] is Dawn.Prices or Dawn.Fog or Dawn.Hounds)
+                    return "By then " + Dawns.Card(plan.Dawns[next]).Will + ".";
+                foreach (var mate in run.Party)
+                    if (mate.Here && run.Wage(mate.Kind) != 0) return "Wages are due in the morning.";
+                return run.Day < 6 ? "Supplies cost more in the morning." : "The daylight will be yours.";
+            }
             string price = next < plan.Dawns.Count ? "By then " + plan.Overnight(Dawns.Card(plan.Dawns[next]).Will) : "It only gets worse";
             return price + ". The maze will be stronger.";
         }
@@ -61,6 +70,12 @@ namespace Labyrinth.Player
             if (plan.Edition < 2 || day < 2) return "";
             var text = new StringBuilder(256);
             int now = day - 2;
+            if (plan.Edition >= 3)
+            {
+                if (now < plan.Dawns.Count && plan.Dawns[now] is Dawn.Prices or Dawn.Fog or Dawn.Hounds)
+                    return Dawns.Card(plan.Dawns[now]).Was;
+                return day <= 6 ? "Supplies cost more this morning." : "The day shift has begun.";
+            }
             text.Append(now < plan.Dawns.Count ? plan.Overnight(Dawns.Card(plan.Dawns[now]).Was) : "Nothing new came in the night. Nothing old left.");
             int woken = 0;
             foreach (var l in plan.Lairs) if (!l.Woken && l.Threat == day) woken++;
@@ -74,7 +89,8 @@ namespace Labyrinth.Player
 
         public static string Board(RunPlan plan, RunState run)
         {
-            string text = "THE MAZE GATE SHUTS AT NIGHTFALL AND OPENS AT DAWN.\n" + plan.Card.Rule;
+            string text = (run.Awake ? "THE MAZE GATE STANDS OPEN.\n" :
+                "THE MAZE GATE SHUTS AT NIGHTFALL AND OPENS AT DAWN.\n") + plan.Card.Rule;
             if (plan.Card.Masked)
                 text += "\nKNOW YOUR TRADERS: Marrow cannot help rhyming. Odile will not look at blood. Pim counts. Hesper has a brother.";
             string night = Overnight(plan, run);
@@ -169,7 +185,7 @@ namespace Labyrinth.Player
             foreach (var m in run.Party)
                 if (m.Kind != MateKind.None && m.Kind != MateKind.Friend)
                     note(m.Here, Mates.Card(m.Kind).Name + " " + Lower(Mates.Card(m.Kind).Gift));
-            note(run.Awake, "The town has shut its doors. People will be waiting along the road.");
+            note(run.LegacyAlarm, "The town has shut its doors. People will be waiting along the road.");
         }
 
         static string Lower(string s) => char.ToLowerInvariant(s[0]) + s.Substring(1);

@@ -55,6 +55,7 @@ namespace Labyrinth.Art
             Point center = island.Frame.ToWorld(s.At), d = WorkAxis(s.Direction);
             float run = 2 * s.Radius;
             float pitch = stair ? Rules.Clamp(.15f * 200 / s.Subtype, .43f, .85f) : lane ? .86f : 1.25f;
+            var landing = island.EntranceLanding();
             int cuts = (int)Max(1, Round(run / pitch));
             pitch = run / cuts;
             float half = lane ? 1.6f : 2.25f;
@@ -62,6 +63,7 @@ namespace Labyrinth.Art
             {
                 Point p = center + d * (pitch * (i + .5f) - s.Radius);
                 if (WorkDistance(p) < pitch + .6f) continue;
+                if (landing.Road == s.Parent && landing.Paved(p)) continue;
                 Point source = island.Frame.ToGeographic(p);
                 int here = SurveyGrid.Index(source);
                 var r = atlas.Ruins[here];
@@ -170,30 +172,40 @@ namespace Labyrinth.Art
                     tone = Mix(tone, crust, mineral * .53f);
                 }
                 int face = channel ? wet : Tint(tone, .835f + grain * .29f);
-                ConduitStone(p, Tint(wet, .53f), face, lip ? .022f : channel ? .004f : .009f);
+                BedTile(p, Tint(wet, .53f), face, lip ? .022f : channel ? .004f : .009f);
             }
         }
 
         // A regular half-metre seat needs only one diagonal. Erosion around
         // a water cut can split either triangle below the dressed face.
-        void ConduitStone(Point center, int joint, int face, float rise)
+        void BedTile(Point center, int joint, int face, float rise, Point header = default)
         {
             int first = indices.Count;
             const float half = Foundations.Cell * .5f;
-            V a = OnBed(center + new Point(-half, -half), .003f);
-            V b = OnBed(center + new Point(-half, half), .003f);
-            V c = OnBed(center + new Point(half, half), .003f);
-            V d = OnBed(center + new Point(half, -half), .003f);
+            float x = half * (1 + Abs(header.X)), z = half * (1 + Abs(header.Z));
+            V a = OnBed(center + new Point(-x, -z), .003f);
+            V b = OnBed(center + new Point(-x, z), .003f);
+            V c = OnBed(center + new Point(x, z), .003f);
+            V d = OnBed(center + new Point(x, -z), .003f);
             V mid = (b + d) * .5f, lift = Y * rise;
             if (stoneGrid is GroundGrid grid &&
                 (!grid.Bears(a + lift, b + lift, d + lift) || !grid.Bears(d + lift, b + lift, c + lift)))
             {
+                // At a bend, split a long header along its joint before
+                // deciding whether either half needs a cut seat.
+                if (header.Squared > 0)
+                {
+                    BedTile(center - header * half, joint, face, rise);
+                    BedTile(center + header * half, joint, face, rise);
+                    return;
+                }
                 grid.CutLining(this, center, half * .93f, .003f + rise, joint, face);
                 RegisterPaving(first);
                 return;
             }
-            V p = V.Lerp(a, mid, .07f) + lift, q = V.Lerp(b, mid, .07f) + lift;
-            V r = V.Lerp(c, mid, .07f) + lift, s = V.Lerp(d, mid, .07f) + lift;
+            float bevel = header.Squared > 0 ? .048f : .07f;
+            V p = V.Lerp(a, mid, bevel) + lift, q = V.Lerp(b, mid, bevel) + lift;
+            V r = V.Lerp(c, mid, bevel) + lift, s = V.Lerp(d, mid, bevel) + lift;
             Tri(p, q, s, Y, face);
             Tri(s, q, r, Y, face);
             Panel(a, b, q, p, Y, joint, Matte, face);

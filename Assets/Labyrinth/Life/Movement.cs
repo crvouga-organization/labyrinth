@@ -5,7 +5,7 @@ namespace Labyrinth.Life
 {
     public sealed partial class Village
     {
-        const float Shoulder = 0.265f, Hip = 0.33f, Basket = 0.05f;
+        const float Shoulder = 0.265f, Hip = 0.33f, Basket = 0.05f, Spacing = .06f;
 
         static float Face(ref Motion m, Point target, float rate)
         {
@@ -46,7 +46,7 @@ namespace Labyrinth.Life
                 float d = (body.Position - p).Squared;
                 if (d > 16 || MathF.Abs(body.Y - y) > 1.7f) return;
                 if (d > 1 && !ground.Visible(body.Position, body.Y + 0.85f, p, y + 0.85f)) return;
-                neighbours[n++] = new Neighbour(p, width + radius + 0.06f, moving);
+                neighbours[n++] = new Neighbour(p, width + radius + Spacing, moving);
             }
             foreach (var r in before)
                 if (source != Source.Resident || r.Id != id)
@@ -99,18 +99,6 @@ namespace Labyrinth.Life
             m.Phase = path.Gait = Wrap(cycle);
         }
 
-        // Metres over which a walker trusts the way when a single step will not go.
-        const float Sliver = .12f;
-
-        // Good ground within a stride. Looking for it at every length keeps it
-        // in reach from the middle of the sliver as well, so nobody stops there.
-        bool Stride(Point at, Point heading, float most, float radius, int owner, Home home)
-        {
-            for (int i = 1; i <= 6 && i * Sliver / 6 <= most; i++)
-                if (ground.Clear(at, at + heading * (i * Sliver / 6), radius, owner, home)) return true;
-            return false;
-        }
-
         bool Travel(Source source, int id, ref Motion m, Footpath path, Point goal, float reach,
                     float pace, float stride, int kg = 0, Home home = default, bool urgent = false)
         {
@@ -143,8 +131,32 @@ namespace Labyrinth.Life
                     if (home.Fitted) path.Points[path.Count++] = home.Turn;
                     path.Points[path.Count++] = goal;
                 }
-                if (path.Index + 1 < path.Count && m.Position.Distance(home.Turn) < .065f)
+                if (source == Source.Resident && !crowd.IsEmpty && home.Fitted && path.Index == 0 &&
+                    path.Count == 2 && path.Points[0].Equals(home.Turn))
+                {
+                    if (goal.Equals(home.Approach)) ShareTurn(id, home, m, path, crowd, radius);
+                    else if (goal.Equals(home.Bed)) YieldEntry(home, m, path, crowd, radius);
+                }
+                // A bedroom turn at an endboard can have only a few
+                // millimetres to spare. Finish the leg in both directions.
+                if (path.Index + 1 < path.Count && m.Position.Distance(path.Points[path.Index]) < .001f)
+                {
+                    // A pause beside the opening lasts until both shoulders
+                    // will fit on the way back into the lane.
+                    if (path.Index > 0 && path.Index + 2 < path.Count &&
+                        path.Points[path.Index - 1].Equals(path.Points[path.Index + 1]) &&
+                        (!Neighbour.Clear(crowd, m.Position, path.Points[path.Index + 1], .03f) ||
+                         !Neighbour.Clear(crowd, path.Points[path.Index + 1], path.Points[path.Index + 2], .03f)))
+                    {
+                        Face(ref m, home.Door, 4.35f);
+                        Wait(source, id, ref m, path, home, kg);
+                        return false;
+                    }
                     path.Index++;
+                }
+                if (home.Fitted && goal.Equals(home.Approach) && path.Index + 1 == path.Count &&
+                    !Neighbour.Clear(crowd, m.Position, goal, .03f))
+                    YieldDoor(home, m, path, crowd, radius);
             }
             else
             {
@@ -182,6 +194,11 @@ namespace Labyrinth.Life
                 neighbours[crowd.Length] = new Neighbour(glass.Position, Harbor.CargoRadius + .25f, false);
                 crowd = neighbours.AsSpan(0, crowd.Length + 1);
             }
+            // A side step out in the street has no private door jambs.
+            // Both ends of the step must clear the outside of the sill.
+            if (privateWay && home.Fitted && home.Depth(m.Position) < -.2f - radius &&
+                home.Depth(path.Points[path.Index]) < -.2f - radius)
+                owner = -1;
             Point toward = path.Points[path.Index] - m.Position;
             float distance = toward.Length;
             Point heading = toward.Unit;
@@ -206,6 +223,8 @@ namespace Labyrinth.Life
             // Follow the certified edge if it is ahead. Never cut a corner or
             // use another resident's private opening.
             Point direction = Point.Forward(m.Yaw);
+            // Keep the first stride of a turn on the certified leg.
+            if (privateWay && direction.Dot(heading) > 0) direction = heading;
             Point next = m.Position + Neighbour.Room(crowd, m.Position, direction * step);
             if (!ground.Clear(m.Position, next, radius, owner, home) || direction.Dot(heading) < 0.5f)
             {
@@ -216,7 +235,7 @@ namespace Labyrinth.Life
                 // from the middle of the sliver.
                 if (direction.Dot(heading) < 0 || !ground.Clear(m.Position, next, radius, owner, home) &&
                     (path.Stalled <= 2 * Hz && ground.Clear(m.Position, m.Position, radius, owner, home) ||
-                     !Stride(m.Position, heading, distance, radius, owner, home)))
+                     !ground.Stride(m.Position, next, heading, distance, radius, owner, home)))
                     next = m.Position;
             }
             if (next.Distance(m.Position) < 0.0002f && turn < 0.65f && remaining > reach)

@@ -78,10 +78,25 @@ namespace Labyrinth.World
                                                            token, scratch);
                                 SiteRejected.Unless(AfterTime.CrossingsHold(plan, ruins, plants),
                                     "Later earthwork undermined a fallen trunk");
-                                town = Quarry.Open(plan, land, ancients, town);
-                                plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth,
-                                                             wildlife, town, beddedRock: true);
-                                var island = new SettledIsland(plan);
+                                SettledIsland Mount(LayerMap<TownCell> occupied)
+                                {
+                                    plan.Atlas = new IslandAtlas(land, plants, animals, ancients, ruins, regrowth,
+                                                                 wildlife, occupied, beddedRock: true, regionalFlora: true,
+                                                                 standHistory: true);
+                                    return new SettledIsland(plan);
+                                }
+
+                                var occupied = Quarry.Open(plan, land, ancients, town);
+                                var island = Mount(occupied);
+                                var shelters = Shelter.Survey(island, token);
+                                if (shelters.Count > 0)
+                                {
+                                    // Retain the quarry ledger last. It describes the
+                                    // measured rock faces used for this very survey.
+                                    for (int i = town.Sites.Count; i < occupied.Sites.Count; ++i)
+                                        shelters.Add(occupied.Sites[i]);
+                                    island = Mount(town.AppendSites(shelters));
+                                }
                                 Phase("Checking doors, loads and waterways");
                                 Stands.Require(island);
                                 Proof.Verify(island, token);

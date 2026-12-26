@@ -39,14 +39,69 @@ namespace Labyrinth.Checks
                     !ground.Clear(free, overlap, .31f) &&
                     ground.Clear(overlap, overlap - step, .31f) && ground.Clear(overlap, free, .31f),
                     "A quay retrofit stranded an old porter or admitted a new one");
-            var berth = new Harbor(port.Landing).Boat(Harbor.Journey);
+            var berth = port.Harbor.Berth;
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             for (int i = 0; i < (int)DoorId.Count; i++)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, island.Works, default, true, false, false);
             using var contacts = new SurveyContacts();
             contacts.Bind(island, frame);
             var report = new ContactReport();
+            CheckPierHouses(island, ground, frame, contacts, report);
             const float pad = Mechanics.SailorRadius;
+            // Compare equal-length rays from the same listener through
+            // the west opening and through the north face of the store.
+            Point room = tower.Center, outside = room - x * 2.88f, north = room + z * 2.88f;
+            float eyeLevel = tower.Datum + 1.6f;
+            float StoreScreen(Point source) => new SoundContact(Cue.Call, source, eyeLevel).Screened(
+                island, new AcousticScene(room, eyeLevel, 0)).Obstruction;
+            Require(ground.Clear(outside, room, pad) && contacts.Clear(outside, eyeLevel, room, eyeLevel) &&
+                    !contacts.Clear(north, eyeLevel, room, eyeLevel) && StoreScreen(outside) < StoreScreen(north) &&
+                    !contacts.Clear(room, eyeLevel, room, tower.Datum + 3.2f),
+                    $"Light store lost its door, ceiling or sound screen on {island.Seed}");
+            var keeper = new Body(outside, ground.Height(outside));
+            foreach (int direction in new[] { 1, -1 })
+            {
+                for (int tick = 0; tick < 48; tick++)
+                {
+                    frame.Bodies[0] = new BodyDrive(keeper, Mechanics.SailorKg, pad, Mechanics.SailorHeight,
+                                                   x * (direction * 1.8f), keeper.Vertical);
+                    report.Begin();
+                    contacts.Solve(frame, report);
+                    var next = report.Read(BodyId.Seat0, frame.Bodies[0]);
+                    Require(MathF.Abs(next.Position.Distance(keeper.Position) - .06f) < .001f &&
+                            !tower.Blocks(next.Position, next.Y, next.Position, next.Y, pad, Mechanics.SailorHeight),
+                            $"Light store blocked on {island.Seed} at {keeper.Position} tick {tick}, direction {direction}");
+                    keeper = next;
+                }
+                // Remount with the sailor inside. A clear room must not
+                // defer installation of the wall behind the keeper.
+                frame.Bodies[0] = new BodyDrive(keeper, Mechanics.SailorKg, pad, Mechanics.SailorHeight, default, 0);
+                contacts.Bind(island, frame);
+                Require(!contacts.Clear(north, eyeLevel, room, eyeLevel), "Remount erased the light store");
+            }
+            Require(keeper.Position.Distance(outside) < .002f, "Lost the way out of the light");
+            Require(tower.Winding || !port.Harbor.Davits, $"Light foundations lost on {island.Seed}");
+            if (tower.Winding) TowerWalk(island, tower, frame, contacts, report);
+
+            // A pre-contact chart could put a sailor right in the masonry.
+            // Let them walk out, then check that the wall screens sight again.
+            Point oldWall = room + z * LightStation.SillRadius;
+            keeper = new Body(oldWall, ground.Height(oldWall));
+            frame.Bodies[0] = new BodyDrive(keeper, Mechanics.SailorKg, pad, Mechanics.SailorHeight, z * 1.8f, 0);
+            contacts.Bind(island, frame);
+            Require(contacts.Clear(north, eyeLevel, room, eyeLevel), "Sealed a prior sailor inside the light wall");
+            for (int tick = 0; tick < 18; tick++)
+            {
+                report.Begin();
+                contacts.Solve(frame, report);
+                keeper = report.Read(BodyId.Seat0, frame.Bodies[0]);
+                frame.Bodies[0] = new BodyDrive(keeper, Mechanics.SailorKg, pad, Mechanics.SailorHeight,
+                                               z * 1.8f, keeper.Vertical);
+            }
+            Require(keeper.Position.Distance(oldWall) > 1 && !contacts.Clear(north, eyeLevel, room, eyeLevel),
+                    $"Light wall failed to return after clearance on {island.Seed}");
+            frame.Bodies[0] = default;
+
 
             // Measured directly from the roadstead. At 1.8 m/s an
             // unimpeded drive passes the centre halfway through the run.
@@ -85,7 +140,10 @@ namespace Labyrinth.Checks
             // here as well, so test the spar and glass separately at height.
             for (int side = -1; side <= 1; side += 2)
             {
-                Point post = port.Landing + x * (side * 1.57f) - z * (side < 0 ? 8.66f : 3.06f);
+                // Measure independently from the two ends. The landward
+                // lamp stays a bay from shore as the sea lamp moves out.
+                Point post = port.Landing + x * (side * 1.57f) -
+                             z * (side < 0 ? port.Harbor.PierLength - 5.84f : 3.06f);
                 Point lane = post - x * (.14f * side);
                 Point lamp = post - x * (.55f * side);
                 float eye = Harbor.Deck + 1.6f, glass = Harbor.Deck + 2.61f;
@@ -189,6 +247,32 @@ namespace Labyrinth.Checks
             var carried = report.Read(BodyId.Tideglass, frame.Bodies[cargo]);
             Require(carried.On(Support.Other) && MathF.Abs(carried.Y - lid) < .0001f,
                     "Dropped Tideglass passed through the head of the cask");
+
+            // A crossing worker can edge the porter close to the hoops.
+            // Only a glancing drive can keep going at carrying height.
+            Point Press(Point start, Point step, float bottom)
+            {
+                frame.Bodies[cargo] = new BodyDrive(new Body(start, bottom), Harbor.CargoKg, Harbor.CargoRadius,
+                    2 * Harbor.CargoHalfHeight, step * Rules.Hz, Mechanics.Gravity * Rules.Seconds);
+                report.Begin();
+                contacts.Solve(frame, report);
+                Point end = report.Read(BodyId.Tideglass, frame.Bodies[cargo]).Position;
+                Require(!cask.Blocks(start, bottom, end, bottom, Harbor.CargoRadius, 2 * Harbor.CargoHalfHeight)
+                        && start.Distance(end) <= step.Length + .0002f, "Load cut across or sped past the hoops");
+                return end;
+            }
+            float contact = cask.Radius + Harbor.CargoRadius, carry = Harbor.Deck + Harbor.GripHeight;
+            foreach (var along in new[] { z, -z })
+            {
+                Point stroke = along * .10f;
+                Point direct = cask.Center - along * (contact + .025f);
+                Point oblique = cask.Center + x * (contact - .02f) - along * .19f;
+                Point slide = Press(oblique, stroke, carry) - oblique;
+                Require(slide.Dot(along) > .075f && slide.Dot(x) > .01f &&
+                        Press(direct, stroke, carry).Distance(cask.Center) < contact + .002f &&
+                        Press(direct, stroke, lid + .02f).Distance(direct + stroke) < .0002f,
+                        $"Tideglass snagged, passed through or stopped above a cask on {island.Seed}");
+            }
         }
     }
 }

@@ -83,17 +83,16 @@ namespace Labyrinth.Art
                 {
                     Path(r.Food,r.Species.Length);
                     Path(r.Water,r.Species.Length);
-                    if (r.DrinkingAt is Point lip) Pool(lip,r.Colony.Water);
+                    if (r.DrinkingAt is Point lip) Pool(lip,r.DrinkingSource.Value,r.Colony.Water);
                     for (int j = 0; j < r.BedCount; ++j) Path(r.Bed(j),r.Species.Length);
                 }
             }
             return sites;
 
-            void Pool(Point lip, int cell)
+            void Pool(Point lip, Point pool, int cell)
             {
                 // A lone wet vertex can leave a detached puddle. Continue
                 // the measured bed and sheet from the lip to its source.
-                Point pool = island.Frame.ToWorld(SurveyGrid.At(cell));
                 sites.Add(lip,pitch:BankSites.Toe);
                 sites.Link(lip,pool,pitch:BankSites.Toe,tolerance:.002f);
                 // Use the same 12 cm intervals as the trail. On the first

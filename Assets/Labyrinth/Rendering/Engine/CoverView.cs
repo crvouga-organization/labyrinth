@@ -33,6 +33,8 @@ namespace Labyrinth.Rendering
         readonly CoverMap map;
         readonly CoverScatter scatter;
         readonly Texture2D lay, facts, sward;
+        Texture2D paving;
+        Vector4 view;
         readonly Material grass, tuft, stone, leaves, green;
         readonly Mesh[] blades = new Mesh[CoverBlades.Levels], tufts = new Mesh[CoverBlades.TuftLevels];
         readonly List<V>[] tiles = new List<V>[CoverBlades.Levels];
@@ -91,6 +93,19 @@ namespace Labyrinth.Rendering
                 Dispose();
                 throw;
             }
+        }
+
+        public void Pave(CourtPaving flags)
+        {
+            paving = new Texture2D(flags.Width, flags.Height, TextureFormat.RGBA32, false, true)
+            {
+                name = "Courtyard paving", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point
+            };
+            paving.SetPixelData(flags.Stones, 0);
+            paving.Apply(false, true);
+            grass.SetTexture("_LabPaving", paving);
+            tuft.SetTexture("_LabPaving", paving);
+            view = new Vector4(0, 1, flags.Low.X, flags.Low.Z);
         }
 
         public IEnumerable<object> Steps()
@@ -170,7 +185,9 @@ namespace Labyrinth.Rendering
             GeometryUtility.CalculateFrustumPlanes(camera, frustum);
 
             float pixel = 2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Max(1, camera.scaledPixelHeight);
-            grass.SetVector(Pixel, new Vector4(pixel, 0, 0, 0));
+            view.x = pixel;
+            grass.SetVector(Pixel, view);
+            tuft.SetVector(Pixel, view);
             for (int i = 0; i < presses.Length; i++)
             {
                 var p = i < contacts.Weights ? contacts.Loads[i] : new System.Numerics.Vector4(0, -999, 0, .5f);
@@ -244,7 +261,7 @@ namespace Labyrinth.Rendering
             foreach (var mesh in blades) if (mesh) Object.Destroy(mesh);
             foreach (var mesh in tufts) if (mesh) Object.Destroy(mesh);
             foreach (var mesh in plants) if (mesh) Object.Destroy(mesh);
-            foreach (var item in new Object[] { lay, facts, sward, grass, tuft, stone, leaves, green }) if (item) Object.Destroy(item);
+            foreach (var item in new Object[] { lay, facts, sward, paving, grass, tuft, stone, leaves, green }) if (item) Object.Destroy(item);
         }
     }
 }

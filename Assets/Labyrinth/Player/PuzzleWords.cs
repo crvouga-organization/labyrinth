@@ -13,7 +13,6 @@ namespace Labyrinth.Player
         static readonly string[] moons = { "a dark moon", "a young moon", "a half moon", "a full moon" };
         static readonly string[] heads = { "the crown", "the beard", "the veil" };
         static readonly string[] measures = { "the largest measure of oil", "a large measure of oil", "a small measure of oil", "the smallest measure of oil" };
-        static readonly string[] points = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
 
         // How the bars and the coffers name the thing that opens them.
         static readonly string[] names =
@@ -38,7 +37,7 @@ namespace Labyrinth.Player
         {
             switch (p.Kind)
             {
-                case PuzzleKind.Lamps: return "Four bowls, and never the same measure of oil in two of them. The least of them starves first. What is shut here opens when all four burn together.";
+                case PuzzleKind.Lamps: return "Four bowls of oil. The more rings on the stem, the longer the wick will burn. Feed a sinking wick before it dies. What is shut here opens when all four burn together.";
                 case PuzzleKind.Scales: return $"The king in the far pan weighs {Number(p.Fact(Puzzles.ScaleStones))}{(p.Fact(Puzzles.ScaleStones) > 12 ? "" : " stones")}. Lay his weight against him, no more and no less. Each stone is notched with its own weight. Too many, and he throws them all back.";
                 case PuzzleKind.Basin: return "Bring the water to the bronze mark. Each wheel has notches for the hands of water it moves, and an arrow for which way. A cistern that runs over empties itself.";
                 case PuzzleKind.Path: return "Pull the lever and watch the light cross the floor. Then walk where it walked, stone by stone, from the near side to the far. The other stones wake things.";
@@ -51,7 +50,7 @@ namespace Labyrinth.Player
                 case PuzzleKind.Organ: return "Strike the fork and it hums the old song, four notes long. Set the pipes to it, from the left, then lean on the bellows.";
                 case PuzzleKind.Stars: return "Nine stars fell here. Five of them were a figure once, and only those will burn. The figure is cut on a slab by the way in" + Again(p);
                 case PuzzleKind.Clock: return "Set the bell and the moon to the hour the sea came over the wall, then strike. Those who were there wrote the hour down on a slab by the way in" + Again(p);
-                case PuzzleKind.Heads: return $"One chain opens the way. The other two only make a noise. Ask the heads which. {(Puzzles.Honest(p) == 1 ? "One of the three tells the truth, and two lie." : "Two of the three tell the truth, and one lies.")}";
+                case PuzzleKind.Heads: return $"Each chain bears the seal of a head. One opens the way. The others raise the alarm. Ask the heads which. {(Puzzles.Honest(p) == 1 ? "One of the three tells the truth, and two lie." : "Two of the three tell the truth, and one lies.")}";
                 case PuzzleKind.Echo: return "It hears a knock, or a shout. It opens to the right number of them and a silence after. The number is on a gravestone by the way in" + Again(p);
                 default: return "They turn, and what they see they shout about. Put your hand on the altar while all three look elsewhere.";
             }
@@ -103,7 +102,10 @@ namespace Labyrinth.Player
         {
             switch (p.Kind)
             {
-                case PuzzleKind.Lamps: return (live.Cells[part] > 0 ? "Feed the bowl again" : "Light the bowl") + "   /   It holds " + measures[p.Fact(part)];
+                case PuzzleKind.Lamps:
+                    float left = Puzzles.Fuel(p, live, part);
+                    string action = left <= 0 ? "Fill and light the bowl" : left < .25f ? "Feed the failing wick" : "Feed the bowl again";
+                    return action + "   /   It holds " + measures[p.Fact(part)];
                 case PuzzleKind.Scales: return ((live.Mask & 1 << part) != 0 ? "Take back the stone" : "Lay down the stone") + "   /   It has " + Number(p.Fact(part)) + (p.Fact(part) == 1 ? " notch" : " notches");
                 case PuzzleKind.Basin:
                 {
@@ -119,20 +121,16 @@ namespace Labyrinth.Player
                 case PuzzleKind.Organ: return part == Puzzles.Fork ? "Strike the fork and listen" : part == Puzzles.Bellows ? "Lean on the bellows" : $"Tune the pipe   /   Collar {live.Cells[part] + 1} of {Puzzles.Notes}";
                 case PuzzleKind.Stars: return "Touch the star";
                 case PuzzleKind.Clock: return part == 0 ? $"Turn the bell wheel   /   The {bells[live.Cells[0]]} bell" : part == 1 ? $"Turn the moon wheel   /   {Capital(moons[live.Cells[1]])}" : "Strike the clock";
-                case PuzzleKind.Heads: return "Pull the chain under " + heads[part];
+                case PuzzleKind.Heads: return "Pull the chain marked with " + heads[part];
                 case PuzzleKind.Echo: return live.Step == 0 ? "Knock on the ear" : "Knock again   /   Or be silent";
                 default: return "Put your hand on the altar";
             }
         }
 
-        // Cut into the stone beside the bars, with an arrow, so that nobody
-        // has to search the whole ring for what opens them.
         public static string Bars(RunPlan plan, int bar)
         {
-            var wall = plan.Bars[bar].Wall;
             var p = plan.Puzzles[plan.Bars[bar].Puzzle];
-            int way = (int)System.MathF.Round((p.At - wall.At).Yaw / (System.MathF.PI / 4));
-            return $"Barred   /   Beside the bars somebody cut {Name(p)}, and an arrow to the {points[(way + 8) % 8]}";
+            return $"Barred   /   The bronze caps bear {Name(p)}";
         }
 
         public static string Sealed(Puzzle p) => $"Sealed   /   It answers to {Name(p)}";

@@ -18,6 +18,7 @@ namespace Labyrinth.Simulation
             foreach (var log in relief.Timber) InstallTimber(log);
             foreach (var s in relief.Masonry)
             {
+                if (s.Watch != null) { InstallWatch(s.Watch); continue; }
                 bool bridge = s.Kind == Feature.Bridge;
                 Slab(s.Center, new Point(s.Half.Z, s.Half.X), s.Top, s.Top - s.Bottom,
                     bridge ? Support.Bridge : Support.Other, bridge ? Deck : Masonry, s.Along.Yaw);

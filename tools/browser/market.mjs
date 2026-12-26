@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { buyWeapon } from "./hunt-market.mjs";
 import { menuKey, moveMouse } from "./sail.mjs";
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -17,7 +18,13 @@ export async function face(page, peer, target, pitch = -0.08) {
 // A frame can take eight commands. Another frame can pass while waiting
 // for its reply. Brake early and use brief taps for the last step.
 // A blockage fails the capture. No relocation or substitute route.
+export function checkWalking({ state, tick }) {
+  if (state?.life === "Down" || state?.life === "Dead")
+    throw new Error(`Captain ${state.life} on tick ${tick}` + (state.hit ? " from " + state.hit : ""));
+}
+
 export async function walk(page, peer, target, tolerance = 0.58, backwards = false) {
+  checkWalking(peer.last);
   const key = backwards ? "s" : "w";
   for (let attempt = 0; attempt < 14 && distance(peer.last, target) > tolerance; ++attempt) {
     const { x, z } = peer.last;
@@ -34,11 +41,13 @@ export async function walk(page, peer, target, tolerance = 0.58, backwards = fal
         if (tolerance < 0.58) await page.waitForTimeout(length < 0.4 ? 40 : 84);
         else if (attempt >= 2) await page.evaluate(() => new Promise(done => requestAnimationFrame(() => done())));
         else await page.waitForTimeout(65);
-      } else await peer.until("walking to the next waypoint", s => ahead(s) < 0.85 ||
+      } else await peer.until("walking to the next waypoint", s =>
+        s.state?.life === "Down" || s.state?.life === "Dead" || ahead(s) < 0.85 ||
         s.ack - start.ack > 45 + 10 * length, 30_000 + 2500 * length);
     } finally { await page.keyboard.up(key); }
     const ack = peer.last.ack;
     await peer.until("stopped walking", s => s.ack > ack + 8);
+    checkWalking(peer.last);
     console.log("Walked %s m, missed waypoint by %s m",
       distance(start, peer.last).toFixed(2), distance(peer.last, target).toFixed(2));
   }
@@ -46,11 +55,16 @@ export async function walk(page, peer, target, tolerance = 0.58, backwards = fal
 }
 
 export async function visitMarket(page, peer, snap, watch) {
-  const { path, seller } = peer.first.course;
-  for (const target of path) await walk(page, peer, target);
+  const hunt = peer.first.huntMarket != null;
+  const { path, seller, spot } = hunt ? peer.first.huntCourse : peer.first.course;
+  // A diagonal on the quarter-metre street grid can have as little
+  // as .25 / sqrt(2) to spare beside a steep bank.
+  for (const target of path) await walk(page, peer, target, hunt ? .17 : .58);
   await face(page, peer, seller, -0.23);
   const turned = peer.last.ack;
-  await peer.until("provisions", s => s.offer === "Buy" && s.ack > turned + 16);
+  await peer.until("provisions", s => s.ack > turned + 16 && (hunt
+    ? s.huntMarket.hint === "Talk" && s.huntMarket.target === spot
+    : s.offer === "Buy"));
   await snap("counter");
   if (watch) {
     const start = performance.now();
@@ -63,6 +77,7 @@ export async function visitMarket(page, peer, snap, watch) {
     }
     return;
   }
+  if (hunt) return buyWeapon(peer, key => menuKey(page, key), snap);
   await menuKey(page, "4");
   await peer.until("local work", s => s.selected === 3 && s.offer === "Talk");
   await snap("work");
@@ -85,8 +100,10 @@ export async function visitMarket(page, peer, snap, watch) {
 // Stay on the published road, enter through the opening and approach
 // the ballast on foot. A collision is a failed study, even late in the walk.
 export async function visitRuins(page, peer, snap) {
-  const { street, country, inside, court, ballast, pan, gate } = peer.first.course;
-  for (const target of street) await walk(page, peer, target);
+  const { country, inside, court, ballast, pan, gate } = peer.first.course;
+  const street = peer.first.huntCourse?.street ?? peer.first.course.street;
+  for (const target of street)
+    await walk(page, peer, target, peer.first.huntCourse ? .17 : .58);
   await face(page, peer, country[0]);
   await snap("outskirts");
   const lengths = country.map((target, i) => distance(i ? country[i - 1] : peer.last, target));

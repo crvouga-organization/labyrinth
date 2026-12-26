@@ -113,6 +113,7 @@ namespace Labyrinth.Art
             }
         }
 
+        internal List<(Point A, Point B, Point C)> Flagstones { get; private set; }
         readonly Dictionary<(int,int),List<FlagTop>> flags = new Dictionary<(int,int),List<FlagTop>>();
         float westFlag = float.PositiveInfinity, eastFlag = float.NegativeInfinity;
         float southFlag = float.PositiveInfinity, northFlag = float.NegativeInfinity;
@@ -122,7 +123,6 @@ namespace Labyrinth.Art
         // vertical skirt has no area on the bed and cannot carry a root.
         void RegisterPaving(int first)
         {
-            if (stand == null) return;
             V AtIndex(int index)
             {
                 ref readonly var p = ref vertices[indices[index]];
@@ -137,6 +137,8 @@ namespace Labyrinth.Art
 
         void RegisterFlag(V a, V b, V c, bool walked = true)
         {
+            Flagstones ??= new List<(Point, Point, Point)>();
+            Flagstones.Add((Horizontal(a), Horizontal(b), Horizontal(c)));
             if (stand == null) return;
             if (V.Cross(b-a,c-a).Y < 0) (b,c) = (c,b);
             float west = Min(a.X,Min(b.X,c.X)), east = Max(a.X,Max(b.X,c.X));

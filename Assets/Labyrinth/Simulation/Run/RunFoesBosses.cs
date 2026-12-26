@@ -39,6 +39,28 @@ namespace Labyrinth.Simulation
 
         ulong Whim(int index) => Rules.Stream(Island.Seed + (ulong)index, (ulong)run.Ticks) % 100;
 
+        // Keep the same seat, pace and altitude limits when the last
+        // sailor leaves the court and when the whole court goes quiet.
+        void BackToSeat(ref Foe f, int index)
+        {
+            bool warden = f.Kind == FoeKind.Warden;
+            if (!warden) run.Minds[index].Step = 0;
+            if (f.State != FoeState.Rest && f.State != FoeState.Prowl)
+            {
+                if (!warden && plan.Edition < 3) f.Y = Floor(f.At);
+                Enter(ref f, FoeState.Prowl, 0);
+            }
+            if (!warden && plan.Edition >= 3)
+            {
+                float floor = Floor(f.At);
+                f.Y = MathF.Max(floor, f.Y - 9 * Rules.Seconds);
+                if (f.Y > floor) return;
+            }
+            if (f.Kind != FoeKind.Rootmother && f.At.Distance(f.Anchor) > (warden ? 1 : .5f))
+                Pace(ref f, f.Anchor, warden ? 1.6f : 1.8f);
+            else f.State = FoeState.Rest;
+        }
+
         void Rule(ref Foe f, int index)
         {
             ref Mind mind = ref run.Minds[index];
@@ -50,10 +72,7 @@ namespace Labyrinth.Simulation
             if (seat < 0)
             {
                 // Leaving is allowed. It mends while nobody is watching.
-                if (f.State != FoeState.Rest && f.State != FoeState.Prowl) { f.Y = Floor(f.At); Enter(ref f, FoeState.Prowl, 0); }
-                mind.Step = 0;
-                if (f.At.Distance(f.Anchor) > .5f && f.Kind != FoeKind.Rootmother) Pace(ref f, f.Anchor, 1.8f);
-                else f.State = FoeState.Rest;
+                BackToSeat(ref f, index);
                 if (run.Ticks % 45 == 0 && f.Health < full) f.Health++;
                 return;
             }

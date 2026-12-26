@@ -57,9 +57,9 @@ namespace Labyrinth.Checks.Run
                 bool ahead = false, here = false;
                 for (int k = 1; k <= 30; k++)
                 {
-                    ahead |= h.Strikes(Here + walk * (speed * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake) ||
-                             h.Strikes(Here + walk * (speed * .8f * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.Awake);
-                    here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.Awake);
+                    ahead |= h.Strikes(Here + walk * (speed * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.LegacyAlarm) ||
+                             h.Strikes(Here + walk * (speed * .8f * k * Rules.Seconds), Self.Y, .42f, Run.Ticks + k, Run.LegacyAlarm);
+                    here |= h.Strikes(Here, Self.Y, .4f, Run.Ticks + k, Run.LegacyAlarm);
                 }
                 if (ahead && !here) return Dither();
             }
@@ -149,21 +149,21 @@ namespace Labyrinth.Checks.Run
         // Where running costs more than it saves.
         bool Softly()
         {
-            if (AreaHere == AreaKind.Library && !Run.Awake && Run.Hush > RunRules.HushMost * 6 / 10) return true;
+            if (AreaHere == AreaKind.Library && !Run.LegacyAlarm && Run.Hush > RunRules.HushMost * 6 / 10) return true;
             foreach (var h in plan.Hazards)
                 if (h.Kind == HazardKind.Roots && h.At.Distance(Here) < h.Reach + 1.2f) return true;
             return false;
         }
 
-        // Awake, the roots feel a walker too. They lie to one side of the
-        // lane, and there is room to pass on the other.
+        // An old chart can tighten the roots even on a quiet step.
+        // On the current island Softly is enough in both directions.
         void Rooted(List<(Point, float)> seen)
         {
             foreach (var h in plan.Hazards)
             {
                 float gap = h.At.Distance(Here);
                 if (h.Kind == HazardKind.Hand && gap < 30 && !Run.Still(h.Kind)) seen.Add((h.At, MathF.Min(Hazard.HandLength + .35f, gap - .4f)));
-                if (h.Kind == HazardKind.Roots && Run.Awake && gap < 30) seen.Add((h.At, MathF.Min(h.Reach + .12f, gap - .4f)));
+                if (h.Kind == HazardKind.Roots && Run.RootsFeelSteps && gap < 30) seen.Add((h.At, MathF.Min(h.Reach + .12f, gap - .4f)));
             }
             seen.RemoveAll(x => x.Item2 <= .1f);
         }

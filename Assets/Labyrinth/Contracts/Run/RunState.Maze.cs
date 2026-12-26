@@ -43,15 +43,20 @@ namespace Labyrinth.Contracts
         public bool Stirring(int grave) => plan.Graves[grave].Restless && Lids[grave] >= RunRules.PryTicks * RunRules.PryTell && Lids[grave] < RunRules.PryTicks;
 
         // Held by a root or a hand, and not yet let go.
-        public int Loose => Awake ? RunRules.SnareRestAwake : RunRules.SnareRest;
+        // A careful step fits between the arches in both directions.
+        // Old charts have roots that tighten when the glass moves.
+        public bool RootsFeelSteps => LegacyAlarm;
+        public int Loose => RootsFeelSteps ? RunRules.SnareRestAwake : RunRules.SnareRest;
         public bool Snared(int seat) => Snare[seat] > Loose;
+        public int ChimneyDelay => LegacyAlarm ? RunRules.DozeAwake : RunRules.Doze;
 
         // Whether somebody has a reason to go, once nobody is looking.
         public bool Leaving(int spot)
         {
             var s = plan.Spots[spot];
             if (s.Kind != SpotKind.Person || s.Arg < (byte)Person.Una || s.Arg > (byte)Person.Esker) return false;
-            return Awake || s.Arg == (byte)Person.Halvard && Knows(Mark.HalvardFed) || s.Arg == (byte)Person.Maren && Knows(Mark.MarenDoubts);
+            return plan.Edition < 3 && (Awake || s.Arg == (byte)Person.Halvard && Knows(Mark.HalvardFed) ||
+                s.Arg == (byte)Person.Maren && Knows(Mark.MarenDoubts));
         }
 
         // A spanner in the works.
@@ -77,28 +82,43 @@ namespace Labyrinth.Contracts
             return false;
         }
 
-        // Once the treasure has moved the fires go out, the inner ones first.
-        // The one in the heart is lit by the end of the Warden, and stays.
-        public bool Burning(int spot) => plan.Edition < 2 || plan.Spots[spot].Ring == Ring.Heart ? plan.Edition < 2 || Knows(Mark.WardenDown) : !Awake ||
-            AwakeTicks < Rules.Hz * (plan.Spots[spot].Ring == Ring.Stone ? RunRules.InnerFires : plan.Spots[spot].Ring == Ring.Hedge ? RunRules.OuterFires : int.MaxValue / 64);
+        // Bit 7 belongs to the flame on hearth spots. The one-use
+        // warmth mark stays with the bowl when the flame returns.
+        public const byte Doused = 128;
+        public bool Burning(int spot)
+        {
+            if (plan.Edition < 2) return true;
+            var ring = plan.Spots[spot].Ring;
+            if (ring == Ring.Heart && !Knows(Mark.WardenDown)) return false;
+            if (plan.Edition >= 3) return !Has(spot, Doused);
+            if (!Awake || ring == Ring.Heart) return true;
+            int seconds = ring == Ring.Stone ? RunRules.InnerFires : ring == Ring.Hedge ? RunRules.OuterFires : int.MaxValue / 64;
+            return AwakeTicks < Rules.Hz * seconds;
+        }
 
         // Whether somebody here is getting their breath back.
-        public bool Mending(int seat, Point at, bool moving)
+        public bool Mending(int seat, Point at, bool moving, float? feet = null)
         {
             var v = Crew[seat];
             if (moving || plan.Edition < 2 || v.Health == 0 || v.Health >= v.Most * 3 / 4) return false;
             for (int i = 0; i < plan.Spots.Count; i++)
-                if (plan.Spots[i].Kind == SpotKind.Hearth && plan.Spots[i].Ring != Ring.None && plan.Spots[i].At.Distance(at) < RunRules.FireReach && Burning(i)) return true;
+            {
+                var fire = plan.Spots[i];
+                if (fire.Kind != SpotKind.Hearth || fire.Ring == Ring.None ||
+                    (fire.At - at).Squared >= RunRules.FireReach * RunRules.FireReach || !Burning(i)) continue;
+                if (plan.Edition < 3 || plan.ByHearth(fire, at, feet, this)) return true;
+            }
             return false;
         }
 
         // The flood under the undercroft keeps its own time. Below zero there
         // is only the roar of it coming.
+        public int SurgePeriod => LegacyAlarm ? RunRules.SurgePeriodAwake : RunRules.SurgePeriod;
         public int Surge
         {
             get
             {
-                int period = Awake ? RunRules.SurgePeriodAwake : RunRules.SurgePeriod, beat = Ticks % period;
+                int period = SurgePeriod, beat = Ticks % period;
                 return beat < RunRules.SurgeLength ? beat + 1 : beat >= period - RunRules.SurgeRoar ? beat - period : 0;
             }
         }
@@ -114,11 +134,10 @@ namespace Labyrinth.Contracts
             }
         }
 
-        // Books in the air. In a maze that is awake nothing has to wake them:
-        // they rise and settle by themselves.
+        // Noise raises the books. Earlier editions also stir them on a timer.
         public bool Flying(out bool warn)
         {
-            if (Awake)
+            if (LegacyAlarm)
             {
                 int beat = Ticks % RunRules.FlyAwake;
                 warn = beat >= RunRules.FlyAwake - RunRules.FlyWarn;

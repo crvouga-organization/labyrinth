@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="../../Assets/Labyrinth/Contracts/*.cs" />
+    <Compile Include="../../Assets/Labyrinth/Contracts/Sea/*.cs" />
     <Compile Include="../../Assets/Labyrinth/Persistence/Archive/*.cs" />
   </ItemGroup>
 </Project>

@@ -21,6 +21,7 @@ namespace Labyrinth.Simulation
             run = null;
             if (!hunting) return;
             plan = begun ?? RunPlan.For(Island, Run) ?? throw new ArgumentException("A hunt needs a surveyed maze");
+            _ = plan.Walks;
             run = saved ?? new RunState(plan);
             if (saved == null) Rouse();
         }
@@ -90,7 +91,8 @@ namespace Labyrinth.Simulation
         {
             Spot s = plan.Spots[v.Speaker];
             float reach = s.Solid + 2.4f;
-            return (s.At - p.Position).Squared < reach * reach && MathF.Abs(s.Y - p.Y) < 2;
+            Point at = run.Address(s, out float y);
+            return (at - p.Position).Squared < reach * reach && MathF.Abs(y - p.Y) < 2 && AcrossCounter(p, s, at, y);
         }
 
         // Pace, momentum and knocks, before the contact solve.
@@ -292,8 +294,9 @@ namespace Labyrinth.Simulation
         // A lit fire keeps the maze out. Somewhere safe has to exist.
         bool Sheltered(Point p, float pad = 0)
         {
-            // No fire burns beside the Drowning Tideglass.
-            if (run.Awake && plan.Curse == Curse.Drowning && this[BodyId.Tideglass].Position.Distance(p) < Quench) return false;
+            // Current hearths test exposure at the bowl before anyone
+            // seeks shelter. Old expeditions tested the sailor instead.
+            if (run.LegacyAlarm && plan.Curse == Curse.Drowning && this[BodyId.Tideglass].Position.Distance(p) < Quench) return false;
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];
@@ -306,10 +309,15 @@ namespace Labyrinth.Simulation
         {
             Sailor p = crew[seat];
             if (!p.Active || HeldBy(seat) || Holder == seat || run.Awake) return false;
-            if (!Near(p, Harbor.Landing))
+            if (!Near(p, Harbor.Landing) && !AtBerth(seat))
             {
                 bool fire = false;
-                foreach (int i in plan.Fires) fire |= Burning(i) && Near(p, plan.Spots[i].At, plan.Spots[i].Y);
+                foreach (int i in plan.Fires)
+                {
+                    var s = plan.Spots[i];
+                    if (!Burning(i)) continue;
+                    fire |= Near(p, s.At, plan.EmberY(s));
+                }
                 if (!fire) return false;
             }
             for (int i = 0; i < run.FoeCount; i++)
@@ -326,12 +334,25 @@ namespace Labyrinth.Simulation
             if (plan.Edition > 1) velocity = AroundBuilt(id, body, velocity);
             if (id == BodyId.Tideglass && Grip == Grip.Free) return velocity;
             float girth = id == BodyId.Tideglass ? Harbor.CargoRadius : Mechanics.SailorRadius;
+            if (plan.Lookout is TimberLookout tower) velocity = AlongRail(tower, body, velocity, girth);
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 Spot s = plan.Spots[i];
-                Point offset = body.Position - s.At;
-                if (s.Solid <= 0 || offset.Squared > 16 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
+                if (s.Solid <= 0 || MathF.Abs(body.Y - s.Y) > 1.6f) continue;
+                Point offset = body.Position - run.Location(s);
+                if (offset.Squared > 16) continue;
                 velocity = GuardianContacts.Slide(offset, velocity, s.Solid + girth, id < BodyId.Tideglass);
+            }
+            if (plan.Creel is Fishery set && body.Y < set.Foot + Fishery.Head &&
+                body.Y + 1.6f > set.Foot && (body.Position - set.Peg).Squared < 4)
+                velocity = GuardianContacts.Slide(body.Position - set.Peg, velocity, Fishery.Girth + girth, id < BodyId.Tideglass);
+            foreach (var cart in plan.Carts)
+            {
+                byte value = run.Spots[cart.Index];
+                if (Peddler.Home(value) || !run.Present(cart.Index)) continue;
+                Point at = cart.At(value);
+                if ((at - body.Position).Squared < 4 && MathF.Abs(body.Y - cart.Floor(at)) < 1.6f)
+                    velocity = GuardianContacts.Slide(body.Position - at, velocity, Peddler.Radius + girth, id < BodyId.Tideglass);
             }
             velocity = AroundStones(body, velocity, girth, id < BodyId.Tideglass);
             for (int i = 0; i < plan.Bars.Count; i++)

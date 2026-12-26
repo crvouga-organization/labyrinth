@@ -36,7 +36,7 @@ namespace Labyrinth.Rendering
         {
             shelf = TreeShelf.For(library);
             foreach (bool _ in shelf.Need(woods)) { }
-            forest = new Forest(woods, shelf.Stock, p => island.Sample(p).Y);
+            forest = new Forest(island, woods, shelf.Stock);
             picker = new ForestPicker(forest);
             for (int i = 0; i < blocks.Length; i++) blocks[i] = new MaterialPropertyBlock();
             trees = DistrictView.MakeMaterial("LabyrinthTree");
@@ -130,7 +130,7 @@ namespace Labyrinth.Rendering
             {
                 bool cast = d.List >= 3;
                 look.matProps = blocks[d.List];
-                look.material = cast && d.Level == 2 ? solid : trees;
+                look.material = cast && ForestPicker.SolidShadow(forest.Stock[d.Build].Habit.Kind, d.Level) ? solid : trees;
                 look.shadowCastingMode = cast ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.Off;
                 var mesh = shelf.At(d.Build, d.Level);
                 for (int k = 0; k < d.Count; k += 500)
@@ -153,8 +153,8 @@ namespace Labyrinth.Rendering
             Calls += 4;
         }
 
-        // Turned about its stem and scaled, with the free draw of the tree in a
-        // place that a turn about the vertical leaves empty.
+        // The sine and cosine carry crown width relative to the height.
+        // The draw and butt correction share the unused entry below them.
         static Matrix4x4 Place(float[] from, int i)
         {
             float size = from[i + 3], sine = from[i + 4] * size, cosine = from[i + 5] * size;

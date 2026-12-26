@@ -46,7 +46,7 @@ namespace Labyrinth.Checks
                 ref readonly var v = ref vertices[i];
                 Require(MathF.Abs(Normal(v).LengthSquared()-1) < .0001f && Rules.Finite(At(v).LengthSquared()) &&
                         v.R >= 0 && v.R <= 1 && v.G >= 0 && v.G <= 1 && v.B >= 0 && v.B <= 1 &&
-                        v.Material >= 0 && v.Material <= Rendering.Finishes.FiredClad && v.Material == (int)v.Material,"invalid corner");
+                        v.Material >= 0 && v.Material <= Rendering.Finishes.DugSoil && v.Material == (int)v.Material,"invalid corner");
                 Require(chunk.LeafFlex.Length == 0 || chunk.LeafFlex[i] == 0 || v.Material == 4,"moving stone");
             }
             for (int i = 0; i < faces.Length; i += 3)
@@ -58,6 +58,84 @@ namespace Labyrinth.Checks
                 Require(V.Dot(normal,Normal(a)) > 0 && V.Dot(normal,Normal(b)) > 0 &&
                         V.Dot(normal,Normal(c)) > 0 && a.Material == b.Material && a.Material == c.Material,
                         FormattableString.Invariant($"district winding, area or material seam in {chunk.Group} at {At(a)} {At(b)} {At(c)}: materials {a.Material}/{b.Material}/{c.Material}, normals {Normal(a)} {Normal(b)} {Normal(c)}"));
+            }
+        }
+
+        // A one-sided mesh has to turn inwards at the lip. The only
+        // open edges of the place setting belong on the table itself.
+        static void CheckSetting(IIsland island)
+        {
+            var shop = new Workshop(island);
+            shop.PlaceAtTable(V.Zero, V.UnitX, V.UnitZ);
+            var dishes = shop.Take();
+            CheckMesh(dishes);
+            Require(dishes.Vertices.All(v => v.Material == 1 || v.Material == Rendering.Finishes.FiredClad) &&
+                    dishes.Vertices.Any(v => v.Material == Rendering.Finishes.FiredClad),
+                    "The glazed bowl or its wooden spoon borrowed wall stone");
+            var edges = new HashSet<(V, V)>();
+            // Weld the spoon handle's independently cut faces to 0.01 mm.
+            V Corner(int i)
+            {
+                V p = At(dishes.Vertices[dishes.Indices[i]]) * 100000f;
+                return new V(MathF.Round(p.X), MathF.Round(p.Y), MathF.Round(p.Z));
+            }
+            void Edge(V a, V b)
+            {
+                if (!edges.Remove((b, a)))
+                    Require(edges.Add((a, b)), "Doubled or reversed lip in the table setting");
+            }
+            for (int i = 0; i < dishes.Indices.Length; i += 3)
+            {
+                V a = Corner(i), b = Corner(i+1), c = Corner(i+2);
+                Edge(a, b);
+                Edge(b, c);
+                Edge(c, a);
+            }
+            Require(edges.All(e => e.Item1.Y == 0 && e.Item2.Y == 0),
+                    "Light through the side of the bowl or spoon");
+        }
+
+        // Move the same glazed bowl and timber spoon from the kitchen
+        // to the landing, the street and the open sky. The scan, wet
+        // materials, grain and contact positions must keep their meaning.
+        static void CheckHouseCover(IIsland island, IngredientLibrary library)
+        {
+            if (!(island is ILayeredIsland land)) return;
+            var rows = new Rendering.PigmentRows(new Rendering.DistrictTiles(library));
+            var cloth = new Pennants(island.Port.Harbor);
+            var shop = new Workshop(island);
+            int halls = 0;
+            foreach (var plot in island.Plots)
+            {
+                if (!Interior.Shell(island,plot,out var room) || !room.Furnished) continue;
+                var on = plot.Walls.Center;
+                Test(on,room.Floor+.85f,true);
+                Test(room.Door+room.Outward,room.Floor+.85f,false);
+                Test(on,plot.Walls.Top+.85f,false);
+                if (room.Loft.Built)
+                {
+                    Test(room.Loft.Landing,room.Loft.Level+.85f,true);
+                    ++halls;
+                }
+            }
+            Require(halls > 0,"No elevated room tested for shelter");
+
+            void Test(Point at, float y, bool under)
+            {
+                shop.PlaceAtTable(new V(at.X,y,at.Z),V.UnitX,V.UnitZ);
+                var piece = shop.Take();
+                var fit = new Rendering.ChunkCorners(piece,rows,cloth,land);
+                var bare = new Rendering.ChunkCorners(piece,rows,cloth,null);
+                for (int i = 0; i < piece.Vertices.Length; ++i)
+                {
+                    var a = fit[i];
+                    var b = bare[i];
+                    int mark = under ? Rendering.DistrictCorner.Roofed : 0;
+                    Require(a.Pigment == (b.Pigment | mark) && a.Detail == b.Detail &&
+                            a.LeafFlex == b.LeafFlex && a.Material == b.Material &&
+                            a.Normal == b.Normal && a.Position == b.Position,
+                            "Roof mark disagrees with the room or changed a surface");
+                }
             }
         }
 
@@ -105,6 +183,28 @@ namespace Labyrinth.Checks
             Check(free, 26, true);
             Check(held, 30, true);
             Check(free, 2, false);
+
+            // Hold the same returns. Only the measured height of the
+            // adjoining run changes. Its last course can carry one more
+            // coping thickness, without replacing the breast of the wall.
+            var bank = new Block(main.Center, main.Half, 18.5f);
+            var right = new Block(new Point(6, 30), rise, bank.Top);
+            var left = new Block(west.Center, rise, bank.Top);
+            var run = new Block(new Point(12, 24), span, 22);
+            var low = new Yard(walls: new[] { bank, left, right, new Block(run.Center, span, 16) });
+            var tied = new Yard(walls: new[] { bank, left, right, run });
+            var lone = new Yard(walls: new[] { bank, left, new Block(new Point(-6, 18), rise, 22), run });
+            var reversed = new Yard(walls: new[] { run, right, left, bank });
+            float crown = bank.Top + 2 * Stonework.Thickness;
+            Require(MathF.Abs(low.FittedWalls()[0].Top - bank.Top - Stonework.Thickness) < .001f &&
+                    MathF.Abs(tied.FittedWalls()[0].Top - crown) < .001f &&
+                    MathF.Abs(Height(tied) - crown) < .001f && tied.Walls[0].Equals(bank) &&
+                    reversed.FittedWalls()[3].Equals(tied.FittedWalls()[0]) &&
+                    tied.FittedWalls()[1].Equals(low.FittedWalls()[1]) &&
+                    lone.FittedWalls()[0].Equals(bank), "upper bond ignored its load or raised the free end");
+            Check(low, 20.5f, true);
+            Check(tied, 20.5f, false);
+            Check(lone, 20.5f, true);
         }
 
         static void Clearances(Yard yard, Chunk[] chunks)
@@ -128,7 +228,7 @@ namespace Labyrinth.Checks
                 var v = ground.Vertices[i];
                 var p = new Point(v.X,v.Z);
                 var h = p-yard.Port.Landing;
-                Require(MathF.Abs(h.X) > Harbor.PierHalfWidth || h.Z < -Harbor.PierLength || h.Z > .38f,
+                Require(MathF.Abs(h.X) > Harbor.PierHalfWidth || h.Z < -yard.Port.Harbor.PierLength || h.Z > .38f,
                         "growth through the landing");
                 if (v.Material != 4) continue;
                 float travel = .111f*ground.LeafFlex[i]/255;
@@ -155,11 +255,14 @@ namespace Labyrinth.Checks
             // Survey one actual landfall. The scene checks can consume these
             // exact batches without fitting them or reading a chart twice.
             var island = Surveyor.Survey(7,1,null,default);
+            CheckPilotSurvey(island);
             RockSurvey(island);
             var chunks = District.Build(island,library).ToArray();
             Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,
                     "incomplete surveyed district");
             foreach (var batch in chunks) CheckMesh(batch);
+            CheckSetting(island);
+            CheckHouseCover(island,library);
             CheckGroundFolds(chunks);
             Planted(island,chunks[3],library,p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);
@@ -281,7 +384,7 @@ namespace Labyrinth.Checks
             CheckBeds(library);
             CheckUndergrowth(library);
             foreach (int i in new[] { 1,2,3,4,7 }) Require(Same(built[i],study[i]),"support, water or drive changed");
-            var fleet = library.Fleet(new Harbor(yard.Port.Landing)).ToArray();
+            var fleet = library.Fleet(yard.Port.Harbor).ToArray();
             Require(Same(built[0],fleet[0]) && ReferenceEquals(built[1],fleet[1]),"ship frame or launch ownership");
             bool Fitted(int i, string family, string prefix) => library.Load(family).Models.Any(
                 model => model.Name.StartsWith(prefix,StringComparison.Ordinal) && Find(built[i],model,out _,out _));

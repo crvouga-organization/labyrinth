@@ -80,12 +80,19 @@ namespace Labyrinth.Life
         readonly IIsland island;
         readonly Dictionary<int, int> byCell = new Dictionary<int, int>(Limit);
         readonly Footpath forecast = new Footpath(), crossing = new Footpath();
+        // A carrier deciding whether there is still time to draw water
+        // prices the same loaded leg and walk home on successive ticks.
+        // Only an empty-street estimate is stable on this mounted ground.
+        // A person's actual route still sees every shoulder in its way.
+        readonly Dictionary<(Point From, Point To, float Reach, float Radius), float> distances =
+            new Dictionary<(Point, Point, float, float), float>(128);
         readonly Node[] nodes = new Node[Limit];
         readonly int[] heap = new int[Limit];
         int size, count;
         (Point From, Point Goal, float Reach, float Radius)? lastMiss;
         readonly Neighbour[] bystanders = new Neighbour[Rules.Crew];
-        (Point From, Point Goal, float Reach, float Radius, float Walk, int Count)? blocked;
+        (Point From, Point Goal, float Reach, float Radius, float Walk, float FirstSkipped, int Count)? blocked;
+        float firstSkipped;
 
         bool SameBystanders(ReadOnlySpan<Neighbour> crowd)
         {
@@ -176,6 +183,16 @@ namespace Labyrinth.Life
             Neighbour.Clear(crowd, from, to, Extra) && ground.Clear(from, to, radius) &&
             FirstStep(from, to, radius);
 
+        // A long edge can rise onto a fallen trunk while the first few
+        // millimetres still meet its side, even on a completely dry bank.
+        bool NearTimber(Point from, float radius)
+        {
+            var logs = IslandRelief.For(island).Timber;
+            for (int i = 0; i < logs.Count; i++)
+                if (logs[i].Covers(from, radius + .035f)) return true;
+            return false;
+        }
+
         bool FirstStep(Point from, Point to, float radius, float? depth = null)
         {
             // From rest the first step is only 2.6 mm. A bank can be too
@@ -183,10 +200,17 @@ namespace Labyrinth.Life
             // Recheck both before compressing a route across that sliver.
             Point d = to - from;
             const float start = Footpath.Acceleration * Rules.Seconds * Rules.Seconds;
-            if (d.Squared <= start * start || (depth ?? island.Sample(from).Depth) < 0.02f) return true;
+            if (d.Squared <= start * start ||
+                (depth ?? island.Sample(from).Depth) < 0.02f && !NearTimber(from, radius)) return true;
             Point direction = d.Unit;
-            return ground.Clear(from, from + direction * start, radius) &&
-                   (d.Squared <= 0.035f * 0.035f || ground.Clear(from, from + direction * 0.035f, radius));
+            Point step = from + direction * start;
+            if (ground.Clear(from, step, radius) &&
+                (d.Squared <= .035f * .035f || ground.Clear(from, from + direction * .035f, radius))) return true;
+            // If a neighbour interrupts a stride over a wet seam, let the
+            // next route finish that same stride. From dry ground, keep
+            // requiring a clear start at both speeds.
+            return !ground.Clear(from, from, radius) &&
+                   ground.Stride(from, step, direction, d.Length, radius, -1, default);
         }
 
         static Point Approach(Point from, Point to, float reach)
@@ -215,8 +239,15 @@ namespace Labyrinth.Life
 
         public float Metres(Point from, Point goal, float reach, float radius)
         {
-            if (!Plan(forecast, from, goal, reach, radius, default, 0)) return float.PositiveInfinity;
-            return Length(forecast, from);
+            var key = (from, goal, reach, radius);
+            if (distances.TryGetValue(key, out float metres)) return metres;
+            metres = Plan(forecast, from, goal, reach, radius, default, 0)
+                ? Length(forecast, from) : float.PositiveInfinity;
+            // Moving starts are one-off queries. Bound their lifetime here,
+            // independently of the village checkpoint and the length of a day.
+            if (distances.Count >= 128) distances.Clear();
+            distances.Add(key, metres);
+            return metres;
         }
 
         static float Length(Footpath path, Point from)
@@ -361,8 +392,14 @@ namespace Labyrinth.Life
                     if (other.Moving) { stationary = false; break; }
                 if (stationary && blocked is { } prior && prior.Count == crowd.Length &&
                     prior.From.Equals(from) && prior.Goal.Equals(goal) && prior.Reach == reach &&
-                    prior.Radius == radius && prior.Walk == maxWalk && SameBystanders(crowd)) return false;
+                    prior.Radius == radius && maxWalk >= prior.Walk &&
+                    (prior.Walk == maxWalk || maxWalk + reach < prior.FirstSkipped) &&
+                    SameBystanders(crowd)) return false;
             }
+            // A larger detour allowance changes a failed search only
+            // when it admits a cell we skipped. Keep the nearest such
+            // bound from every spacing tested for this approach.
+            firstSkipped = float.PositiveInfinity;
             // A long detour around a creek must leave room in the frontier
             // for the other bank. Sweep the entire coarse edge at the same
             // quarter-metre resolution, then retry narrow lanes at 50 cm.
@@ -392,7 +429,7 @@ namespace Labyrinth.Life
             if (!routed && stationary)
             {
                 crowd.CopyTo(bystanders);
-                blocked = (from, goal, reach, radius, maxWalk, crowd.Length);
+                blocked = (from, goal, reach, radius, maxWalk, firstSkipped, crowd.Length);
             }
             if (!routed || crowd.Length == 0 || Length(path, from) <= maxWalk) return routed;
             path.Index = path.Count = 0;
@@ -421,8 +458,15 @@ namespace Labyrinth.Life
                 ref Node at = ref nodes[here];
                 float remaining = at.At.Distance(goal);
                 // Even a straight walk via this point would exceed the detour budget.
-                if (maxWalk < float.PositiveInfinity && from.Distance(at.At) + remaining > maxWalk + reach)
-                    continue;
+                if (maxWalk < float.PositiveInfinity)
+                {
+                    float bound = from.Distance(at.At) + remaining;
+                    if (bound > maxWalk + reach)
+                    {
+                        firstSkipped = MathF.Min(firstSkipped, bound);
+                        continue;
+                    }
+                }
                 if (remaining < 1.3f + reach)
                 {
                     Point end = Approach(at.At, goal, reach);

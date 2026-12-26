@@ -9,6 +9,53 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // Decode the byte and bit the cover shader addresses at an
+        // individual root. Ignore the coarse meadow's interpolation here.
+        static bool OnFlag(CourtPaving field, Point p)
+        {
+            var local = p - field.Low;
+            int x = (int)MathF.Floor(local.X * 16), z = (int)MathF.Floor(local.Z * 16);
+            if (x < 0 || z < 0 || x >= field.Width * 8 || z >= field.Height * 4) return false;
+            int row = ((z / 4) * field.Width + x / 8) * 4 + z % 4;
+            return (field.Stones[row] & 1 << (x % 8)) != 0;
+        }
+
+        static void CheckPaving(RunPlan plan, MazeDrawing maze)
+        {
+            if (plan.Edition < 2) return;
+            var field = new CourtPaving(maze.Paving, Array.Empty<Chunk>());
+            var landing = plan.Maze.Landing;
+            int tested = 0;
+            foreach (var (near, far) in maze.Paving)
+            {
+                if (landing.Road != 0)
+                {
+                    var gate = landing.Gate;
+                    Point d = (near + far) * .5f - gate.Center, half = (far - near) * .5f;
+                    float across = MathF.Abs(d.Dot(gate.Outward.Right)) - MathF.Abs(half.Dot(gate.Outward.Right));
+                    float through = MathF.Abs(d.Dot(gate.Outward)) - MathF.Abs(half.Dot(gate.Outward));
+                    Require(across >= gate.HalfWidth || through >= PlantSupport.ShutterBed - .001f,
+                            $"seed {plan.Seed} gate at {gate.Center} intersects paving {near} to {far}");
+                }
+                if (MathF.Min(far.X - near.X, far.Z - near.Z) < 1f / 16) continue;
+                Require(OnFlag(field, (near + far) * .5f), "grass through a fitted flag or board");
+                tested++;
+            }
+            Require(tested > 0, "no surviving courtyard floors");
+            // Only count the later work. Earlier roads can legitimately
+            // cover a break in it. Look inside the sills, at cell centres.
+            for (int i = 0; i < plan.Maze.Bays.Count; i++)
+            {
+                if (plan.AreaOf(i) is not (AreaKind.Hedges or AreaKind.Ruins or AreaKind.Garden or AreaKind.Alleys)) continue;
+                for (int x = -87; x < 88; x += 17)
+                for (int z = -87; z < 88; z += 17)
+                {
+                    var p = plan.Maze.Bays[i].At + new Point((x + .5f) / 16, (z + .5f) / 16);
+                    if (OnFlag(field, p)) Require(Fittings.Laid(plan, i, p), "turf lost in an open court");
+                }
+            }
+        }
+
         // A run lays slabs and boards over the surveyed ground, and the ground
         // is drawn from triangles that only follow it so closely. Where the
         // two disagree, turf and rock come up through a floor.

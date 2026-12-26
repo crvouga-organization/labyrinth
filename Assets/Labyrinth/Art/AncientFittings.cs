@@ -74,21 +74,28 @@ namespace Labyrinth.Art
             var wear = atlas.Ruins[arm.Ruin.Cell];
             float wet = wear.Damp / 255f;
             int stone = Mix(arm.Rock, water ? 0x718688 : 0xc29962, water ? .19f : .15f);
-            // One quarry served the whole pier. Its faces share a single tone,
-            // and the shader tells stone from stone. What turns into the wall
-            // is a little darker, and the tops are washed pale.
+            // What turns into the wall is a little darker. Above
+            // the travel of the shutter, the beds lose the protection
+            // of the guides. Fit their weathering across each course.
             int pale = Mix(stone, 0xffdfaa, .42f), turned = Tint(stone, .84f);
             float salt = atlas.Land[arm.Ruin.Cell].Salt / 255f;
             int bronze = Mix(0xbb7131, 0x3b7568, wet * (water ? 1 : .52f) + salt * .39f);
             int scale = Mix(Iron, 0x72422e, (.17f + wet + salt) * arm.Loss);
             int rub = Mix(0xefbb73, pale, arm.Loss * .42f);
             int binding = leaf.Grated ? 0x855032 : water ? 0x3e6860 : 0x404c50;
+            // The same sill datum as the lifting gear. The old measuring
+            // staff is cut into the shoe, outside the path of the leaf.
+            var pool = island.Sample(gate.Center);
+            float waterline = pool.Depth > 0 ? Max(0, pool.Water - gate.Base) : 0;
             const float back = .084f, fold = .502f;
             foreach (int sign in Sides)
             {
                 V n = At(gate.Outward * sign, 0);
-                bool transfer = leaf.Grated && District.TransferSeat(island.Works, gate, out int side, out int face) &&
-                    face == sign && into.Dot(gate.Outward.Right) * side > 0;
+                float exposure = WeatherFace(gate.Outward * sign, atlas.Land[arm.Ruin.Cell].Wind);
+                // Leave a socket in each cheek of the same bank. The
+                // outboard keys and the drum share a through shaft.
+                bool transfer = leaf.Grated && District.TransferSeat(island.Works, gate, out int side, out _) &&
+                    into.Dot(gate.Outward.Right) * side > 0;
                 V AtLip(float x, float z, float y) => root + u * x + n * z + Y * y;
                 void RevealBed(float y, float h, int heel, int face)
                 {
@@ -152,6 +159,8 @@ namespace Labyrinth.Art
                     if (high - low < .0001f) return;
                     float next = Batter(high);
                     bool guided = high <= travel && low >= 0;
+                    float seam = Vein(arm.Ruin.At, high + gate.Base, arm.Hard);
+                    float wash = leaf.Grated && low >= travel ? (.52f + .48f * exposure) * (.59f + .41f * wet) : 0;
                     V a = AtLip(back, fold, low), b = AtLip(back, fold, high);
                     void Cut(float x, float z, int color = -1, int material = Matte,
                              float flare = 0, float step = 0, float pin = 0)
@@ -170,6 +179,12 @@ namespace Labyrinth.Art
                             // its entire width. On a plumb bed shade the toe.
                             if (material == Matte) color = Abs(V.Dot(c - a, u)) > Abs(V.Dot(c - a, n)) ? stone : turned;
                             int heel = material != Matte && (step == 0 || reach == projection) ? Tint(color, .78f) : color;
+                            if (material == Matte && wash > 0)
+                            {
+                                float fracture = wear.Fracture / 255f;
+                                color = Tint(color, 1 - wash * (.55f - .51f * seam));
+                                heel = Tint(color, 1 - wash * (.45f + .39f * fracture));
+                            }
                             Panel(a, c, d, b, outward, heel, material, color);
                         }
                         if (high == top)
@@ -181,7 +196,36 @@ namespace Labyrinth.Art
                     }
                     int shoe = guided ? Metal : Matte;
                     Cut(.154f, .61f, bronze, shoe);
-                    Cut(.241f, .61f, rub, shoe);
+                    if (!guided || low >= seat) Cut(.241f, .61f, rub, shoe);
+                    else
+                    {
+                        // File quarter metres into the brass, long at each
+                        // metre. Clip to each bed so even a broken pier keeps
+                        // the same readings as the opposite bank.
+                        void Strip(float y0, float y1, float left, float right, int dye)
+                        {
+                            if (y1 - y0 < .00001f) return;
+                            Panel(AtLip(left, .61f, y0), AtLip(right, .61f, y0),
+                                  AtLip(right, .61f, y1), AtLip(left, .61f, y1), n,
+                                  Mix(dye, bronze, Rules.Ease((waterline - y0) * 4) * .7f), Metal,
+                                  Mix(dye, bronze, Rules.Ease((waterline - y1) * 4) * .7f));
+                        }
+                        float from = low;
+                        for (int j = (int)Max(1, Floor(low * 4)); j <= Ceiling(high * 4); j++)
+                        {
+                            float y = j * .25f, half = j % 4 == 0 ? .024f : .012f;
+                            float lo = Max(low, y - half), hi = Min(high, y + half);
+                            if (hi <= lo) continue;
+                            float end = j % 4 == 0 ? .241f : j % 2 == 0 ? .218f : .193f;
+                            Strip(from, lo, .154f, .241f, rub);
+                            Strip(lo, hi, .154f, end, scale);
+                            if (end < .241f) Strip(lo, hi, end, .241f, rub);
+                            from = hi;
+                        }
+                        Strip(from, high, .154f, .241f, rub);
+                        a = AtLip(.241f, .61f, low);
+                        b = AtLip(.241f, .61f, high);
+                    }
                     int band = tie ? Metal : Matte;
                     if (seatWheel)
                     {

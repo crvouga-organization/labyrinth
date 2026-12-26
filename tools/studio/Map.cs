@@ -17,7 +17,7 @@ namespace Studio { internal static partial class Shot {
     foreach (var b in s.Walls) Box(b, 0x302c38);
     foreach (var b in s.Plots) Box(b.Walls, 0xc02818);
     for (int i = 1; i < s.Road.Count; i++) for (float t = 0; t < 1; t += .01f) Dot(s.Road[i - 1] * (1 - t) + s.Road[i] * t, 0, 0xffe070);
-    var H = new Harbor(s.Port.Landing); Box(new Block(H.Ship, new Point(3.2f, 10), 0), 0xffffff);
+    var H = s.Port.Harbor; Box(new Block(H.Ship, new Point(3.2f, 10), 0), 0xffffff);
     Overlay(s, Dot, Box);
     File.WriteAllBytes(file, px); Console.WriteLine($"{file} {w}x{h}");
   }

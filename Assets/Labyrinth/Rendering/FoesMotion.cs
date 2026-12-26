@@ -108,6 +108,20 @@ namespace Labyrinth.Rendering
             public float Stride, Bound;             // metres to a full cycle, and how much both pairs go together
         }
 
+        // For a step around a bend, the four feet follow four different
+        // arcs about the turn. Aim each for the midpoint of its stance.
+        static Vector3 Arc(Vector3 step, in Stance s, Vector3 foot)
+        {
+            if (Abs(s.Curve) < .005f) return Along(step, s.Drift);
+            float t = s.Curve * step.Z;
+            float reach = s.Travel * 2 * Sin(.5f * t) / s.Curve;
+            float c = Cos(t) - 1, a = Sin(t);
+            Vector3 r = foot + FoesForms.PadSole;
+            r.Z -= FoeActor.Behind(s.Kind);
+            return new Vector3(Sin(s.Drift + .5f * t) * reach + c * r.X + a * r.Z,
+                step.Y, Cos(s.Drift + .5f * t) * reach + c * r.Z - a * r.X);
+        }
+
         static void Four(Flesh f, in Stance s, Bone[] b, Gait g)
         {
             var j = f.Joints;
@@ -115,10 +129,10 @@ namespace Labyrinth.Rendering
             float length = g.Stride * leg * Stretch(s.Pace, true), duty = .62f - .26f * run, lift = leg * (.13f + .16f * run);
             // Walks with a leg at each corner in turn, runs with the pairs together.
             float pair = Mix(.5f, .1f, run * g.Bound), lead = Mix(.25f, .45f, run * g.Bound);
-            g.FrontL += Along(Step(s.Walked, length, duty, 0, lift, out float a), s.Drift) * go;
-            g.FrontR += Along(Step(s.Walked, length, duty, pair, lift, out float c), s.Drift) * go;
-            g.HindL += Along(Step(s.Walked, length, duty, lead, lift, out float d), s.Drift) * go;
-            g.HindR += Along(Step(s.Walked, length, duty, lead + pair, lift, out float e), s.Drift) * go;
+            g.FrontL += Arc(Step(s.Walked, length, duty, 0, lift, out float a), s, j[Cat.FrontL + 2]) * go;
+            g.FrontR += Arc(Step(s.Walked, length, duty, pair, lift, out float c), s, j[Cat.FrontR + 2]) * go;
+            g.HindL += Arc(Step(s.Walked, length, duty, lead, lift, out float d), s, j[Cat.HindL + 2]) * go;
+            g.HindR += Arc(Step(s.Walked, length, duty, lead + pair, lift, out float e), s, j[Cat.HindR + 2]) * go;
             // Off the floor with all four, and down on the front pair first.
             float heft = s.Heft, air = s.Air;
             g.Shift += V(0, .3f * air, .16f * heft) * leg; g.Dive += (.2f * s.Tip - .27f * heft) * leg; g.Drop -= (.14f * s.Tip + .08f * heft) * leg; g.Neck += .3f * heft; g.Nod += .12f * heft; g.Arch += .12f * heft;
@@ -143,11 +157,14 @@ namespace Labyrinth.Rendering
             b[Cat.Head] = new Bone(b[Cat.Neck].Out(j[Cat.Head] - j[Cat.Neck]), b[Cat.Neck].Turn * Q(g.Nod, g.Look, g.Cock));
             b[Cat.Jaw] = new Bone(b[Cat.Head].Out(j[Cat.Jaw] - j[Cat.Head]), b[Cat.Head].Turn * Q(g.Jaw));
             float sunk = s.Sink * .5f;
-            void Paw(int leg0, in Bone from, int owner, Vector3 to, float air, bool front)
+            void Paw(int leg0, in Bone from, int owner, Vector3 to, float air, bool front, Vector3? mark)
             {
                 Vector3 at = from.Out(j[leg0] - j[owner]), goal = j[leg0 + 2] + to;
                 goal = Vector3.Lerp(goal, V(goal.X * 2.2f, j[leg0 + 2].Y, goal.Z), dead);
                 goal.Y = Max(goal.Y, j[leg0 + 2].Y) - sunk;
+                Quaternion turn = Q(.9f * air);
+                if (mark is Vector3 p)
+                    goal = PawMarks.Fit(goal, turn, goal.Y - j[leg0 + 2].Y, p);
                 Vector3 end = default;
                 // Lying down, the elbows go out to the sides and not into the floor.
                 for (int i = 0; i < 5; i++)
@@ -155,10 +172,12 @@ namespace Labyrinth.Rendering
                     end = Reach(b, j, leg0, leg0 + 1, leg0 + 2, at, goal, V(Sign(j[leg0].X) * .4f * i, .1f + .45f * i, front ? -1 : 1), front ? -Z : Z);
                     if (b[leg0 + 1].At.Y > j[leg0 + 2].Y - sunk) break;
                 }
-                b[leg0 + 2] = new Bone(end, Q(.9f * air));
+                b[leg0 + 2] = new Bone(end, turn);
             }
-            Paw(Cat.FrontL, body, Cat.Chest, g.FrontL, a * go, true); Paw(Cat.FrontR, body, Cat.Chest, g.FrontR, c * go, true);
-            Paw(Cat.HindL, b[Cat.Hips], Cat.Hips, g.HindL, d * go, false); Paw(Cat.HindR, b[Cat.Hips], Cat.Hips, g.HindR, e * go, false);
+            Paw(Cat.FrontL, body, Cat.Chest, g.FrontL, a * go, true, s.Planted?.FrontL);
+            Paw(Cat.FrontR, body, Cat.Chest, g.FrontR, c * go, true, s.Planted?.FrontR);
+            Paw(Cat.HindL, b[Cat.Hips], Cat.Hips, g.HindL, d * go, false, s.Planted?.HindL);
+            Paw(Cat.HindR, b[Cat.Hips], Cat.Hips, g.HindR, e * go, false, s.Planted?.HindR);
             b[Cat.Tail] = new Bone(b[Cat.Hips].Out(j[Cat.Tail] - j[Cat.Hips]), b[Cat.Hips].Turn * Q(g.Tail, g.TailTurn));
             b[Cat.Tip] = new Bone(b[Cat.Tail].Out(j[Cat.Tip] - j[Cat.Tail]), b[Cat.Tail].Turn * Q(g.Tail * .7f, g.TailTurn * .8f));
         }
@@ -175,6 +194,15 @@ namespace Labyrinth.Rendering
             g.Tail += .5f * wind - .3f * alert; g.Look = .15f * Sin(s.Seconds * 23) * wind;
             g.FrontL = V(0, 0, .1f * wind + .36f * s.Fore); g.FrontR = V(0, 0, .16f * wind + .3f * s.Aft);
             g.HindL = V(0, 0, -.04f * wind - .26f * s.Aft); g.HindR = V(0, 0, .02f * wind - .2f * s.Fore);
+            if (s.Is(FoeState.Prowl))
+            {
+                // Close to the source a hound can lower its head.
+                // It still needs its neck for balance while bounding.
+                float listen = Rules.Ease(1 - s.Pace / Foes.Card(s.Kind).Pace);
+                g.Neck -= .6f * s.Rise * listen;
+                g.Nod -= .35f * s.Rise * listen;
+                g.Look += .7f * s.Look * listen;
+            }
             if (s.Still)
             {
                 // Curled up, with one ear for the passage.

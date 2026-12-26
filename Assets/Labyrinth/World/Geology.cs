@@ -221,6 +221,10 @@ namespace Labyrinth.World
                 float head = MathF.Max(0, e.Height - near.Stage * 0.01f);
                 water = MathF.Max(water, 1 / (1 + head * 0.85f + 0.35f * (x*x + z*z)));
             }
+            // Converging soil water reaches the surface before a continuous
+            // channel forms. Keep the seasonal signal upstream of open water.
+            float seep = Saturate((e.Catchment - 8) / 56f) * Saturate(rain * 1.5f);
+            water = MathF.Max(water, seep);
             float fines = Saturate(MathF.Sqrt(e.Catchment) * 0.07f);
             float deposit = Rules.Clamp((e.Bed - e.Rock) * 0.01f, -0.6f, 0.6f);
             float retention = 0.81f - 0.51f * e.Resistance / 255 + 0.46f * fines - 0.88f * grade;

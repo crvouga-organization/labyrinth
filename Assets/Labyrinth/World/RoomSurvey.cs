@@ -64,51 +64,6 @@ namespace Labyrinth.World
             front = At(outward, d, w);
         }
 
-        // Test both legs of the loaded walk against each solid at build
-        // and mount, before either physics or the local route index exists.
-        internal static bool Clear(Residence h, IReadOnlyList<Plot> plots, MillDrive drive)
-        {
-            Plot plot = plots[h.Plot];
-            var room = new Interior(h, plot.Walls);
-            Block mat = room.Bedding;
-            if (!plot.Walls.Contains(mat.Center + mat.Half, -.25f) ||
-                !plot.Walls.Contains(mat.Center - mat.Half, -.25f) ||
-                Abs((h.Bed - h.Door).Dot(h.Outward.Right)) <
-                Interior.HalfOpening + Abs(mat.Half.Dot(h.Outward.Right))) return false;
-
-            static bool Cuts(Point a, Point b, Block solid)
-            {
-                Point d = (b - a) * .5f;
-                Point mid = a + d - solid.Center;
-                float x = solid.Half.X + .315f, z = solid.Half.Z + .315f;
-                return Abs(mid.X) < x + Abs(d.X) && Abs(mid.Z) < z + Abs(d.Z) &&
-                       Abs(mid.X * d.Z - mid.Z * d.X) <= x * Abs(d.Z) + z * Abs(d.X);
-            }
-
-            static bool Overlap(Block a, Block b) =>
-                Abs(a.Center.X - b.Center.X) < a.Half.X + b.Half.X &&
-                Abs(a.Center.Z - b.Center.Z) < a.Half.Z + b.Half.Z;
-
-            Block bench = room.Bench.On(h.Floor), seat = room.Seat.On(h.Floor), store = room.Cupboard.On(h.Floor);
-            bool Fits(Block part) =>
-                !Cuts(h.Approach, room.Turn, part) && !Cuts(room.Turn, h.Bed, part) &&
-                !Overlap(part, mat) && (!Overlap(part, bench) || part.Equals(bench)) &&
-                (!Overlap(part, seat) || part.Equals(seat)) && (!Overlap(part, store) || part.Equals(store));
-            foreach (var part in room.Solids(plot.Walls))
-                if (!Fits(part)) return false;
-            // Reserve the miller's seat before installation. The machinery
-            // owns its own supports, including the pedestal inside the mill.
-            if (h.Work == Trade.Mill)
-            {
-                var shaft = MillShaft.Find(drive, plots, sill: h.Sill);
-                // Older banks can end in a socket, or have only a journal
-                // on the wheel. HousePads requires a seat at a new mill.
-                if (shaft.Connected && !Fits(shaft.Sleeve.Box)) return false;
-                if (shaft.Bearing && !Fits(shaft.Pedestal.Box)) return false;
-            }
-            return true;
-        }
-
         internal Point Bed(int mouths, int trips)
         {
             // A door-facing shop must take callers. Extra mouths and

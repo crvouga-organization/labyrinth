@@ -35,8 +35,8 @@ namespace Labyrinth.World
             foreach (var plot in plan.Plots)
             {
                 var d = plot.Walls.Center - p;
-                if (MathF.Abs(d.X) < half.X + plot.Walls.Half.X + 4 &&
-                    MathF.Abs(d.Z) < half.Z + plot.Walls.Half.Z + 4) return false;
+                if (MathF.Abs(d.X) < half.X + plot.Walls.Half.X + 3.6f &&
+                    MathF.Abs(d.Z) < half.Z + plot.Walls.Half.Z + 3.6f) return false;
             }
             foreach (var job in town.Jobs)
                 if (p.Distance(job.Station) < size + 3 ||
@@ -156,14 +156,14 @@ namespace Labyrinth.World
 
         // First contacts are in actual event order. The six charter addresses
         // are filed in the order required by the issued census at year twenty.
-        internal static void Found(TownSurvey town, CancellationToken token)
+        internal static MillDrive FirstHarvest(TownSurvey town, CancellationToken token)
         {
             Plan plan = town.Plan;
             var site = plan.Site;
             Point pier = site.Landing;
-            var harbor = new Harbor(pier);
+            var harbor = site.Harbor;
             Point forward = new Point(-site.Frame.North.X, site.Frame.North.Z);
-            Unless(Coast.Sound(plan.Land, site.Frame.ToGeographic(pier), forward, 0.5f),
+            Unless(Coast.Sound(plan.Land, site.Frame.ToGeographic(pier), forward, 0.5f, harbor),
                    "Swept hull crosses a shoal");
             Unless(town.Free(pier + North, 5) && town.Free(site.Wheel, 5) &&
                    town.Free(site.Bridge.Center, site.Bridge.Half.Length + 1) &&
@@ -177,7 +177,7 @@ namespace Labyrinth.World
             town.Record(Feature.Landing, pier, 1, Cause.Shelter, town.Cell(harbor.Berth),
                         Harbor.PierHalfWidth, Harbor.Deck - Harbor.Sea, -North, support: Harbor.Deck);
             town.Record(Feature.Fishery, harbor.Berth, 1, Cause.Fishing, town.Catch,
-                        Harbor.BoatHalfWidth, Harbor.Deck - Harbor.Sea, -North, support: Harbor.Sea);
+                        harbor.LaunchHalfWidth, Harbor.Deck - Harbor.Sea, -North, support: Harbor.Sea);
             town.Stamp(pier, pier + North, 1, Harbor.PierHalfWidth, 1, 0.5f);
             town.Bank = Travel.Bank(town, token);
             var well = Water(town, out byte depth);
@@ -214,6 +214,16 @@ namespace Labyrinth.World
             Plot farmstead = Build(town, farmer, token);
             Journey(farmstead.Door, farm.Gate, 7, 0.58f);
 
+            return drive;
+        }
+
+        // A bank with room for a mill is still unbuilt land. Only the
+        // grain brought for grinding can commission the wheel and its floor.
+        internal static bool CommissionMill(TownSurvey town, MillDrive drive, float sacks)
+        {
+            Plan plan = town.Plan;
+            var site = plan.Site;
+            if (sacks < 1 || site.Power <= 0 || drive.Radius <= 0) return false;
             plan.Drive = drive;
             Plot mill = town.MillSeat;
             Foundation(plan, mill);
@@ -222,11 +232,32 @@ namespace Labyrinth.World
             Add(town, mill, miller);
             town.Record(Feature.Mill, site.Wheel, 9, Cause.Power, miller.Resource, plan.Drive.Radius,
                         2 * plan.Drive.Radius, plan.Drive.Flow, support: plan.Drive.Axle);
+            return true;
+        }
+
+        internal static void Found(TownSurvey town, CancellationToken token)
+        {
+            var drive = FirstHarvest(town, token);
+            // Founding uses the field's normal yield. A subsequent dry year
+            // cuts deliveries to an existing mill without moving the bank.
+            Unless(CommissionMill(town, drive, TownEconomy.Grain(town)), "No grain or stream power for the mill");
+            Plan plan = town.Plan;
+            var site = plan.Site;
+            var harbor = site.Harbor;
+            var pier = site.Landing;
+            var farm = plan.Farm;
+            Plot quay = plan.Plots[0], garden = plan.Plots[1], farmstead = plan.Plots[2], mill = plan.Plots[3];
+            Calling fisher = town.Jobs[0], grower = town.Jobs[1], farmer = town.Jobs[2], miller = town.Jobs[3];
+            void Journey(Point a, Point b, int year, float traffic) =>
+                town.Walk(Travel.FoundingWalk(town, a, b, token), year, 1.55f, traffic);
             Journey(farm.Gate, mill.Door, 9, 0.75f);
             Journey(mill.Door, pier, 10, 0.70f);
 
             Point beacon = Daymark(town, harbor);
             town.Light = beacon;
+            // Keep the lantern at the height proved from the water.
+            float bed = plan.Sample(beacon).Y;
+            plan.Level(beacon, QuayFitting.LightHalf, bed, 2.4f);
             town.Record(Feature.Beacon, beacon, 11, Cause.Navigation, town.Shoal, QuayFitting.FoundationRadius, QuayFitting.Pinnacle,
                         harbor.Ship - beacon);
             town.Stamp(beacon, beacon, 11, QuayFitting.FoundationRadius, 1);
@@ -244,12 +275,20 @@ namespace Labyrinth.World
             var keeper = new Calling(Livelihood.Innkeeper, market, town.Cell(market), 15);
             Plot inn = Build(town, keeper, token);
             Journey(inn.Door, market, 15, 0.65f);
+            // Once there are stores ashore the keeper collects lamp oil
+            // there. Let that small foot traffic follow the main streets.
+            var oil = Travel.FoundingWalk(town, shop.Door, beacon - East * 3, token);
+            oil.Add(beacon - East * LightStation.DoorAxis);
+            town.Walk(oil, 16, .89f, .22f);
 
             plan.Plots.Clear();
             plan.Plots.AddRange(new[] { mill, inn, quay, shop, farmstead, garden });
             town.Jobs.Clear();
             town.Jobs.AddRange(new[] { miller, keeper, fisher, trader, farmer, grower });
             TownEconomy.Grow(town, token);
+            // A later terrace may meet the masonry, but its sloping
+            // verge cannot displace the established lighthouse footing.
+            plan.Level(beacon, QuayFitting.LightHalf, bed, .5f);
         }
 
         internal static Port Counter(TownSurvey town, Point market, Point exit, Supplier supplier, byte price, byte stock)
@@ -259,7 +298,7 @@ namespace Labyrinth.World
             Point counter = vacant ? site.Landing + North * 3 : market - North * 1.25f;
             return new Port(market + (town.Well - market).Unit * 2.5f, site.Landing, town.Light.Value,
                 site.Wheel, town.Well, market, exit, town.Bridge, counter, counter + East * 1.35f,
-                supplier, price, stock, vacant);
+                supplier, price, stock, vacant, site.Harbor.Bays, town.Wharf, site.Harbor.Davits);
         }
 
         static void Grounds(TownSurvey town)
@@ -434,6 +473,8 @@ namespace Labyrinth.World
                 float merit = traffic * 16 - 4 * relief - town.Cost(p) -
                     0.19f * (p.Distance(mill.Door) + p.Distance(site.Landing) + p.Distance(town.Well)) -
                     0.12f * p.Distance(plan.Farm.Gate);
+                if (merit + 36 <= best) continue;
+                merit += ShopFronts(town, p);
                 if (merit > best) { best = merit; chosen = p; }
             }
             Unless(Rules.Finite(best), "No dry trading place on the supply paths");
@@ -468,80 +509,6 @@ namespace Labyrinth.World
             town.Plan.Plots.Add(plot);
             town.Jobs.Add(work);
             town.Address(plot, work);
-        }
-
-        internal static Plot Build(TownSurvey town, Calling work, CancellationToken token)
-        {
-            var plan = town.Plan;
-            var pier = plan.Site.Landing;
-            bool frontage = work.Guild == Trade.Inn || work.Guild == Trade.Market;
-            var half = work.Guild switch
-            {
-                Trade.Inn => new Point(3.35f, 3.25f),
-                Trade.Market => new Point(3.1f, 2.8f),
-                Trade.Fish => new Point(2.65f, 2.95f),
-                Trade.Grain => new Point(3, 2.75f),
-                _ => new Point(2.45f, 2.55f)
-            };
-            int best = int.MaxValue;
-            Plot result = default;
-            for (int x = -46; x <= 46; x += 2)
-            {
-                token.ThrowIfCancellationRequested();
-                for (int z = 10; z <= 74; z += 2)
-                {
-                    Point p = Snap(pier + new Point(x, z));
-                    if (town.GradesWell(p, half, 4.3f) ||
-                        town.Crossing && GradesSeat(town.Bridge, p, half, 4.3f)) continue;
-                    // Include the 4.3 m foundation verge and the metre
-                    // lattice which supports the grove's reserved stem.
-                    if (town.SeedTree is Point root && new Block(p, half, 0).Contains(root, 5.3f)) continue;
-                    if ((work.Job == Livelihood.Forester || work.Job == Livelihood.Hunter) &&
-                        (p.Distance(work.Station) < 7 || p.Distance(town.World(work.Resource)) < 10)) continue;
-                    if (p.Distance(plan.Site.Wheel) < 10) continue;
-                    float cost = town.Cost(p);
-                    if (!Rules.Finite(cost)) continue;
-                    float well = 0.17f * p.Distance(town.Well), traffic = 10 * town.Traffic(p);
-                    float market = plan.Port.Stock > 0 ? p.Distance(plan.Port.Market) * 0.17f : 0;
-                    float relief = 0;
-                    bool surveyed = false, dry = false;
-                    foreach (Point axis in Axes)
-                    {
-                        Point door = p + axis * (MathF.Abs(axis.Dot(half)) + 1);
-                        float lane = MathF.Max(town.Traffic(door), town.Traffic(door + axis * 2));
-                        if (frontage) lane = MathF.Max(lane, town.Traffic(door + axis * 4) * 0.75f);
-                        if (frontage && lane <= 0) continue;
-                        float trip = door.Distance(work.Station) * (frontage ? 0.92f : 0.6f);
-                        float access = lane * (frontage ? 18 : 4);
-                        float garden = work.Guild == Trade.Garden ? town.Crop(door) * 10 : 0;
-                        int Rank(float rise) =>
-                            Round((5 * rise + cost + well + traffic + market + trip - access - garden) * 100);
-
-                        // Relief can only raise this door's price. Survey the shared
-                        // footprint once, when even ground could improve the bid.
-                        if (!surveyed)
-                        {
-                            if (Rank(0) >= best) continue;
-                            if (!Available(town, p, half) || !Lot(plan, p, half, out relief)) break;
-                            surveyed = true;
-                        }
-                        int rank = Rank(relief);
-                        if (rank >= best) continue;
-                        var s = plan.Sample(door);
-                        if (s.Depth > 0 || s.Y < Harbor.Deck ||
-                            town.Bank != null && !Rules.Finite(town.Bank.Reach(door))) continue;
-                        if (!dry && !DryFloor(plan, p, half)) break;
-                        dry = true;
-                        float roof = frontage ? 5.65f : 4.25f + 0.65f * (1 - town.Land[town.Cell(p)].Wind / 255f);
-                        result = new Plot(new Block(p, half, plan.Natural(p).Y + roof), door, work.Guild);
-                        best = rank;
-                    }
-                }
-            }
-            Unless(best < int.MaxValue, "No eligible frontage for " + work.Job);
-            Foundation(plan, result);
-            Add(town, result, work);
-            return result;
         }
     }
 }

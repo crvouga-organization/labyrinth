@@ -31,7 +31,49 @@ float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
 float4 _LabGlow;         // light a wall gains by facing a low sun's side of the sky, and loses by facing away, and how golden the hour is
 float4 _LabGather;       // the circle in which all of these stand: middle, reach
 float4 _LabStand[8];     // who stands near the eye: place and reach
+float4 _LabHold, _LabWing, _LabCabin, _LabHatch; // centre xz, half extents in metres
+float4 _LabShipLevels;    // weather deck, lower sole, cabin ceiling, underside
+float4 _LabAwning;        // weather cloth, or (x,z,-1,y) of the open cutter
+float4 _LabKeel;          // world to cutter, inverse unit quaternion
 FRAME_END
+
+bool InShipBox(float2 p, float4 box)
+{
+    return all(abs(p - box.xy) <= box.zw);
+}
+
+bool InHull(float2 p)
+{
+    return InShipBox(p, _LabHold) || InShipBox(p, _LabWing);
+}
+
+TEXTURE2D(_LabBilge);
+SAMPLER(sampler_LabBilge);
+
+// The spray and displaced wave sheet meet the same moving planks.
+// Test the anchored ship first. Only water alongside the cutter needs
+// the inverse rigid transform and the two widths from TenderWaterline.
+bool DryBilge(float3 p)
+{
+    if (InHull(p.xz)) return true;
+    float3 d = p - _LabAwning.xwy;
+    [branch] if (_LabAwning.z >= 0 || any(abs(d.xz) > 3)) return false;
+    float3 q = _LabKeel.xyz;
+    float3 local = d + 2 * cross(q,cross(q,d) + _LabKeel.w*d);
+    if (local.y < -.22) return false;
+    float2 uv = float2(local.z / 6 + .5, (local.y + .22) / .64);
+    float2 beam = SAMPLE_TEXTURE2D_LOD(_LabBilge, sampler_LabBilge, uv, 0).rg * (255.0 / 240.0);
+    return abs(local.x) < (local.x < 0 ? beam.x : beam.y);
+}
+
+// Work a few centimetres into the space facing the board. This leaves
+// the outside planks exposed to rain. The companionway admits daylight.
+bool UnderDeck(float3 p)
+{
+    if (p.y < _LabShipLevels.y || p.y > _LabShipLevels.z) return false;
+    if (p.y >= _LabShipLevels.x) return InShipBox(p.xz, _LabCabin) || InShipBox(p.xz, _LabAwning);
+    return InHull(p.xz) && !InShipBox(p.xz, _LabHatch);
+}
 
 TEXTURE2D(_LabDome);
 SAMPLER(sampler_LabDome);
@@ -363,7 +405,7 @@ half ShadowEdge(float3 at, half cascade)
 // 0 for solid things, 1 for leaves and cloth. Beyond that nothing is looked up.
 half KeyShade(float3 p, float3 n, half past)
 {
-    _Roofed = RoofOver(p, n);
+    _Roofed = UnderDeck(p + n * .044) ? 1 : RoofOver(p, n);
     [branch] if (_LabLand.x + _LabLand.y > 0) _Dry = Dry(_Roofed, p.xz);
     half facing = dot(n, _LabSun.xyz);
     [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;

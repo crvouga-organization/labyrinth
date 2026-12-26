@@ -99,6 +99,7 @@ namespace Labyrinth.Checks
                     "No physical loss, surviving road metal or accessible stone apron");
             if (spans > 0) CheckTrailBearings(fitted, island);
             float saved = CheckExposure(early, atlas);
+            float seated = CheckSettlement(early, atlas);
             CheckRootSource(early, atlas);
             CheckTrail(early, atlas);
             CheckRecharge(early, atlas);
@@ -107,7 +108,7 @@ namespace Labyrinth.Checks
             string state = depth > Mechanics.SwimDraft ? "swim" : depth > 0 ? "wade" : "dry";
             Console.WriteLine($"Ruins {island.Seed} · {lost}/{wall} lowered · blockages {blocked} · {gap:F0} m detour " +
                 $"· {depth:F2} m across room ({state}) · logs {spans} · roofs {roofs} · worn runs {road} " +
-                $"· shelter saved {saved:F2} m · return {route.Long}/{route.Short} m");
+                $"· shelter saved {saved:F2} m · bed saved {seated:F2} m · return {route.Long}/{route.Short} m");
         }
 
         // Audit the whole sparse edit bank, including rejected basin sites.
@@ -162,6 +163,57 @@ namespace Labyrinth.Checks
                     Result(remote).Equals(remote) && atlas.Land[exposed.Source].Wind > 0,
                     "Shelter failed to spare local masonry or shifted distant stone");
             return sheltered.Height - exposed.Height;
+        }
+
+        static float CheckSettlement(Plan early, IslandAtlas atlas)
+        {
+            const float t = Stonework.Thickness;
+            // Half the bond and a one in twenty crossfall place the load
+            // 12.5 cm off-centre in a ten metre wall. Its intact bed has
+            // a 10.83 cm kern. Shedding one course is just insufficient.
+            float drop = AfterTime.DetachedHeight(10, 4, .05f, .5f);
+            Require(drop == 2 * t && drop == AfterTime.DetachedHeight(10, 4, -.05f, .5f) &&
+                    AfterTime.DetachedHeight(10, 4, 0, .5f) == 0 &&
+                    AfterTime.DetachedHeight(10, 4, .05f, .25f) == 0 &&
+                    AfterTime.DetachedHeight(10, 8, .05f, .5f) == t &&
+                    AfterTime.DetachedHeight(10, 9, .05f, .5f) == 0 &&
+                    AfterTime.DetachedHeight(30, 4, .2f, .5f) == 5 * t,
+                    "A stepped fracture lost the bed, crossed a return or ignored its footing");
+
+            // Ordinary weather can remove at most 34% before a complete
+            // failure. Look for an intact span which lost more, with
+            // at least a quarter of its bond left. Some islands have
+            // no such footing to level.
+            var walls = atlas.Ruins.Sites.Where(s => s.Kind == Feature.Ruin).ToArray();
+            var loose = walls.Where(s => s.Why == Cause.Collapse && s.Year == AfterTime.Years &&
+                atlas.Ruins[s.Cell].Fracture < 192 &&
+                s.Height + .1f < .66f * atlas.Ancients.Sites[s.Parent - 1].Height)
+                .OrderByDescending(s => atlas.Ancients.Sites[s.Parent - 1].Height - s.Height).FirstOrDefault();
+            if (loose.Kind != Feature.Ruin) return 0;
+
+            // Correct the crossfall at the middle of the footing. Change
+            // the two outside samples in opposite directions, preserving
+            // every centreline elevation, the end bearings and the load.
+            var trial = early.Settle(early.Site);
+            Point p = Snap(early.Site.Frame.ToWorld(loose.At));
+            Point u = Cardinal(SiteAxis(early.Site.Frame, loose));
+            Point end = u * (Stonework.Bay / 2), side = u.Right * (t / 2);
+            float Fall(Point q) => early.Sample(q + side).Y - early.Sample(q - side).Y;
+            int change = Round(100 * (Fall(p - end) + 2 * Fall(p) + Fall(p + end)) / (2 * t));
+            foreach (int sign in new[] { -1, 1 })
+            {
+                Point q = p + u.Right * sign;
+                ref Change bed = ref trial.Ground.Edit(Round(q.X), Round(q.Z));
+                bed.Rise = checked((short)(bed.Rise - sign * change));
+            }
+            var aged = AfterTime.Age(trial, atlas.Land, atlas.Plants, atlas.Animals, atlas.Ancients, default);
+            var remote = walls.OrderByDescending(s => s.At.Distance(loose.At)).First();
+            var standing = aged.Sites.Single(s => s.Kind == Feature.Ruin && s.Parent == loose.Parent);
+            float saved = standing.Height - loose.Height;
+            Require(saved > t - .011f && MathF.Abs(saved - Round(saved / t) * t) < .011f &&
+                    standing.Y == loose.Y && aged.Sites.Contains(remote),
+                    $"Reseating {p} saved {saved:F3} m or disturbed a distant wall");
+            return saved;
         }
 
         static void CheckRootSource(Plan early, IslandAtlas atlas)
@@ -284,6 +336,7 @@ namespace Labyrinth.Checks
         {
             var a = island.Atlas;
             var homes = new List<Colony>();
+            var goals = new List<Point>();
             var sites = new List<SiteRecord>();
             var walkers = Enumerable.Range(1, FieldGuide.AnimalCount).Select(i => FieldGuide.Animal(i))
                 .Where(s => s.Form == Creature.Hare || s.Form == Creature.Goat || s.Form == Creature.Rodent)
@@ -295,6 +348,7 @@ namespace Labyrinth.Checks
                 Point reach = log.Along * ((log.HalfLength + .67f) * direction);
                 Point p = island.Frame.ToGeographic(log.Center - reach);
                 Point q = island.Frame.ToGeographic(log.Center + reach);
+                goals.Add(log.Center + reach);
                 int food = SurveyGrid.Index(q), parent = sites.Count + 1;
                 homes.Add(new Colony { Species = s.Id, Home = Refuge.Burrow, Population = 3, Root = p,
                     Cell = SurveyGrid.Index(p), Food = food, Water = -1, RangeMetres = 25 });
@@ -303,8 +357,12 @@ namespace Labyrinth.Checks
                     sites.Add(new SiteRecord { Kind = Feature.Trail, Subtype = 1, Parent = parent, At = point, Source = food });
             }
             var changed = new AnimalMap(new LayerMap<AnimalCell>(a.Wildlife.Map.Cells.ToArray(), sites.ToArray()), homes.ToArray());
+            // These test walkers replace the historical colonies. Remove
+            // only the later decisions whose parents were just replaced.
+            var town = new LayerMap<TownCell>(a.Town.Cells.ToArray(), a.Town.Sites
+                .Where(s => s.Kind != Feature.Colony || s.Why != Cause.Shelter).ToArray());
             fitted.Atlas = new IslandAtlas(a.Land, a.Plants, a.Animals, a.Ancients, a.Ruins, a.Regrowth, changed,
-                                           a.Town, a.JointedRock, a.BeddedRock);
+                                           town, a.JointedRock, a.BeddedRock, a.RegionalFlora, a.StandHistory);
             fitted.Works = island.Works;
             fitted.Port = island.Port;
             fitted.Farm = island.Farm;
@@ -324,6 +382,25 @@ namespace Labyrinth.Checks
                     open |= outward && returning;
                 }
                 Require(open, $"No round trip on {island.Seed} at stem {log.Center.X:f2},{log.Center.Z:f2}");
+                // If the far bank is obstructed, cut the nearest standing
+                // tree in the trial. Keep the original address and test
+                // every foot on the newly reachable tread both ways.
+                for (int j = index - 2 * walkers.Length; j < index; ++j)
+                {
+                    var before = routes.Ranges[j].Food;
+                    if (before.End != TrailEnd.Obstacle || before.Length < log.HalfLength || fitted.Trees.Count == 0)
+                        continue;
+                    var tree = fitted.Trees.OrderBy(t => t.At.Distance(goals[j])).First();
+                    int slot = fitted.Trees.IndexOf(tree);
+                    fitted.Trees.RemoveAt(slot);
+                    var next = new WildlifeRoutes(new SurveyedIsland(fitted)).Ranges[j];
+                    fitted.Trees.Insert(slot, tree);
+                    if (!Crosses(next, log)) continue;
+                    var last = next.Food[next.Food.Count - 1];
+                    Require(SurveyGrid.Index(island.Frame.ToGeographic(last.At)) == homes[j].Food &&
+                            next.Food[0].At.Equals(before[0].At),
+                            $"Removing one root changed the food or burrow on {island.Seed}");
+                }
             }
 
             bool Crosses(WildRange group, LogCrossing log)
@@ -430,7 +507,7 @@ namespace Labyrinth.Checks
                     $"A resident cannot cross the log on {island.Seed} at {centre}");
             // Sweep the portable sailor through the actual plots, standing
             // timber and rock, with no gaps between successive drives.
-            Point berth = new Harbor(island.Port.Landing).Berth;
+            Point berth = island.Port.Harbor.Berth;
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             var sled = new Body(island.Works.Ballast, island.Works.Lock.Base);
             frame.Bodies[(int)BodyId.Ballast] = new BodyDrive(sled, Mechanics.BallastKg,

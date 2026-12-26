@@ -30,14 +30,14 @@ internal static partial class Shot {
   }
   static Forest Trees; static ForestPicker Picker;
   static partial void AddForest(Pack pack, Chunk[] chunks, FrameFacts facts, PigmentRows rows) {
-    var woods = ThisRun().Woods; var baked = Library().Load("trees"); var stock = new TreeStock(run => baked.Runs[run]); var spans = new List<double>(); var wanted = Forest.Wanted(woods);
+    var woods = ThisRun().Woods; var baked = Library().Load("trees"); var stock = Forest.MountedStock(run => baked.Runs[run]); var spans = new List<double>(); var wanted = Forest.Wanted(woods);
     // Seconds of this one thread, which a busy machine cannot stretch.
     TimeSpan Own() { using var me = System.Diagnostics.Process.GetCurrentProcess(); return me.TotalProcessorTime; }
     var clock = System.Diagnostics.Stopwatch.StartNew(); var start = Own(); double last = 0;
     foreach (int _ in stock.Prepare(wanted)) { double now = clock.Elapsed.TotalMilliseconds; spans.Add(now - last); last = now; }
     var spent = Own() - start; spans.Sort();
     Console.WriteLine($"  forest: stock in {spans.Count} steps, {clock.ElapsedMilliseconds} ms, processor {spent.TotalMilliseconds:F0} ms; step p50 {spans[spans.Count / 2]:F1} p95 {spans[spans.Count * 95 / 100]:F1} p99 {spans[spans.Count * 99 / 100]:F1} worst {spans[^1]:F1} ms");
-    clock.Restart(); var trees = Trees = new Forest(woods, stock, p => S.Sample(p).Y); Picker = new ForestPicker(trees); Console.WriteLine($"  forest: {woods.Count} trees set out in {clock.ElapsedMilliseconds} ms");
+    clock.Restart(); var trees = Trees = new Forest(S, woods, stock); Picker = new ForestPicker(trees); Console.WriteLine($"  forest: {woods.Count} trees set out in {clock.ElapsedMilliseconds} ms");
     foreach (int i in wanted) { var b = stock[i]; Console.WriteLine($"    {b.Habit.Kind,-6} {i % TreeSpecies.Forms} {b.Habit.Height,5:F1} m wide {b.Wide:F1}  {string.Join(" / ", b.Triangles)} triangles, {string.Join(" / ", b.Cards.Select(c => c.ToString("F0")))} m2 of card, {b.Levels.Sum(l => l.Corners.Count * TreeCorner.Bytes + l.Faces.Count * 2) / 1024} KB"); }
     pack.Layout("tree", TreeCorner.Bytes, "\"position\":[4,\"SHORT\",true,0],\"normal\":[4,\"BYTE\",true,8],\"facts\":[4,\"UNSIGNED_BYTE\",true,12],\"uv\":[2,\"UNSIGNED_SHORT\",true,16]");
     pack.Layout("plate", PlateCorner.Bytes, "\"position\":[4,\"FLOAT\",false,0],\"facts\":[4,\"UNSIGNED_BYTE\",true,16],\"more\":[2,\"UNSIGNED_SHORT\",true,20]");
@@ -68,7 +68,13 @@ internal static partial class Shot {
           var to = placed[d.Build, d.Level]; int pass = ForestPicker.Map(d.List) + 1; var at = lists[d.Build, d.Level][^1][^1]; at[2 * pass] = to.Count / 8; at[2 * pass + 1] = d.Count; to.AddRange(Picker.Placed.Skip(8 * d.From).Take(8 * d.Count));
           sums[d.List] += d.Count * Trees.Stock[d.Build].Triangles[d.Level];
           // How often leaf cards would cover the whole picture, facing every way alike.
-          if (pass == 0) for (int k = d.From; k < d.From + d.Count; k++) { var p = Picker.Placed.AsSpan(8 * k, 4); layers[d.Level] += .5 * Trees.Stock[d.Build].Cards[d.Level] * p[3] * p[3] / Math.Max(9, V.DistanceSquared(new V(p[0], p[1] + 8 * p[3], p[2]), eye)) / (4 * MathF.Pow(MathF.Tan(1.05f / 2), 2) * Aspect); }
+          if (pass == 0) for (int k = d.From; k < d.From + d.Count; k++) {
+            var p = Picker.Placed.AsSpan(8 * k, 8);
+            float across = MathF.Sqrt(p[4] * p[4] + p[5] * p[5]);
+            // Mean area scale for cards facing forward, sideways and up.
+            float area = p[3] * p[3] * (2 * across + across * across) / 3;
+            layers[d.Level] += .5 * Trees.Stock[d.Build].Cards[d.Level] * area / Math.Max(9, V.DistanceSquared(new V(p[0], p[1] + 8 * p[3], p[2]), eye)) / (4 * MathF.Pow(HalfField, 2) * Aspect);
+          }
         }
         if (cam.Count == 1) Console.WriteLine($"  forest seen from {eye.X:F0},{eye.Z:F0}: {Picker.Draws.Count} draws, triangles near {sums[0] / 1000:F0}k middle {sums[1] / 1000:F0}k far {sums[2] / 1000:F0}k, casting {sums[3] / 1000:F0}k + {sums[4] / 1000:F0}k + {sums[5] / 1000:F0}k, cards over the picture {layers[0]:F1} + {layers[1]:F1} + {layers[2]:F1}");
       }
@@ -76,7 +82,8 @@ internal static partial class Shot {
     if (specimens) for (int b = 0; b < n; b++) if (Trees.Stock[b] != null) for (int l = 0; l < 3; l++) { var to = placed[b, l]; int from = to.Count / 8; to.AddRange(new[] { row / 3 * 14f, 300 + l * 60, 0, 1, 0, 1, -1, .5f }); row++; foreach (var c in lists[b, l]) foreach (var f in c) for (int k = 0; k < 4; k++) { f[2 * k] = from; f[2 * k + 1] = 1; } }
     for (int i = 0; i < n; i++) if (Trees.Stock[i] is { } b) for (int l = 0; l < 3; l++) {
       var p = placed[i, l]; if (p.Count == 0) continue; var s = b.Levels[l];
-      pack.Listed($"{b.Habit.Kind} {i % 4} {l}", "tree", s.Corners.ToArray(), s.Faces.ToArray(), p.ToArray(), "[" + string.Join(",", lists[i, l].Select(c => "[" + string.Join(",", c.Select(f => "[" + string.Join(",", f) + "]")) + "]")) + "]", "Tree.Tree", "cutout", l == 2 ? "Tree.Shadows_SOLID" : "Tree.Shadows", 3);
+      string shadow = ForestPicker.SolidShadow(b.Habit.Kind, l) ? "Tree.Shadows_SOLID" : "Tree.Shadows";
+      pack.Listed($"{b.Habit.Kind} {i % 4} {l}", "tree", s.Corners.ToArray(), s.Faces.ToArray(), p.ToArray(), "[" + string.Join(",", lists[i, l].Select(c => "[" + string.Join(",", c.Select(f => "[" + string.Join(",", f) + "]")) + "]")) + "]", "Tree.Tree", "cutout", shadow, 3);
     }
     var plates = Trees.Plates(out var faces); pack.Listed("far trees", "plate", plates, faces, new float[0], null, "FarTree.Tree", "cutout", "FarTree.Shadows", 7);
   }

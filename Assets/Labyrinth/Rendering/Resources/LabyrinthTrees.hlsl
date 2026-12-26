@@ -19,7 +19,9 @@ SAMPLER(sampler_LabMarks);
 // two slopes of the picture.
 float LeafLevel(float2 du, float2 dv) { return .5 * log2(max(1e-12, max(dot(du, du), dot(dv, dv))) * 1048576); }
 
-// Root and scale; bearing as sine and cosine, level, a draw of the tree.
+// Root and height scale. The bearing carries relative crown width in
+// its length. The two other values hold the level and the draw with
+// its butt correction. Forest.Fit packs both for the same tree.
 static float4 treePlace = float4(0, 0, 0, 1), treeTurn = float4(0, 1, 0, 0);
 #ifdef LABYRINTH_STUDIO
 #define TREE_INSTANCE float4 place : TEXCOORD6; float4 turn : TEXCOORD7;

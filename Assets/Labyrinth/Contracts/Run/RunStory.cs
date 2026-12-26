@@ -82,6 +82,14 @@ namespace Labyrinth.Contracts
     // Braces are filled in from this run's plan. At most four choices show.
     public static partial class RunStory
     {
+        // Voice contacts already carry the source in a byte. Named people
+        // follow the two guardians and keep the same identity on the road.
+        const int FirstVoice = Guardians.Orro + 1;
+        public const int FirstRival = FirstVoice + (int)Person.Count;
+        public static int VoiceSource(Person who) => who < Person.Count ? FirstVoice + (int)who : -1;
+        public static Person VoiceOwner(int source) =>
+            (uint)(source - FirstVoice) < (uint)Person.Count ? (Person)(source - FirstVoice) : Person.Count;
+
         public static readonly string[] Names =
         {
             "Marrow Tain, smith", "Odile Fenn, healer", "Pim Corrow, builder", "Hesper Lowe, the Slack Tide",
@@ -155,7 +163,7 @@ namespace Labyrinth.Contracts
                 "Gods, no. But I've measured it. Two rings. Look for iron staples in the wall: that's where a rope will hold.",
                 Go("What holds the inner gate?", Talk.BuilderRope), Go("Back", Talk.Builder));
             p[(int)Talk.BuilderRope] = new Page(Person.Builder,
-                "Weight. Stand on the pan and drag the sledge on after you. It stays up, and a shorter way home opens with it.",
+                "One pair of boots lifts it waist high. Try two, or push the sledge onto the pan and stand with it. When it catches, a shorter way home opens.",
                 Go("Back", Talk.Builder));
 
             p[(int)Talk.Keeper] = new Page(Person.Keeper, "Welcome to the Slack Tide. Heroes drink on credit. Survivors pay it.",
@@ -226,8 +234,8 @@ namespace Labyrinth.Contracts
                 Go("Why the red thread?", Talk.AnselAsk),
                 Go("You serve the Warden.", Talk.AnselCaught, need: Mark.RedThread, bar: Mark.AnselExposed, set: Mark.AnselExposed),
                 Bye("No, thank you."));
-            p[(int)Talk.AnselWay] = new Page(Person.Ansel, "Just here. Stand in the light a moment. They'll want to see you.",
-                new Choice { Text = "Who will?", Deed = Deed.Ambush });
+            p[(int)Talk.AnselWay] = new Page(Person.Ansel, "Here, in the light. The keeper said I'd know a thief by the eyes.",
+                new Choice { Text = "Put the sling down, Ansel.", Deed = Deed.Ambush });
             p[(int)Talk.AnselAsk] = new Page(Person.Ansel, "An old custom. Everyone who stays wears one. You will too, I think.",
                 Go("Back", Talk.Ansel));
             p[(int)Talk.AnselCaught] = new Page(Person.Ansel,

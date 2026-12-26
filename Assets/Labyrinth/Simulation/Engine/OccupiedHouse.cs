@@ -9,16 +9,18 @@ namespace Labyrinth.Simulation
     {
         // One static collider for a house, including the floor, bed and
         // lintel. Reuse the ground mesh cooker and its lifetime rules.
-        void OccupiedHouse(Plot plot, Interior room)
+        void FittedHouse(Plot plot, Interior room)
         {
             var walls = plot.Walls;
             var blocks = new List<(Block Span, float Base)>(21);
             float foot = room.Sill - .36f;
             foreach (Block b in room.Solids(walls)) blocks.Add((b, foot));
-            blocks.AddRange(room.Headers(walls.Top));
+            blocks.AddRange(room.Headers(walls.Top, treads: false));
             blocks.Add((room.Boards, foot));
             blocks.Add((room.Threshold, foot));
-            blocks.Add((room.Bedding, room.Floor));
+            if (room.Furnished) blocks.Add((room.Bedding, room.Floor));
+            int flight = blocks.Count;
+            if (room.Loft.Built) blocks.Add((room.Loft.Stair, foot));
             var vertices = new NativeArray<float3>(blocks.Count * 8, Allocator.Temp);
             var faces = new NativeArray<int3>(blocks.Count * 12, Allocator.Temp);
             try
@@ -31,7 +33,11 @@ namespace Labyrinth.Simulation
                     {
                         Point offset = new Point((j & 1) == 0 ? -b.Half.X : b.Half.X,
                                                  (j & 2) == 0 ? -b.Half.Z : b.Half.Z);
-                        vertices[v + j] = At(b.Center - walls.Center + offset, j < 4 ? low : b.Top);
+                        // Connect the fourteen nosings as one continuous
+                        // pitch. A capsule meets no vertical riser faces.
+                        float top = i == flight ? room.Floor +
+                            ((offset.Dot(room.Loft.Inward) > 0) ? InnLoft.Rise : 0) : b.Top;
+                        vertices[v + j] = At(b.Center - walls.Center + offset, j < 4 ? low : top);
                     }
                     faces[f] = new int3(v, v + 1, v + 2);
                     faces[f + 1] = new int3(v + 2, v + 1, v + 3);

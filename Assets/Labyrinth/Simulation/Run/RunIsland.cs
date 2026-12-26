@@ -8,10 +8,13 @@ namespace Labyrinth.Simulation
     public sealed partial class Expedition
     {
         // Where a foe belongs when it is not the maze.
-        const short Hiding = -2, Walker = -3, Paid = -4, Pack = -5;
+        const short Hiding = RunPlan.BlindHome, Walker = RunPlan.WatchHome, Paid = -4, Pack = -5;
         const float Quench = 9;
 
         ThemeCard Theme => plan.Card;
+
+        // The first tooth slips as the spring is released at the toy.
+        void BirdNote() => Tell(VoyageEventKind.Chimed, run.BirdAt, run.BirdY + .2f, target: 1, value: 45);
 
         partial void StepIsland()
         {
@@ -25,11 +28,11 @@ namespace Labyrinth.Simulation
                 AskToll(seat);
             }
             for (int i = 0; i < run.Clouds.Length; i++) if (run.Clouds[i].Life > 0) run.Clouds[i].Life--;
-            if (run.Bird > 0 && --run.Bird % 40 == 0) Tell(VoyageEventKind.Chimed, run.BirdAt, run.BirdY + .2f, target: 1, value: 45);
+            if (run.Bird > 0 && --run.Bird % 40 == 0) BirdNote();
             Trip();
             BearCurse();
-            if (Clock == Rules.Dusk) SendWalkers();
-            if (run.AwakeTicks == 2) Reckon();
+            if (plan.Edition < 3 && Clock == Rules.Dusk) SendWalkers();
+            if (plan.Edition < 3 && run.AwakeTicks == 2) Reckon();
             if (run.Awake) Pursue();
             StepJobs();
             StepParty();
@@ -48,7 +51,7 @@ namespace Labyrinth.Simulation
             Sailor p = crew[seat];
             Vital v = Of(seat);
             bool ship = Harbor.OnShip(p.Position) || Harbor.OnBoat(p.Position, Phase);
-            if (ship || Sheltered(p.Position) || ByForge(p.Position))
+            if (ship || plan.Hut?.Inside(p.Position) == true || Sheltered(p.Position) || ByForge(p.Position))
             {
                 run.Warmth[seat] = (ushort)Math.Min(IslandRules.MostWarmth, run.Warmth[seat] + 14);
                 return;
@@ -69,7 +72,10 @@ namespace Labyrinth.Simulation
         bool ByForge(Point p)
         {
             foreach (var s in plan.Spots)
-                if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Smith) return s.At.Distance(p) < 4.5f;
+                // The mill keeps cold irons beside the flour. Only an
+                // open-air smith still works over an exposed coal fire.
+                if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Smith)
+                    return !s.InShop && s.At.Distance(p) < 4.5f;
             return false;
         }
 
@@ -109,9 +115,9 @@ namespace Labyrinth.Simulation
 
         // How far this foe could make this hunter out today. Nothing at all
         // when there is smoke between them, or a bargain.
-        float Veil(in Foe f, int seat, float range)
+        float Veil(in Foe f, int seat, float range, bool witness)
         {
-            if (Peaceful(f) || Kin(f)) return 0;
+            if (!witness && (Peaceful(f) || Kin(f))) return 0;
             Sailor p = crew[seat];
             bool running = p.Moving && crew.Intent(seat).Walk.Length > 1, fog = run.Since(Dawn.Fog);
             range *= Theme.Sight;
@@ -119,51 +125,142 @@ namespace Labyrinth.Simulation
             if (running) range *= Theme.Noise * (fog ? 1.3f : 1);
             if (Of(seat).Armour == Ware.Cloak) range *= .72f;
             if (Theme.Pools > 0 && Wading(seat)) range *= 1.5f;
-            foreach (var cloud in run.Clouds)
-            {
-                if (cloud.Life == 0) continue;
-                Point d = p.Position - f.At;
-                float u = Rules.Clamp((cloud.At - f.At).Dot(d) / MathF.Max(.01f, d.Squared), 0, 1);
-                if ((f.At + d * u).Distance(cloud.At) < 3.2f) return 0;
-            }
-            if (f.Home == Hiding && f.State == FoeState.Rest) range = MathF.Min(range, IslandRules.AmbushSight);
+            if (SmokeBetween(f.At, p.Position)) return 0;
+            if (f.Home == Hiding && f.State == FoeState.Rest && plan.Covered(f.Anchor, run))
+                range = MathF.Min(range, IslandRules.AmbushSight);
             return range;
         }
 
-        // Tollmen keep their word until the glass comes through.
-        bool Peaceful(in Foe f) => f.Kind == FoeKind.Rival && plan.Tolled && !f.Woken &&
-            (run.Knows(Mark.Truce) || !run.Awake && !run.Knows(Mark.TollRun) && f.Anchor.Distance(plan.Gate) < 12);
+        bool SmokeBetween(Point from, Point to)
+        {
+            foreach (var cloud in run.Clouds)
+            {
+                if (cloud.Life == 0) continue;
+                Point d = to - from;
+                float u = Rules.Clamp((cloud.At - from).Dot(d) / MathF.Max(.01f, d.Squared), 0, 1);
+                if ((from + d * u).Distance(cloud.At) < 3.2f) return true;
+            }
+            return false;
+        }
 
-        void Provoke(in Foe f, int seat) { if (seat >= 0 && plan.Tolled && Peaceful(f)) run.Learn(Mark.TollRun); }
+        // Tollmen keep their word until the glass comes through.
+        bool Peaceful(in Foe f) => f.Kind == FoeKind.Rival && !Scavenger.Is(f) && plan.Tolled && !f.Woken &&
+            (run.Knows(Mark.Truce) || (plan.Edition >= 3 || !run.Awake && !run.Knows(Mark.TollRun)) &&
+                f.Anchor.Distance(plan.Gate) < 12);
+
+        void Provoke(ref Foe f, int seat)
+        {
+            if (seat < 0) return;
+            if (Peaceful(f)) run.Learn(Mark.TollRun);
+            if (plan.Edition >= 3 && (Peaceful(f) || Kin(f))) f.Woken = true;
+        }
 
         void AskToll(int seat)
         {
-            if (!plan.Tolled || run.Awake || run.Knows(Mark.TollPaid) || run.Knows(Mark.TollRun) || run.Knows(Mark.Truce)) return;
+            if (!plan.Tolled || run.Knows(Mark.TollPaid) || run.Knows(Mark.Truce) ||
+                plan.Edition < 3 && (run.Awake || run.Knows(Mark.TollRun))) return;
             Point d = crew[seat].Position - plan.Gate;
             float along = d.Dot(plan.GateAhead);
             if (along < 1.5f || along > 6 || MathF.Abs(d.Dot(plan.GateAhead.Right)) > 6.5f) return;
+            if (plan.Edition >= 3)
+            {
+                for (int i = 2; i < run.FoeCount; i++)
+                {
+                    ref Foe guard = ref run.Foes[i];
+                    if (!guard.Alive || !Peaceful(guard) ||
+                        !Sees(guard, seat, Foes.Card(guard.Kind).Sight, witness: true)) continue;
+                    guard.Woken = true;
+                    run.Learn(Mark.TollRun);
+                    Tell(VoyageEventKind.Voice, guard.At, guard.Y + 1.5f, value: 90);
+                }
+                return;
+            }
             run.Learn(Mark.TollRun);
             Tell(VoyageEventKind.Voice, plan.Gate, Floor(plan.Gate) + 1.5f, value: 90);
         }
 
-        // Something other than a hunter has this one's attention.
-        bool Stray(ref Foe f, int index, float pace)
+        bool AtSong(in Foe f, int index)
         {
+            const float close = 1.2f;
+            float gap = f.At.Distance(run.BirdAt);
+            if (gap <= close) return true;
+            if (plan.Edition < 3 || f.Kind != FoeKind.Hound) return false;
+            // A second nose can follow the sound over a companion's
+            // shoulder. Both need not have their feet in the same spot.
+            var dog = Foes.Card(f.Kind);
+            float span = 2 * dog.Radius;
+            if (gap > close + span) return false;
+            for (int i = 1; i < run.FoeCount; ++i)
+            {
+                ref var other = ref run.Foes[i];
+                if (i == index || other.Kind != f.Kind || !other.Alive || MathF.Abs(other.Y - f.Y) > dog.Height ||
+                    other.At.Distance(run.BirdAt) > close || f.At.Distance(other.At) > 1.35f * span ||
+                    !contacts.Clear(f.At, f.Y + dog.AimHeight, other.At, other.Y + dog.AimHeight)) continue;
+                return true;
+            }
+            return false;
+        }
+
+        // Once the hind paws bear weight, turn the shoulders toward
+        // the first usable step. Push off over one more beat.
+        float PushOff(ref Foe f, ref Mind mind, Point way)
+        {
+            if (mind.Clock <= 0) return 1;
+            if (mind.Clock == Foes.HoundRise)
+            {
+                Point lead = Lead(f.At, way);
+                Point d = lead - f.At;
+                if (d.Squared > .01f && Point.Forward(f.Yaw).Dot(d.Unit) < .98f)
+                {
+                    Face(ref f, lead, 7);
+                    return 0;
+                }
+            }
+            mind.Clock--;
+            return 1 - mind.Clock / (float)Foes.HoundRise;
+        }
+
+        // Something other than a hunter has this one's attention.
+        bool Stray(ref Foe f, int index, float pace, int mate)
+        {
+            // Only a sleeping hound needs time to get to its feet.
+            // A new target, an interruption or a lost sound cancels it.
+            bool hound = plan.Edition >= 3 && f.Kind == FoeKind.Hound;
+            ref var mind = ref run.Minds[index];
+            if (hound && f.State != FoeState.Prowl) mind.Clock = 0;
             if (f.State is not (FoeState.Rest or FoeState.Prowl or FoeState.Notice or FoeState.Chase)) return false;
             if (run.Bird > 0 && f.Kind != FoeKind.Sentinel && !Foes.Boss(f.Kind) && f.At.Distance(run.BirdAt) < 32 &&
                 (f.Target < 0 || crew[f.Target].Position.Distance(f.At) > 5))
             {
                 f.Target = -1;
+                if (hound)
+                {
+                    mind.Aim = run.BirdAt;
+                    if (f.State == FoeState.Rest) mind.Clock = 2 * Foes.HoundRise;
+                }
                 if (f.State != FoeState.Prowl) Enter(ref f, FoeState.Prowl, 0);
-                if (f.At.Distance(run.BirdAt) > 1.2f) Pace(ref f, Waypoint(f.At, run.BirdAt), pace * .85f);
+                if (hound && mind.Clock > Foes.HoundRise) { mind.Clock--; return true; }
+                if (!AtSong(f, index))
+                {
+                    Point way = Waypoint(f.At, run.BirdAt);
+                    if (hound)
+                    {
+                        if (SlipPast(f, index, way, Foes.Card(f.Kind), out var flank)) way = flank;
+                        pace *= PushOff(ref f, ref mind, way);
+                        if (pace <= 0) return true;
+                    }
+                    Pace(ref f, way, pace * .85f, mate: mate);
+                }
+                else if (hound) { mind.Clock = 0; Face(ref f, run.BirdAt, 7); }
                 return true;
             }
-            if (f.Home != Walker || f.State > FoeState.Prowl || (run.Ticks + index) % 5 == 0) return false;
+            if (hound) mind.Clock = 0;
+            if (plan.Edition >= 3 || f.Home != Walker || f.State > FoeState.Prowl || (run.Ticks + index) % 5 == 0) return false;
             // Up and down the same road they always took.
             float beat = .5f + .5f * MathF.Sin(run.Ticks * .0011f + index * 1.9f);
             Point goal = Island.Road[(int)(beat * (Island.Road.Count - 1))];
             f.State = FoeState.Prowl;
-            Pace(ref f, Waypoint(f.At, goal), pace * .4f);
+            Pace(ref f, Waypoint(f.At, goal), pace * .4f, mate: mate);
             f.Anchor = f.At;
             return true;
         }
@@ -218,17 +315,18 @@ namespace Labyrinth.Simulation
         // Called when the day turns, before what sleeps on the island is refilled.
         void NewDay()
         {
-            for (int i = 2; i < run.FoeCount; i++)
-                if (run.Foes[i].Home == Walker && run.Foes[i].Alive && !Watched(run.Foes[i].At, 20)) Vanish(ref run.Foes[i]);
+            if (plan.Edition < 3)
+                for (int i = 2; i < run.FoeCount; i++)
+                    if (run.Foes[i].Home == Walker && run.Foes[i].Alive && !Watched(run.Foes[i].At, 20)) Vanish(ref run.Foes[i]);
             int night = run.Day - 2;
             if (night < plan.Dawns.Count)
                 switch (plan.Dawns[night])
                 {
-                    case Dawn.Thief:
+                    case Dawn.Thief when plan.Edition < 3:
                         int i = plan.Looted;
                         if (i >= 0 && !run.Has(i, RunState.Opened)) run.Spots[i] |= RunState.Opened | RunState.CoinsTaken | RunState.Cut | 7;
                         break;
-                    case Dawn.Raiders:
+                    case Dawn.Raiders when plan.Edition < 3:
                         for (int k = 0; k < 2; k++)
                         {
                             Point p = Island.Road[Island.Road.Count * (k + 1) / 3];
@@ -268,6 +366,7 @@ namespace Labyrinth.Simulation
             Point glass = this[BodyId.Tideglass].Position;
             if (!Outside(glass)) return;
             if (run.AwakeTicks % (5 * Rules.Hz) == 0) Tell(VoyageEventKind.Chimed, Island.Port.Beacon, Floor(Island.Port.Beacon) + 6, target: 3, value: 95);
+            if (plan.Edition >= 3) return;
             if (run.AwakeTicks % IslandRules.PackEvery != 0 || run.Packs >= IslandRules.MostPack) return;
             var door = Island.Works.Entrance;
             Point gate = door.Along(4);

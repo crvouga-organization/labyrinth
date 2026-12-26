@@ -13,12 +13,16 @@ namespace Labyrinth.Checks.Journey
     // test must still complete the same journey with Unity Physics.
     internal sealed class SurveyContacts : IVoyageContacts
     {
-        readonly Dictionary<(int, int), List<Block>> solids = new Dictionary<(int, int), List<Block>>();
+        readonly Dictionary<(int, int), List<(Block, bool)>> solids = new Dictionary<(int, int), List<(Block, bool)>>();
         readonly Dictionary<Block, float> headers = new Dictionary<Block, float>();
-        readonly Dictionary<(int, int), List<Block>> boards = new Dictionary<(int, int), List<Block>>();
+        readonly HashSet<Block> shipBoards = new HashSet<Block>();
+        readonly HashSet<Block> loftBoards = new HashSet<Block>();
+        readonly List<InnLoft> galleries = new List<InnLoft>();
+        readonly Dictionary<(int, int), List<(Block, bool)>> boards = new Dictionary<(int, int), List<(Block, bool)>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
-        readonly List<QuayFitting> quay = new List<QuayFitting>(2 + QuayFitting.PierParts);
+        readonly List<QuayFitting> quay = new List<QuayFitting>();
+        QuayFitting tower;
         readonly Point[] at = new Point[(int)BodyId.Count];
         readonly float[] bottom = new float[(int)BodyId.Count];
         readonly DeferredSolids deferred = new DeferredSolids();
@@ -32,6 +36,8 @@ namespace Labyrinth.Checks.Journey
         Harbor harbor;
         Works works;
         Point boat, chestHalf;
+        BoatPose craft;
+        readonly bool[] launch = new bool[3];
 
         readonly bool yielding;
 
@@ -44,10 +50,13 @@ namespace Labyrinth.Checks.Journey
             relief = IslandRelief.For(island);
             works = island.Works;
             chestHalf = Chest.WorldHalf(works);
-            harbor = new Harbor(island.Port.Landing);
+            harbor = island.Port.Harbor;
             boat = start.Boat;
+            craft = start.Launch;
             solids.Clear();
             deferred.Clear();
+            Array.Clear(launch, 0, launch.Length);
+            ShipContacts.BindLaunch(start, deferred, side => launch[side + 1] = true, portable: true);
             well = null;
             var head = new Wellhead(island);
             deferred.InstallWhenClear(start, frame => frame.Occupied(head, squarePad: true), () => well = head);
@@ -77,12 +86,23 @@ namespace Labyrinth.Checks.Journey
                 else Install();
             }
             boards.Clear();
+            loftBoards.Clear();
+            galleries.Clear();
             headers.Clear();
+            shipBoards.Clear();
+            ShipContacts.Bind(harbor, start, deferred, part =>
+            {
+                var block = new Block(harbor.Ship + part.Center, part.Half, Harbor.Deck + part.Top);
+                Add(block);
+                headers.Add(block, Harbor.Deck + part.Bottom);
+                if (part.Kind == ShipLayout.Part.Deck || part.Kind == ShipLayout.Part.Sole)
+                    shipBoards.Add(block);
+            }, portable: true);
             var plots = new HashSet<Block>();
             foreach (var plot in site.Plots)
             {
                 if (!plots.Add(plot.Walls)) continue;
-                if (!Interior.AtPlot(site, plot.Walls, out var room)) { Add(plot.Walls); continue; }
+                if (!Interior.Shell(site, plot, out var room)) { Add(plot.Walls); continue; }
                 foreach (var part in room.Solids(plot.Walls))
                     Add(part);
                 foreach (var (header, low) in room.Headers(plot.Walls.Top))
@@ -92,15 +112,36 @@ namespace Labyrinth.Checks.Journey
                 }
                 Add(room.Boards, boards);
                 Add(room.Threshold, boards);
-                Add(room.Bedding, boards);
+                if (room.Furnished) Add(room.Bedding, boards);
+                if (room.Loft.Built)
+                {
+                    galleries.Add(room.Loft);
+                    foreach (var plate in room.Loft.Boards()) loftBoards.Add(plate);
+                    for (int i = 0; i < InnLoft.Steps; i++) loftBoards.Add(room.Loft.Step(i));
+                }
             }
-            foreach (var wall in site.FittedWalls()) if (!plots.Contains(wall)) Add(wall);
+            foreach (var (wall, bottom) in site.WallContacts())
+            {
+                if (plots.Contains(wall)) continue;
+                Add(wall);
+                if (bottom.HasValue) headers.Add(wall, bottom.Value);
+            }
             foreach (var tree in Bole.Of(site, start.Woods))
             {
-                Add(new Block(tree.At, new Point(tree.Radius, tree.Radius), site.Sample(tree.At).Y + tree.Height));
+                Add(new Block(tree.At, new Point(tree.Radius, tree.Radius), site.Sample(tree.At).Y + tree.Height), round: true);
+            }
+            foreach (var (wall, low) in Wharf.Parts(harbor))
+            {
+                Add(wall);
+                headers.Add(wall, low);
             }
             quay.Clear();
-            QuayContacts.Bind(site, start, deferred, quay.Add, flatEnds: true);
+            tower = default;
+            QuayContacts.Bind(site, start, deferred, part =>
+            {
+                quay.Add(part);
+                if (part.Winding) tower = part;
+            }, flatEnds: true);
             Add(new Block(works.Chest, chestHalf, site.Sample(works.Chest).Y + Chest.Rim));
             for (int i = 0; i < guides.Length; i++)
             {
@@ -110,7 +151,7 @@ namespace Labyrinth.Checks.Journey
         }
 
         static int Tile(float n) => (int)MathF.Floor(n / 8);
-        void Add(Block block, Dictionary<(int, int), List<Block>> index = null)
+        void Add(Block block, Dictionary<(int, int), List<(Block, bool)>> index = null, bool round = false)
         {
             index ??= solids;
             Point half = block.Half;
@@ -120,8 +161,8 @@ namespace Labyrinth.Checks.Journey
             for (int x = Tile(low.X); x <= Tile(high.X); x++)
             {
                 if (!index.TryGetValue((x, z), out var list))
-                    index.Add((x, z), list = new List<Block>());
-                list.Add(block);
+                    index.Add((x, z), list = new List<(Block, bool)>());
+                list.Add((block, round));
             }
         }
 
@@ -144,8 +185,29 @@ namespace Labyrinth.Checks.Journey
         }
 
         bool Blocked(Point a, Point b, float low, float high, float pad, bool cargo = false,
-                     float? sightFrom = null, float? sightTo = null)
+                     float? sightFrom = null, float? sightTo = null, BoatPose? boatFrom = null)
         {
+            if (MathF.Max(a.Z, b.Z) > boat.Z - 8 && MathF.Min(a.Z, b.Z) < boat.Z + 8)
+            {
+                var source = boatFrom ?? craft;
+                float y = sightFrom ?? low, yTo = sightTo ?? low;
+                float height = sightFrom.HasValue ? 2 * pad : high - low;
+                if (craft.Davits)
+                {
+                    for (var gear = Tender.Gear.Brow; gear <= Tender.Gear.SternYoke; ++gear)
+                    {
+                        if (gear == Tender.Gear.Brow && !sightFrom.HasValue) continue;
+                        if ((gear == Tender.Gear.GateBoard || gear == Tender.Gear.UpperGate) && craft.Shut == 0 && !sightFrom.HasValue) continue;
+                        var fit = craft.Fit(harbor,gear);
+                        if (GearBlocks(fit,a,y,b,yTo,pad,height)) return true;
+                    }
+                    bool lowered = source.HeadY == Tender.Drop && craft.HeadY == Tender.Drop &&
+                                   y >= source.Floor(a)-.06f;
+                    if (TenderBlocks(source.Local(a),y-source.Sole,craft.Local(b),yTo-craft.Sole,pad,height,
+                                     sightFrom.HasValue,lowered)) return true;
+                }
+                else if (LaunchBlocks(a-source.Center,y,b-boat,yTo,pad,height)) return true;
+            }
             // A supported body may slide along the top face. Sight and
             // reach keep the exact endpoints, including a grazing hit.
             if (well is Wellhead head &&
@@ -168,9 +230,12 @@ namespace Labyrinth.Checks.Journey
             for (int x = Tile(MathF.Min(a.X, b.X) - pad); x <= Tile(MathF.Max(a.X, b.X) + pad); x++)
             {
                 if (!solids.TryGetValue((x, z), out var list)) continue;
-                foreach (var s in list)
+                foreach (var (s, round) in list)
                 {
                     if (s.Top <= low || (cargo && s.Center.Equals(works.Chest))) continue;
+                    // The walking projection uses the continuous pitch
+                    // through the opening. Sight still meets each deck.
+                    if (!sightFrom.HasValue && (shipBoards.Contains(s) || loftBoards.Contains(s))) continue;
                     Point start = a, end = b;
                     // For an inclined sight line, intersect only the part of
                     // the ray below the top. A rim is lower than the handle.
@@ -181,6 +246,14 @@ namespace Labyrinth.Checks.Journey
                         if (sightFrom.Value > s.Top) start = cut; else end = cut;
                     }
                     if (!Hit(start - s.Center, end - s.Center, s.Half + extra)) continue;
+                    if (round)
+                    {
+                        // Unity fits a cylinder to each bole. The square
+                        // indexes the tiles but its corners have no bark.
+                        Point line = end - start;
+                        float t = line.Squared == 0 ? 0 : Rules.Clamp((s.Center - start).Dot(line) / line.Squared, 0, 1);
+                        if ((start + line * t).Distance(s.Center) >= s.Half.X + pad) continue;
+                    }
                     if (headers.TryGetValue(s, out float underside))
                     {
                         if (high <= underside) continue;
@@ -208,10 +281,17 @@ namespace Labyrinth.Checks.Journey
             for (int x = Tile(at.X - pad); x <= Tile(at.X + pad); x++)
             {
                 if (!solids.TryGetValue((x, z), out var list)) continue;
-                foreach (var s in list)
+                foreach (var (s, round) in list)
                 {
-                    if (s.Top <= low || headers.TryGetValue(s, out float underside) && high <= underside) continue;
+                    if (s.Top <= low || loftBoards.Contains(s) ||
+                        headers.TryGetValue(s, out float underside) && high <= underside) continue;
                     Point d = clear - s.Center;
+                    if (round)
+                    {
+                        float overlap = s.Half.X + pad - d.Length;
+                        if (overlap > 0 && overlap <= pad + .05f) clear += d.Unit * (overlap + .001f);
+                        continue;
+                    }
                     float dx = s.Half.X + pad - MathF.Abs(d.X), dz = s.Half.Z + pad - MathF.Abs(d.Z);
                     if (dx <= 0 || dz <= 0 || MathF.Min(dx, dz) > pad + .05f) continue;
                     clear += dx < dz ? new Point(d.X < 0 ? -dx - .001f : dx + .001f, 0) : new Point(0, d.Z < 0 ? -dz - .001f : dz + .001f);
@@ -235,7 +315,7 @@ namespace Labyrinth.Checks.Journey
         internal static bool SweepsSlab(HistoricalSlab slab, Point a, float ay, Point b, float by, float radius)
         {
             if (!slab.Blocks(a, ay - radius, b, by - radius, radius, 2 * radius)) return false;
-            if (radius == 0) return true;
+            if (radius == 0 || slab.Watch != null) return true;
 
             Point p = a - slab.Center, q = b - slab.Center;
             var start = new Vector3(p.Dot(slab.Along), ay, p.Dot(slab.Along.Right));
@@ -286,6 +366,8 @@ namespace Labyrinth.Checks.Journey
 
         public bool Clear(Point a, float yA, Point b, float yB, float radius = 0)
         {
+            if (MathF.Min(yA, yB) - radius < Harbor.Deck &&
+                StairBlocks(a - harbor.Ship, yA, b - harbor.Ship, yB, radius)) return false;
             if (HitsRail(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
             foreach (var part in machinery)
                 if (part.Crosses(a, yA - radius, b, yB - radius, radius, 2 * radius)) return false;
@@ -305,27 +387,133 @@ namespace Labyrinth.Checks.Journey
             return true;
         }
 
+        // Clip sight in the inclined frame of the actual stair bearing.
+        static bool StairBlocks(Point a, float ay, Point b, float by, float radius)
+        {
+            float t0 = 0, t1 = 1;
+            bool Cut(float from, float to, float low, float high)
+            {
+                low -= radius; high += radius;
+                if (from == to) return from >= low && from <= high;
+                float min = (low - from) / (to - from), max = (high - from) / (to - from);
+                t0 = MathF.Max(t0, MathF.Min(min, max));
+                t1 = MathF.Min(t1, MathF.Max(min, max));
+                return t0 <= t1;
+            }
+            if (!Cut(a.X, b.X, ShipLayout.Inner, ShipLayout.Outer)) return false;
+            float run = ShipLayout.Run, drop = ShipLayout.Drop;
+            float length = MathF.Sqrt(run * run + drop * drop);
+            var dir = new Point(run, drop) * (1 / length);
+            float toe = ShipLayout.Toe, sole = ShipLayout.Floor;
+            Point p = new Point(a.Z - toe, ay - sole);
+            Point q = new Point(b.Z - toe, by - sole);
+            return Cut(p.Dot(dir), q.Dot(dir), 0, length) &&
+                   Cut(p.Dot(dir.Right), q.Dot(dir.Right), 0, ShipLayout.DeckThickness);
+        }
+
         static bool Inside(Point d, float halfX, float halfZ) =>
             MathF.Abs(d.X) <= halfX && MathF.Abs(d.Z) <= halfZ;
+
+        static bool GearBlocks(Tender.Contact fit, Point a, float ay, Point b, float by, float pad, float height)
+        {
+            float enter = 0, exit = 1;
+            bool Cut(float p, float q, float half)
+            {
+                if (p == q) return MathF.Abs(p) <= half;
+                float s = (-half-p)/(q-p), t = (half-p)/(q-p);
+                enter = MathF.Max(enter,MathF.Min(s,t));
+                exit = MathF.Min(exit,MathF.Max(s,t));
+                return enter <= exit;
+            }
+            Point f = Point.Forward(fit.Yaw);
+            float pitch = fit.Pitch, roll = fit.Roll, halfY = height*.5f;
+            float ca = MathF.Cos(pitch), sa = MathF.Sin(pitch), cb = MathF.Cos(roll), sb = MathF.Sin(roll);
+            (float X, float Y, float Z) Local(Point q, float y)
+            {
+                q -= fit.At;
+                y += halfY-fit.Y;
+                float x = q.Dot(f.Right), z = q.Dot(f), h = ca*y+sa*z;
+                return (cb*x+sb*h,cb*h-sb*x,ca*z-sa*y);
+            }
+            var p = Local(a,ay); var q = Local(b,by);
+            return Cut(p.X,q.X,fit.Half.X + MathF.Abs(cb)*pad+MathF.Abs(sb)*halfY) &&
+                Cut(p.Z,q.Z,fit.Half.Z + ca*pad+MathF.Abs(sa)*halfY) &&
+                Cut(p.Y,q.Y,.5f*fit.Height + MathF.Abs(ca*cb)*halfY+(MathF.Abs(sa)+MathF.Abs(sb))*pad);
+        }
+
+        static bool TenderBlocks(Point a, float ay, Point b, float by, float pad, float height, bool ray, bool lowered)
+        {
+            for (int i = 0; i < Tender.Boards.Count; ++i)
+            {
+                var part = Tender.Boards[i];
+                if (!ray && part.Kind == ShipLayout.Part.Deck &&
+                    (part.Top < Tender.Drop || lowered || MathF.Max(ay,by) > Tender.Drop-.24f ||
+                     a.Z < Tender.Head && b.Z <= a.Z+.0001f)) continue;
+                if (MathF.Min(ay,by) >= part.Top || MathF.Max(ay,by)+height <= part.Bottom) continue;
+                float enter = 0, exit = 1;
+                if (ay != by)
+                {
+                    float low = (part.Bottom-height-ay)/(by-ay), high = (part.Top-ay)/(by-ay);
+                    enter = MathF.Max(0, MathF.Min(low,high));
+                    exit = MathF.Min(1, MathF.Max(low,high));
+                }
+                Point start = a - part.Center;
+                if (Hit(start+(b-a)*enter, start+(b-a)*exit, part.Half+new Point(pad,pad))) return true;
+            }
+            return false;
+        }
+
+        bool LaunchBlocks(Point a, float ay, Point b, float by, float pad, float height)
+        {
+            if (launch[1] && QuayFitting.Crosses(LaunchLayout.Mast, LaunchLayout.MastRadius,
+                Harbor.Deck, Harbor.Deck + LaunchLayout.MastHeight, a, ay, b, by, pad, height)) return true;
+            const float top = Harbor.Deck + LaunchLayout.SeatHeight;
+            if (MathF.Min(ay,by) >= top || MathF.Max(ay,by) + height <= Harbor.Deck) return false;
+            float enter = 0, exit = 1;
+            if (ay != by)
+            {
+                float heel = (Harbor.Deck-height-ay)/(by-ay), crown = (top-ay)/(by-ay);
+                enter = MathF.Max(0, MathF.Min(heel,crown));
+                exit = MathF.Min(1, MathF.Max(heel,crown));
+            }
+            Point half = LaunchLayout.BenchHalf + new Point(pad,pad);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                if (!launch[side+1]) continue;
+                Point offset = a - LaunchLayout.Bench(side);
+                if (Hit(offset+(b-a)*enter, offset+(b-a)*exit, half)) return true;
+            }
+            return false;
+        }
 
         float Floor(BodyId id, Point p, float y, out Support surface)
         {
             if (harbor.OnShip(p))
             {
-                if (p.Distance(harbor.Cradle) <= Mechanics.CradleRadius)
+                if (y > Harbor.Deck - .5f && p.Distance(harbor.Cradle) <= Mechanics.CradleRadius)
                 {
                     surface = Support.Cradle;
                     return Harbor.Deck + Harbor.Lip;
                 }
                 surface = Support.Ship;
-                return Harbor.Deck;
+                return ShipLayout.Bearing(p - harbor.Ship, y);
             }
-            if (Inside(p - boat, Harbor.BoatHalfWidth, Harbor.BoatHalfLength))
+            if (craft.Contains(p))
             {
                 surface = Support.Boat;
+                if (craft.Davits) return (int)id < Rules.Crew ? TenderStep.Bearing(craft, p) : craft.Floor(p);
+                int side = p.X < boat.X ? -1 : 1;
+                if (launch[side+1] && y >= Harbor.Deck + LaunchLayout.SeatHeight - .12f &&
+                    Inside(p - boat - LaunchLayout.Bench(side), LaunchLayout.BenchHalf.X, LaunchLayout.BenchHalf.Z))
+                    return Harbor.Deck + LaunchLayout.SeatHeight;
                 return Harbor.Deck;
             }
             if (harbor.OnPier(p)) { surface = Support.Pier; return Harbor.Deck; }
+            if (tower.Winding && (p - tower.Center).Squared <= LightStation.Rim * LightStation.Rim)
+            {
+                surface = Support.Ground;
+                return tower.Datum + LightStation.Bearing(p - tower.Center, y - tower.Datum);
+            }
             Block bridge = site.Port.Bridge;
             if (bridge.Contains(p)) { surface = Support.Bridge; return bridge.Top; }
             if (Inside(p - works.Pan, Mechanics.PanHalf, Mechanics.PanHalf))
@@ -351,11 +539,13 @@ namespace Labyrinth.Checks.Journey
             if (boards.TryGetValue((Tile(p.X), Tile(p.Z)), out var room))
             {
                 float bearing = float.NegativeInfinity;
-                foreach (var step in room)
+                foreach (var (step, _) in room)
                     if (step.Contains(p, Interior.SupportTolerance)) bearing = MathF.Max(step.Top, bearing);
                 if (bearing > float.NegativeInfinity)
                 {
                     surface = Support.Other;
+                    foreach (var loft in galleries)
+                        bearing = MathF.Max(bearing, loft.Bearing(p, y));
                     return bearing;
                 }
             }
@@ -370,7 +560,7 @@ namespace Labyrinth.Checks.Journey
             for (int j = 0; j < relief.Masonry.Count; j++)
             {
                 var slab = relief.Masonry[j];
-                if (slab.Contains(p) && y >= slab.Top - .22f && slab.Top > floor)
+                if (slab.Watch == null && slab.Contains(p) && y >= slab.Top - .22f && slab.Top > floor)
                 {
                     surface = slab.Kind == Feature.Bridge ? Support.Bridge : Support.Other;
                     floor = slab.Top;
@@ -408,15 +598,41 @@ namespace Labyrinth.Checks.Journey
             if (!drive.Start.On(Support.Boat)) return v;
             float change = .75f * (Mechanics.Gravity * Rules.Seconds - drive.Vertical);
             if (change <= 0) return v;
-            Point deck = (motion.BoatTo - motion.Boat) * Rules.Hz;
+            Point deck = motion.Launch.DriftTo(motion.LaunchTo, drive.Start.Position) * Rules.Hz;
             Point slip = v - deck;
             return slip.Squared <= change * change ? deck : v - slip.Unit * change;
+        }
+
+        // The engine fits cylinders to the hoops, piles and tower sections.
+        // A grazing load loses the inward part of its drive at contact. A
+        // full stop here lets the porter walk right through a stranded load.
+        // Recheck the entire projected chord against all solids below.
+        Point AlongQuay(in BodyDrive d, Point velocity)
+        {
+            Body b = d.Start;
+            if (velocity.Squared == 0) return velocity;
+            foreach (var part in quay)
+            {
+                Point end = b.Position + velocity * Rules.Seconds;
+                if (!part.Blocks(b.Position, b.Y, end, b.Y, d.Radius, d.Height)) continue;
+                for (int j = 0; j < part.Count; ++j)
+                {
+                    var s = part.Section(j);
+                    if (b.Y >= s.Top || b.Y + d.Height <= s.Bottom) continue;
+                    // Leave half a millimetre for rounding the tangent back
+                    // to world coordinates. Keep the exact solid test.
+                    velocity = GuardianContacts.Slide(b.Position - part.SectionCenter(j), velocity,
+                                                      s.Radius + d.Radius + .0005f, false);
+                }
+            }
+            return velocity;
         }
 
         public void Solve(MotionFrame motion, ContactReport report)
         {
             deferred.Retry(motion);
             boat = motion.BoatTo;
+            craft = motion.LaunchTo;
             Point stone = motion[BodyId.Ballast].Start.Position;
             for (int i = 0; i < at.Length; i++)
             {
@@ -427,17 +643,30 @@ namespace Labyrinth.Checks.Journey
                 bottom[i] = b.Y;
                 if (!b.Active || d.Fixed) continue;
                 bool loose = id == BodyId.Tideglass || id == BodyId.Barrel;
-                Point drive = loose ? Slide(motion, d) : d.Velocity;
+                Point drive = loose ? AlongQuay(d, Slide(motion, d)) : d.Velocity;
                 Point q = b.Position + drive * Rules.Seconds;
                 float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vertical * Rules.Seconds;
                 if (id == BodyId.Ballast) q = stone;
-                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass) ||
+                if (Blocked(b.Position, q, b.Y, b.Y + d.Height, d.Radius, id == BodyId.Tideglass, boatFrom: motion.Launch) ||
                     relief.InsideRock(q, b.Y, d.Radius) ||
                     relief.HitsEdge(q, b.Y, site.Sample(q).Y, d.Radius, d.Height) ||
                     relief.Blocked(b.Position, b.Y + .22f, q, b.Y + .22f, d.Radius,
                                    MathF.Max(0, d.Height - .22f), step: true))
-                    q = yielding && i < Rules.Crew && Free(b.Position, b.Y, b.Y + d.Height, d.Radius, out Point freed) ? freed : b.Position;
+                {
+                    // A stopped rider still shares the moving boat's drift.
+                    // Recheck that path against any independent obstruction.
+                    Point carry = b.Position + motion.Launch.DriftTo(craft,b.Position);
+                    if (craft.Davits && i < Rules.Crew && b.On(Support.Boat) &&
+                        !Blocked(b.Position,carry,b.Y,b.Y+d.Height,d.Radius,false,boatFrom:motion.Launch))
+                    {
+                        q = carry;
+                        float rise = TenderStep.Bearing(craft, q) - TenderStep.Bearing(motion.Launch, b.Position);
+                        vertical = rise * Rules.Hz - Mechanics.Gravity * Rules.Seconds;
+                        y = b.Y+vertical*Rules.Seconds;
+                    }
+                    else q = yielding && i < Rules.Crew && Free(b.Position, b.Y, b.Y + d.Height, d.Radius, out Point freed) ? freed : b.Position;
+                }
                 if (i < Rules.Crew) Push(b.Position, ref q, ref stone);
                 bool rim = false;
                 if (id == BodyId.Tideglass)
@@ -472,7 +701,7 @@ namespace Labyrinth.Checks.Journey
                         var s = part.Section(j);
                         if (s.Top <= floor || s.Top > b.Y) continue;
                         reach = s.Radius + d.Radius;
-                        if (distance >= reach * reach) continue;
+                        if ((q - part.SectionCenter(j)).Squared >= reach * reach) continue;
                         floor = s.Top;
                         surface = Support.Other;
                     }
@@ -585,7 +814,10 @@ namespace Labyrinth.Checks.Journey
                         floor = Floor(id, q, b.Y, out surface);
                     }
                     if (floor - b.Y > 0.22f)
-                        throw new InvalidDataException($"Unsupported step for {id} at {q}: {floor - b.Y} m");
+                        throw new InvalidDataException($"Unsupported step for {id} at {q}: {floor - b.Y} m, " +
+                            $"{b.Support} to {surface}, phase {motion.Launch.Tick} to {craft.Tick}, " +
+                            $"local {motion.Launch.Local(b.Position)} to {craft.Local(q)}, " +
+                            $"sole {b.Y-motion.Launch.Sole:F3} to {floor-craft.Sole:F3}");
                     y = floor;
                     vertical = 0;
                     report.Bear(id, surface, 1, d.Kg * Mechanics.Gravity * Rules.Seconds);
@@ -625,7 +857,10 @@ namespace Labyrinth.Checks.Journey
             machinery.Clear();
             solids.Clear();
             boards.Clear();
+            loftBoards.Clear();
+            galleries.Clear();
             headers.Clear();
+            shipBoards.Clear();
         }
     }
 

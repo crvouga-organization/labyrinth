@@ -29,6 +29,8 @@ namespace Labyrinth.Rendering
         readonly Flock gulls, crows, herons;
         readonly Yard yard;
         readonly Swarms swarms;
+        public readonly ApiaryFlight Bees;
+        public readonly FlightCalls Flights;
         readonly AnimalCry[] cries = new AnimalCry[24];
         readonly ulong seed;
         ulong tick = ulong.MaxValue;
@@ -43,14 +45,17 @@ namespace Labyrinth.Rendering
         {
             seed = Rules.Stream(island.Seed, 0xbea57);
             Places = new AnimalPlaces(island, plan, token);
-            if (routes != null) wild = new AnimalWild(island, routes, supports, Places.Fate, Places.Plenty, seed);
+            if (routes != null) Flights = new FlightCalls(island, News, Places.Quay, routes);
+            if (routes != null) wild = new AnimalWild(island, routes, supports, seed);
             float Ground(Point p) => System.MathF.Max(Harbor.Sea, island.Sample(p).Y);
             herd = new AnimalHerd(island.Seed, Ground);
-            gulls = new Flock(AnimalKind.Gull, Places.Gulls, Most(14), 4, 15, 9, new Flock.Nerve(5.5f, 14), Rules.Stream(seed, 1), Ground);
+            gulls = new Flock(AnimalKind.Gull, Places.Gulls, Most(14), 4, 15, 9, new Flock.Nerve(5.5f, 14), Rules.Stream(seed, 1), Ground, Places.Quay);
             crows = new Flock(AnimalKind.Crow, Places.Crows, Most(16), 5, 9, 5, new Flock.Nerve(3.2f, 8.5f), Rules.Stream(seed, 2), Ground);
             herons = new Flock(AnimalKind.Heron, Places.Waders, 6, 2, 26, 9, new Flock.Nerve(11, 16), Rules.Stream(seed, 5), Ground);
             yard = new Yard(Places, Rules.Stream(seed, 3));
             swarms = new Swarms(Places, lamps, Rules.Stream(seed, 4));
+            var apiary = Apiary.For(island, plan);
+            if (apiary != null && apiary.Flights.Count != 0) Bees = new ApiaryFlight(apiary, seed);
         }
 
         // Where the lamps of an island hang.
@@ -66,6 +71,8 @@ namespace Labyrinth.Rendering
         // Fill in News first: the time, the weather, the eye and whoever is about.
         public void Step()
         {
+            Bees?.Observe(News);
+            Flights?.Clear();
             Cries = 0;
             if (News.Tick == tick) return;
             tick = News.Tick;
@@ -88,6 +95,7 @@ namespace Labyrinth.Rendering
                 if (kind == 1 && News.Night > .5f || News.Rain > .6f) continue;
                 for (int i = 0; i < flock.Count; i++)
                 {
+                    if (flock.Visitor == i) continue;
                     ulong own = Rules.Stream(seed, (ulong)(kind * 100 + i + 50));
                     ulong every = (ulong)(Rules.Hz * (11 + 17 * Rules.Unit(own, 1)));
                     if (News.Tick % every != (ulong)(Rules.Unit(own, 2) * every)) continue;
@@ -106,7 +114,7 @@ namespace Labyrinth.Rendering
         public void Show(IReadOnlyList<ActorPose> before, IReadOnlyList<ActorPose> after, in WildPassage passage, AnimalSheet sheet)
         {
             if (after != null) herd.Show(before, after, News.Alpha, (float)(News.Seconds % 3600), sheet);
-            wild?.Show(News, passage, sheet);
+            wild?.Show(News, passage, sheet, Flights);
             gulls.Show(News, sheet); crows.Show(News, sheet); herons.Show(News, sheet); yard.Show(News, sheet); swarms.Show(News, sheet);
         }
 

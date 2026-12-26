@@ -78,10 +78,7 @@ namespace Labyrinth.Art
                 if (swine)
                 {
                     var baseTooth = V.Lerp(jaw, front, .776f) + half * new V(s * .787f, -.581f, 0);
-                    mesh.Loft(6, Hide, baseTooth - Y * .021f, baseTooth + new V(.028f * s, .106f, .059f),
-                        Belt(Head, baseTooth, .013f, .014f, 0x955e39),
-                        new Section(Head, baseTooth + new V(.022f * s, .023f, .032f), X * .015f, Z * .017f, 0xe9bf83),
-                        new Section(Head, baseTooth + new V(.031f * s, .073f, .053f), X * .009f, Z * .013f, 0xffe1af));
+                    Tusk(baseTooth, s);
                 }
                 if (Canine || Cat || form == Creature.Otter || pink || form == Creature.Weasel)
                 {
@@ -159,12 +156,14 @@ namespace Labyrinth.Art
         {
             float r = cut.Cheek;
             bool round = form == Creature.Otter || form == Creature.Weasel || form == Creature.Rodent;
+            bool boar = form == Creature.Boar;
             for (int i = 0; i < 2; ++i)
             {
                 int s = Sides[i], b = Ear + i;
                 V p = ears[i] = jaw + r * new V(s * .556f, .633f, -.116f);
                 float flare = form == Creature.Deer || form == Creature.Goat ? .875f : round ? .578f : .338f;
                 V tip = p + cut.EarHeight * new V(s * flare, .906f, form == Creature.Hare ? -.26f : -.177f);
+                if (boar) tip = p + cut.EarHeight * new V(s * .648f, .948f, .068f);
                 V a = p - Y * r * .215f;
                 float width = form == Creature.Hare ? r * .351f : form == Creature.Rodent ? r * .636f :
                               round ? cut.EarHeight * .656f : r * .544f;
@@ -176,7 +175,7 @@ namespace Labyrinth.Art
                 {
                     // Roll the rim over a hollow central ear. A pinker
                     // inner fold and dark backing turn together at the root.
-                    mesh.Coat(b, Fur, round ? 5 : 6, 11, a, tip, cut.Pelt, edge, (t, phi) =>
+                    mesh.Coat(b, Fur, boar ? 4 : round ? 5 : 6, boar ? 8 : 11, a, tip, cut.Pelt, edge, (t, phi) =>
                     {
                         float d = Sin(phi), rim = Cos(phi);
                         float shape = Sqrt(4 * t * (1 - t)) * (round ? 1 : 1.21f - .66f * t);

@@ -70,7 +70,7 @@ namespace Labyrinth.Rendering
 
     // One foe between two of the authority's ticks: its place, its pose, the
     // way from the last pose into the next, and the jolt of a blow that landed.
-    internal sealed class FoeActor
+    internal sealed partial class FoeActor
     {
         public Flesh Flesh { get; private set; }
         public Bone[] Bones { get; private set; } = Array.Empty<Bone>();
@@ -94,7 +94,8 @@ namespace Labyrinth.Rendering
 
         // False if there is nothing left of it to draw. Where it is and how far
         // it has walked are always kept. Its joints only move if they are seen to.
-        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt, Vector3? prey, bool bend = true)
+        public bool Show(int index, in Foe before, in Foe foe, in Mind mind, float ground, float alpha, float time, float dt,
+                         Vector3? prey, bool bend = true, IIsland land = null, List<HoundStep> steps = null, int ticksBetween = 1)
         {
             if (!foe.Alive && foe.Timer >= FoeMotion.Remains) { known = false; return false; }
             bool steady = before.Kind == foe.Kind && before.At.Distance(foe.At) < 2;
@@ -116,21 +117,37 @@ namespace Labyrinth.Rendering
                 mixed = 0;
             }
             if (foe.Timer > began) began = foe.Timer;
-            if (foe.Health < health && foe.Alive) jolt = Foes.Boss(kind) ? .3f : 1;
+            if (foe.Health < health && foe.Alive) jolt = 1;
             health = foe.Health;
 
-            var step = at - last;
-            last = at; step.Y = 0;
-            float moved = step.Length();
-            if (moved < 2 && dt > 0)
+            float yaw = foe.Yaw;
+            if (steady) yaw = before.Yaw + Angle(foe.Yaw - before.Yaw) * alpha;
+            Vector3 step = at - last;
+            last = at;
+            float moved = Sqrt(step.X * step.X + step.Z * step.Z);
+            float advance = 1;
+            bool track = kind == FoeKind.Hound && steady && land != null && state is FoeState.Chase or FoeState.Prowl;
+            if (track)
+            {
+                // A first sighting mid-charge has no rendered history.
+                // Estimate its speed from the two authority snapshots.
+                Vector3 delta = fresh ? Lift(foe) - Lift(before) : step;
+                float turn = Angle(fresh ? foe.Yaw - before.Yaw : yaw - lastYaw);
+                float spanSeconds = fresh ? Max(1, ticksBetween) * Rules.Seconds : dt;
+                moved = Stride(delta, turn, fresh ? foe.Yaw : yaw, spanSeconds, fresh, out advance);
+            }
+            else { curve = 0; contact = false; }
+            lastYaw = yaw;
+            if (!fresh && moved < 2 && dt > 0)
             {
                 // A longer stride at a run must not throw the feet into another
                 // part of the step, so what lies behind it stretches as well.
                 float was = Stretch();
                 pace += (moved / dt - pace) * (1 - Exp(-12 * dt));
                 walked = (walked * Stretch() / was + moved) % 1000;
-                if (moved > .002f)
+                if (!track && moved > .002f)
                 {
+                    step.Y = 0;
                     var ahead = Vector3.Transform(step / moved, Quaternion.CreateFromYawPitchRoll(-foe.Yaw, 0, 0));
                     way = Vector3.Lerp(way, ahead, 1 - Exp(-14 * dt));
                 }
@@ -146,13 +163,12 @@ namespace Labyrinth.Rendering
             }
             bool count = foe.Timer < 0; // a charge under way counts up to nothing
             float ticks = count ? foe.Timer - 1 + alpha : foe.Timer + 1 - alpha;
-            float yaw = foe.Yaw;
-            if (steady) yaw = before.Yaw + Angle(foe.Yaw - before.Yaw) * alpha;
             var stance = new Stance
             {
                 Kind = kind, State = state, Ticks = ticks, Walked = walked, Pace = pace, Seconds = time,
                 Progress = !foe.Alive ? (foe.Timer + alpha) / FoeMotion.Remains : count ? Rules.Clamp(1 + ticks / 26, 0, 1) : Rules.Clamp(1 - ticks / Math.Max(1, span), 0, 1),
-                Drift = Atan2(way.X, way.Z), Phase = mind.Phase, Own = index * .618034f % 1, Lift = at.Y - ground < .3f ? 0 : at.Y - ground
+                Drift = Atan2(way.X, way.Z), Curve = curve, Travel = advance, Phase = mind.Phase,
+                Own = index * .618034f % 1, Lift = at.Y - ground < .3f ? 0 : at.Y - ground
             };
             if (prey is Vector3 p && foe.Alive)
             {
@@ -164,7 +180,41 @@ namespace Labyrinth.Rendering
                     stance.Rise = Rules.Clamp(Atan2(d.Y - card.Height * .85f, flat), -.7f, .7f);
                 }
             }
-            if (mixed < 1) mixed = Min(1, mixed + dt / Blend(state));
+            // The clock is also present on a late join during a rise.
+            if (kind == FoeKind.Hound && state == FoeState.Prowl && mind.Clock > Foes.HoundRise)
+            {
+                float elapsed = 2 * Foes.HoundRise - mind.Clock - (1 - alpha) * Max(1, ticksBetween);
+                mixed = Rules.Clamp(elapsed / Foes.HoundRise, 0, 1);
+                if (fresh)
+                {
+                    var curled = stance;
+                    curled.State = FoeState.Rest;
+                    curled.Seconds -= elapsed * Rules.Seconds;
+                    FoesMotion.Pose(Flesh, curled, from);
+                }
+            }
+            else if (mixed < 1) mixed = Min(1, mixed + dt / Blend(state));
+
+            Vector3 prior = At;
+            Quaternion heading = Turn;
+            // On contact the weapon is still against the body. Take
+            // 50 ms to recoil and the next 150 ms to settle again.
+            float back = Rules.Ease((1 - jolt) * 4) * Rules.Ease(jolt / .75f);
+            if (Foes.Boss(kind)) back *= Rules.Ease(.3f);
+            jolt = Max(0, jolt - dt * 5);
+            Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
+            At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back + Behind(kind));
+            bool deck = false;
+            if (kind == FoeKind.Hound && land != null)
+            {
+                // A raised support takes precedence over the ground below.
+                deck = Abs(land.Sample(foe.At).Y - foe.Y) > .02f;
+                if (!deck) Bank(land, foe, yaw);
+                bool loaded = track && mixed >= 1 && bend && moved <= .8f && pace >= .12f;
+                if (loaded && contact && !fresh) stance.Planted = Plant(prior, heading);
+                contact = loaded;
+            }
+
             if (bend || fresh) FoesMotion.Pose(Flesh, stance, Bones);
             if (mixed < 1 && (bend || fresh))
             {
@@ -177,11 +227,49 @@ namespace Labyrinth.Rendering
                     to.Size = Vector3.Lerp(from[i].Size, to.Size, share);
                 }
             }
-            jolt = Max(0, jolt - dt * 5);
-            float back = Rules.Ease(jolt);
-            Turn = Quaternion.CreateFromYawPitchRoll(yaw, -.2f * back, .06f * back * (index % 2 == 0 ? 1 : -1));
-            At = at - new Vector3(Sin(yaw), 0, Cos(yaw)) * (.07f * back + Behind(kind));
+            if (kind == FoeKind.Hound && land != null)
+            {
+                if (steps == null || fresh || !bend || !foe.Alive || moved > .8f) lifted = 0;
+                else Paws(steps, index, land, deck ? foe.Y : null);
+            }
             return true;
+        }
+
+        // Four feet span a different patch from the attack centre. Fit
+        // their rest bearings to the local grade, including Behind().
+        void Bank(IIsland land, in Foe foe, float yaw)
+        {
+            Point centre = new Point(At.X, At.Z);
+            Point forward = Point.Forward(yaw);
+            Vector3[] joints = Flesh.Joints;
+            Block bridge = land.Port.Bridge;
+            float Pad(int paw)
+            {
+                var v = joints[paw + 2];
+                Point p = centre + forward * v.Z + forward.Right * v.X;
+                return bridge.Contains(p) ? bridge.Top : land.Sample(p).Y;
+            }
+            float fl = Pad(Cat.FrontL), fr = Pad(Cat.FrontR), hl = Pad(Cat.HindL), hr = Pad(Cat.HindR);
+            Vector3 a = joints[Cat.FrontR + 2], b = joints[Cat.HindR + 2];
+            float rise = ((fl + fr) - (hl + hr)) * .5f / (a.Z - b.Z);
+            float side = ((fr - fl) + (hr - hl)) * .5f / (a.X + b.X);
+            float y = (fl + fr + hl + hr) * .25f - rise * (a.Z + b.Z) * .5f;
+            // Do not fit a vertical wall at the edge of a ledge.
+            float tilt = Sqrt(side * side + rise * rise);
+            if (tilt > 1) { side /= tilt; rise /= tilt; }
+            float normal = Sqrt(1 + side * side + rise * rise);
+            Turn *= Quaternion.Normalize(new Quaternion(-rise, 0, side, 1 + normal));
+            float step = Foes.Card(foe.Kind).Height * .5f;
+            At = new Vector3(At.X, At.Y + Rules.Clamp(y - At.Y, -step, step), At.Z);
+        }
+
+        // The body follows the same sounding toy and remembered
+        // position as the feet. No live target after it winds down.
+        internal static Vector3? Heard(in Foe f, in Mind mind, RunState run)
+        {
+            if (f.Kind != FoeKind.Hound || f.State != FoeState.Prowl || f.Target >= 0 ||
+                run.Bird <= 0 || !mind.Aim.Equals(run.BirdAt)) return null;
+            return new Vector3(mind.Aim.X, run.BirdY + .2f, mind.Aim.Z);
         }
 
         // The authority keeps the middle of a foe clear of people. What goes on
@@ -189,12 +277,16 @@ namespace Labyrinth.Rendering
         // it is drawn that much further back. "foes --reel" holds it to that.
         internal static float Behind(FoeKind kind) => kind switch { FoeKind.Hunter => .55f, FoeKind.Hound => .3f, _ => 0 };
 
-        float Stretch() => kind switch
-        {
-            FoeKind.Hound or FoeKind.Hunter or FoeKind.Rat => Rig.Stretch(pace, true),
-            FoeKind.Pilferer or FoeKind.Listener or FoeKind.Tethered or FoeKind.Crier or FoeKind.Doorward or FoeKind.Sentinel or FoeKind.Warden or FoeKind.BlindKing => Rig.Stretch(pace, false),
-            _ => 1
-        };
+        bool Upright => kind is FoeKind.Pilferer or FoeKind.Listener or FoeKind.Tethered or FoeKind.Crier or
+            FoeKind.Doorward or FoeKind.Sentinel or FoeKind.Warden or FoeKind.BlindKing;
+
+        float Stretch() => Upright ? Rig.Stretch(pace, false) :
+            kind is FoeKind.Hound or FoeKind.Hunter or FoeKind.Rat ? Rig.Stretch(pace, true) : 1;
+
+        // Follow the middle of the rib cage even when it leans away
+        // from the vertical line through the feet.
+        public Vector3? Torso => known && Upright ? Vector3.Lerp(Joint(Man.Chest),
+            (Joint(Man.ArmL) + Joint(Man.ArmR)) * .5f, .5f) : (Vector3?)null;
 
         // Where one of its joints is now, in the world.
         public Vector3 Joint(int joint) => At + Vector3.Transform(Bones[joint].At, Turn);

@@ -570,7 +570,7 @@ namespace Labyrinth.Player
             Binding("1 to 3", "Food   /   Spear   /   Foot wraps");
             Binding("4", "Talk to a resident or use the job box");
             Binding("F", "Call out");
-            Binding("R", "Recover the weight");
+            Binding("R", "Recover the barrel");
             Binding("Z", "Sleep");
             Binding("N", "Next voyage or retry");
             }

@@ -26,7 +26,7 @@ namespace Labyrinth.Rendering
                         Seat(island, spot.At, .3f, out float foot);
                         Put(laid, "barrel-b", new V(spot.At.X, Max(foot, spot.Y - .2f), spot.At.Z), spot.Facing.Yaw, .88f);
                     }
-                    else if (spot.Kind == SpotKind.Person) Pitch(laid, island, spot, (Person)spot.Arg);
+                    else if (spot.Kind == SpotKind.Person && !spot.InShop) Pitch(laid, island, spot, (Person)spot.Arg);
             for (int i = 0; i < island.Plots.Count; i++) Doorstep(laid, island, plan, i);
             return laid;
         }
@@ -76,17 +76,37 @@ namespace Labyrinth.Rendering
 
         static void Quay(List<Strewn> laid, IIsland island, RunPlan plan)
         {
-            Point landing = island.Port.Landing, toe = landing - new Point(0, Harbor.PierLength);
+            Point landing = island.Port.Landing, toe = landing - new Point(0, island.Port.Harbor.PierLength);
             var cask = QuayFitting.Cask(landing);
             Put(laid, "barrel-a", new V(cask.Center.X, cask.Datum, cask.Center.Z), .4f, QuayFitting.CaskHeight / Tall("barrel-a"));
-            Put(laid, "rope-a", new V(toe.X + 1.12f, Harbor.Deck, toe.Z + 4.6f), 1.1f, 1.15f);
-            // The boat's spare pair, out of the way along the rail.
-            Put(laid, "oar-a", new V(toe.X + 1.24f, Harbor.Deck, toe.Z + 7.1f), PI / 2 + .02f, 1);
-            Put(laid, "oar-a", new V(toe.X + 1.05f, Harbor.Deck, toe.Z + 7.3f), PI / 2 - .05f, 1);
+            var harbor = island.Port.Harbor;
+            int catchSide = harbor.Wharf.Count == 0 ? -1 : harbor.Wharf.FishSide;
+            if (harbor.Wharf.Count == 0)
+            {
+                Put(laid, "rope-a", new V(toe.X + 1.12f, Harbor.Deck, toe.Z + 4.6f), 1.1f, 1.15f);
+                Put(laid, "oar-a", new V(toe.X + 1.24f, Harbor.Deck, toe.Z + 7.1f), PI / 2 + .02f, 1);
+                Put(laid, "oar-a", new V(toe.X + 1.05f, Harbor.Deck, toe.Z + 7.3f), PI / 2 - .05f, 1);
+            }
+            else
+            {
+                // The bight lies beside the first shoreward pile. Keep the
+                // open mid-bays free for a pair of boots and a wet net.
+                Point post = QuayFitting.Station(harbor, -catchSide, 1);
+                Put(laid, "rope-a", new V(post.X + catchSide * .40f, Harbor.Deck, post.Z + .39f), 1.1f, 1.15f);
+                // The apron has a strip of boards against each cheek of
+                // the fish house. Stow one spare sweep to each side of the
+                // door, clear of both posts, with the handles by the aisle.
+                var house = harbor.Wharf.House(harbor, 0);
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    Point p = house.At(PierHouse.Front * .56f, sign * Harbor.Bay);
+                    Put(laid, "oar-a", new V(p.X, Harbor.Deck, p.Z), sign * PI / 2, 1);
+                }
+            }
             // The catch goes ashore past the cask. The net dries beside the
             // foot of the pier, on the first dry ground that nobody needs.
-            Put(laid, "basket-b", new V(toe.X - 1.24f, Harbor.Deck, toe.Z + 10.98f), .3f, 1);
-            Put(laid, "basket-b", new V(toe.X - 1.20f, Harbor.Deck, toe.Z + 10.46f), 1.2f, .92f);
+            Put(laid, "basket-b", new V(toe.X + catchSide * 1.24f, Harbor.Deck, toe.Z + 10.98f), .3f, 1);
+            Put(laid, "basket-b", new V(toe.X + catchSide * 1.20f, Harbor.Deck, toe.Z + 10.46f), 1.2f, .92f);
             for (int k = 0; k < 24; k++)
             {
                 Point p = landing + new Point((k % 2 == 0 ? -1 : 1) * (2.7f + .8f * (k / 2 % 3)), .4f + .9f * (k / 6));

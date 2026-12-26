@@ -43,12 +43,13 @@ namespace Labyrinth.Rendering
             wide = (int)MathF.Round((high.X - low.X) / Maze.Pitch) + 2; deep = (int)MathF.Round((high.Z - low.Z) / Maze.Pitch) + 2;
             east = new float[wide * deep]; north = new float[wide * deep];
             Array.Fill(east, float.MinValue); Array.Fill(north, float.MinValue);
-            var by = new List<Contracts.Block>();
+            var walls = island.FittedWalls();
+            var by = new List<int>();
             for (int i = 0; i < bays.Count; i++)
             {
                 var bay = bays[i];
                 by.Clear();
-                foreach (var wall in island.Walls) if (wall.Contains(bay.At, Maze.Pitch)) by.Add(wall);
+                for (int w = 0; w < walls.Count; ++w) if (walls[w].Contains(bay.At, Maze.Pitch)) by.Add(w);
                 for (int way = 0; way < 4; way++)
                 {
                     // A window or a banner hangs before a wall that is whole.
@@ -60,7 +61,8 @@ namespace Labyrinth.Rendering
                     for (int k = -5; k <= 5 && top > float.MinValue; k++)
                     {
                         float here = float.MinValue;
-                        foreach (var wall in by) if (wall.Contains(edge + along * (k * 1.1f), .1f)) here = MathF.Max(here, wall.Top);
+                        Point at = edge + along * (k * 1.1f);
+                        foreach (int w in by) if (walls[w].Contains(at, .1f)) here = MathF.Max(here, walls.Profile(w).Head(at));
                         top = MathF.Min(top, here);
                     }
                     if (top == float.MinValue) continue;

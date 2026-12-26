@@ -47,6 +47,12 @@ namespace Labyrinth.Audio
     // the source envelope is shared. Distance and screening affect sound alone.
     public static class CallShape
     {
+        // A known voice has a stable register. The onset varies it
+        // by at most two per cent. Zero keeps the unassigned call.
+        public static byte Tone(float voice) => (byte)Clamp(MathF.Round(128 * voice), 1, 255);
+        internal static float Pitch(byte tone, float accent) =>
+            tone == 0 ? 168 + 81 * accent : 206 * (tone / 128f) * (.98f + .04f * accent);
+
         public const float Seconds = 0.88f;
         internal const float First = 0.42f;
         internal static float Syllable(float t) => t < First ? t / First : (t - First) / 0.58f;
@@ -68,6 +74,7 @@ namespace Labyrinth.Audio
         Noise noise;
         SoundContact contact;
         GuardianVoice guardian;
+        HumanVoice human;
         int age, frames, cursor;
         float rattle, grit, dry, friction, envelope, pressure, pitch;
         float filtered, left, right, targetL, targetR, shade, targetShade, delay, targetDelay;
@@ -133,6 +140,12 @@ namespace Labyrinth.Audio
                 frames = guardian.Frames;
                 return;
             }
+            if (hit.Speech.Speaker != 0)
+            {
+                human = new HumanVoice(rate, hit, identity);
+                frames = human.Frames;
+                return;
+            }
             noise = new Noise(Stream(identity, 0x8a));
             float tuning = Tuning(identity);
             float damp = hit.Moisture, seconds, scrape;
@@ -165,6 +178,37 @@ namespace Labyrinth.Audio
                     friction = 0.27f + 0.43f * hard;
                     sparkle = water ? 0.42f : 0.24f * damp;
                     break;
+                case Cue.Rooting:
+                    // A push through soil, then the loose tips of stems
+                    // brushing back past the snout. No heel strike.
+                    float litter = hit.Surface == Footing.Grass ? 1 - .69f * damp : 0;
+                    seconds = .44f;
+                    scrape = .119f + .064f * litter;
+                    grit = .62f + .17f * litter;
+                    friction = .197f + .119f * litter - .071f * damp;
+                    sparkle = .117f + .322f * litter;
+                    attack = 1 / (.043f * rate);
+                    break;
+                case Cue.Wing:
+                    // The tone byte carries body length in centimetres.
+                    // Longer primaries make a broader, lower air stroke.
+                    float span = MathF.Min(1, hit.Tone * .0125f);
+                    seconds = .066f + .11f * span;
+                    scrape = seconds * .265f;
+                    grit = 1.08f;
+                    friction = .39f - .293f * span;
+                    attack = 1 / (.21f * seconds * rate);
+                    break;
+                case Cue.Blade:
+                    // A narrow band of displaced air and a weaker band
+                    // off the edge. Tone carries the speed in tenths of
+                    // a metre per second. Centre both on the low passage.
+                    seconds = 2 * Hazard.BladeLead * Rules.Seconds;
+                    pitch = (110 + 8 * hit.Tone) * (2 * MathF.PI / rate);
+                    amount = .82f * hit.Energy;
+                    low = 0;
+                    scrape = seconds;
+                    break;
                 case Cue.Thrust:
                     a = new Mode(rate, 83 * tuning, 0.064f, 0.49f);
                     b = new Mode(rate, 128 * tuning, 0.018f, 0.37f);
@@ -191,7 +235,7 @@ namespace Labyrinth.Audio
                     break;
                 case Cue.Call:
                 case Cue.Bird:
-                    pitch = hit.Kind == Cue.Bird ? 1710 * tuning : 168 + 81 * Unit(identity, 0x93);
+                    pitch = hit.Kind == Cue.Bird ? 1710 * tuning : CallShape.Pitch(hit.Tone, Unit(identity, 0x93));
                     seconds = hit.Kind == Cue.Bird ? 0.51f : CallShape.Seconds;
                     scrape = 0.17f; grit = 0.07f; friction = 0.52f;
                     attack = 1 / (0.018f * rate);
@@ -232,7 +276,20 @@ namespace Labyrinth.Audio
                     seconds = 0.3f; scrape = 0.034f; grit = 0.6f; friction = hit.Tone > 0 ? 0.7f : 0.3f;
                     break;
                 case Cue.Growl:
-                    // Tone is the size of the chest. Zero is a rat, three the Warden.
+                    if (hit.Tone is SoundContact.Scratching or SoundContact.Chattering)
+                    {
+                        // Claws on stone at notice, a short tooth rattle as
+                        // it gathers itself for the lunge. Each ends within
+                        // its own part of the warning.
+                        bool coiled = hit.Tone == SoundContact.Chattering;
+                        seconds = coiled ? .262f : .237f;
+                        pitch = (coiled ? 1620 : 925) * tuning;
+                        scrape = seconds; grit = 0; friction = .25f;
+                        attack = 1 / (.003f * rate);
+                        amount = .39f * hit.Energy;
+                        break;
+                    }
+                    // Zero is a small chest, three the Warden.
                     pitch = (hit.Tone switch { 0 => 310f, 1 => 118f, 2 => 71f, _ => 39f }) * tuning;
                     seconds = hit.Tone switch { 0 => 0.24f, 1 => 0.62f, 2 => 0.95f, _ => 1.7f };
                     scrape = seconds; grit = 0; friction = 0.13f;
@@ -267,7 +324,37 @@ namespace Labyrinth.Audio
                     seconds = 6; scrape = 1.4f; grit = 0.5f; friction = 0.05f;
                     attack = 1 / (0.25f * rate);
                     break;
+                case Cue.Sheave:
+                    // The dry pawl comes first, with a quieter rasp of hemp
+                    // against the groove and the hollow answer of the block.
+                    a = new Mode(rate, 179 * tuning, .051f, .32f);
+                    b = new Mode(rate, 391 * tuning, .040f, .23f);
+                    c = new Mode(rate, 871 * tuning, .034f, .15f, .021f);
+                    d = new Mode(rate, 1938 * tuning, .023f, .081f);
+                    seconds = .34f; scrape = .078f; grit = .39f; friction = .52f;
+                    break;
+                case Cue.Oar:
+                    // A cupped blade catches a low pocket of air. As it
+                    // feathers back out only the thin tail of water remains.
+                    bool leaving = hit.Tone != 0;
+                    a = new Mode(rate, 91 * tuning, .085f, leaving ? .038f : .31f);
+                    b = new Mode(rate, 173 * tuning, .047f, leaving ? .065f : .19f);
+                    c = new Mode(rate, 691 * tuning, .059f, .057f, .021f);
+                    d = new Mode(rate, 1349 * tuning, .027f, .037f, .049f);
+                    seconds = leaving ? .52f : .75f; scrape = leaving ? .18f : .13f;
+                    grit = leaving ? .33f : .67f; friction = leaving ? .32f : .13f;
+                    sparkle = leaving ? .49f : .28f;
+                    attack = 1 / ((leaving ? .013f : .0045f) * rate);
+                    break;
                 case Cue.Beast:
+                    if (hit.Tone == SoundContact.Bristle)
+                    {
+                        pitch = 112 * tuning;
+                        seconds = .32f; scrape = .14f; friction = .24f;
+                        attack = 1 / (.009f * rate);
+                        amount = .51f * hit.Energy;
+                        break;
+                    }
                     pitch = (hit.Tone switch { 0 => 1080f, 1 => 505f, 2 => 292f, _ => 610f }) * (0.93f + 0.14f * Unit(identity, 0x95));
                     seconds = hit.Tone switch { 0 => 0.92f, 1 => 0.34f, 2 => 0.19f, _ => 0.3f };
                     scrape = seconds; grit = hit.Tone == 2 ? 0.16f : 0.05f; friction = 0.42f;
@@ -331,6 +418,19 @@ namespace Labyrinth.Audio
         float Growl()
         {
             float t = age / (float)frames;
+            if (contact.Tone is SoundContact.Scratching or SoundContact.Chattering)
+            {
+                bool coiled = contact.Tone == SoundContact.Chattering;
+                float pull = coiled ? t * (2.75f + 1.25f * t) : t * (3.47f - .47f * t);
+                float u = pull - MathF.Floor(pull);
+                float grip = Ease(12 * u) * Ease(1 - u);
+                float speed = coiled ? 1.24f - .52f * u - .17f * t : .67f + u * .53f;
+                pressure += 2 * MathF.PI * pitch / rate * speed * (1 + .24f * dry);
+                if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
+                float tooth = MathF.Sin(pressure), rasp = dry * (1 + tooth * .63f);
+                float cry = coiled ? .48f * tooth + .19f * MathF.Sin(2 * pressure) : .067f * tooth;
+                return grip * (coiled ? 1 - t * .37f : .68f + .32f * t) * (rasp + cry);
+            }
             float sag = 1 + 0.22f * MathF.Sin(MathF.PI * t) - 0.2f * t;
             pressure += 2 * MathF.PI / rate * pitch * sag * (1 + 0.8f * dry);
             if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
@@ -343,6 +443,19 @@ namespace Labyrinth.Audio
         // overtones, and as much gravel as each of them has.
         float Throat()
         {
+            // Brief, low folds of the throat over an unvoiced rush
+            // through the snout. Ease the pitch down as the air runs out.
+            if (contact.Tone == SoundContact.Bristle)
+            {
+                float left = 1 - age / (float)frames;
+                float push = Ease((1 - left) * 11) * Ease(left * 1.65f);
+                pressure += 2 * MathF.PI / rate * pitch * (.78f + .45f * left + .30f * dry);
+                if (pressure > 2 * MathF.PI) pressure -= 2 * MathF.PI;
+                float pulse = MathF.Sin(pressure), edge = MathF.Cos(pressure);
+                float air = dry * (.82f + .54f * left);
+                float throat = pulse * (.49f + edge * (.66f + .92f * edge));
+                return push * (.53f * throat + air * (.62f + .27f * pulse));
+            }
             int calls = contact.Tone is 0 or 3 ? 2 : 1;
             float t = age / (float)frames * calls, u = t - (int)t;
             float bend = contact.Tone switch
@@ -379,15 +492,32 @@ namespace Labyrinth.Audio
 
         // Let a finished note ring. Interrupt a sounding syllable with
         // its usual 10 ms release, without cutting the waveform mid-cycle.
-        internal void ReleaseGuardian(GuardianKind kind)
+        internal void Release(in SoundContact next)
         {
-            if (contact.Guardian == kind && guardian.Articulating(age))
+            if (next.Guardian != GuardianKind.None && contact.Guardian == next.Guardian && guardian.Articulating(age) ||
+                next.Speech.Speaker != 0 && contact.Speech.Speaker == next.Speech.Speaker)
                 frames = Math.Min(frames, age + rate / 100);
+        }
+
+        float Sweep()
+        {
+            float t = (2f * age - frames) / frames;
+            float air = 1 - t * t;
+            float step = pitch * (.67f + .33f * air);
+            // Damped band-pass. The broadband edge reaches the ear
+            // just before the softer, lower part of the wake.
+            float n = noise.Next();
+            low += step * pressure;
+            pressure += step * (n - low - .72f * pressure);
+            dry += .18f * (n - dry);
+            return amount * air * air * (.68f * pressure + (.21f - .12f * t) * dry);
         }
 
         float Synthesize()
         {
+            if (contact.Kind == Cue.Blade) return Sweep();
             if (contact.Guardian != GuardianKind.None) return guardian.Next(age, frames);
+            if (contact.Speech.Speaker != 0) return human.Next(age, frames-age);
             float n = noise.Next();
             dry += friction * (n - dry);
             rattle = MathF.Max(rattle * 0.994f, MathF.Max(0, (MathF.Abs(n) - 0.996f) * 250));

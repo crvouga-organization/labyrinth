@@ -105,6 +105,14 @@ namespace Labyrinth.Rendering
                 Foot = new Vector3(foot.X - bed.At.X, 0, foot.Z - bed.At.Z), Along = new Vector3(along.X, 0, along.Z), Out = new Vector3(look.X, 0, look.Z),
                 Half = Half, Top = top - bed.Y, Seed = Rules.Stream(plan.Seed, 0x4d616e74 + tag)
             };
+            if (outside) face.Beyond = bed.Distant;
+            var walls = island.FittedWalls();
+            for (int i = 0; i < walls.Count; ++i)
+            {
+                if (!walls[i].Center.Equals(edge)) continue;
+                face.Bearing(walls.Profile(i), along, bed.Y);
+                break;
+            }
             for (int k = 0; k < face.Ground.Length; k++)
             {
                 Point p = foot + along * (Half * (2f * k / (face.Ground.Length - 1) - 1)) + look * .3f;
@@ -194,9 +202,8 @@ namespace Labyrinth.Rendering
                 if (over)
                 {
                     // Its top follows the coping and its foot the ground.
-                    float mid = (low + high) * .5f;
                     box.Low.Y = low - .35f; box.High.Y = face.Top + .28f;
-                    box.Lift = x => .4f * Uneven(x, .5f, 5) + .24f * Uneven(x, 1.3f, 6) - .1f;
+                    box.Lift = x => face.Head(x) - face.Top + .4f * Uneven(x, .5f, 5) + .24f * Uneven(x, 1.3f, 6) - .1f;
                 }
                 else if (!neat) box.Lift = x => .55f * (Uneven(x, .6f, 5) - .5f) + .28f * (Uneven(x, 1.3f, 6) - .5f);
                 bed.Solid.Hedge(box, look);

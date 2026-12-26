@@ -66,7 +66,7 @@ namespace Labyrinth.Art
             var front = jaw + new V(0, drop * r, cut.Nose - jaw.Z);
             V up = V.Normalize(V.Cross(jaw - collar, X));
             float breadth = hump ? 1.143f : 1;
-            float snout = swine ? .488f : form == Creature.Fox ? .326f :
+            float snout = swine ? BoarSnout : form == Creature.Fox ? .326f :
                           form == Creature.Rodent ? .298f : round ? .427f : .435f;
             // The nape and throat share rings with the shoulder. Turn the
             // ellipse toward the skull gradually so the throat never kinks.
@@ -112,6 +112,7 @@ namespace Labyrinth.Art
         // while adding roundness to the rump, shoulders and muzzle.
         void CoatLoft(int count, V rear, V tip, params Section[] shape)
         {
+            if (form == Creature.Boar) BoarBack(ref rear, shape);
             if (!fine)
             {
                 var sparse = new Section[shape.Length / 2 + 1];
@@ -135,6 +136,7 @@ namespace Labyrinth.Art
                     Mid(a.Side, b.Side, c.Side, d.Side), Mid(a.Up, b.Up, c.Up, d.Up), b.Back, c.Belly, other, default, mix);
             }
             mesh.Loft(count, Fur, rear, tip, fitted);
+            if (form == Creature.Boar) GuardHair(fitted);
         }
 
         void TailCoat(bool dormouse, bool outline)
@@ -149,6 +151,7 @@ namespace Labyrinth.Art
             V lift = Y * (form == Creature.Goat || form == Creature.Cat ? .076f : -Min(.49f * cut.High, .49f * cut.Brush));
             if (form == Creature.Hare || form == Creature.Deer) lift = Y * .03f;
             V point = hip + toward + lift;
+            if (form == Creature.Boar) point -= Y * .068f;
             sweep = V.Lerp(hip, point, .57f) - Y * (.097f * cut.Brush);
             float root = form == Creature.Otter ? 1.24f : .61f;
             if (outline && form != Creature.Otter)
@@ -175,6 +178,15 @@ namespace Labyrinth.Art
                     bands[i] = Belt(Tail, at, radius, radius, stripe, stripe, Tip, Rules.Ease((t - .36f) * 2.3f));
                 }
                 mesh.Loft(fine ? 6 : 4, Fur, hip + Z * .02f, point, bands);
+                return;
+            }
+            if (form == Creature.Boar)
+            {
+                mesh.Loft(fine ? 6 : 4, Fur, hip + Z * .03f, point,
+                    Belt(Tail, hip, w, w, c),
+                    Belt(Tail, sweep, w * .83f, w * .86f, c, c, Tip, .5f),
+                    Belt(Tip, V.Lerp(sweep, point, .45f), 1.68f * w, 2.08f * w, cut.Pelt),
+                    Belt(Tip, V.Lerp(sweep, point, .72f), 1.42f * w, 1.84f * w, cut.Limb));
                 return;
             }
             mesh.Loft(fine ? 8 : 4, bare ? Hide : Fur, hip + Z * .03f, point,

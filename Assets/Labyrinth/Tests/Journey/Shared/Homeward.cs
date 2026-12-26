@@ -16,7 +16,7 @@ namespace Labyrinth.Tests.Journey
             banks = paid = 0;
             walked = 0;
             foot = Passages.District(Site, 0.5f, Mechanics.SailorRadius + 0.35f);
-            loaded = Passages.District(Site, 0.5f, 1.35f);
+            loaded = Passages.District(Site, 0.5f, LoadedClearance);
             SailAshore();
             VisitPort();
             RaiseLock();
@@ -101,6 +101,7 @@ namespace Labyrinth.Tests.Journey
             stage = "Handoff";
             Point down = new Point(0, -1);
             Point meeting = Harbor.Landing + down * (Harbor.PierLength * 0.5f);
+            LeaveTender(1);
             Go(meeting + down * 0.84f, 1);
             Go(meeting - down * 0.84f);
             Face(game[1].Position, -0.24f);
@@ -121,7 +122,12 @@ namespace Labyrinth.Tests.Journey
             }
             Use(UseAction.Pass, 1);
             Check(game.HeldBy(0) && !game.HeldBy(1), "return handoff");
-            Go(Harbor.Berth + new Point(0.9f, -0.5f), 1);
+            if (Harbor.Davits)
+            {
+                Go(Harbor.Toe + new Point(0,.69f),1);
+                Go(Harbor.Berth,1);
+            }
+            Go(Harbor.Berth + (Harbor.Davits ? new Point(-.39f, -.81f) : new Point(.9f, -.5f)),1);
             Leave(1);
         }
 
@@ -176,16 +182,58 @@ namespace Labyrinth.Tests.Journey
             }
             if (!report.Cooperative) PassAtPier();
             stage = "Launch";
+            if (Harbor.Davits) Go(Harbor.Toe + new Point(0,.72f));
             Go(Harbor.Berth);
             Check(game.HeldBy(0) && !game.Won && game.Seat(0).Body.On(Support.Boat),
                 "return launch contact");
+            if (Harbor.Davits && !report.Cooperative)
+            {
+                // A returning carrier can order home while the other
+                // player is still standing at the heel of the brow.
+                using var trial = Fork();
+                trial.stage = "Loaded brow";
+                trial.Join(1);
+                trial.Go(Harbor.Berth+new Point(-.014f,2.54f),1);
+                trial.Check(trial.game.Hint(0).Action != UseAction.Home,"lowered the plank under an arriving passenger");
+                trial.Step(trial.Input(0,verb:Verb.Use));
+                trial.Check(trial.game.Phase == Harbor.Crossing && trial.game.HeldBy(0),"lowered the brow through a boot");
+                trial.Go(Harbor.Berth+new Point(.014f,1.086f),1);
+                Point rider = trial.game[1].Position-Harbor.Berth;
+                var arrived = trial.game.Seat(1).Body;
+                var alongside = Harbor.Passage(Harbor.Crossing);
+                float arrival = arrived.Y-alongside.Floor(arrived.Position);
+                trial.Check(arrived.On(Support.Boat) && System.MathF.Abs(arrival) < .1f,
+                    $"descending brow at {rider}, {arrived.Support}, clearance {arrival:F3} m, vertical {arrived.Vertical:F3} m/s");
+                trial.Use(UseAction.Home);
+                do
+                {
+                    var pose = Harbor.Passage(trial.game.Phase);
+                    var feet = trial.game[1];
+                    trial.Check(trial.game.HeldBy(0) && !trial.game.Won &&
+                        feet.Position.Distance(pose.World(rider)) < .12f &&
+                        System.MathF.Abs(feet.Y-pose.Floor(feet.Position)) < .1f,
+                        $"rider on loaded brow at {pose.Tick}, {pose.Local(feet.Position)}, y {feet.Y-pose.Sole:F3}, " +
+                        $"{trial.game.Seat(1).Body.Support} from {rider}, clearance {arrival:F3} m");
+                    trial.Step();
+                }
+                while (trial.game.Phase > 0);
+            }
             Use(UseAction.Home);
             Wait(Rules.Hz - 1);
-            Check(game.Phase > Harbor.Journey && !game.Won, "wrong homeward phase");
+            Check(game.Phase > Harbor.Crossing && !game.Won, "wrong homeward phase");
             Reload();
-            Until(() => game.Phase == 0, Harbor.Journey, "missing home berth");
+            Until(() => game.Phase == 0, Harbor.Crossing, "missing home berth");
             Check(game.HeldBy(0) && !game.Won && !game[1].Online, "early award at ship");
             stage = "Cradle";
+            if (Harbor.Davits)
+            {
+                // The load travels aft of the carrier on the way home.
+                // Turn it clear of the quarter before walking through the gate.
+                Face(Harbor.Ship + new Point(-1.79f,.64f));
+                Wait(Rules.Hz / 2);
+                Go(Harbor.Ship + new Point(-1.79f,.64f));
+                Go(Harbor.Ship + new Point(-1.39f,2.42f));
+            }
             Go(Harbor.Ship + new Point(0.58f, 4));
             Face(Harbor.Cradle, -0.62f);
             Wait(Rules.Hz / 2);

@@ -35,7 +35,11 @@ namespace Labyrinth.Contracts
     {
         const int Side = SurveyGrid.Side, Span = SurveyGrid.Span, Bin = 8;
         static readonly ConditionalWeakTable<IIsland, Woods> charts = new ConditionalWeakTable<IIsland, Woods>();
-        static readonly ConditionalWeakTable<IIsland, Woods>.CreateValueCallback mount = island => new Woods(Grow(island));
+        static readonly ConditionalWeakTable<IIsland, Woods>.CreateValueCallback mount = island =>
+        {
+            var atlas = (island as ILayeredIsland)?.Atlas;
+            return new Woods(Grow(island), atlas?.RegionalFlora == true, atlas?.StandHistory == true);
+        };
         public static Woods For(IIsland island) => charts.GetValue(island, mount);
 
         // Only the stems the chart lists, as runs of the first edition had them.
@@ -46,11 +50,17 @@ namespace Labyrinth.Contracts
         readonly int[] first, listed;
         readonly int left, low, wide, deep;
         public IReadOnlyList<Trunk> Trunks { get; }
+        // Regional surveys record the crown separately from the height.
+        // The first charts used a single scale for the whole tree.
+        public bool RegionalFlora { get; }
+        public bool StandHistory { get; }
         public int Count => trunks.Length;
         public ref readonly Trunk this[int i] => ref trunks[i];
 
-        Woods(Trunk[] all)
+        Woods(Trunk[] all, bool regionalFlora, bool standHistory)
         {
+            RegionalFlora = regionalFlora;
+            StandHistory = standHistory;
             trunks = all;
             Trunks = Array.AsReadOnly(all);
             float x0 = 0, z0 = 0, x1 = 0, z1 = 0;
@@ -131,6 +141,13 @@ namespace Labyrinth.Contracts
             return false;
         }
 
+        public float Interception(in Trunk tree)
+        {
+            if (tree.Kind == Timber.Snag) return .2f;
+            if (!StandHistory) return tree.Young ? .45f : .86f;
+            return Niches[tree.Species].Shade * (tree.Young ? .62f : 1);
+        }
+
         // The share of the sky that crowns take from a point on the ground.
         public float Canopy(Point p)
         {
@@ -139,7 +156,7 @@ namespace Labyrinth.Contracts
             {
                 ref readonly var t = ref trunks[i];
                 float r = t.Crown * 1.12f, far = (t.At - p).Squared / (r * r);
-                if (far < 1) open *= 1 - (t.Kind == Timber.Snag ? .2f : t.Young ? .45f : .86f) * (1 - far * far);
+                if (far < 1) open *= 1 - Interception(t) * (1 - far * far);
             }
             return 1 - open;
         }
@@ -149,7 +166,7 @@ namespace Labyrinth.Contracts
         {
             var kept = new List<Trunk>(trunks.Length);
             foreach (var t in trunks) if (!gone(t)) kept.Add(t);
-            return kept.Count == trunks.Length ? this : new Woods(kept.ToArray());
+            return kept.Count == trunks.Length ? this : new Woods(kept.ToArray(), RegionalFlora, StandHistory);
         }
     }
 }

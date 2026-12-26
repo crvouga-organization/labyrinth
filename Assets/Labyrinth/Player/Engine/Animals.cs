@@ -79,6 +79,7 @@ namespace Labyrinth.Player
         }
 
         // What they said since the last observation, for the ear.
+        public FlightCalls Flights => field.Flights;
         public int Cries => field.Cries;
         public AnimalCry Cry(int i) => field.Cry(i);
         // Crickets or birds, as many as there would be, unless a foe is by.
@@ -104,18 +105,26 @@ namespace Labyrinth.Player
             for (int i = 0; i < view.Actors.Count; i++)
             {
                 var actor = view.Actors[i];
-                if (actor.Kind == ActorKind.Resident && actor.Body.Visible) news.Add(Presence.Folk, actor.Body.At, actor.Body.Bottom, actor.Velocity.Length);
+                news.Resident(island, actor, view.Grip == Grip.Resident && view.Holder == actor.Id);
             }
             news.Add(view.Hunt, field.Places.Maze);
         }
 
-        public void Show(in ViewFrame frame, ContactShade shade)
+        public ApiaryFlight Bees => field.Bees;
+
+        public void Observe(in ViewFrame frame)
         {
-            wildlife?.Show(frame);
-            var before = frame.Previous.Actors;
-            var after = frame.Current.Actors;
             Tell(frame);
             field.Step();
+        }
+
+        public void PressWildlife(ContactShade shade) => wildlife?.Press(shade);
+
+        public void Show(in ViewFrame frame, ContactShade shade, Action<Point, float, ulong> rooting)
+        {
+            wildlife?.Show(frame, rooting, field.Bees, field.Flights);
+            var before = frame.Previous.Actors;
+            var after = frame.Current.Actors;
             view.Open();
             field.Show(before, after, frame.Passage, view.Sheet);
             view.Draw(shade);

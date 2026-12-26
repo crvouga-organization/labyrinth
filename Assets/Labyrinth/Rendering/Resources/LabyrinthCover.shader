@@ -17,7 +17,7 @@ Shader "Labyrinth/Cover"
         #include "LabyrinthLand.hlsl"
         #include "LabyrinthWind.hlsl"
 
-        float4 _CoverView;          // metres a pixel covers at one metre
+        float4 _CoverView;          // metres per pixel at one metre, paving present and origin
         float4 _CoverGather;        // the circle all of them stand in: middle, reach
         float4 _CoverPress[8];      // who stands in the grass: place and reach
         TEXTURE2D(_LabLay);         // height in two parts, slope along x and z
@@ -26,7 +26,23 @@ Shader "Labyrinth/Cover"
         SAMPLER(sampler_LabFacts);
         TEXTURE2D(_LabSward);       // room, tall, strand, lane
         SAMPLER(sampler_LabSward);
+        TEXTURE2D(_LabPaving);
         #define COVER_TILE 4.0
+
+        // CourtPaving keeps the cut edges of the actual flags. Test the
+        // displaced root, on blades and on the painted sheaves alike.
+        bool OnStone(float2 root)
+        {
+            float2 p = root - _CoverView.zw;
+            [branch] if (_CoverView.y == 0 || any(p < 0)) return false;
+            uint2 grid = (uint2)(floor(16 * root) - 16 * _CoverView.zw), at = grid >> uint2(3, 2);
+            uint width, height;
+            _LabPaving.GetDimensions(width, height);
+            [branch] if (any(at >= uint2(width, height))) return false;
+            float4 rows = LOAD_TEXTURE2D(_LabPaving, int2(at));
+            uint row = (uint)round(255 * rows[grid.y & 3u]);
+            return (row & (1u << (grid.x & 7u))) != 0u;
+        }
 
         struct BladeVertex
         {
@@ -55,6 +71,15 @@ Shader "Labyrinth/Cover"
         float SpreadAt(float away)
         {
             return lerp(lerp(lerp(1, 1.12, smoothstep(2, 5.1, away)), 2.9, smoothstep(5.5, 12.1, away)), 5.5, smoothstep(13, 24.1, away));
+        }
+
+        // Metres of marram. Both the solid blades and the fine sheaves
+        // read the same trapped sand and broad patches of dune. New
+        // runners on the edge of a tussock stop well below its old tips.
+        float MarramHeight(float trapped, float own, float patch)
+        {
+            float stem = lerp(.12, .53, trapped);
+            return stem * (.62 + .89 * own * own) + (.035 + .16 * trapped) * patch;
         }
 
         // The same for the painted tufts.
@@ -143,21 +168,22 @@ Shader "Labyrinth/Cover"
             float2 at = heart / COVER_METRES;
             float4 soil = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, at, 0);
             float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, at, 0);
+            sward.y = Shoots(sward.y);
             root = heart + out_ * lerp(.34, .85, kin.z) * lerp(.72, 1, saturate(sward.y * 3));
+            [branch] if (OnStone(root))
+            {
+                o = (BladeVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
             float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, root / COVER_METRES, 0);
             float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
             float3 look = _WorldSpaceCameraPos - foot;
             float away = length(look);
             look /= away;
             float turf = soil.x, lush = soil.y, tuft = kin.z, tall = sward.y;
-            // Between the wheels it stands no higher than an axle lets it.
-            float lane = sward.w * 2.55;
-            [branch] if (lane < 1.3)
-            {
-                float hump = HumpAt(lane, MottleAt(heart));
-                turf = saturate(turf - Strip(lane) * (1 - hump));
-                tall = max(tall, .13 * hump);
-            }
+            // Bilinear filtering must not replant the polished wheel bands.
+            turf *= 1 - Wheel(RoadLane(sward.w), soil.z, .5) * (1 - turf);
             Mottle m = (Mottle)0;
             m.mid = soil.z;
 
@@ -176,7 +202,7 @@ Shader "Labyrinth/Cover"
             float standing = StandingAt(away), share = isReed > 0 ? reed : isDune > 0 ? dune : meadow;
 
             float high = lerp(.055, .56, saturate(tall)) * (.50 + .70 * own.x) * lerp(.50, 1.65, tuft * tuft);
-            high = lerp(high, (.42 + .42 * own.x) * (.7 + .45 * tuft), isDune);
+            high = lerp(high, MarramHeight(marram, own.x, soil.z), isDune);
             high = lerp(high, (.62 + .55 * own.x) * (.75 + .4 * kin.x), isReed);
             float broad = lerp(lerp(.0042, .0068, own.w), lerp(.0030, .0070, isReed), max(isReed, isDune));
             // Short grass spreads its blades and closes over the soil, but not
@@ -257,7 +283,7 @@ Shader "Labyrinth/Cover"
             base = lerp(base, lerp(half3(.035, .060, .018), half3(.115, .135, .045), t) * (.75 + .5 * own.x), isReed);
             // Seen small, pale heads and dead blades lose themselves in the mean
             // colour of the meadow. Otherwise a far bank looks frosted.
-            float merged = smoothstep(7, 30, away) * .85;
+            float merged = smoothstep(7, 30, away) * (.85 - .30 * saturate(tall * 1.7) * (1 - lush));
             base = lerp(base, ground * lerp(.86, 1.22, t) * (.86 + .28 * kin.y), merged * (1 - max(isDune, isReed) * .6));
             half through = (.35 + .55 * t) * (1 - .45 * merged);
             if (flower)
@@ -312,7 +338,7 @@ Shader "Labyrinth/Cover"
             half3 light : TEXCOORD1;    // for a leaf of the mean colour
             float2 uv : TEXCOORD2;
             half4 veil : TEXCOORD3;     // Air in front
-            float4 sheaf : TEXCOORD4;   // -1 to 1 across times the spread, how far up, its blades and a draw of its own or 0 for marram, its lean
+            float4 sheaf : TEXCOORD4;   // across times spread, rise, blades and draw (negative on marram), lean
         };
 
         TuftVaryings TuftVertexMain(BladeVertex v)
@@ -331,20 +357,21 @@ Shader "Labyrinth/Cover"
             float4 own = float4(Hash12(root * 7.13 + v.trait.y * 31), Hash12(root.yx * 5.37 + v.trait.z * 17),
                                 Hash12(root * 3.71 + v.trait.z * 53), Hash12(root.yx * 9.17 + v.trait.y * 11));
             root += (own.xy - .5) * .5;
+            [branch] if (OnStone(root))
+            {
+                o = (TuftVaryings)0;
+                o.clip = float4(0, 0, -9, 1);
+                return o;
+            }
             float2 uv = root / COVER_METRES;
             float4 lay = SAMPLE_TEXTURE2D_LOD(_LabLay, sampler_LabLay, uv, 0);
             float4 soil = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, uv, 0);
             float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, uv, 0);
+            sward.y = Shoots(sward.y);
             float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
             float3 look = _WorldSpaceCameraPos - foot;
             float away = length(look), turf = soil.x, lush = soil.y, tall = sward.y;
-            float lane = sward.w * 2.55;
-            [branch] if (lane < 1.3)
-            {
-                float hump = HumpAt(lane, MottleAt(root));
-                turf = saturate(turf - Strip(lane) * (1 - hump));
-                tall = min(tall, .10);
-            }
+            turf *= 1 - Wheel(RoadLane(sward.w), soil.z, .5) * (1 - turf);
             float marram = saturate(sward.z * 2 - 1.02);
             bool isDune = marram > .16 + .5 * own.z;
             // A tuft stands or it does not, but it leaves and comes slowly.
@@ -383,18 +410,23 @@ Shader "Labyrinth/Cover"
 
             // Most are low, a few shoot up, and they do so in company.
             float company = Hash12(floor(root / 1.7) + 3.3), shoot = own.x * own.x * own.x;
-            float high = (isDune ? .62 + .40 * own.x : lerp(.10, .70, saturate(tall)) * (.55 + .45 * company + .95 * shoot * (.4 + company))) * lerp(.55, 1.22, sheaf.x) * kept;
+            float runner = MarramHeight(marram, own.w, soil.z);
+            float high = (isDune ? runner : lerp(.10, .70, saturate(tall)) * (.55 + .45 * company + .95 * shoot * (.4 + company))) * lerp(.55, 1.22, sheaf.x) * kept;
             // Narrow where it leaves the ground, spread at the tips. Short grass
             // grows in low combs, wide for their height, that close over the soil.
-            // A tussock on its own comes out of one point.
+            // A mat of marram has several growing points along a runner.
             float wide = isDune ? high * slice : max(high * slice * 1.25, lerp(.085, .15, apart) * kept);
-            float spread = lerp(isDune ? .45 : lerp(.17, .45, smoothstep(.55, .95, turf)), 1.55, t), broad = wide * spread;
-            // A blade is as wide as a blade, however tall the tuft. The picture
-            // of marram has its own blades and needs no others cut out of it.
+            float spread = isDune ? lerp(.46 + .38 * sheaf.y + .23 * marram, 1.13 + .47 * sheaf.z, t)
+                                  : lerp(lerp(.17, .45, smoothstep(.55, .95, turf)), 1.55, t);
+            float broad = wide * spread;
+            // A blade is as wide as a blade, however tall the tuft.
             float blades = round(clamp(wide / lerp(.0095, .024, apart), 4, 26));
-            o.sheaf = isDune ? float4(v.position.w * blades, t, 0, 0) : float4(sided * spread, t, blades + .05 + .9 * sheaf.z, 0);
+            o.sheaf = float4(sided * spread, t, (blades + .05 + .9 * sheaf.z) * (isDune ? -1 : 1), 0);
             float3 side = float3(ahead.y, 0, -ahead.x);
-            foot.xz += ahead * (high * .10 * sheaf.y);
+            // Seat the offset sheaves on the slope sampled at the root.
+            float2 offset = ahead * (high * (isDune ? .12 + .23 * sheaf.w : .10 * sheaf.y));
+            foot.xz += offset;
+            foot.y += dot(offset, lay.zw);
             float gust = GustAt(root), limp = saturate(high * 2.2);
             float2 lean = ahead * (.10 + .80 * sheaf.x * sheaf.w + .25 * own.z) + Downwind() * (gust * (.10 + .62 * limp))
                         + ahead.yx * (sin(_LabWind.w * (5.1 + 2.7 * own.x) + 6.28 * own.w) * .06 * gust);
@@ -421,7 +453,8 @@ Shader "Labyrinth/Cover"
             m.mid = soil.z;
             half3 meadow = MeadowColor(saturate(lush + .30 * (own.x - .5)), m);
             // The meadow's own colour, and some of what the picture brings.
-            half3 dye = isDune ? half3(.80, .86, .80) : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
+            half3 dye = isDune ? lerp(half3(1.02, .90, .68), half3(.62, .86, .72), soil.w)
+                               : lerp(1, meadow / mean, cell.x + cell.y > 0 ? .55 : .85);
             half3 tone = lerp(half3(1.20, 1.03, .70), half3(.74, .93, .98), sheaf.y) * (.70 + .34 * own.z + .34 * sheaf.z);
             o.tint = half4(dye * tone * lerp(.52, 1.22, t) * lerp(1, .74, _LabWet.y), spread);
             o.clip = TransformWorldToHClip(p);
@@ -491,8 +524,13 @@ Shader "Labyrinth/Cover"
             {
                 half4 leaf = SAMPLE_TEXTURE2D_ARRAY(_LabPage, sampler_LabPage, i.uv, GRASS_PAGE);
                 float across;
-                half tone, up, cover = Pointed(i.sheaf, i.tint.w, across, tone, up), plain = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
-                if (i.sheaf.z < .5) { cover = plain; tone = 1; up = i.sheaf.y; across = i.sheaf.x; }
+                // The scanned marram already has gaps between leaves.
+                // Cut its cropped outside edges back to individual tips.
+                float4 row = i.sheaf;
+                row.z = abs(row.z);
+                half tone, up, cover = Pointed(row, i.tint.w, across, tone, up);
+                half plain = saturate((leaf.a - .5) / max(fwidth(leaf.a), .06) + .5);
+                if (i.sheaf.z < 0) { cover = min(plain, cover); tone = lerp(1, tone, .35); }
                 clip(cover - .02);
                 half3 albedo = leaf.rgb * i.tint.rgb * tone;
                 [branch] if (_LabLand.x + _LabLand.y > 0)

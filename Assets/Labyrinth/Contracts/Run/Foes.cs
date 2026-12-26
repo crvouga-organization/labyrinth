@@ -29,6 +29,9 @@ namespace Labyrinth.Contracts
         public readonly short Health;
         public readonly byte Harm, Windup, Strike, Recover, Coins;
         public readonly float Pace, Sight, Reach, Lunge, Radius, Height;
+        // Torso above the feet, in metres. Both crews and their
+        // companions aim and check the line of a blow at this height.
+        public float AimHeight => MathF.Min(1, Height * .6f);
         public FoeCard(string name, string tell, short health, byte harm, float pace, float sight, float reach, float lunge,
                        byte windup, byte strike, byte recover, float radius, float height, byte coins)
         {
@@ -51,6 +54,9 @@ namespace Labyrinth.Contracts
 
     public static class Foes
     {
+        // Time from a hound lying down to all four feet bearing weight, in ticks.
+        public const int HoundRise = 3 * Rules.Hz / 10;
+
         static readonly FoeCard[] cards =
         {
             new FoeCard("briar", "It shivers, then springs.", 5, 2, 2.1f, 7, 3.1f, 3.4f, 17, 7, 34, .55f, 1.0f, 1),
@@ -131,7 +137,7 @@ namespace Labyrinth.Contracts
         public byte Hits;       // a bit per seat already hurt by this blow
         public short Health, Timer, Home; // ticks left in the state, bay or -1
         public sbyte Target;    // seat, or -1
-        public bool Woken;      // came with the treasure
+        public bool Woken;      // personally alarmed, or raised with the treasure on old charts
         public Point At, Anchor;
         public float Y, Yaw;
         public bool Alive => State != FoeState.Dead;
@@ -152,5 +158,11 @@ namespace Labyrinth.Contracts
         public byte Count;
         public Point At;
         public float Y;
+
+        // An item left on the pier lip or ship keeps its fixed bearing
+        // even if the launch is abreast of that same point.
+        public readonly bool OnLaunch(in Harbor harbor, in BoatPose pose) =>
+            pose.Contains(At) && !harbor.OnPier(At) && !harbor.OnShip(At) &&
+            MathF.Abs(pose.Floor(At) - Y) <= .002f;
     }
 }

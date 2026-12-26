@@ -18,6 +18,7 @@ namespace Labyrinth.Checks
             var renewed = new PlantReview(island, a.Regrowth, a.Ruins);
             renewed.Occupied();
             CheckPlantBeds();
+            CheckRecruitment(island);
 
             // A different caller cannot reroll a fixed survey. Retry from
             // the original bank after blocking one actual root with stone.
@@ -241,6 +242,10 @@ namespace Labyrinth.Checks
                         !s.Fertility.Allows(l.Fertility / 255f)) Verify(false, i, $"Unsuitable habitat for {s.Name}");
                     if (tree || p.Shrub == id)
                         Verify(r.WallCm == 0 && r.Road < 96 && r.Debris < 128, i, "Woody plant on blocked soil");
+                    if (tree && s.Form != GrowthForm.Mangrove && island.Atlas.StandHistory)
+                        Verify((l.Salt <= 2 || Trunk(i).Y - Harbor.Sea > .77f) &&
+                               (s.Form != GrowthForm.Conifer || l.Temperature10 <= 190 + 20 * l.Wind / 255),
+                               i, "Tree rooted below the wrack line or without a cool season");
                     if (s.Form == GrowthForm.Moss)
                         Verify((s.Support & support & (Rooting.Rock | Rooting.Masonry)) != 0 &&
                                Math.Max(l.Moisture, r.Damp) >= 128 && light <= 127, i, "Unsupported moss");
@@ -280,7 +285,7 @@ namespace Labyrinth.Checks
 
             internal void Occupied()
             {
-                var harbor = new Harbor(island.Port.Landing);
+                var harbor = island.Port.Harbor;
                 var seen = new HashSet<int>();
                 Require(island.Trees.Count <= Woodland.MaxTrees &&
                         !island.Rejections.Any(r => r.Contains("Invalid tree inventory")), "Invalid stem inventory");
@@ -305,9 +310,11 @@ namespace Labyrinth.Checks
                                MathF.Abs(s.Water - Harbor.Sea) < .01f, i, "Unsupported tidal root");
                     }
                     float radius = Trunk(i).Radius;
-                    if (p.Distance(harbor.Landing) >= 85) continue;
+                    if (p.Z > harbor.Landing.Z + radius || p.Z < harbor.Ship.Z - Harbor.ShipHalfLength - radius ||
+                        MathF.Abs(p.X - harbor.Landing.X) > MathF.Abs(Tender.Offset) +
+                        harbor.LaunchHalfLength + harbor.LaunchHalfWidth + radius) continue;
                     Verify(!harbor.OnShip(p) && !harbor.OnPier(p), i, "Blocked mooring");
-                    for (int j = 0; j <= Harbor.Journey; j++)
+                    for (int j = 0; j < 2 * harbor.Crossing; j++)
                         Verify(!harbor.OnBoat(p, j, -radius, -radius), i, "Blocked launch");
                 }
                 foreach (var site in land.Sites)
@@ -325,13 +332,50 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Exercise both directions and the rotated extremities between
+        // ticks even when a particular island has no mangroves near port.
+        static void CheckLaunchCanopy()
+        {
+            for (int bays = Harbor.WorkingBays; bays <= Harbor.MaxBays; bays++)
+            {
+                var h = new Harbor(new Point(516.75f, -473.15f), bays, davits: true);
+                var old = new Harbor(h.Landing, bays);
+                var first = h.Passage(0);
+                // A root can sit beyond the oars at the first station
+                // while a wider crown would still overhang the stroke.
+                float z = first.Center.Z - h.Toe.Z;
+                float port = Fairway.Strips.Where(s => z >= s.Along - s.Length && z <= s.Along)
+                                           .Min(s => s.Across - s.Half);
+                var rim = h.Toe + new Point(port - .3f, z);
+                Require(!PlantSupport.BlocksBerth(old, first.Center, 0) &&
+                        PlantSupport.BlocksBerth(h, first.Center, 0) &&
+                        !PlantSupport.BlocksBerth(h, rim, 0) && PlantSupport.BlocksBerth(h, rim, .35f) &&
+                        !Fairway.Swept(h, h.Landing, 0), "Changing the launch did not move the shore clearance");
+                for (int j = 0; j <= 4 * h.Crossing; j++)
+                {
+                    var pose = h.Passage(j * .5f);
+                    for (int end = -1; end <= 1; end += 2)
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var tip = pose.World(new Point(side * Tender.HalfBeam, end * Tender.HalfLength));
+                        Require(Fairway.Swept(h, tip, 0), "Launch corner outside the sounded fairway");
+                        var oar = Tender.Oar(pose, side);
+                        var extremity = end < 0 ? oar.Handle : oar.Blade;
+                        Require(Fairway.Swept(h, pose.World(extremity), 0), "Oar outside the sounded fairway");
+                    }
+                }
+            }
+        }
+
         // Matched quadrats in otherwise deep water isolate one variable.
         // A retained pocket 12 m from an adult can establish where identical
         // soil 96 m away lacks a parent. All elevations here are above sea.
         static void CheckPlantBeds()
         {
+            CheckLaunchCanopy();
             const int adult = Count / 2, edge = adult + 3, isolated = adult + 24, wall = adult + 48;
-            const int nurse = adult + 72;
+            const int nurse = adult + 72, cove = adult + 36;
+            const int strand = adult + 96, bar = adult - 120;
             const int pond = adult - 24, stone = adult - 48, flat = adult - 72, ridge = adult - 96;
             static LandCell Bed(int elevation = 1300, int depth = 0) => new LandCell
             {
@@ -343,12 +387,28 @@ namespace Labyrinth.Checks
             var samples = new LandCell[Count];
             Array.Fill(samples, Bed(-1200, 1200));
             samples[adult] = samples[adult + 1] = Bed();
+            // A fog fir can send seed onto shallower ground. An oak at
+            // this site would need 45 cm of soil at the receiving end.
+            samples[adult].Temperature10 = samples[adult + 1].Temperature10 = 145;
             samples[edge] = Bed();
             samples[edge].SoilCm = 30;
             samples[edge].Moisture = 173;
             samples[edge].Sun = 185;
-            samples[edge].Temperature10 = 180;
+            samples[edge].Temperature10 = 150;
             samples[isolated] = samples[edge];
+            samples[cove] = Bed();
+            samples[cove].Temperature10 = 205;
+            samples[strand] = Bed(95);
+            samples[strand].Temperature10 = 248;
+            samples[strand].Form = Landform.Beach;
+            samples[strand].Salt = 100;
+            samples[strand].Sun = 211;
+            samples[bar] = Bed(950);
+            samples[bar].SoilCm = 45;
+            samples[bar].Fertility = 105;
+            samples[bar].Moisture = 86;
+            samples[bar].Sun = 198;
+            samples[bar].Form = Landform.Beach;
             samples[nurse] = Bed();
             samples[nurse].Sun = 249;
             samples[nurse].Fertility = 165;
@@ -392,6 +452,34 @@ namespace Labyrinth.Checks
                     Form(p[flat].Tree) == GrowthForm.Mangrove && Form(p[ridge].Tree) == GrowthForm.Conifer &&
                     !FieldGuide.Plant(p[flat].Tree).Elevation.Allows(samples[flat].Height),
                     "Fresh pond, damp stone, intertidal mud or high ridge lost its specialist");
+            // The sheltered cove is warm enough to fruit. Expose it to
+            // the prevailing wind without changing its temperature, soil
+            // or water. The distant ridge must retain its own population.
+            var exposed = original.Cells.ToArray();
+            exposed[cove].Wind = 175;
+            var windy = Succession.Grow(0, new LayerMap<LandCell>(exposed), null, null, default);
+            Require(Form(p[cove].Tree) == GrowthForm.Palm && Form(windy[cove].Tree) != GrowthForm.Palm &&
+                    windy[ridge].Equals(p[ridge]) && windy[adult].Equals(p[adult]),
+                    "A palm produced seed in a cold wind or a distant stand changed");
+
+            var low = original.Cells.ToArray();
+            low[strand].BedCm -= 18;
+            low[strand].WaterCm -= 18;
+            var wet = Succession.Grow(0, new LayerMap<LandCell>(low), null, null, default);
+            Require(Form(p[strand].Tree) == GrowthForm.Palm && wet[strand].Tree == 0 &&
+                    wet[flat].Equals(p[flat]) && wet[cove].Equals(p[cove]),
+                    "The 77 cm beach grew a tree on the swash crest or flooding changed another bank");
+
+            var warm = original.Cells.ToArray();
+            warm[bar].Temperature10 = 235;
+            var heated = new LayerMap<LandCell>(warm);
+            var pine = Succession.Grow(0, heated, null, null, default);
+            var hot = PlantHabitat.Measure(heated, null, bar);
+            var conifer = FieldGuide.Plant(p[bar].Tree);
+            Require(Form(p[bar].Tree) == GrowthForm.Conifer && Form(pine[bar].Tree) == GrowthForm.Broadleaf &&
+                    hot.Fits(conifer, hot.Sun) && !hot.Reproduces(conifer) &&
+                    pine[ridge].Equals(p[ridge]) && pine[strand].Equals(p[strand]),
+                    "A temperate pine still set seed on a hot sand bar or another stand changed");
             var changed = original.Cells.ToArray();
             changed[pond].Vx = 1;
             changed[stone].Sun = 240;

@@ -9,7 +9,7 @@ namespace Labyrinth.Art
         const float RoofVerge = .376f;
 
         void Roof(V heel, float rise, V across, V run, float w, float d, Trade trade,
-                  Frontage face, int roof, ulong key)
+                  Frontage face, int roof, ulong key, Interior room)
         {
             // Keep an open end over the loading bay. A broad shop or
             // net shed can put its long eave over the shade instead.
@@ -46,7 +46,7 @@ namespace Labyrinth.Art
                     if (high.Y > a.Y) Panel(a,b,low,high,n,face.Frame,Wood);
                     Batten(foot+Y*(lift*.5f)+n*.057f,across*(2*w),Y*(lift+.056f),n*.079f,face.Frame);
                     Tri(left-Y*.073f,right-Y*.073f,peak-Y*.073f,-n,Umber,Wood);
-                    Covering(peak,peak,left,right,n,face,roof,Rules.Stream(key,(ulong)(s+51)));
+                    Covering(peak,peak,left,right,n,face.Cover,roof,Rules.Stream(key,(ulong)(s+51)));
                     Beam(left-Y*.056f,right-Y*.056f,.166f,face.Frame);
                     Beam(peak-Y*.031f,left-Y*.031f,.163f,face.Frame);
                     Beam(peak-Y*.031f,right-Y*.031f,.163f,face.Frame);
@@ -67,25 +67,25 @@ namespace Labyrinth.Art
             }
             V end = summit-run*back, start = summit+run*front;
             Beam(end,start,.152f,face.Frame);
-            if (face.Cover == RoofCover.Thatch)
-            {
-                V low = RoofEdge(summit,heel+across*w);
-                StrawRidge(end,start,across,(summit.Y-low.Y)/V.Dot(across,low-summit),roof);
-            }
+            V eaves = RoofEdge(summit,heel+across*w);
+            float slope = (summit.Y-eaves.Y)/V.Dot(across,eaves-summit);
+            if (face.Cover == RoofCover.Thatch) StrawRidge(end,start,across,slope,roof);
             else RollCap(end-run*.048f,start+run*.048f,roof,face);
-            if (trade != Trade.Grain)
+            if (trade == Trade.Grain && room.Furnished && face.Job == MarketRole.Farmer)
+                GrainVent(end,start,across,slope,face,roof);
+            // The public kitchen and smithy need masonry directly
+            // above the hood. A cold or empty house needs no stack.
+            var hearth = room.Hearth.Length > 0 ? room.Hearth : room.Service.Forge;
+            if (hearth.Length > 0)
             {
-                // Penetrate the long slope clear of both hip cuts. Flash
-                // the base to that slope and darken only the hot courses.
-                float hand = V.Dot(across,face.Wind) > 0 ? 1 : -1;
-                V side = across*hand;
-                V edge = RoofEdge(summit,heel+side*w);
-                float pitch = (summit.Y-edge.Y)/V.Dot(side,edge-summit);
-                float offset = Min(w*.51f,1.38f);
-                V flue = summit+side*offset+run*((front-back)*.5f-.17f*d);
-                if (face.Cover == RoofCover.Thatch) flue += Y*StrawDepth;
-                Chimney(flue,side,run,offset*pitch,pitch,trade == Trade.Inn,heel.Y,face);
+                V cap = At(hearth.Center,summit.Y);
+                V side = V.Dot(across,cap-summit) > 0 ? across : -across;
+                float fall = V.Dot(side,cap-summit)*slope;
+                if (face.Cover == RoofCover.Thatch) cap += Y*StrawDepth;
+                Chimney(cap,side,run,fall,slope,room.Hearth.Length > 0,heel.Y,face);
             }
+            else if (room.RangeSide != 0)
+                StovePipe(room,summit,heel.Y,across,run,slope,summit.Y-eaves.Y,back,front,full,face.Cover);
         }
 
         // Keep the pan rolls parallel to the fall, cutting each one to

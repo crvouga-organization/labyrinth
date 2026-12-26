@@ -11,27 +11,84 @@ namespace Labyrinth.Rendering
     // and soil share one edge.
     internal struct CoverSpot
     {
+        public GroundFacts Bed;
         public float Height, Wear, Sand, Litter, Moisture;
+        public float Depth;     // metres of standing water above the root
         public float Room;      // 0 on floors, in fields and under walls
+        public float Pressed;   // flattened area among the standing blades
+        public float Regrowth;  // low plants released from shade, excluding tended ground
+        public float Cropped;   // fraction kept short by clearing, browsing or livestock
         public float Tall;      // from cropped turf to standing hay
         public float Dune;      // marram at the top of a beach
         public float Reed;      // rushes along fresh water
         public float Grain;     // what the farmer has sown
+        public float Footpath;  // pressure outside the wheel bands
         public float Lane;      // metres to the middle of a road
+
+        public static CoverSpot Soil(Point p, in Surface ground, ILayeredIsland chart, Woods woods, float lane, float wear)
+        {
+            var bed = new GroundFacts(chart, p, ground.Y, 1, woods);
+            return new CoverSpot
+            {
+                Height = ground.Y, Bed = bed, Lane = lane, Wear = wear,
+                Moisture = bed.Moisture / 255f, Litter = bed.Litter / 255f, Sand = bed.Sand / 255f
+            };
+        }
+    }
+
+    // Resolve the shoe on the same fitted patch as the blades. A walkable
+    // grade is below the steep cut where sod peels away. No cover texture,
+    // scatter list or camera is required to hear an out-of-view footfall.
+    public static class RoadCover
+    {
+        // Fraction of unbroken turf needed to keep the sound of grass
+        // under a boot. A new track cuts through existing sod, so the
+        // same lower edge applies even to the first step onto a path.
+        public const float KeepGrass = .40f;
+
+        public static float? Underfoot(IIsland island, RunPlan plan, Point p, in Surface s, float rock)
+        {
+            if (island is not ILayeredIsland { Atlas: { Land: { } } } chart) return null;
+            var road = RoadBed.For(island);
+            float lane = road.Lane(p, out float corner);
+            float foot = plan != null && lane > RoadBed.WheelEdge
+                ? CoverSurvey.GroundSpace.For(island, plan).Underfoot(p, s, lane) : 0;
+            bool freight = lane < RoadBed.Span && s.Wear > 0 || road.Passage(p) > 0;
+            if (!freight && CoverMap.Touch(foot) == 0) return null;
+            var spot = CoverSpot.Soil(p, s, chart, plan?.Woods, lane, road.Pressure(p, s, lane, corner));
+            var mottle = new LandMottle(p);
+            if (freight)
+            {
+                spot.Wear = Max(spot.Wear, foot);
+                return mottle.Turf(spot, 0, rock);
+            }
+            float turf = mottle.Turf(spot, 0, rock);
+            // A faint trace in otherwise unbroken sod cannot turn an
+            // earthy footfall into grass. Keep the local contact unless
+            // the pressure itself breaks this turf.
+            if (foot <= spot.Wear || turf <= KeepGrass) return null;
+            spot.Wear = foot;
+            turf = mottle.Turf(spot, 0, rock);
+            return turf <= KeepGrass ? turf : null;
+        }
     }
 
     // Reads the chart for the plants underfoot. No clock, no camera.
-    internal sealed class CoverSurvey
+    internal sealed partial class CoverSurvey
     {
         const int Tile = 8;
         readonly IIsland island;
         readonly ILayeredIsland layered;
+        readonly Woods woods;
+        public bool Regional => woods != null;
+        public ulong Seed => island.Seed;
+        readonly float shoulder;
+        readonly FieldMargin field;
         readonly Maze maze;
         readonly RunPlan plan;
-        readonly Harbor harbor;
-        readonly IslandRelief relief;
-        readonly Dictionary<long, List<(Point A, Point B)>> lanes = new Dictionary<long, List<(Point, Point)>>();
-        readonly Dictionary<long, List<(Block Wall, float Pad)>> walls = new Dictionary<long, List<(Block, float)>>();
+        internal Apiary Hives => Apiary.For(island, plan);
+        readonly RoadBed road;
+        readonly GroundSpace space;
         readonly Dictionary<long, List<(Point A, Point B, float Half)>> paved = new Dictionary<long, List<(Point, Point, float)>>();
         readonly Dictionary<long, List<(Point At, float Radius)>> discs = new Dictionary<long, List<(Point, float)>>();
 
@@ -41,27 +98,16 @@ namespace Labyrinth.Rendering
             this.plan = plan;
             layered = island as ILayeredIsland;
             maze = Maze.For(island);
-            harbor = new Harbor(island.Port.Landing);
-            relief = IslandRelief.For(island);
-            foreach (var plot in island.Plots)
+            field = new Farmstead(island).Field;
+            space = GroundSpace.For(island, plan);
+            if (layered?.Atlas?.RegionalFlora == true)
             {
-                Mark(plot.Walls, .10f);
-                Mark(plot.Door, .75f);
+                woods = Woods.For(island, plan);
+                tracks = new FootTracks(WildlifeRoutes.For(island).Ranges);
             }
-            foreach (var wall in island.Walls) Mark(wall, .04f);
-            var port = island.Port;
-            Mark(port.Bridge, .2f);
-            Mark(port.Well, Wellhead.Apron); Mark(port.Beacon, 2.2f); Mark(port.Market, 1.6f); Mark(port.Wheel, 1.4f);
-            foreach (var rock in relief.Rocks) Mark(rock.Center, rock.Radius * .8f);
-            foreach (var tree in Woods.For(island, plan).Trunks) Mark(tree.At, tree.Radius * 1.2f);
+            shoulder = Regional ? RegionalCover.Shoulder : 3;
             Pave(island);
-            if (plan != null) SetDown();
-            for (int i = 1; i < island.Road.Count; i++)
-            {
-                Point a = island.Road[i - 1], b = island.Road[i];
-                Cover(new Point(Min(a.X, b.X) - 3, Min(a.Z, b.Z) - 3), new Point(Max(a.X, b.X) + 3, Max(a.Z, b.Z) + 3),
-                    key => Listed(lanes, key).Add((a, b)));
-            }
+            road = RoadBed.For(island);
         }
 
         // The dressed ways and courts of the old works, as the mason lays them.
@@ -78,18 +124,6 @@ namespace Labyrinth.Rendering
                 Cover(new Point(Min(a.X, b.X), Min(a.Z, b.Z)) - reach, new Point(Max(a.X, b.X), Max(a.Z, b.Z)) + reach,
                     key => Listed(paved, key).Add((a, b, half)));
             }
-        }
-
-        // What a run builds and lays out. A trap, a chest or a puzzle is
-        // never lost in the grass.
-        void SetDown()
-        {
-            foreach (var b in plan.Built.All)
-                if (b.Kind != BuiltKind.Raft) Mark(new Block(b.At, b.Half, b.Top), .02f);
-            foreach (var s in plan.Spots) Mark(s.At, Max(.35f, s.Solid));
-            foreach (var s in plan.Spikes) Mark(s.At, Spikes.Half + .2f);
-            foreach (var h in plan.Hazards) Mark(h.At, Rules.Clamp(h.Reach, .6f, 2.4f));
-            foreach (var mire in plan.Pools) Mark(mire.At, mire.Radius);
         }
 
         // How much of the old works is soil: none on a floor or a slab, a
@@ -135,14 +169,10 @@ namespace Labyrinth.Rendering
             for (int z = (int)Floor(low.Z / Tile); z <= (int)Floor(high.Z / Tile); z++) tile(Key(x, z));
         }
 
-        void Mark(Block wall, float pad)
-        {
-            Point reach = wall.Half + new Point(pad + 1, pad + 1);
-            Cover(wall.Center - reach, wall.Center + reach, key => Listed(walls, key).Add((wall, pad)));
-        }
-
         // Keeps a disc clear. Other parts add what they have set down.
-        public void Mark(Point at, float radius)
+        public void Mark(Point at, float radius) => Reserve(discs, at, radius);
+
+        static void Reserve(Dictionary<long, List<(Point At, float Radius)>> discs, Point at, float radius)
         {
             var reach = new Point(radius + .5f, radius + .5f);
             Cover(at - reach, at + reach, key => Listed(discs, key).Add((at, radius)));
@@ -150,30 +180,13 @@ namespace Labyrinth.Rendering
 
         public float Level(Point p) => island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
 
-        public float Lane(Point p)
-        {
-            float best = 9;
-            if (lanes.TryGetValue(Key(p), out var near))
-                foreach (var (a, b) in near)
-                {
-                    Point ab = b - a, d = p - a;
-                    best = Min(best, (d - ab * Rules.Clamp(d.Dot(ab) / Max(1e-5f, ab.Squared), 0, 1)).Squared);
-                }
-            return Sqrt(best);
-        }
+        public float Lane(Point p) => Min(shoulder, road.Lane(p, out _));
 
-        // 1 in the open, falling to 0 within a hand of what stands there.
         float Room(Point p)
         {
-            float room = 1;
             long key = Key(p);
-            if (walls.TryGetValue(key, out var solid))
-                foreach (var (wall, pad) in solid)
-                {
-                    float gap = Max(Abs(p.X - wall.Center.X) - wall.Half.X, Abs(p.Z - wall.Center.Z) - wall.Half.Z) - pad;
-                    room = Min(room, gap * 3);
-                }
-            if (discs.TryGetValue(key, out var round))
+            float room = space.Room(p, key);
+            if (discs.Count > 0 && discs.TryGetValue(key, out var round))
                 foreach (var (at, radius) in round) room = Min(room, (at.Distance(p) - radius) * 3);
             return Max(0, room);
         }
@@ -189,29 +202,45 @@ namespace Labyrinth.Rendering
         public CoverSpot At(Point p)
         {
             var s = island.Sample(p);
-            var spot = new CoverSpot { Height = s.Y, Lane = 9 };
             float above = s.Y - Harbor.Sea, depth = s.Water - s.Y;
-            if (above < -.6f || depth > 1.2f) return spot;
-            var facts = new GroundFacts(layered, p, s.Y, 1);
-            spot.Sand = facts.Sand / 255f; spot.Litter = facts.Litter / 255f; spot.Moisture = facts.Moisture / 255f;
-            float lane = spot.Lane = Lane(p);
-            spot.Wear = Rules.Ease(Max(s.Wear, .84f * Rules.Ease((1.94f - lane) * .79f)) * 1.07f);
+            if (above < -.6f || depth > 1.2f) return new CoverSpot { Height = s.Y, Lane = 9 };
+            float lane = Min(shoulder, road.Lane(p, out float corner));
+            var spot = CoverSpot.Soil(p, s, layered, woods, lane, road.Pressure(p, s, lane, corner));
+            spot.Footpath = road.Passage(p);
             float room = Room(p);
-            // The crop stands where it was sown, thinner where the soil is poor.
-            float grain = Rules.Ease(Farmstead.Sown(island.Farm, p) * 3) * (.70f + .30f * s.Fertility) * (1 - Rules.Ease(spot.Wear * 2));
-            if (room > 0 && (PlantSupport.OnTimber(harbor, p, .1f) || grain <= 0 && Farmstead.Cultivated(island.Farm, p, .3f) ||
-                             relief.OnTimber(p, out _) || relief.Cut(p, out _))) room = 0;
-            if (Farmstead.Browsed(island, p, 0)) room *= .5f;
+            // The raised drills carry the actual grain. Keep their distant
+            // colour in the map, without a second stand of beach grass.
+            float inside = field != null ? Farmstead.Sown(island.Farm, p) : 0;
+            if (inside > 0 && GroundFacts.GrainGrowth(island, field, p, s, out float growth))
+                spot.Grain = Rules.Ease(inside * 3) * growth;
+            if (room > 0 && space.Built(p)) room = 0;
+            bool browsed = Farmstead.Browsed(island, p, 0);
+            if (browsed) room *= .5f;
             bool ruin = maze != null && maze.Contains(p);
             // In the old works weeds push up between the flags and low grass
             // takes the soil beside them. It hides nothing that bites.
             if (ruin) room *= Soil(p);
             float fresh = s.Water > Harbor.Sea + .06f ? 1 : 0;
             if (depth > .02f && fresh == 0) room = 0;
+            spot.Room = Min(1, room);
+            if (space.Paths != null && !ruin && room > 0 && spot.Grain <= 0 && lane > RoadBed.WheelEdge)
+            {
+                float foot = space.Paths.At(island, p, s, lane);
+                // At a fork the worn shoulder stays in place until the
+                // tread actually exceeds what the cart left behind.
+                if (lane >= RoadBed.Span || foot > spot.Wear) spot.Footpath = Max(spot.Footpath, foot);
+                spot.Wear = Max(spot.Wear, foot);
+            }
+            if (Regional)
+            {
+                float track = room > 0 && depth <= 0 && spot.Grain <= 0 && spot.Wear < .3f ?
+                              tracks.At(p) : 0;
+                RegionalCover.Grow(ref spot, p, s, ruin, browsed, track);
+                return spot;
+            }
             // Beasts crop a lawn between tussocks that they leave alone.
             float mown = ruin ? .72f : Mown(p) * (1 - .82f * Rules.Ease((.6f * LandMottle.Patch(p.X * .43f + 5, p.Z * .43f + 5) + .4f * LandMottle.Patch(p.X * 1.31f, p.Z * 1.31f) - .50f) * 6));
             float open = 1 - spot.Litter;
-            spot.Room = Min(1, room);
             spot.Tall = Rules.Clamp((.22f + .55f * s.Fertility + .45f * open) * (1 - .86f * mown) *
                                     (1 - Rules.Ease(spot.Wear * 2.6f)) * Rules.Ease((lane - 1.2f) * .55f), 0, 1);
             // Marram holds the back of the beach, above the storm waves.
@@ -221,7 +250,6 @@ namespace Labyrinth.Rendering
             float bank = fresh * Rules.Ease((depth + .34f) * 5) * Rules.Ease((.42f - depth) * 5);
             spot.Reed = ruin ? 0 : bank * Rules.Ease(1.1f - s.Flow.Length * 1.8f) * (1 - .8f * mown);
             if (depth > .02f) spot.Room *= spot.Reed;
-            else spot.Grain = grain;
             return spot;
         }
     }
@@ -259,7 +287,8 @@ namespace Labyrinth.Rendering
         static float Step(float from, float to, float x) => Rules.Ease((x - from) / (to - from));
 
         // Where the last high water turned back, and how much weed it left.
-        public static float Tide(Point p) => Harbor.Sea + .70f + .07f * Sin(p.X * .53f + 1.7f * Sin(p.Z * .37f));
+        public static float Tide(Point p) => Harbor.Sea + PlantHabitat.HighWater +
+            PlantHabitat.Swash * Sin(p.X * .53f + 1.7f * Sin(p.Z * .37f));
         public static float Heap(Point p) => .5f + .25f * (Sin(p.X * 1.9f + 2.1f * Sin(p.Z * 1.3f)) + Sin(p.Z * 2.3f + 1.3f * Sin(p.X * 1.1f)));
 
         public float Edge(in CoverSpot s)
@@ -269,16 +298,15 @@ namespace Labyrinth.Rendering
             return Max(salt, s.Sand * Step(3.2f, 1.5f, above + 1.5f * (All - .5f) + .8f * (Fine - .5f)));
         }
 
-        // With the hump of a cart road spread over its middle: see Strip there.
-        public float Turf(in CoverSpot s, float slope)
+        public float Turf(in CoverSpot s, float slope, float rock)
         {
             float edge = Edge(s);
-            float strip = 1.23f * Rules.Clamp((1.3f - s.Lane) / .6f, 0, 1);
-            float turf = Rules.Clamp(1.30f - 1.05f * s.Litter - 2.1f * s.Wear - 1.35f * edge + .7f * (All - .5f) + strip, 0, 1);
+            float loss = RegionalCover.TurfLoss(rock, s.Moisture);
+            float turf = Rules.Clamp(1.30f - loss - 1.05f * s.Litter - 2.1f * s.Wear - 1.35f * edge + .7f * (All - .5f), 0, 1);
             return turf * Step(.62f, .40f, slope + .2f * (Mid - .5f));
         }
 
-        public float Lush(float moist) => Rules.Clamp(moist * 1.15f + .10f + .85f * (Wide - .5f) + .30f * (Mid - .5f), 0, 1);
+        public float Lush(float moist) => Rules.Clamp(moist * 1.33f - .113f + .62f * (Wide - .5f) + .29f * (Mid - .5f), 0, 1);
     }
 
     // The same facts on a square of half metres that travels with the eye.
@@ -292,8 +320,25 @@ namespace Labyrinth.Rendering
         public readonly ushort[] Lay = new ushort[4 * Side * Side];
         // Share of closed turf, dry to lush, light patches, moisture.
         public readonly byte[] Facts = new byte[4 * Side * Side];
-        // Room, tall, strand and lane. Strand is marram above a half and rushes
-        // below it. Lane is metres from the middle of a road, 2.55 at most.
+        // Room, stature, strand and lane. Strand above half gives marram
+        // or the distant crop tint, below half gives rushes. Keep all
+        // centimetres of road distance through the verge. Inside the
+        // verge a boot flattens the already short blades, so store the
+        // worn tread below zero height. Continue it by one filter width
+        // into the old pressure range so neither sample cuts the other
+        // short across a bend. See LabyrinthLand.
+        internal const float Verge = 100 * RoadBed.Span;
+        const int Flat = 48;
+        internal static int Touch(float pressure) => (int)(Flat * pressure + .5f);
+        internal static byte Route(float lane, float wear) =>
+            (byte)(lane < RoadBed.Span ? .5f + 100 * lane : Verge + Touch(wear));
+        internal static byte Stature(float tall, float lane, float wear)
+        {
+            // A faint impression cannot displace a taller stand. High
+            // pressure has already cropped its blades in RegionalCover.
+            int tread = lane < RoadBed.Span + 1.415f * Texel && wear > tall ? Touch(wear) : 0;
+            return (byte)(tread > 0 ? Flat - tread : Flat + Rules.Clamp(tall, 0, 1) * (255 - Flat) + .5f);
+        }
         public readonly byte[] Sward = new byte[4 * Side * Side];
         readonly CoverSurvey survey;
         readonly int[] owner = new int[2 * Side * Side];
@@ -343,12 +388,18 @@ namespace Labyrinth.Rendering
             float clump = LandMottle.Patch(p.X * .61f + 19, p.Z * .61f + 19), slope = 1 - 1 / Sqrt(1 + east * east + north * north);
             // Taller here, lower there, thin and short under crowns.
             float tall = s.Tall * (.30f + .95f * clump) * (1 - .5f * Rules.Ease((s.Litter - .4f) * 2.2f));
+            // Keep the taller unmanaged patches among the fine sod.
+            if (survey.Regional && s.Grain == 0 && s.Dune == 0 && s.Reed == 0)
+                tall *= 1 + (1.64f * RegionalCover.Rough(m) - .37f) *
+                        Rules.Ease((s.Tall - .14f) * 4) * (1 - s.Cropped);
             float strand = s.Dune * Rules.Ease((clump - .28f) * 2.2f) - s.Reed * Rules.Ease((clump - .25f) * 2.2f);
-            if (s.Grain > 0) strand = Max(strand, s.Grain);
+            if (s.Grain > 0) strand = s.Grain;
             Lay[k] = Half(whole); Lay[k + 1] = Half(s.Height - whole);
             Lay[k + 2] = Half(east); Lay[k + 3] = Half(north);
-            Facts[k] = Byte(m.Turf(s, slope)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
-            Sward[k] = Byte(s.Room); Sward[k + 1] = Byte(tall); Sward[k + 2] = Byte(.5f + .5f * strand); Sward[k + 3] = Byte(s.Lane / 2.55f);
+            float rock = s.Bed.Rock(survey.Seed, p, slope);
+            Facts[k] = Byte(m.Turf(s, slope, rock)); Facts[k + 1] = Byte(m.Lush(s.Moisture - .35f * m.Edge(s))); Facts[k + 2] = Byte(m.Mid); Facts[k + 3] = Byte(s.Moisture);
+            Sward[k] = Byte(s.Room * (1 - s.Pressed)); Sward[k + 1] = Stature(tall, s.Lane, s.Footpath); Sward[k + 2] = Byte(.5f + .5f * strand);
+            Sward[k + 3] = Route(s.Lane, s.Footpath);
         }
 
         static byte Byte(float x) => (byte)(Rules.Clamp(x, 0, 1) * 255 + .5f);

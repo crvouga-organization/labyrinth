@@ -176,7 +176,7 @@ namespace Labyrinth.Contracts
             if (!Exposed(island,flower)) return false;
             Point root = island.Frame.ToWorld(flower.At);
             float reach = flower.Radius+BedMargin;
-            if (!Open(island,new Harbor(island.Port.Landing),root,reach,island.Sample(root).Wear)) return false;
+            if (!Open(island,island.Port.Harbor,root,reach,island.Sample(root).Wear)) return false;
             var route = island.Road;
             for (int i = 1; i < route.Count; i++)
             {

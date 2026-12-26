@@ -10,11 +10,23 @@ namespace Labyrinth.Contracts
         public readonly Point Center, Along, Half;
         public readonly float Top, Bottom;
         public readonly Feature Kind;
+        public readonly GateWatch Watch;
         public bool Pier => Kind == Feature.Shrine || Kind == Feature.Watchtower;
         public Point Bounds => new Point(Abs(Along.X) * Half.X + Abs(Along.Z) * Half.Z,
                                          Abs(Along.Z) * Half.X + Abs(Along.X) * Half.Z);
-        public HistoricalSlab(SiteRecord s, Geography frame)
+        // The site is retained as a broad bound for vegetation and routes.
+        // A mounted tower also owns the open courses inside that bound.
+        public HistoricalSlab(SiteRecord s, Geography frame) : this(s, frame, null) { }
+
+        internal HistoricalSlab(Point center, Point along, Point half, float bottom, float top)
         {
+            Center = center; Along = along; Half = half;
+            Bottom = bottom; Top = top; Kind = Feature.Watchtower; Watch = null;
+        }
+
+        internal HistoricalSlab(SiteRecord s, Geography frame, GateWatch watch)
+        {
+            Watch = watch;
             Kind = s.Kind;
             if (s.Radius <= 0 || s.Height <= 0 ||
                 Kind is not (Feature.Shrine or Feature.Watchtower or Feature.Bridge or Feature.Roof))
@@ -46,13 +58,14 @@ namespace Labyrinth.Contracts
         }
 
         // Clip a swept upright body, or a sight ray if height and pad are zero.
-        public bool Blocks(Point a, float ay, Point b, float by, float pad, float height)
+        public bool Blocks(Point a, float ay, Point b, float by, float pad, float height, bool step = false)
         {
             Point p = a - Center, q = b - Center;
             float low = 0, high = 1;
             return Trim(p.Dot(Along), q.Dot(Along), -Half.X - pad, Half.X + pad, ref low, ref high) &&
                    Trim(p.Dot(Along.Right), q.Dot(Along.Right), -Half.Z - pad, Half.Z + pad, ref low, ref high) &&
-                   Trim(ay, by, Bottom - height, Top, ref low, ref high);
+                   Trim(ay, by, Bottom - height, Top, ref low, ref high) &&
+                   (Watch == null || Watch.Blocks(a, ay, b, by, pad, height, step));
         }
 
         static bool Trim(float a, float b, float min, float max, ref float start, ref float end)

@@ -19,6 +19,7 @@ namespace Labyrinth.Contracts
         readonly List<RockProfile> stones = new List<RockProfile>();
         readonly List<HistoricalSlab> blocks = new List<HistoricalSlab>();
         readonly List<LogCrossing> trunks = new List<LogCrossing>();
+        public GateWatch Watch { get; }
         public IReadOnlyList<LogCrossing> Timber { get; }
         public IReadOnlyList<Cavern> Caves { get; }
         public IReadOnlyList<RockProfile> Rocks { get; }
@@ -45,7 +46,12 @@ namespace Labyrinth.Contracts
                     stones.Add(new RockProfile(s, frame, survey.Land, survey.JointedRock, bank, survey.BeddedRock));
             }
             foreach (var s in survey.Ancients.Sites)
-                if (s.Kind is Feature.Shrine or Feature.Watchtower or Feature.Bridge)
+                if (s.Kind == Feature.Watchtower && bank != null)
+                {
+                    Watch = new GateWatch(s, frame, survey.Ancients.Sites, bank(frame.ToWorld(s.At)).Y);
+                    blocks.Add(new HistoricalSlab(s, frame, Watch));
+                }
+                else if (s.Kind is Feature.Shrine or Feature.Watchtower or Feature.Bridge)
                     blocks.Add(new HistoricalSlab(s, frame));
             foreach (var s in survey.Ruins.Sites)
                 if (s.Kind == Feature.Roof) blocks.Add(new HistoricalSlab(s, frame));
@@ -81,6 +87,7 @@ namespace Labyrinth.Contracts
 
         public float Bed(Point p, float feet, float ground)
         {
+            if (Watch != null && Watch.Inside(p)) return Max(ground, Watch.Bearing(p, feet));
             if (Cut(p, out var c) && feet < c.Roof(p) && (c.Along(p) < 0 || ground <= c.Roof(p) ||
                 feet < ground - .02f)) return c.FloorAt(p, ground);
             return ground;
@@ -109,7 +116,7 @@ namespace Labyrinth.Contracts
         {
             if (TimberBlocks(a, y, b, target, radius, height, step)) return true;
             for (int i = 0; i < blocks.Count; i++)
-                if (blocks[i].Blocks(a, y, b, target, radius, height)) return true;
+                if (blocks[i].Blocks(a, y, b, target, radius, height, step)) return true;
             return false;
         }
 

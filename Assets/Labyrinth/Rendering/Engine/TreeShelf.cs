@@ -49,7 +49,7 @@ namespace Labyrinth.Rendering
         {
             this.library = library;
             baked = library.Load("trees");
-            Stock = new TreeStock(run => baked.Runs[run]);
+            Stock = Forest.MountedStock(run => baked.Runs[run]);
             work = Fill().GetEnumerator();
         }
 

@@ -31,10 +31,7 @@ namespace Labyrinth.Rendering
 
         static Block[] Standing(IIsland island)
         {
-            var fitted = island.FittedWalls();
-            var all = new Block[fitted.Count];
-            for (int i = 0; i < all.Length; i++) all[i] = fitted[i];
-            return all;
+            return island.FittedWalls().Screens();
         }
 
         // The wash runs up a little way above the sea at rest.

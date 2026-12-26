@@ -33,8 +33,11 @@ namespace Labyrinth.Simulation
         public int Phase => crew.Phase;
         public int Lid { get; private set; }
         public byte Stock => life.Stock;
-        // Once the maze wakes, the town goes home and stays there.
-        int TownClock => run != null && run.Awake ? Math.Max(Clock, Rules.Dusk) : Clock;
+        // Some old saves already sent the town home in daylight. Keep
+        // that evening until the sun catches up, without a second dawn.
+        bool earlyEvening;
+        int TownClock => earlyEvening || run != null && plan.Edition < 3 && run.Awake
+            ? Math.Max(Clock, Rules.Dusk) : Clock;
         public byte HunterHealth { get; private set; } = Rules.HunterHealth;
         public byte HunterStun { get; private set; }
         public byte PaidMask { get; private set; }
@@ -73,19 +76,42 @@ namespace Labyrinth.Simulation
             alternate = false;
             y = Floor(at);
             var relief = IslandRelief.For(Island);
-            if (Harbor.OnPier(at) || Harbor.OnBoat(at, Phase) || Harbor.OnShip(at) ||
-                Island.Port.Bridge.Contains(at)) return true;
-            // An occupied room has one walking surface over its foundation.
+            if (Harbor.OnShip(at))
+            {
+                Point local = at - Harbor.Ship;
+                // Keep the selected level across saves, as at a bridge.
+                // A round apple cannot be left on a sloping companionway.
+                if (feet.HasValue && ShipLayout.InHatch(local) && local.Z > ShipLayout.Toe) return false;
+                y = ShipLayout.Bearing(local, feet ?? (alternateFruitBed ? ShipLayout.Floor : Harbor.Deck));
+                alternate = y == ShipLayout.Floor;
+                return true;
+            }
+            if (Harbor.OnBoat(at, Phase))
+                return !Harbor.Davits || Harbor.Passage(Phase).Local(at).Z <= Tender.Toe;
+            if (Harbor.OnPier(at) || Island.Port.Bridge.Contains(at)) return true;
+            // A fitted room has one walking surface over its foundation.
             // The sill overlaps the boards, and the pallet sits on top of them.
             if (Island is ISettlement town)
             {
-                for (int i = 0; i < town.Homes.Count; i++)
+                for (int i = 0; i < town.Plots.Count; i++)
                 {
                     // The outside edge of a fitted threshold projects 288 mm.
-                    var walls = town.Plots[town.Homes[i].Plot].Walls;
-                    if (!walls.Contains(at, .3f) || !Interior.TryGet(Island, i, out var room)) continue;
+                    var plot = town.Plots[i];
+                    if (!plot.Walls.Contains(at, .3f) || !Interior.Shell(Island, plot, out var room)) continue;
                     const float margin = Interior.SupportTolerance;
-                    if (room.Bedding.Contains(at, margin))
+                    if (room.Loft.Built)
+                    {
+                        // The sloping stair has no stable resting place.
+                        if (room.Loft.OnStair(at)) return false;
+                        float level = room.Loft.Bearing(at, feet ?? (alternateFruitBed ? room.Loft.Level : room.Floor));
+                        if (level > room.Floor)
+                        {
+                            y = level;
+                            alternate = true;
+                            return true;
+                        }
+                    }
+                    if (room.Furnished && room.Bedding.Contains(at, margin))
                     {
                         y = room.MatY;
                         // The rounded pillow has no flat resting place.
@@ -100,6 +126,19 @@ namespace Labyrinth.Simulation
                     if (sill) y = MathF.Max(y, room.Sill);
                     return true;
                 }
+            }
+            var tower = relief.Watch;
+            if (tower != null && tower.Inside(at))
+            {
+                // As at a bridge, the stored choice distinguishes the two
+                // flat surfaces. A point on a flight has no stable seat.
+                alternate = feet.HasValue ? feet.Value >= tower.Deck - .22f : alternateFruitBed;
+                y = alternate ? tower.Deck : tower.Floor;
+                if (!feet.HasValue) return true;
+                if (alternate && !tower.OnLanding(at, Mechanics.FruitRadius)) return false;
+                if (!alternate && feet.Value > tower.Floor + .22f) return false;
+                return !tower.Screens(at, y + Mechanics.FruitRadius + .001f,
+                    at, y + Mechanics.FruitRadius + .001f, Mechanics.FruitRadius);
             }
             if (!relief.Cut(at, out var cave))
             {
@@ -202,7 +241,7 @@ namespace Labyrinth.Simulation
         void Begin(Crew previous)
         {
             if (previous != null && contacts is IVoyageWorldLifetime world) world.Unbind();
-            crew = new Crew(new Harbor(Island.Port.Landing));
+            crew = new Crew(Island.Port.Harbor);
             eventSequence = 0;
             Array.Clear(stride, 0, stride.Length);
             Array.Clear(bleed, 0, bleed.Length);
@@ -217,7 +256,7 @@ namespace Labyrinth.Simulation
                     p.Trophies = previous[i].Trophies;
                     // Nothing but knowledge carries over between runs.
                     p.Credit = hunting ? (byte)0 : previous[i].Credit;
-                    if (previous[i].Online) crew.Join(i, Outlook(i));
+                    if (previous[i].Online) crew.Join(i);
                 }
             }
             PaidMask = 0; Holder = Carrier = -1; Grip = Grip.Free;
@@ -237,6 +276,7 @@ namespace Labyrinth.Simulation
             doors[(int)DoorId.Entrance] = new Shutter(Mechanics.EntranceTravel);
             (life as IVoyageFamilies)?.Invite(hunting);
             life.Bind(Island, null);
+            earlyEvening = false;
             BeginRun(null);
             Weather = Conditions();
             BindContacts();
@@ -257,7 +297,8 @@ namespace Labyrinth.Simulation
 
         float Floor(Point q)
         {
-            if (Harbor.OnShip(q) || Harbor.OnBoat(q, Phase) || Harbor.OnPier(q)) return Harbor.Deck;
+            if (Harbor.OnBoat(q, Phase)) return Harbor.BoatStanding(q, Phase);
+            if (Harbor.OnShip(q) || Harbor.OnPier(q)) return Harbor.Deck;
             Block bridge = Island.Port.Bridge;
             return bridge.Contains(q) ? bridge.Top : MathF.Max(Island.Sample(q).Y, Ice(q));
         }
@@ -277,12 +318,8 @@ namespace Labyrinth.Simulation
             // Whoever comes back to a run finds it loading. It waits for their first step.
             if (run != null && !crew[seat].Occupied) run.Crew[seat] = new Vital();
             else if (run != null && !crew[seat].Online && crew[seat].Life == Condition.Awake) run.Crew[seat].Mercy = RunRules.Returning;
-            crew.Join(seat, Outlook(seat));
+            crew.Join(seat);
         }
-
-        // A treasure hunter wakes with the port and the tower both in view.
-        float Outlook(int seat) => hunting && Maze.For(Island)?.Spire is { } spire
-            ? (spire.At - Harbor.Seat(seat)).Yaw * .5f : Crew.Ahead;
 
         public void Leave(int seat)
         {
@@ -293,7 +330,7 @@ namespace Labyrinth.Simulation
             stride[seat] = 0;
             // Clear pressure immediately, retaining a confirmed place on the launch.
             bodies[seat] = bodies[seat].On(Support.Boat) && Harbor.OnBoat(crew[seat].Position, Phase) &&
-                           MathF.Abs(crew[seat].Y - Harbor.Deck) < 0.2f
+                           MathF.Abs(crew[seat].Y - Harbor.BoatStanding(crew[seat].Position, Phase)) < 0.2f
                 ? new Body(default, 0, support: Support.Boat, active: false) : default;
             RefreshLoads();
         }
@@ -374,7 +411,8 @@ namespace Labyrinth.Simulation
             Point drift = crew.Sail(castOff, Weather.DaylightHours);
             // The drop happened before sailing. Test support against that same deck.
             if (oldPhase != Phase && Fruit is Point apple && Harbor.OnBoat(apple, oldPhase))
-                Fruit = apple + drift;
+                Fruit = apple + (Harbor.Davits ? Harbor.Passage(oldPhase).DriftTo(Harbor.Passage(Phase), apple) : drift);
+            if (oldPhase != Phase && run != null && run.Piles.Count > 0) CarryPiles(oldPhase);
             if (oldPhase != Phase && !crew.Sailing) Notify(VoyageEventKind.Docked, Harbor.Boat(Phase));
             if (oldClock < Rules.Dusk && Clock >= Rules.Dusk) Notify(VoyageEventKind.Dusk, Island.Works.Entrance.Center);
             if (oldClock < Rules.Night && Clock >= Rules.Night) Notify(VoyageEventKind.Night, Island.Works.Entrance.Center);
@@ -393,6 +431,7 @@ namespace Labyrinth.Simulation
             AdvanceReach();
             if (life is IVoyageCargoObserver observer)
                 observer.ObserveCargo(Lid == Harbor.Open && !Won ? this[BodyId.Tideglass] : default, Grip, Carrier);
+            if (Clock >= Rules.Dusk || Clock < oldClock) earlyEvening = false;
             life.Step(Tick, TownClock, crew.Sailors, crew.Commands);
             Weather = Conditions();
             if (run == null) ResidentClaim();

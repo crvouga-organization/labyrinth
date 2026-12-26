@@ -44,6 +44,16 @@ namespace Labyrinth.Rendering
             public readonly Mesh[] Levels;
             public readonly System.Numerics.Vector3 Low, High;
             public readonly Material Skin;
+            public bool Changes
+            {
+                get
+                {
+                    if (Model != null) return true;
+                    for (int i = 1; i < Levels.Length; i++)
+                        if (!ReferenceEquals(Levels[i], Levels[0])) return true;
+                    return false;
+                }
+            }
             public Model Model;     // until the far levels are made
             public Piece(Mesh whole, Model model, Material skin)
             {
@@ -260,7 +270,7 @@ namespace Labyrinth.Rendering
             foreach (var lamp in Lantern.In(chunk.Vertices)) PlaceLight(lamp, parent, origin);
         }
 
-        void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
+        internal void PlaceLight(Lantern glass, Transform parent, Vector3 origin)
         {
             var lamp = new GameObject("Lantern").AddComponent<Light>();
             lamp.transform.SetParent(parent, false);
@@ -431,7 +441,9 @@ namespace Labyrinth.Rendering
             {
                 var one = Node(piece.Levels[0], parent, local, piece.Skin, shadows);
                 var stands = new Standing(one, piece, shift);
-                standing.Add(stands);
+                // The browser already has every level. A mesh shared by all
+                // distances still needs sight and shadow tests, but no swaps.
+                if (piece.Changes) standing.Add(stands);
                 sighted.Add(stands.Sight);
                 if (shadows && Ground && piece.Skin == Ground) lands.Add(stands.Sight);
                 kept?.Add(stands.Sight);

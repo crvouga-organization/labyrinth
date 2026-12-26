@@ -5,6 +5,7 @@ using System.Threading;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 using Labyrinth.World;
+using Labyrinth.Simulation;
 
 namespace Labyrinth.Checks
 {
@@ -48,6 +49,54 @@ namespace Labyrinth.Checks
             return lost;
         }
 
+        // Scan bounds are local to the item. Check the turned footprints,
+        // including both ends of the sweeps, against the plank or apron.
+        static void PierStores(Harbor harbor, System.Collections.Generic.List<Strewn> laid)
+        {
+            if (harbor.Wharf.Count == 0) return;
+            int oars = 0, lines = 0;
+            var house = harbor.Wharf.House(harbor, 0);
+            foreach (var t in laid)
+            {
+                var item = Scans.At(t.Part);
+                if (item.Name != "oar-a" && item.Name != "rope-a" && item.Name != "basket-b") continue;
+                Point at = new Point(t.At.X, t.At.Z);
+                if (!harbor.OnPier(at) || MathF.Abs(Harbor.Deck - t.At.Y) > .002f) continue;
+                bool oar = item.Name == "oar-a";
+                if (oar) oars++;
+                if (item.Name == "rope-a") lines++;
+                Point z = Point.Forward(t.Yaw), x = z.Right;
+                foreach (float a in new[] { item.MinX, item.MaxX })
+                foreach (float b in new[] { item.MinZ, item.MaxZ })
+                {
+                    Point p = at + (x * a + z * b) * t.Size;
+                    Require(harbor.OnPier(p) && p.Z - harbor.Toe.Z > 2 &&
+                        MathF.Abs(p.X - harbor.Toe.X) > Mechanics.SailorRadius + Harbor.CargoRadius,
+                        $"loose {item.Name} overhangs the edge or fouls the loaded walk at {p}");
+                    if (!oar) continue;
+                    Point stand = new Point(house.Rail.X - house.Side * .5f, p.Z);
+                    float depth = (p.X - house.Rail.X) * house.Side;
+                    Require(house.Floor.Contains(p) && depth < PierHouse.Front - PierHouse.Wall &&
+                        MathF.Abs(p.Z - house.Door.Z) > PierHouse.Jamb &&
+                        harbor.OnPier(stand) && p.Distance(stand) < Harbor.Reach,
+                        $"unreachable spare sweep at {p}");
+                }
+                // A resident can finish up to 12 cm short of a station.
+                for (int bay = 0; bay < harbor.Bays; bay++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var p = QuayFitting.Station(harbor, side, bay) + new Point(-side * .53f, 1.4f);
+                    if (!LiftNet.Station(harbor, p, out _)) continue;
+                    var d = p - at;
+                    var nearest = x * Math.Clamp(d.Dot(x), item.MinX * t.Size, item.MaxX * t.Size) +
+                                  z * Math.Clamp(d.Dot(z), item.MinZ * t.Size, item.MaxZ * t.Size);
+                    Require(d.Distance(nearest) > .12f + Mechanics.SailorRadius,
+                            $"{item.Name} under a fisher at {p} on side {side}, bay {bay}");
+                }
+            }
+            Require(oars >= 2 && lines >= 1, "the working wharf lost spare gear");
+        }
+
         static void CheckProps(IIsland island, int page)
         {
             var plan = RunPlan.For(island, 0);
@@ -60,6 +109,7 @@ namespace Labyrinth.Checks
             foreach (var bed in new MazeDrawing(plan, island).Finish().Beds) lost += Sound(bed.Core, $"a court at {bed.At}") + Sound(bed.Fine, $"the small things of a court at {bed.At}");
             Console.WriteLine($"every corner lies somewhere, {lost} in the maze face nowhere");
             var laid = Props.For(island, plan);
+            PierStores(island.Port.Harbor, laid);
             Require(laid.SequenceEqual(Props.For(island, plan)), "the props were laid twice and differ");
             var yards = Props.Yards(laid);
             for (int i = 0; i < laid.Count; i++) Require((laid[i].At - laid[Array.IndexOf(yards, yards[i])].At).Length() <= 9, "a yard reaches too far for its lamps");
@@ -77,7 +127,7 @@ namespace Labyrinth.Checks
                 var at = new Point(t.At.X, t.At.Z);
                 string who = $"{scan.Name} at {at.X:F1},{at.Z:F1}";
                 float reach = scan.Radius * t.Size, ground = island.Sample(at).Y;
-                bool quay = MathF.Abs(t.At.Y - Harbor.Deck) < .02f && island.Port.Landing.Distance(at) < Harbor.PierLength + 1;
+                bool quay = MathF.Abs(t.At.Y - Harbor.Deck) < .02f && island.Port.Landing.Distance(at) < island.Port.Harbor.PierLength + 1;
                 var host = plan.Spots.Where(s => s.Solid > 0).OrderBy(s => s.At.Distance(at) - s.Solid).First();
                 bool guarded = host.At.Distance(at) + .7f * reach < host.Solid + .01f || cask.Center.Distance(at) < .05f;
                 float foot = quay ? Harbor.Deck : ground, top = t.At.Y + scan.Height * t.Size - foot;

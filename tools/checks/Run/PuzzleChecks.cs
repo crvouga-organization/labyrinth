@@ -19,6 +19,13 @@ namespace Labyrinth.Checks
         // saved and opened again.
         static void PuzzleChecks(string[] args)
         {
+            if (args.Length >= 2 && args[1] == "--bars")
+            {
+                if (args.Length != 3 && !(args.Length == 4 && args[3] == "--log"))
+                    throw new ArgumentException("Use puzzles --bars DIRECTORY [--log]");
+                CheckBarCharts(args[2], args.Length == 4);
+                return;
+            }
             ulong first = 0;
             int count = 8;
             string charts = null, only = null;
@@ -48,7 +55,7 @@ namespace Labyrinth.Checks
                 foreach (bool second in new[] { false, true })
                 {
                     var island = second ? chart.Second : chart.First;
-                    CheckBars(island);
+                    CheckBars(island, log);
                     using var bot = new HuntBot(chart, second, Players[0]);
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     var results = bot.Rehearse(only, line => { if (log) lock (gate) Console.WriteLine($"  {island.Seed} {clock.ElapsedMilliseconds,6} ms {line}"); });
@@ -76,19 +83,50 @@ namespace Labyrinth.Checks
             Require(only != null || count < 8 || set.All(n => n > 0), "a kind of puzzle never came up");
         }
 
+        // Both pages of each saved chart, with no new survey or replacement
+        // for an unreadable page. Keep independent failures in the same report.
+        static void CheckBarCharts(string directory, bool log)
+        {
+            int pages = 0, failed = 0;
+            foreach (string file in Directory.EnumerateFiles(directory, "*.chart").OrderBy(f => f, StringComparer.Ordinal))
+            {
+                var chart = Surveyor.Read(File.ReadAllBytes(file));
+                foreach (var island in new[] { chart.First, chart.Second })
+                {
+                    pages++;
+                    foreach (uint visit in new uint[] { 0, 2 })
+                    {
+                        try { CheckBars(island, log, visit); }
+                        catch (InvalidDataException e)
+                        {
+                            Console.Error.WriteLine($"{file} island {island.Seed} visit {visit}  {e.Message}");
+                            failed++;
+                        }
+                    }
+                }
+            }
+            Require(pages > 0, $"no saved charts in {directory}");
+            Console.WriteLine($"Barred approaches checked on {pages} pages, {2 * pages} visits, {failed} failed");
+            Require(failed == 0, "some rings have an incomplete or bypassable lock");
+        }
+
         // One set of bars in each ring, across the only ways on, and all that
         // opens them on this side.
-        static void CheckBars(IIsland island)
+        static void CheckBars(IIsland island, bool log, uint visit = 0)
         {
-            var plan = RunPlan.For(island);
-            var again = RunPlan.For(island);
+            var plan = RunPlan.For(island, visit);
+            CheckGrilles(island, plan, log);
+            // Unmount this plan before checking its layout a second time.
+            Require(RunPlan.For(island, visit, RunPlan.First).Puzzles.Count == 0, "the first edition has grown puzzles");
+            var again = RunPlan.For(island, visit);
             Require(plan.Puzzles.Select(p => (p.Kind, p.Bay, p.Gift)).SequenceEqual(again.Puzzles.Select(p => (p.Kind, p.Bay, p.Gift))), "one visit set two lots of puzzles");
             Require(plan.Puzzles.Select(p => p.Kind).Distinct().Count() == plan.Puzzles.Count, $"seed {island.Seed} sets the same puzzle twice");
-            Require(RunPlan.For(island, 0, RunPlan.First).Puzzles.Count == 0, "the first edition has grown puzzles");
-            Point landing = new Harbor(island.Port.Landing).Landing;
+            Point landing = island.Port.Harbor.Landing;
             foreach (var ring in new[] { Ring.Hedge, Ring.Stone })
             {
-                int gate = Enumerable.Range(0, plan.Puzzles.Count).Single(i => plan.Puzzles[i].Ring == ring && plan.Puzzles[i].Gift == PuzzleGift.Gate);
+                var gates = Enumerable.Range(0, plan.Puzzles.Count).Where(i => plan.Puzzles[i].Ring == ring && plan.Puzzles[i].Gift == PuzzleGift.Gate).ToArray();
+                Require(gates.Length == 1, $"seed {island.Seed} has {gates.Length} gate puzzles in the {ring} ring");
+                int gate = gates[0];
                 Require(plan.Puzzles.Count(p => p.Ring == ring) >= 3, $"seed {island.Seed} has too few puzzles in the {ring} ring");
                 int up = 0;
                 for (int i = 0; i < plan.Bars.Count; i++) if (plan.Bars[i].Puzzle == gate) up |= 1 << i;
@@ -179,7 +217,13 @@ namespace Labyrinth.Checks.Run
         // Set down in one court after another, with the foes asleep for good.
         internal List<Rehearsal> Rehearse(string only, Action<string> told)
         {
-            Watch = (_, _) => Calm();
+            var pulls = new List<Point>();
+            Watch = (world, _) =>
+            {
+                Calm();
+                foreach (var e in world.Events)
+                    if (e.Kind == VoyageEventKind.Moving) pulls.Add(e.At);
+            };
             Carried = true;
             var results = new List<Rehearsal>();
             for (int i = 0; i < 30; i++) Tick();
@@ -193,13 +237,22 @@ namespace Labyrinth.Checks.Run
                 bool solved = false;
                 try
                 {
-                    Carry(Slab(i, 0));
+                    pulls.Clear();
+                    int slab = Slab(i, 0);
+                    Carry(slab);
                     Meddle(i);
                     if (Live(i).Solved) Say($"{p.Kind} fell to chance");
                     Pause = _ => { if (++steps == 2) Reload(); };
                     solved = Solve(i);
                     Pause = null;
                     if (solved) why = Paid(i, p);
+                    if (solved && p.Gift == PuzzleGift.Gate)
+                    {
+                        if (pulls.Count(at => at.Equals(plan.Spots[slab].At)) != 1) why = "missing or repeated counterweight sound";
+                        foreach (var bar in plan.Bars)
+                            if (bar.Puzzle == i && pulls.Count(at => at.Equals(bar.Wall.At)) != 1)
+                                why = "missing or repeated grille sound";
+                    }
                     solved &= why.Length == 0;
                 }
                 catch (Exception e) when (e is Blocked or RunOver or InvalidDataException) { why = e.Message; }

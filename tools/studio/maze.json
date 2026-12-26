@@ -1,4 +1,4 @@
-{"worst": 3, "keep": "spire", "rounds": 8, "tries": [
+{"worst": 3, "keep": "cistern", "rounds": 8, "tries": [
   {"name": "itself"},
   {"name": "no shadows", "without": ["shadows"]},
   {"name": "no shadows of walls", "without": ["shadows:part wall"]},

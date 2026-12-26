@@ -16,15 +16,28 @@ namespace Labyrinth.Motion
         const float Knelt = .285f;
 
         Vector3 trail, trailRate;
-        Point pace;
+        Point pace, shift;
+        float compression, stanceHeight;
         float hurt, kneeling, kneelAt;
         float down;             // 1 lying, and on the way there and back
         bool stood;
         BodyPose standing;      // the last one before a fall
 
+        // A planted foot can be half a pace behind the hips. On a
+        // crest the ground tangent between the hips can miss both boots.
+        // Reuse the two support points through a stride, falling back to
+        // the neutral stance for a new figure or a discontinuous step.
+        public void Ground(IIsland island, Point at, Point forward, out FootSupport nearLeft, out FootSupport nearRight)
+        {
+            Point across = forward.Right * .105f;
+            nearLeft = FootSupport.Ground(island, ready && (left.At - at).Squared < 1 ? left.At : at - across);
+            nearRight = FootSupport.Ground(island, ready && (right.At - at).Squared < 1 ? right.At : at + across);
+        }
+
         void Settled(in BodyInput input)
         {
             pace = input.Velocity;
+            compression = stanceHeight = 0;
             hurt = Clamp(input.Hurt, 0, 1);
             // Whoever gets up comes by way of one knee.
             kneeling = input.Kneel > 0 || down > 0 ? 1 : 0;
@@ -62,7 +75,7 @@ namespace Labyrinth.Motion
             var up = support.Normal;
             var forward = XYZ(Point.Forward(foot.Yaw));
             var along = Vector3.Normalize(forward - up * Vector3.Dot(forward, up));
-            sole = XYZ(foot.At, support.Height(foot.At) + foot.Rise);
+            sole = XYZ(foot.At, foot.Floor + foot.Rise);
             if (foot.Roll == 0)
             {
                 toes = along; normal = up;
@@ -75,13 +88,93 @@ namespace Labyrinth.Motion
             return sole + (along - toes) * pivot + normal * shape.Ankle;
         }
 
-        // Lean into a start and a turn, and back out of a stop.
-        Point Momentum(Point velocity, float dt)
+        float Bearing(in BodyInput input, Point center, Point split, float hips,
+                      float lead, float slope, float stoop, float dt)
+        {
+            // Lower the pelvis over a bank instead of lengthening a shin or
+            // sweeping a planted boot through the surface.
+            float h = shape.Height, unweighted = hips;
+            // A halt clears the stride clock before the raised boot
+            // settles. Until it lands its reach cannot bear any load.
+            bool pacing = cycle.HasValue || compression > 0 || left.Swing || right.Swing;
+            if (!left.Swing)
+                hips = MathF.Min(hips, ReachY(center - split, Stance(left, input.Left, out _, out _, out _)));
+            if (!right.Swing)
+                hips = MathF.Min(hips, ReachY(center + split, Stance(right, input.Right, out _, out _, out _)));
+            float low = input.Bottom + h * (.32f - .07f * stoop);
+            if (cycle is float phaseAt)
+            {
+                // Lower into the next plant from the trailing half of a
+                // stride. The swinging boot's changing goal cannot pull
+                // the pelvis off the stance leg during a reversal.
+                float transfer = (phaseAt * 2) % 1;
+                float reach = lead + .018f * h;
+                float leg = shape.Thigh + shape.Shin - .003f;
+                float plant = input.Bottom + shape.Ankle + MathF.Min(0, slope * lead)
+                            + MathF.Sqrt(MathF.Max(0, leg * leg - reach * reach));
+                hips -= MathF.Max(0, hips - plant) * Ease((transfer - .45f) * 2);
+                if (!left.Landed && !right.Landed) low = MathF.Max(low, unweighted - h * Ball);
+            }
+            if (hips < low && cycle.HasValue)
+            {
+                // A reversal can put the old support behind a fully extended
+                // leg even in a crouch. The toe comes free and stays free
+                // until the next stride. Only the room phase makes a strike.
+                ref var boot = ref (cycle.Value < .5f ? ref left : ref right);
+                var plane = cycle.Value < .5f ? input.Left : input.Right;
+                var hip = XYZ(cycle.Value < .5f ? center - split : center + split, low);
+                float length = shape.Thigh + shape.Shin - .001f;
+                float reach = Vector3.Distance(hip, Stance(boot, plane, out _, out _, out _));
+                if (!boot.Landed && reach > length)
+                {
+                    boot.Lift(.16f);
+                    boot.Rise = MathF.Min(.04f * h, .4f * (reach - length));
+                }
+            }
+            hips = MathF.Max(hips, low);
+            if (pacing)
+            {
+                // A turn can leave one knee bent below the other. A
+                // restart can lift that boot, but the new leg must still
+                // bear the weight through the rise from that stance.
+                if (stanceHeight > 0)
+                    compression = MathF.Max(compression, unweighted - input.Bottom - stanceHeight);
+                // Weight leaves a trailing boot before the supporting
+                // knee has time to straighten. Recover at one height/s.
+                compression = MathF.Max(compression - dt * h, cycle.HasValue ? unweighted - hips : 0);
+                hips = MathF.Min(hips, unweighted - compression);
+            }
+            stanceHeight = cycle.HasValue ? 0 : hips - input.Bottom;
+            return hips;
+        }
+
+        // Lean over the stance on a start, a stop or a side step.
+        // Resolve speed, grade and change of pace in shares of height
+        // before damping the resulting lean in world space.
+        // https://theorangeduck.com/page/spring-roll-call
+        void Balance(Point velocity, Point ahead, float slope, float dt, bool cut,
+                     ref Point bend, ref float extension, float rise)
         {
             pace += (velocity - pace) * Follow(5.5f, dt);
-            Point late = velocity - pace;
-            float much = late.Length * .034f;
-            return much > .1f ? late.Unit * .1f : late * .034f;
+            float travel = .018f * MathF.Min(velocity.Length, 3) + .05f * Clamp(slope, -1, 1) * walking;
+            // A bearer keeps the wicker close and shares less of the
+            // acceleration with the hands as its load grows.
+            Point aim = (velocity.Unit * travel + (velocity - pace) * (.034f * (1 - grip))) *
+                        (1 / (1 + basket * exertion));
+            // Forefoot, heel and half hip spacing bound the local lean.
+            float fore = aim.Dot(ahead), across = aim.Dot(ahead.Right);
+            float x = across / (.5f * shape.Hips / shape.Height), z = fore / (fore > 0 ? Ball : Heel);
+            float d = x * x + z * z;
+            if (d > 1) aim *= 1 / MathF.Sqrt(d);
+            shift = cut ? aim : shift + (aim - shift) * Follow(12, dt);
+            if (shift.Squared < 1e-10f) return;
+
+            // Rotate the line from hip to chest. Breathing, a stoop or a
+            // load can change its length. A change of pace cannot.
+            var tilted = bend + shift;
+            float keep = MathF.Sqrt((rise * rise + bend.Squared) / (rise * rise + tilted.Squared));
+            bend = tilted * keep;
+            extension += rise * (1 - keep);
         }
 
         // Long cloth and hair hang from the shoulders like a slack pendulum

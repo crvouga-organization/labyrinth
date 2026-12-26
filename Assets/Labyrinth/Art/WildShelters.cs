@@ -6,6 +6,11 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        // The loose earth at an opening carries loam and straw colours.
+        // Reserve Earth for the road and water data of the terrain.
+        // See the soil cladding in Rendering/Finishes.
+        const int DugSoil = 15;
+
         // Uneven rims and cavity walls can fold out of plane. Keep each
         // triangle's own normal and reject slivers at survey precision.
         void Lining(V a, V b, V c, V d, V outward, int colour, int material, int tip)
@@ -34,9 +39,9 @@ namespace Labyrinth.Art
                 {
                     int c = Tint(colour, grain);
                     Tri(inner, lip, dark, front, 0x261b15, Matte, 0x0c0a09);
-                    Lining(inner, lip, crest, outer, front, Tint(c, .45f), Earth, c);
-                    Lining(outer, crest, baseEdge, shoulder, radial - front * .3f, c, Earth, Tint(c, .74f));
-                    Tri(shoulder, baseEdge, rear, up, c, Earth);
+                    Lining(inner, lip, crest, outer, front, Tint(c, .45f), DugSoil, c);
+                    Lining(outer, crest, baseEdge, shoulder, radial - front * .3f, c, DugSoil, Tint(c, .74f));
+                    Tri(shoulder, baseEdge, rear, up, c, DugSoil);
                 }
                 inner = lip; outer = crest; shoulder = baseEdge;
             }
@@ -50,9 +55,9 @@ namespace Labyrinth.Art
                     V tip = p + up * (mouth * (.12f + .037f * (k % 3)));
                     V a = p - right * (.13f * mouth), b = p + right * (.17f * mouth);
                     V c = p + front * (.23f * mouth);
-                    Tri(a, b, tip, -front, colour, Earth);
-                    Tri(b, c, tip, right, Tint(colour, .79f), Earth);
-                    Tri(c, a, tip, -right, Tint(colour, 1.1f), Earth);
+                    Tri(a, b, tip, -front, colour, DugSoil);
+                    Tri(b, c, tip, right, Tint(colour, .79f), DugSoil);
+                    Tri(c, a, tip, -right, Tint(colour, 1.1f), DugSoil);
                 }
             }
         }
@@ -267,7 +272,7 @@ namespace Labyrinth.Art
                 V next = p + radial * (span * (.92f + .16f * Sin(phase + 5 * a)));
                 var high = p + up * .006f;
                 int baseColour = pool ? 0x6d6750 : 0x857241;
-                Tri(previous - up * .009f, next - up * .009f, high, up, baseColour, Earth,
+                Tri(previous - up * .009f, next - up * .009f, high, up, baseColour, DugSoil,
                     Tint(baseColour, .46f));
                 previous = next;
                 V tangent = V.Cross(up, radial);
@@ -276,8 +281,8 @@ namespace Labyrinth.Art
                 if (pool)
                 {
                     V top = next + up * (.26f * span);
-                    Tri(at - radial * (.21f * span), at + tangent * (.19f * span), top, up + radial, 0x625943, Earth);
-                    Tri(at - radial * (.21f * span), at - tangent * (.18f * span), top, up - radial, 0x85775a, Earth);
+                    Tri(at - radial * (.21f * span), at + tangent * (.19f * span), top, up + radial, 0x625943, DugSoil);
+                    Tri(at - radial * (.21f * span), at - tangent * (.18f * span), top, up - radial, 0x85775a, DugSoil);
                 }
                 else
                 {

@@ -30,16 +30,16 @@ namespace Labyrinth.Player
             public Point Position => Plan(center);
 
             public Solid(Vector3 center, Vector3 half, float yaw = 0, float pitch = 0, bool round = false,
-                         float descent = 0, Point travel = default)
+                         float descent = 0, Point travel = default, float roll = 0)
             {
                 this.center = center;
                 this.half = half;
                 this.round = round;
                 this.descent = descent;
                 Travel = travel;
-                var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, 0);
+                var rotation = Quaternion.CreateFromYawPitchRoll(yaw, pitch, roll);
                 inverse = Quaternion.Conjugate(rotation);
-                if (yaw == 0 && pitch == 0) Bounds = Plan(half);
+                if (yaw == 0 && pitch == 0 && roll == 0) Bounds = Plan(half);
                 else
                 {
                     var width = Vector3.Abs(Vector3.Transform(Vector3.UnitX, rotation)) * half.X;
@@ -88,6 +88,7 @@ namespace Labyrinth.Player
         readonly List<Solid> parts = new List<Solid>();
         readonly List<Solid> nearby = new List<Solid>(64);
         readonly IIsland island;
+        readonly QuayFitting light;
         readonly IslandRelief relief;
         readonly Farmstead farm;
         readonly Wellhead well;
@@ -95,6 +96,12 @@ namespace Labyrinth.Player
         readonly float rim;
         Point origin, travel;
         float ahead, feet;
+        WeaponFit fit = WeaponFit.Of(Ware.Spear);
+        Buildings built;
+        RunState run;
+        RunPlan cast;
+        readonly List<(int index, float height, Peddler cart)> people =
+            new List<(int, float, Peddler)>((int)Person.Count);
 
         void Install(Solid part)
         {
@@ -132,12 +139,13 @@ namespace Labyrinth.Player
             {
                 token.ThrowIfCancellationRequested();
                 if (!plots.Add(plot.Walls)) continue;
-                if (!Interior.AtPlot(island, plot.Walls, out var room)) { Wall(plot.Walls); continue; }
+                if (!Interior.Shell(island, plot, out var room)) { Wall(plot.Walls); continue; }
                 foreach (var part in room.Solids(plot.Walls)) Wall(part);
                 foreach (var (header, low) in room.Headers(plot.Walls.Top)) Wall(header, low);
-                Wall(room.Bedding);
+                if (room.Furnished) Wall(room.Bedding);
             }
-            foreach (var wall in island.FittedWalls()) if (!plots.Contains(wall)) Wall(wall);
+            foreach (var (wall, bottom) in island.WallContacts())
+                if (!plots.Contains(wall)) Wall(wall, bottom);
             foreach (var tree in Bole.Of(island, Woods.For(island)))
             {
                 token.ThrowIfCancellationRequested();
@@ -148,6 +156,7 @@ namespace Labyrinth.Player
             relief = IslandRelief.For(island);
             foreach (var part in relief.Masonry)
             {
+                if (part.Watch != null) continue;
                 float h = (part.Top - part.Bottom) * .5f;
                 Install(new Solid(At(part.Center, part.Top - h), At(part.Half, h), part.Along.Yaw - PI / 2));
             }
@@ -187,12 +196,27 @@ namespace Labyrinth.Player
                 for (int i = 0; i < part.Count; ++i)
                 {
                     var s = part.Section(i);
-                    Install(Post(part.Center, s.Bottom, s.Top, s.Radius));
+                    Install(Post(part.SectionCenter(i), s.Bottom, s.Top, s.Radius));
                 }
             }
-            Quay(QuayFitting.Light(island));
+            foreach (var (wall, low) in Wharf.Parts(island.Port.Harbor)) Wall(wall, low);
+            Point hull = island.Port.Harbor.Ship;
+            foreach (var part in ShipLayout.Aboard(island.Port.Harbor))
+                Wall(new Block(hull + part.Center, part.Half, Harbor.Deck + part.Top), Harbor.Deck + part.Bottom);
+            // The body follows the stair nosings. Give the shaft the
+            // same pitched face and a clear aperture above the treads.
+            const float thickness = ShipLayout.DeckThickness;
+            float pitch = -Atan(ShipLayout.Grade);
+            Point mid = hull + new Point(ShipLayout.Mid, (ShipLayout.Head + ShipLayout.Toe) * .5f);
+            var top = At(mid, Harbor.Deck - ShipLayout.Drop * .5f);
+            var bearing = Vector3.Transform(Vector3.UnitY, Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch));
+            Install(new Solid(top - bearing * (thickness * .5f),
+                new Vector3(ShipLayout.Outer - ShipLayout.Inner, thickness, ShipLayout.Run / Cos(pitch)) * .5f,
+                pitch: pitch));
+            light = QuayFitting.Light(island);
+            Quay(light);
             Quay(QuayFitting.Cask(island.Port.Landing));
-            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
+            for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
             token.ThrowIfCancellationRequested();
         }
 
@@ -212,6 +236,64 @@ namespace Labyrinth.Player
             return d.Squared > 1.2f * 1.2f ? d.Unit * 1.2f : d;
         }
 
+        void Sleeper(in BedSupport bed) =>
+            Add(new Solid(At(bed.Bed, bed.MatY + .24f),
+                          new Vector3(bed.HalfWidth, .24f, bed.HalfLength), bed.Headward.Yaw));
+
+        // The keepers, potential companions and people of the maze live in the
+        // expedition's spots, outside the village's actor list. Index the
+        // cast once per plan and follow the two displayed snapshots.
+        void Visitors(in ViewFrame frame)
+        {
+            var plan = frame.Current.HuntPlan;
+            if (plan == null || run == null) return;
+            if (cast != plan)
+            {
+                cast = plan;
+                people.Clear();
+                for (int i = 0; i < plan.Spots.Count; ++i)
+                {
+                    var s = plan.Spots[i];
+                    if (s.Kind == SpotKind.Person)
+                        people.Add((i, HuntCast.Height(plan, (Person)s.Arg), plan.Keeper(s)));
+                }
+            }
+            var a = frame.Previous;
+            var last = a.Run == frame.Current.Run && a.HuntPlan == plan ? a.Hunt : null;
+            foreach (var (i, standing, cart) in people)
+            {
+                if (!run.Present(i)) continue;
+                var s = plan.Spots[i];
+                Point from = s.PersonAt, to = from;
+                float y = s.Y, height = standing;
+                if (cart != null)
+                {
+                    byte now = run.Spots[i], before = last?.Spots[i] ?? now;
+                    from = cart.At(before);
+                    to = cart.At(now);
+                    if ((to - origin).Squared > (Range + 2) * (Range + 2)) continue;
+                    y = cart.Floor(from + (to - from) * frame.Alpha);
+                    if (from.Equals(to)) height += Peddler.Eye(now) - Peddler.Eye(0);
+                }
+                else if ((Person)s.Arg == Person.Sedge && plan.Hut != null)
+                {
+                    var home = plan.Hut;
+                    var before = last?.Host ?? run.Host;
+                    from = before.At(home);
+                    to = run.Host.At(home);
+                    y = home.Deck;
+                    float rest = frame.Blend(before.Rest, run.Host.Rest);
+                    if (rest > 0)
+                    {
+                        Sleeper(BedSupport.AtHut(home));
+                        if (rest >= 1) continue;
+                        height *= 1 - Rules.Ease((rest - .41f) / .59f);
+                    }
+                }
+                Add(Post(from + (to - from) * frame.Alpha, y, y + height, .32f, Travel(from, to)));
+            }
+        }
+
         void Gate(Portal site, GateSize size, float from, float to, float alpha)
         {
             float lift = from + (to - from) * alpha;
@@ -223,7 +305,39 @@ namespace Labyrinth.Player
                 new Vector3(site.HalfWidth, h, size.HalfDepth), site.Outward.Yaw, descent: sweep));
         }
 
+        // The static index includes Range metres on either side of a
+        // cell. A line of length 2*Range therefore fits the middle cell,
+        // without disturbing the live spear sweep borrowed for a frame.
+        public bool InSight(Point eye, float eyeY, Point at, float y)
+        {
+            if ((at - eye).Squared > 4 * Range * Range || light.Stairs(eye, eyeY, at, y, 0) ||
+                relief.Watch != null && relief.Watch.Screens(eye, eyeY, at, y, 0)) return false;
+            Point half = (at + eye) * .5f;
+            if (!fixedParts.TryGetValue((Cell(half.X), Cell(half.Z)), out var cell)) return true;
+            Vector3 from = At(eye, eyeY), to = At(at, y);
+            foreach (int i in cell)
+                if (parts[i].Crosses(from, to, 0, 0)) return false;
+            return true;
+        }
+
         public SpearSpace Around(in ViewFrame frame, int seat, Point at)
+        {
+            var a = frame.Previous.Crew[seat];
+            var b = frame.Current.Crew[seat];
+            return Around(frame, seat, at, frame.Blend(a.Y, b.Y), a.Position, b.Position);
+        }
+
+        // A hired guard has no crew seat. All four sailors can be in
+        // the way when the guard rounds a corner or turns in a doorway.
+        public SpearSpace AroundCompanion(in ViewFrame frame, int index, Point at, float y)
+        {
+            var a = frame.Previous.Hunt;
+            ref var b = ref frame.Current.Hunt.Foes[index];
+            bool same = a != null && index < a.FoeCount && a.Foes[index].Kind == b.Kind;
+            return Around(frame, -1, at, y, same ? a.Foes[index].At : b.At, b.At);
+        }
+
+        SpearSpace Around(in ViewFrame frame, int seat, Point at, float bottom, Point before, Point current)
         {
             origin = at;
             nearby.Clear();
@@ -232,9 +346,52 @@ namespace Labyrinth.Player
 
             var a = frame.Previous;
             var b = frame.Current;
-            feet = frame.Blend(a.Crew[seat].Y, b.Crew[seat].Y);
+            run = b.Hunt;
+            built = run == null ? null : b.HuntPlan?.Built;
+            fit = WeaponFit.Of(seat < 0 || run == null ? Ware.Spear : run.Crew[seat].Weapon);
+            feet = bottom;
             ahead = b.Run == a.Run && b.Tick > a.Tick ? .18f * Rules.Hz / (b.Tick - a.Tick) : 0;
-            travel = Travel(a.Crew[seat].Position, b.Crew[seat].Position);
+            travel = Travel(before, current);
+            var offset = at - frame.Boat;
+            if (frame.Launch.Davits)
+            {
+                var harbor = island.Port.Harbor;
+                var craft = frame.Launch;
+                var from = harbor.Passage(a.Phase); var to = harbor.Passage(b.Phase);
+                for (int i = 0; i < Tender.Boards.Count; i++)
+                {
+                    var timber = Tender.Boards[i];
+                    var mid = timber.Center;
+                    float y = craft.Sole + frame.Ride.Lift(mid) + (timber.Top+timber.Bottom)*.5f;
+                    Add(new Solid(At(craft.World(mid),y), At(timber.Half,(timber.Top-timber.Bottom)*.5f),
+                        craft.Yaw, travel: Travel(from.World(mid),to.World(mid))));
+                }
+                for (var gear = Tender.Gear.Brow; gear <= Tender.Gear.SternYoke; ++gear)
+                {
+                    var fit = craft.Fit(harbor,gear);
+                    Point drift = Travel(from.Fit(harbor,gear).At,to.Fit(harbor,gear).At);
+                    Add(new Solid(At(fit.At,fit.Y), At(fit.Half,fit.Height*.5f), fit.Yaw, fit.Pitch,
+                        travel: drift, roll: fit.Roll));
+                }
+            }
+            else if (Abs(offset.X) <= Harbor.BoatHalfWidth + Range && Abs(offset.Z) <= Harbor.BoatHalfLength + Range)
+            {
+                var harbor = island.Port.Harbor;
+                Point sail = Travel(harbor.Boat(a.Phase), harbor.Boat(b.Phase));
+                Point mast = frame.Boat + LaunchLayout.Mast;
+                float step = Harbor.Deck + frame.Ride.Lift(LaunchLayout.Mast);
+                Add(Post(mast, step, step + LaunchLayout.MastHeight, LaunchLayout.MastRadius, sail));
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Point lateral = LaunchLayout.Bench(side);
+                    float seatY = Harbor.Deck + frame.Ride.Lift(lateral) + LaunchLayout.SeatHeight * .5f;
+                    Add(new Solid(At(frame.Boat + lateral, seatY),
+                        At(LaunchLayout.BenchHalf, LaunchLayout.SeatHeight * .5f), travel: sail));
+                }
+                float z = (LaunchLayout.Aft + LaunchLayout.Fore) * .5f;
+                Add(new Solid(At(frame.Boat + new Point(0,z), Harbor.Deck + ShipLayout.Ceiling + .0475f),
+                    new Vector3(LaunchLayout.Eaves, .0475f, (LaunchLayout.Fore - LaunchLayout.Aft)*.5f), travel: sail));
+            }
             Gate(works.Entrance, GateSize.Outer, a.Entrance, b.Entrance, frame.Alpha);
             Gate(works.Lock, GateSize.Grille, a.Gate, b.Gate, frame.Alpha);
             Gate(works.Shortcut, GateSize.Grille, a.Shortcut, b.Shortcut, frame.Alpha);
@@ -268,6 +425,7 @@ namespace Labyrinth.Player
                     Add(new Solid(At(p.Position, p.Y + .2f), new Vector3(.32f, .2f, height * .5f), p.Yaw));
                 else Add(Post(p.Position, p.Y, p.Y + height, .32f, Travel(a.Crew[i].Position, b.Crew[i].Position)));
             }
+            Visitors(frame);
             int previous = 0;
             for (int i = 0; i < b.Actors.Count; ++i)
             {
@@ -284,9 +442,7 @@ namespace Labyrinth.Player
                     var input = new BodyInput { Position = body.At, Bottom = body.Bottom };
                     WorkObservation.Bedroom(island, actor, ref input);
                     var bed = input.Bed;
-                    if (bed.Active)
-                        Add(new Solid(At(bed.Bed, bed.MatY + .24f),
-                                      new Vector3(bed.HalfWidth, .24f, bed.HalfLength), bed.Headward.Yaw));
+                    if (bed.Active) Sleeper(bed);
                     else Add(Post(body.At, body.Bottom, body.Bottom + (actor.Appearance?.Height ?? 1.8f), .32f, move));
                 }
                 else
@@ -297,6 +453,8 @@ namespace Labyrinth.Player
 
         public bool AtElbow(Vector3 elbow, float radius)
         {
+            if (light.Stairs(Plan(elbow), elbow.Y, Plan(elbow), elbow.Y, radius)) return true;
+            if (built != null && built.Crosses(Plan(elbow), elbow.Y, Plan(elbow), elbow.Y, run, run.Ticks, radius)) return true;
             for (int i = 0; i < nearby.Count; ++i)
                 if (nearby[i].Crosses(elbow, elbow, radius, 0)) return true;
             return false;
@@ -311,15 +469,25 @@ namespace Labyrinth.Player
 
         public bool Blocked(Vector3 hand, Vector3 axis, float reserve)
         {
-            var start = hand - axis * .081f;
-            var tip = hand + axis * Outfitter.SpearLength;
-            var pad = new Point(1, 1) * (.09f + reserve);
+            var start = hand - axis * fit.Butt;
+            var tip = hand + axis * fit.Tip;
+            if (fit.Neck == 0) return Blocked(hand, start, tip, fit.Radius, reserve);
+            // A broad bit can touch a jamb while the haft still clears.
+            // Keep the two spans separate in a narrow window or doorway.
+            var neck = hand + axis * fit.Neck;
+            return Blocked(hand, start, neck, .09f, reserve) || Blocked(hand, neck, tip, fit.Radius, reserve);
+        }
+
+        bool Blocked(Vector3 hand, Vector3 start, Vector3 tip, float width, float reserve)
+        {
+            if (light.Stairs(Plan(start), start.Y, Plan(tip), tip.Y, width + reserve)) return true;
+            var pad = new Point(1, 1) * (Max(.09f, width) + reserve);
             var lo = Plan(Vector3.Min(start, tip)) - pad;
             var hi = Plan(Vector3.Max(start, tip)) + pad;
             for (int i = 0; i < nearby.Count; ++i)
             {
                 var part = nearby[i];
-                if (part.Overlaps(lo, hi) && (part.Crosses(start, tip, .057f, reserve) ||
+                if (part.Overlaps(lo, hi) && (part.Crosses(start, tip, width, reserve) ||
                     part.Crosses(hand, hand, .09f, Min(.04f, reserve)))) return true;
                 if (reserve > 0)
                 {
@@ -331,15 +499,17 @@ namespace Labyrinth.Player
                         var d = relative * (step / (float)samples);
                         if (!part.Overlaps(lo + d, hi + d)) continue;
                         var shift = At(d, 0);
-                        if (part.Crosses(start + shift, tip + shift, .057f, reserve)) return true;
+                        if (part.Crosses(start + shift, tip + shift, width, reserve)) return true;
                     }
                 }
             }
-            float radius = .057f + Min(reserve, .05f);
+            float radius = width + Min(reserve, .05f);
             Point a = Plan(start), b = Plan(tip);
-            if (well.Blocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
+            if (built != null && built.Crosses(a, start.Y, b, tip.Y, run, run.Ticks, radius) ||
+                well.Blocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
                 farm.Roof(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
-                relief.TimberBlocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2)) return true;
+                relief.TimberBlocks(a, start.Y - radius, b, tip.Y - radius, radius, radius * 2) ||
+                relief.Watch != null && relief.Watch.Screens(a, start.Y, b, tip.Y, radius)) return true;
             // A low point can meet a rising bank before reaching the wall.
             // Use the occupied ground, including open cuts below the bank.
             return tip.Y < feet + 1.45f &&

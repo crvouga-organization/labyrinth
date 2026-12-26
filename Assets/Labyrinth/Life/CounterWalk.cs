@@ -60,7 +60,7 @@ namespace Labyrinth.Life
                     Assign(ref r, m, Errand.Inn);
                 else if (Clock < Rules.Dusk && Fits(r, m, Errand.Market, 0))
                     Next(ref r, m);
-                else Assign(ref r, m, Errand.Bed, r.Home.Bed);
+                else ComeInside(ref r, m);
             }
             else if (Contact(r, island.Port.Seller, reach)) Service(ref r, m);
         }

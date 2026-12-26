@@ -9,16 +9,44 @@
 // Mean linear colour of each scan, then how much of the dye's hue it takes.
 // How light or dark a maker left a surface comes through on every one of
 // them. A plank keeps most of its own colour. Paint and cloth are mostly dye.
-static const float4 CLAD_MEAN[28] =
+// Use literal pairs here and in FreshStone. With a variable subscript
+// Unity emits the two tables as a 36-vector local array, then fills it
+// at the start of every WebGL fragment, including water and flat floors.
+float4 ScanMean(uint skin)
 {
-    float4(.409, .320, .202, .3), float4(.229, .210, .154, .3), float4(.209, .200, .172, .3), float4(.192, .167, .137, .3),
-    float4(.120, .078, .053, .3), float4(.179, .170, .149, .4), float4(.119, .109, .089, .3), float4(.076, .093, .030, .3),
-    float4(.202, .165, .120, .3), float4(.092, .073, .047, .3), float4(.112, .082, .036, .3), float4(.138, .094, .051, .3),
-    float4(.265, .201, .136, .5), float4(.293, .222, .125, .4), float4(.212, .199, .177, .38), float4(.124, .112, .052, .30),
-    float4(.233, .221, .176, .34), float4(.241, .207, .152, .3), float4(.198, .167, .115, .3), float4(.553, .518, .442, .80),
-    float4(.162, .124, .091, .50), float4(.132, .180, .186, .82), float4(.208, .164, .119, .62), float4(.193, .167, .132, .45),
-    float4(.125, .090, .058, .3), float4(.206, .165, .110, .3), float4(.441, .311, .196, .90), float4(.077, .050, .040, .72)
-};
+    if (skin < 16u)
+    {
+        if (skin < 8u)
+        {
+            if (skin < 4u)
+            {
+                if (skin < 2u) return skin == 0u ? float4(.409, .320, .202, .3) : float4(.229, .210, .154, .3);
+                return skin == 2u ? float4(.209, .200, .172, .3) : float4(.192, .167, .137, .3);
+            }
+            if (skin < 6u) return skin == 4u ? float4(.120, .078, .053, .3) : float4(.179, .170, .149, .4);
+            return skin == 6u ? float4(.119, .109, .089, .3) : float4(.076, .093, .030, .3);
+        }
+        if (skin < 12u)
+        {
+            if (skin < 10u) return skin == 8u ? float4(.202, .165, .120, .3) : float4(.092, .073, .047, .3);
+            return skin == 10u ? float4(.112, .082, .036, .3) : float4(.138, .094, .051, .3);
+        }
+        if (skin < 14u) return skin == 12u ? float4(.265, .201, .136, .5) : float4(.293, .222, .125, .4);
+        return skin == 14u ? float4(.212, .199, .177, .38) : float4(.124, .112, .052, .30);
+    }
+    if (skin < 24u)
+    {
+        if (skin < 20u)
+        {
+            if (skin < 18u) return skin == 16u ? float4(.233, .221, .176, .34) : float4(.241, .207, .152, .3);
+            return skin == 18u ? float4(.198, .167, .115, .3) : float4(.553, .518, .442, .80);
+        }
+        if (skin < 22u) return skin == 20u ? float4(.162, .124, .091, .50) : float4(.132, .180, .186, .82);
+        return skin == 22u ? float4(.208, .164, .119, .62) : float4(.193, .167, .132, .45);
+    }
+    if (skin < 26u) return skin == 24u ? float4(.125, .090, .058, .3) : float4(.206, .165, .110, .3);
+    return skin == 26u ? float4(.441, .311, .196, .90) : float4(.077, .050, .040, .72);
+}
 
 // How much rain a scan drinks, how readily moss takes, and how far dirt shows.
 half3 CladNature(uint skin)
@@ -52,10 +80,6 @@ struct Mason
     half3 stone;
 };
 
-// The rocks of the survey, freshly cut: MazeStone.Fresh.
-static const half3 BED[8] = { half3(.32, .27, .19), half3(.42, .30, .18), half3(.47, .42, .32), half3(.13, .14, .155),
-    half3(.30, .27, .255), half3(.085, .088, .090), half3(.36, .27, .17), half3(.32, .27, .19) };
-
 // What the court at a place was for, whoever built it.
 uint CourtOf(float3 p)
 {
@@ -75,21 +99,21 @@ Mason MasonOf(float3 p, float3 n)
     uint rock = (uint)(w.a * 255 + .5) & 7u;
     // Sawn blocks of one size for a king's gallery, out of the softest rock
     // that lies under the works.
-    if (o.area == WORKS_HALLS) { o.set = float4(.90, 1.02, 0, .04); o.joint = .20; o.dressed = .70; o.stone = BED[rock]; }
+    if (o.area == WORKS_HALLS) { o.set = float4(.90, 1.02, 0, .04); o.joint = .20; o.dressed = .70; o.stone = FreshStone(rock); }
     // Nobody knows who moved these. They were split out of the ground they
     // stand on, so slate came in thinner beds than granite did, and the sea
     // wind has laid one dark crust over all of it.
     else if (o.area == WORKS_HEART)
     {
         o.set = float4(rock == 3u ? 1.76 : rock == 1u || rock == 6u ? 2.10 : 2.44, 1.75, 1.1, .46);
-        o.joint = .75; o.dressed = 0; o.stone = lerp(BED[rock], half3(.072, .090, .072), .58);
+        o.joint = .75; o.dressed = 0; o.stone = lerp(FreshStone(rock), half3(.072, .090, .072), .58);
     }
     // Dug out of its own ground, sawn small enough for one man to carry, and
     // limewashed for the dead.
-    else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(BED[rock], half3(.42, .39, .32), .62); }
+    else if (o.area == WORKS_CRYPT) { o.set = float4(.50, .46, .22, .30); o.joint = .32; o.dressed = .45; o.stone = lerp(FreshStone(rock), half3(.42, .39, .32), .62); }
     // Houses. One man laid these with what he could lift, and all of one row
     // came out of the same hole.
-    else if (o.area == WORKS_RUINS) { o.set = float4(.64, .40, .42, .40); o.joint = .62; o.dressed = .25; o.stone = lerp(BED[rock], half3(.37, .32, .24), .40); }
+    else if (o.area == WORKS_RUINS) { o.set = float4(.64, .40, .42, .40); o.joint = .62; o.dressed = .25; o.stone = lerp(FreshStone(rock), half3(.37, .32, .24), .40); }
     else o.area = 0u;
     return o;
 }
@@ -103,6 +127,7 @@ struct Clad
     float away;
     uint skin, kind, cut;       // the scan, the piece and its saw or quarry cut
     uint bond;                  // 0 one stone, 1 a wall of them, 2 a row, 3 a pile
+    bool roofed;                // sheltered by a measured house roof
     bool carved;                // cut into a wall, in a colour of its own
     float3 world, normal;
     half3 dye;
@@ -288,8 +313,12 @@ Clothed Dress(Clad c, half3 turn)
         [branch] if (by.area != 0u && !c.carved && (laid || c.kind >= 12u))
         {
             const half3 see = half3(.2126, .7152, .0722);
-            half own = dot(c.dye, see), theirs = dot(by.stone, see);
-            c.dye = by.stone * lerp(1, clamp(own / .19, .5, 1.5), .5);
+            // Keep the lift's actual dry lip, dark joint and wet face.
+            // The pigment comes from the same court, even high above
+            // the fire and splash marks that colour stone at the floor.
+            half own = dot(c.dye, see);
+            half contrast = saturate(.45 + .17 * by.above);
+            c.dye = by.stone * lerp(1, clamp(own / .23, .18, 1.50), contrast);
             // A sawn wall has gone dull. Whatever was rubbed smooth before it has not.
             if (c.bond == 1u && by.area == WORKS_HALLS) c.dye *= .72;
             if (c.bond == 1u && by.area == WORKS_HALLS) coat = Fresco(c, by, uv, wide, mid, fine, paint);
@@ -374,7 +403,7 @@ Clothed Dress(Clad c, half3 turn)
     half height = a.a;
     // A dressed face keeps little of the quarry. Pottery, wax, bone and rubbed marble keep next to nothing.
     half fired = lime && c.kind == 0u && by.area == 0u ? rubbed ? .45 : .85 : 0;
-    a.rgb = lerp(a.rgb, CLAD_MEAN[c.skin].rgb * (.86 + .28 * height), lime ? fired : by.dressed);
+    a.rgb = lerp(a.rgb, ScanMean(c.skin).rgb * (.86 + .28 * height), lime ? fired : by.dressed);
     slope *= 1 - (lime ? fired : .8 * by.dressed);
 
     // Metres to the nearest edge of the piece.
@@ -408,7 +437,7 @@ Clothed Dress(Clad c, half3 turn)
     if (rubbed) nature.y = 1;
 
     // The dye, no brighter than earth and mineral colours were.
-    half4 mean = CLAD_MEAN[c.skin];
+    half4 mean = ScanMean(c.skin);
     if (by.area != 0u && !lime) mean.a = .85;
     const half3 weigh = half3(.2126, .7152, .0722);
     half grey = max(.004, dot(c.dye, weigh)), own = dot(mean.rgb, weigh);
@@ -530,7 +559,9 @@ Clothed Dress(Clad c, half3 turn)
     _Hidden = smoothstep(.10, .60, cover);
     _Room = inside;
 
-    half outside = 1 - inside;
+    // Weathering follows the actual roof, even on a high landing or
+    // the flat stone of a kitchen. Keep the sky and eye response above.
+    half outside = c.roofed ? 0 : 1 - inside;
     [branch] if (cloth && c.kind == 0u)
     {
         // Whatever hangs outside gives its dye to the sun. The rain leaves
@@ -793,7 +824,7 @@ half3 Opening(Clad c, float2 px, float2 py, float3 eye, half key, half3 lamps)
     float pixel = length(c.dx) * rate.x * 1.3;
     half4 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_LabSkin, sampler_LabSkin, uv * rate.x, rate.z, float2(pixel, 0), float2(0, pixel));
     const half3 weigh = half3(.2126, .7152, .0722);
-    half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(CLAD_MEAN[c.skin].rgb, weigh), .3, 2);
+    half3 stone = a.rgb * clamp(dot(c.dye, weigh) / dot(ScanMean(c.skin).rgb, weigh), .3, 2);
     stone = lerp(stone, half3(.060, .046, .033) * (.6 + a.a), joist);
     // A lamp has burned on the shelves of the dead for as long as anybody came.
     if (niche && MasonOf(c.world, c.normal).area == WORKS_CRYPT) stone *= lerp(half3(.62, .55, .46), half3(.22, .19, .16), saturate(hit.y / size.y * .8 + hit.z));

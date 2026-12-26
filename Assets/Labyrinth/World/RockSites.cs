@@ -240,7 +240,15 @@ namespace Labyrinth.World
                 if (face.Height - toe.Height < distance * 0.49f) return;
                 // At most a quarter of the volume stripped off the 16 m²
                 // source footprint survives in one coherent clast.
-                float volume = wear * 0.16f * face.Resistance / (4 * 255);
+                // Average the stripped section under the scar. A hard
+                // remnant beside a narrow groove cannot supply the same
+                // mass as a whole sheet stripped to the centre depth.
+                Point lip = At(source);
+                Point flank = Descent(source).Unit.Right * (Step * .5f);
+                float skin = .01f * wear;
+                float left = Min(skin, Max(0, land.RockAt(lip - flank).Loss));
+                float right = Min(skin, Max(0, land.RockAt(lip + flank).Loss));
+                float volume = .25f * (left + 2*skin + right) * Step * Step * face.Resistance / (4 * 255);
                 float radius = MathF.Min(1.22f, MathF.Pow(volume * 0.235f, 1f / 3));
                 Point at = Rest(source, stop, slope, ref radius, out float height, out Point axis);
                 if (!Seat(stop, ref at, radius)) return;
@@ -306,15 +314,18 @@ namespace Labyrinth.World
                         setback = run*(grade-pitch)/Sqrt((1+grade*grade)*(1+slope*slope));
                 }
                 float approach = setback > 0 ? grade : pitch;
-                float soft = Saturate(map[n].SoilCm*.01f/radius);
+                float grip = 1-.42f*Saturate(map[n].SoilCm*.01f/radius);
                 float rebound = (ratio + map[n].Resistance/255f)*.5f;
                 energy += Max(0,fall-setback*slope-Arrest*(run-setback));
-                energy *= rebound*rebound*(1-.42f*soft);
+                energy *= rebound*rebound*grip;
                 across += (Descent(i)+Descent(n)).Dot(normal)*(.19f*(run-setback));
                 // The free flight over a steep drop makes no turns
                 // against the bed. Use the horizontal advance projected
                 // onto the slope for the part in rolling contact.
-                rolled += (run-setback)/Sqrt(1+approach*approach);
+                // Loose cover shears under the bearing. Treat the
+                // fraction of rebound lost to yielding soil as sliding
+                // distance that does not turn the block.
+                rolled += (run-setback)*grip/Sqrt(1+approach*approach);
                 last = edge.Unit;
                 grade = pitch;
                 i = n;
@@ -385,6 +396,27 @@ namespace Labyrinth.World
             return false;
         }
 
+        // A diagonal scarp can cross several cells between viable
+        // seats. Allow a sheet to span up to its smaller exposed drop
+        // along strike, provided the same steep bed continues between
+        // the releases. Sample at half a sounding to catch a saddle.
+        bool SameFace(SiteRecord a, SiteRecord b, Point gap)
+        {
+            LandCell first = map[a.Source], last = map[b.Source];
+            if (first.Rock != last.Rock) return false;
+            float reach = Min(first.Height-map[a.Cell].Height, last.Height-map[b.Cell].Height);
+            if (gap.Squared > reach*reach) return false;
+            Point face = (Descent(a.Source)+Descent(b.Source)).Unit;
+            if (Abs(face.Dot(gap.Unit)) > .5f) return false;
+            int count = (int)Ceiling(gap.Length/(Step*.5f));
+            for (int k = 1; k < count; k++)
+            {
+                int i = SurveyGrid.Index(At(a.Source)+gap*((float)k/count));
+                if (map[i].Rock != first.Rock || Descent(i).Dot(face) < Arrest) return false;
+            }
+            return true;
+        }
+
         // A continuous slip can cover several adjacent soundings.
         // Compare trajectories before release. Within a coherent sheet
         // the strongest local fall keeps its core. Confined neighbours
@@ -409,13 +441,14 @@ namespace Labyrinth.World
                         break;
                     }
                     Point gap = At(b.Source) - At(block.Source);
-                    if (gap.Squared > Step * Step * 2) continue;
+                    bool adjacent = gap.Squared <= Step * Step * 2;
                     float parallel = block.Direction.Dot(b.Direction);
-                    if (parallel < .74f) continue;
+                    if (parallel < .74f || !adjacent && !SameFace(block, b, gap)) continue;
                     Point apart = b.At - block.At;
                     float flank = gap.Dot(block.Direction.Right);
+                    float span = adjacent ? Step * 1.5f : gap.Length + Step*.5f;
                     bool joined = parallel > .91f && gap.Dot(apart) > 0 &&
-                                  apart.Length < Step * 1.5f && MathF.Abs(flank) > .4f * Step;
+                                  apart.Length < span && MathF.Abs(flank) > .4f * Step;
                     if (joined)
                     {
                         left |= flank < 0;

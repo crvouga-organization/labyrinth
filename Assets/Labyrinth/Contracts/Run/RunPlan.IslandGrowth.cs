@@ -61,6 +61,7 @@ namespace Labyrinth.Contracts
         public Sign Signs(MateKind who) => signs[(int)who - (int)MateKind.Issa];
         public int Looted { get; private set; } = -1;     // the find somebody else gets to
         public Point Quay { get; private set; }           // where friends wait
+        public TimberLookout Lookout { get; private set; }
         public PlaceKind Place(int spot) => places.TryGetValue(spot, out var kind) ? kind : PlaceKind.None;
 
         // Finds a clear spot off the road for each thing, once, in an order
@@ -127,6 +128,7 @@ namespace Labyrinth.Contracts
             Hides(land, dice, From);
             Nights(dice);
             Overgrow(dice);
+            FitCreel(land);
             WriteBook(dice);
             book[(int)Talk.Quint] = RunStory.Stall;
         }
@@ -251,9 +253,15 @@ namespace Labyrinth.Contracts
                 signs[i] = i == liar ? Sign.All & ~(Sign)(1 << which) : dice.Chance(45) ? (Sign)(1 << which) : Sign.None;
             }
             Point inn = island.Port.Center;
-            foreach (var s in spots) if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Keeper) inn = s.At;
+            foreach (var s in spots)
+                if (s.Kind == SpotKind.Person && s.Arg == (byte)Person.Keeper)
+                    inn = s.InShop && ServiceBay.TryGet(island, s.Link, out var bay) ? bay.Approach : s.At;
             for (int i = 0; i < 3; i++)
             {
+                // Wait where returning sailors can walk over from the inn
+                // or the quay without needing to find the inland highway.
+                if (WorkingPort && island is ISettlement town &&
+                    Frontage(land, town, (Person)((int)Person.Issa + i), inn, .75f, hiring: true)) continue;
                 float best = float.MaxValue;
                 Point at = default;
                 for (int z = -16; z <= 16; z++)
@@ -283,7 +291,7 @@ namespace Labyrinth.Contracts
         {
             var givers = new List<Person> { Person.Smith, Person.Healer, Person.Builder, Person.Keeper, Person.Sedge };
             dice.Shuffle(givers);
-            var quay = new Harbor(island.Port.Landing).Landing;
+            var quay = island.Port.Landing;
             Quay = quay;
             foreach (var giver in givers)
             {
@@ -401,6 +409,7 @@ namespace Labyrinth.Contracts
             int i = Put(SpotKind.Place, Ring.None, at, Face(at), card.Solid, (int)kind, -1, card.Coins,
                         new Lot(first, (byte)Math.Min((int)card.Count, Wares.Card(first).Stack)), b);
             places.Add(i, kind);
+            if (kind == PlaceKind.Tower) Lookout = new TimberLookout(island, i, spots[i]);
             trails.Add(trail);
             for (int k = 0; k < card.Guards; k++) Den(card.Guard, at + Face(at) * (card.Solid + 1.4f) + Face(at).Right * (k * 1.6f - .8f));
             return i;
@@ -513,9 +522,14 @@ namespace Labyrinth.Contracts
         public string Called(int spot)
         {
             var s = spots[spot];
+            if (Edition >= 3 && Place(spot) == PlaceKind.Trap)
+                return Creel == null ? "the basket maker's bench" : "the eel baskets";
             return s.Kind switch
             {
-                SpotKind.Place => Places.Card((PlaceKind)s.Arg).Name, SpotKind.Cairn => "the cairn", SpotKind.Wreck => "the wreck",
+                SpotKind.Place => Places.Card((PlaceKind)s.Arg).Name, SpotKind.Cairn => "the cairn",
+                SpotKind.Wreck when (Wreckage)s.Arg == Wreckage.Cart => "the broken cart",
+                SpotKind.Wreck when (Wreckage)s.Arg == Wreckage.Packs => "the lost packs",
+                SpotKind.Wreck => "the wreck",
                 SpotKind.HollowTree => "the hollow tree", _ => "it"
             };
         }

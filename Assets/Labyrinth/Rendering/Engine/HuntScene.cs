@@ -72,14 +72,28 @@ namespace Labyrinth.Rendering
                 {
                     case SpotKind.Person:
                         var who = (Person)spot.Arg;
-                        if (who == Person.Sedge) break;
-                        Put(Shape(kind + spot.Arg, () => Fittings.Stall(who).Footed(IslandPieces.Fall(island, spot))));
+                        if (who == Person.Sedge || spot.InShop) break;
+                        if (plan.Keeper(spot) is Peddler cart)
+                        {
+                            var pitch = Fittings.TradeCart(cart).Footed(IslandPieces.Fall(island, spot));
+                            Put(Shape(kind + spot.Arg, () => pitch));
+                            meshes.PlaceLight(pitch.WorkLight(), root, default);
+                        }
+                        else Put(Shape(kind + spot.Arg, () => Fittings.Stall(who).Footed(IslandPieces.Fall(island, spot))));
                         if (who == Person.Smith) Fire(root.TransformPoint(new Vector3(.62f, 1.2f, .4f)), 5, 1.6f);
                         break;
                     case SpotKind.Chest: case SpotKind.TurnCoffer: case SpotKind.KeyCoffer: case SpotKind.RuneCoffer: case SpotKind.BellCoffer: case SpotKind.Prize:
                         var box = spot.Kind;
                         Put(Shape(kind, () => Fittings.Casket(box, false)));
                         lids[i] = Put(Shape(kind + 1, () => Fittings.Casket(box, true)), new Vector3(0, Fittings.CasketRim, Fittings.CasketBack));
+                        break;
+                    case SpotKind.Wreck when plan.Edition >= 3:
+                        var grade = Fittings.WreckTilt(plan, (Wreckage)spot.Arg);
+                        root.localRotation *= Quaternion.Euler(grade.X * Mathf.Rad2Deg, 0, grade.Z * Mathf.Rad2Deg);
+                        Put(Shape(kind + spot.Arg, () => Fittings.Prop(spot.Kind, spot.Arg, plan)));
+                        var hinge = Fittings.WreckHinge((Wreckage)spot.Arg);
+                        lids[i] = Put(Shape(kind + 4, Fittings.WreckCover),
+                                      new Vector3(hinge.X, hinge.Y, hinge.Z));
                         break;
                     case SpotKind.Rune:
                         Put(Shape(kind, Fittings.PillarFoot));
@@ -92,10 +106,18 @@ namespace Labyrinth.Rendering
                         glowing[i].gameObject.SetActive(false);
                         break;
                     case SpotKind.Chime: Put(Shape(kind, Fittings.Chime)); break;
+                    case SpotKind.Hut when plan.Hut != null:
+                        var room = Fittings.Prop(spot.Kind, 0, plan);
+                        Put(Shape(kind, () => room));
+                        meshes.PlaceLight(room.WorkLight(), root, default);
+                        break;
                     case SpotKind.Hearth:
-                        Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
+                        var stand = plan.SupportAt(spot);
+                        if (stand.Lift > 0) Put(meshes.Upload("Hearth stand", Fittings.FireStand(stand)));
+                        else Put(Shape(kind, () => Fittings.Prop(SpotKind.Hearth, 0, plan)));
                         coals = Shape(kind + 1, Fittings.CampCoals);
-                        hearths.Add((i, root.position, Fire(root.position + Vector3.up * .8f, 11, 3.4f)));
+                        var bed = root.position + Vector3.up * stand.Lift;
+                        hearths.Add((i, bed, Fire(bed + Vector3.up * HearthLight.Height, HearthLight.Range, HearthLight.Power)));
                         break;
                     case SpotKind.Hold:
                         Put(Shape(kind, () => Fittings.Prop(SpotKind.Hold, 0, plan)));
@@ -117,7 +139,7 @@ namespace Labyrinth.Rendering
                 light.transform.position = at;
                 light.type = LightType.Point;
                 light.shadows = LightShadows.None;
-                light.color = new Color(1, .62f, .28f);
+                light.color = new Color(1, HearthLight.Green, HearthLight.Blue);
                 light.range = range;
                 fires.Add((light, power));
                 return light;
@@ -141,14 +163,6 @@ namespace Labyrinth.Rendering
                 falls[i].localRotation = Turn(wall.Normal.Yaw);
                 falls[i].gameObject.SetActive(false);
             }
-            for (int i = 0; i < plan.Trails.Count; i++)
-            {
-                yield return "trails";
-                Trail(plan.Trails[i], island, meshes, parent);
-            }
-            var spire = plan.Maze.Spire;
-            if (spire != null) meshes.Still(meshes.Place(meshes.Upload("Spire", Fittings.Spire(spire, island.Seed)), parent, At(spire.At, spire.Floor)));
-            yield return "spire";
             maze = (drawing ?? new MazeDrawing(plan, island)).Finish();
             foreach (var bed in maze.Beds)
             {
@@ -186,46 +200,18 @@ namespace Labyrinth.Rendering
         }
 
         // What the second edition adds. Each part draws itself in its own file.
-        partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
+        partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt, ContactShade contacts);
         partial void ShowPuzzles(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
         partial void ShowIsland(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
 
         static Vector3 At(Point at, float y) => new Vector3(at.X, y, at.Z);
         static Quaternion Turn(float radians) => Quaternion.AngleAxis(radians * Mathf.Rad2Deg, Vector3.up);
 
-        // A stake at the roadside and stones to follow. One mesh for each way.
-        static void Trail(Point[] way, IIsland island, DistrictMeshes meshes, Transform parent)
-        {
-            if (way == null || way.Length < 2) return;
-            var f = new Fittings();
-            Point start = way[0];
-            float ground = island.Sample(start).Y;
-            Point ahead = (way[1] - way[0]).Unit;
-            Point stake = start + ahead * 1.2f + ahead.Right * .9f;
-            f.Lay(Fittings.Stake(), stake - start, island.Sample(stake).Y - ground, ahead.Yaw);
-            float left = 1.6f;
-            int n = 0;
-            for (int i = 1; i < way.Length; i++)
-            {
-                Point step = way[i] - way[i - 1];
-                float length = step.Length;
-                while (left < length)
-                {
-                    Point at = way[i - 1] + step * (left / length) + step.Unit.Right * (n % 2 == 0 ? .17f : -.17f);
-                    if (island.Sample(at).Depth < .1f)
-                        f.Lay(Fittings.Flagstone(n % 3), at - start, island.Sample(at).Y - ground, n * 1.7f);
-                    n++;
-                    left += 1.15f + .5f * Rules.Unit(island.Seed, (ulong)n);
-                }
-                left -= length;
-            }
-            meshes.Still(meshes.Place(meshes.Upload("Trail", f), parent, At(start, ground), shadows: false));
-        }
-
         public Mesh Weapon(Ware ware) => weapons[(int)ware];
         public Mesh Ember => thrown[1];
 
-        public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts)
+        public void Show(RunState before, RunState run, float alpha, double seconds, Vector3 eye, ContactShade contacts,
+                         in Harbor harbor, int phase, in BoatPose launch, in Ride ride)
         {
             float dt = Time.deltaTime, time = (float)(seconds % 4096);
             onlooker = eye;
@@ -285,7 +271,7 @@ namespace Labyrinth.Rendering
                 float t = Mathf.Clamp01((run.AwakeTicks - 1 + alpha) / 45f);
                 falls[i].localPosition = At(plan.Falls[i].At, plan.Falls[i].Y - 4.4f * (1 - t * t));
             }
-            float flicker = 1 + .1f * Mathf.Sin(time * 11.3f) + .07f * Mathf.Sin(time * 17.9f + 1);
+            float flicker = HearthLight.Flicker(time);
             for (int i = 0; i < fires.Count; i++) fires[i].Source.intensity = fires[i].Power * flicker;
             foreach (var (spot, at, source) in hearths)
             {
@@ -294,13 +280,17 @@ namespace Labyrinth.Rendering
                 if (source.enabled != burns) source.enabled = burns;
                 if (!burns || (at - eye).sqrMagnitude >= PropRange * PropRange) continue;
                 Draw(coals, Matrix4x4.Translate(at));
-                Burn(AirKind.Fire, at + Vector3.up * .10f, .75f, .95f, time + at.x);
+                Burn(AirKind.Fire, at + Vector3.up * HearthLight.Flame, HearthLight.Width, HearthLight.Rise, time + at.x);
             }
 
-            for (int i = 0; i < run.Piles.Count; i++)
+            if (run.Piles.Count > 0)
             {
-                var pile = run.Piles[i];
-                Draw(piles[(int)pile.Ware], Matrix4x4.TRS(At(pile.At, pile.Y), Turn(pile.At.X * 3), Vector3.one));
+                var current = harbor.Passage(phase);
+                for (int i = 0; i < run.Piles.Count; i++)
+                {
+                    var pile = run.Piles[i];
+                    Draw(piles[(int)pile.Ware], Convert(IslandPieces.LooseGear(pile, harbor, current, launch, ride)));
+                }
             }
             for (int i = 0; i < run.Missiles.Length; i++)
             {
@@ -322,10 +312,12 @@ namespace Labyrinth.Rendering
                 Stir(air, Matrix4x4.TRS(flash.At, Turn(flash.At.x * 7), new Vector3(size, size * tall, size)), size, since, strength);
             }
             if (plan.Edition < 2) return;
-            ShowMaze(before, run, alpha, time, eye, dt);
+            ShowMaze(before, run, alpha, time, eye, dt, contacts);
             ShowPuzzles(before, run, alpha, time, eye, dt);
             ShowIsland(before, run, alpha, time, eye, dt);
         }
+
+        public void Bundle(Ware ware, in N4 pose) => Draw(piles[(int)ware], Convert(pose));
 
         // Row vectors there, column vectors here.
         public static Matrix4x4 Convert(in N4 m) => new Matrix4x4(

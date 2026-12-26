@@ -26,7 +26,7 @@ namespace Labyrinth.Art
                 foreach (int k in Sides)
                 {
                     V heel = a+n*(k*.267f);
-                    Beam(heel,a+n*(k*.223f)+Y*(bench.Height-.067f),.086f,frame);
+                    Housed(heel,a+n*(k*.223f)+Y*(bench.Height-.067f),.086f,frame);
                 }
                 Slab(a+Y*.195f,n*.534f,Y*.094f,u*.058f,Teak);
             }
@@ -52,33 +52,115 @@ namespace Labyrinth.Art
                 foreach (int s in Sides)
                 {
                     V leg = centre+plank*(.82f*s);
-                    Slab(leg-Y*(seat.Height*.5f+.026f),u*.059f-Y*(s*.007f),Y*(seat.Height-.052f),
+                    Between(leg-Y*(seat.Height*.5f+.026f),u*.059f-Y*(s*.007f),Y*(seat.Height-.052f),
                          n*.273f,frame);
                 }
-                Beam(centre-plank*.91f-Y*.163f,centre+plank*.91f-Y*.163f,.055f,Umber);
+                Housed(centre-plank*.82f-Y*.163f,centre+plank*.82f-Y*.163f,.055f,Umber);
             }
 
-            // A family unrolls the other bedding after work. Store it
-            // above the tread on the end rails while the table is in use.
+            // A family unfolds the other bedding after work. Compress
+            // the folded blankets under two ties on the lower shelf.
             if (h.Residents > 1)
                 Slab(top-Y*(bench.Height-.231f),edge*1.81f,Y*.024f,n*.443f,Umber);
             for (int j = 1; j < h.Residents; j++)
             {
                 V roll = top-Y*(bench.Height-.338f)+n*(j == 1 ? -.11f : .11f);
                 V axis = edge-u*.21f;
-                Spar(roll-axis,roll+axis,.095f,.095f,j == 1 ? dye : Hemp,Cloth,7);
+                V shoulder = n*.094f, rise = Y*.095f;
+                Slab(roll,axis*2,rise*2,shoulder*2,j == 1 ? dye : Hemp,Cloth);
                 foreach (int r in Sides)
                 {
                     V tie = roll+axis*(r*.66f);
-                    Spar(tie-u*.025f,tie+u*.025f,.101f,.101f,Linen,Cloth,7,false);
+                    V band = u*.025f, a = tie+Y*.097f, side = n*.096f;
+                    Panel(a-band-side,a+band-side,a+band+side,a-band+side,Y,Linen,Cloth);
+                    foreach (int s in Sides)
+                    {
+                        V b = tie+side*s;
+                        Panel(b-band-rise,b+band-rise,b+band+Y*.097f,b-band+Y*.097f,n*s,Hemp,Cloth,Linen);
+                    }
                 }
             }
 
             // Hang a small oil light opposite the seat so that the
             // worker's own shoulder does not shadow the cutting edge.
             if ((seat.Center-bench.Center).Dot(bench.Face.Right) > 0) u = -u;
-            WorkLight(top+u*(bench.Length*.5f-.092f)-n*.223f,u,n);
-            HandTools(role,top,u,n,dye,wear,h);
+            if (room.Counter.Length == 0)
+            {
+                if (!room.Service.Fitted) WorkLight(top+u*(bench.Length*.5f-.092f)-n*.223f,u,n);
+                HandTools(role,top,u,n,dye,wear,h);
+                if (role == MarketRole.Hunter) ToolRack(room,u,n,true,dye);
+            }
+            else
+            {
+                // The sale moved to the front. The best daylight stays
+                // over the back table for sorting and preparing produce.
+                Slab(top+Y*.026f,u*1.23f,Y*.052f,n*.51f,Oak);
+                if (room.Service.Fitted && room.Service.Work == Trade.Market)
+                {
+                    ToolRack(room,u,n,false,dye);
+                    // Shape new handles at the light, away from the goods.
+                    for (int i = -1; i <= 1; ++i)
+                    {
+                        var stock = BenchPiece.Handle(i);
+                        var (a,b) = OnBoard(top,u,n,stock);
+                        Spar(a,b,stock.Radius,.028f,i == 0 ? Teak : 0xe0ae6b,Wood,6);
+                    }
+                }
+                else PortMeal(top+Y*.054f,u,n,Market.For(island).Pack);
+            }
+        }
+
+        // The case and the shaping tools hang on the wall above the dry
+        // end of the worktop. Keep the window and the oil light clear.
+        void ToolRack(in Interior room, V u, V n, bool bowyer, int dye)
+        {
+            V peg = At(room.Window,room.WindowFoot+.506f)+u*((bowyer ? -1 : 1)*(Interior.WindowWidth*.5f+.31f));
+            if (Abs(V.Dot(peg-At(room.Bench.Center,0),u))+.145f > room.Bench.Length*.5f) return;
+            V stud = peg+n*.194f;
+            Slab(stud,u*.311f,Y*.093f,n*.079f,Teak);
+            foreach (int s in Sides)
+            {
+                V pin = stud+u*(s*.109f)+n*.038f;
+                Beam(pin,pin+n*.107f+Y*.019f,.024f,Oak);
+            }
+            if (bowyer)
+            {
+                V throat = stud+n*.147f-Y*.061f;
+                V toe = throat-u*.067f-Y*.414f;
+                int hide = Mix(0x8f4624,dye,.21f);
+                Spar(toe,throat,.062f,.092f,hide,Cloth,7);
+                Spar(throat-Y*.036f,throat,.096f,.098f,Umber,Cloth,7,false);
+                Spar(toe,toe+Y*.05f,.068f,.068f,Umber,Cloth,7,false);
+                foreach (int s in Sides)
+                    Strand(throat+u*(s*.061f),stud+u*(s*.109f)+n*.099f,.012f,Teak);
+                for (int j = 0; j < 4; j++)
+                {
+                    float fan = j-1.5f;
+                    V a = throat+u*(fan*.038f)+n*(j%2 == 0 ? -.019f : .026f);
+                    V b = a+u*(fan*.036f)+Y*(.295f+(j%2)*.048f);
+                    Strand(a,b,BenchPiece.Shaft(0).Radius,Oak);
+                    V lower = b-Y*.113f;
+                    foreach (int s in Sides)
+                        Tri(b,lower,b-Y*.022f+u*(.027f*s),n,j == 0 ? Red : Hemp,Cloth,Linen);
+                }
+                return;
+            }
+
+            // A drawknife rests edge to the wall between the pegs.
+            // The mallet below it hangs by the head in a wooden fork.
+            V blade = stud+n*.096f+Y*.044f;
+            Slab(blade,u*.277f,Y*.055f,n*.022f,Iron,Metal);
+            foreach (int s in Sides)
+            {
+                V tang = blade+u*(s*.124f);
+                Beam(tang,tang+n*.075f-Y*.028f,.021f,Iron,Metal);
+                Spar(tang+n*.072f-Y*.016f,tang+n*.092f-Y*.195f,.027f,.023f,0xba5b2e,Wood,6);
+                V prong = stud-Y*.221f+u*(s*.046f);
+                Beam(prong-n*.035f,prong+n*.136f,.031f,Teak);
+            }
+            V head = stud-Y*.153f+n*.086f;
+            Slab(head,u*.158f,Y*.129f,n*.108f,Oak);
+            Spar(head,head-Y*.318f,.024f,.027f,Teak,Wood,6);
         }
 
         void WorkLight(V foot, V u, V n)

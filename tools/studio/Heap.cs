@@ -95,7 +95,7 @@ namespace Studio { internal static partial class Shot {
   // By itself, or what it reads from would hold on to everything beside it.
   static IngredientLibrary Opened(Dictionary<string, byte[]> files) => IngredientLibrary.Open(p => files[p], Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(files[IngredientLibrary.IndexPath])));
 
-  static TreeStock Stocked(IngredientFamily baked) => new TreeStock(run => baked.Runs[run]);
+  static TreeStock Stocked(IngredientFamily baked) => Forest.MountedStock(run => baked.Runs[run]);
 
   static List<(string, object)> HeapRun(byte[] chart, ulong seed, bool second, bool quiet) {
     var m = new HeapMeter(quiet); var held = new List<(string, object)>(); void Keep(string name, object what) => held.Add((name, what));
@@ -141,7 +141,7 @@ namespace Studio { internal static partial class Shot {
     m.Run("cover filled", () => cover.Fill(island.Port.Landing));
     m.Run("blades", () => { for (int l = 0; l < CoverBlades.Levels; l++) CoverBlades.Build(l, out _, out _); });
     TreeStock stock = null; IEnumerable<int> Grow() { stock = Stocked(trees); foreach (int done in stock.Prepare(Forest.Wanted(plan.Woods))) { if (done >= 0) stock[done].Levels = null; yield return done; } }
-    m.Steps("trees", Grow()); Forest forest = null; ForestPicker picker = null; m.Run("forest", () => { forest = new Forest(plan.Woods, stock, p => island.Sample(p).Y); picker = new ForestPicker(forest); forest.Plates(out _); }); library.Forget("trees"); trees = null; m.Run("tree pack let go", () => { });
+    m.Steps("trees", Grow()); Forest forest = null; ForestPicker picker = null; m.Run("forest", () => { forest = new Forest(island, plan.Woods, stock); picker = new ForestPicker(forest); forest.Plates(out _); }); library.Forget("trees"); trees = null; m.Run("tree pack let go", () => { });
 
     // Mounted: DistrictMeshes takes the pieces and thins them out over the next seconds.
     var pieces = new List<Model>(); m.Run("pieces taken", () => { foreach (var c in chunks) pieces.AddRange(models.Take(c) ?? Array.Empty<Model>()); foreach (var bed in maze.Beds) foreach (var part in new[] { bed.Core, bed.Fine }) pieces.AddRange(models.Take(part) ?? Array.Empty<Model>()); maze.LetGo(); });

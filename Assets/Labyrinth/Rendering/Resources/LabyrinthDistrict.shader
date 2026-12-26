@@ -138,7 +138,9 @@ Shader "Labyrinth/Tide and Timber"
             return p;
         }
 
-        uint MaterialId(InputVertex v) { return (uint)round(255.0 * v.tint.a); }
+        // The optional standing cover carried by ground corners is
+        // still family seven in a district fallback.
+        uint MaterialId(InputVertex v) { return min(7u, (uint)round(255.0 * v.tint.a)); }
 
         #if defined(_FOLIAGE)
         float4 PlantCard(float marker, float3 world)
@@ -222,7 +224,11 @@ Shader "Labyrinth/Tide and Timber"
             #else
                 uint body = (uint)round(max(0, -v.surface.z));
                 uint detail = (uint)round(v.surface.w * 255.0), corner = detail & 3u, kind = (detail >> 2u) & 15u;
-                uint skin = body != 0u ? 0u : (uint)round(255.0 * saturate(v.surface.y)) & 31u;
+                // On uncut leaves, ears of grain and market fruit, the same
+                // byte names a pigment row. A rigid scan would dress a stalk
+                // in timber or metal and bypass its translucent leaf response.
+                uint scan = body != 0u || family == 4u ? 0u : (uint)round(255.0 * saturate(v.surface.y));
+                uint skin = scan & 31u;
                 uint cut = family < 3u && !Worn(v, family) ? (uint)round(255.0 * saturate(v.surface.x)) : 0u;
                 // A separate piece is measured in the plane of its own face.
                 // Everything else projects along the dominant axis, so that
@@ -261,11 +267,13 @@ Shader "Labyrinth/Tide and Timber"
                 if (kind >= 12u) saw = (saw & 7u) | ((kind & 3u) << 3u);
                 saw |= bond << 5u;
                 o.coating = family | (v.surface.z > 0 ? 8u : 0u) | (body << 4u) | (kind << 7u) | (skin << 11u) | (saw << 16u) | (carved != 0u ? 1u << 23u : 0u);
+                if (family < 4u) o.coating |= (scan & 128u) << 17u;
                 o.local = body != 0u ? float4(v.surface.xy, 0, 0) : float4(v.position.xyz, 0);
                 // Reuse the spare fourth components for distances to joints.
                 o.local.w = corner == 1u || corner == 2u ? 1 : 0;
                 o.albedo.a = corner >= 2u ? 1 : 0;
-                o.above = o.world.y - max(_LabHaze.w - .4, GroundAt(o.world.xz) + _LabHaze.w);
+                o.above = UnderDeck(o.world + .044 * o.normal) ? 2.0 :
+                    o.world.y - max(_LabHaze.w - .4, GroundAt(o.world.xz) + _LabHaze.w);
             #endif
             o.clip = TransformWorldToHClip(o.world);
             return o;
@@ -489,13 +497,20 @@ Shader "Labyrinth/Tide and Timber"
                 #endif
                 if (kind == 15u && family == 2u)
                 {
-                    // Rain that stands in a stone bowl, with leaves gone to mud
-                    // below. It mirrors the sky and hardly ever moves.
+                    // Open basins mirror the sky. A sharpening trough on
+                    // the mill floor sees the warm, shaded ceiling above it.
+                    float2 uv = p.xz * _LabShelterMap.xy + _LabShelterMap.zw;
+                    half covered = smoothstep(.62, .72, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, uv, 0).r);
+                    if (covered > 0 && CourtOf(p) != 0u) covered = 0;
                     float2 at = p.xz * 5 + _LabWind.w * float2(.05, .04);
                     m.albedo = baseColor * (.20 + .25 * Patch(p.xz * 2.3));
                     m.normal = n = normalize(n + float3(Patch(at) - .5, 0, Patch(at.yx + 3.7) - .5) * .035);
-                    m.shine = .03;
-                    m.rough = .10;
+                    m.shelter *= 1 - .48 * covered;
+                    m.shine = .03 - .018 * covered;
+                    // Use the diffuse room term once the roof fills the
+                    // reflected cone. Let a close lamp glint on the surface.
+                    m.rough = .10 + .60 * covered;
+                    if (covered > 0) sheen += LampGlint(p, i.clip, n, eye) * covered;
                 }
                 else if (skin != 0u)
                 {
@@ -509,6 +524,7 @@ Shader "Labyrinth/Tide and Timber"
                     c.above = i.above;
                     c.away = away;
                     c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond; c.carved = (i.coating & (1u << 23u)) != 0u;
+                    c.roofed = (i.coating & (1u << 24u)) != 0u;
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
                     [branch] if (kind == 3u && family == 0u)

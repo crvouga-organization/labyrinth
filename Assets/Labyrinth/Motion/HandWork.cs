@@ -12,11 +12,25 @@ namespace Labyrinth.Motion
         public readonly MarketRole Role;
         public readonly float Phase;
         readonly float stroke, lift, reach, grip;
+        internal float Across => stroke;
+        internal float Forward => lift;
         public bool Drawing => reach > 0;
         readonly bool lookingDown;
+        public readonly Person? Seller;
+        public readonly int Leading;
+        internal readonly Point Edge, Face;
+        internal readonly float Surface;
+        internal bool AtBar => Face.Squared > 0;
+        public bool LookingUp => AtBar && !lookingDown;
+
+        public static int LeadingSide(ulong identity) => Rules.Unit(identity, 0x81) < .5f ? -1 : 1;
 
         public HandWork(MarketRole role, float phase, bool low)
         {
+            Seller = null;
+            Edge = Face = default;
+            Surface = 0;
+            Leading = 0;
             reach = grip = 0;
             Active = role != MarketRole.None;
             Role = role;
@@ -25,6 +39,26 @@ namespace Labyrinth.Motion
             float angle = phase * (2 * MathF.PI);
             stroke = MathF.Sin(angle);
             lift = MathF.Cos(angle);
+        }
+
+        public HandWork(in Interior hall, float phase, bool scrubbing) :
+            this(MarketRole.Innkeeper, phase, scrubbing)
+        {
+            var board = hall.Counter;
+            Face = board.Face;
+            Edge = board.Center - Face * (.5f * board.Depth);
+            Surface = hall.Floor + board.Height;
+            Leading = hall.Table.Face.Dot(Face.Right) < 0 ? -1 : 1;
+        }
+
+        // The off hand keeps the workpiece while a customer has the
+        // other hand's attention. A pause never disposes of a tool.
+        public HandWork(Person seller, ulong face, float phase, bool tending)
+            : this(MarketRole.None, phase, tending)
+        {
+            Seller = seller;
+            Leading = LeadingSide(face);
+            Active = true;
         }
 
         // The turn belongs to the occupied well. Its direction and pause
@@ -39,7 +73,8 @@ namespace Labyrinth.Motion
             grip = height;
         }
 
-        internal float Pitch => Drawing ? -.52f + .035f * lift : Role switch
+        internal float Pitch => Seller.HasValue ? (lookingDown ? -.59f + .067f * lift : -.06f) :
+            Drawing ? -.52f + .035f * lift : Role switch
         {
             MarketRole.Hunter => lookingDown ? -0.76f : 0.03f,
             MarketRole.Forester => lookingDown ? -0.50f : 0.16f + 0.13f * lift,
@@ -50,7 +85,8 @@ namespace Labyrinth.Motion
         };
 
         // Fraction of stature. Knees yield before each low gathering stroke.
-        internal float Bend => Drawing ? .02f + .004f * lift : Role switch
+        internal float Bend => Seller.HasValue ? (lookingDown ? .022f : 0) :
+            Drawing ? .02f + .004f * lift : Role switch
         {
             MarketRole.Farmer => 0.047f + 0.015f * stroke,
             MarketRole.Gardener => 0.035f + 0.010f * stroke,
@@ -72,6 +108,20 @@ namespace Labyrinth.Motion
             if (Drawing) return new Vector3(.082f, grip - .768f * height + .056f * c,
                                             reach - .042f + .036f * s);
             Vector3 Aim(float across, float down, float forward) => new Vector3(across, -height * down, forward);
+            if (Seller is Person seller)
+            {
+                if (!lookingDown) return leading ? Aim(.175f, .219f, .122f) : Aim(.162f, .137f, .244f);
+                if (!leading) return Aim(.087f, .092f, .30f);
+                // Brush down the blade, pluck the bundled stem, draw a
+                // length from the reel, or wipe round the mug's rim.
+                return seller switch
+                {
+                    Person.Smith => Aim(.099f + .067f * s, .066f - .012f * c, .306f),
+                    Person.Healer => Aim(.018f + .043f * s, .029f - .019f * c, .31f + .014f * c),
+                    Person.Builder => Aim(.104f + .080f * s, .069f - .029f * c, .31f + .049f * s),
+                    _ => Aim(-.050f + .033f * s, .042f, .30f + .039f * c)
+                };
+            }
             return Role switch
             {
                 // Sift across both hands, keeping the same span.

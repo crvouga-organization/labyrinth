@@ -48,7 +48,7 @@ namespace Labyrinth.Checks
             // Offer the weight on a homeward step. Fork each offer from
             // the quiet day so a different passer-by who sees it first
             // cannot be mistaken for the worker on the measured return.
-            int id = -1;
+            int id = -1, approach = 0;
             while (v.Tick < Rules.Dusk && id < 0)
             {
                 ulong next = v.Tick + 1;
@@ -60,12 +60,21 @@ namespace Labyrinth.Checks
                     Point cargo = worker.Position + Point.Forward(worker.Yaw) * 0.50f;
                     var sight = new CargoObservation(cargo, map.Sample(cargo).Y + Harbor.CargoHalfHeight, Grip.Free);
                     var offer = Reload(map, v);
-                    offer.Step(next, Crew.NextClock(v.Clock, next, map.Climate.DaylightHours), noSeats, default, sight);
+                    // Leave the same weight on the ground while a walker
+                    // brakes. A full stride cannot turn into an instant
+                    // stationary grip. Keep the undisturbed day separate.
+                    for (int step = 0; step < 2 * Rules.Hz && offer.Claimant < 0; ++step)
+                    {
+                        ulong tick = offer.Tick + 1;
+                        int clock = Crew.NextClock(offer.Clock, tick, map.Climate.DaylightHours);
+                        offer.Step(tick, clock, noSeats, default, sight);
+                    }
                     if (offer.Claimant < 0) continue;
                     var taker = offer.Residents[offer.Claimant];
-                    Require(taker.Load == Goods.None && taker.Position.Distance(cargo) <= 0.56f,
-                            "remote or occupied cargo claim");
+                    Require(taker.Load == Goods.None && taker.Position.Distance(cargo) <= 0.56f &&
+                            taker.Speed < .115f, "remote, moving or occupied cargo claim");
                     if (taker.Id != worker.Id) continue;
+                    approach = (int)(offer.Tick - v.Tick);
                     v = offer;
                     id = taker.Id;
                     break;
@@ -111,7 +120,7 @@ namespace Labyrinth.Checks
                         }
                 }
             }
-            Console.WriteLine($"resident {id} same walk 0/16 kg, arrivals +{lightArrival}/+{heavyArrival}, " +
+            Console.WriteLine($"resident {id} claimed after {approach} ticks, same walk 0/16 kg, arrivals +{lightArrival}/+{heavyArrival}, " +
                 $"speed {lightSpeed:F2}/{heavySpeed:F2} m/s, support {lightPressure:F2}/{heavyPressure:F2}, " +
                 $"steps {strokes}/{loadedStrokes}, max grade {slope:F2}");
             Require(lightArrival > 0 && heavyArrival > lightArrival && lightSpeed > heavySpeed &&

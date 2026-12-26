@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using Labyrinth.Life;
 using static System.MathF;
 
 namespace Labyrinth.Simulation
@@ -53,6 +54,31 @@ namespace Labyrinth.Simulation
                         Prod(j, b.Position, way, false);
                 }
             }
+            // A resting grazer cannot change its commuting pace. Give
+            // it time to rise on a visible approach, before contact.
+            // A passing shopper and a resident use the same sight test.
+            for (int j = 0; j < visits.Count; ++j)
+            {
+                var v = visits[j];
+                if (!v.Outside || nudges[j].On || v.Pose.Action != WildAction.Rest ||
+                    !Skittish(v.Route)) continue;
+                for (var id = BodyId.Seat0; id < BodyId.Tideglass; ++id)
+                {
+                    var b = this[id];
+                    if (Present(id,b) && Startles(v, b.Position, b.Y, b.Velocity, Radius(id)))
+                    {
+                        Prod(j, b.Position, ApproachBearing(v, b.Position, b.Velocity), false);
+                        break;
+                    }
+                }
+                if (nudges[j].On || !(life is IVoyagePedestrians town)) continue;
+                foreach (ref readonly var person in town.Residents)
+                {
+                    if (person.InBed || !Startles(v, person.Position, person.Y, person.Velocity, StreetPassage.Radius(person))) continue;
+                    Prod(j, person.Position, ApproachBearing(v, person.Position, person.Velocity), false);
+                    break;
+                }
+            }
             for (int n = 0; n < nudged.Count; ++n)
             {
                 int j = nudged[n];
@@ -62,6 +88,29 @@ namespace Labyrinth.Simulation
                     Goes(v, lane, nudges[j], out _, out int other) || other < 0 || nudges[other].On) continue;
                 Prod(other, v.Pose.At, (visits[other].Pose.At - v.Pose.At).Unit, true);
             }
+        }
+
+        // The near shoulder of the approaching walker is a safer way
+        // out. A radial bearing makes both sides look equally far away,
+        // sometimes leading the animal across the person's next step.
+        static Point ApproachBearing(in Visit v, Point from, Point velocity)
+        {
+            Point away = v.Pose.At - from;
+            if (velocity.Squared > .09f && away.Dot(velocity) > 0) return velocity.Unit;
+            return away.Unit;
+        }
+
+        bool Startles(in Visit v, Point at, float y, Point velocity, float radius)
+        {
+            Point d = at - v.Pose.At;
+            float length = v.Route.Species.Length;
+            float sight = Notice(v.Route);
+            if (d.Squared > sight*sight || d.Squared < .0001f ||
+                d.Dot(v.Pose.Forward) < -.94f*d.Length || !v.Space.Overlaps(y, Mechanics.SailorHeight)) return false;
+            float margin = radius + v.Space.Radius + length;
+            if (d.Squared > margin*margin && !Approaching(d, velocity, margin)) return false;
+            float eye = v.Pose.Y + Max(.09f, (v.Space.Top-v.Pose.Y)*.73f);
+            return contacts.Clear(v.Pose.At, eye, at, y+.88f);
         }
 
         void Prod(int j, Point from, Point way, bool passed)
@@ -121,6 +170,13 @@ namespace Labyrinth.Simulation
             return false;
         }
 
+        bool BedTaken(in Visit v, in WildPose lane, Point at, float y, float radius)
+        {
+            float margin = radius + v.Space.Radius + v.Route.Species.Length + .15f;
+            return (at-lane.At).Squared < margin*margin && v.Space.Overlaps(y, Mechanics.SailorHeight) &&
+                   contacts.Clear(v.Pose.At, v.Pose.Y+.15f, at, y+.88f);
+        }
+
         bool Returns(in Visit v, in WildPose lane, out Point shift)
         {
             Point old = v.Old.Shift;
@@ -128,7 +184,22 @@ namespace Labyrinth.Simulation
             bool last = far <= step;
             shift = last ? default : old * (1 - step / far);
             // With nobody by to see it, nothing may keep it from its lane.
-            if (!NearCrew(v.Pose.At, 16)) return true;
+            if (!NearCrew(v.Pose.At, 16) &&
+                (!Skittish(v.Route) || !Passing(lane.At, lane.At, Notice(v.Route)))) return true;
+            // Wait beside the bed while a visible person still occupies
+            // it. Otherwise an animal repeatedly crosses its flight distance.
+            if (lane.Action == WildAction.Rest && Skittish(v.Route))
+            {
+                for (var id = BodyId.Seat0; id < BodyId.Tideglass; ++id)
+                {
+                    var b = this[id];
+                    if (Present(id,b) && BedTaken(v, lane, b.Position, b.Y, Radius(id))) { shift = old; return false; }
+                }
+                if (life is IVoyagePedestrians town)
+                    foreach (ref readonly var person in town.Residents)
+                        if (!person.InBed && BedTaken(v, lane, person.Position, person.Y, StreetPassage.Radius(person)))
+                        { shift = old; return false; }
+            }
             bool peers = NearCrew(v.Pose.At, 6);
             foreach (float turn in WaysBack)
             {
@@ -181,6 +252,18 @@ namespace Labyrinth.Simulation
                 if (gap < room && gap < v.Space.Offset(b.Position).Length - v.Space.Radius - Radius(id) &&
                     Open(space, b, id)) return false;
             }
+            // A resident walking the same ground has a body too.
+            // If already in contact the animal must be able to withdraw.
+            if (life is IVoyagePedestrians town)
+                foreach (ref readonly var person in town.Residents)
+                {
+                    if (person.InBed || (person.Position - next.At).Squared > 16 ||
+                        !space.Overlaps(person.Y, Mechanics.SailorHeight)) continue;
+                    float radius = StreetPassage.Radius(person);
+                    float gap = space.Offset(person.Position).Length - space.Radius - radius;
+                    if (gap < room && gap < v.Space.Offset(person.Position).Length - v.Space.Radius - radius &&
+                        contacts.Clear(next.At, next.Y + knee, person.Position, person.Y + .88f)) return false;
+                }
             other = Nothing;
             if (!peers) return true;
             for (int i = 0; i < visits.Count; ++i)

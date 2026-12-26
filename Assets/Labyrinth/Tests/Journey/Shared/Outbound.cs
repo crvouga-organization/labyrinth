@@ -10,16 +10,32 @@ namespace Labyrinth.Tests.Journey
         void SailAshore()
         {
             stage = "Deck";
+            // An unsuccessful hunt also advances the voyage. Only the
+            // secured cargo from earlier landfalls belongs on the ship.
             Check(game.Phase == 0 && !game.Found && !game.Won && game.Grip == Grip.Free &&
                 game.Lid == 0 && Cargo.Position.Distance(Works.Chest) < 0.1f &&
-                game.Hold.Visible == game.Run, "wrong cargo or display at departure");
+                game.PaidMask == 0 && (game.Hunt == null ? game.Hold.Visible == game.Run : game.Hold.Count <= game.Run),
+                "wrong cargo or display at departure");
             for (int i = 0; i < 2; i++)
                 Check(game[i].Active && Harbor.OnShip(game[i].Position), "crew did not start aboard");
             Face(Harbor.Cradle, -0.48f);
             Wait(Rules.Hz);
             stage = "Board";
-            Go(Harbor.Boat(0) + new Point(-0.28f, 1));
-            Go(Harbor.Boat(0) + new Point(0.78f, -0.65f), 1);
+            if (Harbor.Davits)
+            {
+                for (int passenger = 0; passenger < 2; ++passenger)
+                {
+                    Go(Harbor.Ship + new Point(-1.00f, 2.16f), passenger);
+                    Go(Harbor.Ship + new Point(-1.02f, .64f), passenger);
+                    Go(Harbor.Boat(0), passenger);
+                    Go(Harbor.Boat(0) + (passenger == 0 ? new Point(-.40f,.74f) : new Point(.39f,-.81f)),passenger);
+                }
+            }
+            else
+            {
+                Go(Harbor.Boat(0) + new Point(-0.28f, 1));
+                Go(Harbor.Boat(0) + new Point(0.78f, -0.65f), 1);
+            }
             Check(game.Seat(0).Body.On(Support.Boat) && game.Seat(1).Body.On(Support.Boat),
                 "launch lacks support");
             stage = "Crossing";
@@ -29,12 +45,22 @@ namespace Labyrinth.Tests.Journey
             Point seat = game[1].Position - Harbor.Boat(game.Phase);
             Leave(1);
             Reload();
-            Until(() => game.Phase == Harbor.Journey, Harbor.Journey, "did not reach the pier");
+            Until(() => game.Phase == Harbor.Crossing, Harbor.Crossing, "did not reach the pier");
             Check(!game[1].Online && game[1].Position.Distance(Harbor.Berth + seat) < 0.08f,
                 "lost passenger in transit");
             Join(1);
             Check(game.Seat(1).Body.On(Support.Boat), "rejoined passenger lost the launch");
+            LeaveTender(0);
             Go(Harbor.Landing);
+        }
+
+        // The bankside cleats straddle the gangplank. First step out of
+        // either seat into its centre, then walk up the pier at will.
+        void LeaveTender(int seat)
+        {
+            if (!Harbor.Davits) return;
+            Go(Harbor.Berth + new Point(0,.621f),seat);
+            Go(Harbor.Berth + new Point(0,1.28f),seat);
         }
 
         void VisitPort()
@@ -88,6 +114,7 @@ namespace Labyrinth.Tests.Journey
             Route(port.Exit, map: map);
             if (report.Cooperative)
             {
+                LeaveTender(1);
                 Go(Harbor.Landing, 1);
                 Point toward = (port.Landing - port.Exit).Unit;
                 Route(port.Exit + toward * 2, 1, map);
@@ -229,6 +256,11 @@ namespace Labyrinth.Tests.Journey
                 game[DoorId.Sluice].Load == VoyageTuning.Default.BarrelKg, "unsupported barrel");
         }
 
+        // After lifting at arm's length, back away facing the coffer. The
+        // carrier must be able to turn towards the sluice with the glass.
+        internal const float WithdrawMetres = 2.6f;
+        internal const float LoadedClearance = Rules.FreightRadius + .05f;
+
         internal static Point ChestApproach(IIsland site)
         {
             // Keep the rear hinge clear. Choose a side that leaves room to
@@ -240,12 +272,19 @@ namespace Labyrinth.Tests.Journey
             Point forward = site.Works.Sluice.Outward;
             foreach (Point d in new[] { -forward, forward.Right, -forward.Right })
             {
+                Point turn = chest + d * WithdrawMetres;
+                bool blocked = false;
+                foreach (var wall in site.Walls)
+                    if (wall.Contains(turn, LoadedClearance)) { blocked = true; break; }
+                if (blocked) continue;
                 float margin = float.PositiveInfinity;
                 for (float metres = 1.25f; metres <= 2.5f; metres += 0.125f)
                     margin = MathF.Min(margin, site.Sample(chest + d * metres).Y + Harbor.GripHeight - rim);
                 if (margin > clearance) { best = d; clearance = margin; }
                 if (clearance > 0.12f) break;
             }
+            if (best.Equals(default(Point)))
+                throw new InvalidOperationException($"Island {site.Seed} has no space to turn after lifting at {chest}");
             return best;
         }
 
@@ -276,7 +315,7 @@ namespace Labyrinth.Tests.Journey
             Wait(Rules.Hz - (Harbor.ReachDuration - 1));
             Check(game.HeldBy(0) && game.Found && !game.Won && Cargo.Y > Site.Sample(Works.Chest).Y +
                 Chest.Rim, "cargo did not clear coffer");
-            Go(Works.Chest + front * 2.6f, face: -front);
+            Go(Works.Chest + front * WithdrawMetres, face: -front);
             Check(game.HeldBy(0) && Cargo.Position.Distance(Works.Chest) > 1, "cargo caught on rim");
             Reload();
         }

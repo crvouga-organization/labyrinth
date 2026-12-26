@@ -15,6 +15,7 @@ namespace Labyrinth.Life
         readonly IIslandLevels levels;
         readonly Harbor harbor;
         readonly Block bridge;
+        readonly List<HistoricalSlab> spans = new List<HistoricalSlab>();
         readonly BridgeRails rails;
         readonly Dictionary<long, List<Solid>> cells = new Dictionary<long, List<Solid>>();
         const int Cell = 8;
@@ -141,10 +142,14 @@ namespace Labyrinth.Life
         {
             map = island;
             relief = IslandRelief.For(island);
+            // Only intact spans supply a deck. Preserve survey order at
+            // overlapping supports, including the precedence of the wharf.
+            foreach (var slab in relief.Masonry)
+                if (slab.Kind == Feature.Bridge) spans.Add(slab);
             levels = island as IIslandLevels;
             Port port = island.Port;
             Well = new Wellhead(island);
-            harbor = new Harbor(port.Landing);
+            harbor = port.Harbor;
             bridge = port.Bridge;
             rails = new BridgeRails(bridge);
             void Quay(QuayFitting part)
@@ -156,14 +161,18 @@ namespace Labyrinth.Life
                 {
                     var section = part.Section(i);
                     var half = new Point(section.Radius, section.Radius);
-                    Add(new Solid(part.Center, half, section.Top, bottom: section.Bottom,
-                                  quay: true, sightOnly: !part.WalkingSection(i)), part.Center, half);
+                    Point center = part.SectionCenter(i);
+                    Add(new Solid(center, half, section.Top, bottom: section.Bottom,
+                                  quay: true, sightOnly: !part.WalkingSection(i)), center, half);
                 }
             }
             Quay(QuayFitting.Light(island));
             Quay(QuayFitting.Cask(port.Landing));
-            for (int i = 0; i < QuayFitting.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
+            for (int i = 0; i < island.Port.Harbor.PierParts; ++i) Quay(QuayFitting.Timber(island, i));
             var north = new Point(0, 1);
+            foreach (var (wall, low) in Wharf.Parts(harbor))
+                Add(low > Harbor.Deck ? new Solid(wall, low) : new Solid(wall.Center, wall.Half, wall.Top, north),
+                    wall.Center, wall.Half);
             foreach (var slab in relief.Masonry)
                 if (slab.Pier) Add(new Solid(slab.Center, slab.Half, slab.Top, north), slab.Center, slab.Bounds);
             foreach (var rock in relief.Rocks)
@@ -175,7 +184,7 @@ namespace Labyrinth.Life
             for (int i = 0; i < map.Plots.Count; i++)
             {
                 Block plot = map.Plots[i].Walls;
-                bool fitted = Interior.AtPlot(map, plot, out var room);
+                bool fitted = Interior.Shell(map, map.Plots[i], out var room);
                 // Keep the lot reserved for public navigation (level -∞).
                 // For sight and private steps use the actual opening, door
                 // and furniture instead of an opaque box over the whole lot.
@@ -187,7 +196,7 @@ namespace Labyrinth.Life
                 foreach (var (part, low) in room.Headers(plot.Top))
                     Add(new Solid(part, low), part.Center, part.Half);
             }
-            foreach (Block wall in map.FittedWalls())
+            foreach (var (wall, bottom) in map.WallContacts())
             {
                 bool plot = false;
                 for (int i = 0; i < map.Plots.Count; i++)
@@ -196,7 +205,8 @@ namespace Labyrinth.Life
                     if (wall.Center.Equals(shell.Center) && wall.Half.Equals(shell.Half)) { plot = true; break; }
                 }
                 if (!plot && !(wall.Center.Equals(bridge.Center) && wall.Half.Equals(bridge.Half)))
-                    Add(new Solid(wall.Center, wall.Half, wall.Top, north), wall.Center, wall.Half);
+                    Add(new Solid(wall.Center, wall.Half, wall.Top, north, bottom: bottom ?? float.NegativeInfinity),
+                        wall.Center, wall.Half);
             }
             foreach (var part in MillShaft.Contacts(island))
             {
@@ -277,10 +287,10 @@ namespace Labyrinth.Life
         {
             if (bridge.Contains(p)) { y = bridge.Top; return true; }
             if (harbor.OnPier(p)) { y = Harbor.Deck; return true; }
-            for (int i = 0; i < relief.Masonry.Count; i++)
+            for (int i = 0; i < spans.Count; i++)
             {
-                var slab = relief.Masonry[i];
-                if (slab.Kind == Feature.Bridge && slab.Contains(p)) { y = slab.Top; return true; }
+                var slab = spans[i];
+                if (slab.Contains(p)) { y = slab.Top; return true; }
             }
             y = 0;
             return false;
@@ -347,6 +357,22 @@ namespace Labyrinth.Life
         public bool Dry(Point p, float pad)
         {
             return Level(p, default, out float water, out _) >= water && !Blocked(p, p, pad);
+        }
+
+        // Metres over which a walker trusts the way when a single step will not go.
+        const float Sliver = .12f;
+
+        // Good ground within a stride. Looking for it at every length keeps it
+        // in reach from the middle of the sliver as well, so nobody stops there.
+        public bool Stride(Point at, Point next, Point heading, float most, float radius, int owner, Home home)
+        {
+            // A longer stride may land on top of a log. The actual step
+            // must still leave the body clear of the wood on the way up.
+            if (relief.TimberBlocks(at, Height(at) + .22f,
+                    next, Height(next) + .22f, radius, 1.54f)) return false;
+            for (int i = 1; i <= 6 && i * Sliver / 6 <= most; i++)
+                if (Clear(at, at + heading * (i * Sliver / 6), radius, owner, home)) return true;
+            return false;
         }
 
         bool Supported(Point p, Home home)

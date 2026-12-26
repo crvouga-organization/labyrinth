@@ -32,6 +32,18 @@ namespace Labyrinth.World
                 return strength;
             }
 
+            // A local stepped crack needs a continuous bonded length
+            // on each side. A jamb, a free end or a transverse return
+            // interrupts it. Failed panels follow the full fall model.
+            bool Straight(List<Run> joint)
+            {
+                if (joint.Count != 2) return false;
+                Run other = joint[0] == this ? joint[1] : joint[0];
+                return other.Half >= HalfBay && other.Along.Dot(Along) != 0;
+            }
+
+            internal bool Untied => Half >= HalfBay && Straight(Left) && Straight(Right);
+
             internal void Erode(int step)
             {
                 float support = (Bracing(Left) + Bracing(Right)) * 0.5f;
@@ -61,6 +73,12 @@ namespace Labyrinth.World
                 Next = MathF.Max(Bearing, Height * (1 - fraction));
             }
 
+            internal void Release(float drop)
+            {
+                Remaining -= drop;
+                unbraced += drop / Height;
+            }
+
             internal Cause Driver()
             {
                 float largest = Weather;
@@ -71,6 +89,60 @@ namespace Labyrinth.World
                 if (roots > largest) { largest = roots; why = Cause.Roots; }
                 if (unbraced > largest) why = Cause.Collapse;
                 return why;
+            }
+        }
+
+        // A free wall under its own weight carries a compressive
+        // load across the whole bed while its centre of mass stays
+        // within the middle third. Use lost bond as a proxy for both
+        // the loss of bedding width and differential settlement towards
+        // the crossfall of the footing. Dimensions are metres.
+        internal static float DetachedHeight(float height, float held, float dip, float damage)
+        {
+            const float tie = Stonework.Thickness;
+            float tilt = MathF.Abs(dip) * damage;
+            float width = tie * (1 - damage);
+            if (3 * height * tilt <= width || height - held < tie) return 0;
+            float stable = width / (3 * tilt);
+            // A local stepped fracture meets the bonded adjoining bays
+            // on a one-in-one rake. Losing a whole panel or spilling
+            // across the court requires the earlier full collapse.
+            float open = MathF.Min(height - held, HalfBay + HalfStone);
+            return tie * MathF.Min(MathF.Floor(open / tie), MathF.Ceiling((height - stable) / tie));
+        }
+
+        void ShedCourses()
+        {
+            // The original roof plate and the through course above
+            // its mortises tie the two faces, even after timber loss.
+            var plates = new Dictionary<Point, float>();
+            foreach (var roof in built.Sites)
+            {
+                if (roof.Kind != Feature.Roof) continue;
+                Point p = RoofBay(roof, out Point through);
+                Point side = through.Right * HalfBay;
+                void Seat(Point q)
+                {
+                    float h = roof.Y + roof.Height;
+                    if (!plates.TryGetValue(q, out float previous) || h > previous) plates[q] = h;
+                }
+                Seat(p - side);
+                Seat(p + side);
+            }
+            foreach (Run r in runs)
+            {
+                Point at = r.Original.Center;
+                if (r.Failure != 0 || !r.Untied || plan.Court.Contains(at)) continue;
+                float held = r.Bearing;
+                if (plates.TryGetValue(at, out float top))
+                    held = MathF.Max(held, top - r.Base + Stonework.Thickness);
+                // Average signed fall across the two footing lines along
+                // the span. Opposing dips do not lean the whole wall.
+                Point side = r.Along.Right * HalfStone, end = r.Along * HalfBay;
+                float Cross(Point p) => Floor(p + side).Y - Floor(p - side).Y;
+                float fall = Cross(at - end) + 2 * Cross(at) + Cross(at + end);
+                float dip = fall / (4 * Stonework.Thickness);
+                r.Release(DetachedHeight(r.Remaining, held, dip, r.Damage));
             }
         }
 
@@ -111,6 +183,7 @@ namespace Labyrinth.World
                 foreach (Run run in runs) run.Erode(step);
                 foreach (Run run in runs) run.Remaining = run.Next;
             }
+            ShedCourses();
             for (int i = 0; i < runs.Length; i++)
             {
                 Run run = runs[i];
@@ -182,7 +255,7 @@ namespace Labyrinth.World
             return new Run
             {
                 Original = b, Along = along, Half = half, Source = i, Base = y,
-                Bearing = MathF.Min(b.Top - y, MathF.Max(high, Held(b)) - y + (half < Stonework.Bay / 2 ? 6 : 3.16f)),
+                Bearing = MathF.Min(b.Top - y, MathF.Max(high, Held(b)) - y + (half < Stonework.Bay / 2 ? 6 : Stonework.Bearing)),
                 Remaining = b.Top - y, Slender = Saturate((b.Top - high) / (16 * Stonework.Thickness)),
                 Bond = bond, Wet = wet, SeedRoots = roots,
                 Weather = 0.10f + 0.20f * wind + cycling * (0.27f + 0.7f * soil.Salt / 255f + 0.6f * frost),

@@ -58,22 +58,5 @@ namespace Labyrinth.Art
             colour = Mix(colour,soil,strip*border*.87f);
             colour = Mix(colour,crust,Max(lane,gateway)*Rules.Ease(length+.49f-along)*.86f);
         }
-
-        float GrainGrowth(Point p, Surface s)
-        {
-            float moisture = 1-.83f*Abs(s.Moisture-.62f);
-            float strength = s.Fertility*moisture*(1-s.Flood);
-            var atlas = (island as ILayeredIsland)?.Atlas;
-            int cell = SurveyGrid.Index(island.Frame.ToGeographic(p));
-            if (atlas?.Town != null && cell >= 0)
-            {
-                LandCell land = atlas.Land[cell];
-                float root = Rules.Ease((land.SoilCm-4)/32f);
-                float sun = .62f+.38f*land.Sun/255f;
-                float drill = atlas.Town[cell].Cultivation/255f;
-                strength *= root*sun*(1-land.Salt/255f)*(.38f+.62f*drill);
-            }
-            return Rules.Clamp(1.78f*strength*(1-Rules.Ease(s.Wear*2.85f)),0,1);
-        }
     }
 }

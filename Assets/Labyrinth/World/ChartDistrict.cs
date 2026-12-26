@@ -51,6 +51,11 @@ namespace Labyrinth.World
             Write(w, p.Well); Write(w, p.Market); Write(w, p.Exit); Write(w, p.Bridge);
             Write(w, p.Counter); Write(w, p.Seller);
             w.Write((byte)p.Supplier); w.Write(p.Price); w.Write(p.Stock); w.Write(p.Abandoned);
+            if (p.Harbor.Bays != Harbor.IssuedBays)
+            {
+                w.Write((byte)p.Harbor.Bays);
+                w.Write((sbyte)(p.Harbor.Wharf.FishSide * p.Harbor.Wharf.Count));
+            }
             var f = i.Farm;
             w.Write(f.Farmer); Write(w, f.Gate); Write(w, f.Near); Write(w, f.Crop); Write(w, f.Far);
             Write(w, f.Pasture); Write(w, f.Shelter); Write(w, f.Drink); Write(w, f.Water); Write(w, f.Outward);
@@ -112,7 +117,14 @@ namespace Labyrinth.World
             return new Reservation(land, origin, bays);
         }
 
-        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground)
+        static Wharf ReadWharf(BinaryReader reader)
+        {
+            int side = reader.ReadSByte();
+            Check(Math.Abs(side) <= 2, "Invalid wharf");
+            return side == 0 ? default : new Wharf(Math.Sign(side), Math.Abs(side) == 2);
+        }
+
+        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground, bool ports, bool wharves, bool davits)
         {
             var frame = new Geography(PointAt(r, Terrain.Extent), PointAt(r, 1));
             int offers = Count(r, 1, Terrain.Length * 128);
@@ -125,8 +137,12 @@ namespace Labyrinth.World
                                 r.ReadByte(), r.ReadByte(), r.ReadByte() switch
                                 {
                                     0 => false, 1 => true, _ => throw new InvalidDataException("Bad occupancy flag")
-                                });
-            var site = new Offer(frame, port.Landing, port.Wheel, port.Bridge, id, score, fish, shelter, power, gap);
+                                }, wharves ? r.ReadByte() : Harbor.IssuedBays, wharves ? ReadWharf(r) : default, davits);
+            Check(!wharves || port.Harbor.Bays >= Harbor.WorkingBays, "Incomplete wharf");
+            var site = new Offer(frame, port.Landing, port.Wheel, port.Bridge, id, score,
+                                 fish, shelter, power, gap, port.Harbor.Bays, davits);
+            // Keep the builder's choice of bank. Proof checks the actual
+            // footings and aisle after restoring the water and occupation.
             var rejected = new List<string>();
             var plan = new Plan(land, reserve, site, offers, rejected, ground) { Port = port };
             plan.Farm = new Farm(Count(r, 0, Settlement.MaxPlots - 1), PointAt(r), PointAt(r),
@@ -137,7 +153,7 @@ namespace Labyrinth.World
                 PointAt(r, 100), PointAt(r, 100), PointAt(r, 100));
             int plots = Count(r, 6, Settlement.MaxPlots);
             for (int j = 0; j < plots; j++)
-                plan.Plots.Add(new Plot(BlockAt(r, 4), PointAt(r), (Trade)r.ReadByte()));
+                plan.Plots.Add(new Plot(BlockAt(r, ports ? 6 : 4), PointAt(r), (Trade)r.ReadByte()));
             int walls = Count(r, 1, 640);
             for (int j = 0; j < walls; j++)
             {

@@ -47,6 +47,57 @@ namespace Labyrinth.Contracts
             Country(land, dice, harbourFirst);
         }
 
+        bool WorkingPort => Edition >= 2 && island is ILayeredIsland history && history.Atlas?.StandHistory == true;
+
+        // Price working frontage from the tradesman's door, along the route
+        // customers actually use. The lane from the landing to the market
+        // and the road out of town need not be the same street.
+        bool Frontage(Pitches land, ISettlement town, Person who, Point door, float room, bool hiring = false)
+        {
+            Point at = default, face = default;
+            Point[] approach = null;
+            float best = float.MaxValue;
+            void AlongStreet(IReadOnlyList<Point> path)
+            {
+                for (int i = 1; i < path.Count; ++i)
+                {
+                    Point d = path[i] - path[i - 1];
+                    if (d.Squared < .001f) continue;
+                    Point right = d.Unit.Right;
+                    int steps = Math.Max(1, (int)MathF.Ceiling(d.Length / 1.5f));
+                    for (int j = 0; j < steps; ++j)
+                    {
+                        Point foot = path[i - 1] + d * ((j + .5f) / steps);
+                        if (foot.Distance(door) > MathF.Min(52, best + 5)) continue;
+                        for (int sign = -1; sign <= 1; sign += 2)
+                        for (float reach = room + 1.35f; reach <= room + 10; reach += 1.4f)
+                        {
+                            Point outward = right * sign;
+                            Point p = foot + outward * reach;
+                            float cost = p.Distance(door) + reach * .85f;
+                            if (cost >= best || !land.Clear(p, room)) continue;
+                            if (hiring && (!Apart(p, 1) || p.Distance(door) < 3)) continue;
+                            // Preserve a working aisle in front and price a
+                            // short spur more cheaply than crossing a yard.
+                            var stall = p - outward * (hiring ? .9f : 2.05f);
+                            if (!land.Walk(foot, stall, hiring ? .4f : .5f)) continue;
+                            cost += 12 * island.Sample(p).Wear;
+                            if (cost >= best) continue;
+                            at = p; face = -outward; best = cost;
+                            approach = new[] { foot, stall };
+                        }
+                    }
+                }
+            }
+            AlongStreet(town.ToCounter);
+            AlongStreet(island.Road);
+            if (approach == null) return false;
+            Put(SpotKind.Person, Ring.None, at, face, hiring ? .42f : 1.05f, (int)who);
+            land.Keep(at, hiring ? 1.5f : room + 1.6f);
+            if (!hiring) trails.Add(approach);
+            return true;
+        }
+
         // Each trade keeps a pitch by the building that suits it, facing the
         // street. The four people a crew needs are always there.
         void Town(Pitches land)
@@ -56,6 +107,20 @@ namespace Labyrinth.Contracts
             {
                 Point want = port.Center;
                 foreach (var plot in island.Plots) if (plot.Use == near) { want = plot.Door; break; }
+                if (WorkingPort && island is ISettlement town)
+                {
+                    // Reserve the household's worktop before seeking space
+                    // outdoors. A closed lease has no one to lend a counter.
+                    for (int id = 0; id < town.Homes.Count; ++id)
+                    {
+                        if (!ServiceBay.TryGet(island, id, out var bay) || bay.Sign != near) continue;
+                        spots.Add(new Spot(SpotKind.Person, Ring.None, bay.Host, bay.Floor, bay.Facing,
+                                           ServiceBay.HostClearance, (byte)who, checked((short)id)));
+                        land.Keep(bay.Host, .52f);
+                        return;
+                    }
+                    if (Frontage(land, town, who, want, room)) return;
+                }
                 float best = float.MaxValue;
                 Point at = default;
                 Point[] path = null;
@@ -100,6 +165,8 @@ namespace Labyrinth.Contracts
             Beside(SpotKind.Barrel, port.Market, .5f, 0, 2, new Lot(Ware.Bread, 2));
             Beside(SpotKind.Chest, port.Exit, .7f, 0, 3, new Lot(Ware.Flask), new Lot(Ware.Bandage));
         }
+
+        public WoodlandHut Hut { get; private set; }
 
         void Country(Pitches land, Dice dice, bool harbourFirst)
         {
@@ -148,11 +215,33 @@ namespace Labyrinth.Contracts
             Point Face(Point p) => (Nearest(p) - p).Unit;
 
             // The deepest trees hide the hut. The shrine is easier to find.
-            if (Take(p => p.Stems * .35f + p.At.Distance(Nearest(p.At)) * .05f, out var hut))
+            float Clearing(Point p, int stems)
+            {
+                Point road = Nearest(p);
+                float score = stems * .35f + p.Distance(road) * .05f;
+                if (Edition < 3) return score;
+                var home = WoodlandHut.Fit(island, land, p, road, out _);
+                return home == null ? float.NegativeInfinity :
+                    score - 4 * (home.Deck - home.Base) - home.Steps * .45f + home.Front.Dot(Face(p));
+            }
+            if (Take(p => Clearing(p.At, p.Stems), out var hut))
             {
                 Point f = Face(hut);
-                Put(SpotKind.Hut, Ring.None, hut - f * .4f, f, 1.6f);
-                Put(SpotKind.Person, Ring.None, hut + f * 1.9f + f.Right * 1.1f, f, .5f, (int)Person.Sedge);
+                if (Edition < 3)
+                {
+                    Put(SpotKind.Hut, Ring.None, hut - f * .4f, f, 1.6f);
+                    Put(SpotKind.Person, Ring.None, hut + f * 1.9f + f.Right * 1.1f, f, .5f, (int)Person.Sedge);
+                }
+                else
+                {
+                    Hut = WoodlandHut.Fit(island, land, hut, Nearest(hut), out var walk);
+                    trails[trails.Count - 1] = walk;
+                    land.Keep(hut, WoodlandHut.Pad);
+                    Hut.Index = spots.Count;
+                    spots.Add(new Spot(SpotKind.Hut, Ring.None, hut, Hut.Deck, Hut.Front, 0));
+                    spots.Add(new Spot(SpotKind.Person, Ring.None, Hut.Host, Hut.Deck, Hut.Front, .4f, (byte)Person.Sedge,
+                        (short)(spots.Count - 1)));
+                }
             }
             if (Take(p => p.Stems * .2f, out var shrine))
             {
@@ -181,7 +270,9 @@ namespace Labyrinth.Contracts
             if (Take(p => -island.Sample(p.At).Y * .08f, out var wreck))
             {
                 Point f = Face(wreck);
-                Put(SpotKind.Wreck, Ring.None, wreck, f, 1.5f, 0, -1, 6, new Lot(Ware.Jerkin), new Lot(Ware.Salt), new Lot(Ware.Bandage));
+                Wreckage kind = Edition >= 3 ? Salvage(land, chosen, ref wreck, ref f) : Wreckage.Hull;
+                Put(SpotKind.Wreck, Ring.None, wreck, f, Edition >= 3 ? SalvageRadius(kind) : 1.5f,
+                    (int)kind, -1, 6, new Lot(Ware.Jerkin), new Lot(Ware.Salt), new Lot(Ware.Bandage));
                 for (int i = 0; i < 3; i++) lairs.Add(new FoeDen(FoeKind.Rat, wreck + f * (2.2f + .5f * i) + f.Right * (i - 1), -1));
             }
             for (int i = 0; i < 3; i++)

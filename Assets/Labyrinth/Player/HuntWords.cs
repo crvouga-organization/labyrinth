@@ -41,12 +41,34 @@ namespace Labyrinth.Player
             var v = run.Crew[view.Seat];
             int i = v.HintArg;
             Spot spot = i >= 0 && i < plan.Spots.Count ? plan.Spots[i] : default;
+            if (v.Hint == RunHint.Search && plan.Creel is Fishery gear && gear.Index == i && gear.Pair)
+            {
+                if (gear.ByPeg(view.Crew[view.Seat].Position)) return "E   Unhook the snare by the water";
+                if (gear.Available(run, false)) return "E   Take the snare from the workbench";
+            }
+            if (plan.Lookout is TimberLookout tower && tower.Index == i)
+            {
+                if (v.Hint == RunHint.Crowded) return "Someone is on the ladder or in the way";
+                if (v.Hint == RunHint.Climb)
+                    return tower.Above(view.Crew[view.Seat].Y) ? "E   Climb down the ladder" : "E   Climb to the lookout";
+                if (v.Hint == RunHint.Search)
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var lot = spot.Lot(k);
+                        if (lot.Empty || run.Has(i, (byte)(1 << k))) continue;
+                        if (lot.Ware == Ware.Chart) return "E   Take the survey chart";
+                        if (lot.Ware == Ware.Spear) return "E   Take the spear from the rack";
+                        return "E   Take " + Many(lot.Ware, lot.Count) + " from the desk";
+                    }
+                }
+            }
             switch (v.Hint)
             {
                 case RunHint.Talk: return "E   Talk to " + RunStory.Names[spot.Arg];
                 case RunHint.Read: return "E   " + (spot.Kind == SpotKind.Riddle ? PuzzleWords.Slab(spot) : "Read " + Thing(spot.Kind));
                 case RunHint.Search: return (run.Has(i, RunState.Opened) ? "E   Take the next thing from " : "E   Search ") +
-                    (spot.Kind == SpotKind.Place ? plan.Called(i) : Thing(spot.Kind));
+                    (spot.Kind is SpotKind.Place or SpotKind.Wreck ? plan.Called(i) : Thing(spot.Kind));
                 case RunHint.Take: return i < run.Piles.Count ? "E   Pick up " + Many(run.Piles[i].Ware, run.Piles[i].Count) : "";
                 case RunHint.Full: return "No room   /   Q sets down the pocket you have selected";
                 case RunHint.Turn: return "E   Turn the pillar   /   It shows a " + RunStory.Symbols[run.Dials[spot.Arg]];
@@ -153,11 +175,13 @@ namespace Labyrinth.Player
 
         public static string Hour(int clock, bool awake)
         {
-            if (awake) return "The maze is awake";
+            if (awake && clock >= Rules.Night) return "Night   /   The gate is open";
+            if (awake && clock >= Rules.Dusk) return "Dusk   /   The gate is open";
             if (clock >= Rules.Night) return "Night   /   The maze gate is shut";
             if (clock >= Rules.Dusk) return "Dusk   /   The gate is closing";
             float t = clock / (float)Rules.Dusk;
-            return t < .3f ? "Morning" : t < .6f ? "Midday" : t < .85f ? "Afternoon" : "Late afternoon   /   The gate shuts at nightfall";
+            return t < .3f ? "Morning" : t < .6f ? "Midday" : t < .85f ? "Afternoon" :
+                awake ? "Late afternoon" : "Late afternoon   /   The gate shuts at nightfall";
         }
 
         public static string Opening(RunPlan plan)
@@ -226,6 +250,8 @@ namespace Labyrinth.Player
             string maze = MazeStatus(view);
             if (maze.Length > 0) return maze;
             if (view.HuntPlan.Edition > 1 && IslandStatus(view, v) is var island && island.Length > 0) return island;
+            string lodging = Prompts.BedStatus(view);
+            if (lodging.Length > 0) return lodging;
             if (v.Fever > 0) return "Fever   /   A tonic or a fire will break it";
             if (v.Oil == 0) return "The lantern is dry";
             return v.Oil < 30 * Rules.Hz && v.Lit ? "The lantern is nearly dry" : "";

@@ -19,6 +19,26 @@ namespace Labyrinth.Checks
         // one complete run watched the way a guest sees it.
         static void RunChecks(string[] args)
         {
+            // The same ID can have a different port in a later survey.
+            // A save refers to the chart that its authority actually issued.
+            if (args.Length == 3 && args[1] == "archive")
+            {
+                byte[] bytes = File.ReadAllBytes(args[2]);
+                var mounted = Surveyor.Read(bytes);
+                Require(mounted.Encode().SequenceEqual(bytes), "Restoring a port changed its chart");
+                foreach (var island in new[] { mounted.First, mounted.Second })
+                {
+                    CheckFirstEdition(island);
+                    CheckRunDraw(island, RunPlan.For(island));
+                    CheckRunDraw(island, RunPlan.For(island, 2));
+                }
+                return;
+            }
+            if (args.Length == 2 && args[1] == "themes")
+            {
+                CheckThemeMap();
+                return;
+            }
             // The growth of the maze alone: check run growth.
             if (args.Length == 2 && args[1] == "growth")
             {
@@ -29,8 +49,9 @@ namespace Labyrinth.Checks
                     {
                         CheckLeaves(island, RunPlan.For(island));
                         // The same island on the voyage that finds it overgrown.
-                        for (uint run = 2; run < 200; run += 2)
-                            if (RunPlan.For(island, run).Theme == Theme.Overgrown) { CheckLeaves(island, RunPlan.For(island, run)); break; }
+                        var site = new RunClimate(island);
+                        if (site.Weight(Theme.Overgrown, island.Climate) > 0)
+                            CheckLeaves(island, ThemeVisit(island, site, Theme.Overgrown));
                     }
                 }
                 return;
@@ -41,20 +62,77 @@ namespace Labyrinth.Checks
                 foreach (string seed in args.Skip(2)) CheckDoors(Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None).First);
                 return;
             }
-            Require(args.Length == 1, "Use check run, check run growth, or check run doors SEED");
+            static Chart Survey(string input) => input.EndsWith(".chart", StringComparison.Ordinal)
+                ? Surveyor.Read(File.ReadAllBytes(input))
+                : Surveyor.Create(ulong.Parse(input), null, CancellationToken.None);
+            if (args.Length > 2 && args[1] == "departure")
+            {
+                CheckDepartures(args.Skip(2).Select(Survey));
+                return;
+            }
+            if (args.Length > 2 && args[1] == "stores")
+            {
+                foreach (string seed in args.Skip(2)) CheckStores(Survey(seed));
+                return;
+            }
+            if (args.Length > 2 && args[1] == "blinds")
+            {
+                foreach (string id in args.Skip(2)) Tests.Journey.JourneyDriver.WatchBlinds(Survey(id));
+                return;
+            }
+            if (args.Length > 2 && args[1] == "fishing")
+            {
+                foreach (string id in args.Skip(2)) CheckFishing(Survey(id));
+                return;
+            }
+            if (args.Length > 2 && args[1] == "carts")
+            {
+                foreach (string seed in args.Skip(2)) CheckPeddlers(Survey(seed));
+                return;
+            }
+            if (args.Length > 2 && args[1] == "hut")
+            {
+                foreach (string seed in args.Skip(2))
+                {
+                    var pair = Survey(seed);
+                    CheckHut(pair.First, RunPlan.For(pair.First));
+                    CheckHutLife(pair);
+                    Tests.Journey.JourneyDriver.VisitHut(pair);
+                }
+                return;
+            }
+            if (args.Length > 2 && args[1] == "salvage")
+            {
+                foreach (string seed in args.Skip(2))
+                {
+                    var pair = Survey(seed);
+                    CheckSalvage(pair.First, RunPlan.For(pair.First));
+                    Tests.Journey.JourneyDriver.VisitSalvage(pair);
+                }
+                return;
+            }
+            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED, check run hut SEED, check run carts SEED, check run fishing SEED, check run blinds SEED, check run salvage SEED or check run archive CHART");
             CheckStory();
             CheckJournal();
             CheckErrands();
+            int galleries = 0;
             var wrapped = Surveyor.Create(ulong.MaxValue, null, CancellationToken.None);
             foreach (ulong seed in new ulong[] { 0, 7, 32 })
             {
                 var chart = Surveyor.Create(seed, null, CancellationToken.None);
                 CheckClimate(chart);
                 CheckDoors(chart.First); CheckDoors(chart.Second);
-                CheckPlans(chart);
+                galleries += CheckPlans(chart);
             }
-            CheckPlans(wrapped);
-            CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
+            galleries += CheckPlans(wrapped);
+            CheckStranding();
+            Require(galleries > 0, "No surviving vaults to check across the run surveys");
+            var ordinary = Surveyor.Create(7, null, CancellationToken.None);
+            CheckHutLife(ordinary);
+            CheckPeddlers(ordinary);
+            CheckFishing(ordinary);
+            CheckStoreRoutes(ordinary);
+            CheckBlows(ordinary);
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
             CheckLifts(Surveyor.Create(12, null, CancellationToken.None));
         }
@@ -75,6 +153,10 @@ namespace Labyrinth.Checks
         static void CheckBlows(Chart chart)
         {
             using var trials = new HuntTrials(chart);
+            var den = trials.GuardStores();
+            Require(den.Safe && den.Bitten && den.Repeated && den.Home <= Foes.Card(FoeKind.Rat).Radius,
+                $"Rat colony, unhurt on retreat {den.Safe}, bitten if still {den.Bitten}, " +
+                $"returned to {den.Home:F3} m, repeated after reload {den.Repeated}");
             foreach (var kind in new[] { FoeKind.Briar, FoeKind.Moth, FoeKind.Rat, FoeKind.Sentinel, FoeKind.Acolyte, FoeKind.Hound, FoeKind.Rival })
             {
                 var r = trials.Try(kind);
@@ -128,12 +210,64 @@ namespace Labyrinth.Checks
             Require(journal.Pages().Count() == 5 && Journal.Line(journal.Runs[1]).Contains("Warden"), "journal pages");
         }
 
+        // A damaged district can have no sound pair of walls. A surviving
+        // arch must reach both banks and lose its span when one goes away.
+        static void CheckGallery(IIsland island, RunPlan plan)
+        {
+            var arches = plan.Vaults;
+            Console.WriteLine($"seed {island.Seed}: {arches.Count} supported arches in {arches.Select(r => r.Bay).Distinct().Count()} courts");
+            if (arches.Count == 0) return;
+            var tank = ((ILayeredIsland)island).Atlas.Ancients.Sites.Single(s => s.Kind == Feature.Cistern);
+            Point water = island.Frame.ToWorld(tank.At);
+            var maze = plan.Maze;
+            int[] home = plan.Route(maze.Heart, maze.Entry);
+            string supplies = Print(plan);
+            Require(arches.GroupBy(a => a.Bay).All(g => g.Count() <= 2), $"seed {island.Seed} overbuilt a gallery");
+            foreach (var arch in arches)
+            {
+                Point bay = maze.Bays[arch.Bay].At;
+                Require(bay.Distance(water) <= Stonework.Bay * 1.5f && (arch.At - bay).Dot(arch.Across) == 0 &&
+                    arch.Left.Center.Equals(bay - arch.Across * (Stonework.Bay / 2)) &&
+                    arch.Right.Center.Equals(bay + arch.Across * (Stonework.Bay / 2)) &&
+                    arch.Spring <= MathF.Min(arch.Left.Top, arch.Right.Top) - Stonework.Thickness / 2 &&
+                    arch.Spring - arch.Floor >= 4.90f && arch.Crown - arch.Floor < 13,
+                    $"seed {island.Seed} arch at {arch.At} lost a bearing or headroom");
+                foreach (int side in new[] { -1, 1 })
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        Point seat = arch.Bearing(side) + arch.Across.Right * (k * VaultRib.Width / 2);
+                        Require((side < 0 ? arch.Left : arch.Right).Contains(seat), $"seed {island.Seed} lost support at {seat}");
+                    }
+            }
+            var walls = island.FittedWalls();
+            var first = arches[0];
+            var broken = VaultRib.Fit(island, plan, walls.Where(b => !b.Center.Equals(first.Left.Center)).ToArray());
+            Require(!broken.Any(other => other.At.Equals(first.At) && other.Across.Equals(first.Across)) &&
+                !broken.Any(other => other.Left.Center.Equals(first.Left.Center) || other.Right.Center.Equals(first.Left.Center)) &&
+                Print(plan) == supplies && home.SequenceEqual(plan.Route(maze.Heart, maze.Entry)),
+                $"seed {island.Seed} removing an abutment left a span, moved supplies or changed the way home");
+            Require(VaultRib.Fit(island, plan, Array.Empty<Block>()).Count == 0, "A gallery survived all its walls");
+        }
+
         // Leaves are for looking at. They have to stay cheap, and out of the way.
         static void CheckLeaves(IIsland island, RunPlan plan)
         {
             var maze = new Labyrinth.Rendering.MazeDrawing(plan, island).Finish();
             var beds = maze.Beds;
+            foreach (var rib in plan.Vaults)
+            {
+                // Bare courts can be absent from the masonry and added later
+                // for growth. Match the block that actually owns this span.
+                var key = Labyrinth.Rendering.Fittings.Bed.Key(plan.Maze.Bays[rib.Bay].At);
+                var bed = beds.Single(b => Labyrinth.Rendering.Fittings.Bed.Key(b.At) == key);
+                Require(bed.Core.Vertices.Any(v =>
+                {
+                    var p = v.Position + bed.Origin;
+                    return MathF.Abs(p.Y - rib.Crown) < .02f && new Point(p.X, p.Z).Distance(rib.At) < 1;
+                }), $"seed {island.Seed} lost the keystone at {rib.At}");
+            }
             CheckStone(island, plan, beds);
+            CheckPaving(plan, maze);
             CheckLadders(island, plan, maze.Live);
             int solid = beds.Sum(b => b.Solid.Faces.Count / 3), leaves = beds.Sum(b => b.Cards.Faces.Count / 3), close = beds.Sum(b => b.Close.Faces.Count / 3);
             Require(beds.Count(b => !b.Cards.Empty) > 4 && leaves > 20000 && solid + leaves < 420000 && close < 900000,
@@ -207,8 +341,9 @@ namespace Labyrinth.Checks
             Require(drawn[1][^1] < 210000, $"seed {island.Seed} draws {drawn[1][^1]} triangles of growth for somebody outside the maze");
         }
 
-        static void CheckPlans(Chart chart)
+        static int CheckPlans(Chart chart)
         {
+            int galleries = 0;
             CheckWays(chart.First);
             CheckWays(chart.Second);
             CheckCastaway(chart, false);
@@ -217,37 +352,27 @@ namespace Labyrinth.Checks
             {
                 var plan = RunPlan.For(island);
                 CheckLeaves(island, plan);
-                // Whoever sails in has to be able to see what they have come for.
-                var spire = plan.Maze.Spire;
-                Require(spire != null && spire.Feet.Count >= 6, $"seed {island.Seed} has no tower over the heart");
-                Point ship = new Harbor(island.Port.Landing).Ship;
-                float clear = (spire.Top - Spire.Horizon(island, ship, Harbor.Deck + 1.65f, spire.At, Spire.Canopy)) / ship.Distance(spire.At);
-                Require(clear > .04f && spire.At.Distance(island.Works.Chest) < 30, $"seed {island.Seed} hides its tower from the ship, {clear:F3}");
+                CheckGallery(island, plan);
+                if (plan.Vaults.Count > 0) galleries++;
                 using (var game = new Expedition(island, island == chart.First ? chart.Second : chart.First, new Journey.SurveyContacts(yielding: true), new VillageLife(), hunt: true))
-                {
-                    game.Join(0);
-                    // Half of a wide window at the narrowest setting on offer, 50 degrees upright.
-                    float port = MathF.Abs(game[0].Yaw), tower = MathF.Abs((spire.At - game[0].Position).Yaw - game[0].Yaw);
-                    Require(port < .66f && tower < .66f, $"seed {island.Seed} wakes its crew facing away from the port by {port:F2} and the tower by {tower:F2}");
-                }
-                Console.WriteLine($"seed {island.Seed}: a tower {spire.Height:F0} m high, {ship.Distance(spire.At):F0} m from the ship and {clear * 57.3f:F1} degrees clear of the trees");
+                    for (int seat = 0; seat < 4; seat++)
+                    {
+                        game.Join(seat);
+                        float port = (island.Port.Landing - game[seat].Position).Yaw;
+                        Require(MathF.Abs(game[seat].Yaw - port) < .66f, $"seed {island.Seed} wakes seat {seat} facing away from port");
+                    }
             }
             foreach (var island in new[] { chart.First, chart.Second })
             {
                 var plans = new[] { RunPlan.For(island, 0), RunPlan.For(island, 0), RunPlan.For(island, 2) };
-                static string Print(RunPlan p) => string.Join(";", p.Spots.Select(s => $"{s.Kind} {s.At} {s.Arg} {s.Coins} {s.A.Ware}{s.A.Count} {s.B.Ware}{s.B.Count} {s.C.Ware}{s.C.Count}"));
                 Require(Print(plans[0]) == Print(plans[1]), "one visit made two plans");
-                // A run saved before editions points into exactly this plan.
-                var first = RunPlan.For(island, 0, RunPlan.First);
-                string kept = Print(first) + string.Join(";", first.Lairs.Select(l => $"{l.Kind} {l.At} {l.Bay} {l.Threat} {l.Woken}")) +
-                    string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
-                    $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";
-                string mark = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(kept))).Substring(0, 16);
-                Require(!FirstEdition.TryGetValue(island.Seed, out string want) || mark == want, $"the first edition of seed {island.Seed} changed to {mark}");
-                Console.WriteLine($"seed {island.Seed}: first edition {mark}");
+                CheckFirstEdition(island);
                 Require(Print(plans[0]) != Print(plans[2]), "a second visit to an island was the same run");
                 foreach (var plan in plans.Skip(1))
                 {
+                    CheckRunDraw(island, plan);
+                    CheckSalvage(island, plan);
+                    CheckHut(island, plan);
                     int Amount(Func<Ring, bool> where, params Ware[] wares) => plan.Spots.Where(s => where(s.Ring))
                         .Sum(s => Enumerable.Range(0, 3).Select(s.Lot).Where(l => wares.Contains(l.Ware)).Sum(l => l.Count));
                     int healing = Amount(r => r != Ring.None, Ware.Bandage, Ware.Tonic, Ware.Bread), oil = Amount(r => r != Ring.None, Ware.Flask);
@@ -258,11 +383,12 @@ namespace Labyrinth.Checks
                     int asleep = plan.Lairs.Count(l => !l.Woken), woken = plan.Lairs.Count(l => l.Woken);
                     var guards = plan.Lairs.Where(l => l.Bay >= 0 && !l.Woken && l.Threat == 1).ToArray();
                     int barred = plan.Way.Count(bay => guards.Any(l => l.Bay == bay));
-                    Require(asleep + 2 <= RunState.MostFoes - 8 && woken >= 6, $"seed {island.Seed} has {asleep} lairs and {woken} that wake");
+                    CheckDens(plan, $"seed {island.Seed}");
+                    Require(woken >= 6, $"seed {island.Seed} has only {woken} reserve sites");
                     Require(barred >= 3, $"seed {island.Seed} can be walked to the heart past {barred} lairs");
                     foreach (var fire in plan.Spots.Where(s => s.Kind == SpotKind.Hearth && s.Ring != Ring.None))
                         Require(plan.Lairs.All(l => l.At.Distance(fire.At) > 6), $"seed {island.Seed} has a lair at the fire at {fire.At}");
-                    if (plan == plans[1]) Console.WriteLine($"seed {island.Seed}: {plan.Way.Count} courts to the heart, {barred} of them held, {asleep} lairs, {woken} more when it wakes, {healing} healing and {oil} oil");
+                    if (plan == plans[1]) Console.WriteLine($"seed {island.Seed}: {plan.Way.Count} courts to the heart, {barred} of them held, {asleep} lairs, {plan.Dens.Count} extra residents, {healing} healing and {oil} oil");
                     Require(plan.Bane != RunStory.Weaknesses[plan.Decoy], "the rumour and the truth agree");
                     for (int i = 0; i < plan.Spots.Count; i++)
                         for (int j = 0; j < i; j++)
@@ -270,7 +396,71 @@ namespace Labyrinth.Checks
                                 $"seed {island.Seed} overlaps {plan.Spots[i].Kind} and {plan.Spots[j].Kind}");
                 }
             }
+            return galleries;
         }
+
+        static string Print(RunPlan p) => string.Join(";", p.Spots.Select(s => $"{s.Kind} {s.At} {s.Arg} {s.Coins} {s.A.Ware}{s.A.Count} {s.B.Ware}{s.B.Count} {s.C.Ware}{s.C.Count}"));
+
+        static void CheckFirstEdition(IIsland island)
+        {
+            // A run saved before editions points into exactly this plan.
+            var first = RunPlan.For(island, 0, RunPlan.First);
+            CheckRunDraw(island, first);
+            string kept = Print(first) + string.Join(";", first.Lairs.Select(l => $"{l.Kind} {l.At} {l.Bay} {l.Threat} {l.Woken}")) +
+                string.Join(";", first.Spikes.Select(l => $"{l.At} {l.Across} {l.Phase}")) + string.Join(";", first.Falls.Select(f => $"{f.At} {f.From} {f.To}")) +
+                $"{first.Theme} {first.Curse} {first.Weakness} {first.Decoy} {first.TrueFirst} {first.Arena}";
+            static string Mark(string value) => Convert.ToHexString(System.Security.Cryptography.SHA256
+                .HashData(System.Text.Encoding.UTF8.GetBytes(value))).Substring(0, 16);
+            string mark = Mark(kept);
+            var port = island.Port.Harbor;
+            if (port.Davits)
+            {
+                // The landing can stay put while a different road moves a
+                // roadside camp. Identify the survey from the saved road
+                // independently of the plan we are checking. An unrecognised
+                // road on either pinned island needs its own comparison.
+                if (SurveyedPorts.TryGetValue(island.Seed, out var roads))
+                {
+                    string road = Mark(string.Join(";", island.Road));
+                    Require(roads.TryGetValue(road, out string want) && mark == want,
+                        $"the first edition of seed {island.Seed}, road {road} changed to {mark}");
+                }
+            }
+            else
+            {
+                var pins = port.Bays == Harbor.IssuedBays ? FirstEdition : WorkingPorts;
+                Require(!pins.TryGetValue(island.Seed, out string want) || mark == want,
+                    $"the first edition of seed {island.Seed} changed to {mark}");
+            }
+            Console.WriteLine($"seed {island.Seed}: first edition {mark}");
+        }
+
+        // Loaded shoulders followed by fitted bends and seed dispersal
+        // each moved roadside camps while leaving both landings fixed.
+        // Earlier surveys still mount their original road and first run.
+        static readonly Dictionary<ulong, Dictionary<string, string>> SurveyedPorts = new()
+        {
+            [ulong.MaxValue] = new()
+            {
+                ["B9169E5992097753"] = "DC0E88E00B5D03A6",
+                ["8372A6CF1582A871"] = "55F5E399F25A41D6",
+                ["D3B5E562DBCC0617"] = "D74F45A716F397F8",
+                ["B60AD51130CAEC39"] = "BB76ED5C66C58C7E"
+            },
+            [0] = new()
+            {
+                ["9103B76E9B87E2F9"] = "D590BF6F60D230A8",
+                ["F5A7A11D203FA3A3"] = "D1BD5347452E3FAA",
+                ["5FBA6B2017161653"] = "37BE704E55C8F4D1",
+                ["428D878A40AB4526"] = "82378EDD06E41584",
+                ["1CA7CD9889923DCB"] = "BC82D928AB314378"
+            }
+        };
+
+        static readonly Dictionary<ulong, string> WorkingPorts = new Dictionary<ulong, string>
+        {
+            { 18446744073709551615UL, "8EB3C6DC4FD4B83C" }, { 0UL, "11FCA6E2231265A6" }
+        };
 
         static readonly Dictionary<ulong, string> FirstEdition = new Dictionary<ulong, string>
         {
@@ -315,7 +505,7 @@ namespace Labyrinth.Checks
                 return view;
             }
 
-            // One that wins, one that dies, and a pair.
+            // Two solo habits and a pair. Either habit may win or die.
             foreach (var (habit, mates) in new[] { (Players[0], 0), (Players[3], 0), (Players[0], 1) })
             {
                 using var bot = new HuntBot(chart, false, habit, mates);
@@ -360,7 +550,7 @@ namespace Labyrinth.Checks
                 last.Won = last.Wipe = false;
                 Require(HuntWords.Stale(last, ended), "the end of a run was never shown");
                 Require(journal.Played == played + 1 && journal.Runs[0].Won == next.Won, "an ending was not written down once");
-                // One key starts again, with nothing carried over but words.
+                // Start fresh with the journal and banked trophies intact.
                 uint run = next.Run;
                 next.Step(new[] { new Command(next[0].Ack + 1, default, 0, 0, Verb.New, 0) });
                 Require(next.Run == run + 1 && !next.Won && !next.Wipe && next.Hunt.Day == 1 && next.Hunt.Marks == 0 && !next.Hunt.Awake &&
@@ -369,6 +559,7 @@ namespace Labyrinth.Checks
                     Require(v.Health == RunRules.Health && v.Most == RunRules.Health && v.Weapon == Ware.Knife && v.Armour == Ware.None &&
                             v.Count.All(c => c == 0) && v.Edge == 0, "power carried over");
                 See(next, life, 0);
+                Tests.Journey.JourneyDriver.HuntDeparture(chart, digest, game, next);
                 Console.WriteLine($"{habit.Name} run with {mates} mates: {report.End}, {report.Minutes:F1} min, {report.Reloads} reloads, {report.Falls} falls, {report.Rescues} rescues. A new run began on the next tick.");
             }
             Console.WriteLine($"{views} views matched the authority, largest {largest} bytes of {RoomLimits.Snapshot}");

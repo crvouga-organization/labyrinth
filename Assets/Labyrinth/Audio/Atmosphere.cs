@@ -45,6 +45,8 @@ namespace Labyrinth.Audio
         }
 
         Air left, right;
+        Noise current;
+        float body, spray, raceLeft, raceRight, targetLeft, targetRight;
         readonly Reflection a, b, c, d;
         readonly float lowPass, midPass, highPass, washPass, decay, smooth, step;
         float wind, sourceWind, leaves, sourceLeaves, rain, sourceRain, shore, sourceShore;
@@ -64,6 +66,7 @@ namespace Labyrinth.Audio
             step = 1f / rate;
             left.Gust = new Noise(Stream(seed, 0xb0)); right.Gust = new Noise(Stream(seed, 0xb1));
             left.Spray = new Noise(Stream(seed, 0xb2)); right.Spray = new Noise(Stream(seed, 0xb3));
+            current = new Noise(Stream(seed, 0xb5));
             phase = Unit(seed, 0xb4) * 6.28f;
             a = new Reflection((int)(rate * 0.0233f));
             b = new Reflection((int)(rate * 0.0311f));
@@ -75,6 +78,9 @@ namespace Labyrinth.Audio
         {
             maze.Listen(scene);
             meadow.Listen(scene);
+            float wash = scene.Race * (1 - .76f * scene.Shelter);
+            targetLeft = wash * (1 - .72f * scene.RacePan);
+            targetRight = wash * (1 + .72f * scene.RacePan);
             sourceWind = Clamp(scene.Wind.Length / 12, 0, 1.2f) * (1 - 0.78f * scene.Shelter);
             sourceLeaves = sourceWind * scene.Cover;
             sourceRain = MathF.Sqrt(scene.Rain) * (1 - 0.7f * scene.Shelter);
@@ -87,6 +93,17 @@ namespace Labyrinth.Audio
         {
             maze.Add(ref l, ref r);
             meadow.Add(ref l, ref r);
+            if (targetLeft > 0 || raceLeft + raceRight > .00001f)
+            {
+                raceLeft += (targetLeft - raceLeft) * smooth;
+                raceRight += (targetRight - raceRight) * smooth;
+                float water = current.Next();
+                body += lowPass * (water - body);
+                spray += highPass * (water - spray);
+                float wash = body * .16f + (spray - body) * .024f;
+                l += wash * raceLeft;
+                r += wash * raceRight;
+            }
             phase += step;
             // Two different periods avoid a mechanical tide beating against the score.
             if (phase >= 200 * Math.PI) phase -= 200 * Math.PI;

@@ -15,7 +15,26 @@ namespace Labyrinth.Checks
         {
             var a = island.Atlas;
             Require(FieldGuide.AnimalCount >= 30, "Insufficient regional animal species");
+            Require(NestReach.Value, "The nest did not recover after the local harvest was gone");
+            Require(DampHollow.Value, "The hollow did not recover when the ground dried");
+            Require(BurrowFlood.Value, "Flood exposure did not move the burrow independently of its food and water");
             Require(ReedBanks.Value, "An exposed marine sounding supplied an inland reed bed");
+            CheckShelters(island);
+            if (a.RegionalFlora)
+            {
+                var stand = TradeStand.Fit(island);
+                foreach (var range in WildlifeRoutes.For(island).Ranges)
+                for (int i = 0; i < range.BedCount; ++i)
+                {
+                    var path = range.Bed(i);
+                    Point p = path[path.Count - 1].At;
+                    float body = range.Species.Length * .64f;
+                    Require(p.Distance(island.Port.Counter) >= 1.12f + body &&
+                            (!stand.Exchange || p.Distance(stand.Slot) >= 1.12f + body) &&
+                            p.Distance(island.Port.Well) >= Wellhead.Apron + body,
+                            $"Resting {range.Species.Name} blocks trading or drawing water");
+                }
+            }
             AuditAnimals(a.Land, a.Plants, null, a.Animals);
             AuditAnimals(a.Land, a.Regrowth, a.Ruins, a.Wildlife);
             foreach (var population in new[] { a.Animals, a.Wildlife })
@@ -65,6 +84,35 @@ namespace Labyrinth.Checks
         static bool SamePopulation(AnimalMap a, AnimalMap b) =>
             a.Homes.SequenceEqual(b.Homes) && a.Map.Sites.SequenceEqual(b.Map.Sites) &&
             a.Map.Cells.SequenceEqual(b.Map.Cells);
+
+        // Two equally sheltered burrows beside one flower. Raise only
+        // flood exposure at the chosen burrow, leaving the bank dry today.
+        static readonly Lazy<bool> BurrowFlood = new Lazy<bool>(() =>
+        {
+            int flower = Index(default);
+            var land = new LandCell[Count];
+            var plants = new PlantCell[Count];
+            foreach (int i in new[] { flower - 1, flower + 1 })
+            {
+                land[i] = new LandCell { SoilCm = 20, Moisture = 90, Temperature10 = 205 };
+                plants[i].Cover = 160;
+            }
+            land[flower + Side].WaterCm = 40;
+            plants[flower] = new PlantCell { Cover = 64, Nectar = 18, Herb =
+                Enumerable.Range(1, FieldGuide.PlantCount).Select(FieldGuide.Plant)
+                    .First(p => p.Form == GrowthForm.Flower && p.Nectar > 0 && p.Support != Rooting.Tree).Id };
+            var crop = new LayerMap<PlantCell>(plants);
+            var paths = new FoodWeb.Workspace();
+            Colony Bee() => FoodWeb.Settle(0, new LayerMap<LandCell>(land), crop, null,
+                CancellationToken.None, paths).Homes.Single(c =>
+                    FieldGuide.Animal(c.Species).Form == Creature.Bee && c.Home == Refuge.Burrow);
+            var before = Bee();
+            land[before.Cell].Flood = 255;
+            var after = Bee();
+            land[before.Cell].Flood = 0;
+            return after.Cell != before.Cell && before.Equals(Bee()) && before.Food == flower &&
+                   after.Food == flower && after.Water == before.Water && after.Population == before.Population;
+        });
 
         // Seed 20 exposed sedges exactly at sea level. Change only the
         // marine designation between paired sites. Both ponds support
@@ -227,8 +275,22 @@ namespace Labyrinth.Checks
                             site.From == Epoch.Plants && (a.Habitat & Rooting.Tree) != 0,
                             $"Invalid tree for {a.Name}");
                 }
-                else Require(c.Root.Equals(At(i)) && site.Y == l.Height &&
-                             site.From == (ruins == null ? Epoch.Plants : Epoch.Ruins), "Unsupported geographic root");
+                else
+                {
+                    Require(site.From == (ruins == null ? Epoch.Plants : Epoch.Ruins), "Wrong epoch for a ground shelter");
+                    Point off = c.Root - At(i);
+                    if (off.Squared == 0) Require(site.Y == l.Height, "Unsupported geographic root");
+                    else
+                    {
+                        int next = i + Math.Sign(off.X) + Side * Math.Sign(off.Z);
+                        float reach = WildRange.ForagingReach(a).Food;
+                        float level = l.Height + (land[next].Height - l.Height) * (off.Length / Step);
+                        Require(c.Cell == c.Food && c.Home == Refuge.Hollow && Index(c.Root) == i &&
+                                reach < Step && off.Length <= .5f * reach + .001f &&
+                                (off.X == 0 || off.Z == 0) && Ruin(next).WallCm == 0 && Depth(next) == 0 &&
+                                MathF.Abs(level - site.Y) < .001f, "Unsupported sub-cell hollow");
+                    }
+                }
                 bool cover = p.Shrub != 0 || Math.Max(Math.Max(p.Cover, p.Litter), Math.Max(p.Canopy, r.Debris)) >= 32;
                 bool crevice = (habitat & a.Habitat & (Rooting.Masonry | Rooting.Rock)) != 0;
                 bool valid = c.Home switch
@@ -338,7 +400,7 @@ namespace Labyrinth.Checks
                 SiteRecord first = Read();
                 Require(first.At.Equals(c.Root), "Trail lost its geographic root");
                 float distance = c.Root.Distance(At(cell));
-                if (distance > 0) Require(Read().At.Equals(At(cell)), "Missing departure from a tree");
+                if (distance > 0) Require(Read().At.Equals(At(cell)), "Missing departure from an offset shelter");
                 int lastStep = 0;
                 while (HasPoint())
                 {

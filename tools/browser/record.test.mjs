@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coverage, offscreenAudio, record, stereo } from "./record.mjs";
@@ -51,6 +51,49 @@ test("a requested still uses the first new timestamped picture, without pausing 
   assert.equal(cdp.listenerCount("Page.screencastFrame"), 0);
   const cuts = readFileSync(join(dir, "pictures", "capture.txt"), "utf8");
   assert.deepEqual(cuts.match(/duration .+/g), ["duration 0.375000", "duration 0.125000", "duration 0.500000"]);
+});
+
+test("a missed waypoint saves synchronised evidence without claiming a successful run", async t => {
+  for (const audio of [true, false]) {
+    const dir = mkdtempSync(join(tmpdir(), "labyrinth-missed-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const cdp = new EventEmitter();
+    const events = [];
+    cdp.send = async method => events.push(method);
+    let send, reads = 0;
+    const tap = await record({
+      exposeFunction: async (_, fn) => { send = fn; },
+      evaluate: async () => {
+        if (++reads === 1) return 1000;
+        if (reads === 2) return;
+        if (!audio) throw new Error("Audio suspended");
+        return { startMs: 0, endMs: 500, origin: 0, rate: 48000, scheduled: [[0, .5]] };
+      }
+    }, cdp, dir, 2);
+    for (const timestamp of [1, 1.25]) cdp.emit("Page.screencastFrame", {
+      metadata: { timestamp }, data: Buffer.from("picture").toString("base64")
+    });
+    send(0, 0, Buffer.alloc(24000 * 4, 1).toString("base64"));
+    const shots = { pier: { tick: 4133, ms: 250 } };
+    await tap.failed(shots);
+    const evidence = JSON.parse(readFileSync(join(dir, "failure-capture.json")));
+    assert.equal(evidence.failed, true);
+    assert.deepEqual(evidence.shots, shots);
+    assert.equal(existsSync(join(dir, "report.json")), false);
+    assert.equal(existsSync(join(dir, "pictures", "capture.txt")), audio);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "pictures.json"))).map(f => f.ms), [0, 250]);
+    if (audio) {
+      assert.equal(evidence.mix.samples, 24000);
+      assert.equal(evidence.mix.everyNthFrame, 2);
+      assert.deepEqual(await tap.finish(), evidence.mix);
+    } else {
+      assert.equal(evidence.mix, null);
+      await assert.rejects(tap.finish(), /Audio suspended/);
+    }
+    assert.equal(reads, 3);
+    assert.equal(events.filter(method => method === "Page.stopScreencast").length, 1);
+    assert.equal(cdp.listenerCount("Page.screencastFrame"), 0);
+  }
 });
 
 test("when clips overlap only their union covers the context clock", () => {

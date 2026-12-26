@@ -226,7 +226,7 @@ namespace Labyrinth.Contracts
                             bool alongX = dx > dz;
                             Point face = alongX ? new Point(MathF.Sign(off.X), 0) : new Point(0, MathF.Sign(off.Z));
                             if (dice.Below(100) < 55) continue;
-                            Point at = b.At + face * ((alongX ? b.Half.X : b.Half.Z) + .95f);
+                            Point at = b.At + face * ((alongX ? b.Half.X : b.Half.Z) + Hazard.WindowReach);
                             if (!Quiet(at, 1.1f)) continue;
                             Lay(HazardKind.Window, bay, at, face, 1.05f, phase + mine * .43f);
                             mine++;

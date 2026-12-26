@@ -1,6 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { block, compareTurns } from "./isolate.mjs";
+import { block, compareTurns, isolate } from "./isolate.mjs";
+import { runInNewContext } from "node:vm";
+
+test("opaque omission recognises a block-backed district without dropping plants, UI or shadows", () => {
+  const draws = [];
+  class WebGL2RenderingContext {
+    getUniformLocation(program, name) { return program.includes(name) ? {} : null; }
+    useProgram() {}
+    viewport() {}
+    drawElements(label) { draws.push(label); }
+  }
+  runInNewContext(`(${isolate})("opaque")`, { WebGL2RenderingContext });
+  const gl = new WebGL2RenderingContext();
+  gl.viewport(0, 0, 1280, 720);
+  const district = ["_Contacts"];
+  gl.useProgram(district);
+  gl.drawElements("district");
+  gl.useProgram(["_ContactMap"]);
+  gl.drawElements("older district");
+  gl.useProgram(["_Contacts", "_LabPage"]);
+  gl.drawElements("leaves");
+  gl.useProgram([]);
+  gl.drawElements("menu");
+  gl.viewport(0, 0, 1024, 1024);
+  gl.useProgram(district);
+  gl.drawElements("sun");
+  assert.deepEqual(draws, ["leaves", "menu", "sun"]);
+});
 
 test("a faster version is found although the machine slows throughout the run", () => {
   const names = ["original", "same", "fast"], rows = [], turns = [];

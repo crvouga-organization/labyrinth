@@ -48,6 +48,15 @@ namespace Labyrinth.Rendering
         double last;
 
         public readonly FrameFacts Facts = new FrameFacts();
+        static readonly int Awning = Shader.PropertyToID("_LabAwning");
+        static readonly int Keel = Shader.PropertyToID("_LabKeel");
+
+        public void Canopy(in BoatPose boat, in TenderRig hull)
+        {
+            Facts.ShelterLaunch(boat, hull);
+            Shader.SetGlobalVector(Awning, Read(Facts.Values[FrameFacts.Awning]));
+            Shader.SetGlobalVector(Keel, Read(Facts.Values[FrameFacts.Keel]));
+        }
         readonly EyeLight sight;
         readonly WaterSight outlook;
         public Material Sky { get; }
@@ -81,6 +90,14 @@ namespace Labyrinth.Rendering
 
         public IEnumerable<object> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
         {
+            Facts.Moor(island.Port.Harbor);
+            if (island.Port.Harbor.Davits)
+                Shader.SetGlobalTexture("_LabBilge", Map("Cutter planks", TenderWaterline.Stations,
+                    GraphicsFormat.R8G8_UNorm, TenderWaterline.Fit(art), TenderWaterline.Rows));
+            // The anchored hull stays in one place for this entire island.
+            int name = Array.IndexOf(FrameFacts.Names, "_LabHold");
+            for (int i = FrameFacts.Hold; i <= FrameFacts.Levels; i++)
+                Shader.SetGlobalVector(FrameFacts.Names[name++], Read(Facts.Values[i]));
             var stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
             var cobble = Own(DistrictView.MakeMaterial("LabyrinthCobble"));
 
@@ -178,9 +195,9 @@ namespace Labyrinth.Rendering
 
         T Own<T>(T made) where T : Object { owned.Add(made); return made; }
 
-        Texture2D Map<T>(string name, int side, GraphicsFormat format, T[] data) where T : struct
+        Texture2D Map<T>(string name, int side, GraphicsFormat format, T[] data, int height = 0) where T : struct
         {
-            var map = Own(new Texture2D(side, side, format, TextureCreationFlags.None));
+            var map = Own(new Texture2D(side, height == 0 ? side : height, format, TextureCreationFlags.None));
             map.name = name;
             map.wrapMode = TextureWrapMode.Clamp;
             map.filterMode = FilterMode.Bilinear;
@@ -275,7 +292,7 @@ namespace Labyrinth.Rendering
             Vector3 eye = camera.transform.position;
             sight.Adapt(new System.Numerics.Vector3(eye.x, eye.y, eye.z), Facts, seconds);
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
-                FrameFacts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
+                Facts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
             // Between two drawings of the sky its clouds are slid along.
             Point moved = FrameFacts.Travel(painted, drift);
             Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, Mathf.Log(2048f / skies[0].width, 2),

@@ -2,7 +2,29 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import test from "node:test";
 import { decoderFor, observations, saveSurvey } from "./observe.mjs";
+import { clearDeck, outsideAisle } from "./home.mjs";
+import { checkWalking } from "./market.mjs";
 import room from "../checks/Fixtures/room-v1.json" with { type: "json" };
+
+test("a fall ends the unassisted walk with its cause, separate from a blocked street", () => {
+  assert.throws(() => checkWalking({ tick: 42, state: { life: "Down", hit: "fever" } }), /Down on tick 42 from fever/);
+  assert.throws(() => checkWalking({ tick: 51, state: { life: "Dead" } }), /Dead on tick 51/);
+  checkWalking({ state: { life: "Awake" } });
+  checkWalking({ state: null });
+});
+
+test("a crew member already beside the anchor need not step through a rail", async () => {
+  const trip = { through: [{ x: -1.79, z: .64 }, { x: -1.39, z: 2.42 }],
+    ship: { x: .58, z: 4 }, cradle: { x: 1.62, z: 3.05 } };
+  const anchor = { x: 1.762, z: 6.423 };
+  const last = { state: { players: [{}, anchor, {}, {}] } };
+  await clearDeck(null, { seat: 1 }, { first: { trip }, last, until: async (_, check) => assert.ok(check(last)) });
+  assert.equal(outsideAisle({ x: .68, z: 5.6 }, trip), false);
+  assert.equal(outsideAisle({ x: .9, z: 5.6 }, trip), true);
+  const middle = { x: -.405, z: 3.21 };
+  assert.equal(outsideAisle(middle, { ...trip, clearance: .2 }), false);
+  assert.equal(outsideAisle(anchor, { ...trip, clearance: 3 }), false);
+});
 
 test("recordings read the sealed chart with the paired game decoder", () => {
   const binary = "tools/checks/bin/Release/net10.0/Checks.dll";

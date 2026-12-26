@@ -35,7 +35,7 @@ namespace Labyrinth.Simulation
                 float gap = d.Length;
                 if (gap > card.Reach + it.Radius || MathF.Abs(f.Y - p.Y) > 2.2f ||
                     gap > it.Radius + .4f && d.Dot(face) < card.Arc * gap ||
-                    !contacts.Clear(p.Position, p.Y + 1.2f, f.At, f.Y + MathF.Min(1, it.Height * .6f))) continue;
+                    !contacts.Clear(p.Position, p.Y + 1.2f, f.At, f.Y + it.AimHeight)) continue;
                 hit = true;
                 // Watched, it is stone, and only a maul breaks stone. It is
                 // flesh for as long as it takes to swing and to recover.
@@ -64,13 +64,14 @@ namespace Labyrinth.Simulation
         {
             ref Foe f = ref run.Foes[i];
             if (!f.Alive || Foes.Hidden(f)) return;
-            if (plan.Edition > 1) Provoke(f, seat);
+            if (plan.Edition > 1) Provoke(ref f, seat);
             if (burning && f.Kind is FoeKind.Briar or FoeKind.FalseCoffer) harm *= 3;
             if (f.State == FoeState.Notice && Foes.Boss(f.Kind) && f.Kind != FoeKind.Warden) harm = (harm + 1) / 2;
             if (f.State == FoeState.Exposed) harm *= 2;
             f.Health = (short)Math.Max(0, f.Health - harm);
             if (seat >= 0 && f.Target < 0) f.Target = (sbyte)seat;
             Tell(VoyageEventKind.Hit, f.At, f.Y + 1, seat, i, 45 + 8 * harm);
+            if (Scavenger.Is(f)) SetDown(ref f, ref run.Minds[i]);
             if (f.Health == 0) { Fell(i, seat); return; }
             if (Flinch(ref f, i, harm)) return;
             // Only a heavy blow breaks an attack. With a light weapon the
@@ -159,8 +160,8 @@ namespace Labyrinth.Simulation
             return false;
         }
 
-        // A bell carries. It stops the Warden if that is what he fears, and
-        // tells everything else exactly where you are.
+        // A bell carries. It stops the Warden if that is what he fears,
+        // and gives away the place where it rang.
         void Toll(int seat)
         {
             Sailor p = crew[seat];
@@ -179,8 +180,11 @@ namespace Labyrinth.Simulation
             {
                 ref Foe f = ref run.Foes[i];
                 if (!f.Alive || f.State > FoeState.Notice || f.At.Distance(at) > range) continue;
+                if (plan.Edition >= 3 && (i == HunterIndex || Scavenger.Is(f) || Kin(f) || Peaceful(f) ||
+                    Carries(f.At, f.Y, at, Floor(at) + 1.2f, range) <= 0)) continue;
                 if (f.Kind == FoeKind.Listener) { Startle(ref f, i, at); continue; }
                 if (Foes.Boss(f.Kind) || f.Kind is FoeKind.Porter or FoeKind.Sentinel or FoeKind.Doorward or FoeKind.FalseCoffer or FoeKind.Crier) continue;
+                if (plan.Edition >= 3) run.Minds[i].Aim = at;
                 f.Target = (sbyte)seat;
                 Enter(ref f, FoeState.Chase, 240);
             }

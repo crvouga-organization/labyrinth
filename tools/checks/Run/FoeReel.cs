@@ -32,7 +32,16 @@ namespace Labyrinth.Checks.Run
             internal readonly Vector3 Sailor;
             internal readonly float Ground;
             internal readonly bool Struck;
-            internal Moment(in Foe foe, in Mind mind, Vector3 sailor, float ground, bool struck) { Foe = foe; Mind = mind; Sailor = sailor; Ground = ground; Struck = struck; }
+            readonly IIsland land;
+            internal Moment(in Foe foe, in Mind mind, Vector3 sailor, IIsland island, bool struck)
+            {
+                Foe = foe; Mind = mind; Sailor = sailor; land = island;
+                Ground = land.Sample(foe.At).Y; Struck = struck;
+            }
+
+            internal bool Show(FoeActor actor, in Foe previous, int tick) =>
+                actor.Show(1, previous, Foe, Mind, Ground, 1, tick / (float)Rules.Hz, Rules.Seconds,
+                    Sailor + new Vector3(0, 1.6f, 0), land: land);
         }
 
         // Somebody stands in a court and one foe comes for them. The authority
@@ -56,7 +65,7 @@ namespace Labyrinth.Checks.Run
                 Tick(g, look: run.Foes[i].At - g[0].Position, verb: Noisy(kind, t));
                 bool struck = false;
                 foreach (var e in g.Events) struck |= e.Kind == VoyageEventKind.Struck && e.Seat == 0;
-                reel.Add(new Moment(run.Foes[i], run.Minds[i], new Vector3(g[0].Position.X, g[0].Y, g[0].Position.Z), chart.First.Sample(run.Foes[i].At).Y, struck));
+                reel.Add(new Moment(run.Foes[i], run.Minds[i], new Vector3(g[0].Position.X, g[0].Y, g[0].Position.Z), chart.First, struck));
             }
             return reel;
         }
@@ -87,7 +96,7 @@ namespace Labyrinth.Checks.Run
             for (int t = 1; t < reel.Count; t++)
             {
                 var m = reel[t];
-                if (!actor.Show(1, reel[t - 1].Foe, m.Foe, m.Mind, m.Ground, 1, t / (float)Rules.Hz, 1f / Rules.Hz, m.Sailor + new Vector3(0, 1.6f, 0))) break;
+                if (!m.Show(actor, reel[t - 1].Foe, t)) break;
                 if (Vector3.Distance(m.Sailor, actor.At) > actor.Flesh.Reach + 1.5f) continue;
                 var ahead = Vector3.Transform(Vector3.UnitZ, actor.Turn);
                 var inside = new int[worst.Length];
@@ -128,7 +137,7 @@ namespace Labyrinth.Checks.Run
             for (int t = Math.Max(1, from - 40); t < Math.Min(reel.Count, from + ticks); t++)
             {
                 var m = reel[t];
-                if (!actor.Show(1, reel[t - 1].Foe, m.Foe, m.Mind, m.Ground, 1, t / (float)Rules.Hz, 1f / Rules.Hz, m.Sailor + new Vector3(0, 1.6f, 0))) return $"{kind} is not there";
+                if (!m.Show(actor, reel[t - 1].Foe, t)) return $"{kind} is not there";
                 var now = Enumerable.Range(0, actor.Bones.Length).Select(actor.Joint).ToArray();
                 if (t >= from && last.Length > 0)
                 {

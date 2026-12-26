@@ -77,7 +77,7 @@ namespace Labyrinth.Contracts
             p[(int)Talk.DaskDeal] = new Page(Person.Dask,
                 "Done. When it all goes wrong, one of the ladders will be down for you. My friends would have charged more.", Bye("See that it is."));
             p[(int)Talk.DaskThreat] = new Page(Person.Dask,
-                "Then you do the hard part, and I'll meet you on the way out. There are two of us. I'm told it's cheaper.",
+                "Then you find your own way out. You can buy a great deal for ten coins. Time, for instance.",
                 Go("Back", Talk.Dask));
             p[(int)Talk.DaskFight] = new Page(Person.Dask, "Honestly? Here? ...Fine. Mind the coat.", Bye("Mind yours."));
 
@@ -87,7 +87,7 @@ namespace Labyrinth.Contracts
                 Go("\u201cTo keep the sea out, and him in.\u201d", Talk.MarenDoubt, need: Mark.Tablet2, bar: Mark.MarenDoubts, set: Mark.MarenDoubts),
                 Bye("Sorry."));
             p[(int)Talk.MarenThread] = new Page(Person.Maren,
-                "It costs a little blood, and it says you promised to stay. Nobody who wears one will burn you. Then he wakes, and we come and fetch you.",
+                "It costs a little blood. Show the thread and my sisters will let you pass. Let one see the glass in your hands and she'll know what your promise was worth.",
                 new Choice { Text = "Tie it on.", Bar = Mark.Threaded, Set = Mark.Threaded, Deed = Deed.Vow },
                 Go("Back", Talk.Maren));
             p[(int)Talk.MarenDoubt] = new Page(Person.Maren,

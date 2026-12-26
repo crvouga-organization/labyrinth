@@ -86,6 +86,7 @@ namespace Labyrinth.Checks
         static void CheckSections(Chunk[] chunks, IIsland island, IngredientLibrary library)
         {
             StreetChecks(island,library,chunks[6]);
+            Require(chunks.Any(c => c.Flagstones?.Count > 0), "old paving lost before the meadow grew");
             int extra = 0, split = 0;
             foreach (var source in chunks)
             {
@@ -102,6 +103,18 @@ namespace Labyrinth.Checks
                 Require(parts.All(p => p.CastsShadow == source.CastsShadow && p.Group == source.Group) &&
                         Faces(new[] { source }).SequenceEqual(Faces(parts)), "culling changed surface or shadow");
                 foreach (var part in parts) CheckMesh(part);
+                if (source.Flagstones != null)
+                {
+                    // Browser geometry is released before the court is
+                    // fitted. Cutting for culling must preserve each joint.
+                    var empty = Array.Empty<(Point, Point)>();
+                    var before = new CourtPaving(empty, new[] { source });
+                    foreach (var part in parts) part.LetGo();
+                    var after = new CourtPaving(empty, parts);
+                    Require(parts.Sum(p => p.Flagstones?.Count ?? 0) == source.Flagstones.Count &&
+                        before.Low.Distance(after.Low) == 0 && before.Width == after.Width && before.Height == after.Height &&
+                        before.Stones.Any(b => b != 0) && before.Stones.SequenceEqual(after.Stones), "paving changed at a culling cut");
+                }
                 extra += parts.Length - 1;
                 ++split;
             }

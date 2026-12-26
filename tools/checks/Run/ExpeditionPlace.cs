@@ -10,21 +10,35 @@ namespace Labyrinth.Simulation
     {
         internal void Place(int seat, Point at, float y)
         {
-            bodies[seat] = new Body(at, y + .02f, bodies[seat].Yaw, support: Support.Ground);
+            StandAt(seat, at, y);
+            Mend(seat);
+        }
+
+        // Move a test sailor without clearing the witnesses being tested.
+        internal void StandAt(int seat, Point at, float y, Point? facing = null)
+        {
+            float yaw = facing?.Yaw ?? bodies[seat].Yaw;
+            bodies[seat] = new Body(at, y + .02f, yaw, support: Support.Ground);
             ref Sailor p = ref crew.Mutable(seat);
             p.Position = at;
             p.Y = y + .02f;
-            Mend(seat);
+            if (facing.HasValue) p.Yaw = yaw;
         }
 
         // A trial is about one thing, and days of play go by in it. Whatever
         // is not that thing keeps out: foes, harm, or both of them.
         internal void Calm() { for (int i = 0; i < run.FoeCount; i++) run.Foes[i].State = FoeState.Dead; }
+
+        // Change the location of the local suppressor while holding the
+        // voyage, clock, merchant and supply fixed.
+        internal void DrownAt(Point at, float y) => ShadeFires(at, y);
         internal void Nurse(int seat) { run.Crew[seat].Health = run.Crew[seat].Most; run.Crew[seat].Fever = 0; }
         internal void Mend(int seat) { Calm(); Nurse(seat); }
 
         // The same day at another hour, with every animal on its lane.
         internal void Hour(int clock) { crew.Restore(Tick, clock, Phase); changed = 0; }
+        internal int VillageHour => ((IVoyageCalendar)life).Clock;
+        internal void EarlierEvening() => earlyEvening = true;
 
         // Whether an animal is what somebody walks into that way.
         internal bool Penned(int seat, Point way)
@@ -33,6 +47,45 @@ namespace Labyrinth.Simulation
             var b = this[id];
             for (int j = 0; j < visits.Count; j++) if (visits[j].Outside && Against(visits[j].Space, id, b, way)) return true;
             return false;
+        }
+
+        internal void Disturbances(int range, int[] ticks, int now)
+        {
+            foreach (int j in nudged)
+            {
+                var visit = visits[j];
+                if (visit.Route.Index == range) ticks[visit.Old.Slot] = now;
+            }
+        }
+
+        // Inspect the survey and actual bodies. Looking only at visits
+        // would miss a sleeper that was never considered for a nudge.
+        internal float GrazingRoom(WildRange herd)
+        {
+            float gap = 4;
+            if (!Skittish(herd) || life is not IVoyagePedestrians town) return gap;
+            foreach (ref readonly var person in town.Residents)
+            {
+                var at = person.Position;
+                if (person.InBed || at.X < herd.Minimum.X - 8 || at.X > herd.Maximum.X + 8 ||
+                    at.Z < herd.Minimum.Z - 8 || at.Z > herd.Maximum.Z + 8) continue;
+                int k = 0;
+                while (k < changed && changes[k].Range < herd.Index) k++;
+                for (int i = 0; i < herd.Slots; ++i)
+                {
+                    var state = k < changed && changes[k].Range == herd.Index && changes[k].Slot == i
+                        ? changes[k++] : new WildEncounter(herd.Index, i);
+                    if (!herd.ObserveSlot(WildEncounter.Clock(Clock, state.Delay), i, out _, out var lane) ||
+                        lane.Action != WildAction.Rest) continue;
+                    var pose = state.Place(lane);
+                    if ((pose.At - at).Squared > 16) continue;
+                    var body = new WildSpace(herd.Species, pose);
+                    if (!body.Overlaps(person.Y, Mechanics.SailorHeight)) continue;
+                    float room = body.Offset(at).Length - body.Radius - Labyrinth.Life.StreetPassage.Radius(person);
+                    if (room < gap && contacts.Clear(pose.At, pose.Y + .15f, at, person.Y + .88f)) gap = room;
+                }
+            }
+            return gap;
         }
 
         // Each animal near somebody: where it is, how far it is out of patience,
@@ -169,6 +222,8 @@ namespace Labyrinth.Simulation
         // Keeps the Hunter out of a trial that it would come to, and it would:
         // a lid can be heard all over the ring.
         internal void Hush() => run.Foes[HunterIndex].State = FoeState.Dead;
+        internal int PatrolFrom(Point at) => Errand(at);
+        internal bool Glimpse(Point a, Point b) => contacts.Clear(a, Floor(a) + 1.5f, b, Floor(b) + 1.35f);
         internal Point Prowler => bodies[(int)BodyId.Hunter].Position;
         internal float Din(int seat) => din[seat];
         internal bool Dazed => run.Foes[HunterIndex].State == FoeState.Stunned;
@@ -192,6 +247,10 @@ namespace Labyrinth.Simulation
             Point d = Maze.Ways[way], edge = plan.Maze.Bays[bay].At + d * 6, a = edge - d * 1.2f, b = edge + d * 1.2f;
             return !Walled(a, b) && !Barring(a, b) && contacts.Clear(a, Floor(a) + .7f, b, Floor(b) + .7f, .3f);
         }
+
+        // A stationary leg must fit anywhere the same step admitted a
+        // fallen body. Test this before the creature attempts an escape.
+        internal bool Pinned(Point at) => plan.Edition >= 3 && Boxed(at, at);
 
         // Something set down there that wants to be elsewhere. Where it gets to.
         internal Point Prowl(FoeKind kind, Point at, Point goal, int ticks)
@@ -248,7 +307,8 @@ namespace Labyrinth.Simulation
             Carrier = seat;
             Body by = held ? bodies[seat] : default;
             bodies[(int)BodyId.Tideglass] = held
-                ? new Body(by.Position + CarryOffset(Point.Forward(by.Yaw)), by.Y + Harbor.GripHeight, by.Yaw)
+                ? new Body(by.Position + CarryOffset(Point.Forward(by.Yaw)),
+                    by.Y + (CloseCarry ? Harbor.CarryBottom : Harbor.GripHeight), by.Yaw)
                 : new Body(Island.Works.Chest, Floor(Island.Works.Chest) + Chest.Rest + .015f);
         }
     }

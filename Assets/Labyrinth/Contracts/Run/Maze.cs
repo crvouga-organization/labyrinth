@@ -27,6 +27,11 @@ namespace Labyrinth.Contracts
     public sealed class Maze
     {
         public const float Pitch = Stonework.Bay;
+        // Saved twelve-metre crossings, from the sluice to the entrance.
+        public const int MinimumSaving = 8;
+        // Metres of rise per metre of approach. Keep a little margin
+        // below WalkingRise's instantaneous 0.65 on the sampled grid.
+        public const float LaneGrade = .61f;
         // The keeper's cistern lies across its own court. A sailor can swim
         // it. Nothing else can, and no way in or out may depend on it.
         public const float Wade = .4f;
@@ -37,10 +42,10 @@ namespace Labyrinth.Contracts
         readonly MazeBay[] bays;
 
         public IReadOnlyList<MazeBay> Bays { get; }
+        public GateLanding Landing { get; }
         public int Entry { get; }  // first bay inside the entrance
         public int Gate { get; }   // inner bay past the weight lock
         public int Heart { get; }  // the bay holding the chest
-        public Spire Spire { get; } // the tower over it, if its walls will bear one
         public static bool Raised(IIsland island) => island is ILayeredIsland { Atlas: { Ancients: { } } };
         public static Maze For(IIsland island) => Raised(island) ? charts.GetValue(island, mount) : null;
 
@@ -70,6 +75,7 @@ namespace Labyrinth.Contracts
             var gaps = new byte[n];
             var flooded = new bool[n];
             for (int i = 0; i < n; i++) flooded[i] = island.Sample(places[i].At).Depth > Wade;
+            Landing = island.EntranceLanding();
             var works = island.Works;
             var doors = new[] { works.Entrance, works.Lock, works.Shortcut, works.Sluice };
             var walls = new Dictionary<long, bool>();
@@ -120,7 +126,6 @@ namespace Labyrinth.Contracts
             for (int i = 0; i < n; i++)
                 bays[i] = new MazeBay(places[i].At, island.Sample(places[i].At).Y, places[i].Ring, links[i], gates[i], gaps[i], depth[i]);
             Bays = Array.AsReadOnly(bays);
-            Spire = Spire.For(island, bays);
         }
 
         int Inside(Portal door, List<(Point At, Ring Ring)> places)

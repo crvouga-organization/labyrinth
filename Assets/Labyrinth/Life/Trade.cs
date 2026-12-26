@@ -107,17 +107,51 @@ namespace Labyrinth.Life
             Sound(Source.Wheel, 0, LifeCue.Grind, wheel, current.Water, MathF.Min(1, drive), kg);
         }
 
+        const int HandlingSeconds = 2;
+        static int HandlingTicks(in Resident r, Mind m, int seconds) =>
+            seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
+
+        // Only a moving rim strikes the surface. A hail suspends this service,
+        // so neither the soaked interval nor the return steps can sound twice.
+        void Lift(ref Resident r, Mind m)
+        {
+            float step = 1f / HandlingTicks(r, m, ShiftSeconds(r, m.Site));
+            float phase = Rules.Clamp(1 - m.Work * step, 0, 1);
+            r.Motion.Phase = phase;
+            if (!LiftNet.Station(island.Port.Harbor, r.Position, out var edge)) return;
+            var net = new LiftNet(island, edge, phase, Tick * Dt, Weather.Rain);
+            if (!net.Active || net.Lowered <= 0 || net.Paying == 1 && net.Hauling == 0) return;
+            var before = new LiftNet(island, edge, phase - step, (Tick - 1) * Dt, Weather.Rain);
+            float height = r.Identity.Height;
+            bool entry = net.Hauling == 0 && before.Foot(height) > before.Surface && net.Foot(height) <= net.Surface;
+            bool clear = net.Hauling > 0 && before.Rim(height) < before.Surface && net.Rim(height) >= net.Surface;
+            if (entry || clear)
+            {
+                float strike = entry ? .44f : .27f;
+                Sound(Source.Resident, r.Id, LifeCue.NetWater, net.Contact, net.Surface, net.Angling ? strike * .56f : strike);
+            }
+        }
+
         void Service(ref Resident r, Mind m)
         {
             Errand here = r.Errand;
             int site = (int)here;
             bool shift = AtWorkshop(r, m);
+            bool table = AtTable(r, out var house);
+            bool fishing = !table && PierWork(r, m);
+            bool casting = fishing && r.Destination.Equals(m.Site.Cast);
             if (m.Work == 0)
             {
-                int seconds = shift ? ShiftSeconds(r, m.Site) : here == Errand.Quay ? 6 : 2;
+                // A keeper returning with water is unloading a parcel.
+                // Only empty hands can begin the full shift behind the bar.
+                int seconds = shift || casting ? ShiftSeconds(r, m.Site) :
+                    r.LoadKg == 0 && hall != null && r.Destination.Equals(hall.Room.Host) ?
+                    Math.Max(HandlingSeconds, TimeAtBar(r, m, true)) :
+                    here == Errand.Quay ? 6 : HandlingSeconds;
                 m.Random = Rules.Stream(m.Random, 392);
                 m.Work = here == Errand.Well ? DrawTicks(r, m) :
-                         seconds * Hz + (int)(m.Random % 101) + r.LoadKg * 5;
+                         HandlingTicks(r, m, seconds);
+                if (fishing && !casting) m.Work = Hz + 1; // check the lines at the landing
                 if (here == Errand.Serve)
                 {
                     m.Work = Math.Max(1, (int)Stock * (r.Role == MarketRole.Merchant ? 3 : 2) * Hz);
@@ -131,13 +165,22 @@ namespace Labyrinth.Life
                     Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, 0.45f, r.LoadKg, r.Load);
             }
             bool lookout = r.Role == MarketRole.Sailor && here == Errand.Quay;
-            Point face = here == Errand.Well ? ground.Well.Grip :
+            Point face = table ? house.Bench :
+                         casting ? LiftNet.Look(r.Position, Math.Sign(r.Position.X - island.Port.Landing.X)) :
+                         here == Errand.Well ? ground.Well.Grip :
+                         hall != null && r.Destination.Equals(hall.Room.Host) ? hall.Room.Caller :
+                         hall != null && r.Destination.Equals(hall.Room.Caller) ? hall.Room.Host :
                          shift || lookout ? Lookout(r, m) : here == Errand.Serve ? island.Port.Counter :
                          here == Errand.Quay ? island.Port.Landing - new Point(0, 2) : r.Destination;
             // Short pauses between bouts stay at the same place and leave
             // enough time for the final handling before a collection.
             bool breathe = shift && m.Work > 2 * Hz && m.Work <= (2 + r.Patience) * Hz;
             Pause(ref r, m, breathe ? Job.Rest : Job.Tend, face);
+            if (casting) Lift(ref r, m);
+            // The catch is set down, sorted and lifted during this one
+            // service. Keep its phase tied to the saved work remaining.
+            if (table && house.Fish)
+                r.Motion.Phase = Rules.Clamp(1 - m.Work / (float)HandlingTicks(r, m, HandlingSeconds), 0, 1);
             if (here == Errand.Serve)
             {
                 if (m.Work > 1) m.Work--;
@@ -150,6 +193,34 @@ namespace Labyrinth.Life
             }
             else if (--m.Work > 0) return;
 
+            if (table && house.Fish)
+            {
+                // The parcel is still in hand. Neither a sale nor a new trip.
+                bool missed = m.Missed;
+                Assign(ref r, m, Errand.Market);
+                m.Missed = missed;
+                return;
+            }
+            // The guild shares freight. A returning fisher checking lines
+            // or a market hand at the landing can relieve a non-carrier.
+            if (here == Errand.Quay && !table && !casting && (!shift || fishing && m.Trips > 0) &&
+                island.Port.Harbor.Wharf.Store && r.CapacityKg > 0 &&
+                Inventory(here, Goods.Meal) > 0 && Fits(r, m, Errand.Market, 1))
+            {
+                ToTable(ref r, m, 1);
+                return;
+            }
+            if (fishing && !casting)
+            {
+                if (CanKeepWatch(r, m) && !m.Site.Cast.Equals(default(Point)))
+                    Assign(ref r, m, Errand.Quay, m.Site.Cast);
+                else
+                {
+                    m.Since[site] = 0;
+                    Next(ref r, m);
+                }
+                return;
+            }
             m.Trips++;
             m.Since[site] = 0;
             if (here == Errand.Serve && counter != null)
@@ -225,7 +296,22 @@ namespace Labyrinth.Life
                 Errand.Inn => Inventory(here, Goods.Water),
                 _ => 0
             };
-            if (r.LoadKg == 0) Next(ref r, m);
+            if (r.LoadKg != 0 || KitchenDuty(ref r, m)) return;
+            if (here == Errand.Inn && m.Hunger > 85 * Hz && r.CapacityKg > 0 && m.Site != null)
+            {
+                // A hungry diner just saw the kitchen fail. Water first,
+                // then a market parcel. Do not divert a garden bucket or
+                // immediately revisit a shelf we just found bare.
+                Errand source = m.Seen[site] == 0 ? Errand.Well : Errand.Market;
+                bool available = source == Errand.Well ? WaterFor(r, m) == Errand.Inn :
+                    m.Seen[(int)source] != 0 || m.Since[(int)source] > 23 * Hz;
+                if (available && Fits(r, m, source, 0))
+                {
+                    Assign(ref r, m, source);
+                    return;
+                }
+            }
+            Next(ref r, m);
         }
 
         void GatherGarden()
@@ -238,11 +324,18 @@ namespace Labyrinth.Life
             GardenHarvests++;
         }
 
+        // A visit with water left but hunger unrelieved means the
+        // kitchen lacked food. Both clocks and the observation survive
+        // interruption. Eating resets hunger and ends the extra work.
+        static bool MissedMeal(Mind m) => m.Site != null && m.Seen[(int)Errand.Inn] > 0 &&
+            m.Hunger - m.Since[(int)Errand.Inn] > 85 * Hz;
+
         bool Collecting(in Resident r) => r.LoadKg == 0 && r.CapacityKg > 0 && Clock < Rules.Dusk &&
             !FieldStop(r, minds[r.Id]) &&
             (r.Errand == Errand.Well || r.Errand == Errand.Garden || r.Errand == Errand.Mill ||
-             r.Errand == Errand.Quay && r.Occupation == Trade.Fish && r.Role != MarketRole.Sailor ||
-             r.Errand == Errand.Market && (r.Occupation == Trade.Inn || r.Occupation == Trade.Market));
+             r.Errand == Errand.Quay && (AtTable(r, out _) || r.Occupation == Trade.Fish && r.Role != MarketRole.Sailor) ||
+             r.Errand == Errand.Market && (r.Occupation == Trade.Inn || r.Occupation == Trade.Market ||
+                                          MissedMeal(minds[r.Id])));
 
         void Collect(ref Resident r, Mind m)
         {
@@ -258,6 +351,12 @@ namespace Labyrinth.Life
                     destination = WaterFor(r, m);
                     break;
                 case Errand.Quay:
+                    if (AtTable(r, out _))
+                    {
+                        goods = Goods.Meal;
+                        destination = Errand.Market;
+                        break;
+                    }
                     goods = Goods.Fish; shelf = false;
                     destination = Errand.Market;
                     count = Math.Min(count, (int)(Rules.Stream(m.Random, (ulong)m.Trips) % 8));
@@ -275,6 +374,9 @@ namespace Labyrinth.Life
                 case Errand.Market:
                     goods = Inventory(here, Goods.Fish) > Inventory(here, Goods.Meal) ? Goods.Fish : Goods.Meal;
                     destination = Errand.Inn;
+                    // A diner carries a serving. Regular kitchen carriers
+                    // continue taking bulk loads for the whole house.
+                    if (r.Occupation != Trade.Inn && r.Occupation != Trade.Market) count = 1;
                     break;
                 default: return;
             }
@@ -283,7 +385,9 @@ namespace Labyrinth.Life
             if (shelf) stores[(int)here, (int)goods] -= count;
             r.Load = goods;
             r.LoadKg = count;
-            Assign(ref r, m, destination);
+            if (here == Errand.Quay && goods == Goods.Fish && PierWork(r, m))
+                ToTable(ref r, m, 0);
+            else Assign(ref r, m, destination);
             Cue(Source.Resident, r.Id, LifeCue.Collect, r.Motion, 0.55f, count, goods);
         }
     }

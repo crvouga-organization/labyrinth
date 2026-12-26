@@ -9,12 +9,14 @@ namespace Labyrinth.World
     {
         internal const int MaxTrees = 8192;
 
-        // The launch runs bow to stern on this axis. Include the pier,
-        // the full swept beam and the widest station of the moored ship.
+        // Clear the crown rather than just the trunk. Early launches
+        // followed the ship's axis. Side davits shift the whole turn.
         static bool ClearWater(Harbor harbor, Point p, float radius)
         {
             if (p.Z > harbor.Landing.Z + radius || p.Z < harbor.Ship.Z - Harbor.ShipHalfLength - radius)
                 return true;
+            if (harbor.OnPier(p, radius)) return false;
+            if (harbor.Davits) return !PlantSupport.BlocksBerth(harbor, p, radius);
             float half = p.Z >= harbor.Berth.Z + Harbor.BoatHalfLength + radius ? Harbor.PierHalfWidth :
                          p.Z > harbor.Ship.Z + Harbor.ShipHalfLength + radius ? Harbor.BoatHalfWidth :
                          Harbor.Beam(0);
@@ -22,6 +24,21 @@ namespace Labyrinth.World
         }
 
         static ulong Identity(int cell, byte species) => (ulong)(uint)cell << 8 | species;
+
+        internal static bool TreeAt(LayerMap<PlantCell> inventory, int cell, out SiteRecord tree)
+        {
+            // The inventory is in survey order, with the bole before its vine.
+            var sites = inventory.Sites;
+            int lo = 0, hi = sites.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (sites[mid].Cell < cell) lo = mid + 1;
+                else hi = mid;
+            }
+            tree = lo == sites.Count ? default : sites[lo];
+            return tree.Cell == cell && tree.Kind == Feature.Tree;
+        }
 
         internal static bool Supported(SurveyedIsland island, Stem tree)
         {
@@ -33,20 +50,9 @@ namespace Labyrinth.World
             byte id = atlas.Regrowth[cell].Tree;
             if (id == 0 || id > FieldGuide.PlantCount || tree.Identity != Identity(cell, id)) return false;
 
-            // The inventory is in survey order, with the bole before its vine.
-            var sites = atlas.Regrowth.Sites;
-            int lo = 0, hi = sites.Count;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) / 2;
-                if (sites[mid].Cell < cell) lo = mid + 1;
-                else hi = mid;
-            }
-            if (lo == sites.Count) return false;
-            var site = sites[lo];
-            if (site.Cell != cell || site.Kind != Feature.Tree || site.Subtype != id ||
+            if (!TreeAt(atlas.Regrowth, cell, out var site) || site.Subtype != id ||
                 site.Height != tree.Height || !island.Frame.ToWorld(site.At).Equals(tree.At) ||
-                !ClearWater(new Harbor(island.Port.Landing), tree.At, site.Radius)) return false;
+                !ClearWater(island.Port.Harbor, tree.At, site.Radius)) return false;
             if (surface.Depth == 0) return true;
             var plant = FieldGuide.Plant(id);
             var bed = PlantHabitat.Measure(atlas.Land, atlas.Ruins, cell);
@@ -67,7 +73,7 @@ namespace Labyrinth.World
             {
                 lens = town.Plan.Port.Beacon;
                 shoal = town.World(town.Shoal);
-                harbor = new Harbor(town.Plan.Port.Landing);
+                harbor = town.Plan.Port.Harbor;
                 top = town.Plan.Sample(lens).Y + Settlement.FocalHeight;
             }
 
@@ -114,7 +120,7 @@ namespace Labyrinth.World
                 var bed = plan.Land.Sample(site.At, levelsOnly: true);
                 var ground = plan.Ground.Apply(new Surface(bed.Y, bed.Water, 0, 0, 0, 1, 0, default), p);
                 if (ground.Y != bed.Y || ground.Cover < 1 || ground.Wear > 0 ||
-                    !ClearWater(new Harbor(plan.Port.Landing), p, site.Radius) ||
+                    !ClearWater(plan.Port.Harbor, p, site.Radius) ||
                     !Clear(plan, p) || !light.Allows(p, site)) continue;
                 var surface = plan.Sample(p);
                 if (surface.Depth > 0)

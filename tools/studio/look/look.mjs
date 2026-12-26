@@ -51,7 +51,7 @@ try {
   if (o.with && !o.time) await page.evaluate(w => look.tune(w), o.with)
   // {"every":4,"from":1} draws frames 1, 5, 9 of a clip, so that several browsers can share one.
   const every = o.every ?? 1, from = o.from ?? 0
-  // {"worst":3,"keep":"spire"} times every view as it is, then tries the ways
+  // {"worst":3,"keep":"cistern"} times every view as it is, then tries the ways
   // only on the slowest ones and on those to keep, until there are so many.
   let views = info.cams.keys().filter(cam => !only || only.has(info.cams[cam][0])).toArray(), first = o.worst && o.time
   if (first) views = [...views, null]

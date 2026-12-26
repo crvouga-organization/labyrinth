@@ -44,8 +44,9 @@ async function program(name, from, edit = x => x) {
 const targets = { '2d': gl.TEXTURE_2D, array: gl.TEXTURE_2D_ARRAY, '3d': gl.TEXTURE_3D }
 function texture(t) {
   const target = targets[t.kind], id = gl.createTexture()
+  if (t.name === '_Contacts') { contactSide = t.w; contactPixels = new Uint8Array(t.w * t.h * 4) }
   gl.activeTexture(gl.TEXTURE15); gl.bindTexture(target, id)
-  const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1],
+  const F = { rgba8: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], srgb8: [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], r8: [gl.R8, gl.RED, gl.UNSIGNED_BYTE, 1], rg8: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE, 2],
     rgba16f: [gl.RGBA16F, gl.RGBA, gl.FLOAT, 16], rgba16h: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], rg16h: [gl.RG16F, gl.RG, gl.HALF_FLOAT, 4], rgba32f: [gl.RGBA32F, gl.RGBA, gl.FLOAT, 16], r16f: [gl.R16F, gl.RED, gl.FLOAT, 4], bc7: [ext.bptc?.COMPRESSED_RGBA_BPTC_UNORM_EXT], bc7srgb: [ext.bptc?.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] }[t.format]
   const flat = t.kind === '2d', block = t.format.startsWith('bc7'), mips = Math.max(1, t.mips || 0)
   const all = t.mips > 0 ? t.mips : 1 + Math.floor(Math.log2(Math.max(t.w, t.h)))
@@ -69,10 +70,33 @@ function texture(t) {
   // Whole texels only, as core WebGL 2 reads 32-bit floats.
   if (t.format === 'rgba32f') { gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.NEAREST) }
   if (ext.aniso && t.aniso) gl.texParameterf(target, ext.aniso.TEXTURE_MAX_ANISOTROPY_EXT, t.aniso)
-  textures[t.cam === undefined ? t.name : t.name + '@' + t.cam] = { target, id, aniso: t.aniso || 0 }
+  textures[t.cam === undefined ? t.name : t.name + '@' + t.cam] = { target, id, aniso: t.aniso || 0, source: t }
 }
-// Maps that surround the eye come once for each camera.
-function around(cam) { for (const t of scene.textures) if (t.cam === cam) textures[t.name] = textures[t.name + '@' + cam] }
+// Only the entering rows or columns of each wrapping map move. Rewind
+// from the initial map on a seek. A second camera has its own textures.
+function around(cam, frame) {
+  for (const t of scene.textures) if (t.cam === cam) textures[t.name] = textures[t.name + '@' + cam]
+  if (!scene.strips?.length) return
+  const c = scene.cams[cam]
+  const updates = c.strips ??= scene.strips.filter(a => a[0] === cam)
+  if (!updates.length) return
+  const lay = textures._LabLay, facts = textures._LabFacts, sward = textures._LabSward
+  function upload(x, z, w, h, a, b, d) {
+    gl.activeTexture(gl.TEXTURE15)
+    gl.bindTexture(gl.TEXTURE_2D, lay.id)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, z, w, h, gl.RGBA, gl.HALF_FLOAT, new Uint16Array(bin, a, 4 * w * h))
+    for (const [map, offset] of [[facts, b], [sward, d]]) {
+      gl.bindTexture(gl.TEXTURE_2D, map.id)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, z, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(bin, offset, 4 * w * h))
+    }
+  }
+  c.next ??= 0
+  if (c.next > 0 && updates[c.next - 1][1] > frame) {
+    upload(0, 0, lay.source.w, lay.source.h, lay.source.offset, facts.source.offset, sward.source.offset)
+    c.next = 0
+  }
+  while (c.next < updates.length && updates[c.next][1] <= frame) upload(...updates[c.next++].slice(2))
+}
 
 function mesh(m) {
   const vb = gl.createBuffer(), ib = gl.createBuffer()
@@ -84,6 +108,11 @@ function mesh(m) {
   // Constants of one draw, in the order the shader declares them.
   let own = null
   if (m.extras) { own = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, own); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(bin, m.extra, m.extras), gl.STATIC_DRAW) }
+  if (m.motion) {
+    const data = new Uint8Array(bin, m.vo, m.vb)
+    m.source = new Float32Array(bin, m.vo, m.vb >> 2)
+    m.moved = new Float32Array(data.slice().buffer)
+  }
   meshes.push({ ...m, vb, ib, inst, own, arrays: {} })
 }
 const layouts = { corner: { stride: 32, position: [3, gl.FLOAT, false, 0], normal: [3, gl.FLOAT, false, 12], tint: [4, gl.UNSIGNED_BYTE, true, 24], facts: [4, gl.UNSIGNED_BYTE, true, 24], surface: [4, gl.UNSIGNED_BYTE, true, 28], more: [4, gl.UNSIGNED_BYTE, true, 28], flow: [4, gl.UNSIGNED_BYTE, true, 28] },
@@ -114,12 +143,13 @@ function bindMesh(m, name) {
   if (m.loose[own]) for (const [k, at] of m.loose[own]) /place/.test(k) ? gl.vertexAttrib4f(at, 0, 0, 0, 1) : gl.vertexAttrib4f(at, 0, 1, 0, 0)
 }
 
-let viewBuffer, frameBuffer, extraBuffer, dome, shadow, main, stats
+let viewBuffer, frameBuffer, frame, extraBuffer, dome, shadow, main, stats
 let DW = 2048, DH = 768
 function setup() {
+  frame = new Float32Array(scene.frameWords ?? 256)
   for (const slot of [0, 1, 2]) {
     const b = gl.createBuffer()
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, slot ? 1024 : ROOM, gl.DYNAMIC_DRAW)
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, b); gl.bufferData(gl.UNIFORM_BUFFER, slot === 0 ? ROOM : slot === 1 ? frame.byteLength : 1024, gl.DYNAMIC_DRAW)
     if (slot === 0) viewBuffer = b; else if (slot === 1) frameBuffer = b; else extraBuffer = b
   }
   if (scene.extra) { gl.bindBuffer(gl.UNIFORM_BUFFER, extraBuffer); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array(scene.extra), gl.STATIC_DRAW) }
@@ -185,12 +215,16 @@ function visible(b, M, pad = 0) {
   return true
 }
 // 72 numbers, then eight for a lamp. The shaders read 32 lamps, a second set of them may read 256.
-const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256), frame = new Float32Array(232)
+const view = new Float32Array(72 + 8 * 32), ROOM = 4 * (72 + 8 * 256)
 // The lamps that reach the picture, and the lists that draws have asked for. As in
 // the game a draw gets up to eight lamps whose light touches it, the strongest there
 // first. {"lamps":256} gives every draw every lamp, to show what the lists leave out.
 const lamps = { all: [], stamp: '', lists: new Map(), bound: null }
 function extent(m, list) {
+  if (m.lampBox !== undefined) {
+    const [x, y, z, r] = new Float32Array(bin, m.lampBox + 16 * now.frame, 4)
+    return [x - r, y - r, z - r, x + r, y + r, z + r]
+  }
   if (m.box || !m.inst) return m.box
   // Copies share one box about where they stand, with room for a tree or a tuft.
   const [side, up] = m.lists ? [7, 22] : [2, 2], from = list?.[0] ?? 0, n = list?.[1] ?? m.placed, at = new Float32Array(bin, m.no + from * 32, n * 8), b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]
@@ -219,8 +253,9 @@ function light(m, list) {
 function put(slot, buffer, data) { gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, buffer); gl.bindBuffer(gl.UNIFORM_BUFFER, buffer); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data) }
 function draw(m, name) {
   // A list says which copies this camera, frame and pass want.
-  const list = m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
-  if (m.lists && !list?.[1]) return
+  const list = m.sightings !== undefined ? new Uint32Array(bin, m.sightings + now.frame * 8, 2)
+    : m.lists ? m.lists[now.cam]?.[now.frame]?.slice(2 * now.pass, 2 * now.pass + 2) : null
+  if ((m.sightings !== undefined || m.lists) && !list?.[1]) return
   use(name); bindMesh(m, name)
   if (now.lit) light(m, list)
   if (m.own) gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, m.own)
@@ -278,10 +313,47 @@ const blank = m => tune.solid && [...skip].some(k => k.startsWith('colour:') && 
 const bare = m => [...skip].some(k => k.startsWith('solid:') && m.program.toLowerCase().startsWith(k.slice(6) + '.'))
 const shadeless = m => [...skip].some(k => k.startsWith('shadows:') && (named(m, k.slice(8)) || m.program.toLowerCase().startsWith(k.slice(8) + '.')))
 const left = m => skip.size > 0 && [...skip].some(k => k === m.pass || named(m, k) || m.program.toLowerCase().startsWith(k + '.'))
+// Refit one shared district mesh before both the eye and shadow passes.
+// The last two words of a corner are packed material and colour.
+function fitMoving(m) {
+  const mat = new Float32Array(bin, m.motion[now.cam] + 128 * now.frame, 32)
+  const a = m.source, b = m.moved
+  for (let i = 0; i < a.length; i += 8) {
+    for (let j = 0; j < 3; ++j) {
+      b[i+j] = mat[j]*a[i] + mat[j+4]*a[i+1] + mat[j+8]*a[i+2] + mat[j+12]
+      b[i+j+3] = mat[j+16]*a[i+3] + mat[j+20]*a[i+4] + mat[j+24]*a[i+5]
+    }
+    const k = 1 / Math.sqrt(b[i+3]**2 + b[i+4]**2 + b[i+5]**2)
+    b[i+3] *= k; b[i+4] *= k; b[i+5] *= k
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.vb)
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, b)
+}
+// UnityPerMaterial follows the mill and Tideglass terms with the contact
+// map. A vacant frame clears that slot, including after a camera change.
+const contactOrigin = new Float32Array(4)
+let contactPixels, contactSide
+function contactField(map) {
+  const texture = textures._Contacts
+  if (!texture) return
+  if (map) {
+    const [, , , , offset, start, count] = map
+    contactOrigin.set(map.slice(0, 4))
+    contactPixels.fill(0)
+    contactPixels.set(new Uint8Array(bin, offset, count), start)
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, texture.id)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, contactSide, contactSide, gl.RGBA, gl.UNSIGNED_BYTE, contactPixels)
+  } else contactOrigin.fill(0)
+  gl.bindBuffer(gl.UNIFORM_BUFFER, extraBuffer)
+  gl.bufferSubData(gl.UNIFORM_BUFFER, 8 * 4, contactOrigin)
+}
 function render(cam, index, seconds) {
-  current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }; around(cam)
+  current = null; stats = { triangles: 0, calls: 0, cast: 0, trees: 0, treeCalls: 0 }
   const c = scene.cams[cam], F = scene.cams[cam].frames[Math.min(index, c.frames.length - 1)]
   now = { cam, frame: Math.min(index, c.frames.length - 1), pass: 0 }
+  around(cam, now.frame)
+  contactField(F.contacts)
+  for (const mesh of meshes) if (mesh.motion) fitMoving(mesh)
   view.set(new Float32Array(bin, F.view, 72))
   view.fill(0, 72)
   const lit = new Float32Array(bin, F.view + 288, 1)[0]

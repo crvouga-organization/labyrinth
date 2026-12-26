@@ -275,7 +275,7 @@ namespace Labyrinth.Player
             var relief = IslandRelief.For(island);
             if (hit.Surface != AtlasSurface.Earth)
             {
-                var harbor = new Harbor(island.Port.Landing);
+                var harbor = island.Port.Harbor;
                 if (harbor.OnShip(world)) return Observe("Home ship", AtlasPage.Town, harbor.Ship, Feature.Ship);
                 if (harbor.OnPier(world)) return Observe("Landing", AtlasPage.Town, harbor.Landing, Feature.Landing);
                 if (island.Port.Bridge.Contains(world, 0.35f) &&
@@ -302,8 +302,9 @@ namespace Labyrinth.Player
                 for (int i = 0; i < walls.Count; ++i)
                 {
                     var wall = walls[i];
-                    if (!wall.Contains(world, 0.4f) || hit.Y > wall.Top + 0.8f) continue;
-                    string size = Invariant($"Footprint {wall.Half.X * 2:F2} × {wall.Half.Z * 2:F2} m  ·  fitted top {wall.Top:F2} m");
+                    float head = walls.Profile(i).Head(world);
+                    if (!wall.Contains(world, 0.4f) || hit.Y > head + 0.8f) continue;
+                    string size = Invariant($"Footprint {wall.Half.X * 2:F2} × {wall.Half.Z * 2:F2} m  ·  fitted top {head:F2} m");
                     Point centre = island.Frame.ToGeographic(wall.Center);
                     foreach (var aged in atlas.Ruins.Sites)
                         if (aged.Kind is Feature.Ruin or Feature.Rubble && aged.At.Distance(centre) <= 0.025f)

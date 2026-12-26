@@ -112,7 +112,7 @@ namespace Labyrinth.Session
                 foreach (ref readonly var p in people)
                     if (p.Id % ActorSamples.Period == group)
                         Actor(p.Id, p.Position, p.Y, p.Yaw, p.Velocity, p.Gaze, p.LoadKg, p.Phase, p.Slope,
-                              p.Motion.RiseSpeed, (byte)p.Job);
+                              p.Motion.RiseSpeed, (byte)p.Posture);
                 foreach (ref readonly var s in sheep)
                     if ((SheepStart + s.Id) % ActorSamples.Period == group)
                         Actor(SheepStart + s.Id, s.Position, s.Y, s.Yaw, s.Velocity, s.Motion.Gaze, phase: s.Phase,

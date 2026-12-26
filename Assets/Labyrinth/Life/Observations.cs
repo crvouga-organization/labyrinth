@@ -17,7 +17,7 @@ namespace Labyrinth.Life
     public enum LifeCue : byte
     {
         Step, Greet, Startle, Resume, Blocked, Wake, Sleep, Work, Collect, Deliver, Eat, Miss,
-        Cut, Rack, Spill, Grind, Sale, Graze, Drink, Bleat, Shelter, TakeOff, Land, Sing, Peck
+        Cut, Rack, Spill, Grind, Sale, Graze, Drink, Bleat, Shelter, TakeOff, Land, Sing, Peck, NetWater
     }
 
     // One contact, emitted once by the authority. Units of Amount depend on Cue
@@ -60,6 +60,7 @@ namespace Labyrinth.Life
         public readonly float Sill, Floor;
         public readonly Block Walls;
         internal readonly Block Bedding, Boards, Threshold;
+        internal readonly int ServiceSide; // customer aisle to the right (+1) or left (-1) of the door
         public const float HalfOpening = Interior.HalfOpening;
         internal bool Fitted => !Turn.Equals(Bed);
 
@@ -74,8 +75,9 @@ namespace Labyrinth.Life
             Sill = residence.Sill;
             Floor = residence.Floor;
             bool fitted = !Interior.Issued(residence);
-            var room = fitted ? new Interior(residence, Walls) : default;
+            var room = fitted ? new Interior(residence, Walls, Market.For(island).ForgePlot) : default;
             Turn = fitted ? room.Turn : Bed;
+            ServiceSide = room.Service.Fitted ? Math.Sign((room.Service.Aisle - Turn).Dot(Outward.Right)) : 0;
             Bedding = fitted ? room.Bedding : default;
             Boards = fitted ? room.Boards : default;
             Threshold = fitted ? room.Threshold : default;
@@ -108,6 +110,7 @@ namespace Labyrinth.Life
                                                                   island.Sample(Door - along * 0.5f).Y));
             Floor = Sill + 0.028f;
             Turn = Bed;
+            ServiceSide = 0;
             Bedding = Boards = Threshold = default;
         }
 
@@ -133,18 +136,19 @@ namespace Labyrinth.Life
         internal Identity(ulong seed, int id, int age) : this(seed, id)
         {
             Age = age;
-            if (age < 17) { Height *= .985f - .0275f * (17 - age); Voice *= 1 + .035f * (17 - age); }
+            if (age < 17) Height *= .985f - .0275f * (17 - age);
+            Voice = ResidentAppearance.VoiceOf(Face, Age);
         }
 
         internal Identity(ulong seed, int id)
         {
-            People = Rules.Stream(seed, 0x50454f504c45);
-            Face = Rules.Stream(People, (ulong)id + 1);
-            Age = 18 + (int)(Rules.Stream(Face, 1) % 58);
-            Complexion = Rules.Clamp(0.15f + 0.70f * Rules.Unit(People, 90) +
-                                     (Rules.Unit(Face, 2) - 0.5f) * 0.29f, 0, 1);
-            Height = 1.49f + 0.43f * Rules.Unit(Face, 3);
-            Voice = 0.80f + 0.43f * Rules.Unit(Face, 4);
+            var who = ResidentAppearance.Local(seed, (ulong)id);
+            People = who.People;
+            Face = who.Face;
+            Age = who.Age;
+            Complexion = who.Complexion;
+            Height = who.Height;
+            Voice = ResidentAppearance.VoiceOf(Face, Age);
         }
     }
 
@@ -174,6 +178,10 @@ namespace Labyrinth.Life
         public float Effort => Motion.Effort;
         public float Pressure => Motion.Pressure;
         public bool Moving => Motion.Moving;
+        // Rest remains the actual job on a bed. Family members can
+        // sit without sleeping or changing the saved household duties.
+        public Job Posture => Job == Job.Rest && Errand == Errand.Bed && Home.Fitted && Phase >= .32f &&
+            LoadKg == 0 && !Moving && Position.Distance(Home.Bed) < .07f ? Job.Sit : Job;
         public bool InBed => Job == Job.Sleep && Home.Inside(Position) && Position.Distance(Home.Bed) < 0.07f;
     }
 

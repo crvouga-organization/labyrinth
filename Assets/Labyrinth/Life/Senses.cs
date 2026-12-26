@@ -59,8 +59,14 @@ namespace Labyrinth.Life
             bool crew = m.Partner >= people.Length;
             Point q = crew ? visitors[m.Partner - people.Length].Position : before[m.Partner].Position;
             float y = crew ? visitors[m.Partner - people.Length].Y : before[m.Partner].Y;
+            float eyes = y + 1.4f;
+            if (!crew && hall != null && r.Id == hall.Keeper && Guest(before[m.Partner], out var seat))
+            {
+                q = seat.Seat;
+                eyes = Eyes(before[m.Partner], seat);
+            }
             bool present = !crew || visitors[m.Partner - people.Length].Active;
-            if (present && q.Distance(m.Attention) < 0.25f && ground.Visible(r.Position, r.Y + 1.4f, q, y + 1.4f))
+            if (present && q.Distance(m.Attention) < 0.25f && ground.Visible(r.Position, r.Y + 1.4f, q, eyes))
                 m.Attention = q;
             else if (!m.Alarm) m.Glance = Math.Min(m.Glance, 5);
 
@@ -91,8 +97,11 @@ namespace Labyrinth.Life
         {
             if ((uint)id >= people.Length || !visitor.Active) return false;
             ref readonly Resident r = ref people[id];
-            return r.Job != Job.Sleep && r.Job != Job.Startled && r.Load != Goods.Tideglass &&
-                   r.Errand != Errand.Bed && r.Errand != Errand.Leave && !minds[id].Pursuing &&
+            if (r.Job == Job.Sleep || r.Job == Job.Startled || r.Load == Goods.Tideglass || minds[id].Pursuing) return false;
+            if (r.Errand == Errand.Bed) return CanAnswerAtBench(r, minds[id], visitor);
+            if (Guest(r, out var place))
+                return minds[id].Work >= Hz && r.Phase == 0 && Hears(place, r, visitor);
+            return r.Errand != Errand.Leave &&
                    ground.Visible(r.Position, r.Y + 1.4f, visitor.Position, visitor.Y + 1.4f);
         }
 
@@ -107,12 +116,25 @@ namespace Labyrinth.Life
 
         void Notice(ref Resident r, Mind m)
         {
+            // Finish crossing a doorstep before stopping for a chat.
+            // Calls, collisions and a deliberate conversation still count.
+            if (settlement != null)
+                for (int i = 0; i < settlement.Homes.Count; ++i)
+                    if ((settlement.Homes[i].Approach - r.Position).Squared < .90f) return;
+            // A neighbour we are talking with is not a new passer-by.
+            // Let them greet someone else when we see them turn away.
+            int opposite = -1;
+            if (m.Haunt >= 0 && haunts[m.Haunt].Kind == Pastime.Talk && Waiting(r, haunts[m.Haunt].At))
+            {
+                opposite = Companion(r, haunts[m.Haunt]);
+                if (opposite >= 0 && before[opposite].Job == Job.Greet && !Attends(before[opposite], r)) return;
+            }
             bool busy = r.Job == Job.Tend || r.LoadKg > 0;
             float best = MathF.Min(3.75f, 2.1f + 0.15f * r.Curiosity);
             int partner = -1;
             for (int i = 0; i < before.Length + visitors.Length; i++)
             {
-                if (i == r.Id) continue;
+                if (i == r.Id || i == opposite) continue;
                 bool crew = i >= before.Length;
                 int seat = i - before.Length;
                 if (crew ? !visitors[seat].Active :

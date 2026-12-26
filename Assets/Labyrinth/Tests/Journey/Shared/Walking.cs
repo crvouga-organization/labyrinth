@@ -70,6 +70,26 @@ namespace Labyrinth.Tests.Journey
             return false;
         }
 
+        // We already waited, backed up and tried the same passage
+        // again. A resident at a work station can stay there for hours.
+        // Walk round that person only if there is space on the far side.
+        bool WorkerAhead(int seat, Point target, out List<(Point, float)> people)
+        {
+            people = null;
+            var self = game[seat];
+            foreach (ref readonly var r in life.Village.Residents)
+            {
+                if (r.Job == Job.Sleep || MathF.Abs(r.Y - self.Y) > 1.2f) continue;
+                Point offset = r.Position - self.Position;
+                float radius = StreetPassage.Radius(r), edge = radius + Mechanics.SailorRadius;
+                if (offset.Length > edge + .45f || offset.Dot(target - self.Position) <= 0 ||
+                    target.Distance(r.Position) < edge + .2f) continue;
+                people ??= new List<(Point, float)>();
+                people.Add((r.Position, radius));
+            }
+            return people != null;
+        }
+
         // A bedded boar or a resting herd is as solid as a wall and may
         // not move all day. The sailor can see it. When one stands close
         // ahead, find another way on foot over the same ground. A wall
@@ -112,9 +132,12 @@ namespace Labyrinth.Tests.Journey
             return false;
         }
 
-        void Go(Point target, int seat = 0, Point? face = null, Action witness = null, float pitch = -0.08f)
+        void Go(Point target, int seat = 0, Point? face = null, Action witness = null, float pitch = -0.08f,
+                bool surveyed = false)
         {
+            const float arrival = .045f;
             Point origin = game[seat].Position;
+            Point side = (target - origin).Unit.Right;
             float distance = origin.Distance(target);
             int budget = Rules.Hz * (2 + (int)MathF.Ceiling(distance));
             // Turn a load round on the spot before setting off behind.
@@ -123,23 +146,42 @@ namespace Labyrinth.Tests.Journey
                 MathF.Abs(Arc((target - origin).Yaw - game[seat].Yaw)) > 2)
                 Face(target, pitch, seat);
             float best = distance;
-            int stalled = 0, waiting = 0, backing = 0, held = 0;
+            int stalled = 0, waiting = 0, backing = 0, held = 0, pressure = -Rules.Hz - 1;
+            bool yielded = false;
             for (int i = 0; i < budget; i++)
             {
                 Point d = target - game[seat].Position;
-                if (d.Length < 0.045f) return;
+                if (d.Length < arrival) return;
                 bool crowded = HeldUp(seat);
+                if (crowded) pressure = i;
                 if (d.Length < best - .02f) { best = d.Length; stalled = 0; }
                 else if (++stalled >= Rules.Hz && waiting + backing == 0)
                 {
                     List<(Point, float)> seen;
-                    if (crowded)
+                    // A crossing shoulder can push us against the jamb
+                    // and be a stride away by the time we need to back up.
+                    if (i - pressure <= Rules.Hz)
                     {
+                        // Time beside another worker can exhaust 'held'
+                        // before the first standstill. Give oncoming feet
+                        // room to pass before mapping anyone as a barrier.
+                        if (yielded && held >= 2 * Rules.Hz && detours < 8 && WorkerAhead(seat, target, out seen))
+                        {
+                            detours++;
+                            foreach (var p in Passages.Detour(game, target, seat, seen))
+                                Go(p, seat, face, witness, pitch);
+                            detours--;
+                            return;
+                        }
                         waiting = 2 * Rules.Hz;
                         backing = Rules.Hz + Rules.Hz / 2;
                         stalled = 0;
                     }
-                    else if (detours < 8 && AnimalAhead(seat, d, seen = Animals(seat)))
+                    // A second of pressure ends before a resting animal
+                    // even gets up. Keep walking through its ordinary
+                    // response, then look for a detour if still blocked.
+                    else if (stalled >= WildEncounter.Most &&
+                             detours < 8 && AnimalAhead(seat, d, seen = Animals(seat)))
                     {
                         detours++;
                         report.AnimalDetours++;
@@ -150,7 +192,13 @@ namespace Labyrinth.Tests.Journey
                     }
                 }
                 Point motion = d.Unit * MathF.Min(1, d.Length * 7.45f);
-                if (waiting > 0 || backing > 0)
+                // A shoulder or a passing animal can push us sideways
+                // against a jamb. Regain the surveyed line before
+                // continuing. Direct interactions keep their own aim.
+                float drift = d.Dot(side);
+                if ((pressure >= 0 || surveyed) && !crowded && MathF.Abs(drift) > 2 * arrival)
+                    motion = side * Rules.Clamp(drift * 7.45f, -1, 1);
+                else if (waiting > 0 || backing > 0)
                 {
                     if (waiting > 0) { waiting--; motion = default; }
                     else
@@ -158,7 +206,11 @@ namespace Labyrinth.Tests.Journey
                         backing--;
                         Point behind = origin - game[seat].Position;
                         motion = behind.Length > .05f ? behind.Unit : default;
-                        if (backing == 0) best = d.Length + .02f;
+                        if (backing == 0)
+                        {
+                            yielded = true;
+                            best = d.Length + .02f;
+                        }
                     }
                     crowded = true;
                 }
@@ -178,7 +230,7 @@ namespace Labyrinth.Tests.Journey
         void Route(Point target, int seat = 0, Passages map = null)
         {
             map ??= game.HeldBy(seat) ? loaded : foot;
-            foreach (var p in map.Route(game, target, seat)) Go(p, seat);
+            foreach (var p in map.Route(game, target, seat)) Go(p, seat, surveyed: true);
         }
 
         // Check both complete bodies at the threshold. A route ending on

@@ -35,7 +35,26 @@ namespace Labyrinth.Simulation
         bool Near(Sailor p, Point q) => Near(p, q, Floor(q));
 
         public bool CanSleep(int seat) => run != null && !Wipe && !Won ? CanCamp(seat) : crew[seat].Active && !Wipe && !Won &&
-            Holder != seat && !HeldBy(seat) && Near(crew[seat], Harbor.Landing);
+            Holder != seat && !HeldBy(seat) && (Near(crew[seat], Harbor.Landing) || AtBerth(seat));
+
+        bool AtBerth(int seat)
+        {
+            var p = crew[seat];
+            var feet = this[(BodyId)seat];
+            if (feet.On(Support.Other) && GuestBed.Beside(Island, p, out var guest))
+            {
+                for (int i = 0; i < Rules.Crew; ++i)
+                    if (i != seat && guest.TakenBy(Island, crew[i])) return false;
+                return contacts.Clear(p.Position, p.Y + 1.35f, guest.Lip, guest.MatY + .055f, .025f);
+            }
+            if (!feet.On(Support.Ship) || !ShipBerth.Beside(Harbor, p, out var bed)) return false;
+            for (int i = 0; i < Rules.Crew; ++i)
+            {
+                if (i == seat || !crew[i].Occupied || crew[i].Life != Condition.Asleep) continue;
+                if (ShipBerth.Beside(Harbor, crew[i], out var other) && other.Number == bed.Number) return false;
+            }
+            return contacts.Clear(p.Position, p.Y + 1.35f, bed.Lip, bed.MatY + .055f, .025f);
+        }
 
         public bool CanResetWeight(int seat)
         {
@@ -136,10 +155,9 @@ namespace Labyrinth.Simulation
             Body b = this[(BodyId)seat];
             if (crew.CanCastOff(seat))
             {
-                if (b.On(Support.Boat) && Harbor.OnBoat(p.Position, Phase, 0.42f, 0.95f))
+                if (b.On(Support.Boat))
                     return new Interaction(Phase == 0 ? UseAction.Ashore : UseAction.Home);
-                Point bell = Phase == 0 ? Harbor.Berth + new Point(0, Harbor.BoatHalfLength + 0.64f)
-                                        : Harbor.Ship + new Point(0, Harbor.ShipHalfLength - 0.58f);
+                Point bell = Harbor.Recall(Phase);
                 if (b.On(Phase == 0 ? Support.Pier : Support.Ship) && Near(p, bell, Harbor.Deck))
                     return new Interaction(UseAction.Recall);
             }

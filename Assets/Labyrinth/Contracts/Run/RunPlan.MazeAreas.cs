@@ -59,6 +59,40 @@ namespace Labyrinth.Contracts
         public IReadOnlyList<Riser> Risers => risers;
         public Buildings Built { get; } = new Buildings();
 
+        // Radiant heat from the bowl to a resting sailor. The same wall
+        // volumes stop a sight ray. Stairs and moving parts keep their
+        // current heights, so standing over a flame is not standing by it.
+        public bool ByHearth(in Spot fire, Point at, float? feet, RunState run)
+        {
+            float y = feet ?? island.Sample(at).Y;
+            float bed = EmberY(fire);
+            float rise = y - bed;
+            if ((fire.At - at).Squared + rise * rise >= RunRules.FireReach * RunRules.FireReach) return false;
+            return ClearEmbers(fire, at, bed + .8f, y + 1, RunRules.FireReach, run);
+        }
+
+        // The same stones that screen the heat screen the glass.
+        // Measure from the actual coals, including a raised flood stand.
+        public bool ReachesEmbers(in Spot fire, Point at, float y, float range, RunState run)
+        {
+            float from = EmberY(fire) + .8f;
+            float rise = y - from;
+            return (fire.At - at).Squared + rise * rise < range * range &&
+                ClearEmbers(fire, at, from, y, range, run);
+        }
+
+        bool ClearEmbers(in Spot fire, Point at, float from, float to, float range, RunState run)
+        {
+            var walls = island.FittedWalls();
+            for (int i = 0; i < walls.Count; i++)
+            {
+                Block b = walls[i];
+                if (b.Contains(fire.At, range) &&
+                    new MillPart(b, float.NegativeInfinity).Crosses(fire.At, from, at, to, 0, 0)) return false;
+            }
+            return !Built.Crosses(fire.At, from, at, to, run, run.Ticks);
+        }
+
         public AreaKind AreaOf(int bay) => (uint)bay < (uint)areaOf.Length ? (AreaKind)areaOf[bay] : AreaKind.None;
         public AreaKind AreaAt(Point p) => areaOf.Length == 0 ? AreaKind.None : AreaOf(Maze.Find(p));
 
@@ -69,11 +103,17 @@ namespace Labyrinth.Contracts
             RaiseLofts(land, dice, free);
             LeanLadders(land, free);
             PlanRisers(dice);
+            if (Edition < 3) InstallRisers();
             SettleFolk(land, dice, free);
             GrowPuzzles(land, new Dice(Seed, 0x50555a32));
             LayDials(land, dice);
             RaiseStoreys(land, new Dice(Seed, 0x53544f52)); // its own, so that the other areas keep what they had
             FillCourts(land, dice);
+            if (Edition >= 3)
+            {
+                ProtectReturn();
+                InstallRisers();
+            }
         }
 
         // Bays that hold nothing yet and that nobody has to cross.
@@ -203,16 +243,54 @@ namespace Labyrinth.Contracts
                     int delay = Math.Max(20, k * RunRules.RiserPace);
                     risers.Add(new Riser(at, Maze.Ways[d], island.Sample(at).Y, a, b, delay, AreaOf(a)));
                     int[] round = Route(Maze.Heart, Maze.Entry, fallen: true);
-                    if (round.Length > home.Length && round.Length <= first.Length + RunRules.LongestDetour && Whole())
-                    {
-                        Point half = new Point(MathF.Abs(Maze.Ways[d].X), MathF.Abs(Maze.Ways[d].Z)) * Riser.Thick +
-                                     new Point(MathF.Abs(Maze.Ways[d].Z), MathF.Abs(Maze.Ways[d].X)) * Riser.Half;
-                        float y = island.Sample(at).Y;
-                        Built.Add(new Built(BuiltKind.Riser, AreaOf(a), a, at, half, y - 2, y + Riser.Height, key: risers.Count - 1));
-                        break;
-                    }
+                    if (round.Length > home.Length && round.Length <= first.Length + RunRules.LongestDetour && Whole()) break;
                     risers.RemoveAt(risers.Count - 1);
                 }
+            }
+        }
+
+        // The proposed spans still reserve their foundations when furnishing
+        // each court. Keep both ways out once the crew trips the shutters.
+        void ProtectReturn()
+        {
+            if (falls.Count == 0 && risers.Count == 0) return;
+            // Removing a span can only shorten a walk. Compare the
+            // worst short walk with the best long one. This covers any
+            // order of rising, including a wall held down by a body.
+            int oldWay = Route(Maze.Heart, Maze.Entry, shortcut: false).Length;
+            int direct = Route(Maze.Heart, Maze.Entry).Length;
+            int limit = Math.Max(direct, oldWay - Maze.MinimumSaving);
+            var loose = falls.ToArray();
+            var rising = risers.ToArray();
+            falls.Clear();
+            risers.Clear();
+            foreach (var wall in loose)
+            {
+                falls.Add(wall);
+                if (!Useful()) falls.RemoveAt(falls.Count - 1);
+            }
+            foreach (var wall in rising)
+            {
+                risers.Add(wall);
+                if (!Useful()) risers.RemoveAt(risers.Count - 1);
+            }
+
+            bool Useful()
+            {
+                int distance = Route(Maze.Heart, Maze.Entry, fallen: true).Length;
+                return distance > 0 && distance <= limit &&
+                    Route(Maze.Heart, Maze.Entry, shortcut: false, fallen: true).Length > 0;
+            }
+        }
+
+        void InstallRisers()
+        {
+            for (int i = 0; i < risers.Count; i++)
+            {
+                var r = risers[i];
+                Point half = new Point(MathF.Abs(r.Normal.X), MathF.Abs(r.Normal.Z)) * Riser.Thick +
+                             new Point(MathF.Abs(r.Normal.Z), MathF.Abs(r.Normal.X)) * Riser.Half;
+                Built.Add(new Built(BuiltKind.Riser, r.Area, r.From, r.At, half, r.Y - 2, r.Y + Riser.Height, key: i));
             }
         }
 
@@ -232,14 +310,19 @@ namespace Labyrinth.Contracts
             return spots.Count - 1;
         }
 
-        // The highest stone a climb from one side of an edge to the other
-        // has to clear.
-        public float Crest(Point edge, Point along)
+        // Siting a crossing uses the survey, so fitting the surviving
+        // courses cannot move a ladder or displace a later piece of work.
+        public float Crest(Point edge, Point along) => Crest(island.Walls, edge, along);
+
+        static float Crest(IReadOnlyList<Block> walls, Point edge, Point along)
         {
             float top = float.MinValue;
-            foreach (var wall in island.Walls)
+            for (int j = 0; j < walls.Count; j++)
                 for (int i = -1; i <= 1; i++)
-                    if (wall.Contains(edge + along * (i * .5f), .3f)) top = MathF.Max(top, wall.Top);
+                {
+                    Point p = edge + along * (i * .5f);
+                    if (walls[j].Contains(p, .3f)) top = MathF.Max(top, walls.Profile(j).Head(p, .3f));
+                }
             return top;
         }
 
@@ -297,14 +380,15 @@ namespace Labyrinth.Contracts
         {
             Spot b = spots[to], a = spots[b.Link];
             float crest = MathF.Max(a.Y, b.Y) + .12f;
-            return Walled(a, b) ? MathF.Max(crest, Crest((a.At + b.At) * .5f, a.Facing.Right) + .1f) : crest;
+            return Walled(a, b) ? MathF.Max(crest, Crest(island.FittedWalls(), (a.At + b.At) * .5f, a.Facing.Right) + .1f) : crest;
         }
         // The other ladders lead up to a floor. Their foot is number 2.
         static bool Walled(in Spot a, in Spot b) => a.Kind == SpotKind.Hold || a.Arg < 2 && b.Arg < 2;
 
         // Where somebody is, part of the way up a ladder, over a wall or
         // through the air on a rope. The far end is a spot, and so is this one.
-        public void Carry(int to, float u, out Point at, out float y)
+        public void Carry(int to, float u, out Point at, out float y,
+                          Point previous = default, float feet = 0, int ticks = 0)
         {
             Spot b = spots[to], a = spots[b.Link];
             u = Rules.Clamp(u, 0, 1);
@@ -324,6 +408,16 @@ namespace Labyrinth.Contracts
             else if (s < up + over) { at = a.At + span * ((s - up) / over); y = crest; }
             else { at = b.At + b.Facing * reach; y = crest - (s - up - over); }
             if (u >= 1) { at = b.At; y = b.Y; }
+            // An earlier expedition can resume beside a taller fitted wall.
+            // Spread the missing rise over the remaining vertical travel
+            // on that side. On the crossing itself every foot must be clear.
+            if (ticks > 0 && Walled(a, b) && (s < up || s >= up + over) && at.Equals(previous))
+            {
+                float step = all / ticks;
+                float behind = (s < up ? y - step : y + step) - feet;
+                float left = s < up ? up - s : all - s;
+                if (behind > .001f) y -= behind * (left / (left + step));
+            }
             // The ground may bank up towards the foot of the wall.
             y = MathF.Max(y, island.Sample(at).Y + .02f);
         }

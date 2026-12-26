@@ -198,7 +198,7 @@ namespace Labyrinth.World
                 {
                     ref readonly var s = ref pool.Flora[id];
                     if (r.WallCm > 0 && (s.Support & Rooting.Masonry) == 0) continue;
-                    if (!h.Fits(s, light, extra)) continue;
+                    if (!h.Fits(s, light, extra) || !h.Reproduces(s)) continue;
                     float merit = Performance(s, h, layer, light / 255f, supply);
                     if (previous != null && (previous[i].Tree == id || previous[i].Shrub == id ||
                         previous[i].Herb == id || previous[i].Climber == id)) merit += .045f;

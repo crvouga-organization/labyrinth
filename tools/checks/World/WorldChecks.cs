@@ -113,7 +113,7 @@ namespace Labyrinth.Checks
             var failures = new List<ulong>();
             var missed = new List<ulong>();
             var costs = new List<long>();
-            int largest = 0, homes = 0, boats = 0, positive = 0;
+            int largest = 0, homes = 0, boats = 0, rightBank = 0;
             double longest = 0;
             ulong worst = 0;
             int rejects = -1;
@@ -146,12 +146,20 @@ namespace Labyrinth.Checks
                     foreach (SurveyedIsland island in new[] { guest.First, guest.Second })
                     {
                         if (masks.Any(m => m.Seed == island.Seed)) continue;
+                        if (args.Contains("--mill-demand") || seedAt < 0 && seed == seeds[0])
+                            CheckMillOrders(island);
                         var town = (ISettlement)island;
                         DutyWalk(town);
                         Turning(town);
                         homes += town.Homes.Count;
                         if (town.Attendant < 0) boats++;
-                        if (town.Drive.Flow.Z > 0) positive++;
+                        // Measure along the axle to the actual bank wall.
+                        // In a bend, projecting the centre of the room onto
+                        // a local cross-current can place it over the wheel.
+                        var shaft = MillShaft.For(town);
+                        float run = (shaft.Wall - shaft.Start).Dot(shaft.Axis);
+                        Require(run > .256f && shaft.Connected, $"Mill shaft ends short on {island.Seed}, span {run:F3} m");
+                        if (shaft.Axis.Dot(town.Drive.Flow.Unit.Right) > 0) rightBank++;
                         var w = island.Works;
                         var travel = Proof.Verify(island, CancellationToken.None);
                         int halfMetreArea = Walks.District(island);
@@ -193,7 +201,7 @@ namespace Labyrinth.Checks
             }
             Require(costs.Count > 0, "No successful charts");
             Overlap(masks);
-            Console.WriteLine($"{homes} occupied homes, {boats} visiting crews, wheels +Z/-Z {positive}/{masks.Count - positive}.");
+            Console.WriteLine($"{homes} occupied homes, {boats} visiting crews, mills on left/right bank {masks.Count - rightBank}/{rightBank}.");
             if (args.Contains("--sight"))
                 Console.WriteLine($"Walking-height study {missed.Count}/{masks.Count} missed. " + string.Join(", ", missed));
             costs.Sort();

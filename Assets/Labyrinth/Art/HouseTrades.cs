@@ -26,11 +26,11 @@ namespace Labyrinth.Art
             }
             for (int i = 0; i < 3; ++i)
             {
-                V tail = p+u*.43f+n*(.059f+.075f*i)+Y*.019f;
-                V head = tail-u*.792f;
-                Strand(tail,head,.009f,Oak);
-                Tri(tail,tail-u*.138f,tail-u*.035f+Y*.037f,n,i == 0 ? Red : Hemp,Cloth,Linen);
-                Tri(tail,tail-u*.138f,tail-u*.035f+Y*.037f,-n,i == 0 ? Red : Hemp,Cloth,Linen);
+                var shaft = BenchPiece.Shaft(i);
+                var (tail,head) = OnBoard(p,u,n,shaft);
+                Strand(tail,head,shaft.Radius,0xe6b86e);
+                Tri(tail,tail-u*.138f,tail-u*.035f+Y*.037f,n,i == 2 ? Red : Hemp,Cloth,Linen);
+                Tri(tail,tail-u*.138f,tail-u*.035f+Y*.037f,-n,i == 2 ? Red : Hemp,Cloth,Linen);
                 Tri(head+n*.025f,head-n*.025f,head-u*.064f,Y,Iron,Metal,0xd9cab8);
             }
         }
@@ -55,9 +55,10 @@ namespace Labyrinth.Art
             }
             for (int i = 0; i < 3; ++i)
             {
-                V log = p+u*.474f+Y*(i == 2 ? .245f : .09f)+u*(i == 2 ? 0 : (i*2-1)*.094f);
-                Spar(log-n*.255f,log+n*.255f,.092f,.092f,0x875131,Wood,6);
-                Spar(log+n*.255f,log+n*.264f,.074f,.074f,0xeead58,Wood,6);
+                var log = BenchPiece.Log(i);
+                var (cut,endGrain) = OnBoard(p,u,n,log);
+                Spar(cut,endGrain,log.Radius,log.Radius,0x875131,Wood,6);
+                Spar(endGrain,endGrain+n*.009f,.074f,.074f,0xeead58,Wood,6);
             }
         }
 
@@ -76,9 +77,9 @@ namespace Labyrinth.Art
             {
                 V hook = scale+u*(s*.372f)+n*.047f;
                 V dish = hook-Y*.386f;
-                Turn(dish,Metal,8,(0,.083f,Brass),(.072f,.166f,Gold),(.064f,.149f,Brass),(.016f,.018f,Copper));
+                Vessel(dish,Metal,9,hanging:true,(0,.083f,Brass),(.072f,.166f,Gold),(.064f,.149f,Brass),(.016f,.018f,Copper));
                 for (int i = 0; i < 3; ++i)
-                    Strand(hook,dish+Rad(i*Tau/3)*.147f+Y*.065f,.006f,Gold);
+                    Strand(hook,dish+Rad(i*Tau/3)*.154f+Y*.066f,.006f,Gold);
             }
             // The shop keeps its book open. A trader binds the accounts
             // and keeps the cloth in rolls small enough to carry aboard.
@@ -121,7 +122,7 @@ namespace Labyrinth.Art
         void Serve(V p, V u, V n)
         {
             V pot = p-u*.429f-n*.061f;
-            Turn(pot,Metal,10,(0,.187f,Pitch),(.24f,.277f,Copper),(.293f,.232f,Brass),
+            Vessel(pot,Metal,10,(0,.187f,Pitch),(.24f,.277f,Copper),(.293f,.232f,Brass),
                  (.302f,.247f,Gold),(.284f,.214f,Brass),(.14f,.125f,Pitch));
             foreach (int s in Sides)
             {
@@ -133,7 +134,7 @@ namespace Labyrinth.Art
             for (int i = 0; i < 3; i++)
             {
                 V foot = p+u*(.232f*i-.103f)+n*.201f;
-                Turn(foot,Wood,7,(0,.071f,Umber),(.142f,.081f,Teak),(.16f,.082f,Hemp),(.151f,.067f,Pitch));
+                Vessel(foot,Wood,7,(0,.071f,Umber),(.142f,.081f,Teak),(.16f,.082f,Hemp),(.151f,.067f,Pitch));
                 Hoop(foot+u*.081f+Y*.081f,u,Y,.041f,.011f,Brass,Metal,6);
             }
         }

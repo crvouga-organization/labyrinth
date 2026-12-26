@@ -48,10 +48,49 @@ namespace Labyrinth.Contracts
         public float WindowFoot => Sill + (Bench.Face.Equals(Outward) ? .953f : .947f);
         public float WindowHead => WindowFoot + 1.002f;
 
-        public IEnumerable<(Block Span, float Base)> Headers(float top)
+        public IEnumerable<(Block Span, float Base)> Headers(float top, bool treads = true)
         {
             yield return (Span(Door, Outward, 2 * HalfOpening, .349f, top), Lintel);
+            if (!Furnished) yield break;
+            if (RangeSide != 0)
+                yield return (Span(Flue, Cupboard.Face, PipeWidth, PipeWidth, top), Floor + Cupboard.Height);
+            if (Hearth.Length > 0)
+            {
+                yield return (Span(Hearth.Center, Hearth.Face, .843f, .497f, top), Floor + Hearth.Height);
+                yield return (Span(Tap, Counter.Face, .606f, .58f, Floor + Counter.Height + .684f), Floor + Counter.Height);
+            }
+            if (Service.Grindstone.Length > 0)
+                yield return (Service.StoneBearer.On(Floor), Floor + Service.Grindstone.Height);
+            if (Service.Forge.Length > 0)
+            {
+                yield return (Span(Service.Forge.Center, Service.Forge.Face, .497f, .54f, top), Floor + Service.Forge.Height);
+                yield return (Service.IronRack.On(Floor), Floor + ServiceBay.ToolFoot);
+                yield return (Service.JacketRack.On(Floor), Floor + ServiceBay.ShelfFoot);
+            }
             yield return (Span(Window + Bench.Face * .08f, Bench.Face, WindowWidth, WallThickness, top), WindowHead);
+            if (!Loft.Built) yield break;
+            foreach (var part in Loft.Boards())
+                yield return (part, part.Top > Loft.Level ? Loft.Level : Loft.Level - InnLoft.Deck);
+            yield return (Loft.Headboard, Loft.Level);
+            if (Loft.Berths == 2)
+            {
+                yield return (Loft.LinenChest, Loft.Level);
+                yield return (Loft.Ewer, Loft.LinenChest.Top);
+                yield return (Loft.Basin, Loft.LinenChest.Top);
+            }
+            for (int i = 0; i <= Loft.Berths; i++) yield return (Loft.Divider(i), Loft.Level);
+            foreach (var rail in Loft.Rails())
+            {
+                yield return (new Block(rail.Center, rail.Half, Loft.Level + InnLoft.FootRail), Loft.Level);
+                yield return (rail, rail.Top - InnLoft.Cap);
+                int gaps = InnLoft.Gaps(rail);
+                for (int i = 0; i <= gaps; i++)
+                    yield return (Loft.Upright(rail, i), Loft.Level + InnLoft.FootRail);
+            }
+            yield return (Loft.Hanger(true), Loft.Level);
+            yield return (Loft.Hanger(false), Loft.Level);
+            if (treads)
+                for (int i = 0; i < InnLoft.Steps; i++) yield return (Loft.Step(i), Floor);
         }
 
         IEnumerable<Block> Side(Point p, Point face, float width, float top)
@@ -72,6 +111,10 @@ namespace Labyrinth.Contracts
             }
         }
 
+        // Both posts stand proud of the wall and share the threshold.
+        public Block Jamb(int side) =>
+            Span(Door + Outward.Right * (.641f * side), Outward, .15f, 2 * HalfJambDepth, Lintel);
+
         // Mounted once per address. Public walking routes still avoid
         // private property. Resident feet, players and sight all encounter
         // these same upright footprints. A low sleeping pallet is walkable.
@@ -86,7 +129,7 @@ namespace Labyrinth.Contracts
                 foreach (var part in Side(end, -u * s, Depth, high)) yield return part;
                 yield return Span(Door - Outward * .08f + u * (s * (half + HalfOpening) * .5f),
                                   Outward, half - HalfOpening, WallThickness, high);
-                yield return Span(Door + u * (.641f * s), Outward, .15f, 2 * HalfJambDepth, Lintel);
+                yield return Jamb(s);
             }
             // Three enclosing steps along the 1.11 m open door. Stop the
             // first one behind the clear line of the jamb.
@@ -96,9 +139,16 @@ namespace Labyrinth.Contracts
                 Point at = Door - u * (.626f + .28f * t) - Outward * (.204f + .96f * t);
                 yield return Span(at, Outward, i == 0 ? .22f : .34f, .41f, Sill + 2.139f);
             }
+            if (!Furnished) yield break;
             yield return Bench.On(Floor);
             yield return Seat.On(Floor);
             yield return Cupboard.On(Floor);
+            foreach (var fit in PublicFittings()) yield return fit.On(Floor);
+            if (Loft.Built)
+            {
+                yield return Loft.EndWall;
+                foreach (var part in Loft.Cheek()) yield return part;
+            }
         }
     }
 }

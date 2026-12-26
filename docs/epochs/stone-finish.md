@@ -60,6 +60,48 @@ state. The chart, fitted solids, navigation, simulation, sound, shutter
 motion, reach, clues, recovery and old charts without an atlas keep their
 owners. Neither the observer nor the route feeds the fit.
 
+## A broken head above a falling bank
+
+An unbroken survey block takes the height needed over its highest fill.
+At mount, `Stonework.Fit` compares the grade at the ends and centre of
+each 12 m bay. The outer face has a room on just one side. An interior
+end can lose its bond only on a wall at least one bay tall without a high
+return. Keep the original seats beside roofs, working water and mechanisms.
+The surveyed lift, older chart bytes and occupied width stay fixed.
+
+For an end lower than the high point by `s` metres, use `s + d × h` metres
+of loose head, where `d` is the surveyed fracture fraction and `h` is the
+remaining height above the 3.16 m bearing. A transverse arm or straight
+continuation carries the corner up to its own head. On the weaker end,
+remove at most two whole courses above that support. Equal ends retain
+their bond. Sample the remaining half-span and its flanks at 0.50 m
+spacing to keep the bearing above the occupied grade. This estimates
+failure from measured exposure and retained depth. It cannot date a
+particular rockfall.
+
+Each surviving lift above a ledge rests one stone back from the previous
+one. The first leaves two thicknesses exposed. Keep the top at the centre
+of the bay. The same nested rectangles give the mesh its risers, give
+light, sound, wildlife and collision their openings and locate the upper
+holds. A sound crossing several nested blocks in one bay loses energy once.
+At the foot, the rise of the bank, parent rock and loss set the batter.
+An ordinary end-to-end seam keeps the damp colour of the neighbouring face.
+
+Climbers start at the ground or at their own surviving step. Once the
+near leaves have competed for space, broad exterior sprays at least 0.60 m
+wide keep a two-triangle silhouette between the edge midpoints of the same
+living card. Their zero distance byte leaves the change to the bed. The
+near and distant models exchange at 60 m on departure and 55 m on approach.
+Twigs and the smaller shoots still thin out. The distant shape approximates
+a mass of leaves and does not add a plant to the survey.
+
+`CheckRetreat` heals one fracture at a site with less than a course of fall
+and checks the distant heads. `StoneFit.Crowns` crosses each ledge above
+and below its head, with the same test for the sight ray and a bird call.
+`CheckMantle` compares the two presentations of an identical shoot and
+checks both sides of a stepped bearing. Keep the atmosphere, passing
+traffic and sightline controls separate from the fit.
+
 ## What the builders can reach
 
 * Measure the total run at the foot and the area of both exposed faces
@@ -67,7 +109,10 @@ owners. Neither the observer nor the route feeds the fit.
   square root of that ratio. On the upper banks also allow for area over
   33,900 m². Keep the finer cuts within reach of hands and cargo. Fitted
   extensions rise in courses one wall thickness high. Keep the crest at
-  the surveyed height over the centre and both returns.
+  the fitted height over its centre and supported returns. Keep the lower
+  half of the fitted coping continuous. Its depth is at most 99 cm, so
+  even the deepest cut leaves a bearing above a spring set one half
+  thickness (65 cm) below the head.
 * The wall record identifies the ground below the foundation. Use its
   colour and resistance as local evidence. The two loose sediment types
   share the existing earth tone. The survey cannot trace a particular
@@ -78,8 +123,16 @@ owners. Neither the observer nor the route feeds the fit.
   by another arm has no second face.
 * At rising ground and a turn, carry a broader return to the foot. Cut
   the 1.30 m square at each joint out of every arm. The tallest surviving
-  arm owns the exposed faces. Pull the field back 20–25 cm inside the
-  contact plane, then bring the heavier ties forward within that space.
+  arm owns the exposed faces. The [settled courses](ruins.md#replaying-the-footing)
+  leave the next bank exposed. Rebate a bare bank 11.8–15.2 cm inside
+  its contact plane, depending on the resistance of the parent rock.
+  Keep a lined wall within 10 cm of the arris. Bring the heavier ties
+  forward within that space. Let the last dressed stone slope out to
+  the coping, with a darker underside to the drip. The upper two
+  courses dry in the open. The foot retains its wet splash line.
+  Split a long header at the diagonal like its mitred return. A steep
+  blue wash on a single flat panel once put window glass on a wet
+  corner of 21, 3.23 m tall.
   The transverse screen by the offering is one short wall with two
   bevelled ends. The courses run through it. Both paths around it stay open.
 * Read precincts from built sites in the adjoining 12 m bay. For the
@@ -108,14 +161,95 @@ owners. Neither the observer nor the route feeds the fit.
   bearing faces stop at the measured opening, leaving the leaf's
   existing 10 mm running clearance. The fixed wall carries the guides.
   The mechanism owns the lifting tackle and moving parts.
-* Preserve the blind lookout and the relief cut into the offering stone.
-  The rim, recess and shaft share their edges. The outer ring of a cornice
-  starts at the shaft. Avoid embedding a second slab in the same volume.
+* Keep the relief cut into the offering stone. The rim, recess and shaft
+  share their edges. The outer ring of a cornice starts at the shaft.
+  Avoid embedding a second slab in the same volume.
 * Damp, flood level, shade, salt, wind, age, roots and local fracture
   affect the foot and exposed arrises. Sheets of rain collect below a
   damaged cap and end at a surviving roof. This is a fixed stain. Live
   rain, contact, play and the fitting of climbers still use their existing
   owners.
+
+## At the outer shutter
+
+The eight-metre haul road survives on the chart. On 7 its last stone
+stopped about 3.6 m before the entrance. Inside, the first court had no
+neighbour across the gate. Reading only its graph links left a strip of
+grass across the opening. Keep that graph and the same walk. Fit the
+crossing to the recovered road end and the surviving piers on mount.
+
+* Only a surviving road that ends on the centre of the shutter and
+  approaches along its axis can supply the landing. Dress the last four
+  half-metre rows across the three-metre cart bed. Leave a gutter at each
+  edge. Break the joints in alternating rows. Split a header where one
+  stone cannot follow the grade. The fitted triangles supply the cover
+  mask. Footsteps hear the same stone and snouts find no loose soil there.
+* Leave the leaf's 0.80 m half-depth and the next 0.35 m for the guides
+  and shoes. The unpaved strip carries the pressure of the old traffic.
+  Use the stronger of the surviving road trace and the ancient traffic
+  scaled by the fraction of road depth left. Present traffic can reinforce
+  the outside approach. The centre is worn most. Fade across the shoulders
+  and back to the court's own paths by its centre. The first court keeps
+  its own material and joints. Its normal slab test, sole contacts, terrain
+  and grass share that pressure. Losing the road removes the landing and
+  this source of wear.
+* A timber weather hood bears on both guide cheeks. Above the five-metre
+  lift keep 60 mm clear and 540 mm of stone over each bearing. Take the
+  weaker surviving head at the two edges of each socket. With more stone
+  above it the arm can carry up to three additional courses. Moisture sets
+  the fall away from the shoes. Keep the bracket off a steep bank and
+  omit the span where a seat has gone. The corbels, arms and boards add
+  finite solids to the same contact bank as the stone for movement,
+  sight, weapons and sound. Iron end work fits within the timber profile.
+  This is a dry-fit model. Water runoff and further decay are not simulated.
+
+Remove the recorded road and lower a single bearing in separate trials.
+Check both directions through the open gate and vertically through the
+hood. Check each loaded turning envelope and the full sweep of each
+existing climb. In the court, reject any fitted floor crossing the
+working bed of the shutter. Retain the earlier editions, chart,
+mechanism, travel and alternate routes.
+
+## The gate watch
+
+The old army chooses a view of the pass and surveys the height needed to
+see over the bank. Its patrol road ends outside the square footing. At
+mount, `GateWatch` keeps those coordinates, the grade and the sampled
+outlook. The nearest surviving road end chooses the entrance. At an
+exact corner favour the clockwise wall. Trace the last two turns of
+flagstones from the surviving track to the sill and exclude growth from
+that strip and the plinth. Ground beyond the cleared edge keeps the
+original survey. Neither the expedition nor its camera enters the choice.
+
+The room starts 60 mm above the finished grade. Wind around a 397 mm
+radius stone newel at 18 treads per turn, with at most 170 mm rise per
+tread. At 803 mm walking radius a 20° wedge advances 275 mm perpendicular
+to its first spoke. Choose the largest whole millimetre rise whose contact
+face still has an upward normal above 0.85. This is the same threshold
+used by a resting boot. The inner edge near the newel is steeper. On 7
+the old 22 treads gave about 0.831 at the walking line. The new 24 give
+0.852. Stop 890 mm below the surveyed rim. Cut each light above a real
+tread and leave room below the landing. Never cut into the door. The
+plinth, wall pieces, slit positions, stair and guard supply the Workshop,
+physical contact, sight, carried gear, footfalls and plant clearance.
+The walker follows the continuous pitch through the nosings. Sight uses
+the individual stone wedges. Small ironwork, pegs and the timber facing
+remain within the wall allowance. The apple can rest in the room or on
+the flat landing if the full fruit fits. Its two resting levels use the
+same distinction as a bridge. The stem of the lighthouse still uses its
+own base, orientation and height.
+
+[English Heritage on Pike Hill](https://www.english-heritage.org.uk/visit/places/pike-hill-signal-tower-hadrians-wall/history/)
+informed the need for a line of sight. The [Colchester Castle survey](https://colchesterheritage.co.uk/api/LibraryLinkWebServiceProxy/FetchResource/2701/full_2701.pdf#page=110)
+informed the relationship of the treads, central newel and enclosing wall.
+The dimensions above come from the game's plinth and walking envelope.
+
+Rotate a finite piece of patrol road through a quarter turn and require
+the entrance and landing to follow it. The surveyed hill, view, lift and
+tread count must stay fixed. Probe both edges of every opening through
+the mesh, independently of the contact pieces. Walk the stair in both
+directions and restore midway and on the landing. The wider run includes
+the taller watch on 8115 and diagonal approaches on 13 and 104.
 
 ## Tests and review
 
@@ -126,10 +260,29 @@ across the junctions, both sides of falls and screens and the blind
 lookout. Recover both cheeks of each surviving header and check the seat
 under them. Fit the actual material panels. Change fracture in one cell
 and require settling at the coping and the identical stream of distant
-triangle corners past 24 m. Keep the damp and roof removal tests.
+triangle corners past 24 m. Refit the same island through the trial
+before making that change. Keep the chart's geology and woodland flags.
+Omitting them shifted a road stone normal on 25, almost 191 m from
+the altered wall. Keep the damp and roof removal tests.
 Count packed vertices at 40 bytes and indices at four. Keep the fixed batch
 within 215,000 triangles and 21 MiB, with no new material, pass or per-frame
 work. Report page counts and time the fit separately from generation.
+
+Probe the actual upper triangles along the two bearing lines of every
+full bay at 65 cm spacing, even with no vault above it. The separate
+74-page water-gallery study sampled the middle and both ends of the
+1.14 m wide seat on each side of 320 trial ribs. The first 28 cm inset left
+gaps on 0, 12, 32 and the last unsigned 64-bit seed. The worst gap was
+71.4 mm on 0. With a 65 cm inset and the protected coping, the lowest
+of those 1,920 readings was 311.8 mm above the spring, also on 0.
+
+The subsequent fit allowed for the ladder lean, relief and open court.
+On the same charts, 70 districts carried 321 ribs on 294 distinct
+wall arms in 173 bays. Removing the first left support in each of those
+districts removed its arch. The other four districts had no fit on
+8100, 8109, 8071652 and 7679935856108734579. Among the 1,926 readings
+under surviving ribs, the least cover over a seat was 309.7 mm on 0
+and the deepest measured cut below a crest was 370.2 mm on 12.
 
 Keep paired 1.60 m Mesa studies on 0–19, 45, 50, 58, 71, 85, 141 and
 17006615830714479641. Reuse the mounted chart, viewpoints, clock and sun

@@ -44,7 +44,7 @@ namespace Labyrinth.Checks
             var gate = island.Works.Entrance;
             var walk = new EyeLight(island);
             float stands = Harbor.Deck + 1.7f, most = 1, step = 0, before = 0;
-            Point sea = new Harbor(island.Port.Landing).Ship;
+            Point sea = island.Port.Harbor.Ship;
             Require(new EyeLight(island).Adapt(new Vector3(sea.X, stands, sea.Z), light, 0) == 1, "the deck of the ship lies in the shade of a wall");
             const float frame = 1 / 60f, pace = 5;
             for (int i = 0; i < 900; i++)

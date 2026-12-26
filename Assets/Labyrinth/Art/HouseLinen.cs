@@ -58,17 +58,21 @@ namespace Labyrinth.Art
             // shoulder of the mat before turning it down.
             float loft = .009f+.009f*Rules.Ease((26-island.Climate.HeatC)/26);
             float fold = h.Shortfall > 0 ? .145f : .283f;
+            // Keep the tuck and both edges on the shorter divisions
+            // where the quilt is seen through a room screen.
+            int folds = room.Counter.Length > 0 ? 4 : 6;
             V Edge(int i, float z, float lift)
             {
-                float x = (i-3)*(i == 0 || i == 6 ? .156f : .216f);
-                float tuck = i == 0 || i == 6 ? -.040f : loft+.005f*Sin(3*i+z*5);
+                bool edge = i == 0 || i == folds;
+                float x = (i - folds*.5f)*(edge ? .936f/folds : .864f/(folds-2));
+                float tuck = edge ? -.040f : loft+.005f*Sin(3*i+z*5);
                 return top+across*x+along*z+Y*(lift+tuck);
             }
             void Band(float a, float b, int from, int to, float low = 0, float high = 0)
             {
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; i < folds; i++)
                 {
-                    float fade = i == 0 || i == 5 ? .78f : 1;
+                    float fade = i == 0 || i == folds-1 ? .78f : 1;
                     Panel(Edge(i,a,low),Edge(i+1,a,low),Edge(i+1,b,high),Edge(i,b,high),Y,
                           Tint(from,fade),Cloth,Tint(to,fade));
                 }
@@ -112,18 +116,24 @@ namespace Labyrinth.Art
                     Panel(hem-run,hem+run,hem+run-along*(s*.014f),hem-run-along*(s*.014f),Y,Pitch,Cloth);
                 }
             }
-            V crown = At(room.Pillow,room.MatY);
+            Pillow(At(room.Pillow,room.MatY),across,along,room.PillowY-room.MatY,2);
+        }
+
+        // Both kinds of mattress use the same linen. Keep a vertex
+        // at the measured crown that takes the sleeper's head.
+        void Pillow(V crown, V across, V along, float rise, int rows)
+        {
             V Puff(float x, float z)
             {
-                float height = (1-x*x)*(1-z*z)*(room.PillowY-room.MatY);
+                float height = (1-x*x)*(1-z*z)*rise;
                 return crown+across*(x*Interior.PillowWidth*.5f)+along*(z*Interior.PillowLength*.5f)+Y*height;
             }
             for (int i = -2; i < 2; i++)
-            for (int j = -2; j < 2; j++)
+            for (int j = -rows; j < rows; j++)
             {
-                float x = i*.5f, z = j*.5f;
-                Panel(Puff(x,z),Puff(x+.5f,z),Puff(x+.5f,z+.5f),Puff(x,z+.5f),Y,
-                      j == -2 ? 0xc7945e : Linen,Cloth,j == 1 ? Hemp : Linen);
+                float x = i*.5f, z = j/(float)rows, next = (j+1)/(float)rows;
+                Panel(Puff(x,z),Puff(x+.5f,z),Puff(x+.5f,next),Puff(x,next),Y,
+                      j == -rows ? 0xc7945e : Linen,Cloth,j == rows-1 ? Hemp : Linen);
             }
         }
 
@@ -131,7 +141,7 @@ namespace Labyrinth.Art
         // tiers below it hold the actual closing balance, up to six sacks.
         void Cupboard(Residence home, Interior room, MarketRole role, int frame, int dye, float wear)
         {
-            var fit = room.Cupboard;
+            var fit = room.Dresser;
             V p = At(fit.Center,room.Floor);
             V n = At(fit.Face,0), u = V.Cross(Y,n);
             V end = u*(fit.Length*.5f-.038f);
@@ -140,7 +150,7 @@ namespace Labyrinth.Art
             foreach (int s in Sides)
             {
                 V post = p+end*s;
-                Slab(post+Y*(fit.Height*.5f),u*.066f,Y*fit.Height,n*.453f,wood);
+                Between(post+Y*(fit.Height*.5f),u*.066f,Y*fit.Height,n*.453f,wood);
                 V foot = post+n*.236f;
                 Batten(foot+Y*.352f,u*.088f,Y*.698f,n*.036f,frame,0x58402c);
             }
@@ -148,22 +158,37 @@ namespace Labyrinth.Art
             Batten(top-Y*.052f+n*.259f,u*fit.Length,Y*.053f,n*.026f,frame);
             Panel(p-end-n*.212f,p+end-n*.212f,top+end-n*.212f,top-end-n*.212f,n,0x372622,Wood,Pitch);
             int places = home.Residents;
+            float pitch = Min(.408f,(fit.Length-.14f)/places);
             for (int row = 0; row < 2; row++)
             {
                 V shelf = p+Y*(.132f+.278f*row);
                 Slab(shelf-Y*.021f,u*(fit.Length-.108f),Y*.042f,n*.478f,Umber);
                 for (int slot = 0; slot < places && row*places+slot < home.Stores; slot++)
                 {
-                    V foot = shelf+u*((slot-(places-1)*.5f)*.408f)+n*.018f;
+                    V foot = shelf+u*((slot-(places-1)*.5f)*pitch)+n*.018f;
                     int bag = row == 0 ? 0xb78a51 : 0xd69c5b;
-                    Turn(foot,Cloth,6,(0,.137f,bag),(.12f,.165f,bag),(.202f,.043f,Hemp),(.225f,.052f,Pitch),
-                         (.236f,.059f,Linen));
+                    // A packed sack settles onto four corners. Pull its
+                    // shoulders up into a gathered neck and folded mouth.
+                    V tie = foot+Y*.203f+u*((slot%2 == 0 ? 1 : -1)*.021f);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        V axis = (k%2 == 0 ? u : n)*(k < 2 ? 1 : -1);
+                        V side = V.Cross(Y,axis);
+                        V a = axis-side, b = axis+side;
+                        V left = foot+a*.116f+Y*.101f, right = foot+b*.116f+Y*.101f;
+                        V l = tie+a*.026f, r = tie+b*.026f;
+                        Panel(foot+a*.095f,foot+b*.095f,right,left,axis,Tint(bag,.68f),Cloth,bag);
+                        Panel(left,right,r,l,axis+Y*.88f,bag,Cloth,Hemp);
+                        V d = tie+a*.049f+Y*.027f, e = tie+b*.049f+Y*.027f;
+                        Panel(l,r,e,d,axis-Y*.8f,Pitch,Cloth,Linen);
+                        Tri(d,e,tie+Y*.014f,Y,Linen,Cloth,Pitch);
+                    }
                 }
             }
 
             // One bowl per mouth. The longer end of the towel hangs over
             // the near edge. The handled pot keeps water clear of the bags.
-            V runner = top-u*.164f+Y*.004f;
+            V runner = top-u*(room.RangeSide == 0 ? .164f : 0)+Y*.004f;
             float span = .23f+.115f*(places-1);
             V lip = runner+n*.28f;
             Panel(runner-u*span-n*.217f,runner+u*span-n*.217f,lip+u*span,lip-u*span,Y,dye,Cloth,Tint(dye,1.1f));
@@ -175,6 +200,7 @@ namespace Labyrinth.Art
                 V c = runner+u*((i-(places-1)*.5f)*.279f)+n*(i == 1 ? -.058f : .067f);
                 Earthenware(c,role == MarketRole.Fisher ? 0x459090 : 0xd9833d,.118f,.104f);
             }
+            if (room.RangeSide != 0) return;
             V crock = top+u*(fit.Length*.5f-.197f);
             WaterJug(crock,u,.384f,role == MarketRole.Innkeeper ? 0x408380 : 0xbe6039);
         }
@@ -182,20 +208,18 @@ namespace Labyrinth.Art
         void Earthenware(V p, int glaze, float radius, float height)
         {
             V rim = p+Y*height;
-            Spar(p,rim-Y*.012f,radius*.52f,radius,glaze,Metal,7,false);
-            Spar(rim-Y*.012f,rim,radius,radius*.95f,0xffcd87,Metal,7,false);
             for (int i = 0; i < 7; ++i)
             {
-                V a = rim+Rad(i*Tau/7)*(.95f*radius);
-                V b = rim+Rad((i+1)*Tau/7)*(.95f*radius);
-                Tri(a,b,p+Y*(height*.32f),Y,Tint(glaze,.84f),Metal,Pitch);
+                V a = Rad(i*Tau/7)*radius, b = Rad((i+1)*Tau/7)*radius;
+                Panel(p+a*.52f,p+b*.52f,rim+b,rim+a,a+b-Y*radius,glaze,Metal,0xffcd87);
+                Tri(rim+a,rim+b,p+Y*(height*.32f),Y,Tint(glaze,.84f),Metal,Pitch);
             }
         }
 
         void WaterJug(V p, V side, float h, int glaze)
         {
-            Turn(p,Metal,8,(0,h*.207f,glaze),(.49f*h,.355f*h,glaze),(.76f*h,.145f*h,glaze),
-                 (.92f*h,.142f*h,0xf4bf80),(.994f*h,.180f*h,glaze),(h,.147f*h,0x4c2823));
+            Turn(p,Metal,7,(0,h*.207f,glaze),(.49f*h,.355f*h,glaze),(.78f*h,.145f*h,glaze),
+                 (.96f*h,.180f*h,0xf4bf80),(h,.147f*h,0x4c2823));
             V a = p+Y*(h*.78f)+side*(.13f*h), b = a+side*(.30f*h)+Y*(.04f*h);
             V c = b+side*(.058f*h)-Y*(h*.276f);
             Beam(a,b,h*.068f,glaze,Metal);

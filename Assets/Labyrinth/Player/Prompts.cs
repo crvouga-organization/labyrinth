@@ -26,8 +26,23 @@ namespace Labyrinth.Player
                 Condition.Awake when sailor.StrikeTicks > 0 => view.HunterHealth == 0
                     ? "Cat slain  /  Recovering"
                     : view.HunterStun > 0 ? "Cat stunned  /  Recovering" : "Recovering",
-                _ => ""
+                _ => BedStatus(view)
             };
+        }
+
+        // Label a confirmed offer, or identify the other occupant from
+        // the same snapshot, even if they disconnected while resting.
+        // Range alone must never advertise a place as free.
+        internal static string BedStatus(PlaySnapshot view)
+        {
+            for (int i = 0; i < view.Offers.Count; i++)
+                if (view.Offers[i].Kind == OfferKind.Sleep)
+                    return GuestBed.Beside(view.Island, view.Crew[view.Seat], out _) ? "Free inn bed" : "";
+            for (int i = 0; i < view.Crew.Count; i++)
+                if (i != view.Seat && view.Crew[i].Life == Condition.Asleep &&
+                    GuestBed.Beside(view.Island, view.Crew[view.Seat], out var bed) &&
+                    bed.TakenBy(view.Island, view.Crew[i])) return "Inn bed in use";
+            return "";
         }
 
         public static string Describe(PlayOffer offer, Sailor sailor, bool returning = false,
@@ -87,9 +102,9 @@ namespace Labyrinth.Player
                 OfferKind.Latch => "E   Set the return lever",
                 OfferKind.TakeFruit => "E   Take apple",
                 OfferKind.DropFruit => "Q   Set down apple",
-                OfferKind.GripWeight => "E   Grip the weight",
+                OfferKind.GripWeight => "E   Grip the barrel",
                 OfferKind.ReleaseWeight => "E   Let go",
-                OfferKind.RecoverWeight => "R   Recover the weight",
+                OfferKind.RecoverWeight => "R   Recover the barrel",
                 OfferKind.Sleep => "Z   Rest until dawn",
                 OfferKind.Next => $"N   Sail to the next island  /  Credit {sailor.Credit}",
                 OfferKind.Retry => "N   Begin again",

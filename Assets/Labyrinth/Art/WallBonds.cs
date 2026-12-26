@@ -17,6 +17,7 @@ namespace Labyrinth.Art
         sealed class StoneArm
         {
             public Block Wall;
+            public Stonework.Crown Profile;
             public SiteRecord Ruin;
             public Point Along;
             public float Foot, Hard, Loss, Half, Cap;
@@ -48,8 +49,23 @@ namespace Labyrinth.Art
             public void Take(StoneArm arm, Point direction)
             {
                 Arms[Side(direction)] = arm;
-                if (Owner == null || arm.Wall.Top > Owner.Wall.Top) Owner = arm;
+                if (Owner == null || arm.Profile.Head(Center) > Owner.Profile.Head(Center)) Owner = arm;
                 Foot = Min(Foot, arm.Foot);
+            }
+
+            // The last through-stone on a lower cross wall continues at
+            // the same elevation into the face of the taller structure.
+            public float Cross(Point normal, float above, float below)
+            {
+                float level = above;
+                void Try(StoneArm arm)
+                {
+                    if (arm == null || arm.Screen || arm.Jamb != 0 || arm.Light != 0) return;
+                    if (arm.Spring > level && arm.Spring < below) level = arm.Spring;
+                }
+                Try(Arms[Side(normal)]);
+                Try(Arms[Side(-normal)]);
+                return level;
             }
 
             // Short returns leave a much longer side exposed. Carry the
@@ -59,7 +75,7 @@ namespace Labyrinth.Art
                 var across = Arms[Side(outward)];
                 if (across != null) return .16f;
                 var back = Arms[Side(-outward)];
-                if (back != null) return .71f + .46f * Rules.Ease((head - back.Wall.Top) / 6);
+                if (back != null) return .71f + .46f * Rules.Ease((head - back.Profile.Head(Center)) / 6);
                 int k = Side(outward);
                 return Arms[(k + 1) % 4] == null || Arms[(k + 3) % 4] == null ? 1.1f : .075f;
             }
@@ -161,7 +177,8 @@ namespace Labyrinth.Art
             foreach (var s in atlas.Ruins.Sites)
             {
                 if (s.Kind is not (Feature.Ruin or Feature.Rubble)) continue;
-                var b = finishedWalls[i];
+                var profile = finishedWalls.Profile(i);
+                var b = profile.Bed;
                 var parent = atlas.Ancients.Sites[s.Parent - 1];
                 var wear = atlas.Ruins[s.Cell];
                 Point axis = b.Half.X > b.Half.Z ? EastWall : NorthWall;
@@ -189,9 +206,9 @@ namespace Labyrinth.Art
                     .26f * wear.Roots / 255f + .19f * (1 - s.Year / 3200f));
                 var arm = new StoneArm
                 {
-                    Wall = b, Along = axis, Half = half, Ruin = s, Foot = foot,
+                    Wall = b, Profile = profile, Along = axis, Half = half, Ruin = s, Foot = foot,
                     Hard = atlas.Land[parent.Source].Resistance / 255f, Loss = damage, Rock = rock,
-                    Lifts = (int)Round((b.Top - island.Walls[i].Top) / Stonework.Thickness),
+                    Lifts = System.Math.Max(0, (int)Round((b.Top - island.Walls[i].Top) / Stonework.Thickness)),
                     Cap = Min((b.Top - foot) * .19f, .45f + .54f * damage)
                 };
                 if (half < Stonework.Bay / 2) FindGuide(atlas, arm);
@@ -228,8 +245,9 @@ namespace Labyrinth.Art
             // Tall districts spend the same detail on working edges and
             // bring up fewer, broader blocks for the upper banks.
             float area = 0;
-            foreach (var arm in arms) area += 4 * arm.End * (arm.Wall.Top - arm.Ruin.Y);
+            foreach (var arm in arms) area += 4 * arm.End * ((arm.Profile.Stepped ? arm.Profile.Upper.Top : arm.Wall.Top) - arm.Ruin.Y);
             float highBond = Max(bond, Sqrt(area / 33900));
+            Shelter(island.EntranceShelter());
             foreach (var arm in arms)
             {
                 if (arm.Slab) LightScreen(atlas, arm);
@@ -290,7 +308,7 @@ namespace Labyrinth.Art
         void Quoin(IslandAtlas atlas, Dictionary<Point, WallBay> bays, StoneJoint joint)
         {
             var arm = joint.Owner;
-            float head = arm.Wall.Top;
+            float head = arm.Profile.Head(joint.Center);
             Point p = island.Frame.ToGeographic(joint.Center);
             var state = atlas.Ruins[SurveyGrid.Index(p)];
             float grain = Vein(p, head, arm.Hard);
@@ -304,6 +322,7 @@ namespace Labyrinth.Art
                 var prev = joint.Arms[(k + 3) % 4];
                 var next = joint.Arms[(k + 1) % 4];
                 V n = At(WallSides[k], 0), u = At(WallSides[(k + 1) % 4], 0);
+                bool seam = prev != null && next != null && other == null && joint.Arms[(k + 2) % 4] == null;
                 float left = other == null && prev == null ? WallRadius - nick : WallRadius;
                 float right = other == null && next == null ? WallRadius - nick : WallRadius;
                 V a = center + n * WallRadius - u * left, b = center + n * WallRadius + u * right;
@@ -311,7 +330,7 @@ namespace Labyrinth.Art
                 bool chamfer = right < WallRadius;
                 V c = center + u * WallRadius + n * right;
                 if (chamfer) Tri(center, b, c, Y, dry);
-                float low = other?.Wall.Top ?? joint.Foot;
+                float low = other?.Profile.Head(joint.Center) ?? joint.Foot;
                 if (head - low < .0001f) continue;
                 (float start, float end) Eave(StoneArm support, int sign)
                 {
@@ -334,9 +353,22 @@ namespace Labyrinth.Art
                     float target = low + height * (row + 1) / count;
                     float cut = Vein(p, target, arm.Hard);
                     float to = row == count - 1 ? head : target + (cut - .5f) * .54f;
-                    int face = Tint(dry, .73f + .32f * cut);
+                    float reveal = Rules.Ease((at - arm.Ruin.Y - 2) / 5);
+                    int face = Tint(dry, (.76f + .31f * cut) * (1 - reveal * (.13f + .22f * grain)));
+                    if (to == head) face = Mix(face, 0xf1d8a5, .19f + .33f * arm.Hard);
                     float damp = state.Damp / 255f;
                     int heel = Mix(face, dark, .18f + .61f * Rules.Ease((arm.Ruin.Y + .91f - at) * .81f) + .17f * damp);
+                    heel = Tint(heel, 1 - reveal * (.26f + .09f * arm.Loss));
+                    if (seam)
+                    {
+                        // No buttress here. The courses keep the stain of
+                        // the adjoining face through the end-to-end bond.
+                        float wet = damp + (1 - damp) * state.Shade / 255f;
+                        float fall = Rules.Ease((head - to) / (2 * Stonework.Thickness));
+                        int body = Mix(arm.Rock, dark, (.40f + .52f * wet) * fall);
+                        face = Tint(body, (.84f + .25f * cut) * (1 - .26f * fall));
+                        heel = Tint(Mix(body, dark, wet), .52f + .19f * cut);
+                    }
                     V baseAt = Y * (at - head), top = Y * (to - head);
                     if (at < before.end && to > before.start || at < after.end && to > after.start)
                     {

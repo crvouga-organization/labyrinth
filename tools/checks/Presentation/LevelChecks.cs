@@ -136,6 +136,29 @@ namespace Labyrinth.Checks
             }
             pick.Choose(lamps.GetRange(0, 5), Vector3.Zero, ReadOnlySpan<Vector4>.Empty);
             for (int i = 0; i < 5; i++) Require(pick.Share[i] == 1, "few lamps all burn");
+
+            // The flame is measured from the coals, including a raised bed.
+            // A side plane can still receive light from a fire just out of view.
+            var side = new Vector4[] { Vector4.UnitX };
+            foreach (float bed in new[] { 0, 1.25f })
+            {
+                var source = new Vector3(-HearthLight.Range, bed + HearthLight.Height, 0);
+                float bottom = bed + HearthLight.Flame;
+                Require(source.Y > bottom && source.Y < bottom + HearthLight.Rise, "fire light outside the flame");
+                var step = Vector3.UnitX * .01f;
+                Require(LampPick.Touches(source + step, HearthLight.Range, side)
+                     && !LampPick.Touches(source - step, HearthLight.Range, side), "lamp lost the edge of its range");
+            }
+            // Watch the same burning source for a minute, through both beats.
+            float low = HearthLight.Power, high = low;
+            for (int frame = 0; frame < 3600; ++frame)
+            {
+                float power = HearthLight.Power * HearthLight.Flicker(frame / 60f);
+                low = Math.Min(low, power);
+                high = Math.Max(high, power);
+            }
+            Require(low > 0 && low < .85f * HearthLight.Power && high > 1.15f * HearthLight.Power,
+                "a lit fire died or lost one of its two beats");
         }
 
         static void CheckSpare()
@@ -200,7 +223,7 @@ namespace Labyrinth.Checks
         // Farther never means finer, and a level holds on at its edge.
         static void CheckLevelRule()
         {
-            float focus = Levels.Focus(1.17f, 1664);
+            float focus = Levels.Focus(FrameFacts.VerticalFov, 1664);
             int now = 0;
             for (float m = 0; m < 400; m += .5f) { int next = Levels.At(m, focus, now); Require(next >= now, "a step away came nearer"); now = next; }
             Require(now == Levels.Errors.Length, "the far level never shows");

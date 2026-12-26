@@ -32,6 +32,9 @@ namespace Labyrinth.Checks
         static void LifeChecks(string[] args)
         {
             ReciprocalSteps();
+            if (args.Length > 2 && args[1] == "--quay") { QuayDays(args[2..]); return; }
+            if (args.Length > 2 && args[1] == "--benches") { BenchDays(args[2..]); return; }
+            if (args.Length > 2 && args[1] == "--tavern") { TavernDays(args[2..]); return; }
             if (args.Length == 2 && args[1] == "--occupations") { OccupationChecks(); return; }
             if (args.Length > 2 && args[1] == "--families") { FamilyDays(args[2..]); return; }
             if (args.Length > 1 && (args[1] == "--index" || args[1] == "--survey"))
@@ -109,7 +112,7 @@ namespace Labyrinth.Checks
                     v.Farmer == fixture.GetProperty("farmer").GetInt32() && v.Birds.Length == 7, "field census");
             var audit = new LifeAudit(site, v);
             var q = FieldIsland.Read(fixture.GetProperty("obstacle_m"));
-            var crew = new[] { LifeWitness(site, new Harbor(site.Port.Landing).Seat(0)) };
+            var crew = new[] { LifeWitness(site, site.Port.Harbor.Seat(0)) };
             int fork = fixture.GetProperty("fork_tick").GetInt32();
             int fed = 0, cut = 0, load = 0, mill = 0, home = 0;
             int[] sleep = new int[v.Residents.Length];

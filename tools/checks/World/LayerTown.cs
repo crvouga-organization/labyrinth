@@ -18,7 +18,7 @@ namespace Labyrinth.Checks
             var atlas = island.Atlas;
             var sites = atlas.Town.Sites;
             var p = island.Port;
-            var harbor = new Harbor(p.Landing);
+            var harbor = p.Harbor;
             foreach (var home in Guardians.For(island))
             {
                 var s = atlas.Ancients.Sites[home.Site - 1];
@@ -95,6 +95,8 @@ namespace Labyrinth.Checks
             CheckBridgeStone(island, span);
             CheckDeck(island, ground, deck);
             CheckFoundations(island);
+            CheckStreetGrade(island);
+            CheckLots(island);
             foreach (var patch in town.Grazing)
                 Require(Segment(patch, town.Farm.Drink, town.Farm.Shelter) >= Holding.DroveHalfWidth &&
                         ground.Clear(patch, town.Farm.Pasture, .32f), "Flock grazing on the hay track");
@@ -180,11 +182,53 @@ namespace Labyrinth.Checks
                 roads++;
             }
             Require(roads == island.Road.Count - 1, "Missing road segments");
+            WoodlandRide(island);
             int fell = ForestUse(island);
             int exposed = ExposedPort(island);
             string jobs = string.Join(",", records.Select(s => (Livelihood)s.Subtype).Distinct());
             Console.WriteLine($"Town {island.Seed} {p.Supplier} {people}/{housesBuilt} occupied, {metres} m to work, " +
                 $"longest {longest} m, {p.Stock} provisions, {fell} stems cut, {exposed} households on exposed coast, {jobs}");
+        }
+
+        static void CheckLots(SurveyedIsland island)
+        {
+            float area = 0, cut = 0, fill = 0;
+            foreach (var lot in island.Plots)
+            {
+                var wall = lot.Walls;
+                float floor = 4 * wall.Half.X * wall.Half.Z;
+                float minimum = lot.Use switch
+                {
+                    Trade.Inn => 85, Trade.Market => 66, Trade.Mill => 54, Trade.Fish => 48, _ => 37
+                };
+                Require(floor >= minimum, $"Cramped {lot.Use} on {island.Seed}, {floor:F1} m²");
+                area += floor;
+                Require(Settlement.Footprint(island.Frame, wall.Center, wall.Half, p =>
+                {
+                    var natural = island.Natural(p);
+                    var bed = island.Sample(p);
+                    return natural.Depth == 0 && bed.Depth == 0 && natural.Water == bed.Water;
+                }), $"Wet edge of {lot.Use} at {wall.Center} on {island.Seed}");
+                for (int z = -1; z <= 1; ++z)
+                for (int x = -1; x <= 1; ++x)
+                {
+                    Point foot = wall.Center + new Point(wall.Half.X * x, wall.Half.Z * z);
+                    Surface before = island.Natural(foot), after = island.Sample(foot);
+                    Require(before.Depth == 0 && after.Depth == 0 && after.Water == before.Water,
+                            $"Built across water at {foot} on {island.Seed}");
+                    cut = MathF.Max(cut, before.Y - after.Y);
+                    fill = MathF.Max(fill, after.Y - before.Y);
+                }
+            }
+            float Gap(Trade use, Point destination) =>
+                island.Plots.First(l => l.Use == use).Door.Distance(destination);
+            float inn = Gap(Trade.Inn, island.Port.Market);
+            float shop = Gap(Trade.Market, island.Port.Market);
+            float fish = Gap(Trade.Fish, island.Port.Landing);
+            Require(inn <= 25 && shop <= 25 && fish < 33,
+                    $"Public door outside its district on {island.Seed}");
+            Console.WriteLine($"Port {island.Seed} footprint {area:F1} m², cut/fill {cut:F2}/{fill:F2} m, " +
+                $"court to inn/shop {inn:F1}/{shop:F1} m, landing to first fish house {fish:F1} m");
         }
 
         static void CheckBridgeStone(SurveyedIsland island, SiteRecord span)
@@ -396,7 +440,7 @@ namespace Labyrinth.Checks
             var original = BeforeTime.Raise(early, a.Land, a.Plants, a.Animals, default);
             AfterTime.Age(early, a.Land, a.Plants, a.Animals, original, default);
             var s = island.Site;
-            var changed = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, 0, s.Power, s.Gap);
+            var changed = new Offer(s.Frame, s.Landing, s.Wheel, s.Bridge, s.Id, s.Score, s.Fisheries, 0, s.Power, s.Gap, s.Harbor.Bays, s.Harbor.Davits);
             var plan = early.Settle(changed);
             var town = new TownSurvey(plan, a.Land, a.Regrowth, a.Wildlife, a.Ancients, a.Ruins);
             Settlement.Found(town, default);

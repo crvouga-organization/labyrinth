@@ -20,6 +20,7 @@ namespace Labyrinth.Simulation
         readonly List<BlobAssetReference<Collider>> permanent = new List<BlobAssetReference<Collider>>();
         readonly bool[] active = new bool[(int)BodyId.Count];
         readonly List<Fixture> fittings = new List<Fixture>();
+        BoatPose mooring;
         float3 hinge;
         quaternion chestOrientation;
 
@@ -28,9 +29,10 @@ namespace Labyrinth.Simulation
             public readonly Entity Entity;
             public readonly float3 Offset;
             public readonly bool Hinged;
-            public Fixture(Entity entity, float3 offset, bool hinged)
+            public readonly Tender.Gear Gear;
+            public Fixture(Entity entity, float3 offset, bool hinged, Tender.Gear gear)
             {
-                Entity = entity; Offset = offset; Hinged = hinged;
+                Entity = entity; Offset = offset; Hinged = hinged; Gear = gear;
             }
         }
 
@@ -92,10 +94,11 @@ namespace Labyrinth.Simulation
             return entity;
         }
 
-        void FixtureBody(BlobAssetReference<Collider> shape, float3 offset, bool hinged, Support support = Support.Other)
+        void FixtureBody(BlobAssetReference<Collider> shape, float3 offset, bool hinged, Support support = Support.Other,
+                         Tender.Gear gear = Tender.Gear.Fixed)
         {
             Entity e = Moving(shape, 0);
-            fittings.Add(new Fixture(e, offset, hinged));
+            fittings.Add(new Fixture(e, offset, hinged, gear));
             bearings.Add(e, support);
         }
 
@@ -142,9 +145,11 @@ namespace Labyrinth.Simulation
         internal void Install(IIsland site, MotionFrame start)
         {
             island = site;
+            mooring = default;
             deferred.Clear();
             InstallShore(start);
-            InstallHarbor(new Harbor(site.Port.Landing));
+            InstallHarbor(site.Port.Harbor);
+            InstallShip(site.Port.Harbor, start);
             InstallCoffer();
             for (int i = 0; i < bodies.Length; i++)
             {
@@ -191,16 +196,20 @@ namespace Labyrinth.Simulation
                     EntityManager.SetEnabled(e, active[i]);
                 }
                 if (!active[i]) continue;
+                float3 velocity = At(d.Velocity, d.Vertical);
                 if (i < Rules.Crew)
                 {
                     // A walking capsule can slide past a jamb. When standing on a slope,
                     // give the solver traction against gravity without locking the body.
-                    bool stand = d.Start.On(Support.Ground) && d.Velocity.Squared == 0;
+                    bool stand = d.Velocity.Squared == 0 && (d.Start.On(Support.Ground | Support.Ship) ||
+                        d.Start.On(Support.Boat) && frame.Launch.Slope > 0);
                     if (planted[i] != stand)
                     {
                         EntityManager.SetComponentData(e, stand ? boots[i].Stand : boots[i].Walk);
                         planted[i] = stand;
                     }
+                    var brace = TenderStep.Brace(frame.Launch, frame.LaunchTo, d);
+                    velocity += At(brace.push, brace.lift);
                 }
                 if (d.Fixed && EntityManager.GetComponentData<PhysicsMass>(e).InverseMass > 0)
                 {
@@ -210,7 +219,7 @@ namespace Labyrinth.Simulation
                 }
                 var center = At(d.Start.Position, d.Start.Y + d.Height / 2);
                 EntityManager.SetComponentData(e, LocalTransform.FromPosition(center));
-                EntityManager.SetComponentData(e, new PhysicsVelocity { Linear = At(d.Velocity, d.Vertical) });
+                EntityManager.SetComponentData(e, new PhysicsVelocity { Linear = velocity });
             }
             for (int i = 0; i < guides.Length; i++)
             {
@@ -220,17 +229,35 @@ namespace Labyrinth.Simulation
                 EntityManager.SetComponentData(shutters[i], new PhysicsVelocity { Linear = Up * g.Velocity });
                 EntityManager.SetComponentData(guides[i], GuideJoint(g));
             }
+            RigidTransform Pose(in Fixture part, in BoatPose launch, float angle)
+            {
+                if (part.Gear != Tender.Gear.Fixed)
+                {
+                    var fit = launch.Fit(island.Port.Harbor, part.Gear);
+                    var rotation = math.mul(quaternion.RotateY(fit.Yaw),
+                        math.mul(quaternion.RotateX(fit.Pitch), quaternion.RotateZ(fit.Roll)));
+                    return new RigidTransform(rotation, At(fit.At,fit.Y));
+                }
+                quaternion r = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(angle)) : quaternion.RotateY(launch.Yaw);
+                return new RigidTransform(r, (part.Hinged ? hinge : At(launch.Center, launch.Sole)) + math.rotate(r, part.Offset));
+            }
+            // The solver reads the component store into its own world.
+            // It never exports body motion back. Keep a settled tender's
+            // kinematic commands there until it moves. The first stationary
+            // tick after travel still has to clear the previous velocity.
+            bool stopped = TenderStep.SameMooring(frame.Launch, frame.LaunchTo);
+            bool keep = stopped && TenderStep.SameMooring(mooring, frame.Launch);
             foreach (Fixture part in fittings)
             {
-                quaternion r = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.Lid)) : quaternion.identity;
-                quaternion next = part.Hinged ? math.mul(chestOrientation, quaternion.RotateX(frame.LidTo)) : quaternion.identity;
-                float3 p = part.Hinged ? hinge + math.rotate(r, part.Offset) : At(frame.Boat, Harbor.Deck) + part.Offset;
-                float3 target = part.Hinged ? hinge + math.rotate(next, part.Offset) : At(frame.BoatTo, Harbor.Deck) + part.Offset;
+                if (keep && !part.Hinged) continue;
+                var start = Pose(part,frame.Launch,frame.Lid);
+                var target = Pose(part,frame.LaunchTo,frame.LidTo);
                 var mass = EntityManager.GetComponentData<PhysicsMass>(part.Entity);
-                EntityManager.SetComponentData(part.Entity, LocalTransform.FromPositionRotation(p, r));
+                EntityManager.SetComponentData(part.Entity, LocalTransform.FromPositionRotation(start.pos, start.rot));
                 EntityManager.SetComponentData(part.Entity, PhysicsVelocity.CalculateVelocityToTarget(
-                    mass, p, r, new RigidTransform(next, target), Rules.Hz));
+                    mass, start.pos, start.rot, target, Rules.Hz));
             }
+            mooring = stopped ? frame.Launch : default;
         }
     }
 }

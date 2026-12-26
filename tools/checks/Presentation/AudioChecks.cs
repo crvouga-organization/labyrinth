@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using Labyrinth.Audio;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Session;
+using Labyrinth.Simulation;
 
 namespace Labyrinth.Checks
 {
@@ -19,9 +21,33 @@ namespace Labyrinth.Checks
             return sum * 2 / stereo.Length;
         }
 
+        static void CheckWings()
+        {
+            var ear = new AcousticScene(default, 1, 0);
+            float[] Hear(in AcousticScene scene)
+            {
+                var voice = new MeadowVoice(MixRate, 8);
+                voice.Listen(scene);
+                var output = new float[MixRate / 2];
+                for (int k = 0; k < output.Length; k += 2) voice.Add(ref output[k], ref output[k + 1]);
+                return output;
+            }
+
+            var right = Hear(ear.WithWings(new Point(1, 0), 1, .5f));
+            var left = Hear(ear.WithWings(new Point(-1, 0), 1, .5f));
+            var below = Hear(ear.WithWings(new Point(1, 0), -3, .5f));
+            var quiet = Hear(ear.WithWings(new Point(1, 0), 1, 0));
+            Require(Power(right, 1) > 8 * Power(right) && Power(left, 1) == Power(right) &&
+                    Power(left) == Power(right, 1) && Power(below, 1) < Power(right, 1) &&
+                    Power(quiet) == 0 && Power(quiet, 1) == 0,
+                    "a wing beat lost its elevation, stereo bearing or silent rest");
+        }
+
         static void CheckAudio(string[] args)
         {
             CheckMechanicalContacts();
+            CheckLaunchSound();
+            CheckWings();
             CheckAcousticRoute();
             CheckSampledAudio(args);
             var scene = new AcousticScene(default, 0, 0);
@@ -49,7 +75,33 @@ namespace Labyrinth.Checks
             Require(first == 117 + (int)Math.Round(2 * MixRate / 343.0) + 1, "DSP arrival time");
             var wet = Strike(SoundContact.Step(foot.At, 0, Footing.Timber, 1, 1, 17), scene);
             Require(!wet.AsSpan().SequenceEqual(right), "wet foot kept dry attack");
+            double Scratch(Footing soil, float damp) =>
+                Power(Strike(new SoundContact(Cue.Rooting, foot.At, 0, 1, 17, soil, damp), scene), 1);
+            double leaves = Scratch(Footing.Grass, 0), dampLeaves = Scratch(Footing.Grass, 1);
+            double dirt = Scratch(Footing.Earth, 0), mud = Scratch(Footing.Earth, 1);
+            Console.WriteLine($"Rake power {leaves:E4} {dampLeaves:E4} {dirt:E4} {mud:E4}");
+            Require(leaves > dampLeaves && leaves > dirt && dirt > mud && mud > 0,
+                    "rooting lost the sound of stems or the damping of wet soil");
             var timbres = new HashSet<string>();
+            foreach (bool coiled in new[] { false, true })
+            {
+                var cue = SoundContact.Rat(foot.At, coiled ? .26f : .04f, coiled, .5f, 417);
+                var warning = Strike(cue, scene);
+                // Reflections persist after the claws stop scratching. Bound
+                // the direct voice by the motion, and test pan in the room.
+                var dry = new SoundMix(MixRate, 33);
+                dry.SetScene(scene);
+                var direct = new float[warning.Length];
+                var onset = new int[1];
+                Require(dry.Schedule(cue, 117) && dry.InsertContacts(direct, 0, onset) == 1,
+                    "Lost the warning in an already mixed block");
+                int end = Array.FindLastIndex(direct, x => Math.Abs(x) > .0001f) / 2;
+                Require(Power(warning, 1) > 1e-6 && Power(warning, 1) > 4 * Power(warning) &&
+                    onset[0] == 117 + (int)Math.Round(cue.Distance(scene) * MixRate / 343.0) &&
+                    end > onset[0] && end - onset[0] < MixRate * (coiled ? .32f : .26f) &&
+                    timbres.Add(AudioHash(warning)) && Strike(cue, scene).AsSpan().SequenceEqual(warning),
+                    $"Cellar rat warning misdirected, inaudible, late or repeated, coiled {coiled}");
+            }
             foreach (var ground in Enum.GetValues<Footing>())
             {
                 var footfall = Strike(SoundContact.Step(default, 0, ground, 1, 0, 17), scene);
@@ -119,6 +171,43 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckPressure(Works works)
+        {
+            const float block = Mechanics.BallastKg, boot = Mechanics.SailorKg;
+            float Strike(VoyageEventKind kind, Point at, Shutter before, Shutter after)
+            {
+                float value = kind == VoyageEventKind.PanChanged ? after.Load : after.Lift;
+                var contact = new VoyageEvent(kind, 0, 12, 7, 1, 0, -1, (int)DoorId.Lock, at, 0, value);
+                return VoyageGame.LockLevel(contact, works, before, after);
+            }
+            float Load(float from, float to) => Strike(VoyageEventKind.PanChanged, works.Pan,
+                new Shutter(0, load: from), new Shutter(0, load: to));
+
+            float empty = Load(boot, 0), off = Load(block + boot, block);
+            float stone = Load(0, block), foot = Load(0, boot), both = Load(block, block + boot);
+            Require(0 < empty && empty < off && off < stone && stone < foot && foot < both && both <= 1 &&
+                    Load(boot, 2 * boot) == both, "the pan lost the change or direction of its load");
+
+            var moving = new Shutter(.99f, .026f, load: boot);
+            var falling = new Shutter(.05f, -1.5f);
+            var closed = new Shutter(0);
+            Point gate = works.Lock.Center;
+            float poised = Strike(VoyageEventKind.Stopped, gate, moving, new Shutter(1, load: boot));
+            float shut = Strike(VoyageEventKind.Stopped, gate, falling, closed);
+            float blocked = Strike(VoyageEventKind.Stopped, gate,
+                new Shutter(Mechanics.SailorHeight + .05f, -1.5f), new Shutter(Mechanics.SailorHeight));
+            float held = Strike(VoyageEventKind.Stopped, gate,
+                new Shutter(Mechanics.LockTravel - .016f, .48f, load: boot + block),
+                new Shutter(Mechanics.LockTravel, stop: Mechanics.LockTravel, load: boot + block));
+            Require(poised > 0 && poised < held && held < shut && shut <= 1 &&
+                    Strike(VoyageEventKind.Caught, gate, moving, new Shutter(Mechanics.LockTravel)) == 1 &&
+                    poised < blocked && blocked < shut &&
+                    Strike(VoyageEventKind.Moving, gate, closed, new Shutter(.01f, .04f)) <
+                    Strike(VoyageEventKind.Moving, gate, closed, new Shutter(.01f, .18f)) &&
+                    Strike(VoyageEventKind.Stopped, works.Sluice.Center, falling, closed) == .7f,
+                    "the spring settling, the catch and the falling shoe sounded alike");
+        }
+
         static void CheckBearingSound(Portal site)
         {
             var forward = site.Outward;
@@ -128,6 +217,7 @@ namespace Labyrinth.Checks
             CheckRunner(site, sluice, pan);
             var works = new Works(default, site, default, pan, pan - forward * 6, sluice,
                 sluice.Along(-4), default, default, default, default, sluice.Along(1.6f), default);
+            CheckPressure(works);
             float length = Foundations.RunnerLength(works.Pan.Distance(works.Ballast));
             int count = District.Sleepers(length);
             float handle = 6.3f + District.LeverPivot;

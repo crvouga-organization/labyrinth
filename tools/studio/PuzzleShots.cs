@@ -45,10 +45,20 @@ internal static partial class Shot {
 
   static readonly List<(AirKind Kind, M At, float Size, float Age, float Strength)> Airs = new List<(AirKind, M, float, float, float)>();
   static readonly List<(System.Numerics.Vector3 At, float Power, float Range)> Warm = new List<(System.Numerics.Vector3, float, float)>();
-  // Any other fire, with the lamp that its glass used to be.
+  // Both non-white sRGB channels of HuntScene.Fire are above the linear toe.
+  static float FireChannel(float c) => MathF.Pow((c + .055f) / 1.055f, 2.4f);
+  static readonly System.Numerics.Vector3 FireTint = new(1, FireChannel(HearthLight.Green), FireChannel(HearthLight.Blue));
+  static readonly List<System.Numerics.Vector3> Hearths = new List<System.Numerics.Vector3>();
+  static float FireAge => 1.3f + 3.7f * (Flares.Count + Hearths.Count);
+  static void Hearth(Point at, float bed) {
+    var size = M.CreateScale(HearthLight.Width, HearthLight.Rise, HearthLight.Width);
+    Airs.Add((AirKind.Fire, size * M.CreateTranslation(at.X, bed + HearthLight.Flame, at.Z), HearthLight.Width, FireAge, 1));
+    Hearths.Add(new System.Numerics.Vector3(at.X, bed + HearthLight.Height, at.Z));
+  }
+  // The soft lamps in the houses still belong to the district's glass.
   static readonly List<Lantern> Flares = new List<Lantern>();
   static void Burn(AirKind kind, float x, float y, float z, float wide, float tall, float radius) {
-    Airs.Add((kind, M.CreateScale(wide, tall, wide) * M.CreateTranslation(x, y, z), wide, 1.3f + 3.7f * Flares.Count, 1));
+    Airs.Add((kind, M.CreateScale(wide, tall, wide) * M.CreateTranslation(x, y, z), wide, FireAge, 1));
     var middle = new System.Numerics.Vector3(x, y + PuzzleAir.Middle * tall, z); var reach = System.Numerics.Vector3.UnitY * radius;
     Lantern lamp = default; lamp.Extend(middle - reach); lamp.Extend(middle + reach); Flares.Add(lamp);
   }
@@ -86,7 +96,7 @@ internal static partial class Shot {
     var run = new RunState(plan); int pieces = 0, corners = 0, still = 0;
     for (int i = 0; i < plan.Puzzles.Count; i++) {
       var stage = new PuzzleStage(plan, i, S); var live = run.Puzzles[i];
-      Bring(plan.Puzzles[i], live, how); stage.Settle(live);
+      Bring(plan.Puzzles[i], live, how); stage.Settle(live, run);
       int before = Airs.Count; stage.Airs(plan, live, 1.3f, Airs);
       if (live.Solved) Warm.Add((stage.HeartAt, stage.Warmth, 9));
       foreach (var a in Airs.Skip(before)) if (a.Kind == AirKind.Fire) { var (range, power) = PuzzleAir.Light(a.Size); Warm.Add((a.At.Translation + System.Numerics.Vector3.UnitY * (PuzzleAir.Middle * a.At.M22), power, range)); }

@@ -29,6 +29,48 @@ namespace Labyrinth.Checks
             var plain = new IvyLook { Old = Vector3.One, Young = Vector3.One, Plants = 3, Vigour = 12, Curtains = .3f };
             var first = Grown(Wall(), plain);
             Require(!first.Solid.Empty && !first.Cards.Empty && !first.Fine.Empty, "nothing climbs a good wall");
+            // Moving outside the maze changes what can still be seen
+            // from the hill, never what grew or where it was rooted.
+            var outer = Wall();
+            outer.Beyond = new Mantle();
+            var outside = Grown(outer, plain);
+            Require(first.Cards.Corners.Select(c => c.Position).SequenceEqual(outside.Cards.Corners.Select(c => c.Position)) &&
+                    first.Cards.Faces.SequenceEqual(outside.Cards.Faces) && first.Fine.Corners.SequenceEqual(outside.Fine.Corners) &&
+                    first.Cards.Corners.All(c => !c.WithBed), "The view from outside changed a living shoot");
+            var silhouette = outer.Beyond;
+            int patches = 0;
+            for (int i = 0; i < outside.Cards.Faces.Count;)
+            {
+                int a = outside.Cards.Faces[i], from = i;
+                while (i < outside.Cards.Faces.Count && outside.Cards.Faces[i] == a) i += 3;
+                if (!outside.Cards.Corners[a].WithBed) continue;
+                // Only living ivy squares carry over. A raised spray has
+                // a fifth vertex at its centre and four triangles.
+                int rim = a + (i - from == 12 ? 1 : 0);
+                for (int j = 0; j < 4; ++j)
+                {
+                    var p = outside.Cards.Corners[rim + j];
+                    var q = outside.Cards.Corners[rim + (j + 1) % 4];
+                    var r = silhouette.Corners[4 * patches + j];
+                    Require(p.WithBed && Vector3.Distance(r.Position, (p.Position + q.Position) * .5f) < .0001f,
+                            "The distant ivy left its support or grew over a gap");
+                }
+                patches++;
+            }
+            Require(patches > 0 && silhouette.Faces.Count == patches * 6 && silhouette.Corners.Count == patches * 4,
+                    "Far ivy survived the shoots that shaded it out");
+            foreach (int sign in new[] { -1, 1 })
+            {
+                var crest = new Stonework.Crown(new Block(default, new Point(6.65f, .65f), 17), 3 * sign, new Point(1, 0));
+                var face = Wall();
+                face.Bearing(crest, new Point(sign, 0), 10);
+                for (int k = -21; k <= 21; ++k)
+                {
+                    float x = k * .25f, y = crest.Head(new Point(x * sign, 0)) - 10;
+                    Require(face.Head(x) == y && face.Free(x, y) && !face.Free(x, y + .25f),
+                            "A surviving vine roots above a broken step");
+                }
+            }
             var again = Grown(Wall(), plain);
             Require(first.Cards.Corners.SequenceEqual(again.Cards.Corners) && first.Fine.Corners.SequenceEqual(again.Fine.Corners) &&
                     first.Solid.Faces.SequenceEqual(again.Solid.Faces), "one wall grew two ways");

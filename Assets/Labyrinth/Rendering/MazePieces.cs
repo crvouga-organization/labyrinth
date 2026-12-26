@@ -23,12 +23,12 @@ namespace Labyrinth.Rendering
             GlowKind.Cold => (9, 2.2f, .5f, .72f, 1), _ => (9, 2.2f, .52f, 1, .62f)
         };
 
-        // Each goes out in its own time after the treasure is lifted.
+        // Only older editions extinguish lamps when the glass is lifted.
         public bool Burns(RunState run, int index) =>
-            Kept || !run.Awake || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
+            Kept || !run.LegacyAlarm || run.AwakeTicks < Rules.Hz * (6 + 150 * Rules.Unit(0x476c6f77, (ulong)index));
     }
 
-    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep, Lid, Flies, Rag, Dust }
+    internal enum PieceKind : byte { Board, Raft, Riser, Door, Ladder, Rope, Blade, Pot, Shade, Bells, Spores, Bricks, Hand, Water, Book, Sweep, Lid, Flies, Rag, Dust, Shutter, Shards }
 
     // Everything in the maze that moves. A piece has a shape and a rule for
     // where it is now, worked out from the state of the run alone.
@@ -52,9 +52,6 @@ namespace Labyrinth.Rendering
         public readonly List<Piece> Pieces = new List<Piece>();
         readonly RunPlan plan;
         readonly int[] doors = new int[4];
-
-        // How far a ladder leans over on its way to the edge.
-        static float Lean(in Spot s) => s.Arg == 2 ? .22f : .09f;
 
         public MazePieces(RunPlan plan, IIsland island)
         {
@@ -98,16 +95,8 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var s = plan.Spots[i];
-                if (s.Kind == SpotKind.Ladder && (s.Arg != 1 || plan.Spots[s.Link].Arg == 0))
-                {
-                    // From the ground to a little over the edge it leans on:
-                    // the face of a wall, or a floor that stands a step away.
-                    bool floor = s.Arg == 2;
-                    float away = floor ? .53f : s.At.Distance(plan.Spots[s.Link].At) * .5f - Stonework.Thickness * .5f - .17f;
-                    Point foot = s.At + s.Facing * away, rail = s.Facing.Right * .24f;
-                    float low = Min(island.Sample(foot - rail).Y, island.Sample(foot + rail).Y) - .04f, rise = plan.Brow(s.Link) - low, tall = rise + (floor ? .75f : .25f);
-                    Pieces.Add(new Piece(PieceKind.Ladder, Own(Fittings.Rungs(tall, Lean(s) * tall / rise)), i, V(foot, low), s.Facing.Yaw, 60));
-                }
+                if (plan.Ladder(i, out var ladder))
+                    Pieces.Add(new Piece(PieceKind.Ladder, Own(Fittings.Rungs(ladder)), i, V(ladder.Foot, ladder.Bottom), s.Facing.Yaw, 60));
                 if (s.Kind == SpotKind.Swing && s.Link > i)
                 {
                     var other = plan.Spots[s.Link];
@@ -122,8 +111,19 @@ namespace Labyrinth.Rendering
                 {
                     case HazardKind.Axe: Pieces.Add(new Piece(PieceKind.Blade, Axe(Hazard.Arm(h.Hang)), i, at + Vector3.UnitY * h.Hang, h.Along.Yaw, 60)); break;
                     case HazardKind.Window:
-                        Pieces.Add(new Piece(PieceKind.Pot, Shared(PieceKind.Pot, Fittings.FlowerPot), i, at, h.Along.Yaw, 40));
-                        Pieces.Add(new Piece(PieceKind.Shade, Shared(PieceKind.Shade, Fittings.Shadow), i, at, 0, 30));
+                        if (plan.Edition >= 3)
+                        {
+                            float stone = Fittings.PavedAt(plan, island, h.Bay, h.At);
+                            if (!float.IsNaN(stone)) at.Y = Max(at.Y, stone);
+                            Pieces.Add(new Piece(PieceKind.Shutter, Shared(PieceKind.Shutter, Fittings.StormShutter),
+                                i, V(h.Hinge, h.Sill), h.Along.Yaw, 48));
+                            Pieces.Add(new Piece(PieceKind.Shards, Shared(PieceKind.Shards, Fittings.Crockery),
+                                i, at, h.Along.Yaw, 30));
+                        }
+                        Pieces.Add(new Piece(PieceKind.Pot, Shared(PieceKind.Pot,
+                            plan.Edition >= 3 ? Fittings.GlazedPot : Fittings.FlowerPot), i, at, h.Along.Yaw, 40));
+                        if (plan.Edition < 3)
+                            Pieces.Add(new Piece(PieceKind.Shade, Shared(PieceKind.Shade, Fittings.Shadow), i, at, 0, 30));
                         break;
                     case HazardKind.Bells:
                         Pieces.Add(new Piece(PieceKind.Bells, Shared(PieceKind.Bells, Fittings.TrumpetFlowers), i, at, h.Phase, 50));
@@ -166,7 +166,7 @@ namespace Labyrinth.Rendering
         public (float Age, float Strength) Cloud(in Piece p, RunState run, float alpha)
         {
             var h = plan.Hazards[p.Index];
-            float breath = h.Beat(run.Ticks, run.Awake) - 1 + alpha - (Hazard.Period(h.Kind, run.Awake) - Hazard.Breath);
+            float breath = h.Beat(run.Ticks, run.LegacyAlarm) - 1 + alpha - (Hazard.Period(h.Kind, run.LegacyAlarm) - Hazard.Breath);
             return (Max(0, breath) * Rules.Seconds, 1 - Rules.Clamp((breath - Hazard.Breath + 16) / 16, 0, 1));
         }
 
@@ -237,7 +237,7 @@ namespace Labyrinth.Rendering
                         // On its side along the edge of the floor, on two pegs.
                         Point end = Fittings.Stowed(plan, s, out Point along);
                         at = new Vector3(end.X, plan.Spots[s.Link].Y - .27f, end.Z);
-                        var level = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Atan(Lean(s) / rise));
+                        var level = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Atan(LadderFlight.ToEdge(s) / rise));
                         var side = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, along.Dot(s.Facing.Right) > 0 ? -PI / 2 : PI / 2);
                         turn = Quaternion.Concatenate(Quaternion.Concatenate(level, side), turn);
                         break;
@@ -245,7 +245,7 @@ namespace Labyrinth.Rendering
                     // It hangs on the wall it leant on, also where the ground
                     // falls away towards that.
                     float drawn = Min(2.5f + Max(0, s.Y - at.Y), rise - .3f);
-                    at += new Vector3(s.Facing.X, 0, s.Facing.Z) * (Lean(s) * drawn / rise) + Vector3.UnitY * drawn;
+                    at += new Vector3(s.Facing.X, 0, s.Facing.Z) * (LadderFlight.ToEdge(s) * drawn / rise) + Vector3.UnitY * drawn;
                     break;
                 }
                 case PieceKind.Rope:
@@ -265,20 +265,43 @@ namespace Labyrinth.Rendering
                 }
                 case PieceKind.Blade:
                 {
-                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? plan.Hazards[p.Index].Throw : plan.Hazards[p.Index].Swing(ticks, run.Awake)) / Hazard.Arm(plan.Hazards[p.Index].Hang), -.95f, .95f));
+                    float lean = Asin(Rules.Clamp((run.Still(HazardKind.Axe) ? plan.Hazards[p.Index].Throw : plan.Hazards[p.Index].Swing(ticks, run.LegacyAlarm)) / Hazard.Arm(plan.Hazards[p.Index].Hang), -.95f, .95f));
                     turn = Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.UnitX, -lean), Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw));
                     break;
                 }
                 case PieceKind.Sweep:
                     if (run.Still(HazardKind.Hand)) ticks = 0;
-                    turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plan.Hazards[p.Index].Pointing(ticks, run.Awake).Yaw);
+                    turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, plan.Hazards[p.Index].Pointing(ticks, run.LegacyAlarm).Yaw);
                     break;
                 case PieceKind.Pot:
+                case PieceKind.Shutter:
+                case PieceKind.Shards:
                 case PieceKind.Shade:
                 {
                     var h = plan.Hazards[p.Index];
-                    int period = Hazard.Period(h.Kind, run.Awake);
-                    float left = period - (h.Beat(run.Ticks, run.Awake) - 1 + alpha);
+                    if (plan.Edition >= 3)
+                    {
+                        var drop = new FallingPot(h, run.Ticks, run.LegacyAlarm, alpha);
+                        if (p.Kind == PieceKind.Shutter)
+                        {
+                            turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw - 1.85f * drop.Open);
+                            break;
+                        }
+                        if (p.Kind == PieceKind.Shards)
+                        {
+                            if (drop.Scatter < 0) return false;
+                            float spread = .24f + .76f * drop.Scatter;
+                            scale = new Vector3(spread, 1, spread);
+                            at.Y += .05f + .17f * (1 - drop.Scatter) * drop.Scatter * 4;
+                            break;
+                        }
+                        if (!drop.Falling) return false;
+                        at = new Vector3(h.At.X + h.Along.X * drop.Out, drop.Height, h.At.Z + h.Along.Z * drop.Out);
+                        turn = Quaternion.CreateFromYawPitchRoll(p.Yaw, drop.Tilt, 0);
+                        break;
+                    }
+                    int period = Hazard.Period(h.Kind, run.LegacyAlarm);
+                    float left = period - (h.Beat(run.Ticks, run.LegacyAlarm) - 1 + alpha);
                     if (left > Hazard.Lean + Hazard.Crash) return false;
                     float t = 1 - Rules.Clamp((left - Hazard.Crash) / Hazard.Lean, 0, 1), fall = 1 - Rules.Clamp(left / Hazard.Crash, 0, 1);
                     if (p.Kind == PieceKind.Shade) { scale = new Vector3(.25f + .85f * t, 1, .25f + .85f * t); at.Y += .09f; break; }
@@ -290,8 +313,8 @@ namespace Labyrinth.Rendering
                 case PieceKind.Spores:
                 {
                     var h = plan.Hazards[p.Index];
-                    int period = Hazard.Period(h.Kind, run.Awake);
-                    float beat = h.Beat(run.Ticks, run.Awake) - 1 + alpha, breath = beat - (period - Hazard.Breath), swell = Rules.Clamp(1 + breath / Hazard.Swell, 0, 1);
+                    int period = Hazard.Period(h.Kind, run.LegacyAlarm);
+                    float beat = h.Beat(run.Ticks, run.LegacyAlarm) - 1 + alpha, breath = beat - (period - Hazard.Breath), swell = Rules.Clamp(1 + breath / Hazard.Swell, 0, 1);
                     if (p.Kind == PieceKind.Bells)
                     {
                         if (breath > 0) swell = 1 - Rules.Clamp(breath / 14, 0, 1);
@@ -305,7 +328,7 @@ namespace Labyrinth.Rendering
                 }
                 case PieceKind.Bricks:
                 {
-                    float most = run.Awake ? RunRules.DozeAwake : RunRules.Doze, near = 0;
+                    float most = run.ChimneyDelay, near = 0;
                     for (int seat = 0; seat < run.Doze.Length; seat++) if (run.Nook[seat] == p.Index && run.Doze[seat] > 0) near = Max(near, (run.Doze[seat] - 1 + alpha) / most);
                     if (near < .4f) return false;
                     float drop = Rules.Clamp((near - .86f) / .14f, 0, 1);
@@ -485,16 +508,17 @@ namespace Labyrinth.Rendering
         }
 
         // Leans towards what is behind it. Foot at the origin.
-        internal static Fittings Rungs(float tall, float lean)
+        internal static Fittings Rungs(in LadderFlight ladder)
         {
             var f = new Fittings();
-            foreach (int s in Sides) f.Rod(new Vector3(s * .24f, 0, 0), new Vector3(s * .21f, tall, lean), .035f, .03f, 0x76603f, Wood, 6);
-            int n = (int)(tall / .32f);
-            for (int i = 0; i < n; i++)
+            foreach (int s in Sides)
+                f.Rod(new Vector3(s * ladder.Width, 0, 0), new Vector3(s * ladder.Crown, ladder.Height, ladder.Lean),
+                    .035f, .03f, 0x76603f, Wood, 6);
+            for (int i = 0; i < ladder.Count; i++)
             {
-                float y = .25f + i * .32f, z = lean * y / tall;
-                if (y > tall - .1f) break;
-                f.Rod(new Vector3(-.23f, y, z), new Vector3(.23f, y, z), .02f, .02f, i % 5 == 3 ? 0x8b7450u : 0x6b5636u, Wood, 5, false, false);
+                float y = ladder.Level(i), z = ladder.Offset(y);
+                f.Rod(new Vector3(-.23f, y, z), new Vector3(.23f, y, z), ladder.Radius, ladder.Radius,
+                    i % 5 == 3 ? 0x8b7450u : 0x6b5636u, Wood, 5, false, false);
             }
             return f;
         }
@@ -509,29 +533,104 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Pivot at the origin. The edge is met side on, along Z.
+        // The iron turns about local X. Each cheek of the crescent meets
+        // the same lowest point at -arm. Its full width is the strike width.
         internal static Fittings PendulumAxe(float arm)
         {
             var f = new Fittings();
-            f.Rod(-X * .28f, X * .28f, .1f, .1f, Iron, Metal, 8);
-            f.Rod(default, -Y * (arm - .55f), .06f, .07f, 0x4a4038, Metal, 7);
-            float c = -(arm - .35f);
-            const int n = 10;
+            f.Rod(-X * PinEnd, X * PinEnd, .086f, .086f, Iron, Metal, 10);
+            foreach (int e in Sides)
+            {
+                var pin = X * (PinEnd * e);
+                f.Rod(pin - X * (e * .023f), pin + X * (e * .008f), .095f, .087f, Copper, Metal, 8);
+                // A keyed end turns against the stationary brass bearing.
+                f.Block(pin + X * (e * .016f), .028f, .137f, .038f, Bright, Metal, .006f);
+            }
+            const float bow = .34f;
+            var socket = -Y * (arm - bow);
+            f.Rod(default, socket, Shaft, Shaft, 0x474747, Metal, 8);
+            f.Rod(socket + Y * .27f, socket + Y * .36f, .108f, .083f, Brass, Metal, 8);
+            f.Rod(socket + Y * .39f, socket + Y * .427f, .08f, .08f, Copper, Metal, 8);
+            f.Block(socket + Y * .04f, .18f, .49f, .237f, 0x434647, Metal, .027f);
+            f.Rod(socket + Y * .17f, socket + Y * .29f, .151f, .126f, Iron, Metal, 8);
+            f.Rod(socket - X * .125f, socket + X * .125f, .089f, .089f, Copper, Metal, 10);
+            f.Rod(socket - X * .143f, socket + X * .143f, .053f, .053f, Brass, Metal, 6);
+            const int count = 9;
+            float Angle(int k) => k < 7 ? PI * .5f * k / 7 : PI * .5f + (k - 7) * .27f;
             foreach (int s in Sides)
-                for (int i = 0; i < n; i++)
+            {
+                Vector3 Side(float t, float r, float x) =>
+                    socket + new Vector3(x, -bow * r * Cos(t), Hazard.AxeHalf * r * Sin(t) * s);
+                var rivet = socket + Z * (s * .233f) - Y * .027f;
+                f.Rod(rivet - X * .072f, rivet + X * .072f, .036f, .036f, Brass, Metal, 6);
+                for (int i = 0; i < count; i++)
                 {
-                    // A crescent on each side, bright along the edge.
-                    float a = -1.15f + 2.3f * i / n, b = -1.15f + 2.3f * (i + 1) / n;
-                    Vector3 P(float t, float r, float thick) => new Vector3(thick, c - .1f + Sin(t) * r, s * (Cos(t) * r + .04f));
+                    // Include the widest point exactly, on both wings.
+                    float a = Angle(i), b = Angle(i + 1);
                     foreach (int e in Sides)
                     {
-                        Vector3 p = P(a, .16f, e * .035f), q = P(b, .16f, e * .035f), u = P(b, .52f, e * .02f), v = P(a, .52f, e * .02f), x = P(b, .68f, 0), y = P(a, .68f, 0);
-                        bool right = Vector3.Cross(q - p, u - p).X * e >= 0;
-                        if (right) { f.Face(p, q, u, 0x5c6468, Metal, v); f.Face(v, u, x, 0xc3ccce, Metal, y); }
-                        else { f.Face(q, p, v, 0x5c6468, Metal, u); f.Face(u, v, y, 0xc3ccce, Metal, x); }
+                        var p = Side(a, .19f, e * .072f); var q = Side(b, .19f, e * .072f);
+                        var u = Side(b, .80f, e * .038f); var v = Side(a, .80f, e * .038f);
+                        var r = Side(b, .90f, e * .019f); var w = Side(a, .90f, e * .019f);
+                        var x = Side(b, 1, 0); var y = Side(a, 1, 0);
+                        if (Vector3.Cross(q - p, u - p).X * e >= 0)
+                        {
+                            f.Face(p, q, u, 0x656a69, Metal, v);
+                            f.Face(v, u, r, 0x929899, Metal, w); f.Face(w, r, x, 0xdeddd3, Metal, y);
+                        }
+                        else
+                        {
+                            f.Face(q, p, v, 0x656a69, Metal, u);
+                            f.Face(u, v, w, 0x929899, Metal, r); f.Face(r, w, y, 0xdeddd3, Metal, x);
+                        }
                     }
                 }
-            f.Block(new Vector3(0, c - .05f, 0), .12f, .5f, .3f, 0x4a4038, Metal, .02f);
+                float t = Angle(count);
+                var a0 = Side(t, .19f, -s * .072f); var a1 = Side(t, .19f, s * .072f);
+                var b0 = Side(t, .80f, -s * .038f); var b1 = Side(t, .80f, s * .038f);
+                var c0 = Side(t, .90f, -s * .019f); var c1 = Side(t, .90f, s * .019f);
+                f.Face(a1, a0, b0, Iron, Metal, b1);
+                f.Face(b1, b0, c0, 0x858889, Metal, c1);
+                f.Face(c1, c0, Side(t, 1, 0), 0xbfbebb, Metal);
+            }
+            return f;
+        }
+
+        // Local origin is the lower pin. Positive Z looks out into the alley.
+        internal static Fittings StormShutter()
+        {
+            var f = new Fittings();
+            const float w = Hazard.Shutter, wide = w / 4;
+            for (int i = 0; i < 4; i++)
+                f.Block(new Vector3((i + .5f) * wide, .4f, 0), wide - .008f, .78f, .065f, i == 1 ? 0x813c2cu : 0x994e33u, Wood);
+            for (int j = 0; j < 2; j++)
+            {
+                float y = j == 0 ? .15f : .65f;
+                f.Block(new Vector3(w * .43f, y, .039f), .84f * w, .073f, .028f, Iron, Metal);
+                f.Rod(Y * (y - .10f), Y * (y + .10f), .046f, .046f, Copper, Metal, 6);
+            }
+            f.Block(new Vector3(w - .07f, .40f, .044f), .091f, .11f, .04f, Bright, Metal);
+            return f;
+        }
+
+        internal static Fittings Crockery()
+        {
+            var f = new Fittings();
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * 2.4f;
+                var q = new Vector3(Sin(angle), 0, Cos(angle)) * (.46f + .12f * (i % 4));
+                f.Lump(q, new Vector3(.084f, .058f, .056f), i % 2 == 0 ? 0xbb734du : 0x894a2cu, Matte, 4, 3, .32f, (ulong)i);
+            }
+            return f;
+        }
+
+        internal static Fittings GlazedPot()
+        {
+            var f = FlowerPot();
+            // The pale slip on the collar catches available light while
+            // the cupboard behind it stays dark.
+            f.Rod(Y * .222f, Y * .258f, .214f, .214f, 0xd7ba80, Matte, 10, false, false);
             return f;
         }
 
@@ -649,15 +748,32 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // The surge through the undercroft, over the floor of one court. It
-        // is one current through all of them, so that it meets at the edges,
-        // and it breaks white where something stands in it.
+        // StepFlood measures a two metre fall at the sailor. The still fittings
+        // take that bearing at court centre, before ice or moving loads.
+        internal static Point SurgeWay(IIsland island, Point p, int index)
+        {
+            float Fall(Point axis) => island.Sample(p - axis).Y - island.Sample(p + axis).Y;
+            Point down = new Point(Fall(Maze.Ways[0]), Fall(Maze.Ways[1]));
+            return down.Squared < .002f ? Maze.Ways[index & 3] : down.Unit;
+        }
+
+        // A continuous phase at the boundaries, measured along the fall at
+        // the undercroft landmark. Bend the ripples round to the local push
+        // inside each court. Never rotate large world coordinates per vertex.
         internal static WaterBrook.Piece Torrent(RunPlan plan, int index, IIsland island)
         {
             const int n = (int)Maze.Pitch;
             const float pace = 1.8f;
             var bay = plan.Maze.Bays[index];
-            Point way = Maze.Ways[(int)(plan.Seed & 3)];
+            Point way = SurgeWay(island, bay.At, index);
+            Point reach = way;
+            foreach (var area in plan.Areas)
+                if (area.Kind == AreaKind.Flood && area.Landmark >= 0)
+                {
+                    reach = SurgeWay(island, plan.Maze.Bays[area.Landmark].At, area.Landmark);
+                    break;
+                }
+            float bend = Atan2(way.Dot(reach.Right), way.Dot(reach));
             var corners = new List<BrookCorner>();
             var faces = new List<ushort>();
             for (int z = 0; z <= n; z++)
@@ -667,10 +783,14 @@ namespace Labyrinth.Rendering
                 float near = 1.2f, y = island.Sample(p).Y, wild = Rules.Unit(plan.Seed ^ 0x746f7272656e74, (ulong)((int)Round(p.X) * 4096 + (int)Round(p.Z) + (1 << 24)));
                 foreach (var b in plan.Built.All) if (b.Bay == index && b.Top > y + RunRules.SurgeDeep) near = Min(near, b.Gap(p));
                 float rim = Max(Abs(off.X), Abs(off.Z));
+                float angle = bend * Rules.Ease((n / 2 - rim) / 4);
+                Point flow = reach * Cos(angle) + reach.Right * Sin(angle);
+                float travel = bay.At.Dot(reach) + off.Dot(flow);
+                float across = bay.At.Dot(reach.Right) + off.Dot(flow.Right);
                 corners.Add(new BrookCorner
                 {
-                    Position = new Vector3(off.X, y - bay.Y, off.Z), Travel = p.Dot(way) / pace, Across = p.Dot(way.Right), Deep = RunRules.SurgeDeep, Speed = pace * (.7f + .6f * wild),
-                    WayX = Tone(way.X), WayZ = Tone(way.Z), White = (byte)(255 * Rules.Clamp(.12f + .38f * wild * wild + .5f * (1.2f - Max(0, near)) / 1.2f + (rim > 5.4f ? .2f : 0), 0, 1)),
+                    Position = new Vector3(off.X, y - bay.Y, off.Z), Travel = travel / pace, Across = across, Deep = RunRules.SurgeDeep, Speed = pace * (.7f + .6f * wild),
+                    WayX = Tone(flow.X), WayZ = Tone(flow.Z), White = (byte)(255 * Rules.Clamp(.12f + .38f * wild * wild + .5f * (1.2f - Max(0, near)) / 1.2f + (rim > 5.4f ? .2f : 0), 0, 1)),
                     Share = 255, Pitch = 4, Bank = (byte)(40 * rim), Middle = (byte)(255 * pace / 4), Valley = 12
                 });
                 if (x == 0 || z == 0) continue;

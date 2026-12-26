@@ -49,50 +49,18 @@ namespace Labyrinth.Art
             return Sqrt(nearest);
         }
 
-        static float WheelRuts(float d) => .84f*Rules.Ease((1.94f-d)*.79f);
-
-        // Transfer the alignment of the survey road to the same ground vertices as wear.
-        float[] LaneDistances(float[] x, float[] z)
+        RoadBed roadBed;
+        float Compacted(Point p, in Surface s, bool scatter = false)
         {
-            var distances = new float[x.Length*z.Length];
-            System.Array.Fill(distances,2f);
-            var road = island.Road;
-            for (int i = 1; i < road.Count; i++)
-            {
-                Point a = road[i-1], b = road[i], ab = b-a;
-                float inv = 1/Max(.00001f,ab.Squared);
-                for (int j = 0; j < z.Length; j++)
-                {
-                    if (z[j] < Min(a.Z,b.Z)-2 || z[j] > Max(a.Z,b.Z)+2) continue;
-                    for (int k = 0; k < x.Length; k++)
-                    {
-                        if (x[k] < Min(a.X,b.X)-2 || x[k] > Max(a.X,b.X)+2) continue;
-                        Point rel = new Point(x[k],z[j])-a;
-                        float d = (rel-ab*Rules.Clamp(rel.Dot(ab)*inv,0,1)).Length;
-                        int id = j*x.Length+k;
-                        distances[id] = Min(distances[id],d);
-                    }
-                }
-            }
-            return distances;
+            var bed = roadBed ??= RoadBed.For(island);
+            if (s.Wear <= 0) return bed.Passage(p);
+            float lane = bed.Lane(p,out float corner);
+            return scatter && lane >= RoadBed.Span ? Max(s.Wear,bed.Passage(p)) : bed.Pressure(p,s,lane,corner);
         }
 
         // Skewed, continuous patches in metres keep the dry sward and its
         // stems together across changes of tessellation and graded banks.
-        float Colony(Point p, float rate)
-        {
-            float u = (.8f*p.X+.6f*p.Z)*rate, v = (.8f*p.Z-.6f*p.X)*rate;
-            int x = (int)Floor(u), z = (int)Floor(v);
-            float a = Rules.Ease(u-x), b = Rules.Ease(v-z);
-            ulong seed = island.Seed ^ 0x534f494cUL;
-            float Row(int j)
-            {
-                ulong key = unchecked((ulong)(uint)j << 32);
-                return Rules.Unit(seed,key | unchecked((uint)x))*(1-a) +
-                       Rules.Unit(seed,key | unchecked((uint)(x+1)))*a;
-            }
-            return Row(z)*(1-b)+Row(z+1)*b;
-        }
+        float Colony(Point p, float rate) => GroundFacts.Colony(island.Seed, p, rate);
 
         static float Vigour(Surface s, float patch) => Rules.Clamp(.39f*s.Fertility+.38f*s.Moisture+
             .24f*s.Cover+.47f*(patch-.5f),0,1);
@@ -100,33 +68,19 @@ namespace Labyrinth.Art
         static float Exposure(Surface s, V normal, float patch) =>
             Rules.Ease((1-normal.Y)*4.7f+.45f*(1-s.Fertility)+.48f*(patch-.5f)-.23f);
 
-        // A hard bed weathers more slowly and breaks into exposed blocks.
-        // Let it dip in geographic space, independent of the landing frame.
-        const float BedsPerMetre = .139f;
-        float Bedding(Point p, float elevation, float patch)
-        {
-            Point site = island.Frame.ToGeographic(p);
-            float dip = site.X*.0097f-site.Z*.0043f;
-            return elevation*BedsPerMetre+dip+.36f*patch;
-        }
+        const float BedsPerMetre = GroundFacts.BedsPerMetre;
+        float Bedding(Point p, float elevation, float patch) =>
+            GroundFacts.Bedding(island.Frame.ToGeographic(p),elevation,patch);
 
         float HardBed(Point p, float elevation, float patch) =>
-            .5f+.5f*Cos(Tau*Bedding(p,elevation,patch));
+            GroundFacts.HardBed(island.Frame.ToGeographic(p),elevation,patch);
 
-        int GroundCorner(Surface s, Point p, V normal, float lane)
+        int GroundCorner(Surface s, Point p, V normal)
         {
             float edge = Colony(p,.243f), district = Colony(p,.044f);
             float bare = geology != null && LandSurface.Sample(geology,island.Frame.ToGeographic(p),out var bed)
                 ? GroundFacts.Bare(bed,normal,district) : Exposure(s,normal,edge);
-            float compacted = Rules.Ease(Max(s.Wear,WheelRuts(lane))*1.07f);
-            if (lane < 2)
-            {
-                // The edge of a rut breaks up with the turf beside it, and
-                // a little grass survives between the wheels.
-                float dust = Colony(p,.85f);
-                float seam = Rules.Ease((.43f-lane)*2.53f)*Rules.Ease((dust-.22f)*1.47f);
-                compacted *= Rules.Clamp(1+(dust-.53f)*Rules.Ease((lane-1)*1.8f),0,1)*(1-.65f*seam);
-            }
+            float compacted = Compacted(p,s);
             float tilled = Farmstead.Cultivated(island.Farm,p,.48f) ? 1 : Farmstead.Browsed(island,p,0) ? .35f*(1-s.Wear) : 0;
             int facts = Byte(255*compacted)<<16 | Byte(255*bare)<<8 | Byte(255*tilled);
             int index = Add(At(p,s.Y),normal,facts,Earth);
@@ -144,7 +98,7 @@ namespace Labyrinth.Art
         // charts without a succession layer retain the historical verge.
         partial void FitCommunities(GroundGrid grid, ref bool fitted);
         partial void SetStoneGrid(GroundGrid grid);
-        Chunk atlasRock;
+        Chunk atlasRock, bedRock;
         MeshPages<float> stages;
 
         internal IEnumerable<Chunk> Landscape() => District.Finished(LandscapeSteps());
@@ -159,7 +113,6 @@ namespace Labyrinth.Art
             float[] z = Axis(center.Z);
             int stride = x.Length, size = x.Length*z.Length;
             var samples = new Surface[size];
-            var distance = LaneDistances(x,z);
             var wet = new bool[size];
             var depth = new float[size];
             for (int j = 0; j < z.Length; j++)
@@ -184,7 +137,7 @@ namespace Labyrinth.Art
                                          (samples[b*stride+k].Y-samples[t*stride+k].Y)/(z[t]-z[b])));
                 Surface s = samples[id];
                 if (Max(x[r]-x[l],z[t]-z[b]) > 4 && depth[id] < 3) up = Gradient(p);
-                GroundCorner(s,p,up,distance[id]);
+                GroundCorner(s,p,up);
             }
             var cells = parts == null && geology == null ? null : new int[size];
             foreach (var rest in FitGround(x,z,depth,cells)) yield return rest;
@@ -237,7 +190,7 @@ namespace Labyrinth.Art
                 if (OnTimber(p,.12f) || island.Port.Bridge.Contains(p,.25f) ||
                     p.Distance(island.Port.Beacon) < 2.2f || p.Distance(island.Port.Market) < 1.58f ||
                     p.Distance(island.Port.Well) < Wellhead.Apron || p.Distance(island.Port.Wheel) < 2.26f) continue;
-                float wear = Max(s.Wear,WheelRuts(distance[i]));
+                float wear = Compacted(new Point(x[k],z[j]),s,true);
                 if ((communities || geology != null) && wear <= .32f) continue;
                 bool margin = wet[i-1] || wet[i+1] || wet[i-stride] || wet[i+stride];
                 bool shore = s.Y < Harbor.Sea+1.03f || margin;
@@ -251,7 +204,7 @@ namespace Labyrinth.Art
                 Surface root = island.Sample(p);
                 if (Farmstead.Cultivated(island,p,.31f)) continue;
                 if (root.Depth > .14f || Abs(root.Y-s.Y) > .26f) continue;
-                bool path = Max(wear,root.Wear) > .32f;
+                bool path = Max(wear,Compacted(p,root,true)) > .32f;
                 // The larger fitted footprints test the doors in ClearVerge.
                 if ((parts == null || path) && AtDoor(p,.11f)) continue;
                 if (path)

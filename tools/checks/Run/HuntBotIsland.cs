@@ -41,9 +41,9 @@ namespace Labyrinth.Checks.Run
         void Aground()
         {
             Enter("Crossing");
-            Straight(Harbor.Boat(0) + new Point(-.28f, 1));
+            Embark();
             Press(UseAction.Ashore);
-            Until(() => game.Phase == Harbor.Journey, 2 * Harbor.Journey, "launch");
+            Until(() => game.Phase == Harbor.Crossing, 2 * Harbor.Crossing, "launch");
             Straight(Harbor.Landing);
             Toll();
         }

@@ -7,7 +7,7 @@ namespace Labyrinth.World
 {
     internal static partial class Settlement
     {
-        const float MillHeight = 6.4f;
+        const float MillHeight = 7.65f;
 
         static float Level(Plan plan, Plot plot) => plot.Use == Trade.Mill
             ? plot.Walls.Top - MillHeight : plan.Natural(plot.Walls.Center).Y;
@@ -42,7 +42,7 @@ namespace Labyrinth.World
                 if (s.Depth > 0) return false;
                 level = MathF.Max(level, s.Water + .09f);
             }
-            return level <= drive.Axle - .64f && level >= bed - .8f && level <= bed + .45f;
+            return level <= drive.Axle - .64f && level >= bed - 1.18f && level <= bed + .45f;
         }
 
         static float Sill(Plan plan, Plot plot)
@@ -94,19 +94,35 @@ namespace Labyrinth.World
             Block b = plot.Walls;
             float sill = Sill(plan, plot);
             Point half = b.Half - new Point(.06f, .06f);
-            int nx = (int)MathF.Ceiling(half.X * 6), nz = (int)MathF.Ceiling(half.Z * 6);
             bool firm = true;
-            for (int i = -nx; i <= nx; i++)
-            for (int j = -nz; j <= nz; j++)
+            return Footprint(plan.Site.Frame, b.Center, half, Seat) &&
+                   Footprint(plan.Site.Frame, b.Center, b.Half, DryEdge) && firm;
+
+            // The stone footing is inset six centimetres. Water against
+            // the outside face can stand above the cut even while every
+            // point under the stones passes. Keep this narrow skirt dry
+            // without imposing the sill height on the rest of the bank.
+            bool DryEdge(Point q)
             {
-                Point q = b.Center + new Point(i * half.X / nx, j * half.Z / nz);
+                if (MathF.Abs(q.X - b.Center.X) <= half.X && MathF.Abs(q.Z - b.Center.Z) <= half.Z) return true;
+                var s = plan.Sample(q);
+                return s.Y >= s.Water + .015f || AdjustBed(q, s.Water + .015f - s.Y);
+            }
+
+            bool Seat(Point q)
+            {
                 Surface s = plan.Sample(q);
                 float low = MathF.Max(sill - .176f, s.Water + .015f);
                 float high = sill + .017f;
-                if (s.Y >= low && s.Y <= high) continue;
+                if (s.Y >= low && s.Y <= high) return true;
+                return AdjustBed(q, s.Y < low ? low - s.Y : high - s.Y);
+            }
+
+            bool AdjustBed(Point q, float delta)
+            {
                 if (trim == null) return false;
                 firm = false;
-                float correction = Rules.Clamp(s.Y < low ? low - s.Y + .014f : high - s.Y - .014f, -.08f, .08f);
+                float correction = Rules.Clamp(delta + MathF.Sign(delta) * .014f, -.08f, .08f);
                 // Only the three supports of this triangle can help.
                 // A small weight must not lift an adjacent crest.
                 int x = (int)MathF.Floor(q.X) - (int)MathF.Floor(b.Center.X - b.Half.X);
@@ -117,14 +133,17 @@ namespace Labyrinth.World
                 Adjust(x, z, sw);
                 Adjust(x + (side == 1 ? 1 : 0), z + (side == 2 ? 1 : 0), middle);
                 Adjust(x + 1, z + 1, ne);
+                return true;
 
                 void Adjust(int u, int v, float weight)
                 {
+                    // An exact metre on the outer wall has no share in
+                    // the next cell, which is outside the earthwork.
+                    if (weight <= 0) return;
                     short cm = Cm(correction * weight / peak);
                     if (Math.Abs(cm) > Math.Abs(trim[u, v])) trim[u, v] = cm;
                 }
             }
-            return firm;
         }
 
         // Same longitudinal section as Waterfront.Bearings. Check the
@@ -138,6 +157,7 @@ namespace Labyrinth.World
             Unless(mill.Use == Trade.Mill && shaft.Connected && MathF.Abs(d.Center.Z - b.Center.Z) <= b.Half.Z - 1,
                    "Mill axle misses the long wall");
             Unless(shaft.Bearing, "Mill axle misses its bearing");
+            Unless(shaft.Grist.Fitted, "No clearance at the milling stones");
             var join = shaft.Wall - shaft.Axis * MillShaft.Outside;
             Check(shaft.Start, join, shaft.Timber);
             Check(join, shaft.Wall, shaft.Sleeve);

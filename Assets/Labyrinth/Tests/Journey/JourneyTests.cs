@@ -11,6 +11,11 @@ namespace Labyrinth.Tests.Journey
 {
     public sealed class JourneyTests
     {
+        // Two full crossings and both returns run in one test to preserve
+        // the transfer. Shared Editor runs have taken 182 s including reloads.
+        // JourneyDriver still enforces its own tick limits on every leg.
+        const int TwoIslandMilliseconds = 300_000;
+
         static string ReviewDirectory()
         {
             var args = System.Environment.GetCommandLineArgs();
@@ -20,7 +25,7 @@ namespace Labyrinth.Tests.Journey
             return Path.GetFullPath(Path.Combine(Application.dataPath, "../.local/review"));
         }
 
-        [Test]
+        [Test, TimeoutAttribute(TwoIslandMilliseconds)]
         public void BothSurveyedLandfallsReturnThroughTheirOpeningsAndPayOnce()
         {
             // The Editor and portable survey must record the same rejected bank.
@@ -47,6 +52,24 @@ namespace Labyrinth.Tests.Journey
                     $"last tick {leg.EndTick}, {leg.Reloads} reloads");
             }
             recording.Complete(reports);
+        }
+
+        [Test, TimeoutAttribute(TwoIslandMilliseconds)]
+        public void ALoadedCrewReturnsAlongTheWorkingPier()
+        {
+            // A resident passing the quay stores deflected a returning crew
+            // into the barrel on this survey. Run the inhabited voyage on
+            // native cylinders as well as the portable extended walk.
+            var chart = Surveyor.Create(21, null, CancellationToken.None);
+            var legs = JourneyDriver.Run(chart, life => new UnityContacts(world => life.Village.Attach(world)));
+            Assert.That(legs.Length, Is.EqualTo(2));
+            foreach (var leg in legs)
+            {
+                Assert.That(leg.BankTick, Is.Positive);
+                Assert.That(leg.EndTick, Is.GreaterThan(leg.BankTick));
+                TestContext.WriteLine($"Unity Physics island {leg.Seed}, bank {leg.BankTick}, " +
+                    $"resident waits {leg.ResidentWaitTicks} ticks, {leg.Reloads} reloads");
+            }
         }
 
         [Test]

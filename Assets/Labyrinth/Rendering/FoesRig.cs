@@ -18,10 +18,13 @@ namespace Labyrinth.Rendering
         public float Pace;      // metres a second
         public float Seconds;   // of the island's clock, for breath and wind
         public float Lift;      // metres above the floor
+        public float Travel;    // path length at the attack centre per metre of stride
+        public float Curve;     // radians of turn per metre
         public float Drift;     // which way it goes, radians from its nose
         public float Look;      // where whoever it has chosen is, radians from its nose
         public float Rise;      // and how far above its own eyes, radians
         public int Phase;       // of a boss, or scars on the Hunter
+        internal PawMarks Planted;
         public float Own;       // a number of its own, so that no two breathe together
 
         public float Ease => Rules.Ease(Rules.Clamp(Progress, 0, 1));

@@ -368,6 +368,16 @@ namespace Labyrinth.Checks.Run
                 // Where every way is shut there is still the middle to go to.
                 Point goal = bays[next < 0 ? i : next].At;
                 var walk = game.Walk(i);
+                // Half-metre starts catch the small sliver beside low
+                // furniture where a guard used to refuse every direction.
+                foreach (var (x, z) in walk)
+                {
+                    if ((x & 1) != 0 || (z & 1) != 0) continue;
+                    Point step = bays[i].At + new Point(x, z) * .25f;
+                    if (!game.Room(step)) continue;
+                    bool pinned = game.Pinned(step);
+                    yield return ("free footing", !pinned, pinned ? $"leg caught at {step} in {plan.AreaOf(i)}" : "");
+                }
                 foreach (var kind in i == plan.Maze.Heart ? Enum.GetValues<FoeKind>().Where(Foes.Boss) : new[] { FoeKind.Sentinel, FoeKind.Hound, FoeKind.Crawler }) // the Hunter walks by the solver, not by this
                     for (int n = 0; n < 121; n++)
                     {
@@ -504,7 +514,10 @@ namespace Labyrinth.Checks.Run
                 bool done = who switch
                 {
                     Person.Halvard => Reply(c => c.Take == Ware.Bread) && (!Drawn() || Run.Spots.Where((x, k) => plan.Spots[k].Kind == SpotKind.Ladder && plan.Spots[k].Arg == 1 && plan.Spots[plan.Spots[k].Link].Arg == 0 && (x & RunState.Opened) != 0).Any()),
-                    Person.Dask => Reply(c => c.Deed == Deed.Duel) && Enumerable.Range(0, Run.FoeCount).Count(k => Run.Foes[k].Alive && Run.Foes[k].Kind == FoeKind.Rival) == 2 && !Run.Present(i),
+                    Person.Dask => Reply(c => c.Deed == Deed.Duel) && !Run.Present(i) &&
+                        Run.Foes.Take(Run.FoeCount).Count(f => f.Alive && f.Kind == FoeKind.Rival) == (plan.Edition >= 3 ? 1 : 2) &&
+                        (plan.Edition < 3 || Run.Foes.Take(Run.FoeCount).Any(f => f.Alive &&
+                            plan.Challenger(f) == who && f.At.Distance(s.PersonAt) < .1f)),
                     Person.Maren => Turnto(Talk.MarenThread) && Reply(c => c.Deed == Deed.Vow) && Run.Knows(Mark.Threaded) && Me.Most == RunRules.Health - 2,
                     Person.Esker => Reply(c => c.Set == Mark.WorksHeld) && Run.Still(HazardKind.Axe) && Run.Still(HazardKind.Hand),
                     Person.Ibb => Turnto(Talk.IbbWake), Person.Una => Turnto(Talk.UnaLive),
@@ -634,11 +647,17 @@ namespace Labyrinth.Checks.Run
 
         // Nobody walks in the Library while the books are up, and from the water
         // in the Flood everybody flees to a bank. Right after they have gone down
-        // there is time to reach a ladder. The treasure keeps the maze awake.
+        // there is time to reach a ladder. On current pages the library
+        // stays quiet when nobody is making a noise.
         void Quieten(AreaKind area)
         {
             if (area is not (AreaKind.Library or AreaKind.Flood)) return;
-            int period = area == AreaKind.Library ? RunRules.FlyAwake : RunRules.SurgePeriodAwake;
+            if (area == AreaKind.Library && !Run.LegacyAlarm)
+            {
+                for (int t = 0; t < RunRules.FlyTicks && Run.Fly > 0; t++) { game.Mend(0); Tick(); }
+                return;
+            }
+            int period = area == AreaKind.Library ? RunRules.FlyAwake : Run.SurgePeriod;
             int down = area == AreaKind.Library ? RunRules.FlyAwake * 2 / 5 : RunRules.SurgeLength;
             for (int t = 0; t < period && (Run.Ticks % period < down || Run.Ticks % period > down + 8); t++) { game.Mend(0); Tick(); }
         }

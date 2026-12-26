@@ -650,7 +650,13 @@ namespace Labyrinth.Rendering
                     f.Coil(new Vector3(-.36f, .03f, .34f), .14f, 3);
                     f.Lamp(new Vector3(.38f, 0, -.2f), .9f);
                     break;
-                case SpotKind.Hut: f.Hut(); break;
+                case SpotKind.Hut:
+                    if (plan.Hut is WoodlandHut hut) f.WoodlandRoom(hut, plan.Seed);
+                    else f.Hut();
+                    break;
+                case SpotKind.Wreck when plan.Edition >= 3:
+                    f.Salvage((Wreckage)arg);
+                    break;
                 case SpotKind.Wreck:
                     for (int i = 0; i < 5; i++)
                     {
@@ -813,16 +819,6 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // A leaning stake with a rag on it, where a faint way leaves the road,
-        // and the flat stones somebody once laid along it.
-        public static Fittings Stake()
-        {
-            var f = new Fittings();
-            f.Rod(-Y * .1f, new Vector3(.1f, 1.25f, .04f), .045f, .035f, 0x6e5a40, Wood, 6);
-            f.Face(new Vector3(.09f, 1.2f, .05f), new Vector3(.08f, .98f, .05f), new Vector3(.4f, .96f, .1f), Wine, Weave);
-            f.Face(new Vector3(.08f, .98f, .05f), new Vector3(.09f, 1.2f, .05f), new Vector3(.4f, .96f, .1f), Wine, Weave);
-            return f;
-        }
         public static Fittings Flagstone(int kind)
         {
             var f = new Fittings();
@@ -830,59 +826,11 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // Weapons share the spear's grip: +Z runs out through the closed fist.
-        public static Fittings Weapon(Ware ware)
-        {
-            if (ware == Ware.Spear) return Spear();
-            var f = new Fittings();
-            switch (ware)
-            {
-                case Ware.Axe:
-                    f.Rod(-Z * .12f, Z * .62f, .021f, .019f, Ash, Wood);
-                    f.Rod(-Z * .06f, Z * .1f, .026f, .026f, Dark, Matte);
-                    f.Block(Z * .56f, .042f, .05f, .09f, Iron, Metal);
-                    foreach (int s in Sides) f.Blade(Z * .56f, Y * s, .115f, .075f, .03f);
-                    break;
-                case Ware.Maul:
-                    f.Rod(-Z * .14f, Z * .66f, .024f, .022f, Heart, Wood);
-                    f.Rod(-Z * .06f, Z * .12f, .029f, .029f, Dark, Matte);
-                    f.Rod(Z * .62f - Y * .115f, Z * .62f + Y * .115f, .058f, .058f, 0x56646a, Metal, 8);
-                    foreach (int s in Sides) f.Rod(Z * .62f + Y * (s * .115f), Z * .62f + Y * (s * .14f), .064f, .054f, Iron, Metal, 8);
-                    f.Rod(Z * .54f, Z * .7f, .034f, .034f, Brass, Metal, 8);
-                    break;
-                case Ware.Count: // the rivals' cudgel
-                    f.Rod(-Z * .1f, Z * .3f, .02f, .026f, Oak, Wood);
-                    f.Rod(Z * .3f, Z * .56f, .026f, .05f, Oak, Wood);
-                    f.Rod(Z * .46f, Z * .5f, .052f, .054f, Iron, Metal);
-                    break;
-                case Ware.Cutlass: case Ware.Billhook: f.Hooked(ware); break;
-                default:
-                    f.Rod(-Z * .07f, Z * .06f, .02f, .019f, Dark, Wood);
-                    f.Rod(Z * .06f, Z * .075f, .032f, .03f, Brass, Metal);
-                    f.Face(Z * .07f + Y * .021f + X * .004f, Z * .07f - Y * .018f + X * .004f, Z * .25f - Y * .008f, 0xb9c4c2, Metal, Z * .2f + Y * .02f);
-                    f.Face(Z * .07f - Y * .018f - X * .004f, Z * .07f + Y * .021f - X * .004f, Z * .2f + Y * .02f, 0x93a3a5, Metal, Z * .25f - Y * .008f);
-                    break;
-            }
-            return f;
-        }
-
-        void Blade(Vector3 root, Vector3 way, float reach, float half, float thick)
-        {
-            Vector3 a = root - Z * .04f, b = root + Z * .04f, c = root + way * reach + Z * half, d = root + way * reach - Z * half, e = root + way * (reach + .03f);
-            foreach (int s in Sides)
-            {
-                var off = X * (s * thick * .5f);
-                bool flip = (s > 0) == (way.Y > 0);
-                void Tri(Vector3 p, Vector3 q, Vector3 r, uint color) { if (flip) Face(p, q, r, color, Metal); else Face(p, r, q, color, Metal); }
-                Tri(a + off, c, b + off, 0x73979b); Tri(a + off, d, c, 0x73979b); Tri(d, e, c, 0xd9dcc6);
-            }
-        }
-
         // What lies on the ground, by what it is good for.
         public static Fittings Pile(Ware ware)
         {
             var f = new Fittings();
-            if (Wares.IsWeapon(ware)) { f.Add(Weapon(ware), new Vector3(0, .05f, -.3f), .4f); return f; }
+            if (Wares.IsWeapon(ware)) { f.LayWeapon(ware, default, .4f); return f; }
             switch (ware)
             {
                 case Ware.Bandage: f.Rod(new Vector3(-.09f, .07f, 0), new Vector3(.09f, .07f, 0), .07f, .07f, 0xe8dcc0, Weave, 10); break;

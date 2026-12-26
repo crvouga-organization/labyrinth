@@ -45,6 +45,18 @@ struct Skin
     half rough, shelter;
 };
 
+// The rocks of the survey, freshly cut: MazeStone.Fresh.
+half3 FreshStone(uint rock)
+{
+    if (rock < 4u)
+    {
+        if (rock < 2u) return rock == 0u ? half3(.32, .27, .19) : half3(.42, .30, .18);
+        return rock == 2u ? half3(.47, .42, .32) : half3(.13, .14, .155);
+    }
+    if (rock < 6u) return rock == 4u ? half3(.30, .27, .255) : half3(.085, .088, .090);
+    return rock == 6u ? half3(.36, .27, .17) : half3(.32, .27, .19);
+}
+
 // Smooth noise in metres, 0 to 1, without a texture.
 float Patch(float2 p)
 {

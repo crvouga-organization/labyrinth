@@ -49,7 +49,7 @@ namespace Labyrinth.Checks
             ulong? selected = null;
             string shard = null;
             int? crew = null;
-            bool sweep = false, actions = false, replay = false, overnight = false, room = false;
+            bool light = false, watch = false, shops = false, inn = false, ship = false, sweep = false, actions = false, replay = false, overnight = false, room = false;
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i] == "--seed" && !selected.HasValue && i + 1 < args.Length)
@@ -60,14 +60,22 @@ namespace Labyrinth.Checks
                         "2" => 2, "4" => 4,
                         _ => throw new ArgumentException("Use --crew 2 or --crew 4")
                     };
+                else if (args[i] == "--light") light = true;
+                else if (args[i] == "--watch") watch = true;
+                else if (args[i] == "--ship") ship = true;
+                else if (args[i] == "--inn") inn = true;
+                else if (args[i] == "--shops") shops = true;
                 else if (args[i] == "--sweep") sweep = true;
                 else if (args[i] == "--shard" && shard == null && i + 1 < args.Length) shard = args[++i];
                 else if (args[i] == "--actions") actions = true;
                 else if (args[i] == "--replay") replay = true;
                 else if (args[i] == "--room" && !room) room = true;
                 else if (args[i] == "--overnight") overnight = true;
-                else throw new ArgumentException("Use journey [--seed ID] [--crew 2|4] [--actions] [--replay] [--room] [--overnight] or journey --sweep [--shard PART/COUNT]");
+                else throw new ArgumentException("Use journey [--seed ID] [--crew 2|4] [--actions] [--replay] [--room] [--overnight] or journey [--seed ID] --ship|--light|--watch|--inn|--shops or journey --sweep [--shard PART/COUNT]");
             }
+            int visits = (light ? 1 : 0) + (watch ? 1 : 0) + (ship ? 1 : 0) + (inn ? 1 : 0) + (shops ? 1 : 0);
+            Require(visits == 0 || visits == 1 && !sweep && !crew.HasValue && !actions && !replay && !overnight && !room,
+                "Use --ship, --light, --watch, --inn or --shops with an optional --seed");
             Require(shard == null || sweep, "Shards require --sweep");
             Require(!sweep || !selected.HasValue && !crew.HasValue && !actions && !replay && !overnight && !room,
                 "Choose a recorded journey or the sweep");
@@ -83,6 +91,32 @@ namespace Labyrinth.Checks
                 try
                 {
                     var chart = Surveyor.Create(seed, null, CancellationToken.None);
+                    if (watch)
+                    {
+                        Console.WriteLine(JourneyDriver.VisitWatch(chart, life => new SurveyContacts()));
+                        return;
+                    }
+                    if (light)
+                    {
+                        Console.WriteLine(JourneyDriver.VisitLight(chart, life => new SurveyContacts()));
+                        return;
+                    }
+                    if (shops)
+                    {
+                        JourneyDriver.VisitShops(chart);
+                        return;
+                    }
+                    if (inn)
+                    {
+                        JourneyDriver.VisitInn(chart);
+                        return;
+                    }
+                    if (ship || !sweep && !crew.HasValue)
+                    {
+                        CheckBrow(chart.First.Port.Harbor);
+                        Console.WriteLine(JourneyDriver.VisitShip(chart, life => new SurveyContacts()));
+                    }
+                    if (ship) return;
                     if (crew == 4)
                     {
                         FourSeatJourney.Run(chart, overnight, replay, room);

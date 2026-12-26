@@ -18,14 +18,14 @@ namespace Labyrinth.Checks
             readonly IIsland map;
             readonly Ground ground;
             readonly Wellhead well;
-            readonly int[] work, waiting;
+            readonly int[] work, waiting, unloading;
             readonly float[] carried;
             readonly byte[] strokes;
             readonly Sheep[] sheep;
             readonly int minimum;
             readonly float turns;
             int visits, draws, loads, delivered, kilograms, delays, longest, misses;
-            int drawer = -1, picked;
+            int drawer = -1, picked, longestUnload;
             float nearest = float.PositiveInfinity, shortestHaul = float.PositiveInfinity, longestHaul, distanceHauled;
             byte[] winding, loaded, approach;
             int actor = -1;
@@ -43,6 +43,7 @@ namespace Labyrinth.Checks
                 work = new int[village.Residents.Length];
                 strokes = new byte[work.Length];
                 waiting = new int[work.Length];
+                unloading = new int[work.Length];
                 carried = new float[work.Length];
                 sheep = village.Sheep.ToArray();
                 // Empty descent at two turns/s and the fastest unladen
@@ -131,6 +132,16 @@ namespace Labyrinth.Checks
                     float gap = r.Position.Distance(well.Stance);
                     occupied |= gap < .76f;
                     if (old.Load == Goods.Water) carried[r.Id] += old.Position.Distance(r.Position);
+                    // Watch only hands at work. A crossing guest can make
+                    // someone wait at the rail without extending the pour.
+                    if (r.Load == Goods.Water && r.LoadKg > 0 && r.Errand == Errand.Inn && r.Job == Job.Tend)
+                    {
+                        int ticks = ++unloading[r.Id];
+                        longestUnload = Math.Max(longestUnload, ticks);
+                        Require(ticks <= 2 * Rules.Hz + 100 + r.LoadKg * 5,
+                            $"Serving the inn with a full bucket on {map.Seed}/{r.Id} after {ticks} ticks");
+                    }
+                    else if (r.Load != Goods.Water || r.LoadKg == 0) unloading[r.Id] = 0;
                     if (r.Errand == Errand.Well && r.Job == Job.Rest && r.Gaze.Equals(well.Grip) &&
                         r.DelayedTicks > old.DelayedTicks)
                     {
@@ -296,7 +307,7 @@ namespace Labyrinth.Checks
                 Require(waits > 0 && recovery >= minimum, $"No wait or physical recovery at well {map.Seed}");
                 Console.WriteLine($"  well {map.Seed} stand={well.Stance} lift={Wellhead.Lift(map):F2} " +
                     $"nearest={nearest:F4} visits={visits} draws={draws} delivered={delivered} kg={kilograms} " +
-                    $"waits={delays} longest={longest} misses={misses} call={delayed} cleared={recovery} " +
+                    $"unload={longestUnload} waits={delays} longest={longest} misses={misses} call={delayed} cleared={recovery} " +
                     $"grip={MathF.Max(left, right):F4} path={travel:F3} " +
                     $"short={shortestHaul:F3} long={longestHaul:F3} carried={distanceHauled:F3}m");
             }

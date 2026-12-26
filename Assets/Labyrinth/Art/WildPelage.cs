@@ -30,8 +30,17 @@ namespace Labyrinth.Art
                                       Rules.Ease((.619f - side) * 2.69f) * dark);
                     coat = Mix(coat, 0x34251c, black);
                 }
-                else if (form == Creature.Wolf || form == Creature.Boar)
+                else if (form == Creature.Wolf)
                     coat = Mix(coat, cut.Limb, Rules.Ease(.819f * y + .518f - .36f * side));
+                else if (form == Creature.Boar)
+                {
+                    float nap = y - .64f * p.Z;
+                    float mantle = Rules.Ease((nap + .04f) * 1.39f);
+                    float guard = Rules.Ease(.76f + .69f * nap - 1.19f * side);
+                    int sable = Mix(0x675241, 0x352c24, mantle);
+                    int hair = Mix(0x30281e, 0x95785a, Rules.Ease(-.6f + .98f * nap));
+                    coat = Mix(sable, hair, guard);
+                }
                 float pale = Max(Rules.Ease((-y - .485f) * 2.59f), inner * Rules.Ease(-y * 1.331f));
                 if (form == Creature.Boar) pale *= .391f;
                 coat = Mix(coat, cut.Bib, pale);
@@ -85,7 +94,11 @@ namespace Labyrinth.Art
                 across = new V(p.X + .127f * p.Z, p.Y, 0);
             // The short undercoat has a closer repeat than a long
             // lock of hair. Leave a fine grain even on a small mouse.
-            uv = across * (Species.Length * 2.25f + .43f);
+            // Keep roughly nine centimetres of bristled flank per
+            // repeat of the district fibre scan. Shorter hair would
+            // have reached its mean colour at a walking distance.
+            float repeat = form == Creature.Boar ? Species.Length * .45f : Species.Length * 2.25f + .43f;
+            uv = across * repeat;
         }
     }
 }

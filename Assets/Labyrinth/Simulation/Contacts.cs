@@ -83,8 +83,18 @@ namespace Labyrinth.Simulation
         public Guide this[DoorId id] => Guides[(int)id];
         // The trees of this run, or null where only the surveyed stems block.
         public Woods Woods { get; internal set; }
-        public Point Boat { get; internal set; }
-        public Point BoatTo { get; internal set; }
+        public BoatPose Launch { get; internal set; } = new BoatPose(default, Harbor.Deck);
+        public BoatPose LaunchTo { get; internal set; } = new BoatPose(default, Harbor.Deck);
+        public Point Boat
+        {
+            get => Launch.Center;
+            internal set => Launch = new BoatPose(value, Harbor.Deck);
+        }
+        public Point BoatTo
+        {
+            get => LaunchTo.Center;
+            internal set => LaunchTo = new BoatPose(value, Harbor.Deck);
+        }
         public float Lid { get; internal set; }
         public float LidTo { get; internal set; }
 
@@ -201,7 +211,7 @@ namespace Labyrinth.Simulation
             if (id >= BodyId.Count || !Rules.Finite(upwardNormal) || !Rules.Finite(impulseNs) ||
                 (int)surface >= 1024 || ((int)surface & ((int)surface - 1)) != 0)
                 throw new InvalidOperationException("Invalid supporting contact");
-            if (upwardNormal > 0.85f && impulseNs > 0)
+            if (upwardNormal > Foundations.SupportNormal && impulseNs > 0)
             {
                 support[(int)id] |= surface;
                 impulse[(int)id] = MathF.Max(impulse[(int)id], impulseNs);

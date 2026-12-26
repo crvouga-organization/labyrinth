@@ -95,6 +95,7 @@ namespace Labyrinth.Checks
         static void CheckWildBodies()
         {
             CheckAllocationCounter();
+            CheckRooting();
             var trials = new List<(WildBody model, WildPose rest, AnimalSkin.Frame[] target)>();
             int close = 0, distant = 0, triangles = 0;
             var forms = new bool[1+(int)Creature.Dragonfly];
@@ -122,6 +123,7 @@ namespace Labyrinth.Checks
                 {
                     if (species.Form == Creature.Bat) CheckRoost(model);
                     CheckQuadruped(model, model == fine);
+                    if (species.Form == Creature.Boar) CheckBristle(model);
                     if (species.Form == Creature.Songbird || species.Form == Creature.Raptor ||
                         species.Form == Creature.Owl || species.Form == Creature.Gull ||
                         species.Form == Creature.Waterbird || species.Form == Creature.Bat)

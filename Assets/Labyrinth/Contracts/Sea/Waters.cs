@@ -35,6 +35,7 @@ namespace Labyrinth.Contracts
     // Sea, brooks and pools of one island behind one question.
     public sealed class Waters
     {
+        public const float IceDepth = 1.3f;   // deepest fresh water that can bear a frozen crossing, metres
         static readonly ConditionalWeakTable<IIsland, Waters> charts = new ConditionalWeakTable<IIsland, Waters>();
         static readonly ConditionalWeakTable<IIsland, Waters>.CreateValueCallback mount = island => new Waters(island);
         public static Waters For(IIsland island) => charts.GetValue(island, mount);
@@ -61,12 +62,11 @@ namespace Labyrinth.Contracts
             float level = s.Depth > 0 ? s.Water : -1e3f, white = 0;
             Point current = s.Depth > 0 ? s.Flow : default;
             bool marine = s.Water <= Harbor.Sea + .06f, closed = cold;
-            if (!marine && s.Depth > 0 && s.Flow.Squared > .01f && Brook.Abreast(p, out var run, out float across) && run.Share > .5f)
+            if (!marine && s.Depth > 0 && s.Flow.Squared > .01f &&
+                Brook.Channel(island, p, s, out var run, out float across, out level))
             {
-                // Beside the water lies the gravel it leaves dry.
-                level = MathF.Abs(across) <= 1 ? Brook.Surface(run, across, run.Level, s.Y) : -1e3f;
-                current = Brook.Current(run, across);
-                white = run.White;
+                current = level > s.Y ? Brook.Current(run, across) : default;
+                white = level > s.Y ? run.White : 0;
                 closed &= MathF.Abs(across) > Swell.BrookOpen(run.Speed);
             }
             if (Swell.Charted && s.Y < Harbor.Sea + 1.6f)
@@ -84,7 +84,7 @@ namespace Labyrinth.Contracts
                     }
                 }
             }
-            if (closed && !marine && level > s.Y && level - s.Y <= IslandRules.IceDepth) return new Water(level, s.Y, default, 0, false, true);
+            if (closed && !marine && level > s.Y && level - s.Y <= IceDepth) return new Water(level, s.Y, default, 0, false, true);
             return new Water(level, s.Y, current, white, marine);
         }
 
@@ -95,6 +95,20 @@ namespace Labyrinth.Contracts
         // Where the keel touches the bed it lies still, and lines and fenders
         // hold it at a berth.
         public Ride Aboard(Point middle, float halfLength, float halfWidth, float seconds, float rain, float held = 0)
+            => Aboard(middle, new Point(0,1), halfLength, halfWidth, seconds, rain, held);
+
+        public Ride Aboard(Harbor harbor, in BoatPose boat, float seconds, float rain)
+        {
+            // The hoisting tackles share the ship's motion. The boat is
+            // allowed to ride freely as it draws clear of the hooks.
+            if (boat.Gathered == 0) return default;
+            float free = boat.Gathered * Rules.Ease((boat.Center.Z-harbor.Ship.Z-Tender.Station)/3);
+            float held = 1 - Rules.Ease(boat.Center.Distance(harbor.Berth)/2.7f);
+            var ride = Aboard(boat.Center, boat.Forward, Tender.HalfLength, Tender.HalfBeam, seconds, rain, held);
+            return Ride.Between(default,ride,free);
+        }
+
+        Ride Aboard(Point middle, Point forward, float halfLength, float halfWidth, float seconds, float rain, float held)
         {
             float size = Size(rain), sum = 0, bow = 0, side = 0;
             const int along = 5;
@@ -103,7 +117,7 @@ namespace Labyrinth.Contracts
                 float z = (i / (along - 1f) * 2 - 1) * .8f;
                 for (int k = -1; k <= 1; k += 2)
                 {
-                    float h = Swell.Height(middle + new Point(k * halfWidth, z * halfLength), seconds, size);
+                    float h = Swell.Height(middle + forward.Right*(k * halfWidth) + forward*(z * halfLength), seconds, size);
                     sum += h;
                     bow += h * z;
                     side += h * k;

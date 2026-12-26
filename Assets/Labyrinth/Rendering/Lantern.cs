@@ -5,6 +5,18 @@ using Labyrinth.Art;
 
 namespace Labyrinth.Rendering
 {
+    // The light source and the dancing flame both start at the live
+    // bed of coals. Distances in metres, time in local scene seconds.
+    internal static class HearthLight
+    {
+        public const float Height = .8f, Range = 11, Power = 3.4f;
+        public const float Green = .62f, Blue = .28f;
+        public const float Flame = .10f, Width = .75f, Rise = .95f;
+
+        public static float Flicker(float time) =>
+            1 + .1f * (float)Math.Sin(time * 11.3f) + .07f * (float)Math.Sin(time * 17.9f + 1);
+    }
+
     // A contiguous run of luminous facets in a district chunk. Measure the
     // volume in the chunk's own frame, so a launch lantern travels with it.
     internal struct Lantern
@@ -58,6 +70,13 @@ namespace Labyrinth.Rendering
         // How much of its light each lamp gives, 0 for none.
         public float[] Share { get; private set; } = Array.Empty<float>();
 
+        public static bool Touches(Vector3 at, float range, ReadOnlySpan<Vector4> planes)
+        {
+            bool touches = true;
+            foreach (var p in planes) touches &= p.X * at.X + p.Y * at.Y + p.Z * at.Z + p.W > -range;
+            return touches;
+        }
+
         // "step" is how much a share may change since the last picture.
         public void Choose(IReadOnlyList<(Vector3 At, float Range)> lamps, Vector3 eye, ReadOnlySpan<Vector4> planes, float step = 1)
         {
@@ -66,8 +85,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < n; i++)
             {
                 var (at, range) = lamps[i];
-                bool touches = true;
-                foreach (var p in planes) touches &= p.X * at.X + p.Y * at.Y + p.Z * at.Z + p.W > -range;
+                bool touches = Touches(at, range, planes);
                 if (float.IsPositiveInfinity(far[i])) Share[i] = -1;
                 far[i] = touches ? Vector3.Distance(at, eye) / range : float.PositiveInfinity;
                 if (touches) order[seen++] = far[i];

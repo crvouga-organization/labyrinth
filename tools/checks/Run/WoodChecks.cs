@@ -7,34 +7,81 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
-        // The climate decides which tree stands on a root and nothing else.
-        // A run finds every bole where the island has it and as thick, so a
-        // way that was open stays open. No palm stands in the cold, and
-        // under frost there is no broad leaf at all.
+        static void CheckCrownSpacing(Woods woods)
+        {
+            // Move one 3 m crown from 6.5 m to 13 m away. Older surveys
+            // saw that same gap as 1.3 m. The new one must be out of reach.
+            Require(Woods.NeighbourCover(0, 650, 300, true) == 67 &&
+                    Woods.NeighbourCover(-500, 1200, 300, true) == 0 &&
+                    Woods.NeighbourCover(-500, 1200, 300, false) == 89,
+                    "Crown shade lost its 13 m falloff");
+            if (!woods.StandHistory) return;
+            // Check against independent distances in metres, all the way
+            // across the edge of a bin. The survey rounds both centres to
+            // the nearest cm, so bound the answer on either side of it.
+            for (int i = 0; i < woods.Count; i++)
+            {
+                ref readonly var tree = ref woods[i];
+                int low = 0, high = 0;
+                foreach (int j in woods.Around(tree.At, 13.02f))
+                {
+                    if (i == j) continue;
+                    ref readonly var other = ref woods[j];
+                    float gap = tree.At.Distance(other.At);
+                    int cm = (int)Math.Round(other.Crown * 100d);
+                    int share = cm * cm / 1000;
+                    int At(float metres) => (int)(share * Math.Max(0, 1 - metres * metres / 169d));
+                    low += At(gap + .02f);
+                    high += At(Math.Max(0, gap - .02f));
+                }
+                Require(tree.Closed >= Math.Min(255, low * 255 / 700) &&
+                        tree.Closed <= Math.Min(255, high * 255 / 700),
+                        $"Tree at {tree.At} reads {tree.Closed} canopy, expected {Math.Min(255, low * 255 / 700)}–{Math.Min(255, high * 255 / 700)}");
+            }
+        }
+
+        // The return voyage may find different clearings. It must recognise
+        // the same species and the same bole in every surviving crown.
         static void CheckClimate(Chart chart)
         {
             foreach (var island in new[] { chart.First, chart.Second })
             {
-                var land = ((ILayeredIsland)island).Atlas.Land;
-                uint frost = 0;
-                while (!RunPlan.For(island, frost).Card.Cold) frost += 2;
+                var atlas = ((ILayeredIsland)island).Atlas;
+                CheckCrownSpacing(Woods.For(island));
                 var whole = Woods.For(island).Trunks.ToDictionary(t => (t.At.X, t.At.Z));
-                foreach (uint run in new[] { 0u, frost }.Distinct())
+                // Consecutive landfalls on this same bank. A tropical
+                // island need never draw a wintry theme.
+                foreach (uint run in new[] { 0u, 2u })
                 {
                     var plan = RunPlan.For(island, run);
                     string at = $"seed {island.Seed} ({plan.Card.Name})";
-                    foreach (var t in plan.Woods.Trunks)
+                    // Hold every clearing fixed and change only the frost.
+                    var other = Woods.Cleared(island, plan, !plan.Card.Cold);
+                    Require(other.Count == plan.Woods.Count, $"{at} changed the clearings in a cold spell");
+                    for (int i = 0; i < plan.Woods.Count; ++i)
                     {
+                        ref readonly var t = ref plan.Woods[i];
+                        ref readonly var changed = ref other[i];
                         Require(whole.TryGetValue((t.At.X, t.At.Z), out var old) && old.Radius == t.Radius && old.Young == t.Young,
                             $"{at} moved or thickened the tree at {t.At}");
+                        Require(t.At.Equals(changed.At) && t.Radius == changed.Radius,
+                            $"{at} lost the same passage during frost at {t.At}");
                         // The survey knows trees of up to 32 m, and Standing lets them
                         // grow by 1.28. The others keep to what their kind can reach.
                         // Wind and flocks press some to a shrub.
                         Require(t.Height > 0 && t.Height < (t.Surveyed ? 41 : 28) && t.Crown > 0 && t.Crown <= Woods.Widest, $"{at} grew a {t.Kind} of {t.Height:F1} m at {t.At}");
-                        Require(!plan.Card.Cold || t.Kind is Timber.Pine or Timber.Fir or Timber.Snag || FieldGuide.Plant(t.Species).Name == "Knee pine",
-                            $"{at} has a {t.Kind} in the snow at {t.At}");
+                        if (atlas.RegionalFlora)
+                            Require(old.Species == t.Species && old.Kind == t.Kind && old.Height == t.Height && old.Crown == t.Crown &&
+                                    changed.Species == t.Species && changed.Kind == t.Kind && changed.Height == t.Height && changed.Crown == t.Crown,
+                                $"{at} changed the standing tree at {t.At} between voyages");
+                        else
+                        {
+                            var frozen = plan.Card.Cold ? t : changed;
+                            Require(frozen.Kind is Timber.Pine or Timber.Fir or Timber.Snag || FieldGuide.Plant(frozen.Species).Name == "Knee pine",
+                                $"{at} has a {frozen.Kind} in the snow at {frozen.At}");
+                        }
                         int cell = SurveyGrid.Index(island.Frame.ToGeographic(t.At));
-                        Require(t.Kind != Timber.Palm || cell < 0 || land[cell].Temperature10 >= 190, $"{at} has a palm in the cold at {t.At}");
+                        Require(t.Kind != Timber.Palm || cell < 0 || atlas.Land[cell].Temperature10 >= 190, $"{at} has a palm in the cold at {t.At}");
                     }
                 }
             }

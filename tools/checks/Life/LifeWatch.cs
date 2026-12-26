@@ -6,6 +6,25 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // Check the mounted list against the full survey on each side of
+        // the lip. A ruin with the same height still cannot carry a boot.
+        static void CheckOldSpans(IIsland map, Ground ground)
+        {
+            var relief = IslandRelief.For(map);
+            foreach (var slab in relief.Masonry)
+            foreach (float offset in new[] { 0, slab.Half.Z - .01f, slab.Half.Z + .01f })
+            {
+                Point at = slab.Center + slab.Along.Right * offset;
+                if (map.Port.Bridge.Contains(at) || map.Port.Harbor.OnPier(at)) continue;
+                var s = map.Sample(at);
+                float expected = relief.OnTimber(at, out float log) && log > s.Y ? log : s.Y;
+                foreach (var span in relief.Masonry)
+                    if (span.Kind == Feature.Bridge && span.Contains(at)) { expected = span.Top; break; }
+                Require(ground.Support(at, s, out _) == expected && ground.Height(at) == expected,
+                        $"Island {map.Seed} changed support at {slab.Kind} {at}");
+            }
+        }
+
         // Run on a mounted survey. The crew remains on deck. After dawn the
         // changed-cause check reopens the actual lift, using the uninterrupted
         // walk to select a point where a bystander could have stood.
@@ -14,8 +33,9 @@ namespace Labyrinth.Checks
             var village = new Village(map);
             CheckPasture(map, village);
             var ground = new Ground(map, village.Farmer >= 0);
+            CheckOldSpans(map, ground);
             var p = map.Port;
-            var crew = new[] { LifeWitness(map, new Harbor(p.Landing).Seat(0)) };
+            var crew = new[] { LifeWitness(map, p.Harbor.Seat(0)) };
             var customer = LifeWitness(map, p.Counter, (p.Seller - p.Counter).Yaw);
             customer.Y = ground.Height(p.Counter);
             Require(village.Offer(customer) == SupplyOffer.Buy, "no offer at the public counter");
@@ -25,6 +45,20 @@ namespace Labyrinth.Checks
             int count = village.Residents.Length;
             var market = Market.For(map);
             var previous = village.Residents.ToArray();
+            int inn = ServingInn(map as ISettlement, out _);
+            const float parcelRadius = .3149f;
+
+            bool ClearDelivery(Point from, Point to, Errand errand)
+            {
+                if (!ground.Blocked(from, to, parcelRadius)) return true;
+                // Public routes reserve the whole lot. Check a delivery to
+                // the serving kitchen through its actual door, with the
+                // jambs, counter, furniture and change of level in place.
+                if (inn < 0 || errand != Errand.Inn) return false;
+                Home door = village.Residents[inn].Home;
+                return !ground.Blocked(from, to, parcelRadius, owner: door.Plot) &&
+                       ground.Clear(from, to, parcelRadius, door.Plot, door);
+            }
             var water = new WellWatch(map, ground, village);
             var bed = new int[count];
             var worked = new bool[count];
@@ -188,12 +222,12 @@ namespace Labyrinth.Checks
                         if (map is ISettlement lodging) CheckRestObservation(lodging, r);
                     }
                     if (r.LoadKg > 0 && old.LoadKg == 0)
-                        Require(!ground.Blocked(r.Position, r.Position, 0.3149f),
+                        Require(ClearDelivery(r.Position, r.Position, r.Errand),
                                 $"basket overlapped a solid on pickup at tick {tick}, resident {r.Id}");
                     if (r.LoadKg > 0 && r.Moving)
                     {
                         loaded++;
-                        Require(!ground.Blocked(old.Position, r.Position, 0.3149f) && r.Pressure > 1,
+                        Require(ClearDelivery(old.Position, r.Position, old.Errand) && r.Pressure > 1,
                                 $"parcel clipped a solid on tick {tick}, resident {r.Id}");
                         if (r.Position.Distance(p.Counter) < 13 &&
                             ground.Visible(p.Counter, customer.Y + 1.5f, r.Position, r.Y + 1.2f)) visible++;

@@ -72,6 +72,26 @@ readily. Each interval sees only the surviving heights from the previous
 one. The driver recorded for a wall accumulates only the damage it
 actually caused, up to the first failure.
 
+On a long exposed bank, the two outer lines of a footing can settle
+unequally. At the end of weathering, [the masonry survey](../../Assets/Labyrinth/World/RuinMasonry.cs)
+measures the signed fall across 1.30 m at the two joints and at the
+middle. Averaging along the span gives the middle reading twice the
+weight of either end. Opposite dips can cancel. Only an unfailed
+full bay with a straight continuation on both ends can shed a local
+course this way. A return, opening or working water court interrupts it.
+
+[Historic England's explanation of the middle third](https://historicengland.org.uk/education/training-skills/training/webinars/recordings/structural-conservation-ruins-masonry-walls-pt1/)
+informs the load test. Approximate the mass as uniform over the remaining
+height `h`. At damage fraction `d` the wall takes up a fraction `d` of
+the measured crossfall `s` and retains a bonded width `1.30 × (1 − d)` in
+metres. If `h × |s| × d / 2` exceeds one sixth of that width, shed whole
+through courses from the free head. A stepped crack rising one metre per
+metre from each end limits the loss to half the span, at most five courses.
+Retain the bank, the original roof seat and a through course over its
+mortises. These are estimates for the game. The fitted face stays plumb.
+Only a full panel failure can lodge stone across a passage. The local
+loss feeds the wall top, shade, crevices and apron in the survey below.
+
 The builders' map and site order stay fixed. A `Ruin` points back to its
 `Wall` by a one-based parent. The top of its surviving structural block
 is `Y + Height` in metres. `Year` is the first failure interval or 3200 at
@@ -90,6 +110,37 @@ in the cell. Shared vertices lose wear once. Surviving road, stair and
 causeway records keep the measured span and retained thickness. Plant
 and animal surveys decide which sites are occupied. None of these
 fractions drives a scripted encounter.
+
+## Replaying the footing
+
+`./lab check world --epochs --stone-art --seed 7` includes a controlled
+replay of an exposed stretch. Where a standing panel has lost more than
+ordinary weathering can explain, raise the low side and cut the high side
+by the same amount. Re-age the whole district with its original centreline,
+loads, water and wind. Count the courses saved and check a distant wall
+exactly. The replay on 7 kept another 6.50 m of stone. On 105 it kept
+2.60 m. The independent section check varies bond, slope direction and
+the height of the retained bank.
+
+The paired offline survey against `a67affaa` used the 58 pages in
+[the walking study](../woodland-rides.md) and 8100–8115, counting each
+page once. On 7, nine of 178 runs shortened. The largest count was 23
+of 211 on 6745047826038638358. A first unbounded estimate lost 16.90 m
+on a single panel of 18. Limiting the stepped fracture to its own bay
+kept every local loss at or below 6.50 m.
+
+| Pages | Runs shortened | Full road before and after | Qualifying 4 m stations | Missed walks | Rejections in both surveys |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier 58 | 603 / 10,804 | 38,520.9 → 38,511.9 m | 1,152 → 1,170 | 2 → 2 | 1,391 |
+| New 16 | 130 / 3,013 | 9,918.5 → 9,916.8 m | 442 → 443 | 0 → 0 | 514 |
+
+As shade, rubble and regrowth changed, roads moved on 28, 34, 105, 8114
+and 12031197. The landings, gates, as-built sites, surviving roofs,
+lodged panels, plot counts and rejected candidates stayed fixed. The
+longest rejection history was still 247 on 15. On 14 and
+8147427626743219373 the longest three-tier views were still only
+8 m and 4 m respectively. The walking observer has no role in siting
+or ageing the works. Returning crews keep the heights in their chart.
 
 ## Where travel changes
 

@@ -14,6 +14,9 @@ namespace Labyrinth.Checks
             CheckObservedTurn();
             CheckAnimalSkins();
             CheckFastTravel();
+            CheckBankFooting();
+            CheckSideStep();
+            CheckPivotRise();
             CheckHuntBody();
             CheckLantern();
             CheckRestingPosture();
@@ -23,7 +26,7 @@ namespace Labyrinth.Checks
             var motion = new BodyMotion(shape);
             Vector3 first = default;
             float drift = 0;
-            for (int tick = 0; tick < 2 * Harbor.Journey; ++tick)
+            for (int tick = 0; tick < 2 * deck.Crossing; ++tick)
             {
                 Point boat = deck.Boat(tick);
                 var support = FootSupport.Deck(boat);
@@ -36,6 +39,22 @@ namespace Labyrinth.Checks
                         !pose.RightFoot.Landed, "the boat made a stationary passenger walk");
             }
             Require(drift < 0.0001f, "boat-relative drift");
+            var cutter = new Harbor(deck.Landing, davits:true);
+            var passenger = new BodyMotion(shape);
+            for (int tick = 0; tick < 2*cutter.Crossing; ++tick)
+            {
+                var boat = cutter.Passage(tick);
+                Point aboard = boat.World(new Point(-.37f,.72f));
+                var floor = new FootSupport(aboard,boat.Sole,default,1,boat.Center,boat.Yaw);
+                var standing = new BodyInput(aboard,boat.Sole,boat.Yaw,default,floor,floor);
+                var pose = passenger.Step(standing,Rules.Seconds);
+                var sole = pose.LeftFoot.Sole;
+                Point local = boat.Local(new Point(sole.X,sole.Z));
+                var q = new Vector3(local.X,sole.Y-boat.Sole,local.Z);
+                if (tick == 0) first = q;
+                Require(Vector3.Distance(q,first) < .0002f && !pose.LeftFoot.Landed &&
+                    !pose.RightFoot.Landed,"feet drifted on moving cutter at "+tick);
+            }
 
             var level = new BodyInput(default, 0, 0, default, default, default);
             var solver = new BodyMotion(shape);
@@ -218,6 +237,203 @@ namespace Labyrinth.Checks
                               $"hand gesture {gestures / 24:F3} m");
             Require(relaxed >= 9 && maxBend <= 24 && high <= 0.009f && across > 0.03f && across < 0.067f &&
                     pressure / 24 > 0.2f && gestures / 24 > 0.1f, "rigid or bouncing idle");
+        }
+
+        // The last boot to settle below a bend can hold the hips down.
+        // Measure the first change in height relative to that ground
+        // on stopping and again as the other boot takes the weight.
+        static void CheckPivotRise()
+        {
+            float peak = 0, dip = 0, sole = 0, bone = 0;
+            int trials = 0;
+            foreach (var id in new ulong[] { 3, 8, 24, 61 })
+            foreach (int sign in new[] { -1, 1 })
+            foreach (float pitch in new[] { -.26f, -.12f, .12f, .26f })
+            foreach (int approach in new[] { 24, 28, 35, 42, 51, 65 })
+            foreach (int pause in new[] { 2, 4, 6, 10 })
+            {
+                var shape = BodyShape.For(id);
+                var motion = new BodyMotion(shape);
+                var slope = new Point(.14f * sign, pitch);
+                var diagonal = Point.Forward(MathF.PI / 4 * sign);
+                Point at = default;
+                byte phase = 0;
+                float height = 0;
+                for (int tick = -approach - pause; tick <= 0; ++tick)
+                {
+                    float yaw = diagonal.Yaw * Rules.Clamp((-tick - 1) / (float)pause, 0, 1);
+                    var walk = tick == 0 ? Point.Forward(0) : diagonal;
+                    float speed = tick == 0 ? 1.64f : tick >= -pause ? 0 : MathF.Min(1.64f, .14f - .067f * (tick + pause));
+                    float step = Walking.StepLength(shape.Height, speed, 0, 0, slope.Dot(walk));
+                    float start = phase == 0 ? .25f : Walking.Unpack(phase);
+                    phase = speed == 0 ? (byte)0 : Walking.Pack((start + speed * Rules.Seconds / (2 * step)) % 1);
+                    for (int half = 1; half <= 2; ++half)
+                    {
+                        at += walk * (speed / 60);
+                        var ground = new FootSupport(at, slope.Dot(at), slope);
+                        var input = new BodyInput(at, ground.Y, yaw, walk * speed, ground, ground);
+                        if (speed > 0) input.WalkCycle = Walking.Blend(start, Walking.Unpack(phase), half * .5f);
+                        var pose = motion.Step(input, 1f / 60);
+                        float next = pose.Pelvis.Y - ground.Y;
+                        if (tick == -pause && half == 1)
+                        {
+                            dip = MathF.Max(dip, height - next);
+                            foreach (var leg in new[] { pose.LeftFoot, pose.RightFoot })
+                            {
+                                if (leg.Planted) sole = MathF.Max(sole,
+                                    MathF.Abs(leg.Sole.Y - ground.Height(new Point(leg.Sole.X, leg.Sole.Z))));
+                                bone = MathF.Max(bone, MathF.Abs(Vector3.Distance(leg.Hip, leg.Knee) - shape.Thigh));
+                                bone = MathF.Max(bone, MathF.Abs(Vector3.Distance(leg.Knee, leg.Ankle) - shape.Shin));
+                            }
+                        }
+                        if (tick == 0 && half == 1)
+                        {
+                            float rise = next - height;
+                            Require(rise <= shape.Height / 60 + .0001f,
+                                $"Instant rise {rise:F4} m starting body {id} on {slope}, {approach} ticks, {pause} still");
+                            peak = MathF.Max(peak, rise);
+                            ++trials;
+                        }
+                        height = next;
+                    }
+                }
+            }
+            Console.WriteLine($"Across {trials} turns on a bank at 60 Hz, peak rise {peak * 1000:F1} mm, " +
+                              $"dip {dip * 1000:F1} mm, sole error {sole * 1000:F2} mm, leg error {bone * 1000:F2} mm");
+            Require(dip < .02f && sole < .002f && bone < .0001f, "A stop lost footing or bent the supporting leg out of reach");
+        }
+
+        // A buyer comes to a stop, steps across the door, then reverses.
+        // Keep the authority's 30 Hz displacement fixed at each draw rate.
+        static void CheckSideStep()
+        {
+            float span = 0, rate = 0, drift = 0, reach = 1, brake = 1;
+            float high = 0, maxFree = 0, fall = 0;
+            for (ulong id = 0; id < 8; id++)
+            foreach (int sign in new[] { -1, 1 })
+            foreach (int fps in new[] { 30, 60, 120 })
+            {
+                var body = BodyShape.For(id);
+                var gait = new BodyMotion(body);
+                var grade = new Point(-.035f * sign, .004f);
+                var along = new Point(sign, 0);
+                Point at = default;
+                Vector3 back = default;
+                BodyPose prior = default;
+                float cycle = .25f, free = 0;
+                for (int i = 0; i < 3 * fps; i++)
+                {
+                    int tick = i * Rules.Hz / fps;
+                    float last = cycle;
+                    Point speed = tick < 15 ? new Point(0, .9f) : tick < 19 ? default :
+                                  tick == 19 ? new Point(sign * 2.1f, .82f) :
+                                  tick < 32 ? along * 4 : tick < 42 ? default :
+                                  tick < 57 ? along * -4 : tick < 68 ? along * 4 : default;
+                    at += speed * (1f / fps);
+                    var bank = new FootSupport(at, at.Dot(grade), grade);
+                    var input = new BodyInput(at, bank.Y, 0, speed, bank, bank);
+                    if (speed.Squared == 0) cycle = .25f;
+                    else
+                    {
+                        float step = Walking.StepLength(body.Height, speed.Length, 0, 0, grade.Dot(speed.Unit));
+                        cycle = (cycle + speed.Length / (2 * step * fps)) % 1;
+                        input.WalkCycle = Walking.Unpack(Walking.Pack(cycle));
+                    }
+                    var pose = gait.Step(input, 1f / fps);
+                    bool strike = speed.Squared > 0 && (last < .5f) != (cycle < .5f);
+                    if (speed.Squared > 0)
+                        Require(strike == (pose.LeftFoot.Landed || pose.RightFoot.Landed), "changed the side step contact clock");
+                    if (!pose.LeftFoot.Planted && !pose.RightFoot.Planted)
+                    {
+                        Require(pose.LeftFoot.Pressure == 0 && pose.RightFoot.Pressure == 0, "weighted a boot in flight");
+                        float Gap(FootPose foot) => foot.Sole.Y - bank.Height(new Point(foot.Sole.X, foot.Sole.Z));
+                        high = MathF.Max(high, MathF.Min(Gap(pose.LeftFoot), Gap(pose.RightFoot)));
+                        free += 1f / fps;
+                        maxFree = MathF.Max(maxFree, free);
+                    }
+                    else free = 0;
+                    Vector3 spine = pose.Chest - pose.Pelvis;
+                    span = MathF.Max(span, spine.Length() / body.Height);
+                    if (i > 0)
+                    {
+                        fall = MathF.Max(fall, MathF.Abs(pose.Pelvis.Y - prior.Pelvis.Y) * fps);
+                        float angle = MathF.Atan2(Vector3.Cross(back, spine).Length(), Vector3.Dot(back, spine));
+                        rate = MathF.Max(rate, angle * fps);
+                        void Plant(FootPose a, FootPose b)
+                        {
+                            if (a.Planted && b.Planted) drift = MathF.Max(drift, Vector3.Distance(a.Sole, b.Sole));
+                        }
+                        Plant(prior.LeftFoot, pose.LeftFoot); Plant(prior.RightFoot, pose.RightFoot);
+                    }
+                    if (tick == 31) reach = MathF.Min(reach, spine.X * sign / body.Height);
+                    if (tick == 39) brake = MathF.Min(brake, -spine.X * sign / body.Height);
+                    back = spine;
+                    prior = pose;
+                }
+            }
+            Console.WriteLine($"Side step, hip to chest {span:F4} of height, peak {rate:F2} rad/s, " +
+                              $"lean {reach:F4}, brake {brake:F4}, planted drift {drift * 1000:F2} mm, " +
+                              $"free {maxFree:F4} s up to {high:F3} m, hip speed {fall:F3} m/s");
+            Require(span < .285f && rate < 6 && reach > .02f && brake > 0 && drift < .002f &&
+                    maxFree > 0 && maxFree <= .15f && high < .15f && fall < 4,
+                    "sideways step stretched the ribs or lost its support");
+        }
+
+        // A planted boot can be across the lip while the other is on
+        // approach. The room's cadence is identical in both solvers.
+        static void CheckBankFooting()
+        {
+            var bank = new TrailIsland(GuideForm(Creature.Deer), sill: true);
+            var shape = new BodyShape(61, 1.73f);
+            float sunk = 0, floating = 0, missed = 0;
+            int contacts = 0;
+            foreach (int fps in new[] { 30, 60, 120 })
+            foreach (int sign in new[] { 1, -1 })
+            foreach (float load in new[] { 0f, Harbor.CargoKg })
+            {
+                var body = new BodyMotion(shape);
+                var tangent = new BodyMotion(shape);
+                var ahead = new Point(sign, 0);
+                float speed = load > 0 ? 2.35f : 4f;
+                float cycle = .19f;
+                for (int i = 0; i < fps * 2; i++)
+                {
+                    var at = new Point(3, 0) + ahead * ((i / (float)fps - 1) * speed);
+                    var a = FootSupport.Ground(bank, at - ahead.Right * .105f);
+                    var b = FootSupport.Ground(bank, at + ahead.Right * .105f);
+                    float length = Walking.StepLength(shape.Height, speed, load / Harbor.CargoKg, 0,
+                        (a.Gradient + b.Gradient).Dot(ahead) * .5f);
+                    cycle = (cycle + speed / (2 * length * fps)) % 1;
+                    var input = new BodyInput(at, bank.Sample(at).Y, ahead.Yaw, ahead * speed, a, b)
+                    {
+                        LoadKg = load,
+                        WalkCycle = Walking.Unpack(Walking.Pack(cycle))
+                    };
+                    if (load > 0)
+                        input.Handles = Handholds.Tideglass(at + ahead * .89f, input.Bottom + Harbor.GripHeight, ahead.Yaw);
+                    var fitted = body.Step(input, 1f / fps);
+                    // Remove only the measured ground beyond the hips.
+                    input.Left = new FootSupport(a.At, a.Y, a.Gradient);
+                    input.Right = new FootSupport(b.At, b.Y, b.Gradient);
+                    var flat = tangent.Step(input, 1f / fps);
+                    float Below(FootPose foot) => bank.Sample(new Point(foot.Sole.X, foot.Sole.Z)).Y - foot.Sole.Y;
+                    void Compare(FootPose foot, FootPose other)
+                    {
+                        Require(foot.Landed == other.Landed, "the hill added or delayed a step");
+                        if (foot.Landed) contacts++;
+                        if (other.Planted) missed = MathF.Max(missed, Below(other));
+                        if (!foot.Planted) return;
+                        float depth = Below(foot);
+                        sunk = MathF.Max(sunk, depth);
+                        floating = MathF.Max(floating, -depth);
+                    }
+                    Compare(fitted.LeftFoot, flat.LeftFoot);
+                    Compare(fitted.RightFoot, flat.RightFoot);
+                }
+            }
+            Console.WriteLine($"Bank crossing at {contacts} strikes: deepest {sunk:F5}, highest {floating:F5}, plane {missed:F5} m");
+            Require(contacts > 0 && missed > .04f && sunk < .001f && floating < .001f,
+                "a boot lost its purchase on the bank");
         }
 
         static void CheckFastTravel()

@@ -9,7 +9,7 @@ namespace Labyrinth.Contracts
     public sealed class FieldMargin
     {
         public static readonly Point Half = new Point(.063f,1.042f);
-        public const float Socket = .98f;
+        public const float Socket = .98f, DoorRoom = 1.33f;
         public readonly Point Row, Center;
         public readonly float Top, Bottom, Inset;
         public readonly bool Raised, LaidDown;
@@ -36,7 +36,7 @@ namespace Labyrinth.Contracts
             {
                 Block wall = plot.Walls;
                 Cut(wall.Center,wall.Center,wall.Half.Length+.27f);
-                Cut(plot.Door,plot.Door,1.33f);
+                Cut(plot.Door,plot.Door,DoorRoom);
             }
             Cut(f.Shelter,f.Drink,1.12f);
             Cut(f.Shelter,f.Shelter,3.10f);

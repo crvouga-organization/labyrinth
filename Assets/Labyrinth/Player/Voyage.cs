@@ -84,7 +84,7 @@ namespace Labyrinth.Player
         {
             if (Current != null && ReferenceEquals(Current, next)) return;
             if (next == null || next.Island == null || next.Crew.Count != Rules.Crew ||
-                next.Seat < 0 || next.Seat >= Rules.Crew || next.Phase < 0 || next.Phase >= Harbor.Journey * 2)
+                next.Seat < 0 || next.Seat >= Rules.Crew || next.Phase < 0 || next.Phase >= next.Island.Port.Harbor.Crossing * 2)
                 throw new PlayException("The expedition view is incomplete. Please reconnect.");
 
             if (Current != null && (unchecked((int)(next.Run - Current.Run)) < 0 ||

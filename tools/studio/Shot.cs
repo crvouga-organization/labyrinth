@@ -4,6 +4,7 @@ using Labyrinth.Art; using Labyrinth.Contracts; using Labyrinth.Rendering; using
 using V = System.Numerics.Vector3; using M = System.Numerics.Matrix4x4;
 namespace Studio {
 internal static partial class Shot {
+  static WildSupports WildSeats;
   static IIsland S; static Harbor H; static int Phase; static Chart Both;
   static float Aspect { get { var size = (Environment.GetEnvironmentVariable("SIZE") ?? "1120x700").Split((char)120); return float.Parse(size[0]) / float.Parse(size[1]); } }
   internal static IngredientLibrary Library() {
@@ -24,7 +25,7 @@ internal static partial class Shot {
     }
     var pair = Both = Surveyor.Read(File.ReadAllBytes(file), seed);
     S = a[2] == "1" ? pair.Second : pair.First;
-    H = new Harbor(S.Port.Landing);
+    H = S.Port.Harbor;
     if (a.Length > 3 && a[3] == "info") { Info(); return; }
     if (a[3] == "run") { RunInfo(); return; }
     if (a[3] == "climb") { ClimbInfo(); return; }
@@ -48,10 +49,11 @@ internal static partial class Shot {
     if (a[3] == "sight") { SightInfo(District.Build(S, Library(), groupByStreet: true, wildlife: new WildlifeRoutes(S)).ToArray()); return; }
     if (a[3] == "hidden") { Hidden(a[4]); return; }
     var cams = File.ReadAllLines(a[3]).Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
-    Phase = int.Parse(Environment.GetEnvironmentVariable("PHASE") ?? "0");
+    Phase = int.Parse(Environment.GetEnvironmentVariable("PHASE") ?? Environment.GetEnvironmentVariable("LAB_TENDER_PHASE") ?? "0");
     var timer = System.Diagnostics.Stopwatch.StartNew();
     var lib = Library();
-    var chunks = District.Build(S, lib, groupByStreet: true, wildlife: new WildlifeRoutes(S), undergrowth: Environment.GetEnvironmentVariable("BARE") != null).ToArray();
+    WildSeats = new WildSupports();
+    var chunks = District.Build(S, lib, groupByStreet: true, wildlife: WildlifeRoutes.For(S), supports: WildSeats, undergrowth: Environment.GetEnvironmentVariable("BARE") != null).ToArray();
     Console.WriteLine($"district {timer.ElapsedMilliseconds} ms, {chunks.Length} chunks, {chunks.Sum(c => (long)c.Vertices.Length)} vertices, {chunks.Sum(c => (long)c.Indices.Length / 3)} triangles");
     Look(Path.Combine(a[0], "scene"), chunks, lib, cams);
   }
@@ -83,6 +85,7 @@ internal static partial class Shot {
     if (s.StartsWith("tree")) return S.Trees[int.Parse(s.Substring(4))].At + off;
     if (s.StartsWith("line")) { var l = Line(); float n = float.Parse(s.Substring(4).Split('/')[0]), d = float.Parse(s.Substring(4).Split('/')[1]); return l.At + l.Side * n + Point.Forward(l.Yaw) * d; }
     if (s.StartsWith("entranceout")) return w.Entrance.Center + w.Entrance.Outward * float.Parse(s.Substring(11));
+    if (s.StartsWith("head")) return Head(s.Substring(4)) + off;
     if (s.StartsWith("mouth")) { // metres along the shore / metres inland, from where the mill stream meets the sea
       var f = s.Substring(5).Split('/'); var m = Mouth(); return m.At + m.Inland.Right * float.Parse(f[0]) + m.Inland * float.Parse(f[1]); }
     if (s.StartsWith("bay")) { // nth court on the way in / court ahead (0..1) / metres to the side
@@ -158,31 +161,6 @@ internal static partial class Shot {
     Part(Fittings.Coffer(false), w.Chest, chest, w.Sluice.Outward.Yaw);
     Part(Fittings.Coffer(true), Chest.Hinge(w), chest + Chest.Rim, w.Sluice.Outward.Yaw);
     var plan = Run = ThisRun();
-    void Prop(Spot q) {
-      switch (q.Kind) {
-        case SpotKind.Person: Part(Fittings.Stall((Person)q.Arg).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Grave: case SpotKind.Barrel: break; // with their puzzle, and Props
-        case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
-          Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
-          Part(Fittings.Casket(q.Kind, true), q.At + q.Facing * Fittings.CasketBack, q.Y + Fittings.CasketRim, q.Facing.Yaw); break;
-        case SpotKind.Rune: Part(Fittings.PillarFoot(), q.At, q.Y, q.Facing.Yaw); Part(Fittings.Pillar(), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Bell: Part(Fittings.Bell(q.Arg, false), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Chime: Part(Fittings.Chime(), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Hearth: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw);
-          if (q.Ring == Ring.Heart) break; // the end of the Warden lights that one
-          Part(Fittings.CampCoals(), q.At, q.Y, 0); Burn(AirKind.Fire, q.At.X, q.Y + .10f, q.At.Z, .75f, .95f, .4f); break;
-        case SpotKind.Hold: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw); Part(Fittings.HungRope(), q.At, q.Y, q.Facing.Yaw); break;
-        case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break;
-        default: Part(Fittings.Prop(q.Kind, q.Arg, plan), q.At, q.Y, q.Facing.Yaw); break;
-      }
-    }
-    foreach (var q in plan.Spots) Prop(q);
-    PuzzleFixtures(plan, (shape, m) => {
-      Pieces.Add((points.Count, ids.Count)); int first = points.Count;
-      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail, v.Lean), rows));
-      foreach (int i in shape.Indices) ids.Add(i + first);
-    });
-
     // The island as it is on the first morning, or as DAY and DONE=1 leave it.
     var run = new RunState(plan);
     if (Environment.GetEnvironmentVariable("DAY") is string day) run.Day = byte.Parse(day);
@@ -190,12 +168,54 @@ internal static partial class Shot {
       run.Planked = 255;
       for (int i = 0; i < plan.Spots.Count; i++) run.Spots[i] |= RunState.Opened | RunState.Cut;
     }
+    void Prop(int index) {
+      var q = plan.Spots[index];
+      switch (q.Kind) {
+        case SpotKind.Person:
+          if (q.AtCounter || q.Arg == (byte)Person.Sedge) break;
+          var cart = plan.Keeper(q);
+          Part((cart == null ? Fittings.Stall((Person)q.Arg) : Fittings.TradeCart(cart)).Footed(IslandPieces.Fall(S, q)), q.At, q.Y, q.Facing.Yaw);
+          break;
+        case SpotKind.Part: case SpotKind.Riddle: case SpotKind.Brazier: case SpotKind.Grave: case SpotKind.Barrel: break; // with their puzzle, and Props
+        case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
+          Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
+          Part(Fittings.Casket(q.Kind, true), q.At + q.Facing * Fittings.CasketBack, q.Y + Fittings.CasketRim, q.Facing.Yaw); break;
+        case SpotKind.Wreck when plan.Edition >= 3:
+          var timber = Fittings.Prop(q.Kind, q.Arg, plan);
+          timber.Add(Fittings.WreckCover(),
+            M.CreateRotationX(Environment.GetEnvironmentVariable("DONE") == "1" ? -108 * MathF.PI / 180 : 0) *
+            M.CreateTranslation(Fittings.WreckHinge((Wreckage)q.Arg)));
+          var tilt = Fittings.WreckTilt(plan, (Wreckage)q.Arg);
+          var load = new Fittings();
+          load.Add(timber, M.CreateFromYawPitchRoll(0, tilt.X, tilt.Z));
+          Part(load, q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Rune: Part(Fittings.PillarFoot(), q.At, q.Y, q.Facing.Yaw); Part(Fittings.Pillar(), q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Bell: Part(Fittings.Bell(q.Arg, false), q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Chime: Part(Fittings.Chime(), q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Hearth:
+          var stand = plan.SupportAt(q);
+          Part(stand.Lift > 0 ? Fittings.FireStand(stand) : Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw);
+          if (!run.Burning(index)) break;
+          float bed = plan.EmberY(q);
+          Part(Fittings.CampCoals(), q.At, bed, 0); Hearth(q.At, bed); break;
+        case SpotKind.Hold: Part(Fittings.Prop(q.Kind, 0, plan), q.At, q.Y, q.Facing.Yaw); Part(Fittings.HungRope(), q.At, q.Y, q.Facing.Yaw); break;
+        case SpotKind.Place: case SpotKind.Errand: case SpotKind.Lore: case SpotKind.Pool: case SpotKind.Blind: break;
+        default: Part(Fittings.Prop(q.Kind, q.Arg, plan), q.At, q.Y, q.Facing.Yaw); break;
+      }
+    }
+    for (int i = 0; i < plan.Spots.Count; i++) Prop(i);
+    PuzzleFixtures(plan, (shape, m) => {
+      Pieces.Add((points.Count, ids.Count)); int first = points.Count;
+      foreach (var v in shape.Vertices) points.Add(new DistrictCorner(new Fittings.Vertex(V.Transform(v.Position, m), V.TransformNormal(v.Normal, m), v.Color, v.Material, v.Detail, v.Lean), rows));
+      foreach (int i in shape.Indices) ids.Add(i + first);
+    });
+
     foreach (var piece in IslandPieces.For(plan, S))
       if (piece.When == null || piece.When(run)) Part(piece.Shape(), piece.At, piece.Y, piece.Yaw, wide: piece.Wide, tall: piece.Tall);
     Blocks.Clear(); Beds.Clear();
     MazeLive(points, ids, rows, plan);
-    var spire = plan.Maze.Spire;
-    if (spire != null) { var tower = Fittings.Spire(spire, S.Seed); Console.WriteLine($"spire at {spire.At} height {spire.Height:F1} bearing {spire.Bearing - spire.Floor:F1}, {spire.Feet.Count} feet, {spire.At.Distance(w.Chest):F1} m from the coffer, {tower.Indices.Count / 3} triangles"); Part(tower, spire.At, spire.Floor); }
+    foreach (var rib in plan.Vaults)
+      Console.WriteLine($"water gallery at {rib.At} across {rib.Across} spring {rib.Spring:F2}, headroom {rib.Spring-rib.Floor:F2}");
     // A line of every weapon, in the open, facing the viewer. Look.Foes.cs stands creatures there. The game has no
     // such thing, so without a camera that looks at it nothing lies there, and no count or timing pays for it.
     if (Environment.GetEnvironmentVariable("LINE") == null && Plans != null && !Plans.Any(c => c.Any(x => x.Contains("line")))) return;

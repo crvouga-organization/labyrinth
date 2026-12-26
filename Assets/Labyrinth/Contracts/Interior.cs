@@ -15,6 +15,11 @@ namespace Labyrinth.Contracts
         public readonly Point Bed, Headward, Door, Outward;
         public readonly float Sill, HalfWidth, Depth;
         public readonly Fitting Bench, Seat, Cupboard;
+        public readonly Fitting Counter, Table, Hearth;
+        public readonly InnLoft Loft;
+        public readonly ServiceBay Service;
+        public readonly sbyte RangeSide;
+        public float UpperLight => Loft.Built ? Loft.Level + 1.345f - Sill : 3.12f;
         public readonly float Floor;
         public Point Pillow => Bed + Headward * .78f;
         public float MatY => Floor + .07f;
@@ -32,23 +37,62 @@ namespace Labyrinth.Contracts
             if (!(island is ISettlement town) || (uint)residentId >= town.Homes.Count) return false;
             var home = town.Homes[residentId];
             if (Issued(home)) return false;
-            room = new Interior(home, town.Plots[home.Plot].Walls);
+            room = new Interior(home, town.Plots[home.Plot].Walls, Market.For(island).ForgePlot);
             return true;
         }
 
-        public static bool AtPlot(IIsland island, Block walls, out Interior room)
+        static int Owner(IIsland island, Block walls)
         {
             if (island is ISettlement town)
                 for (int i = 0; i < town.Homes.Count; i++)
-                    if (town.Plots[town.Homes[i].Plot].Walls.Equals(walls)) return TryGet(island, i, out room);
+                    if (town.Plots[town.Homes[i].Plot].Walls.Equals(walls)) return i;
+            return -1;
+        }
+
+        public static bool AtPlot(IIsland island, Block walls, out Interior room) =>
+            TryGet(island, Owner(island, walls), out room);
+
+        public bool Furnished => Bench.Length > 0;
+
+        // An abandoned house still has its sill, leaf and boards. A
+        // surveyed lane ends one metre outside the centre of the opening.
+        // Retain the earlier contact for issued beds and offset entries.
+        public static bool Shell(IIsland island, Plot plot, out Interior room)
+        {
+            Block wall = plot.Walls;
+            int owner = Owner(island, wall);
+            if (owner >= 0) return TryGet(island, owner, out room);
             room = default;
-            return false;
+            if (!(island is ISettlement && island is ILayeredIsland { Atlas: { } })) return false;
+            Point delta = plot.Door - wall.Center;
+            Point normal = Abs(delta.X) > Abs(delta.Z) ? new Point(Math.Sign(delta.X), 0) :
+                                                        new Point(0, Math.Sign(delta.Z));
+            float depth = 2 * Abs(wall.Half.Dot(normal)), half = Abs(wall.Half.Dot(normal.Right));
+            if (half < 1.5f || depth < 2.5f ||
+                delta.Distance(normal * (1 + depth * .5f)) > .001f) return false;
+            Point door = plot.Door - normal, jamb = normal.Right * .5f;
+            float sill = .065f + Max(island.Sample(door).Y,
+                Max(island.Sample(door + jamb).Y, island.Sample(door - jamb).Y));
+            if (wall.Top <= sill + 2.18f) return false;
+            room = new Interior(door, normal, half, depth, sill);
+            return true;
+        }
+
+        Interior(Point door, Point outward, float half, float depth, float sill)
+        {
+            this = default;
+            Door = door;
+            Outward = outward;
+            HalfWidth = half;
+            Depth = depth;
+            Sill = sill;
+            Floor = sill + .028f;
         }
 
         public static bool Issued(in Residence home) =>
             home.Bed.Distance(home.Door - home.Outward * 2) < .001f;
 
-        public Interior(in Residence home, in Block walls)
+        public Interior(in Residence home, in Block walls, int forgePlot = -1)
         {
             Bed = home.Bed;
             Floor = home.Floor;
@@ -59,6 +103,8 @@ namespace Labyrinth.Contracts
             Depth = 2 * Abs(walls.Half.Dot(Outward));
             float offset = (Bed - walls.Center).Dot(Outward.Right);
             Point side = Outward.Right * Math.Sign(offset);
+            Loft = new InnLoft(home, walls, side, HalfWidth, Depth);
+            (Counter, Table, Hearth) = PublicBays(home.Work, Door, Outward, side, HalfWidth, Depth, Loft.Built);
             float flank = HalfWidth - Abs(offset);
             float along = (Bed - walls.Center).Dot(Outward);
             Headward = flank > Depth * .5f - Abs(along) ? side : along > 0 ? Outward : -Outward;
@@ -84,7 +130,15 @@ namespace Labyrinth.Contracts
             Point dry = mill ? -side : side;
             Point store = rear ? Door - Outward * (Depth * (mill ? .25f : .48f)) - dry * (HalfWidth - .53f) :
                                  back + Outward * .53f - side * (Headward.Equals(side) ? .60f : 0);
-            Cupboard = new Fitting(store, rear ? dry : Outward, home.Residents > 1 ? 1.66f : 1.32f, .52f, .734f);
+            // With a stair in this bay, move stores to the rear kitchen
+            // wall, leaving the loaded approach to the bench clear.
+            if (Loft.Built && rear) store = back + Outward * .53f - side * 3.04f;
+            Cupboard = new Fitting(store, rear && !Loft.Built ? dry : Outward,
+                                   home.Residents > 1 ? 1.66f : 1.32f, .52f, .734f);
+            RangeSide = 0;
+            Service = default;
+            Service = new ServiceBay(home, this, side, forgePlot);
+            RangeSide = FitRange(home.Work);
         }
     }
 }

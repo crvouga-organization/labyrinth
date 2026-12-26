@@ -31,6 +31,7 @@ namespace Labyrinth.Life
         sealed class Mind
         {
             public Workshop Site;
+            public BenchVisit Bench;
             public readonly Footpath Path = new Footpath();
             public readonly int[] Since = new int[Places], Seen = new int[Places];
             public readonly float[] Interest = new float[Places];
@@ -139,6 +140,7 @@ namespace Labyrinth.Life
                 var m = minds[i] = new Mind
                 {
                     Random = random, Pace = pace, Stride = ability.stride,
+                    Headward = Interior.TryGet(island, i, out var room) ? room.Headward : -home.Outward,
                     Hunger = (int)(Rules.Stream(random, 41) % (64 * Hz)),
                     Tempo = 0.9f + (Rules.Stream(random, 39) % 200) * 0.001f
                 };
@@ -157,7 +159,10 @@ namespace Labyrinth.Life
                     nearest = walk;
                     seller = i;
                 }
-                OpenStore(trade);
+                // A sailor's opening surplus is freight awaiting collection.
+                if (r.Role == MarketRole.Sailor && p.Harbor.Wharf.Store)
+                    stores[(int)Errand.Quay, (int)Goods.Meal]++;
+                else OpenStore(trade);
             }
             MountWork(market);
             sites[(int)Errand.Mill] = Workplace(Trade.Mill, p.Wheel, p.Center);
@@ -183,20 +188,24 @@ namespace Labyrinth.Life
 
         Point Stance(Point site, Point facing) => ground.Stand(site, facing - site, Shoulder + Basket, 2.6f);
 
+        static int Busiest(ISettlement town, Trade work)
+        {
+            int id = -1;
+            if (town == null) return id;
+            for (int i = 0; i < town.Homes.Count; ++i)
+                if (town.Homes[i].Work == work && (id < 0 || town.Homes[i].Trips > town.Homes[id].Trips)) id = i;
+            return id;
+        }
+
         Point Workplace(Trade trade, Point near, Point fallback)
         {
-            if (settlement != null)
+            int busiest = Busiest(settlement, trade);
+            if (busiest >= 0)
             {
-                int busiest = -1;
-                Point station = default;
-                foreach (var h in settlement.Homes)
-                {
-                    if (h.Work != trade || h.Trips <= busiest) continue;
-                    busiest = h.Trips;
-                    station = trade == Trade.Garden || trade == Trade.Mill && Market.For(island).HasLedger
-                        ? h.Workplace : h.Approach;
-                }
-                if (busiest >= 0) return Stance(station, fallback);
+                var h = settlement.Homes[busiest];
+                Point station = trade == Trade.Garden || trade == Trade.Mill && Market.For(island).HasLedger
+                    ? h.Workplace : h.Approach;
+                return Stance(station, fallback);
             }
             Point best = fallback;
             float distance = float.PositiveInfinity;
@@ -229,18 +238,20 @@ namespace Labyrinth.Life
             Point site = sites[(int)next];
             float load = 1 + 0.026f * kilograms;
             float pace = m.Pace * m.Tempo * (1 - 0.13f * r.Fatigue);
-            if (next == Errand.Well && r.CapacityKg > 0) return CanDraw(r, m, time, pace);
+            Point street = Street(r, pace, load, ref time);
+            if (next == Errand.Well && r.CapacityKg > 0) return CanDraw(r, m, street, time, pace);
             if (next == Errand.Serve && counter != null)
-                return (r.Position.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
-            float lower = (r.Position.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
+                return (street.Distance(r.Home.Approach) + 2 * counter.Length) * 1.45f / pace + 21 < time;
+            float lower = (street.Distance(site) * load + site.Distance(r.Home.Approach)) / pace;
             const float allowance = 1.28f;
             if (lower * allowance + 19 >= time) return false;
             // Routes around a river bend can take nearly four times the
             // straight-line round trip. Only skip the search with that much
-            // slack or for a current errand. Keep the same service allowance.
-            if (next == r.Errand || 4 * lower + 52 < time) return true;
+            // slack or for a trip already under way. Two gardens may have
+            // the same errand but stand on opposite banks.
+            if (next == r.Errand && r.Destination.Equals(site) || 4 * lower + 52 < time) return true;
             float reach = next == Errand.Well ? Wellhead.Tolerance : next == Errand.Serve ? 0.17f : 0.82f;
-            float there = search.Metres(r.Position, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
+            float there = search.Metres(street, site, reach, Shoulder + (kilograms > 0 ? Basket : 0));
             float back = search.Metres(site, r.Home.Approach, 0.045f, Shoulder);
             // Keep the allowance for turns, wet slopes and queues over
             // both measured legs before accepting a parcel. An empty
@@ -299,7 +310,9 @@ namespace Labyrinth.Life
         void Pause(ref Resident r, Mind m, Job job, Point target)
         {
             if (r.Job != job) r.Motion.Phase = 0;
-            Rest(ref r.Motion, job == Job.Sleep || r.Errand == Errand.Bed ? r.Home : default, r.LoadKg);
+            Home shelter = job == Job.Sleep || r.Errand == Errand.Bed ? r.Home :
+                hall != null && hall.Home.Inside(r.Position) ? hall.Home : default;
+            Rest(ref r.Motion, shelter, r.LoadKg);
             Face(ref r.Motion, target, 3.6f);
             r.Job = job;
             if (job == Job.Tend && r.Errand == Errand.Well)
@@ -352,16 +365,70 @@ namespace Labyrinth.Life
             r.Fatigue = Rules.Clamp(m.Fatigue / 18000f, 0, 1);
             r.Hunger = Rules.Clamp(m.Hunger / (85f * Hz), 0, 1);
             for (int i = 0; i < Places; i++) m.Since[i] = Math.Min(65535, m.Since[i] + 1);
-            AdvanceWork(ref r, m, cargo, ref cutting);
+            if (!ServeHall(ref r, m)) AdvanceWork(ref r, m, cargo, ref cutting);
             r.Metres += r.Position.Distance(before[r.Id].Position);
+        }
+
+        // A stop on a bed can be an afternoon break, a wait for the
+        // shared doorway or a return at dusk. Give the walker time to
+        // stop and turn. Sitting on the roll does not count as sleep.
+        void OnBedding(ref Resident r, Mind m, bool sleeping, Point across)
+        {
+            bool head = r.Id < households;
+            if (sleeping || !r.Home.Fitted)
+            {
+                if (sleeping && r.Job != Job.Sleep) Cue(Source.Resident, r.Id, LifeCue.Sleep, r.Motion);
+                Pause(ref r, m, sleeping ? Job.Sleep : Job.Rest, r.Position + across);
+                return;
+            }
+            bool aligned = head || Point.Forward(r.Yaw).Dot(m.Headward) > .9998f;
+            if (r.Posture != Job.Sit || !aligned)
+            {
+                Pause(ref r, m, Job.Rest, head ? r.Home.Door : r.Position + m.Headward);
+                return;
+            }
+
+            ref readonly var last = ref before[r.Id];
+            Pause(ref r, m, Job.Rest, r.Position + m.Headward);
+            r.Motion.Phase = last.Phase;
+            if (last.Posture == Job.Sit && (Tick + (ulong)r.Id * 3) % 7 != 0)
+            {
+                r.Motion.Gaze = last.Gaze;
+                return;
+            }
+            // The foot of the mat is ahead when sitting up. A relative
+            // or visitor passing in front can draw the eye, never through
+            // a partition or up the stairs to another floor.
+            var forward = -m.Headward;
+            Point focus = r.Position + forward;
+            float best = 3.6f;
+            var self = r;
+            void Observe(Point at, float floor, float eyes)
+            {
+                Point delta = at - self.Position;
+                float range = delta.Length;
+                if (range < .25f || range >= best || delta.Dot(forward) < -.04f ||
+                    MathF.Abs(floor - self.Y) > .6f ||
+                    !ground.Visible(self.Position, self.Y + .46f * self.Identity.Height, at, floor + eyes)) return;
+                focus = at;
+                best = range;
+            }
+            foreach (ref readonly var p in before.AsSpan())
+                if (p.Id != r.Id && p.Job != Job.Sleep && r.Home.Inside(p.Position))
+                    Observe(p.Position, p.Y, p.Identity.Height * (p.Posture == Job.Sit ? .46f : .86f));
+            foreach (var visitor in visitors)
+                if (visitor.Active && r.Home.Inside(visitor.Position))
+                    Observe(visitor.Position, visitor.Y, 1.4f);
+            r.Motion.Gaze = focus;
         }
 
         void AdvanceWork(ref Resident r, Mind m, CargoObservation cargo, ref bool cutting)
         {
             if (r.Errand == Errand.Bed)
             {
+                if (AtBench(ref r, m)) return;
                 if (!Walk(ref r, m, r.Home.Bed, 0.05f, true)) return;
-                if (!m.Up && Clock >= m.Wake && Clock < Rules.Dusk / 2)
+                if (!m.Up && Clock >= m.Wake + (m.Site?.FieldDelay ?? 0) && Clock < Rules.Dusk / 2)
                 {
                     m.Up = true;
                     Assign(ref r, m, Errand.Leave, r.Home.Approach);
@@ -370,8 +437,7 @@ namespace Labyrinth.Life
                 else
                 {
                     bool sleeping = Clock >= Rules.Dusk || !m.Up;
-                    if (sleeping && r.Job != Job.Sleep) Cue(Source.Resident, r.Id, LifeCue.Sleep, r.Motion);
-                    Pause(ref r, m, sleeping ? Job.Sleep : Job.Rest, r.Position + r.Home.Outward.Right);
+                    OnBedding(ref r, m, sleeping, r.Home.Outward.Right);
                     return;
                 }
             }
@@ -391,7 +457,7 @@ namespace Labyrinth.Life
             }
             if (r.Errand == Errand.Return)
             {
-                if (Walk(ref r, m, r.Home.Approach, 0.045f)) Assign(ref r, m, Errand.Bed, r.Home.Bed);
+                if (HomeAgain(ref r, m)) ComeInside(ref r, m);
                 return;
             }
             if (r.LoadKg > 0 && Clock >= Rules.Dusk) Miss(ref r, m);
@@ -420,7 +486,10 @@ namespace Labyrinth.Life
                 if (AtBucket(ref r, m)) Service(ref r, m);
                 return;
             }
-            float reach = r.Errand == Errand.Serve ? 0.17f : 0.82f;
+            bool table = AtTable(r, out var house);
+            if (table && WaitForTable(ref r, m, house)) return;
+            float reach = table || PierWork(r, m) && r.Destination.Equals(m.Site.Cast)
+                ? WorkingReach : r.Errand == Errand.Serve ? 0.17f : 0.82f;
             if (!ApproachWork(ref r, m, r.Destination, reach, Collecting(r))) return;
             if (!Contact(r, r.Destination, reach))
             {

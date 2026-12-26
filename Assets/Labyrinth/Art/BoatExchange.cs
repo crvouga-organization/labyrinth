@@ -12,7 +12,7 @@ namespace Labyrinth.Art
         {
             V n = At(stand.Forward,0), u = V.Cross(Y,n);
             V basePoint = At(stand.Center,stand.Level(island));
-            V toe = At(harbor.Landing,Harbor.Deck)-Z*Harbor.PierLength;
+            V toe = At(harbor.Landing,Harbor.Deck)-Z*harbor.PierLength;
             int side = island.Port.Seller.X < harbor.Landing.X ? -1 : 1;
             V outboard = X*side;
             V pad = FirstPile(toe,side)+Z*(PileSpan*.5f)+outboard*.296f;

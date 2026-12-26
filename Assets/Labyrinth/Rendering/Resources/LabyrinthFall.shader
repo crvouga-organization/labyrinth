@@ -74,6 +74,7 @@ Shader "Labyrinth/Fall"
                 float roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, p.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
                 shown *= step(roof, .62) * step(frac(other * 17.3), 1.3 - 1.3 * roof) * step(_LabHaze.w, p.y);
 
+                if (UnderDeck(p)) shown = 0;
                 float3 ray = p - eye;
                 float away = length(ray);
                 ray /= max(1e-3, away);

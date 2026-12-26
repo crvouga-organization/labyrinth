@@ -29,6 +29,35 @@ namespace Labyrinth.Contracts
         }
     }
 
+    // Metres along the tool from the centre of the closed hand. The narrow
+    // shaft ends at Neck. Only the part above that needs the full sweep of
+    // the head. The attack card separately includes the hunter's reach.
+    public readonly struct WeaponFit
+    {
+        // Radius in metres through the grasp, including the binding.
+        public const float HandleRadius = .020f;
+        public readonly float Butt, Neck, Tip, Radius;
+
+        WeaponFit(float butt, float neck, float tip, float radius)
+        {
+            Butt = butt;
+            Neck = neck;
+            Tip = tip;
+            Radius = radius;
+        }
+
+        public static WeaponFit Of(Ware tool) => tool switch
+        {
+            Ware.Spear => new WeaponFit(.081f, 0, Outfitter.SpearLength, .057f),
+            Ware.Axe => new WeaponFit(.135f, .43f, .655f, .16f),
+            Ware.Maul => new WeaponFit(.14f, .54f, .70f, .155f),
+            Ware.Cutlass => new WeaponFit(.10f, .40f, .8104f, .14f),
+            Ware.Billhook => new WeaponFit(.14f, .47f, .64f, .207f),
+            Ware.Count => new WeaponFit(.10f, .30f, .56f, .054f), // rival's cudgel
+            _ => new WeaponFit(.07f, .06f, .25f, .032f)
+        };
+    }
+
     public static class Wares
     {
         static readonly WareCard[] cards =

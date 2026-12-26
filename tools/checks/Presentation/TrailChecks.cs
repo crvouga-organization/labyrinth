@@ -66,7 +66,7 @@ namespace Labyrinth.Checks
                                  bool ledge = false, Point? light = null, Point? wheel = null, Point? meal = null,
                                  bool offCentre = false, bool cellAddress = false, Point? well = null,
                                  Point? trunk = null, bool inlet = false, float crossSlope = 0, bool sill = false,
-                                 bool abrupt = false)
+                                 bool abrupt = false, byte? shade = null, byte? traffic = null, ushort topsoil = 0)
             {
                 Frame = new Geography(new Point(offCentre ? 89 : 88, -132), new Point(1, 0));
                 this.inlet = inlet;
@@ -88,7 +88,7 @@ namespace Labyrinth.Checks
                 var water = Frame.ToGeographic(new Point(0, 8));
                 var colony = new Colony
                 {
-                    Species = s.Id, Home = wing ? Refuge.Nest : Refuge.Burrow, Population = population,
+                    Species = s.Id, Home = shade.HasValue ? s.Home : wing ? Refuge.Nest : Refuge.Burrow, Population = population,
                     Cell = SurveyGrid.Index(origin), Food = SurveyGrid.Index(food), Water = SurveyGrid.Index(water),
                     Root = origin, RangeMetres = 20
                 };
@@ -122,6 +122,17 @@ namespace Labyrinth.Checks
                     plants[colony.Food] = new PlantCell
                         { Herb = 26, Nectar = 156, Cover = 180, Source = colony.Food + 1 };
                 }
+                if (topsoil > 0)
+                    for (int i = 0; i < land.Length; ++i) land[i].SoilCm = topsoil;
+                if (shade.HasValue)
+                {
+                    for (int i = 0; i < land.Length; ++i)
+                    {
+                        land[i].Temperature10 = (short)(10 * s.Temperature.Max);
+                        land[i].Sun = 255;
+                        plants[i].Canopy = shade.Value;
+                    }
+                }
                 if (trunk.HasValue)
                 {
                     Point p = trunk.Value;
@@ -136,13 +147,20 @@ namespace Labyrinth.Checks
                     Radius = .34f, Y = 2, Height = 9 };
                 var ancient = new LayerMap<AncientCell>(new AncientCell[SurveyGrid.Count], shrine ? new[] { stone } : null);
                 var ruins = new LayerMap<RuinCell>(new RuinCell[SurveyGrid.Count]);
-                var town = new LayerMap<TownCell>(new TownCell[SurveyGrid.Count]);
+                var occupation = new TownCell[SurveyGrid.Count];
+                if (traffic.HasValue)
+                {
+                    plants[colony.Cell].Cover = 200;
+                    plants[SurveyGrid.Index(Frame.ToGeographic(new Point(4, 0)))].Cover = 180;
+                    occupation[colony.Cell].Traffic = traffic.Value;
+                }
+                var town = new LayerMap<TownCell>(occupation);
                 var outcrop = new SiteRecord { Kind = Feature.Outcrop, At = Frame.ToGeographic(new Point(4, 1.25f)),
                     Direction = Point.Forward(.89f), Radius = .8f, Y = 2.23f, Height = 1.48f };
                 outcrop.Source = outcrop.Cell;
                 var ground = new LayerMap<LandCell>(land, ledge ? new[] { outcrop } : null);
                 Atlas = new IslandAtlas(ground, null, null, ancient, ruins,
-                    new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, town);
+                    new LayerMap<PlantCell>(plants, vegetation.ToArray()), animals, town, regionalFlora: shade.HasValue, standHistory: traffic.HasValue);
                 Relief = new IslandRelief(Atlas, Frame);
             }
         }
@@ -354,6 +372,7 @@ namespace Labyrinth.Checks
 
         static void CheckWildRoutes()
         {
+            CheckWildWeight();
             CheckDrinkingBank();
             CheckLanding();
             CheckMillTrail();
@@ -361,6 +380,14 @@ namespace Labyrinth.Checks
             CheckFlightOpening();
             CheckTreePassage();
             var deer = GuideForm(Creature.Deer);
+            WildRange Den(byte traffic) => new WildlifeRoutes(new TrailIsland(GuideForm(Creature.Hare),
+                shade: 0, traffic: traffic)).Ranges[0];
+            var quiet = Den(0);
+            var busy = Den(255);
+            Require(quiet.Food[0].At.Equals(default(Point)) && busy.Food[0].At.Equals(new Point(4, 0)) &&
+                    busy.Food.End == TrailEnd.Resource && busy.Water.End == TrailEnd.Resource &&
+                    busy.Water[0].At.Equals(busy.Food[0].At) && busy.Colony.Equals(quiet.Colony) &&
+                    busy.BedCount == busy.Colony.Population, "Occupation left a lair on the road or changed its resources");
             var island = new TrailIsland(deer);
             var route = new WildlifeRoutes(island).Ranges[0];
             var repeat = new WildlifeRoutes(island).Ranges[0];

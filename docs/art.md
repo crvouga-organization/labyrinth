@@ -74,6 +74,35 @@ and only falls downstream. Its foam, stones and ice follow its speed and its
 steps. On a frozen island quick water stays open between shelves of ice, and
 only what `Waters.At` calls frozen bears a walker.
 
+The cutter's planks set the waterline. At mount, `TenderWaterline` takes
+sections through the same moulds that made the fitted hull. An earlier
+cutter retains its finer bow, identified at the third seam beside the guide.
+The starboard washboard closes the gap below the ship's boarding step.
+A 384 × 64 map stores port and starboard half widths every 15.625 mm along
+and 10 mm up, rounded to the nearest 1/240 m. A 14 mm inset puts the cut
+inside the timber. Sea and spray within 3 m on each axis use the inverse
+drawn pose to read the section. The first row starts 220 mm below the sole,
+and unusually high crests use the last row at 415 mm above it. This is a
+drawing approximation. It leaves the waves and the boat's bearing alone.
+See [edge tests for rasterization](https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/rasterization-stage.html)
+and [transforming points](https://www.pbr-book.org/4ed/Geometry_and_Transformations/Applying_Transformations).
+`./lab ingredients test` checks the planks against the mesh and the moving
+brow against the frame. `./lab check water marks` checks the bow, stern,
+shutter and pose on both crossings.
+
+The boat keeper takes the starboard loom to push off and the port one
+before gathering the blades. His hands can rest on his thighs only while
+the oars trail. Use [British Rowing's exercises](https://www.britishrowing.org/knowledge/rower-development/british-rowing-technique/rowing-exercises/)
+for the order of recovery, feathering and the catch. Our fixed thwart
+keeps the boots planted. `Tender.Oar` sets both the working interval and
+the grip along the shaft. `Boatman` uses the cutter's full rotation to
+place the palm, including the sideways shift when a wave rolls the boat.
+Passengers sit square on the after plank and turn their heads to look
+over the side. Turning the whole trunk can put a coat in the path of a
+returning handle. `./lab check presentation day` compares the palm against
+the moving shaft and samples the clothes of four passengers against the
+rounded grips through both crossings.
+
 The wind sea is a loop of 44 travelling waves of equal steepness, each at the
 speed its length has in deep water, after
 [Tessendorf](https://people.computing.clemson.edu/~jtessen/reports/papers_files/coursenotes2004.pdf).

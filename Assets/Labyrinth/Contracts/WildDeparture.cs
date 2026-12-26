@@ -115,7 +115,7 @@ namespace Labyrinth.Contracts
                     Drinking = drinking;
                     WildTrail leg = drinking ? r.Water : r.Food;
                     float outTime = drinking ? r.drink : r.forage;
-                    float visit = drinking ? Sip : r.meal;
+                    float visit = drinking ? r.sip : r.meal;
                     float inTime = drinking ? r.fromWater : r.fromFood;
                     Duration = r.lead * 2 + outTime + visit + inTime;
                     float length = r.Species.Length;

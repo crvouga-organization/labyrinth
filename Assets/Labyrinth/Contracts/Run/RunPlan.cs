@@ -23,7 +23,7 @@ namespace Labyrinth.Contracts
         public readonly Point At, Facing;
         public readonly float Y, Solid;
         public readonly byte Arg;
-        public readonly short Link;    // the far end of a climb, or the puzzle it belongs to
+        public readonly short Link;    // far climb end, puzzle id or home serving a customer
         public readonly byte Coins;
         public readonly Lot A, B, C;
         public Spot(SpotKind kind, Ring ring, Point at, float y, Point facing, float solid, byte arg = 0,
@@ -32,6 +32,11 @@ namespace Labyrinth.Contracts
             Kind = kind; Ring = ring; At = at; Y = y; Facing = facing; Solid = solid; Arg = arg; Link = link;
             Coins = coins; A = a; B = b; C = c;
         }
+        public bool InShop => Kind == SpotKind.Person && Ring == Ring.None && Arg <= (byte)Person.Keeper && Link >= 0;
+        public bool AtCounter => InShop || Kind == SpotKind.Person && Arg == (byte)Person.Sedge && Link >= 0;
+        public Point PersonAt => InShop ? At :
+            At + Facing * (Arg <= (byte)Person.Keeper ? -.12f : 0) +
+            Facing.Right * ((Person)Arg is Person.Peddler or Person.Quint ? -.25f : 0);
         public Lot Lot(int i) => i == 0 ? A : i == 1 ? B : C;
         public bool Holds => Kind is SpotKind.Chest or SpotKind.Barrel or SpotKind.Fallen or SpotKind.Herb or
             SpotKind.RuneCoffer or SpotKind.KeyCoffer or SpotKind.BellCoffer or SpotKind.Wreck or
@@ -91,9 +96,9 @@ namespace Labyrinth.Contracts
         // What a seed grows into. A run in progress keeps the edition it began
         // with, since its save points at spots and foes by number. Add new
         // content behind a check on Edition and leave older editions alone.
-        public const byte First = 1, Latest = 2;
+        public const byte First = 1, Latest = 3;
 
-        sealed class Mounted { internal RunPlan Plan; internal uint Round; }
+        sealed class Mounted { internal RunPlan Plan; internal uint Round; internal RunClimate Climate; }
         static readonly ConditionalWeakTable<IIsland, Mounted> charts = new ConditionalWeakTable<IIsland, Mounted>();
 
         // A room holds two islands and visits them in turn. Each return is a
@@ -108,7 +113,7 @@ namespace Labyrinth.Contracts
                 uint round = run >> 1;
                 if (mounted.Plan == null || mounted.Round != round || mounted.Plan.Edition != edition)
                 {
-                    mounted.Plan = new RunPlan(island, round, edition);
+                    mounted.Plan = new RunPlan(island, round, edition, mounted);
                     mounted.Round = round;
                 }
                 return mounted.Plan;
@@ -125,6 +130,7 @@ namespace Labyrinth.Contracts
 
         public byte Edition { get; }
         public Maze Maze { get; }
+        public IReadOnlyList<VaultRib> Vaults { get; } = Array.Empty<VaultRib>();
         public Theme Theme { get; }
         public Curse Curse { get; }
         public byte Weakness { get; }
@@ -143,7 +149,24 @@ namespace Labyrinth.Contracts
 
         public ulong Seed { get; }                      // names this run
 
-        RunPlan(IIsland island, uint round, byte edition)
+        // The specialist renting a counter belongs to this village. A
+        // separate identity at the address leaves the householder free
+        // to make deliveries. Travelling sellers keep their own clothes.
+        public bool AtCounter(Person seller, out ResidentAppearance who)
+        {
+            if (seller <= Person.Keeper)
+                foreach (var spot in spots)
+                    if (spot.InShop && spot.Arg == (byte)seller &&
+                        ServiceBay.TryGet(island, spot.Link, out var bay))
+                    {
+                        who = ResidentAppearance.Local(island.Seed, (1UL << 32) + (uint)spot.Link, bay.Work);
+                        return true;
+                    }
+            who = default;
+            return false;
+        }
+
+        RunPlan(IIsland island, uint round, byte edition, Mounted mounted)
         {
             Edition = edition;
             this.island = island;
@@ -153,7 +176,9 @@ namespace Labyrinth.Contracts
             Falls = falls.AsReadOnly(); Trails = trails.AsReadOnly();
             var dice = new Dice(Seed, 0x52554e);
             // The first edition knew three kinds of island and four curses.
-            Theme = (Theme)dice.Below(edition < 2 ? 3 : (int)Theme.Count);
+            Theme = edition >= 2 && WorkingPort
+                ? (mounted.Climate ??= new RunClimate(island)).Choose(island.Climate, dice.Below(RunClimate.Rolls))
+                : (Theme)dice.Below(edition < 2 ? 3 : (int)Theme.Count);
             Curse = (Curse)dice.Below(edition < 2 ? 4 : (int)Curse.Count);
             Weakness = (byte)dice.Below(3);
             Decoy = (byte)((Weakness + 1 + dice.Below(2)) % 3);
@@ -190,6 +215,17 @@ namespace Labyrinth.Contracts
             GrowMaze(land, new Dice(Seed, 0x4d415a32)); // and the puzzles, while its courts are bare
             GrowFoes(land, new Dice(Seed, 0x464f4532));
             GrowIsland(land, new Dice(Seed, 0x4c414e32));
+            FitLadders();
+            Vaults = VaultRib.Fit(island, this, island.FittedWalls());
+            Hut?.Frame(Built);
+            if (Edition >= 3)
+            {
+                FitAlleys(land);
+                SetHearths();
+                Carts = FitCarts(land);
+                Supply = Scavenger.Fit(island, this, land);
+                Dens = FitDens(land);
+            }
         }
 
         // What the second edition adds, each part in its own file and from

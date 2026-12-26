@@ -30,7 +30,7 @@ internal static partial class Shot {
   static Labyrinth.Checks.Run.HuntTrials trials; static readonly Dictionary<int, (List<Labyrinth.Checks.Run.HuntTrials.Moment> Reel, int Cue)> fights = new();
   static (List<Labyrinth.Checks.Run.HuntTrials.Moment> Reel, int Cue) Met(int cam, Point sailor, Point from, string what) {
     if (fights.TryGetValue(cam, out var met)) return met;
-    var say = what.Split(':'); var kind = Enum.Parse<FoeKind>(say[1], true); trials ??= new Labyrinth.Checks.Run.HuntTrials(Both);
+    var say = what.Split(':'); var kind = Enum.Parse<FoeKind>(say[1], true); trials ??= new Labyrinth.Checks.Run.HuntTrials(Both, S);
     var reel = trials.Reel(kind, sailor, from, 20 * Rules.Hz); int cue = Labyrinth.Checks.Run.HuntTrials.Cue(reel, (int)((say.Length > 3 && say[3].Length > 0 ? float.Parse(say[3]) : 2) * Rules.Hz), say.Length > 2 && say[2].Length > 0 ? Enum.Parse<FoeState>(say[2], true) : null); if (cue < 0) throw new Exception(kind + " never strikes there");
     Console.WriteLine("  " + Names[cam] + ": " + Labyrinth.Checks.Run.HuntTrials.Judge(kind, reel, cue, Film(cam).Pictures));
     return fights[cam] = (reel, cue);
@@ -48,7 +48,7 @@ internal static partial class Shot {
   static void Fight(Pack pack, int cam, Point sailor, Point from, string what) {
     var (reel, cue) = Met(cam, sailor, from, what); var (pictures, _) = Film(cam); var actor = new FoeActor();
     for (int t = Math.Max(1, cue - 45); t < Math.Min(reel.Count, cue + pictures); t++) {
-      var m = reel[t]; if (!actor.Show(1, reel[t - 1].Foe, m.Foe, m.Mind, m.Ground, 1, t / (float)Rules.Hz, 1f / Rules.Hz, m.Sailor + new V(0, 1.6f, 0)) || t < cue) continue;
+      var m = reel[t]; if (!m.Show(actor, reel[t - 1].Foe, t) || t < cue) continue;
       { V at = actor.At, ahead = V.Transform(V.UnitZ, actor.Turn); var card = Foes.Card(m.Foe.Kind); Stands(cam, t - cue, c => c.Body(at, ahead, card.Radius, card.Height)); }
       var corners = Actor(actor.Flesh, actor.Bones, M.CreateFromQuaternion(actor.Turn) * M.CreateTranslation(actor.At));
       V low = corners.Aggregate(new V(1e9f), (a, c) => V.Min(a, c.At)), high = corners.Aggregate(new V(-1e9f), (a, c) => V.Max(a, c.At));

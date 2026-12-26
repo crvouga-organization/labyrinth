@@ -19,7 +19,8 @@ namespace Labyrinth.Simulation
             public void Dispose() => inner.Dispose();
             public void Unbind() => (inner as IVoyageWorldLifetime)?.Unbind();
             public bool Clear(Point a, float yA, Point b, float yB, float radius = 0) => inner.Clear(a, yA, b, yB, radius) &&
-                (game.run == null || !game.plan.Built.Crosses(a, yA, b, yB, game.run, game.run.Ticks, radius));
+                (game.run == null || game.plan.Lookout?.Crosses(a, yA, b, yB, radius) != true &&
+                    !game.plan.Built.Crosses(a, yA, b, yB, game.run, game.run.Ticks, radius));
         }
 
         bool Snared(int seat) => plan.Edition > 1 && run.Snared(seat);
@@ -32,6 +33,11 @@ namespace Labyrinth.Simulation
 
         partial void StepMaze()
         {
+            if (plan.Edition >= 3 && run.Awake && plan.Curse == Curse.Drowning)
+            {
+                var glass = this[BodyId.Tideglass];
+                ShadeFires(glass.Position, glass.Y + Harbor.CargoHalfHeight);
+            }
             StepBoards();
             StepRisers();
             StepTurning();
@@ -39,16 +45,30 @@ namespace Labyrinth.Simulation
             StepLibrary();
             StepFlood();
             StepFolk();
-            StepWaves();
+            if (plan.Edition < 3) StepWaves();
             for (int seat = 0; seat < Rules.Crew; seat++)
             {
                 if (run.Snare[seat] > 0) run.Snare[seat]--;
-                if ((run.Ticks + seat) % RunRules.FireBeat == 0 && crew[seat].Active && run.Mending(seat, crew[seat].Position, crew[seat].Moving)) Mend(seat, 1);
+                if ((run.Ticks + seat) % RunRules.FireBeat == 0 && crew[seat].Active &&
+                    run.Mending(seat, crew[seat].Position, crew[seat].Moving, crew[seat].Y)) Mend(seat, 1);
                 if (!InMaze(seat, out int bay)) { run.Doze[seat] = 0; continue; }
                 if (Staked(crew[seat].Position, crew[seat].Y)) Hurt(seat, byte.MaxValue / 2, (byte)Harm.Stakes, default, pierce: true);
                 if (Of(seat).Climb == 0) Brave(seat, bay);
             }
             SwingAxes();
+        }
+
+        // The Drowning glass smothers an exposed hearth while it is
+        // close. Keep distant fires and earned puzzle braziers alight.
+        void ShadeFires(Point at, float y)
+        {
+            foreach (int i in plan.Fires)
+            {
+                var fire = plan.Spots[i];
+                if (fire.Kind != SpotKind.Hearth) continue;
+                if (plan.ReachesEmbers(fire, at, y, Quench, run)) run.Spots[i] |= RunState.Doused;
+                else run.Spots[i] &= unchecked((byte)~RunState.Doused);
+            }
         }
 
         // ------------------------------------------------------------ solids
@@ -62,11 +82,19 @@ namespace Labyrinth.Simulation
             return plan.Built.Slide(body.Position, body.Y, high, girth, velocity, run, run.Ticks, cargo ? .1f : Buildings.Step);
         }
 
-        // A foe looks for something lower than its knee as well. One that a
-        // blow or a leap has put inside something may always walk out of it.
-        bool Boxed(Point from, Point to) => plan.Edition > 1 && plan.Built.All.Count > 0 &&
-            plan.Built.Crosses(from, Floor(from) + .5f, to, Floor(to) + .5f, run, run.Ticks, .28f) &&
-            !plan.Built.Inside(from, Floor(from), Floor(from) + 1, .2f, run, run.Ticks);
+        // A padded line at half a metre catches everything above 22 cm,
+        // including the step the feet already cleared. Place its lower
+        // edge at that step, both here and in the search for a way out.
+        const float Leg = .28f;
+        float Shin => plan.Edition >= 3 ? Buildings.Step : .22f;
+        bool Boxed(Point from, Point to)
+        {
+            if (plan.Edition <= 1 || plan.Built.All.Count == 0) return false;
+            float height = Shin + Leg, y = Floor(from);
+            // A blow or a leap can leave a body inside a solid. Let it out.
+            return plan.Built.Crosses(from, y + height, to, Floor(to) + height, run, run.Ticks, Leg) &&
+                !plan.Built.Inside(from, y, y + 1, .2f, run, run.Ticks);
+        }
 
         // The way round whatever stands between a foe and where it is going,
         // as far as the opening of this court. Feeling along a wall leads out
@@ -117,7 +145,7 @@ namespace Labyrinth.Simulation
                 trail[i] = -1;
             }
             // Everything lower than this is stepped over, as it is by Boxed.
-            float shin = floor + .22f, brow = floor + .78f, berth = cell < .5f ? .3f : Berth;
+            float shin = floor + Shin, brow = shin + 2 * Leg, berth = cell < .5f ? .3f : Berth;
             void Fill(Point at, Point half, in Built box, bool round)
             {
                 at -= corner;
@@ -232,6 +260,8 @@ namespace Labyrinth.Simulation
             int seat = cargo ? Carrier : (int)id;
             if (seat >= 0 && run.Haul[seat] > 0 && Of(seat).Climb > 0 && Of(seat).ClimbTo >= 0)
             {
+                if (plan.Lookout is TimberLookout watch && watch.OccupiedBy(Of(seat)))
+                    return cargo ? result : ClimbLookout(watch, seat, drive.Start);
                 // On the ladder, over the wall or on the rope.
                 if (cargo)
                 {
@@ -244,11 +274,17 @@ namespace Labyrinth.Simulation
                     float side = Rules.Clamp((by.Position - (far.At + near.At) * .5f).Dot(over), -1, 1);
                     return new Body(by.Position + over * (side * .55f), by.Y + Harbor.GripHeight, result.Yaw);
                 }
-                plan.Carry(Of(seat).ClimbTo, 1 - Of(seat).Climb / (float)run.Haul[seat], out Point at, out float height);
+                plan.Carry(Of(seat).ClimbTo, 1 - Of(seat).Climb / (float)run.Haul[seat], out Point at, out float height,
+                           drive.Start.Position, drive.Start.Y, run.Haul[seat]);
                 return new Body(at, height, result.Yaw, support: Support.Other);
             }
             Body start = drive.Start;
-            if (plan.Maze.Find(result.Position) < 0) return result;
+            if (plan.Lookout is TimberLookout tower && (tower.Center - result.Position).Squared < 25)
+                return WatchFloor(tower, cargo ? -1 : seat, start, result);
+            // The stone and plank treads off the road share the maze's
+            // contact solver. They still need a landing outside any bay.
+            if (plan.Maze.Find(result.Position) < 0 && (plan.Hut == null ||
+                (plan.Hut.Center - result.Position).Squared > 36)) return result;
             if (cargo && Grip != Grip.Free) return result;
             // Never end a step inside something solid. Who already leaned over
             // it and only came down beside it, off a stair say, is let through:
@@ -312,13 +348,14 @@ namespace Labyrinth.Simulation
         void Mount(int seat, int to, bool ladder = false)
         {
             Vital v = Of(seat);
-            int ticks = plan.Haul(to);
+            int ticks = plan.Lookout?.Index == to ? plan.Lookout.Ticks : plan.Haul(to);
             if (HeldBy(seat)) ticks = Math.Min(250, ticks * 3 / 2);
             if (ladder) ticks /= 2;
             v.Climb = (byte)ticks;
             v.ClimbTo = (short)to;
             run.Haul[seat] = (short)ticks;
-            Tell(VoyageEventKind.Foot, crew[seat].Position, crew[seat].Y + .5f, seat, value: 3);
+            if (plan.Lookout?.Index != to)
+                Tell(VoyageEventKind.Foot, crew[seat].Position, crew[seat].Y + .5f, seat, value: 3);
         }
 
         // Rotten boards take one person, briefly. Somebody lays them again
@@ -433,7 +470,7 @@ namespace Labyrinth.Simulation
             if (!heard) { run.Hush = 0; run.Fly = 0; return; }
             bool was = run.Flying(out bool rustled);
             if (run.Fly > 0) run.Fly--;
-            else if (!run.Awake)
+            else if (!run.LegacyAlarm)
             {
                 run.Hush = (short)Math.Clamp(run.Hush + (loud > 0 ? loud : -RunRules.HushEase), 0, RunRules.HushMost);
                 if (run.Hush == RunRules.HushMost) { run.Fly = RunRules.FlyTicks; run.Hush = 0; }
@@ -443,7 +480,7 @@ namespace Labyrinth.Simulation
             {
                 if (!InMaze(seat, out int bay) || plan.AreaOf(bay) != AreaKind.Library) continue;
                 Sailor p = crew[seat];
-                if (rustle && !rustled || flying && !was && run.Awake) Tell(VoyageEventKind.Tell, p.Position, p.Y + 3, value: 70);
+                if (rustle && !rustled || flying && !was && run.LegacyAlarm) Tell(VoyageEventKind.Tell, p.Position, p.Y + 3, value: 70);
                 // Paper finds whatever moves.
                 if (flying && p.Moving && Of(seat).Climb == 0 && run.Ticks % RunRules.PageBeat == 0) Hurt(seat, 1, (byte)Harm.Pages, default);
             }
@@ -501,7 +538,7 @@ namespace Labyrinth.Simulation
                 switch (h.Kind)
                 {
                     case HazardKind.Roots:
-                        bool heavy = v.Dodge > 0 || p.Moving && (run.Awake || crew.Intent(seat).Walk.Length > 1.02f);
+                        bool heavy = v.Dodge > 0 || p.Moving && (run.RootsFeelSteps || crew.Intent(seat).Walk.Length > 1.02f);
                         if (!heavy || run.Snare[seat] > 0 || d.Length > h.Reach || p.Y > h.Y + 1) break;
                         run.Snare[seat] = (byte)(run.Loose + RunRules.SnareTicks);
                         v.Dodge = 0;
@@ -511,7 +548,7 @@ namespace Labyrinth.Simulation
                     case HazardKind.Chimney:
                         if (d.Length > h.Reach || p.Moving || !Quarry(seat)) break;
                         dozing = true;
-                        int most = run.Awake ? RunRules.DozeAwake : RunRules.Doze;
+                        int most = run.ChimneyDelay;
                         if (run.Nook[seat] != (byte)i) { run.Nook[seat] = (byte)i; run.Doze[seat] = 0; }
                         run.Doze[seat]++;
                         if (run.Doze[seat] == most * 2 / 5) Tell(VoyageEventKind.Clicked, h.At, h.Y + 3, value: 70);
@@ -521,13 +558,13 @@ namespace Labyrinth.Simulation
                         Hurt(seat, 2, (byte)Harm.Crash, h.At);
                         break;
                     default:
-                        if (!Quarry(seat) || run.Still(h.Kind) || !h.Strikes(p.Position, p.Y, Mechanics.SailorRadius, run.Ticks, run.Awake)) break;
+                        if (!Quarry(seat) || run.Still(h.Kind) || !h.Strikes(p.Position, p.Y, Mechanics.SailorRadius, run.Ticks, run.LegacyAlarm)) break;
                         if (h.Kind == HazardKind.Bells)
                         {
                             if (Hurt(seat, 1, (byte)Harm.Fever, default)) v.Fever = (byte)Math.Max((int)v.Fever, 1);
                         }
                         else if (h.Kind == HazardKind.Window) Hurt(seat, 2, (byte)Harm.Crash, h.At);
-                        else if (h.Kind == HazardKind.Axe) Hurt(seat, 3, (byte)Harm.Blade, h.At + h.Along * h.Swing(run.Ticks, run.Awake));
+                        else if (h.Kind == HazardKind.Axe) Hurt(seat, 3, (byte)Harm.Blade, h.At + h.Along * h.Swing(run.Ticks, run.LegacyAlarm));
                         else Hurt(seat, 1, (byte)Harm.Blade, h.At);
                         break;
                 }
@@ -536,15 +573,25 @@ namespace Labyrinth.Simulation
             foreach (var h in plan.Hazards)
             {
                 if (h.At.Distance(p.Position) > 13 || run.Still(h.Kind) || h.Kind is not (HazardKind.Axe or HazardKind.Window or HazardKind.Bells or HazardKind.Hand)) continue;
-                int beat = h.Beat(run.Ticks, run.Awake), period = Hazard.Period(h.Kind, run.Awake);
+                int beat = h.Beat(run.Ticks, run.LegacyAlarm), period = Hazard.Period(h.Kind, run.LegacyAlarm);
                 if (First(seat, h.At) && h.Kind switch
                 {
-                    HazardKind.Axe => beat == period / 4 || beat == period * 3 / 4,
+                    HazardKind.Axe => h.Passing(beat, period, plan.Edition >= 3),
                     HazardKind.Window => beat == period - Hazard.Crash - Hazard.Lean || beat == period - Hazard.Crash,
                     HazardKind.Bells => beat == period - Hazard.Breath,
                     _ => beat % 30 == 0
-                }) Tell(h.Kind == HazardKind.Window && beat == period - Hazard.Crash ? VoyageEventKind.Impact : h.Kind == HazardKind.Bells ? VoyageEventKind.Burst : VoyageEventKind.Clicked,
-                        h.At, h.Y + (h.Kind == HazardKind.Window ? 2.5f : 1), value: 40);
+                })
+                {
+                    bool fall = h.Kind == HazardKind.Window && beat == period - Hazard.Crash;
+                    var sound = fall ? VoyageEventKind.Impact :
+                        h.Kind == HazardKind.Bells ? VoyageEventKind.Burst : VoyageEventKind.Clicked;
+                    if (plan.Edition >= 3 && h.Kind == HazardKind.Axe)
+                        Tell(sound, h.At, h.Y + Hazard.EdgeOver, value: 100 * h.BladeSpeed / 6);
+                    else if (plan.Edition >= 3 && h.Kind == HazardKind.Window)
+                        Tell(sound, fall ? h.At : h.Hinge, fall ? h.BrokenAt : h.Sill + .4f, value: 40);
+                    else
+                        Tell(sound, h.At, h.Y + (h.Kind == HazardKind.Window ? 2.5f : 1), value: 40);
+                }
             }
         }
 
@@ -564,7 +611,7 @@ namespace Labyrinth.Simulation
                 if (!f.Alive || f.State < FoeState.Chase || f.Kind == FoeKind.Porter || (run.Ticks + i) % 3 != 0) continue;
                 foreach (var h in plan.Hazards)
                     if (h.Kind is HazardKind.Axe or HazardKind.Hand && !run.Still(h.Kind) && h.At.Distance(f.At) < 5 && f.State != FoeState.Stunned &&
-                        h.Strikes(f.At, f.Y, Foes.Card(f.Kind).Radius, run.Ticks, run.Awake)) { Wound(i, h.Kind == HazardKind.Axe ? 4 : 2, -1); break; }
+                        h.Strikes(f.At, f.Y, Foes.Card(f.Kind).Radius, run.Ticks, run.LegacyAlarm)) { Wound(i, h.Kind == HazardKind.Axe ? 4 : 2, -1); break; }
             }
         }
     }

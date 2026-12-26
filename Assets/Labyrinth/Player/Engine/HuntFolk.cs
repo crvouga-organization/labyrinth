@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
 using Labyrinth.Rendering;
@@ -22,19 +23,35 @@ namespace Labyrinth.Player
         }
 
         readonly HuntCast cast;
+        readonly VoiceObservation[] voices = new VoiceObservation[(int)Person.Count];
+        VoiceObservation provisioner;
         readonly RunPlan plan;
         readonly IIsland island;
         readonly Crowd crowd;
+        readonly SpearSpace walls;
+        readonly Mesh[] chattels;
+        readonly DayLife.Held[] held = new DayLife.Held[DayLife.Most];
         readonly Material surface;
-        readonly Mesh cudgel, ember;
+        readonly Mesh cudgel, ember, spear;
         readonly Dictionary<int, Standing> shown = new Dictionary<int, Standing>();
         readonly List<Standing> spare = new List<Standing>();
         readonly List<int> gone = new List<int>();
 
-        public HuntFolk(HuntCast cast, RunPlan plan, IIsland island, Crowd crowd, Material surface, Mesh cudgel, Mesh ember)
+        public HuntFolk(HuntCast cast, RunPlan plan, IIsland island, SpearSpace walls, Crowd crowd,
+                        Material surface, Mesh[] chattels, Mesh cudgel, Mesh ember, Mesh spear)
         {
-            this.cast = cast; this.plan = plan; this.island = island;
+            this.cast = cast; this.plan = plan; this.island = island; this.walls = walls;
+            this.chattels = chattels; this.spear = spear;
             this.crowd = crowd; this.surface = surface; this.cudgel = cudgel; this.ember = ember;
+        }
+
+        public SoundContact Voice(PlaySnapshot view, in PlayContact call)
+        {
+            var person = RunStory.VoiceOwner(call.Source);
+            if (person != Person.Count) return voices[(int)person].Speak(view, call, cast);
+            if ((uint)(call.Source - RunStory.FirstRival) < cast.RivalVoice.Length)
+                return provisioner.Speak(view, call, cast);
+            return VoiceObservation.Sound(view, call);
         }
 
         Standing Get(int key, Outfit outfit, Mesh weapon)
@@ -50,54 +67,62 @@ namespace Labyrinth.Player
             return figure;
         }
 
-        void Show(Standing figure, BodyInput input, in ViewFrame frame, float dt, ContactShade shade)
+        void Show(Standing figure, BodyInput input, in ViewFrame frame, float dt, ContactShade shade, HuntScene scene = null, Ware food = Ware.None)
         {
             input.Wind = frame.Wind;
             input.Rain = frame.Rain;
             var pose = figure.Motion.Step(input, dt);
+            figure.View.Wear(figure.Motion.Clothing(figure.Outfit));
             figure.View.Show(pose, new Vector3(frame.Eye.X, frame.Height, frame.Eye.Z));
+            if (food != Ware.None) scene.Bundle(food, HuntScavenger.Held(pose, food));
+            if (input.Work.Seller.HasValue && (frame.Eye - input.Position).Squared < 25 * 25)
+            {
+                var draw = new RenderParams(surface)
+                {
+                    receiveShadows = true, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On,
+                    lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off
+                };
+                int n = DayLife.Have(pose, input, figure.Motion.Height, held);
+                for (int i = 0; i < n; ++i)
+                    Graphics.RenderMesh(draw, chattels[(int)held[i].What], 0, HuntScene.Convert(held[i].At));
+            }
             shade.Foot(pose.LeftFoot.Sole, pose.LeftFoot.Forward, pose.LeftFoot.Normal, pose.LeftFoot.Pressure);
             shade.Foot(pose.RightFoot.Sole, pose.RightFoot.Forward, pose.RightFoot.Normal, pose.RightFoot.Pressure);
         }
 
-        public void Show(in ViewFrame frame, float dt, ContactShade shade)
+        public void Show(in ViewFrame frame, float dt, ContactShade shade, IReadOnlyList<PlayContact> contacts, HuntScene scene)
         {
             var view = frame.Current;
             var run = view.Hunt;
+            var prior = frame.Previous;
+            // A new expedition can use a different set of addresses.
+            var last = prior.Run == view.Run && prior.HuntPlan == view.HuntPlan ? prior.Hunt : null;
+            int ticks = last == null ? 0 : (int)(view.Tick - prior.Tick);
             for (int i = 0; i < plan.Spots.Count; i++)
             {
                 var spot = plan.Spots[i];
                 if (spot.Kind != SpotKind.Person || (spot.At - frame.Eye).Squared > Near * Near) continue;
                 var who = (Person)spot.Arg;
                 if (!run.Present(i)) continue;
-                Point at = spot.At + spot.Facing * (who <= Person.Keeper ? -.12f : 0) + spot.Facing.Right * (who is Person.Peddler or Person.Quint ? -.25f : 0);
-                bool speaking = false;
-                Point gaze = spot.Facing * 4;
-                float close = 7 * 7;
-                for (int seat = 0; seat < Rules.Crew; seat++)
-                {
-                    var p = view.Crew[seat];
-                    if (!p.Active) continue;
-                    speaking |= run.Crew[seat].Speaker == i;
-                    if ((p.Position - at).Squared >= close) continue;
-                    close = (p.Position - at).Squared;
-                    gaze = p.Position - at;
-                }
-                float turn = 0;
-                if (close < 25)
-                {
-                    float d = gaze.Yaw - spot.Facing.Yaw;
-                    turn = Rules.Clamp(MathF.Atan2(MathF.Sin(d), MathF.Cos(d)), -.6f, .6f);
-                }
-                var support = FootSupport.Ground(island, at);
-                float t = (float)(frame.Seconds % 1000);
-                var input = new BodyInput(at, spot.Y, spot.Facing.Yaw + turn, default, support, support)
-                {
-                    Life = Condition.Awake, Gaze = gaze,
-                    Speaking = speaking ? .12f + .38f * MathF.Abs(MathF.Sin(t * 7.1f) * MathF.Sin(t * 2.3f + i)) : 0,
-                    Cheer = speaking ? .7f : close < 25 ? .35f : 0
-                };
-                Show(Get(i, cast.People[(int)who], null), input, frame, dt, shade);
+                bool home = who == Person.Sedge && plan.Hut != null;
+                var cart = plan.Keeper(spot);
+                Point at = home || cart != null ? run.Address(spot, out _) : spot.PersonAt;
+                var clothes = cast.People[(int)who];
+                int customer = CounterWork.Customer(spot, i, clothes.Shape.Height, view, walls);
+                var support = spot.AtCounter || cart != null ? new FootSupport(at, spot.Y) : FootSupport.Ground(island, at);
+                Point visitor = customer < 0 ? default : view.Crew[customer].Position - at;
+                bool speaking = customer >= 0 && run.Crew[customer].Speaker == i;
+                float voice = voices[spot.Arg].Observe(view, who, frame.Seconds, contacts);
+                var figure = Get(i, clothes, who == Person.Issa ? spear : null);
+                var input = cart != null ? CartWork.Observe(island, figure.Motion, cart,
+                    last?.Spots[i] ?? run.Spots[i], run.Spots[i], ticks, frame.Alpha,
+                    view.Clock, frame.Seconds, run.Surge, visitor, speaking, voice) :
+                    home ? CounterWork.AtHome(plan.Hut, last?.Host ?? run.Host, run.Host,
+                        ticks, frame.Alpha, frame.Seconds, visitor, speaking, voice) :
+                    CounterWork.Observe(spot, clothes.Shape.Identity, frame.Seconds, support, support, visitor, speaking, voice);
+                // Her outfit can be handed straight from the quay to the
+                // company. Reserve the same weapon mount in both roles.
+                Show(figure, input, frame, dt, shade);
             }
 
             var before = frame.Previous.Hunt;
@@ -118,7 +143,11 @@ namespace Labyrinth.Player
                 var card = Foes.Card(f.Kind);
                 var outfit = sling ? cast.Acolytes[i % 2] : f.Kind == FoeKind.Rival ? cast.Rivals[i % 2] : cast.Mates[(int)MateKind.Bram];
                 int mate = plan.Edition > 1 ? run.Mated(i) : -1;
-                if (mate >= 0 && f.Kind == FoeKind.Porter) outfit = cast.Mates[(int)run.Party[mate].Kind];
+                var kind = mate >= 0 && f.Kind == FoeKind.Porter ? run.Party[mate].Kind : MateKind.None;
+                if (kind != MateKind.None) outfit = cast.Mates[(int)kind];
+                if (f.Home == RunPlan.QuayWatch) outfit = cast.Mates[(int)MateKind.Friend];
+                var challenger = plan.Challenger(f);
+                if (challenger != Person.Count) outfit = cast.People[(int)challenger];
                 float sink = f.Alive ? 0 : Rules.Ease((f.Timer - FoeMotion.Remains * .6f) / (FoeMotion.Remains * .4f)) * .6f;
                 var support = FootSupport.Ground(island, at);
                 var input = new BodyInput(at, y - sink, yaw, f.Alive ? velocity : default, support, support)
@@ -128,7 +157,24 @@ namespace Labyrinth.Player
                     Fatigue = f.State == FoeState.Stunned ? 1 : 0
                 };
                 float left = f.Timer + 1 - frame.Alpha;
-                if (f.Alive && sling)
+                if (f.Alive && challenger != Person.Count)
+                    input.Speaking = voices[(int)challenger].Observe(view, challenger, frame.Seconds, contacts);
+                if (Scavenger.Is(f) && plan.Supply != null)
+                {
+                    var traveller = Get(1000 + i, outfit, cudgel);
+                    HuntScavenger.Observe(island, traveller.Motion, plan, run, i, frame.Alpha, ref input, before?.Minds[i].Clock ?? 0);
+                    input.Speaking = provisioner.Rival(view, i, frame.Seconds, contacts);
+                    Show(traveller, input, frame, dt, shade, scene, run.Minds[i].Loot);
+                    continue;
+                }
+                if (f.Alive && kind > MateKind.Bram)
+                {
+                    var space = kind == MateKind.Issa ? walls.AroundCompanion(frame, i, at, y) : null;
+                    HuntCompanion.Observe(ref input, run, i, kind, frame.Alpha, space, scene.Torso(run.Minds[i].Step));
+                    var who = Mates.Card(kind).Who;
+                    if (who != Person.Count) input.Speaking = voices[(int)who].Observe(view, who, frame.Seconds, contacts);
+                }
+                else if (f.Alive && sling)
                 {
                     // The hand glows, and stays up, before it lets go.
                     if (f.State == FoeState.Windup) input.Spear = SpearMotion.Swing(Rules.Ease(1.6f * (1 - left / card.Windup)), 0);
@@ -140,7 +186,8 @@ namespace Labyrinth.Player
                         f.State == FoeState.Recover ? 1 - Rules.Ease(1.5f * (1 - left / card.Recover)) : 0;
                     input.Spear = SpearMotion.Swing(wound, drive);
                 }
-                Show(Get(1000 + i, outfit, sling ? ember : cudgel), input, frame, dt, shade);
+                Mesh hand = kind == MateKind.Issa ? spear : sling ? ember : cudgel;
+                Show(Get(1000 + i, outfit, hand), input, frame, dt, shade);
             }
 
             foreach (var pair in shown)

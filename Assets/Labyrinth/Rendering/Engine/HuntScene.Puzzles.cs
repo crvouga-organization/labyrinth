@@ -154,6 +154,18 @@ namespace Labyrinth.Rendering
         }
 
         bool puzzlesShown;
+        public void Strike(RunState before, in PlayContact e, double seconds)
+        {
+            if (e.Kind == ContactKind.Burst)
+            {
+                int kind = PuzzleAir.Projectile(plan, before.Missiles, e);
+                if (kind != 0) Burst(kind, e.At, e.Y, seconds, kind == 1 ? .5f : kind == 4 ? 3.2f : 2.4f);
+            }
+            else if (e.Kind == ContactKind.Hit) Burst(3, e.At, e.Y, seconds, .4f);
+            else if (e.Kind == ContactKind.Click)
+                foreach (var stage in courts) if (stage.Pull(plan, e)) break;
+        }
+
         partial void ShowPuzzles(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt)
         {
             for (int i = 0; i < bars.Length; i++)
@@ -177,7 +189,7 @@ namespace Labyrinth.Rendering
             {
                 var stage = courts[i];
                 var live = run.Puzzles[i];
-                if (puzzlesShown) stage.Follow(live, dt); else stage.Settle(live);
+                if (puzzlesShown) stage.Follow(live, dt, run); else stage.Settle(live, run);
                 // Milestones reach further than the court they are lit from.
                 bool trail = live.Solved && stage.Puzzle.Lamps.Length > 0;
                 float x = stage.Origin.X - eye.x, z = stage.Origin.Z - eye.z;

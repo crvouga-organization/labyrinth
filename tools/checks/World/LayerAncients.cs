@@ -13,6 +13,7 @@ namespace Labyrinth.Checks
     {
         static partial void CheckAncients(SurveyedIsland island)
         {
+            CheckGateWatch(island);
             // Strip the landing offer down to its natural compass and origin.
             // A later town, a different bank on the same bearing or damage to
             // the surviving walls must not rewrite the intact construction.

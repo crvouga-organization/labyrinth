@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
+using Labyrinth.Rendering;
 using static Labyrinth.Checks.Program;
 using V = System.Numerics.Vector3;
 
@@ -33,7 +34,7 @@ namespace Labyrinth.Checks
             var art = new Workshop(island);
             CheckReed(island.Frame);
             var forms = new HashSet<Refuge>();
-            int max = 0, signs = 0;
+            int max = 0, signs = 0, soils = 0;
             for (int i = 1; i <= FieldGuide.AnimalCount; ++i)
             {
                 AnimalSpecies species = FieldGuide.Animal(i);
@@ -67,6 +68,14 @@ namespace Labyrinth.Checks
                 float low = float.MaxValue;
                 foreach (var v in fit.Vertices)
                 {
+                    Require(v.Material != 7, "A shelter selected the terrain shader for the whole bed");
+                    if (v.Material == Finishes.DugSoil)
+                    {
+                        var corner = new DistrictCorner(v,null,0,false,bark:true,meadow:true);
+                        Require(corner.Material == 0 && corner.Pigment == (byte)Skin.Soil + 1 &&
+                                corner.Wheel == 0 && corner.Detail == 0, "Loose earth sampled the water or bark");
+                        ++soils;
+                    }
                     var d = new V(v.X, v.Y, v.Z) - origin;
                     low = MathF.Min(low, d.Length());
                     Require(d.Length() < .53f + 3 * site.Radius, "detached animal structure");
@@ -75,6 +84,7 @@ namespace Labyrinth.Checks
                 art.HomeSign(r, origin, up, 0);
                 Require(Same(fit, art.Take()), "neighbour order changed an animal shelter");
             }
+            Require(soils > 0, "No excavated lip was checked");
             Require(forms.Count == (int)Refuge.Hollow, "missing refuge family");
             Console.WriteLine($"{forms.Count} refuge types, {signs} fitted signs plus integral roosts and hollows, max {max} triangles");
         }

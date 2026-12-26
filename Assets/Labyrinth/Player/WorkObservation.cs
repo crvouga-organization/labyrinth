@@ -42,15 +42,35 @@ namespace Labyrinth.Player
                 : BedSupport.Centred(home.Bed, -home.Outward, home.Floor,
                                      System.MathF.Abs(walls.Half.Dot(home.Outward)));
             OnMat(bed, ref input);
-            // Only confirmed sleep at the address may start the turn.
+            // A long stop can settle on the mat while still awake.
             // Allow the actor stream's 1/1024 m quantisation per axis.
-            if (actor.Pose == Sleeping && Still(actor) && actor.Body.At.Distance(home.Bed) <= 0.072f)
+            if ((actor.Pose == Sleeping || fitted && actor.Pose == DayLife.Sitting) &&
+                Still(actor) && actor.Body.At.Distance(home.Bed) <= .072f)
+            {
                 input.Bed = bed;
+                input.SittingUp = actor.Pose == DayLife.Sitting;
+            }
+        }
+
+        // A keeper can turn to a guest without stepping away from
+        // the counter. The work clock resumes a few steps of the
+        // solver before the body finishes turning back.
+        static HandWork AtCounter(IIsland island, in ActorPose actor, float phase)
+        {
+            bool tending = actor.Pose == Tending;
+            if (!Interior.TryGet(island, actor.Id, out var bar) || !bar.Loft.Built ||
+                actor.Body.At.Distance(bar.Host) >= .045f || System.MathF.Abs(actor.Body.Bottom - bar.Floor) >= .01f ||
+                tending && actor.Attention.Distance(bar.Caller) >= .01f) return default;
+            float front = Point.Forward(actor.Body.Yaw).Dot(bar.Counter.Face);
+            return front > -.12f ? new HandWork(bar, phase, tending && front > .97f) : default;
         }
 
         public static HandWork Observe(IIsland island, in ActorPose actor, in ActorPose previous, float alpha)
         {
-            if (actor.Pose != Tending || !Still(actor)) return default;
+            if (actor.Pose is not (Tending or DayLife.Greeting) || !Still(actor)) return default;
+            if (actor.Pose == DayLife.Greeting)
+                return island is ISettlement inns && (uint)actor.Id < inns.Homes.Count && inns.Homes[actor.Id].Work == Trade.Inn
+                    ? AtCounter(island, actor, actor.Phase) : default;
             bool continuing = previous.Id == actor.Id && previous.Kind == actor.Kind &&
                               previous.Pose == Tending && previous.LoadKg == 0 && previous.Velocity.Squared == 0;
 
@@ -79,13 +99,25 @@ namespace Labyrinth.Player
             MarketRole role = Market.For(island).Role(actor.Id);
             if (role == MarketRole.None) return default;
             Point at = actor.Body.At;
+            float cycle = continuing ? Walking.Blend(previous.Phase, actor.Phase, alpha) : actor.Phase % 1;
+            if (role == MarketRole.Innkeeper)
+            {
+                var bar = AtCounter(island, actor, cycle);
+                if (bar.Active) return bar;
+            }
             Point station = town.Homes[actor.Id].Workplace;
             float reach = actor.Id == town.Attendant ? 0.17f : actor.Id == town.Farm.Farmer ? 0.39f : 0.82f;
             // Distant actor positions may be rounded by 1/1024 m per axis.
             if (at.Distance(station) > reach + 0.002f &&
-                !(role == MarketRole.Sailor && new Harbor(town.Port.Landing).OnPier(at))) return default;
+                !(role == MarketRole.Sailor && town.Port.Harbor.OnPier(at)))
+            {
+                // Off duty, anyone can portion goods at the market.
+                // Require both the gaze on the shelf and physical reach.
+                if (actor.Attention.Distance(town.Port.Market) > .002f ||
+                    at.Distance(actor.Attention) > .822f) return default;
+                role = MarketRole.Innkeeper;
+            }
 
-            float cycle = continuing ? Walking.Blend(previous.Phase, actor.Phase, alpha) : actor.Phase % 1;
             return new HandWork(role, cycle, actor.Attention.Distance(at) < 1);
         }
     }

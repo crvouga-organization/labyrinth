@@ -1,4 +1,5 @@
 using System;
+using Labyrinth.Contracts;
 
 namespace Labyrinth.World
 {
@@ -37,6 +38,15 @@ namespace Labyrinth.World
             internal byte[] State;
             internal float[] Height, Effort;
             internal int[] Previous, Cost;
+            Point[] grades;
+
+            // Only country freight needs both components of the slope.
+            // Every admitted node writes its own value before it is read.
+            internal Point[] Grades()
+            {
+                if (grades == null || grades.Length < State.Length) grades = new Point[State.Length];
+                return grades;
+            }
 
             // New wear or grading may have changed even the same node.
             // Never carry a measurement or route from the previous field.

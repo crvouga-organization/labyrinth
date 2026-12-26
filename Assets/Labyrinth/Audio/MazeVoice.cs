@@ -9,7 +9,8 @@ namespace Labyrinth.Audio
     // before knows where they are with their eyes shut.
     internal sealed class MazeVoice
     {
-        readonly float step, fade;
+        readonly float step, fade, turn;
+        Point drop, right, targetRight;
         readonly int rate;
         Noise noise, chance;
         AreaKind area, wanted;
@@ -21,10 +22,16 @@ namespace Labyrinth.Audio
         public MazeVoice(int rate, ulong seed)
         {
             this.rate = rate; step = 1f / rate; fade = 1 - MathF.Exp(-1.6f / rate);
+            turn = 1 - MathF.Exp(-65f / rate);
             noise = new Noise(Stream(seed, 0xc0)); chance = new Noise(Stream(seed, 0xc1));
         }
 
-        public void Listen(in AcousticScene scene) { wanted = scene.Area; wantedSurge = scene.Surge; }
+        public void Listen(in AcousticScene scene)
+        {
+            wanted = scene.Area;
+            wantedSurge = scene.Surge;
+            targetRight = Point.Forward(scene.Yaw).Right;
+        }
 
         // A struck thing: it rings at one pitch and dies away.
         void Strike(float pitch, float force) { bellPitch = pitch; bell = force; bellPhase = 0; }
@@ -67,7 +74,12 @@ namespace Labyrinth.Audio
                     sound = Whistle(140, .5f) * .02f; side = beat % 2 == 0 ? .35f : -.35f;
                     break;
                 case AreaKind.Flood:
-                    if (Now(.3f, 2.2f)) { Strike(820 + 500 * chance.Next(), .8f); side = chance.Next() * .5f; }
+                    right += (targetRight - right) * turn;
+                    if (Now(.3f, 2.2f))
+                    {
+                        Strike(820 + 500 * chance.Next(), .8f);
+                        drop = Point.Forward(MathF.PI * chance.Next());
+                    }
                     low += .02f * (white - low);
                     sound = low * (.05f + 1.5f * surge);
                     break;
@@ -113,7 +125,16 @@ namespace Labyrinth.Audio
             {
                 bellPhase += bellPitch * step;
                 if (bellPhase > 1) bellPhase -= 1;
-                sound += MathF.Sin(2 * MathF.PI * bellPhase) * bell * .06f;
+                float strike = MathF.Sin(2 * MathF.PI * bellPhase) * bell * .06f;
+                // Hold the droplet bearing through its decay. The broader
+                // flood noise stays centred even at the instant of impact.
+                if (area == AreaKind.Flood)
+                {
+                    float pan = .5f * drop.Dot(right);
+                    l += strike * level * (1 - pan);
+                    r += strike * level * (1 + pan);
+                }
+                else sound += strike;
                 bell *= 1 - MathF.Min(.5f, (bellPitch > 700 ? 34 : bellPitch > 250 ? 9 : 5) * step);
                 // A drop rises as it goes under.
                 if (area == AreaKind.Flood) bellPitch += 2600 * step;

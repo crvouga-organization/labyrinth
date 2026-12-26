@@ -6,6 +6,7 @@ using Labyrinth.Art;
 using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
 using Labyrinth.Player;
+using Labyrinth.Rendering;
 using Labyrinth.Session;
 using Labyrinth.Simulation;
 using Labyrinth.Tests.Journey;
@@ -55,7 +56,7 @@ namespace Labyrinth.Checks
             Require(Mechanics.EntranceTravel <= GateSize.Outer.Height &&
                 Mechanics.LockTravel <= GateSize.Grille.Height && Mechanics.SluiceTravel <= GateSize.Sluice.Height,
                 "Gate travel exceeds the reserved leaf height");
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var wheel = District.Wheel(island);
             var axle = new Vector3(wheel.Center.X, wheel.Axle, wheel.Center.Z);
             var axis = new Vector3(wheel.Axis.X, 0, wheel.Axis.Z);
@@ -64,10 +65,30 @@ namespace Labyrinth.Checks
                 if (chunk.Group != 1 && chunk.Group != 3) continue;
                 var surface = new AtlasPilot.Clearance(chunk.Group == 1 ? harbor.Berth : wheel.Center);
                 surface.Read(chunk, harbor, wheel);
+                if (chunk.Davit != TenderPart.None)
+                {
+                    // Both legs, going into the water, heaving in the
+                    // swell, reaching across the pins and taking the load.
+                    var sea = Waters.For(island);
+                    for (int t = 0; t <= 2 * harbor.Crossing; t += 3)
+                    {
+                        var pose = harbor.Passage(t);
+                        var ride = sea.Aboard(harbor, pose, t / (float)Rules.Hz, 1);
+                        var frame = TenderRig.Frame(chunk.Davit, harbor, pose, ride);
+                        foreach (var v in chunk.Vertices)
+                        {
+                            var p = frame.Position(new Vector3(v.X, v.Y, v.Z));
+                            float top = surface.At(new Point(p.X, p.Z), false);
+                            if (!Rules.Finite(top) || top + .001f < p.Y)
+                                throw new InvalidDataException($"Uncovered {chunk.Davit} at {p} phase {t}");
+                        }
+                    }
+                    continue;
+                }
                 for (int step = 0; step <= 4; step++)
                 {
                     var rotation = System.Numerics.Quaternion.CreateFromAxisAngle(axis, step * 1.3f);
-                    var boat = harbor.Boat(step * Harbor.Journey / 4);
+                    var boat = harbor.Boat(step * harbor.Crossing / 4);
                     foreach (var v in chunk.Vertices)
                     {
                         var p = chunk.Group == 1 ? new Vector3(v.X + boat.X, v.Y, v.Z + boat.Z) :
@@ -119,7 +140,7 @@ namespace Labyrinth.Checks
         {
             var batch = new WildBatch(island.Frame, routes);
             int seen = 0, total = 0;
-            float vertical = Tan(1.17f / 2), horizontal = vertical * 16 / 9;
+            float vertical = Tan(FrameFacts.VerticalFov / 2), horizontal = vertical * 16 / 9;
             float cone = .95f / Sqrt(1 + vertical * vertical + horizontal * horizontal);
             for (int offset = 6; offset <= 18; offset += 4)
             for (int t = 12; t <= 24; t += 2)
@@ -162,14 +183,14 @@ namespace Labyrinth.Checks
                 Require(view.EyeSeat == -1 && seat.EyeSeat == 0 && view.Current == seat.Current &&
                     view.Previous == seat.Previous && view.Clock == seat.Clock && view.Seconds == seat.Seconds &&
                     view.Boat.Equals(seat.Boat) && view.Cargo.Equals(seat.Cargo) && view.Roll == 0 &&
-                    seat.Eye.Equals(new Harbor(island.Port.Landing).Seat(0)), "Flight changed the seated view");
+                    seat.Eye.Equals(island.Port.Harbor.Seat(0)), "Flight changed the seated view");
                 // Independent camera-space projection. The subject is centred,
                 // forward of the near plane and well within the ordinary far clip.
                 Point delta = p.Target - view.Eye, forward = Point.Forward(view.Yaw);
                 float ahead = delta.Dot(forward), dy = p.Level - view.Height;
                 float depth = ahead * Cos(view.Pitch) + dy * Sin(view.Pitch);
                 float x = delta.Dot(forward.Right), y = dy * Cos(view.Pitch) - ahead * Sin(view.Pitch);
-                float half = depth * Tan(1.17f / 2);
+                float half = depth * Tan(FrameFacts.VerticalFov / 2);
                 Require(depth > .052f && depth < 1650 && Abs(x) < .001f * half &&
                     Abs(y) < .001f * half, "Subject left the lens");
                 var soil = island.Sample(view.Eye);

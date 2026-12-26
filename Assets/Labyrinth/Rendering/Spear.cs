@@ -10,12 +10,12 @@ namespace Labyrinth.Rendering
         {
             var f = new Fittings();
             const float tip = Outfitter.SpearLength, throat = tip - 0.31f;
-            const float grip = Harbor.RailThickness;
+            const float grip = WeaponFit.HandleRadius;
             // The butt ends just behind the little finger. At full extension
             // a long counterweight would pass down the forearm.
-            f.Rod(-Z * 0.066f, Z * throat, 0.022f, 0.016f, Ash, Wood);
-            f.Rod(-Z * 0.081f, -Z * 0.065f, 0.020f, 0.029f, Iron);
-            f.Rod(-Z * 0.068f, -Z * 0.058f, 0.030f, 0.030f, Brass);
+            f.Rod(-Z * 0.066f, Z * throat, 0.018f, 0.016f, Ash, Wood);
+            f.Rod(-Z * 0.081f, -Z * 0.065f, 0.018f, 0.022f, Iron);
+            f.Rod(-Z * 0.068f, -Z * 0.058f, 0.023f, 0.023f, Brass);
             f.Rod(-Z * 0.060f, Z * 0.16f, grip, grip, Dark, Matte);
             for (int i = 0; i < 6; i++)
             {

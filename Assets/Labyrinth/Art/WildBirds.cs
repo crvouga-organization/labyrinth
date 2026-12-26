@@ -289,29 +289,59 @@ namespace Labyrinth.Art
                 }
         }
 
+        // The shoulders and the air off the primaries share the glide,
+        // clearance, beat rate and member phase. During an alert the
+        // bird drives harder, staying on the same surveyed flight.
+        readonly struct Stroke
+        {
+            public readonly float Spread, Drive, Flare, Beat, Flap, Rate;
+
+            public Stroke(in AnimalSpecies species, in WildPose pose, float t)
+            {
+                bool bat = species.Form == Creature.Bat, air = pose.Support == WildSupport.Air;
+                float speed = pose.Speed / (.69f + .98f * species.Length);
+                float spread = air ? Rules.Ease(speed) : 0;
+                if (air && pose.Action != WildAction.Outward && pose.Action != WildAction.Return) spread = pose.Effort;
+                spread *= pose.WingRoom;
+                if (bat) spread *= 1 - pose.Roost;
+                Spread = spread;
+                Rate = Min(bat ? 13 : 12, 1.85f + 1.78f / Sqrt(species.Length));
+                Beat = t * Rate * Tau;
+                Drive = spread;
+                if (species.Form != Creature.Songbird && !bat && air && pose.Speed > 1)
+                {
+                    float glide = Rules.Ease((pose.Speed - 1) * .843f);
+                    float stroke = Max(.094f, Rules.Ease(.595f + 1.21f * Sin(1.32f * t) + pose.Slope));
+                    Drive *= 1 - glide * (1 - stroke) * (1 - pose.Alert);
+                }
+                Flare = 1 - Rules.Ease((speed - .896f) * 1.43f);
+                Flap = (.69f - .189f * Flare) * Sin(Beat) * Drive;
+            }
+        }
+
+        // The feathers begin to load just past the top of the stroke.
+        // Return one onset as the wing descends, independent of frame rate.
+        public static bool Downstroke(in AnimalSpecies species, in WildPose pose, int member,
+                                      float prior, float now, out int cycle, out float drive)
+        {
+            cycle = 0; drive = 0;
+            if (pose.Support != WildSupport.Air || prior >= now || now - prior > .2f) return false;
+            float phase = Phase(member);
+            var stroke = new Stroke(species, pose, now + phase);
+            const float load = .32f;
+            cycle = (int)Floor((now + phase) * stroke.Rate - load);
+            if ((prior + phase) * stroke.Rate - load >= cycle || stroke.Drive < .19f) return false;
+            drive = stroke.Drive;
+            return true;
+        }
+
         float Flight(in WildPose pose, float t)
         {
             bool swim = pose.Support == WildSupport.Water, air = pose.Support == WildSupport.Air;
-            bool insectivore = form == Creature.Songbird || Bat;
-            float speed = pose.Speed / (.69f + .98f * Species.Length);
-            float spread = air ? Rules.Ease(speed) : 0;
-            if (air && pose.Action != WildAction.Outward && pose.Action != WildAction.Return) spread = pose.Effort;
-            spread *= pose.WingRoom;
-            if (Bat) spread *= 1 - pose.Roost;
+            var stroke = new Stroke(Species, pose, t);
+            float spread = stroke.Spread, drive = stroke.Drive, flare = stroke.Flare;
+            float flap = stroke.Flap, beat = stroke.Beat;
             foldWeight = 1 - spread;
-            float hz = Min(Bat ? 13 : 12, 1.85f + 1.78f / Sqrt(Species.Length));
-            float beat = t * hz * Tau;
-            float drive = spread;
-            if (!insectivore && air && pose.Speed > 1)
-            {
-                float glide = Rules.Ease((pose.Speed - 1) * .843f);
-                float stroke = Max(.094f, Rules.Ease(.595f + 1.21f * Sin(1.32f * t) + pose.Slope));
-                drive *= 1 - glide * (1 - stroke);
-            }
-            // At low speed carry the tips higher. A full downstroke
-            // through a landing surface would fold the wrist backwards.
-            float flare = 1 - Rules.Ease((speed - .896f) * 1.43f);
-            float flap = (.69f - .189f * flare) * Sin(beat) * drive;
             float rise = swim ? -WildTrail.Immersion(form) : air ? -.037f * flap : 0;
             float peck = pose.Action == WildAction.Feed || pose.Action == WildAction.Drink ? pose.Effort : 0;
             float pitch = .035f * flap;
@@ -343,6 +373,12 @@ namespace Labyrinth.Art
             float side = Sin(1.53f * t) + .36f * Sin(t * 3.94f);
             float gaze = (Rules.Ease(side * 2.68f + .5f) - .5f) * (form == Creature.Owl ? 1.61f : .781f);
             float aim = gaze * survey + .052f * side * spread * (1 - peck);
+            if (air && pose.Alert > 0)
+            {
+                float check = pose.Alert * (1 - peck);
+                aim += check * (pose.Glance - aim);
+                chin += .29f * check;
+            }
             bones[Neck] = Hinge(collar, pitch, .21f * aim) * bones[Body];
             M nape = bones[Neck];
             if (Heron) nape = FoldHeron(pose, spread * (1 - peck), ref chin);

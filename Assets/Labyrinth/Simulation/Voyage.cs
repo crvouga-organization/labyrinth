@@ -55,6 +55,12 @@ namespace Labyrinth.Simulation
         Air At(uint run, ulong tick, int clock);
     }
 
+    // The hour already recorded in the village's own checkpoint.
+    public interface IVoyageCalendar
+    {
+        int Clock { get; }
+    }
+
     public readonly struct Air
     {
         public readonly float DaylightHours, Rain, Wind;
@@ -175,7 +181,7 @@ namespace Labyrinth.Simulation
         readonly SeatMotion a, b, c, d;
 
         public bool Won => Grip == Grip.Secured;
-        public bool Sailing => Phase != 0 && Phase != Harbor.Journey;
+        public bool Sailing { get; }
         public bool HeldBy(int seat) => (Grip == Grip.Player || Grip == Grip.Stowing) && Carrier == seat;
         public SeatMotion Seat(int seat) => seat switch
         {
@@ -187,6 +193,7 @@ namespace Labyrinth.Simulation
         {
             Seed = game.Island.Seed; Run = game.Run; Tick = game.Tick; Clock = game.Clock;
             Phase = game.Phase; Lid = game.Lid; Holder = game.Holder; Carrier = game.Carrier;
+            Sailing = Phase != 0 && Phase != game.Harbor.Crossing;
             ReachingSeat = game.ReachingSeat; ReachTicks = game.ReachTicks;
             HunterHealth = game.HunterHealth; HunterStun = game.HunterStun;
             Stock = game.Stock; PaidMask = game.PaidMask; Grip = game.Grip; Hold = game.Hold;

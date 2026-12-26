@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Art;
@@ -17,7 +18,17 @@ namespace Labyrinth.Rendering
         readonly byte[] panels, cuts;
         readonly byte quarry;
         readonly Vector3[] round;
+        readonly BitArray roofed;
         public int Length => chunk.Vertices.Length;
+
+        // The dry pit wheel shares the waterwheel's angle. Only timber
+        // between the two outer journals can pick up river spray.
+        internal static bool InSpray(ILayeredIsland island, float x)
+        {
+            if (!(island is ISettlement site) || site.Drive.Radius <= 0) return true;
+            var drive = site.Drive;
+            return MathF.Abs(x - drive.Center.X) <= drive.HalfSpan + MillShaft.Projection + .0001f;
+        }
 
         public ChunkCorners(Chunk chunk, PigmentRows pigments, in Pennants pennants, ILayeredIsland water)
         {
@@ -28,6 +39,56 @@ namespace Labyrinth.Rendering
             cuts = Finishes.Cuts(chunk, panels);
             quarry = Finishes.Quarry(chunk.Quarry);
             round = Round(chunk);
+            roofed = UnderRoof(chunk, water);
+        }
+
+        // Only fixed solid batches can belong to the houses. The occupied
+        // room and the weather test share the same surveyed floor and eaves.
+        static BitArray UnderRoof(Chunk chunk, ILayeredIsland land)
+        {
+            if (!(land is ISettlement town) || chunk.Group != 0 || !chunk.CastsShadow ||
+                chunk.Bark || chunk.Waterline.Length != 0 || chunk.LeafCorners.Length != 0) return null;
+            // Discard distant lots before fitting any of their rooms.
+            var bounds = new DistrictExtent();
+            foreach (ref readonly var corner in chunk.Vertices.AsSpan())
+                bounds.Include(new Vector3(corner.X,corner.Y,corner.Z));
+            HouseShelter[] rooms = null;
+            int count = 0;
+            foreach (var plot in town.Plots)
+            {
+                var wall = plot.Walls;
+                if (wall.Center.X+wall.Half.X < bounds.Min.X || wall.Center.X-wall.Half.X > bounds.Max.X ||
+                    wall.Center.Z+wall.Half.Z < bounds.Min.Z || wall.Center.Z-wall.Half.Z > bounds.Max.Z ||
+                    !Interior.Shell(town,plot,out var room)) continue;
+                rooms ??= new HouseShelter[town.Plots.Count];
+                rooms[count++] = new HouseShelter(town,plot,room);
+            }
+            if (count == 0) return null;
+
+            // A face receives weather as a unit. Its outer corners can
+            // run into a wall on both sides of the room. The two halves
+            // of a panel must give the same answer on either diagonal.
+            BitArray dry = null;
+            var v = chunk.Vertices;
+            var f = chunk.Indices;
+            Vector3 At(int i) => new Vector3(v[i].X,v[i].Y,v[i].Z);
+            for (int i = 0; i < f.Length; i += 3)
+            {
+                int a = f[i], b = f[i+1], c = f[i+2];
+                int d = i+5 < f.Length && f[i+3] == a && f[i+4] == c ? f[i+5] : -1;
+                if (d >= 0) i += 3;
+                if (Finishes.Family((int)v[a].Material) >= 4 || v[a].Material == Finishes.StillWater) continue;
+                Vector3 centre = d >= 0 ? (At(a)+At(c))*.5f : (At(a)+At(b)+At(c))/3;
+                for (int j = 0; j < count; ++j)
+                {
+                    if (!rooms[j].Covers(centre)) continue;
+                    dry ??= new BitArray(v.Length);
+                    dry[a] = dry[b] = dry[c] = true;
+                    if (d >= 0) dry[d] = true;
+                    break;
+                }
+            }
+            return dry;
         }
 
         // A cord is laid with five flat sides. Its corners face away from its
@@ -58,11 +119,15 @@ namespace Labyrinth.Rendering
             get
             {
                 ref readonly var source = ref chunk.Vertices[i];
-                var corner = new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], chunk.Group == 3,
-                    chunk.LeafCorners.Length == 0 ? (byte)0 : chunk.LeafCorners[i], chunk.Bark, !chunk.CastsShadow,
+                bool wetWheel = chunk.Group == 3 && InSpray(water, source.X);
+                // Ground-level wood is a buttress, branch or nest lining.
+                // Keep the bark scan even though these pieces cast no shadow.
+                var corner = new DistrictCorner(source, pigments, chunk.LeafFlex.Length == 0 ? (byte)0 : chunk.LeafFlex[i], wetWheel,
+                    chunk.LeafCorners.Length == 0 ? (byte)0 : chunk.LeafCorners[i], chunk.Bark || chunk.PlantDetail, !chunk.CastsShadow,
                     panels.Length == 0 ? (byte)0 : panels[i], source.Material == 3 ? pennants.Flex(source, chunk.Group) : (byte)0,
                     water, cuts.Length == 0 ? (byte)0 : cuts[i], quarry,
-                    chunk.LeafCorners.Length == 0 ? (byte)0 : LeafCards.Of(chunk.LeafCorners[i], !chunk.CastsShadow, i >> 2));
+                    chunk.LeafCorners.Length == 0 ? (byte)0 : LeafCards.Of(chunk.LeafCorners[i], !chunk.CastsShadow, i >> 2),
+                    roofed != null && roofed[i]);
                 return round == null || round[i] == default ? corner : new DistrictCorner(round[i], corner);
             }
         }
@@ -135,7 +200,7 @@ namespace Labyrinth.Rendering
         {
             this.carrier = carrier;
             pigments = new PigmentRows(new DistrictTiles(library));
-            pennants = new Pennants(new Harbor(island.Port.Landing));
+            pennants = new Pennants(island.Port.Harbor);
             water = island as ILayeredIsland;
         }
 

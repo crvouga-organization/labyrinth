@@ -9,6 +9,10 @@ namespace Labyrinth.World
     // surplus. This season's catch cannot pay for the boats that made it.
     internal static class TownEconomy
     {
+        // The representative strip supplies thirty-six harvest units
+        // before the year's rain, labour and shaft capacity limit the yield.
+        internal static float Grain(TownSurvey town) => town.Harvest * 36;
+
         readonly struct Camp
         {
             internal readonly int Source;
@@ -112,7 +116,7 @@ namespace Labyrinth.World
                             if (sailors == 0 && prior.Imports > 0)
                             {
                                 work = new Calling(Livelihood.Sailor, port.Landing,
-                                                   town.Cell(new Harbor(port.Landing).Ship), year);
+                                                   town.Cell(port.Harbor.Ship), year);
                                 sailors++;
                             }
                             else if (foresters == 0 && grove.Yield > 0 && lumber < 3 * (places + 1))
@@ -137,7 +141,9 @@ namespace Labyrinth.World
                                     work = new Calling(Livelihood.Fisher, port.Landing, town.Catch, year);
                                 else work = new Calling(Livelihood.Farmer, plan.Farm.Gate, town.Cell(plan.Farm.Crop), year);
                             }
-                            Plot house = Settlement.Build(town, work, token);
+                            // Unused provisions do not entitle an arrival to
+                            // build across a channel or evict an earlier industry.
+                            if (!Settlement.TryBuild(town, work, token, out Plot house)) break;
                             var path = Travel.FoundingWalk(town, house.Door, work.Station, token);
                             town.Walk(path, year, 1.45f, 0.58f);
                             lumber -= 3;
@@ -161,7 +167,7 @@ namespace Labyrinth.World
                     }
                 }
                 int fish = Round(Catch(town.Fishery, stock, boats, site.Shelter));
-                float yield = town.Harvest * 36 * MathF.Min(1.15f, plan.Land.Climate.RainMm / 150f);
+                float yield = Grain(town) * MathF.Min(1.15f, plan.Land.Climate.RainMm / 150f);
                 int grain = Round(MathF.Min(4 + site.Power * 1.5f, MathF.Min(hands * 5, yield)) +
                                   kitchens * MathF.Min(3, town.Crop(town.Garden) * 7));
                 int imports = occupied == 0 ? 0 : Round(Cargo(exchange, site.Shelter, sailors,
@@ -186,9 +192,11 @@ namespace Labyrinth.World
         internal static float Catch(float fishery, float stock, int boats, float shelter) =>
             MathF.Min(stock, boats * (4 + fishery * 5) * (0.4f + 0.6f * shelter));
 
-        // Meat, cut timber and crew labour can be exchanged for cargo.
+        // A coastal run brings six loads. The fraction of the season
+        // sheltered from the swell opens up a further twenty load slots.
+        // Crew work, meat and sawn timber pay for additional freight.
         internal static float Cargo(float exchange, float shelter, int sailors, float game, float timber) =>
-            exchange * (5 + 7 * shelter + sailors * 2 + game * 4 + timber * 3);
+            exchange * (6 + 20 * shelter + sailors * 3 + game * 4 + timber * 3);
 
         internal static float Connection(Offer site, byte wind) =>
             Saturate(site.Shelter * 0.72f + site.Fisheries * 0.32f - wind / 1020f);

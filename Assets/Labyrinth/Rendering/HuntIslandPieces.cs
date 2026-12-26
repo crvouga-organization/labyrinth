@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
+using Labyrinth.Art;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
@@ -25,6 +27,24 @@ namespace Labyrinth.Rendering
     {
         public const float TollPivot = 1.2f, TollReach = 2.15f, BeaconTop = 2.95f;
 
+        // Project the current inventory onto the same launch frame that
+        // carries the hull. No index in the preceding list identifies an
+        // item after a pickup, handoff or drop.
+        public static Matrix4x4 LooseGear(in Pile pile, in Harbor harbor, in BoatPose current,
+                                         in BoatPose visible, in Ride ride)
+        {
+            if (!pile.OnLaunch(harbor, current))
+                return Matrix4x4.CreateRotationY(pile.At.X * 3) * Matrix4x4.CreateTranslation(pile.At.X, pile.Y, pile.At.Z);
+            Point local = current.Local(pile.At);
+            var hull = TenderRig.Frame(TenderPart.Cutter, harbor, visible, ride);
+            bool slope = visible.Davits && local.Z > visible.Heel && local.Z < Tender.Head;
+            var turn = slope ? hull.Turn * Quaternion.CreateFromAxisAngle(Vector3.UnitX, visible.BrowAngle) : hull.Turn;
+            var result = Matrix4x4.CreateFromQuaternion(turn);
+            float height = visible.Davits ? visible.Rise(local.Z) : 0;
+            result.Translation = hull.Position(new Vector3(local.X, height, local.Z));
+            return result;
+        }
+
         public static List<IslandPiece> For(RunPlan plan, IIsland island)
         {
             var list = new List<IslandPiece>();
@@ -39,7 +59,56 @@ namespace Labyrinth.Rendering
                 bool Opened(RunState run) => run.Has(index, RunState.Opened);
                 switch (spot.Kind)
                 {
-                    case SpotKind.Place: Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Footed(Fall(island, spot))); break;
+                    case SpotKind.Wreck when plan.SalvageTrail >= 0 && (Wreckage)arg != Wreckage.Packs:
+                        list.Add(new IslandPiece("Spill " + i, () => Fittings.Spill(island, spot, plan.Trails[plan.SalvageTrail]),
+                                                 spot.At, spot.Y, 0, flat: true));
+                        break;
+                    case SpotKind.Place:
+                        if (plan.Edition >= 3 && (PlaceKind)arg == PlaceKind.Trap)
+                        {
+                            var set = plan.Creel;
+                            Put("Place " + index, () => Fittings.NetBench(set != null).Footed(Fall(island, spot)));
+                            if (spot.A.Ware == Ware.Snare)
+                            {
+                                Point hook = Fishery.AtBenchHook(spot);
+                                list.Add(new IslandPiece("Bench snare", Fittings.LoopOnHook, hook, spot.Y + Fishery.BenchHook, yaw,
+                                    run => set?.Pair == true ? set.Available(run, false) : !run.Has(index, 1)));
+                            }
+                            if (set == null) break;
+                            float toe = island.Sample(set.Peg).Y - set.Foot;
+                            list.Add(new IslandPiece("Fishing line " + index, () => Fittings.SetBasket(set, toe),
+                                set.Bank, set.Foot, set.Out.Yaw));
+                            if (set.Pair)
+                                list.Add(new IslandPiece("Bank snare", Fittings.LoopOnHook,
+                                    set.Loop, set.Hook, set.Out.Yaw + MathF.PI, run => set.Available(run, true)));
+                        }
+                        else if (plan.Lookout is TimberLookout tower && tower.Index == index)
+                        {
+                            Put("Lookout " + index, () => Fittings.Lookout(Fall(island, spot), tower, island.Frame.North));
+                            for (int k = 0; k < 3; k++)
+                            {
+                                Lot lot = spot.Lot(k);
+                                if (lot.Empty) continue;
+                                int slot = k;
+                                Put("Watch " + k + " " + lot.Ware, () => Fittings.WatchSupplies(tower, island, lot.Ware),
+                                    run => !run.Has(index, (byte)(1 << slot)));
+                            }
+                        }
+                        else if (plan.Edition >= 3 && Scavenger.Table(spot))
+                        {
+                            Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Provisions(spot).Footed(Fall(island, spot)));
+                            Point tray = Scavenger.Counter(spot);
+                            for (int k = 0; k < 2; ++k)
+                            {
+                                int slot = k;
+                                var lot = spot.Lot(k);
+                                if (lot.Empty || !Scavenger.Food(lot.Ware)) continue;
+                                list.Add(new IslandPiece("Provisions " + lot.Ware, () => Fittings.Pile(lot.Ware), tray,
+                                    spot.Y + Scavenger.Shelf(slot), yaw, run => !run.Has(index, (byte)(1 << slot))));
+                            }
+                        }
+                        else Put("Place " + index, () => Fittings.Landmark((PlaceKind)arg).Footed(Fall(island, spot)));
+                        break;
                     case SpotKind.Errand:
                         var quest = plan.Jobs[arg].Quest;
                         var ready = (Mark)((int)Mark.Ready0 + arg);
@@ -59,10 +128,10 @@ namespace Labyrinth.Rendering
                         break;
                     case SpotKind.Person:
                         var who = (Person)arg;
-                        if (who > Person.Keeper) break;
+                        if (who > Person.Keeper || spot.InShop) break;
                         Put("Dressing " + arg, () => Fittings.Dressing(plan.Theme, arg, Fall(island, spot)));
-                        // Boarded up by somebody leaving, or by everybody at once.
-                        Put("Shutters", Fittings.Shuttered, run => run.Awake || !run.Present(index));
+                        // A trader still working the counter needs it open.
+                        Put("Shutters", Fittings.Shuttered, run => run.LegacyAlarm || !run.Present(index));
                         break;
                 }
                 if (!plan.Shut(i)) continue;

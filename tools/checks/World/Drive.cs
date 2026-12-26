@@ -92,6 +92,7 @@ namespace Labyrinth.Checks
                             $"Freight crosses the mill on {town.Seed} at {i}");
             }
             CheckSpindle(town, ground, shaft);
+            DistrictChecks.CheckGrist(town, art, shaft, ground);
             Console.WriteLine($"Drive {town.Seed} run={Abs(start - wall):F3}m seat={d.Axle - shaft.Floor:F3}m " +
                               $"bank={side} moving={moving.Length} fixed={fixedParts.Length}");
         }
@@ -138,7 +139,7 @@ namespace Labyrinth.Checks
                     Heard(d.Center, y, Cue.Wheel) == 0 && joint == Heard(shaft.Wall - shaft.Axis * .05f, y),
                     $"A mill joint doubled the screen, hid a splash or muffled a clear ray on {town.Seed}");
 
-            Point berth = new Harbor(town.Port.Landing).Berth;
+            Point berth = town.Port.Harbor.Berth;
             var frame = new MotionFrame { Boat = berth, BoatTo = berth };
             for (int i = 0; i < (int)DoorId.Count; i++)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, town.Works, default, false, false, false);

@@ -47,6 +47,12 @@ namespace Labyrinth.Contracts
                 result[i] = fit.Range(i, c, FieldGuide.Animal(c.Species), sites[id - 1], records, prey);
             }
 
+            List<SiteRecord> shelters = null;
+            if (atlas.StandHistory)
+                foreach (var s in atlas.Town.Sites)
+                    if (s.Kind == Feature.Colony && s.Why == Cause.Shelter)
+                        (shelters ??= new List<SiteRecord>()).Add(s);
+
             // Reserve the actual journeys before fitting resting room
             // beside them, including paths from neighbouring colonies.
             foreach (var r in result)
@@ -56,8 +62,10 @@ namespace Labyrinth.Contracts
                 var beds = fit.Beds(r, result);
                 result[r.Index] = new WildRange(r.Index, r.Colony, r.Site, r.Species, r.Facing, r.Food, r.Water,
                                                beds.Length == 0 ? TrailEnd.Obstacle : r.HomeStatus,
-                                               fit.Departures, beds.Length == 0 ? null : beds, island, r.Bank);
+                                               shelters == null ? fit.Departures : null,
+                                               beds.Length == 0 ? null : beds, island, r.Bank);
             }
+            if (shelters != null) RestoreShelters(fit, atlas, result, shelters, token);
             fit.Departures.Settle(token);
             Ranges = Array.AsReadOnly(result);
         }
@@ -65,6 +73,7 @@ namespace Labyrinth.Contracts
         sealed partial class Fitting
         {
             readonly IIsland island;
+            readonly GateShelter shelter;
             public readonly WildRange.Departures Departures = new WildRange.Departures();
             readonly Geography frame;
             readonly Dictionary<int, SiteRecord> trees = new Dictionary<int, SiteRecord>();
@@ -74,7 +83,7 @@ namespace Labyrinth.Contracts
             readonly TradeStand stand;
             readonly float standTop;
             readonly QuayFitting tower, cask;
-            readonly QuayFitting[] moorings = new QuayFitting[QuayFitting.PierParts];
+            readonly QuayFitting[] moorings;
             readonly Farmstead fold;
             readonly Dictionary<(int, int), List<Barrier>> blocks = new Dictionary<(int, int), List<Barrier>>();
 
@@ -98,6 +107,7 @@ namespace Labyrinth.Contracts
             public Fitting(IIsland island, IslandAtlas atlas, IReadOnlyList<Colony> colonies)
             {
                 this.island = island;
+                shelter = island.EntranceShelter();
                 frame = island.Frame;
                 this.atlas = atlas;
                 var plants = atlas.Regrowth;
@@ -105,9 +115,14 @@ namespace Labyrinth.Contracts
                 foreach (var p in island.Plots) Index(p.Walls);
                 foreach (var part in MillShaft.Contacts(island)) Index(part.Box, underside: part.Bottom);
                 Landing(island.Port.Landing);
+                var harbor = island.Port.Harbor;
+                for (int i = 0; i < harbor.Wharf.Count; i++)
+                    Index(harbor.Wharf.House(harbor, i).Floor, underside: Harbor.Deck - .17f);
+                foreach (var part in Wharf.Parts(harbor)) Index(part.Box, underside: part.Bottom);
                 well = new Wellhead(island);
                 tower = QuayFitting.Light(island);
                 cask = QuayFitting.Cask(island.Port.Landing);
+                moorings = new QuayFitting[island.Port.Harbor.PierParts];
                 for (int i = 0; i < moorings.Length; ++i) moorings[i] = QuayFitting.Timber(island, i);
                 stand = TradeStand.Fit(island);
                 if (stand.Present)
@@ -148,7 +163,8 @@ namespace Labyrinth.Contracts
             // when its original elevation was higher than the deck.
             void Landing(Point at)
             {
-                const float half = Harbor.PierHalfWidth, run = Harbor.PierLength * .5f;
+                const float half = Harbor.PierHalfWidth;
+                float run = island.Port.Harbor.PierLength * .5f;
                 const float depth = PlantSupport.ApronDepth;
                 Index(new Block(at - new Point(0, run), new Point(half, run), Harbor.Deck),
                       underside: Harbor.Deck - .171f);
@@ -201,7 +217,7 @@ namespace Labyrinth.Contracts
                 if (well.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (tower.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2) ||
                     cask.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
-                if (QuayFitting.NearPier(island.Port.Landing, a, b, pad))
+                if (QuayFitting.NearPier(island.Port.Harbor, a, b, pad))
                     foreach (var part in moorings)
                         if (part.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;
@@ -210,6 +226,7 @@ namespace Labyrinth.Contracts
                 bool walking = start.Support == WildSupport.Ground && end.Support == WildSupport.Ground;
                 float low = walking ? .02f : -pad;
                 if (relief.TimberBlocks(a, start.Y + low, b, end.Y + low, pad, pad * 2)) return true;
+                if (shelter?.Crosses(a, start.Y + low, b, end.Y + low, pad, pad * 2) == true) return true;
                 if (fold.UnderCover(a, b, y, pad)) return true;
                 Point d = (b - a) * .5f, mid = (a + b) * .5f;
                 for (int z = Bin(Min(a.Z, b.Z) - pad); z <= Bin(Max(a.Z, b.Z) + pad); ++z)
@@ -294,11 +311,11 @@ namespace Labyrinth.Contracts
             }
 
             public WildRange Range(int i, Colony c, AnimalSpecies s, SiteRecord site,
-                                   List<SiteRecord> records, WildRange prey)
+                                   List<SiteRecord> records, WildRange prey, Point? refuge = null, Point? remnant = null)
             {
                 Point dir = PlantSupport.Outward(site);
                 Point facing = frame.North.Right * dir.X + frame.North * dir.Z;
-                Point root = frame.ToWorld(c.Root);
+                Point root = frame.ToWorld(refuge ?? c.Root);
                 float bed = TrailLevel(s, root, out float water);
                 var home = Footing(s, root, bed, water);
                 var status = TrailEnd.Resource;
@@ -344,12 +361,63 @@ namespace Labyrinth.Contracts
                     status = TrailEnd.Obstacle;
 
                 BankContact? bank = null;
+                bool relocated = refuge.HasValue;
+                if (relocated) displaced = true;
                 var food = Fit(c.Food, false);
                 var drink = Fit(c.Water, true);
+                // The surveyed colony predates occupation. Fit its present
+                // entrance once, retaining the historical identity and both
+                // resource addresses for saves and for the food web.
+                if (!relocated && atlas.StandHistory && c.Home == Refuge.Lair && WildRange.Walker(s) &&
+                    (status == TrailEnd.Flooded || PlantSupport.Remaining(atlas.Regrowth[c.Cell].Cover,
+                        atlas.Town[c.Cell]) * 2 < atlas.Regrowth[c.Cell].Cover))
+                {
+                    var candidates = new List<(float Cost, int Cell)>();
+                    Point crop = SurveyGrid.At(c.Food), pool = SurveyGrid.At(c.Water);
+                    float radius = Min(s.Radius, s.WaterRange);
+                    int rings = (int)Ceiling(radius / SurveyGrid.Step);
+                    for (int z = -rings; z <= rings; z++)
+                    for (int x = -rings; x <= rings; x++)
+                    {
+                        Point p = c.Root + new Point(x,z) * SurveyGrid.Step;
+                        int j = SurveyGrid.Index(p);
+                        if (j < 0 || j == c.Cell || p.Distance(c.Root) > radius) continue;
+                        int cover = PlantSupport.Remaining(atlas.Regrowth[j].Cover, atlas.Town[j]);
+                        if (cover <= atlas.Regrowth[c.Cell].Cover / 2) continue;
+                        float feed = p.Distance(crop) / s.Radius, thirst = p.Distance(pool) / s.WaterRange;
+                        if (feed > 1 || thirst > 1) continue;
+                        candidates.Add((feed + thirst + p.Distance(c.Root)/radius - cover/255f, j));
+                    }
+                    candidates.Sort();
+                    int trials = 0;
+                    var prior = (status, bank, home);
+                    displaced = relocated = true;
+                    status = TrailEnd.Resource;
+                    foreach (var candidate in candidates)
+                    {
+                        Point p = frame.ToWorld(SurveyGrid.At(candidate.Cell));
+                        var ground = island.Sample(p);
+                        if (ground.Depth > 0 || ground.Wear > .42f) continue;
+                        var pad = new TrailPoint(p, ground.Y, WildSupport.Ground);
+                        if (Blocked(pad,pad,room) || MeetsTree(pad,pad,room,out _)) continue;
+                        if (++trials > 16) break;
+                        home = pad;
+                        bank = null;
+                        var meal = Fit(c.Food, false);
+                        if (meal.End != TrailEnd.Resource || meal.Length > s.Radius) continue;
+                        var waterway = Fit(c.Water, true);
+                        if (waterway.End != TrailEnd.Resource || waterway.Length > s.WaterRange) continue;
+                        food = meal;
+                        drink = waterway;
+                        prior = (status, bank, home);
+                        break;
+                    }
+                    (status, bank, home) = prior;
+                }
                 if (status == TrailEnd.Resource && WildTrail.CanineBrush(s.Form) > 0)
                     facing = HomeFacing(s, home, facing);
                 return new WildRange(i, c, site, s, facing, food, drink, status,
-                                     c.Home == Refuge.Lair ? null : Departures, bank: bank);
+                                     c.Home == Refuge.Lair ? null : Departures, island: island, bank: bank);
 
                 WildTrail Fit(int cell, bool drinking, bool dry = false, Point? lip = null)
                 {
@@ -360,7 +428,13 @@ namespace Labyrinth.Contracts
                     corners.Clear();
                     corners.Add(home.At);
                     bool found = false;
-                    if (records != null)
+                    Point source = drinking && remnant.HasValue ? remnant.Value : frame.ToWorld(SurveyGrid.At(cell));
+                    if (relocated)
+                    {
+                        Add(source);
+                        found = true;
+                    }
+                    else if (records != null)
                     {
                         foreach (var r in records)
                         {
@@ -398,8 +472,8 @@ namespace Labyrinth.Contracts
                     bool wet = false;
                     if (drinking)
                     {
-                        float ground = Level(frame.ToWorld(SurveyGrid.At(cell)), out float pool);
-                        wet = pool > ground;
+                        float ground = Level(source, out float stage);
+                        wet = stage > ground;
                     }
                     TrailEnd end;
                     surveyed.Clear();
@@ -433,13 +507,13 @@ namespace Labyrinth.Contracts
                         Investigate(s, prey);
                     if (drinking && end == TrailEnd.Resource && WildMuzzle.For(s.Form).High > 0)
                     {
-                        bank = Drink(s, facing, cell);
+                        bank = Drink(s, facing, source);
                         if (!bank.HasValue)
                         {
                             // Later earthwork can leave the surveyed edge high
                             // and dry. Extend only its last leg to the same
                             // water source through the ordinary trail checks.
-                            if (!lip.HasValue && NextBank(s, cell, out var edge))
+                            if (!lip.HasValue && NextBank(s, source, out var edge))
                                 return Fit(cell, true, dry, edge);
                             end = TrailEnd.Dry;
                         }
@@ -564,7 +638,8 @@ namespace Labyrinth.Contracts
             // A failed leg along a stem needs a different fit from a
             // transverse path. Use the surveyed bearing before a root
             // moved an entrance. A recorded stop can be on the wood.
-            bool AlongTimber(Point from, int k, Point at, float room, out LogCrossing log)
+            bool AlongTimber(Point from, int k, Point at, float room,
+                             out (LogCrossing stem, float from, float to) crossing)
             {
                 Point to = k == corners.Count - 1 ? surveyed[surveyed.Count - 1] : corners[k];
                 for (int i = 0; i < relief.Timber.Count; ++i)
@@ -580,10 +655,13 @@ namespace Labyrinth.Contracts
                     Point reach = slope * ((hi - lo) * .375f);
                     if (!span.Supports(mid, out _) || !span.Supports(mid - reach, out _) ||
                         !span.Supports(mid + reach, out _)) continue;
-                    log = span;
+                    // A root can push a stop sideways into the span.
+                    // Keep the surveyed extent through the embedded
+                    // ends before turning towards the new address.
+                    crossing = (span, a, b);
                     return true;
                 }
-                log = default;
+                crossing = default;
                 return false;
             }
 
@@ -672,7 +750,7 @@ namespace Labyrinth.Contracts
                         if (!Step(next, water - bed, out var stop))
                         {
                             if (steer && relief.Timber.Count != 0 && WalksOnTimber(species) &&
-                                AlongTimber(k == 1 ? root : a, k, prev.At, pad + stride, out var log))
+                                AlongTimber(k == 1 ? root : a, k, prev.At, pad + stride, out var crossing))
                             {
                                 // Leave occupied addresses to the ordinary
                                 // same-cell search. A turn around a root in
@@ -684,7 +762,7 @@ namespace Labyrinth.Contracts
                                 {
                                     Point pinch = hit.Stem != null ? hit.Center :
                                         k == 1 && !launch.At.Equals(root) ? launch.At : goal;
-                                    if (SingleFile(log, start, goal, pinch, out stop)) break;
+                                    if (SingleFile(crossing, start, goal, pinch, out stop)) break;
                                     return stop;
                                 }
                                 hit = obstacle;
@@ -700,10 +778,10 @@ namespace Labyrinth.Contracts
                 // Try progressively wider lines, with the same bend,
                 // grade and shoulder sweeps as every other step. If no
                 // line fits, retain the walk up to the actual obstruction.
-                bool SingleFile(LogCrossing log, int start, Point goal, Point pinch, out TrailEnd stop)
+                bool SingleFile((LogCrossing stem, float from, float to) crossing,
+                                int start, Point goal, Point pinch, out TrailEnd stop)
                 {
-                    float a = (steps[start - 1].At - log.Center).Dot(log.Along);
-                    float b = (goal - log.Center).Dot(log.Along);
+                    var (log, a, b) = crossing;
                     float bend = Rules.Clamp((pinch - log.Center).Dot(log.Along), -log.HalfLength, log.HalfLength);
                     // Turn back to the middle within two body or stem
                     // lengths. The widest line leaves 2% of the tread.

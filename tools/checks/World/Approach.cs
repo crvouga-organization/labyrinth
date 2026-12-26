@@ -10,6 +10,26 @@ namespace Labyrinth.Checks
     {
         static bool ReviewApproach(IIsland land)
         {
+            // Count changes of course on the loaded road, including the
+            // approach to the gate. A single grid diagonal is 45 degrees.
+            // Emit the same measure for archived and newly surveyed pages.
+            var road = land.Road;
+            int start = 0, sharp = 0;
+            while (start < road.Count && !road[start].Equals(land.Port.Exit)) ++start;
+            Require(start + 1 < road.Count, $"Missing country road on {land.Seed}");
+            float peak = 0, length = 0;
+            for (int i = start + 1; i < road.Count; ++i)
+            {
+                Point incoming = road[i] - road[i - 1];
+                length += incoming.Length;
+                if (i + 1 == road.Count) continue;
+                Point outgoing = road[i + 1] - road[i];
+                float angle = MathF.Atan2(MathF.Abs(incoming.Right.Dot(outgoing)), incoming.Dot(outgoing)) * 180 / MathF.PI;
+                if (angle > 40) ++sharp;
+                peak = MathF.Max(peak, angle);
+            }
+            Console.WriteLine($"  {land.Seed} country {length:F1} m, turns over 40 degrees={sharp}, largest={peak:F1}");
+
             // The reservation measures a different gap. Check the occupied
             // footprints as well, including vacant houses and the outer walls.
             float gap = float.PositiveInfinity;
@@ -201,15 +221,29 @@ namespace Labyrinth.Checks
                     float cosine = MathF.Cos(angle);
                     Point ray = forward * cosine + forward.Right * MathF.Sin(angle);
                     walls.Clear();
-                    foreach (var wall in fitted)
+                    float u = 1 / (MathF.Abs(ray.X) < 1e-6f ? 1e-6f : ray.X);
+                    float v = 1 / (MathF.Abs(ray.Z) < 1e-6f ? 1e-6f : ray.Z);
+                    bool HitFace(Block wall, out float distance)
                     {
                         Point c = wall.Center - p;
-                        float u = 1 / (MathF.Abs(ray.X) < 1e-6f ? 1e-6f : ray.X);
-                        float v = 1 / (MathF.Abs(ray.Z) < 1e-6f ? 1e-6f : ray.Z);
                         float x = c.X * u, z = c.Z * v, halfX = wall.Half.X * MathF.Abs(u), halfZ = wall.Half.Z * MathF.Abs(v);
-                        float distance = MathF.Max(x - halfX, z - halfZ);
-                        if (distance > 0 && distance <= MathF.Min(x + halfX, z + halfZ))
-                            walls.Add(new Hit(distance, wall.Top));
+                        distance = MathF.Max(x - halfX, z - halfZ);
+                        return distance > 0 && distance <= MathF.Min(x + halfX, z + halfZ);
+                    }
+                    for (int i = 0; i < fitted.Count; ++i)
+                    {
+                        if (!HitFace(fitted[i], out float distance)) continue;
+                        // Project each step onto the nearer face. A single
+                        // bay still contributes at most one layer.
+                        var crown = fitted.Profile(i);
+                        float top = crown.Bed.Top;
+                        for (int k = 1; k <= crown.Steps; ++k)
+                        {
+                            var course = crown.Course(k);
+                            if (HitFace(course, out float edge))
+                                top = MathF.Max(top, eye + (course.Top - eye) * (distance / edge));
+                        }
+                        walls.Add(new Hit(distance, top));
                     }
                     if (walls.Count < 3) { adjacent = 0; continue; }
                     walls.Sort();

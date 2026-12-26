@@ -26,19 +26,31 @@ namespace Labyrinth.Checks.Run
 
         readonly Expedition game;
         readonly byte[] start;
-        readonly Chart chart;
+        readonly (IIsland First, IIsland Second) chart;
         readonly Command[] input = new Command[1];
 
-        internal HuntTrials(Chart chart)
+        // A studio fight on the other island must also take its footing,
+        // courts and checkpoint from that page of the original chart.
+        internal HuntTrials(Chart pair, IIsland site = null)
         {
-            this.chart = chart;
+            if (site == null || ReferenceEquals(site, pair.First)) chart = (pair.First, pair.Second);
+            else if (ReferenceEquals(site, pair.Second)) chart = (pair.Second, pair.First);
+            else throw new ArgumentException("The scene is outside the trial chart", nameof(site));
             game = Mount(null);
             game.Join(0);
             var harbor = game.Harbor;
-            Walk(game, harbor.Boat(0) + new Point(-.28f, 1));
+            if (harbor.Davits)
+            {
+                Walk(game, harbor.Ship + new Point(-1, 2.16f));
+                Walk(game, harbor.Ship + new Point(-1.02f, Tender.Station));
+                Walk(game, harbor.Boat(0));
+            }
+            else Walk(game, harbor.Boat(0) + new Point(-.28f, 1));
             for (int i = 0; i < 60 && game.Hint(0).Action != UseAction.Ashore; i++) Tick(game);
             Tick(game, verb: Verb.Use);
-            for (int i = 0; i < 2 * Harbor.Journey && game.Phase != Harbor.Journey; i++) Tick(game);
+            for (int i = 0; i < 2 * harbor.Crossing && game.Phase != harbor.Crossing; i++) Tick(game);
+            if (game.Phase != harbor.Crossing || !harbor.OnBoat(game[0].Position, game.Phase))
+                throw new InvalidOperationException("The court trial never reached the pier");
             Walk(game, harbor.Landing);
             var map = Passages.Country(chart.First, game.HuntPlan, .6f, false);
             foreach (var p in map.Route(game, chart.First.Port.Exit, 0, 2, null)) Walk(game, p);
@@ -49,13 +61,13 @@ namespace Labyrinth.Checks.Run
             ? new Expedition(chart.First, chart.Second, new Journey.SurveyContacts(yielding: true), new Labyrinth.Session.VillageLife(), hunt: true)
             : Expedition.Restore(saved, chart.First, chart.Second, new Journey.SurveyContacts(yielding: true), new Labyrinth.Session.VillageLife());
 
-        void Tick(Expedition g, Point walk = default, Point? look = null, Verb verb = Verb.None)
+        void Tick(Expedition g, Point walk = default, Point? look = null, Verb verb = Verb.None, float pitch = -.08f)
         {
             Sailor p = g[0];
             float yaw = p.Yaw;
             if (look is Point d && d.Squared > .0001f)
                 yaw += Rules.Clamp(MathF.Atan2(MathF.Sin(d.Yaw - yaw), MathF.Cos(d.Yaw - yaw)), -.24f, .24f);
-            input[0] = new Command(p.Ack + 1, walk, yaw, -.08f, verb, p.Selected);
+            input[0] = new Command(p.Ack + 1, walk, yaw, pitch, verb, p.Selected);
             g.Step(input);
         }
 
@@ -95,6 +107,40 @@ namespace Labyrinth.Checks.Run
             };
             Pose(ref run.Foes[index], here, best, MathF.Min(6, most - .5f));
             return g;
+        }
+
+        // A wild colony defends a much smaller place than the summoned
+        // animal in the blow trial. Walk into it, save during the pursuit,
+        // and try both waiting and leaving along the same clear stretch.
+        internal (bool Safe, bool Bitten, float Home, bool Repeated) GuardStores()
+        {
+            using var g = Meet(FoeKind.Rat, out int index, out Point ahead);
+            ref Foe rat = ref g.Hunt.Foes[index];
+            rat.Woken = false;
+            rat.State = FoeState.Rest;
+            rat.Target = -1;
+            rat.Timer = 0;
+            int health = g.Hunt.Crew[0].Health;
+            for (int i = 0; i < 2 * Rules.Hz; i++) Tick(g);
+            bool safe = rat.State == FoeState.Rest && rat.At.Equals(rat.Anchor);
+            for (int i = 0; i < 3 * Rules.Hz && rat.State != FoeState.Chase; i++) Tick(g, ahead, ahead);
+            if (rat.State != FoeState.Chase) throw new InvalidOperationException("A visible intrusion went unanswered");
+            var crossing = g.Checkpoint();
+            byte[] Finish(Expedition visit, bool retreat)
+            {
+                for (int t = 0; t < 4 * Rules.Hz; t++)
+                {
+                    Point d = game[0].Position - visit[0].Position;
+                    Tick(visit, retreat && d.Length > .15f ? d.Unit : default);
+                }
+                return visit.Checkpoint();
+            }
+            using var back = Mount(crossing);
+            using var still = Mount(crossing);
+            bool repeated = Finish(g, true).AsSpan().SequenceEqual(Finish(back, true));
+            Finish(still, false);
+            return (safe && g.Hunt.Crew[0].Health == health, still.Hunt.Crew[0].Health < health,
+                rat.At.Distance(rat.Anchor), repeated);
         }
 
         bool Room(Point p)

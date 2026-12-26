@@ -95,6 +95,18 @@ namespace Labyrinth.Contracts
         static readonly byte[] burns = { 66, 48, 29, 12 }; // in units of four ticks
         public static int Burn(int size) => burns[size];
 
+        // All bowls lose one measure on the same beat. Someone who feeds a
+        // wick just before that beat has less time even on the first pour.
+        // Once the catch is home the bowls stay full and Timer is its stroke.
+        public const int OilBeat = 4, Kindling = 14; // ticks per measure, ignition level in percent
+        public static float Fuel(Puzzle p, PuzzleLive live, int part) => live.Solved ? 1 :
+            Math.Max(0, live.Cells[part] * OilBeat - live.Timer) / (float)(Burn(p.Fact(part)) * OilBeat);
+
+        // Metres above the plinth's bed. A cork carries the wick, so its
+        // flame follows the oil until the float comes to rest on the bottom.
+        public const float OilBottom = .891f, OilDepth = .112f, WickLift = .089f;
+        public static float Wick(float fuel) => OilBottom + OilDepth * fuel + WickLift;
+
         // --------------------------------------------------------------- scales
         public const int ScaleStones = 5, ScaleSpill = 3;
         public static int Laid(Puzzle p, PuzzleLive live)
@@ -255,6 +267,24 @@ namespace Labyrinth.Contracts
 
         // ---------------------------------------------------------------- heads
         public const int HeadCount = 3;
+        // Metres over each stone and each pull's own bed. The longest
+        // tongue hangs under the crown and sounds the lowest note.
+        public const float Mouth = 1.02f, Grip = 1.06f;
+        public const int Refusal = 90;
+        public static int HeadVoice(int head) => Voice(head * 2);
+        public static float Lip(int head) => head == 1 ? .524f : .469f;
+
+        // The open throat rises on a spindle while the others turn away.
+        // Speech follows the turning mouth even on a second visit.
+        public static (float Turn, float Rise) HeadPose(Puzzle p, PuzzleLive live, int head)
+        {
+            if (!live.Solved) return default;
+            if (Opened(p, live) == head)
+                return (0, .12f * Rules.Ease(Math.Min(1, live.Settled * 2)));
+            float turn = (head == 2 ? -1 : 1) * 2.7f;
+            return (turn * Rules.Ease(Math.Max(0, (live.Settled - .1f) / .9f)), 0);
+        }
+
         // 0: the way is under that one. 1: it is not. 2: that one lies.
         public static (int Says, int About) Speech(Puzzle p, int head) => (p.Data[head] >> 4, p.Data[head] & 15);
         public static int Honest(Puzzle p) => p.Data[HeadCount];
@@ -330,7 +360,7 @@ namespace Labyrinth.Contracts
         }
 
         // Ticks before each will be touched again.
-        const short Slosh = 14, Toll = 60, Laughter = 90, Outcry = 110;
+        const short Slosh = 14, Toll = 60, Outcry = 110;
 
         // The largest value each remembered byte may have, for a careful reader.
         public static int Most(Puzzle p, int cell) => p.Kind switch
@@ -352,7 +382,7 @@ namespace Labyrinth.Contracts
             // A clock runs only while there is something to count.
             int most = p.Kind switch
             {
-                PuzzleKind.Lamps => 3, PuzzleKind.Basin => Slosh, PuzzleKind.Clock => Toll, PuzzleKind.Heads => Laughter, PuzzleKind.Watchers => Outcry,
+                PuzzleKind.Lamps => OilBeat - 1, PuzzleKind.Basin => Slosh, PuzzleKind.Clock => Toll, PuzzleKind.Heads => Refusal, PuzzleKind.Watchers => Outcry,
                 PuzzleKind.Path => live.Mood == 1 ? p.Key.Length * PathBeat + 12 : 0, PuzzleKind.Drum => live.Mood == 1 ? 2 * DrumPeriod(p) : 0,
                 PuzzleKind.Organ => live.Mood != 0 ? Pipes * OrganBeat : 0, PuzzleKind.Echo => live.Step > 0 ? Hush : 0, _ => 0
             };
@@ -488,7 +518,7 @@ namespace Labyrinth.Contracts
                     break;
                 case PuzzleKind.Heads:
                     if (part == p.Key[0]) { Win(live, say, part); break; }
-                    live.Timer = Laughter;
+                    live.Timer = Refusal;
                     Say(PuzzleSound.Wrong);
                     break;
                 case PuzzleKind.Echo: Knock(live, say); break;
@@ -520,7 +550,7 @@ namespace Labyrinth.Contracts
             {
                 case PuzzleKind.Lamps:
                 {
-                    live.Timer = (short)(live.Timer + 1 & 3);
+                    live.Timer = (short)((live.Timer + 1) % OilBeat);
                     if (live.Timer != 0) break;
                     bool died = false, left = false;
                     for (int i = 0; i < 4; i++)

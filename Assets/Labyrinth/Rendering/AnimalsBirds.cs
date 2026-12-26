@@ -12,7 +12,7 @@ namespace Labyrinth.Rendering
     // puts it up early. Once that is over it comes down to where it would be.
     // By night all but the herons sleep on one perch, so a bird in the air then
     // has been put up by something.
-    internal sealed class Flock
+    internal sealed partial class Flock
     {
         // What it takes to alarm them, metres.
         public readonly struct Nerve
@@ -31,12 +31,13 @@ namespace Labyrinth.Rendering
             public bool Abed;               // asleep on the first of its perches
             public double Since;            // when that was
             public Vector3 From;            // where
-            public float Rise, Lift;        // and how long and how steep it is from there up to its circles
+            public float Rise, Lift, StartAir;        // and how long and how steep it is from there up to its circles
             public double Down;             // when it began to come down again, or 0
             public float Heed;
         }
 
         readonly AnimalKind kind;
+        readonly QuayFlight quay;
         public AnimalKind Kind => kind;
         readonly Perch[] perches;
         readonly Bird[] birds;
@@ -51,9 +52,9 @@ namespace Labyrinth.Rendering
         public int Count => birds.Length;
         public int Raised { get; private set; }     // put up by somebody and not down again
 
-        public Flock(AnimalKind kind, List<Perch> perches, int most, int each, float radius, float height, Nerve nerve, ulong seed, Func<Point, float> ground)
+        public Flock(AnimalKind kind, List<Perch> perches, int most, int each, float radius, float height, Nerve nerve, ulong seed, Func<Point, float> ground, QuayFlight quay = null)
         {
-            this.kind = kind; this.nerve = nerve; this.seed = seed;
+            this.kind = kind; this.nerve = nerve; this.seed = seed; this.quay = quay;
             birds = new Bird[Math.Min(most, perches.Count / each)];
             Calls = new Vector3[birds.Length];
             this.perches = new Perch[birds.Length * each];
@@ -67,10 +68,12 @@ namespace Labyrinth.Rendering
                 // Clear of whatever hill they wheel over, at the lowest of their round.
                 for (int k = 0; k < 16; k++) high = Max(high, ground(new Point(middle.X, middle.Z) + Point.Forward(k * PI / 8) * wide * ((k & 1) == 0 ? 1.9f : 1)) + height * .35f + .21f * wide);
                 float farthest = 0;
+                if (quay != null) high = Max(high, quay.Top + .21f * wide);
                 for (int k = 0; k < each; k++)
                 {
                     var seat = perches[i + k * birds.Length];
                     float over = Over(seat.At, new Vector3(middle.X, high - .15f * wide, middle.Z), wide * 1.3f, ground);
+                    if (quay != null) over = Max(over, quay.Lift(seat.At, middle, wide));
                     this.perches[i + k * birds.Length] = new Perch(seat.At, seat.Yaw, seat.Ground, over);
                     farthest = Max(farthest, Vector3.Distance(seat.At, middle) + over);
                 }
@@ -157,6 +160,11 @@ namespace Labyrinth.Rendering
 
         Vector3 Place(in Bird b, double t, Point wind, out Perch seat, out float air)
         {
+            if (b.First == Visitor)
+            {
+                seat = Approach.Seat;
+                return Approach.At(t, out air);
+            }
             var at = Proper(b, t, wind, out _, out seat, out float usual);
             if (!b.Up) { air = usual; return at; }
             if (b.Down > 0)
@@ -168,7 +176,7 @@ namespace Labyrinth.Rendering
                 return at;
             }
             float e = Rules.Ease(Rules.Clamp((float)(t - b.Since) / b.Rise, 0, 1));
-            air = Rules.Clamp((float)(t - b.Since) * 4 + .2f, 0, 1);
+            air = Rules.Clamp((float)(t - b.Since) * 4 + b.StartAir, 0, 1);
             at = Vector3.Lerp(b.From, Wheel(b, t, wind), e);
             at.Y += 1.2f * Sin(PI * e) + b.Lift * Arch(e);
             return at;
@@ -184,9 +192,11 @@ namespace Labyrinth.Rendering
             // Just come, or the clock was put on: they are where they would be.
             bool fresh = !(now >= last && now - last < 3);
             last = now;
+            if (fresh) { Visitor = -1; nextLook = now; }
             for (int i = 0; i < birds.Length; i++)
             {
                 ref var b = ref birds[i];
+                if (i == Visitor) { Inspect(ref b, news); continue; }
                 bool sleeps = kind != AnimalKind.Heron && news.Night > .35f + .3f * b.Own;
                 if (fresh) { b.Abed = sleeps; b.Up = false; b.Down = 0; }
                 else if (b.Abed != sleeps) Turn(ref b, news);
@@ -196,7 +206,7 @@ namespace Labyrinth.Rendering
                     if (!Settled(ref b, i, seat, leg, news) && !b.Itself) Raised++;
                     continue;
                 }
-                float alarm = leg == Leg.Aloft ? 0 : news.Alarm(seat.At, nerve.People, nerve.Foe, out _);
+                float alarm = leg == Leg.Aloft ? 0 : news.Alarm(seat.At, nerve.People, nerve.Foe, out _, quay);
                 b.Heed += ((alarm > 0 && leg == Leg.Seated ? 1 : 0) - b.Heed) * .3f;
                 if (alarm <= 1) continue;
                 // Not down there. It goes round again.
@@ -208,7 +218,7 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < birds.Length; i++)
             {
                 ref var b = ref birds[i];
-                if (b.Up) continue;
+                if (b.Up || i == Visitor) continue;
                 bool found = false;
                 for (int k = 0; k < birds.Length && !found; k++)
                     found = birds[k].Up && !birds[k].Itself && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, b.Wheel) < 80 * 80;
@@ -218,6 +228,7 @@ namespace Labyrinth.Rendering
                 for (int k = 0; k < birds.Length; k++)
                     if (birds[k].Up && !birds[k].Itself && now - birds[k].Since > .25 + .9 * b.Own && now - birds[k].Since < 1.6 && Vector3.DistanceSquared(birds[k].From, at) < 20) { Rouse(ref b, at, seat.Lift, news); break; }
             }
+            if (quay != null) Notice(news);
         }
 
         // Whether a bird that was put up is back to its proper ways.
@@ -226,7 +237,7 @@ namespace Labyrinth.Rendering
             double now = news.Seconds;
             // It joins its proper flight where the two are the same.
             if (now < b.Since || b.Down == 0 && now - b.Since > b.Rise + .1 && leg == Leg.Aloft) { b.Up = false; b.Down = 0; return true; }
-            float alarm = news.Alarm(seat.At, nerve.People, nerve.Foe, out _);
+            float alarm = news.Alarm(seat.At, nerve.People, nerve.Foe, out _, quay);
             if (b.Down == 0)
             {
                 // After a few rounds it comes down, if nobody is there and it can stay.
@@ -260,9 +271,10 @@ namespace Labyrinth.Rendering
         }
 
         // From here up to its circles, wherever they have it by then.
-        static void Leave(ref Bird b, Vector3 at, float lift, AnimalNews news)
+        void Leave(ref Bird b, Vector3 at, float lift, AnimalNews news, float air = .2f)
         {
-            b.From = at; b.Lift = lift; b.Since = news.Seconds; b.Down = 0;
+            if (quay != null) lift = Max(lift, quay.Lift(at, b.Wheel, b.Radius));
+            b.StartAir = air; b.From = at; b.Lift = lift; b.Since = news.Seconds; b.Down = 0;
             b.Rise = Max(4.6f, (Vector3.Distance(at, Wheel(b, news.Seconds + 4.6, news.Wind)) + lift) / 8.5f);
         }
 
@@ -288,6 +300,14 @@ namespace Labyrinth.Rendering
                 // On the ground they face the wind, more or less.
                 float still = news.Wind.Length > 1.5f && seat.Ground ? (-news.Wind).Yaw + 1.1f * (b.Own - .5f) : seat.Yaw + .7f * (b.Own - .5f);
                 var mood = new Mood { Seconds = s, Own = b.Own, Heed = b.Heed * (1 - air), Look = .9f * glance };
+                if (i == Visitor)
+                {
+                    float turn = Atan2(Sin(bearing - still), Cos(bearing - still));
+                    still += .83f * turn;
+                    mood.Look = .17f * turn;
+                    mood.Heed = 1 - air;
+                    mood.Call = Max(0, 1 - 4 * (float)(t - Approach.Start));
+                }
                 float yaw = still;
                 if (air > 0)
                 {

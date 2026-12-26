@@ -6,7 +6,8 @@ namespace Labyrinth.Contracts
     // bottom leaves the sill. The portal in the chart supplies the width.
     public readonly struct GateSize
     {
-        public static readonly GateSize Outer = new GateSize(6, .8f);
+        public const float OuterTravel = 5, OuterDepth = .8f;
+        public static readonly GateSize Outer = new GateSize(6, OuterDepth);
         public static readonly GateSize Grille = new GateSize(4.4f, .19f, grated: true);
         public static readonly GateSize Sluice = new GateSize(3.6f, .19f);
 
@@ -26,6 +27,13 @@ namespace Labyrinth.Contracts
     public readonly struct Foundations
     {
         public const float Cell = 0.5f;
+        public const float SupportNormal = .85f;
+
+        // Horizontal edges meet at the right angle of each terrain
+        // triangle. Compare squared cosines with the live support test.
+        public static bool Bears(float riseX, float riseZ) =>
+            Cell * Cell > SupportNormal * SupportNormal * (Cell * Cell + riseX * riseX + riseZ * riseZ);
+
         public const float PanHalf = 1.70f, PlateHalf = 1.18f, Lip = 0.012f;
         public const float CaskRadius = .38f, CaskHeight = 1.02f;
         public const float BallastHalf = 0.56f, RunnerHalf = BallastHalf + 0.06f;

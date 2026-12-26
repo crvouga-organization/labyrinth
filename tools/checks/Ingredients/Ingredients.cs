@@ -96,6 +96,24 @@ namespace Labyrinth.Checks
             var second = library.Fleet(moved).ToArray();
             Require(first.Length == 2 && first[0].Group == 0 && first[1].Group == 1, "ship and launch frames");
             Require(ReferenceEquals(first[1], second[1]), "launch retains its boat frame");
+            var gear = library.HaulWheel();
+            Require(gear.Group == 1 && gear.HaulWheel && !first[1].HaulWheel &&
+                gear.Vertices.Length > 0 && gear.Indices.Length > 0, "missing launch drive");
+            Require(MathF.Abs(LaunchLayout.Stage + LaunchLayout.HalfHull - Harbor.BoatHalfLength) < .001f &&
+                MathF.Abs(at.Ship.Z + LaunchLayout.Quay - QuayFitting.Station(at,-1,0).Z) < .001f,
+                "launch and terminal alignment");
+            // Run every contact through both directions. The wheel changes
+            // sign with travel while both the ship and the pier remain fixed.
+            Point bow = at.Ship, toe = at.Toe;
+            float prior = LaunchLayout.Turn(at, at.Boat(0));
+            for (int step = 1; step <= 2*Harbor.Journey; ++step)
+            {
+                Point p = at.Boat(step % (2*Harbor.Journey));
+                float spin = LaunchLayout.Turn(at, p);
+                Require(MathF.Abs((spin-prior)*LaunchLayout.Pitch - (p.Z-at.Boat(step-1).Z)) < .00001f &&
+                    bow.Equals(at.Ship) && toe.Equals(at.Toe), "wire slip or moving ferry terminal");
+                prior = spin;
+            }
             var fixedHull = library.Load("flagship").Model("schooner").Geometry;
             Require(first[0].Indices.SequenceEqual(fixedHull.Indices), "preserve hull triangles");
             for (int i = 0; i < first[0].Vertices.Length; i++)
@@ -105,8 +123,27 @@ namespace Labyrinth.Checks
                 var source = fixedHull.Vertices[i];
                 Require(a.X == at.Ship.X + source.X && a.Z == at.Ship.Z + source.Z &&
                         b.X == moved.Ship.X + source.X && b.Z == moved.Ship.Z + source.Z &&
-                        a.Y == b.Y && a.Y == source.Y && a.Material == b.Material &&
+                        a.Y == b.Y && a.Y == MathF.Max(source.Y, ShipLayout.Keel(at)) && a.Material == b.Material &&
                         a.R == source.R && a.G == source.G && a.B == source.B, "move only the surveyed berth");
+            }
+            // The hold is a second rigid batch. A deeper berth permits
+            // a deeper keel but leaves all bunks and cabin fittings at the
+            // same heights. The launch still uses its own frame.
+            var offshore = new Harbor(at.Landing, Harbor.WorkingBays);
+            var deep = library.Fleet(offshore).First();
+            var interior = library.Quarters(at);
+            var shifted = library.Quarters(offshore);
+            Require(first[0].Vertices.Min(v => v.Y) == ShipLayout.Keel(at) &&
+                    deep.Vertices.Min(v => v.Y) == ShipLayout.Keel(offshore) &&
+                    ShipLayout.Keel(offshore) < ShipLayout.Keel(at) &&
+                    first[0].Indices.SequenceEqual(deep.Indices), "keel clearance");
+            Require(interior.Group == 0 && interior.Indices.SequenceEqual(shifted.Indices) &&
+                    interior.Vertices.Length == shifted.Vertices.Length, "ship interior ownership");
+            for (int i = 0; i < interior.Vertices.Length; i++)
+            {
+                Vertex a = interior.Vertices[i], b = shifted.Vertices[i];
+                Require(a.Y == b.Y && a.X == b.X && MathF.Abs(a.Z - b.Z - (at.Ship.Z - offshore.Ship.Z)) < .0001f,
+                        "moving the berth rearranged the hold");
             }
             Require(!library.Load("pigments").Tile("wetness").Linear, "correct colour spaces");
             Require(library.Load("timbres").Sound("bell").Mono.Length > 4 * 48000, "preserve the ship bell tail");

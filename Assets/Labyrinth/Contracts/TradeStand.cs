@@ -88,7 +88,7 @@ namespace Labyrinth.Contracts
             var best = new TradeStand(p.Seller, n, p.Counter, false, false);
             // A fixed installation needs a surveyed freight path to clear.
             if (site.Road.Count < 2) return best;
-            if (new Harbor(p.Landing).OnPier(p.Counter))
+            if (p.Harbor.OnPier(p.Counter))
             {
                 // Hang from the stringer outside the headrope. The old
                 // charts put Seller in the water and Counter on the pier.

@@ -15,6 +15,17 @@ namespace Labyrinth.Simulation
             internal bool Wait, Back, Hurry;
         }
 
+        // How close will the sailor come to the current stance during
+        // one alert memory? A fast pass across the trail need not menace
+        // the animal. The separate contact prediction includes its gait.
+        internal static bool Approaching(Point offset, Point velocity, float margin)
+        {
+            float closing = -offset.Dot(velocity);
+            if (closing <= 0) return false;
+            float time = Min(WildRecords.Memory * Rules.Seconds, closing / velocity.Squared);
+            return (offset + velocity * time).Squared < margin * margin;
+        }
+
         void Attend(in Visit v, BodyId id, ref Pressure pressure)
         {
             var b = this[id];
@@ -25,15 +36,18 @@ namespace Labyrinth.Simulation
             if (d.Squared > 100) return;
             float length = v.Route.Species.Length;
             var forward = v.Pose.Forward;
-            float z = d.Dot(forward), x = d.Dot(forward.Right);
+            float z = d.Dot(forward);
             float distance = d.Length;
-            float sight = 2.4f + 2.5f * length;
+            float sight = Notice(v.Route);
             bool grazer = v.Route.Species.Form is Creature.Goat or Creature.Deer or Creature.Hare;
             bool sees = distance < sight && z >= (grazer ? -.94f : -.49f) * distance;
             float eye = v.Pose.Y + Max(.09f, (v.Space.Top - v.Pose.Y) * .73f);
             float y = b.Y + (item ? Harbor.CargoHalfHeight : .88f);
             float level = sees && Abs(y - eye) < sight ? 1 - distance / sight : 0;
             if (level > 0 && !contacts.Clear(v.Pose.At, eye, b.Position, y)) level = 0;
+
+            bool visible = level > 0;
+            Point focus = d;
 
             // Only emitted steps and confirmed utterances carry round
             // the blind sector. Use their actual origin and level.
@@ -52,7 +66,12 @@ namespace Labyrinth.Simulation
                     if ((e.At - v.Pose.At).Squared + dy * dy >= range * range ||
                         !contacts.Clear(v.Pose.At, eye, e.At, source)) continue;
                     if (voice) call = true;
-                    level = Max(level, voice ? 1.25f : .55f);
+                    float loudness = voice ? 1.25f : .55f;
+                    if (loudness > level)
+                    {
+                        level = loudness;
+                        focus = e.At - v.Pose.At;
+                    }
                 }
             }
             if (level <= 0) return;
@@ -61,8 +80,9 @@ namespace Labyrinth.Simulation
             if (level > pressure.Strength)
             {
                 pressure.Strength = level;
-                float yaw = Atan2(x, z);
-                if (z < 0 && Abs(x) < .06f && v.Old.Turn != 0) yaw = Sign(v.Old.Turn) * PI;
+                float side = focus.Dot(forward.Right), ahead = focus.Dot(forward);
+                float yaw = Atan2(side, ahead);
+                if (ahead < 0 && Abs(side) < .06f && v.Old.Turn != 0) yaw = Sign(v.Old.Turn) * PI;
                 pressure.Turn = (int)Round(Rules.Clamp(yaw / WildPose.LookLimit, -1, 1) * 31);
             }
             if (!v.Space.Overlaps(b.Y, Height(id))) return;
@@ -74,6 +94,15 @@ namespace Labyrinth.Simulation
             float when = Rules.Clamp(closing / Max(.0001f, approach.Squared), 0, .76f);
             Point projected = b.Position - approach * when;
             float margin = Radius(id) + v.Space.Radius + .13f;
+            // A hunted grazer can leave sooner along a clear lane. When
+            // facing the approach it checks its stride instead of running
+            // into it. Never infer intent from a sound behind an obstacle.
+            if (visible && !item && grazer && v.Route.Species.HuntedBy != 0 &&
+                Approaching(d, velocity, margin + length))
+            {
+                if (z < 0) pressure.Hurry = true;
+                else pressure.Wait = true;
+            }
             float gap = v.Space.Offset(b.Position).Length - Radius(id) - v.Space.Radius;
             bool crossing = closing > 0 && v.Space.Offset(projected).Squared < margin * margin;
             // A late arrival at the shoulder lets the walker finish
@@ -95,6 +124,19 @@ namespace Labyrinth.Simulation
                 float room = pressure.Hold > 0 ? .78f : v.Old.Rate < 0 ? .38f : .24f;
                 if (gap < room && z > 0) pressure.Back = true;
             }
+        }
+
+        // A call can last just one tick. When waking from rest, remember
+        // its bearing throughout the head lift. A second call or a moving
+        // source still turns the neck at the ordinary tracking rate.
+        internal static int AttendTurn(in WildEncounter old, Creature kind, bool resting,
+                                       int heard, bool sensed, int hold)
+        {
+            if (resting && sensed && hold == WildRecords.Memory && old.Lift == 0 && old.Turn == 0 &&
+                kind is Creature.Boar or Creature.Deer or Creature.Hare or Creature.Fox or
+                    Creature.Cat or Creature.Wolf or Creature.Otter or Creature.Weasel)
+                return heard;
+            return Towards(old.Turn, sensed ? heard : hold > 0 ? old.Turn : 0, 3);
         }
 
         static int Towards(int old, int target, int step) => old < target ? Math.Min(old + step, target) :
@@ -119,8 +161,8 @@ namespace Labyrinth.Simulation
 
                 bool alert = pressure.Strength > 0 || pressure.Hold > 0;
                 int lift = Towards(old.Lift, alert ? 31 : 0, alert ? 4 : 2);
-                int turn = Towards(old.Turn, pressure.Strength > 0 ? pressure.Turn :
-                                   pressure.Hold > 0 ? old.Turn : 0, 3);
+                int turn = AttendTurn(old, v.Route.Species.Form, v.Pose.Action == WildAction.Rest,
+                                      pressure.Turn, pressure.Strength > 0, pressure.Hold);
                 // A disturbed visitor takes up the lost time gradually.
                 // Keep the jaw planted and complete the measured turn
                 // before changing direction on the return.

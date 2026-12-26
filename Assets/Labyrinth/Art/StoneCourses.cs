@@ -8,7 +8,13 @@ namespace Labyrinth.Art
     {
         const float BeamSeat = .49f;
 
-        enum BedCut : byte { Foundation, Split, Facing, Through, Pairs, Breaking, Tie, Liner }
+        enum BedCut : byte { Foundation, Split, Facing, Through, Pairs, Breaking, Tie, Liner, Belt }
+
+        float WeatherFace(Point normal, byte wind)
+        {
+            float driven = island is IRockSurvey rock ? Max(0, -normal.Dot(rock.PrevailingWind)) : 0;
+            return (.25f + .75f * driven) * wind / 255f;
+        }
 
         // Each side serves the room it fronts. The arrises meet the square
         // returns at full thickness. Cut back the field between them, keeping
@@ -23,7 +29,7 @@ namespace Labyrinth.Art
             readonly float end, head, foot, floor, left, right, wing, barrel;
             readonly float load, haul, scale, highBond, exposure, salt;
             readonly SiteRecord roof, cargo;
-            readonly bool store, water, sled, court, gallery, close, covered, plate;
+            readonly bool bank, store, water, sled, court, gallery, close, covered, plate;
             int row;
 
             public WallFace(Workshop shop, IslandAtlas atlas, StoneArm arm, Point normal, WallBay room, float highBond)
@@ -42,6 +48,7 @@ namespace Labyrinth.Art
                 floor = shop.StoneBed(face);
                 left = arm.Left?.Shoulder(normal, head) ?? 0;
                 right = arm.Right?.Shoulder(normal, head) ?? 0;
+                bank = room.Use == WallUse.Bank && !arm.Screen && room.Original.Kind != Feature.Roof;
                 store = room.Use == WallUse.Store;
                 water = room.Use == WallUse.Water;
                 cargo = room.Load;
@@ -53,9 +60,10 @@ namespace Labyrinth.Art
                 roof = covered ? room.Cover : room.Original;
                 plate = roof.Kind == Feature.Roof && roof.Y + roof.Height < head;
                 wing = Min(1, end * .39f);
-                // A finger's length behind the arris at most. The scans carry the
-                // relief of a face, so the bed no longer has to.
-                barrel = arm.Screen ? .575f : .550f + .027f * arm.Hard;
+                // Leave room for the drip within the measured arris.
+                // A bare bank can take a deeper rebate than a lining.
+                barrel = arm.Screen ? .575f :
+                    bank ? .498f + .034f * arm.Hard : .550f + .027f * arm.Hard;
                 load = Rules.Ease((head - floor - 3) / 13);
                 // Wider beds arrive along easier, well used links.
                 // A bank without a haul route retains the broad local cut.
@@ -63,8 +71,7 @@ namespace Labyrinth.Art
                 scale = shop.bond * (room.Traffic == 0 ? 1.05f : .83f + .27f * haul);
                 source = shop.island.Frame.ToGeographic(face);
                 var land = atlas.Land[arm.Ruin.Cell];
-                float wind = shop.island is IRockSurvey rock ? Max(0, -normal.Dot(rock.PrevailingWind)) : 0;
-                exposure = (.25f + .75f * wind) * land.Wind / 255f;
+                exposure = shop.WeatherFace(normal, land.Wind);
                 salt = land.Salt / 255f;
             }
 
@@ -77,20 +84,44 @@ namespace Labyrinth.Art
                 // less worked stone between them follows the resistance of the
                 // parent bed. No full layer is added to a broken remnant.
                 float upper = Max(at, head - arm.Lifts * Stonework.Thickness);
+                float belt = 0;
+                if (!arm.Screen && upper - at > Stonework.Bay / 2)
+                {
+                    Point normal = arm.Along.Right;
+                    float low = at + 2 * Stonework.Thickness;
+                    float high = upper - Stonework.Thickness;
+                    float seam = arm.Left?.Cross(normal, low, high) ?? low;
+                    seam = arm.Right?.Cross(normal, seam, high) ?? seam;
+                    if (seam > low) belt = seam;
+                }
+                if (belt > 0)
+                {
+                    float bed = belt - Stonework.Thickness * (.58f + .28f * arm.Hard);
+                    Rockwork(at, bed);
+                    Course(bed, barrel, belt, barrel, 2.21f, BedCut.Belt);
+                    at = belt;
+                }
+                Rockwork(at, upper);
+                for (int k = 0; k < arm.Lifts; ++k)
+                {
+                    float high = k + 1 == arm.Lifts ? head : upper + (k + 1) * Stonework.Thickness;
+                    Course(upper + k * Stonework.Thickness, barrel, high, high == head ? WallRadius : barrel,
+                           2.41f, k == 0 && arm.Lifts > 1 ? BedCut.Belt : BedCut.Through);
+                }
+            }
+
+            void Rockwork(float at, float upper)
+            {
                 int count = (int)Max(1, Round((upper - at) / ((1.49f + .68f * arm.Hard) * highBond)));
                 float baseY = at;
-                for (int k = 0; k < count + arm.Lifts; ++k)
+                for (int k = 0; k < count; ++k)
                 {
-                    bool lift = k >= count;
                     bool key = k + 2 < count && (!close || k > 1);
                     if (key) ++k;
-                    float high = lift ? upper + (k - count + 1) * Stonework.Thickness :
-                        at + (upper - at) * (k + 1) / count;
-                    if (k + 1 == count + arm.Lifts) high = head;
-                    else if (k + 1 < count) high += (Vein(source, high, arm.Hard) - .5f) * .67f;
-                    float reach = high == head ? WallRadius : barrel;
-                    Course(baseY, barrel, high, reach, lift ? 2.41f : 2.71f,
-                        lift ? BedCut.Through : key ? BedCut.Breaking : BedCut.Split);
+                    float high = k + 1 == count ? upper : at + (upper - at) * (k + 1) / count;
+                    if (k + 1 < count) high += (Vein(source, high, arm.Hard) - .5f) * .67f;
+                    Course(baseY, barrel, high, high == head ? WallRadius : barrel,
+                           2.71f, key ? BedCut.Breaking : BedCut.Split);
                     baseY = high;
                 }
             }
@@ -101,9 +132,22 @@ namespace Labyrinth.Art
             {
                 float flat = Min(head - 1.15f, floor - .32f);
                 if (flat - foot < .59f) flat = foot;
-                Course(foot, barrel, flat, barrel, 2.94f, BedCut.Foundation);
-                float at = Min(head - .26f, floor + (court ? 2.18f : gallery ? 2.88f : 2.57f) + .78f * arm.Hard);
-                Course(flat, barrel, at, barrel, 2.1f, BedCut.Pairs);
+                float toe = barrel, shoulder = floor + (court ? 2.18f : gallery ? 2.88f : 2.57f) + .78f * arm.Hard;
+                if (bank)
+                {
+                    // The projecting heel spreads the load across the
+                    // grade. Base the split on the high side of this
+                    // ledge, leaving room for the dressed stone face.
+                    float a = shop.StoneBed(face - arm.Along * end);
+                    float b = shop.StoneBed(face + arm.Along * end);
+                    float rock = Max(floor, Max(a, b)), rise = rock - Min(floor, Min(a, b));
+                    float depth = Stonework.Thickness * (1 + arm.Hard - arm.Loss);
+                    shoulder = rock + depth + Min(Stonework.Thickness, rise);
+                    toe = WallRadius - .045f;
+                }
+                Course(foot, barrel, flat, toe, 2.94f, BedCut.Foundation);
+                float at = Min(head - .26f, shoulder);
+                Course(flat, toe, at, barrel, 2.1f, BedCut.Pairs);
                 if (!arm.Screen && head - at > 2.15f && (court || load > .39f))
                 {
                     float tie = at + Stonework.Thickness * (.68f + .32f * load);
@@ -223,6 +267,32 @@ namespace Labyrinth.Art
             int Wash(int stone, Point p, float y, RuinCell state)
             {
                 if (covered && y < roof.Y) return stone;
+                // The leading edge of the upper courses dries first.
+                // Below the drip the face is in shade and retains the
+                // dust and damp splashed up at the toe of the bank.
+                if (bank)
+                {
+                    float sky = Rules.Ease(1 - (head - y) / (Stonework.Thickness * 2));
+                    float weather = Rules.Ease(1 - (y - floor) / (2 + 2 * state.Damp / 255f));
+                    // Runoff from the coping follows the open seams. On
+                    // the bank that collects the rain it reaches the
+                    // sheltered heel. The exposed rim bleaches clean.
+                    float seam = Vein(p, head, arm.Hard);
+                    float drain = Rules.Ease(seam + state.Fracture / 510f - .32f) *
+                        (.42f + .58f * exposure) * (1 - sky * .74f);
+                    int runnel = Mix(0x674228, 0x283b36, .33f + .67f * state.Damp / 255f);
+                    stone = Mix(stone, runnel, drain * (.45f + .48f * weather));
+                    stone = Tint(stone, 1 + sky * (.19f + .16f * arm.Hard) - .32f * weather);
+                }
+                float bare = Rules.Ease((y - floor - 1.15f) / 4.5f);
+                if (bare > 0 && !arm.Screen)
+                {
+                    float vein = Vein(p, arm.Spring, arm.Hard);
+                    float cleft = Rules.Ease((vein - .36f) * 2.35f);
+                    float patina = (.28f + .52f * cleft) * (.78f + .22f * exposure);
+                    int mineral = Mix(0x675544, 0x1d3f37, .22f + .69f * state.Damp / 255f);
+                    stone = Mix(stone, mineral, patina * bare);
+                }
                 float cut = Vein(p, arm.Wall.Top, arm.Hard);
                 float run = Rules.Ease(1 - (head - y) / (3.5f + exposure * 8));
                 float damp = state.Damp / 255f;
@@ -253,7 +323,10 @@ namespace Labyrinth.Art
                     float Extent(float y) => .39f + .29f * Vein(source, y + end * sign, arm.Hard);
                     V l = p + u * ((x - end * sign) * Extent(low));
                     V h = q + u * ((y - end * sign) * Extent(high));
-                    shop.Panel(p, l, h, q, n, heel, Matte, tone);
+                    // The return is a split stone like the cut beside
+                    // it. A broad, wet heel can have the blue-to-grey
+                    // gradient of glazing on a single flat panel.
+                    shop.Facet(p, l, h, q, n, heel, tone);
                     V f = V.Lerp(l, corner, .29f) - n * (.49f * (WallRadius - depth));
                     V g = V.Lerp(h, crest, .29f) - n * (.49f * (WallRadius - reach));
                     shop.Facet(l, f, g, h, n, Tint(heel, .90f), heel);
@@ -298,7 +371,7 @@ namespace Labyrinth.Art
                     if (water) rock = Mix(rock, 0x527467, .36f);
                     if (store) rock = Mix(rock, 0xc9a472, .42f);
                     if (sled && cut == BedCut.Through) rock = Mix(rock, 0xac8161, .38f * haul);
-                    float pale = cut == BedCut.Through ? 1.23f : cut == BedCut.Foundation ? .81f : 1;
+                    float pale = cut == BedCut.Through ? 1.02f : cut == BedCut.Foundation ? .81f : 1;
                     float shade = (1 - wear.Shade / 255f * .15f);
                     rock = Tint(rock, (.865f + .226f * split) * pale * shade);
                     rock = Wash(rock, origin, high, wear);
@@ -313,7 +386,14 @@ namespace Labyrinth.Art
                     // A shallow through stone wicks across its whole bed.
                     // Average the two stains on this short face. A bright
                     // dry edge above a blue-black foot read as glazing.
-                    if (cut == BedCut.Through && depth == reach && high - low < Stonework.Thickness / 2)
+                    if (bank && reach == WallRadius && high == head)
+                    {
+                        heel = Tint(heel, .64f);
+                        skin = Mix(Tint(skin, 1.19f), 0xd9c7a6, .16f + .20f * arm.Hard);
+                    }
+                    if (cut == BedCut.Belt)
+                        shop.CrossTie(l, r, g, h, n, arm, barrel, k == 1, t >= 1, (k & 1) == 0);
+                    else if (cut == BedCut.Through && depth == reach && high - low < Stonework.Thickness / 2)
                     {
                         int bedTone = Mix(heel, skin, .52f);
                         shop.Panel(l, r, g, h, n, Tint(bedTone, .91f), Matte, bedTone);
@@ -437,7 +517,10 @@ namespace Labyrinth.Art
                 float topWet = Rules.Ease((soak - Max(p.Y, r.Y) + .71f) / 1.21f);
                 int heel = Mix(rock, stain, .13f * damp + .82f * footWet);
                 int skin = Mix(rock, stain, .07f * damp + .57f * topWet);
-                shop.Joggle(p, q, r, m, s, n, arm.Loss, grain, heel, skin, whole);
+                // A cut return shelters damp and grit where rain gets
+                // behind a loose stone. Shade just the actual margins.
+                float openSeam = bank ? Rules.Ease((state.Fracture / 255f + damp + exposure) * .64f) : 0;
+                shop.Joggle(p, q, r, m, s, n, arm.Loss, grain, heel, skin, whole, openSeam);
             }
         }
     }

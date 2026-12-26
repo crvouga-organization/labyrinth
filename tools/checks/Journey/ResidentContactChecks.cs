@@ -8,6 +8,57 @@ namespace Labyrinth.Tests.Journey
 {
     internal sealed partial class JourneyDriver
     {
+        sealed class PassingPair : IVoyagePedestrians
+        {
+            internal readonly Resident[] Pair = new Resident[2];
+            internal int Count, Worker;
+            internal BodyId Source;
+            internal Point Pressure;
+            internal float Gap;
+            public ReadOnlySpan<Resident> Residents => Pair;
+            public void Approach(int id, BodyId source, Point pressure, float separation)
+            {
+                Count++;
+                Worker = id;
+                Source = source;
+                Pressure = pressure;
+                Gap = separation;
+            }
+        }
+
+        // At the tender a step along one shoulder turns towards the
+        // other. Both can lie on the solved chord. Only one stops it.
+        static void CheckPassingPair(Resident person, BodyId source, float radius, float height)
+        {
+            float gap = StreetPassage.Radius(person) + radius + .008f;
+            var pair = new PassingPair();
+            person.Motion.Y = Harbor.Deck;
+            person.Motion.Position = new Point(gap, 0);
+            person.Id = 1;
+            pair.Pair[1] = person;
+            person.Motion.Position = new Point(0, gap + .034f);
+            person.Id = 0;
+            pair.Pair[0] = person;
+            Body Stride(Point step, int holder = -1)
+            {
+                var drive = new BodyDrive(new Body(default, Harbor.Deck), 65, radius, height, new Point(0, 4), 0);
+                return Expedition.CheckResidents(pair, source, drive, new Body(step, Harbor.Deck), holder);
+            }
+            var bent = new Point(.066f, .075f);
+            var moved = Stride(bent);
+            Require(moved.Position.X > .008f && moved.Position.X < .009f && pair.Count == 1 &&
+                    pair.Worker == 1 && pair.Source == source && MathF.Abs(pair.Gap - gap) < .0001f &&
+                    pair.Pressure.Distance((bent - moved.Position) * Rules.Hz) < .0001f,
+                    "a redirected step failed to reach the nearer worker alone");
+            var pass = new Point(0, .035f);
+            Require(Stride(pass).Position.Equals(pass) && Stride(-bent).Position.Equals(-bent) &&
+                    Stride(new Point(.010f, 0)).Position.X < .009f && pair.Count == 1,
+                    "a clear step, retreat or slight brush asked a worker to give way");
+            if (source == BodyId.Tideglass)
+                Require(Stride(bent, 1).Position.Z > .042f && pair.Count == 2 && pair.Worker == 0,
+                        "the carried glass pressed against its own holder");
+        }
+
         // The slide that keeps a visitor off a worker must be a pure function
         // of the two footprints. Leaving an old overlap is always allowed.
         static void CheckResidentSweep(IIsland site)
@@ -37,14 +88,32 @@ namespace Labyrinth.Tests.Journey
             var seat = new Point(.3f, 0);
             if (staffed)
             {
-                town.Approach(0, 0, seat);
-                town.Approach(0, 1, seat * .5f);
+                // At the mouth of the pier two workers can turn together.
+                // The incoming boot already presses the second worker even
+                // while the sailor's centre is a further 27 cm back.
+                var worker = town.Residents[0];
+                CheckPassingPair(worker, BodyId.Seat0, Mechanics.SailorRadius, Mechanics.SailorHeight);
+                CheckPassingPair(worker, BodyId.Tideglass, Harbor.CargoRadius, 2 * Harbor.CargoHalfHeight);
+                worker.Motion.Position = site.Port.Landing - new Point(0, 4);
+                worker.Motion.Y = Harbor.Deck;
+                Point visitor = worker.Position + along * (width + .27f);
+                Point step = -along * (4 * Rules.Seconds);
+                Point pressure = step - Slide(visitor - worker.Position, step);
+                float gap = visitor.Distance(worker.Position);
+                float eye = worker.Y + 1.45f;
+                Require(pressure.Length > .01f && town.StillApproaching(worker, visitor, eye, pressure, gap) &&
+                    !town.StillApproaching(worker, visitor + along * .04f, eye, pressure, gap) &&
+                    !town.StillApproaching(worker, visitor, eye, -pressure, gap),
+                    "missed an approaching foot or kept yielding to a retreat");
+                town.Approach(0, 0, seat, 1.1f);
+                town.Approach(0, 1, seat * .5f, .9f);
             }
             foreach (var bad in new Action[]
             {
-                () => town.Approach(-1, 0, seat), () => town.Approach(town.Residents.Length, 0, seat),
-                () => town.Approach(0, -2, seat), () => town.Approach(0, Rules.Crew, seat),
-                () => town.Approach(0, 0, new Point(float.NaN, 0))
+                () => town.Approach(-1, 0, seat, 1.1f), () => town.Approach(town.Residents.Length, 0, seat, 1.1f),
+                () => town.Approach(0, -2, seat, 1.1f), () => town.Approach(0, Rules.Crew, seat, 1.1f),
+                () => town.Approach(0, 0, new Point(float.NaN, 0), 1.2f),
+                () => town.Approach(0, 0, seat, -1), () => town.Approach(0, 0, seat, float.NaN)
             })
             {
                 bool threw = false;

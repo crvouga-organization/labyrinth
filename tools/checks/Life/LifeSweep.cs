@@ -20,7 +20,7 @@ namespace Labyrinth.Checks
             {
                 var map = new FieldIsland(reference, seed: seed);
                 var v = new Village(map);
-                var crew = new[] { LifeWitness(map, new Harbor(map.Port.Landing).Seat(0)) };
+                var crew = new[] { LifeWitness(map, map.Port.Harbor.Seat(0)) };
                 var rest = new bool[v.Sheep.Length];
                 var beds = new int[v.Residents.Length];
                 var worked = new bool[beds.Length];

@@ -14,10 +14,11 @@ namespace Labyrinth.Checks
     {
         sealed class GuardCourt : IIsland
         {
+            public bool Davits;
             public ulong Seed => 4;
             public Geography Frame => new Geography(default, new Point(0, 1));
             public Port Port => new Port(default, new Point(-32, -24), default, default, default,
-                default, default, default, default, default, Supplier.Shop, 1, 1, true);
+                default, default, default, default, default, Supplier.Shop, 1, 1, true, davits: Davits);
             public IReadOnlyList<Block> Walls { get; } = new[] { new Block(new Point(12, 12), new Point(.1f, 3), 4) };
             public IReadOnlyList<Plot> Plots => Array.Empty<Plot>();
             public IReadOnlyList<Stem> Trees => Array.Empty<Stem>();
@@ -75,8 +76,141 @@ namespace Labyrinth.Checks
             return false;
         }
 
+        static void CheckShipGuard(bool davits)
+        {
+            var island = new GuardCourt(new Point(0,1)) { Davits = davits };
+            var harbor = island.Port.Harbor;
+            var view = OnDeck(island, 21);
+            view.Seat = 0;
+            var space = new SpearSpace(island);
+            bool At(Point origin, float x, float y, float z)
+            {
+                Point p = origin + new Point(x,z);
+                var frame = new ViewFrame(view,view,1,new Controls(),new Preferences());
+                return space.Around(frame,0,p).AtElbow(BodyMotion.XYZ(p,Harbor.Deck+y),.026f);
+            }
+            var ship = harbor.Ship;
+            Require(!At(ship,-.68f,1.25f,-6.33f) && At(ship,.68f,1.25f,-6.33f),
+                "guard confused the cabin doorway and jamb");
+            Require(!At(ship,1.845f,-.05f,-1.02f) && At(ship,.54f,-.05f,-1.02f) &&
+                At(ship,1.845f,-1.15f,-1.02f), "guard missed stair pitch or aperture");
+            Require(At(ship,-1.68f,-1.40f,3.2f) && !At(ship,-.75f,-1.40f,3.2f),
+                "guard crossed a berth or rejected a clear aisle");
+            var home = harbor.Boat(0);
+            if (davits)
+            {
+                Require(!At(home,Tender.Hinge,.32f,0) && At(home,0,Tender.Ring,Tender.BowEye),"guard lost the port gate or yoke");
+                view.Phase = harbor.Crossing;
+                var pier = harbor.Boat(view.Phase);
+                Require(At(pier,Tender.Hinge,.32f-Tender.Drop,0) && At(pier,0,-.20f,2.46f) &&
+                    !At(home,0,Tender.Ring,Tender.BowEye) && At(home,0,2.53f,Tender.BowEye),
+                    "guard missed the closed shutter, sloping brow or retracted forward bridle");
+                return;
+            }
+            Require(At(home,-1.12f,1.30f,-3.15f) && !At(home,0,1.30f,-3.15f), "launch mast missing from guard");
+            view.Phase = harbor.Crossing/2;
+            var stage = harbor.Boat(view.Phase);
+            Require(!At(home,-1.12f,1.30f,-3.15f) && At(stage,-1.12f,1.30f,-3.15f) &&
+                At(stage,1.59f,.30f,-.61f) && !At(stage,1.59f,.72f,-.61f), "guard lost the moving bench or mast");
+            Require(At(ship,.68f,1.25f,-6.33f), "launch took the cabin jamb with it");
+        }
+
+        // Hold the building, point of view and sailor fixed and change
+        // only the tool in the hand. The fit belongs to the current seat.
+        static void CheckHutGuard(IIsland island, RunPlan plan, SpearSpace walls)
+        {
+            var h = plan.Hut;
+            var view = OnDeck(island, 21);
+            view.HuntPlan = plan;
+            view.Hunt = new RunState(plan);
+            ref var p = ref ((Sailor[])view.Crew)[0];
+            p.Position = h.At(1.55f, 1);
+            p.Y = h.Deck;
+            p.Yaw = h.Front.Yaw;
+            p.Pitch = 0;
+            var look = new Controls();
+            var prefs = new Preferences();
+            var axis = BodyMotion.XYZ(h.Front);
+            var caller = view.Hunt.Crew[0];
+            foreach (var weapon in new[] { Ware.Knife, Ware.Axe, Ware.Spear })
+            {
+                var welcome = new HuntHands();
+                caller.Weapon = weapon;
+                caller.Hint = RunHint.Talk;
+                var rest = welcome.Observe(view, 0, 1, walls);
+                Require(rest.Drawn && rest.AtSide, $"{weapon} still raised at a conversation");
+                caller.Swing = caller.Ready = 1;
+                Require(!welcome.Observe(view, 0, 1, walls).AtSide, $"Greeting interrupted a {weapon} swing");
+                caller.Ready = caller.Swing = 0;
+                caller.Speaker = (short)h.Index;
+                Require(!welcome.Observe(view, 0, 1, walls).Drawn, $"{weapon} stayed drawn during trade");
+                caller.Speaker = -1;
+                caller.Hint = RunHint.None;
+                Require(!welcome.Observe(view, 0, 1, walls).AtSide, $"{weapon} did not come back to guard");
+            }
+
+            bool Occupied(Point at, float y)
+            {
+                var frame = new ViewFrame(view, view, 1, look, prefs);
+                return walls.Around(frame, 0, at).AtElbow(BodyMotion.XYZ(at, y), .021f);
+            }
+            var host = view.Hunt.Host.At(h);
+            Require(Occupied(host, h.Deck + 1.3f), "Missed the keeper on duty");
+            view.Hunt.Spots[h.Index] = HutLife.Encode(HutLife.Asleep, false);
+            Require(!Occupied(host, h.Deck + 1.3f) && !Occupied(h.Bed, h.Deck + 1.4f) &&
+                    Occupied(h.Bed, BedSupport.AtHut(h).MatY + .30f), "Keeper left a standing body at night");
+            view.Hunt.Spots[h.Index] = 0;
+            int keepers = 0;
+            foreach (var cart in plan.Carts)
+            {
+                if (cart.Fire < 0 || !view.Hunt.Present(cart.Index)) continue;
+                Point counter = cart.At(0), hearth = cart.At(Peddler.Steps);
+                Require(Occupied(counter, cart.Floor(counter) + 1.25f) &&
+                        !Occupied(hearth, cart.Floor(hearth) + 1.05f), "Mistook an idle hearth for a visitor");
+                view.Hunt.Spots[cart.Index] = Peddler.Steps;
+                Require(!Occupied(counter, cart.Floor(counter) + 1.25f) &&
+                        Occupied(hearth, cart.Floor(hearth) + 1.05f) &&
+                        !Occupied(hearth, cart.Floor(hearth) + 1.55f), "Kneeling seller left a standing body");
+                view.Hunt.Spots[cart.Index] = 0;
+                keepers++;
+            }
+            Require(keepers > 0, "No moving keeper in the guard check");
+            bool Blocked(Ware ware, float back, float x = 1.55f)
+            {
+                view.Hunt.Crew[0].Weapon = ware;
+                var frame = new ViewFrame(view, view, 1, look, prefs);
+                var space = walls.Around(frame, 0, view.Crew[0].Position);
+                var hand = BodyMotion.XYZ(h.At(x, WoodlandHut.Depth - back), h.Deck + 1.35f);
+                return space.Blocked(hand, axis, 0);
+            }
+            Require(Blocked(Ware.Spear, 1.05f) && !Blocked(Ware.Axe, 1.05f) &&
+                    Blocked(Ware.Axe, .68f) && !Blocked(Ware.Knife, .68f) &&
+                    !Blocked(Ware.Axe, .68f, 0), "guard confused a tool's length, solid wall and open door");
+
+            var actor = new BodyMotion(Outfit.Crew(People, 0, Ware.None));
+            var hands = new HuntHands();
+            float first = 0, last = 0;
+            for (int i = 0; i < 180; ++i)
+            {
+                p.Position = h.At(1.55f, .68f + Min(i, 90) * .014f);
+                var frame = new ViewFrame(view, view, 1, look, prefs);
+                var space = walls.Around(frame, 0, p.Position);
+                var floor = new FootSupport(p.Position, p.Y);
+                var input = BodyInput.Crew(p, default, floor, floor);
+                input.Spear = hands.Observe(view, 0, 1, space);
+                var pose = actor.Step(input, 1f / 60);
+                last = pose.SpearAxis.Y;
+                if (i == 0) first = last;
+                Require(!space.Blocked(pose.RightArm.Hand, pose.SpearAxis, 0),
+                        $"boarding axe crossed the fitted front wall on step {i}");
+            }
+            Require(first < .75f && last > .9f, $"no change of guard at the jamb {first:F2} to {last:F2}");
+        }
+
         static void CheckSpearSpace()
         {
+            CheckShipGuard(false);
+            CheckShipGuard(true);
             var gear = Fittings.Spear();
             var weight = Fittings.Ballast(.3f);
             var hood = Fittings.Coffer(true);

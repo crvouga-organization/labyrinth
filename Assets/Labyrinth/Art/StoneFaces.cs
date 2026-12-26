@@ -28,6 +28,21 @@ namespace Labyrinth.Art
                    Fits(c, d, a) && Fits(d, e, b);
         }
 
+        // Bring a single lip along the bond. Its ends die into the
+        // dressed returns. Both blocks at a joint share the whole profile.
+        void CrossTie(V a, V b, V c, V d, V n, StoneArm arm, float depth, bool first, bool last, bool key)
+        {
+            V toe = n * ((WallRadius - depth) * (1 - arm.Loss * .38f));
+            V left = first ? default : toe, right = last ? default : toe;
+            V p = V.Lerp(a, d, .26f) + left, q = V.Lerp(b, c, .26f) + right;
+            V r = V.Lerp(c, b, .14f) + right * .87f, s = V.Lerp(d, a, .14f) + left * .87f;
+            int shadow = Tint(arm.Rock, .29f + .18f * arm.Loss);
+            int lip = Tint(arm.Rock, key ? 1.26f : 1.06f);
+            Facet(a, b, q, p, n, shadow, Tint(shadow, .83f));
+            Panel(p, q, r, s, n, Tint(arm.Rock, .63f), Matte, lip);
+            Facet(s, r, c, d, n, lip, Tint(lip, .73f));
+        }
+
         // Across deep banks the end of a long tie alternates with the
         // broad face of the stretcher beside it. Give both a common bed.
         void Header(V a, V b, V c, V d, V n, int heel, int face, float wear, bool end)
@@ -130,7 +145,7 @@ namespace Labyrinth.Art
         // stone keys into the seat above on both sides of a vertical joint.
         // A dropped arris cuts the same corner off the face and both
         // returns. Keep the heel broad on a sound, unweathered bed.
-        void Joggle(V a, V b, V c, V d, V e, V n, float loss, float grain, int heel, int skin, bool whole)
+        void Joggle(V a, V b, V c, V d, V e, V n, float loss, float grain, int heel, int skin, bool whole, float openSeam)
         {
             if (a.Y > c.Y) (heel, skin) = (skin, heel);
             float cut = .059f + .168f * loss + .076f * grain;
@@ -147,18 +162,20 @@ namespace Labyrinth.Art
             V toe = V.Lerp(p, q, .036f + stress * .29f);
             V lip = V.Lerp(p, s, .15f + loss * .37f);
             bool chip = whole && stress > .23f && (forward ? 1 : -1) * Area(lip, toe, key) > .001f;
-            int dark = Tint(heel, .86f);
-            Panel(a, b, q, chip ? toe : p, n, Tint(heel, .95f));
-            Panel(b, c, r, q, n, dark, Matte, Tint(skin, .91f));
-            Panel(e, a, chip ? lip : p, s, n, dark, Matte, Tint(heel, .90f));
+            int dark = Tint(heel, .86f - .53f * openSeam);
+            Panel(a, b, q, chip ? toe : p, n, Tint(heel, .95f - .56f * openSeam));
+            // Cut the long returns separately along the diagonal. A shallow
+            // rake on a tall key otherwise reads as a plastered wall.
+            Facet(b, c, r, q, n, dark, Tint(skin, .91f - .49f * openSeam));
+            Facet(e, a, chip ? lip : p, s, n, dark, Tint(heel, .90f - .43f * openSeam));
             if (!whole)
             {
-                Panel(c, e, s, r, n, skin);
+                Panel(c, e, s, r, n, Tint(skin, 1 - .38f * openSeam));
                 Panel(p, q, r, s, n, heel, Matte, skin);
                 return;
             }
-            Panel(c, d, key, r, n, Tint(skin, .95f));
-            Panel(d, e, s, key, n, Tint(skin, .95f));
+            Panel(c, d, key, r, n, Tint(skin, .95f - .39f * openSeam));
+            Panel(d, e, s, key, n, Tint(skin, .95f - .39f * openSeam));
             int left = Add(chip ? toe : p, n, heel, Matte);
             int right = Add(q, n, heel, Matte);
             int corner = Add(r, n, skin, Matte);
@@ -193,6 +210,14 @@ namespace Labyrinth.Art
                 Panel(a, b, c, e, n, foot, Matte, lip);
                 return;
             }
+            // A sound high bed keeps its full corner. Cut a chip only
+            // where both old damage and the weak end of this vein meet.
+            if (loss * (1.25f - grain) < .29f)
+            {
+                Panel(a, b, d, e, n, foot, Matte, lip);
+                Tri(b, c, d, n, foot, Matte, lip);
+                return;
+            }
             // Chip the exposed corner, leaving the other two thirds
             // on the bed. Keep the fall of the wash vertical.
             V key = V.Lerp(c, (b + d) * .5f, .103f + .39f * loss) + n * (.030f + .034f * grain);
@@ -207,14 +232,14 @@ namespace Labyrinth.Art
         // through the two angled margins up to full bearing width.
         void HighBed(V a, V b, V c, V d, V n, int heel, int face, float loss, float grain)
         {
-            float rise = .72f + .11f * grain;
-            float cut = .034f + .11f * loss;
+            float rise = .76f + .16f * grain;
+            float cut = .05f + .13f * loss;
             V left = V.Lerp(a, d, rise), right = V.Lerp(b, c, rise);
             V forward = n * V.Dot(left - a, n);
             V p = V.Lerp(left, right, cut) - forward;
             V q = V.Lerp(right, left, cut * (.73f + grain * .62f)) - forward;
-            Panel(a, b, q, p, n, Tint(heel, .92f), Matte, face);
-            Panel(p, q, c, d, n, Tint(heel, .84f), Matte, Tint(face, .95f));
+            Panel(a, b, q, p, n, Tint(heel, .92f), Matte, Mix(heel, face, .46f));
+            Panel(p, q, c, d, n, Tint(heel, .54f), Matte, Tint(face, .84f));
             Tri(a, p, d, n, heel, Matte, face);
             Tri(b, q, c, n, heel, Matte, face);
         }
@@ -233,34 +258,98 @@ namespace Labyrinth.Art
         // Loose arrises retreat only into the measured surviving section.
         void Coping(IslandAtlas atlas, StoneArm arm)
         {
+            var profile = arm.Profile;
             float w = arm.End;
+            if (!profile.Stepped)
+            {
+                Ridge(atlas, arm, -w, w, arm.Wall.Top);
+                return;
+            }
+
+            // Bond back into the tall angle and leave a ragged shelf at
+            // the short one. The exposed end is cut on the same plane as
+            // the upper contact, including the first stone over the shelf.
+            int end = System.Math.Sign(profile.Retreat);
+            V u = At(arm.Along, 0), n = At(arm.Along.Right, 0), side = n * WallRadius;
+            V origin = At(arm.Wall.Center, arm.Spring);
+            float edge = end * w;
+            for (int k = 0; k < profile.Steps; ++k)
+            {
+                var stone = profile.Course(k + 1);
+                float split = (stone.Center - arm.Wall.Center).Dot(arm.Along) + end * stone.Half.Dot(arm.Along);
+                float first = end < 0 ? split : -w, last = end < 0 ? w : split;
+                Ridge(atlas, arm, Min(edge, split), Max(edge, split), profile.Course(k).Top);
+                edge = split;
+                if (k + 1 == profile.Steps) Ridge(atlas, arm, first, last, stone.Top);
+                V low = origin + Y * (Stonework.Thickness * k);
+                V high = origin + Y * (Stonework.Thickness * (k + 1));
+                int count = (int)Max(2, Round((last - first) / (2.2f + arm.Hard)));
+                float z = first;
+                for (int j = 0; j < count; ++j)
+                {
+                    float next = j + 1 == count ? last : first + (last - first) * (j + ((k & 1) == 0 ? .79f : 1.16f)) / count;
+                    Point p = island.Frame.ToGeographic(arm.Wall.Center + arm.Along * z);
+                    float shade = Vein(p, high.Y, arm.Hard);
+                    int skin = Tint(arm.Rock, .92f + .27f * shade);
+                    int baseRock = Tint(skin, .47f + .19f * arm.Loss);
+                    foreach (int sign in Sides)
+                    {
+                        V a = low + side * sign + u * z, b = a + u * (next - z);
+                        V c = high + side * sign + u * next, d = c - u * (next - z);
+                        Panel(a, b, c, d, n * sign, baseRock, Matte, skin);
+                    }
+                    z = next;
+                }
+                V heel = low + u * split, lip = high + u * split;
+                heel += Y * arm.Cap;
+                Panel(heel - side, heel + side, lip + side, lip - side, u * end, Tint(arm.Rock, .54f), Matte, arm.Rock);
+                V head = lip + Y * arm.Cap;
+                Panel(lip - side, lip + side, head + side, head - side, u * end,
+                      Tint(arm.Rock, .71f), Matte, Tint(arm.Rock, 1.29f));
+            }
+        }
+
+        void Ridge(IslandAtlas atlas, StoneArm arm, float from, float to, float height)
+        {
+            float w = (to - from) * .5f;
+            float offset = from + w;
             int count = 2 * (int)Max(1, Round(w / (1.75f + .59f * arm.Hard)));
             V u = At(arm.Along, 0), n = At(arm.Along.Right, 0);
-            V center = At(arm.Wall.Center, arm.Spring);
+            V center = At(arm.Wall.Center + arm.Along * offset, height - arm.Cap);
+            // Leave the load at the bay centre on a full stone. On the
+            // sheltered side of a break the centre of this run has shifted.
+            bool across = offset != 0 && from < 0 && to > 0;
+            int peakAt = across ? System.Math.Max(1, System.Math.Min(count - 1,
+                (int)Round(-from * count / (to - from)))) : count / 2;
             V rear = default, ridge = default, front = default, bed = default;
             for (int i = 0; i <= count; ++i)
             {
-                float x = w * (2f * i / count - 1);
-                Point p = island.Frame.ToGeographic(arm.Wall.Center + arm.Along * x);
+                float x = !across ? w * (2f * i / count - 1) : i <= peakAt
+                    ? from * (1 - i / (float)peakAt) - offset
+                    : to * ((i - peakAt) / (float)(count - peakAt)) - offset;
+                Point p = island.Frame.ToGeographic(arm.Wall.Center + arm.Along * (offset + x));
                 var state = atlas.Ruins[SurveyGrid.Index(p)];
-                float vein = Vein(p, arm.Wall.Top, arm.Hard);
+                float vein = Vein(p, height, arm.Hard);
                 float loss = arm.Loss * (.48f + .32f * vein + .39f * state.Fracture / 255f);
                 bool corner = i == 0 || i == count;
-                if (!corner && i != count / 2) x += (vein - .5f) * .69f;
-                // Keep the centre survey and the two returns at full
-                // height. Where an exposed bed breaks away the surviving
-                // ridge sags with it, leaving a thicker edge underneath.
-                float edge = corner ? 0 : Min(arm.Cap * 1.44f, .18f + .91f * loss);
+                if (!corner && i != peakAt) x += (vein - .5f) * .69f;
+                // The ridge can sag between the centre and the returns.
+                // Keep the lower half of the cap intact across its width
+                // so that either side can still carry a gallery spring.
+                float aCut = .39f + .21f * vein, bCut = .52f - .19f * vein;
+                float ridgeCut = .20f + .27f * vein;
+                float limit = (arm.Cap * .5f) / Max(Max(aCut, bCut), ridgeCut);
+                float edge = corner ? 0 : Min(limit, (.23f + 1.85f * loss) * (.41f + 1.25f * vein));
                 V root = center + u * x, top = root + Y * arm.Cap;
-                V a = top - n * WallRadius + (n * .18f - Y * (.39f + .21f * vein)) * edge;
-                V b = top + n * WallRadius - (n * .17f + Y * (.52f - .19f * vein)) * edge;
-                V peak = i == count / 2 ? top : top - Y * (edge * (.20f + .27f * vein));
-                int cap = Mix(Tint(arm.Rock, 1.17f), 0x52603b, state.Damp / 255f * (.31f + .49f * loss));
+                V a = top - n * WallRadius + (n * .18f - Y * aCut) * edge;
+                V b = top + n * WallRadius - (n * .17f + Y * bCut) * edge;
+                V peak = i == peakAt ? top : top - Y * (edge * ridgeCut);
+                int cap = Mix(Tint(arm.Rock, 1.52f), 0x52603b, state.Damp / 255f * (.27f + .49f * loss));
                 if (i > 0)
                 {
-                    int wash = Tint(cap, .85f);
-                    Panel(bed - n * WallRadius, root - n * WallRadius, a, rear, -n, wash);
-                    Panel(bed + n * WallRadius, root + n * WallRadius, b, front, n, wash);
+                    int wash = Tint(cap, .66f);
+                    Panel(bed - n * WallRadius, root - n * WallRadius, a, rear, -n, wash, Matte, cap);
+                    Panel(bed + n * WallRadius, root + n * WallRadius, b, front, n, wash, Matte, cap);
                     Panel(rear, a, peak, ridge, Y, cap);
                     Panel(front, b, peak, ridge, Y, cap);
                 }

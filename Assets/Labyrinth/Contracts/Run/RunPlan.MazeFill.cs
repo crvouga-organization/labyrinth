@@ -198,7 +198,13 @@ namespace Labyrinth.Contracts
                         else if (roll < 60) Stand(n, BuiltKind.Ruin, p.At - new Point(toward.X * .5f, toward.Z * .5f), new Point(.8f, .7f), .9f, look);
                     }
                     else if (roll < 45) Stand(n, BuiltKind.Statue, p.At - front * (deep * .35f), new Point(.95f, .95f), 4.2f, look);
-                    else if (roll < 80) Stand(n, BuiltKind.Plinth, p.At - front * (deep * .55f), Turned(p.Front, across * .85f, deep * .35f), .62f, look);
+                    else if (roll < 80)
+                    {
+                        // The column is 1.10 m across. Leave that much
+                        // aisle at either end for someone coming round it.
+                        float span = Edition >= 3 ? across - 1.10f : across * .85f;
+                        Stand(n, BuiltKind.Plinth, p.At - front * (deep * .55f), Turned(p.Front, span, deep * .35f), .62f, look);
+                    }
                     break;
                 case AreaKind.Flood:
                     Bank(n, p, look, roll < 80);
@@ -324,6 +330,9 @@ namespace Labyrinth.Contracts
             where = default;
             const float step = Maze.Pitch / (Cells - 1);
             Point corner = n.At - new Point(6, 6);
+            // The apron can reach the sill around one shoulder of a steep
+            // bank. A clear centreline alone does not leave it walkable.
+            bool apron = Edition >= 3 && n.Place.Gates != 0;
             Point Cell(int i) => corner + new Point(i % Cells, i / Cells) * step;
             for (int pass = 0; pass < 2; pass++)
             {
@@ -418,12 +427,23 @@ namespace Labyrinth.Contracts
                 for (int head = 0; head < tail; head++)
                 {
                     int i = line[head], x = i % Cells, z = i / Cells;
-                    if (x > 0) Step(i - 1);
-                    if (x < Cells - 1) Step(i + 1);
-                    if (z > 0) Step(i - Cells);
-                    if (z < Cells - 1) Step(i + Cells);
+                    if (x > 0) Step(i, i - 1);
+                    if (x < Cells - 1) Step(i, i + 1);
+                    if (z > 0) Step(i, i - Cells);
+                    if (z < Cells - 1) Step(i, i + Cells);
                 }
-                void Step(int i) { if (!walls[i] && !seen[i]) { seen[i] = true; line[tail++] = i; } }
+                void Step(int from, int i)
+                {
+                    if (walls[i] || seen[i]) return;
+                    if (apron)
+                    {
+                        if (float.IsNaN(level[from])) level[from] = island.Sample(Cell(from)).Y;
+                        if (float.IsNaN(level[i])) level[i] = island.Sample(Cell(i)).Y;
+                        if (MathF.Abs(level[from] - level[i]) > step * Maze.LaneGrade) return;
+                    }
+                    seen[i] = true;
+                    line[tail++] = i;
+                }
             }
         }
         readonly List<Spot> beside = new List<Spot>();   // of the court being built on

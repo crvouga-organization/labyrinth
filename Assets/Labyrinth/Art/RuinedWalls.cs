@@ -18,6 +18,7 @@ namespace Labyrinth.Art
             if (atlas.Ruins == null) return;
             var roofs = new HashSet<int>();
             BondedWalls(atlas);
+            PaveLanding(atlas, island.EntranceLanding());
             var fall = Overturn(atlas);
             foreach (var s in atlas.Ruins.Sites)
             {
@@ -45,6 +46,9 @@ namespace Labyrinth.Art
                 {
                     case Feature.Mechanism:
                         mechanisms = true;
+                        break;
+                    case Feature.Watchtower when IslandRelief.For(island).Watch is GateWatch watch:
+                        SignalTower(watch, s, atlas);
                         break;
                     case Feature.Shrine:
                     case Feature.Watchtower:

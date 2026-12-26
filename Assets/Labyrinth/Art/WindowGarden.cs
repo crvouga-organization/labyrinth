@@ -109,13 +109,13 @@ namespace Labyrinth.Art
         // A leaf turns its face into the light above the sill. Lift
         // the older midrib and let its two shoulders droop towards
         // the soil. The seven shared corners keep the edges smooth.
-        void GardenLeaf(V root, V shaft, V outwards, float age, int green)
+        void GardenLeaf(V root, V shaft, V outwards, float age, int green, float spread = 1)
         {
             V axis = V.Normalize(shaft);
             V side = V.Normalize(V.Cross(outwards+Y*(.81f+1.53f*age),axis));
             V face = V.Cross(axis,side);
             V curl = face*(.019f+.039f*age);
-            V width = side*(.024f+.016f*age);
+            V width = side*((.024f+.016f*age)*spread);
             int low = Tint(green,.49f), high = Tint(green,1.28f-.18f*age);
             int baseIndex = Add(root,face,low,Leaf);
             int rib = Add(root+shaft*.48f+curl,face,high,Leaf);

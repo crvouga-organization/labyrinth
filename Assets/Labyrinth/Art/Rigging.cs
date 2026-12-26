@@ -8,10 +8,11 @@ namespace Labyrinth.Art
     // frame. Locate the free cloth from the same hoists in those two frames.
     public readonly struct Pennants
     {
-        internal static readonly V Fore = new V(0,0,.85f), Main = new V(0,0,-4.65f);
-        internal static readonly V Boat = new V(-1.12f,0,-3.15f);
+        internal static readonly V Fore = new V(ShipLayout.Foremast.X, 0, ShipLayout.Foremast.Z);
+        internal static readonly V Main = new V(ShipLayout.Mainmast.X, 0, ShipLayout.Mainmast.Z);
+        internal static readonly V Boat = new V(LaunchLayout.Mast.X,0,LaunchLayout.Mast.Z);
         internal const float ForeHeight = 11.95f, MainHeight = 14.15f;
-        internal const float BoatHeight = 6.07f, BoatScale = .68f;
+        internal const float BoatHeight = LaunchLayout.MastHeight - .03f, BoatScale = .68f;
         internal static V Rake(float h) => new V(0,h,-Max(0,h-1.9f)*.052f);
 
         internal static V Hem(float t, float h) =>
@@ -246,66 +247,31 @@ namespace Labyrinth.Art
             }
         }
 
-        void Cabin(V p)
-        {
-            Box(p+Y*1.04f,3.55f,2.08f,2.88f,Pine);
-            V front = p+Z*1.455f;
-            for (int i = 0; i < 8; i++)
-                Box(front+X*((i-3.5f)*.139f)+Y*.97f,.133f,1.91f,.078f,Tint(Teak,.88f+.03f*i));
-            foreach (int s in Sides)
-            {
-                Box(front+X*(s*.62f)+Y*.99f,.127f,1.98f,.157f,Umber);
-                Spar(front+X*(s*.115f)+Y,front+X*(s*.115f)+Y+Z*.1f,.064f,.058f,Gold,Metal);
-                V window = front+X*(s*1.18f)+Y*1.22f;
-                Spar(window,window+Z*.035f,.328f,.328f,Iron,Metal,16);
-                // Two lights fill the ring between them. Their corners end
-                // under the brass, and somebody may have left a lamp inside.
-                foreach (bool tall in new[] { false,true })
-                {
-                    V half = X*(tall ? .166f : .272f), rise = Y*(tall ? .272f : .166f), at = window+Z*(tall ? .037f : .039f);
-                    Panel(at-half-rise,at+half-rise,at+half+rise,at-half+rise,Z,0x182632,Matte,0x5a7b91);
-                }
-                Hoop(window+Z*.051f,X,Y,.314f,.046f,Brass,Metal);
-                foreach (V axis in new[] { X,Y })
-                    Beam(window-axis*.28f+Z*.044f,window+axis*.28f+Z*.044f,.027f,Gold,Metal);
-                for (int k = 0; k < 5; k++)
-                {
-                    V a = p+X*(s*k*.383f)+Y*(2.39f-.013f*k*k);
-                    V b = p+X*(s*(k+1)*.383f)+Y*(2.39f-.013f*(k+1)*(k+1));
-                    Slab((a+b)*.5f,b-a,Y*.131f,Z*3.125f,k == 4 ? Teak : Red);
-                    Beam(a+Z*1.57f,b+Z*1.57f,.062f,Brass,Metal);
-                }
-            }
-            // One lamp burns by the door for whoever comes home after dark.
-            V hook = front+new V(.78f,1.93f,.1f), drop = hook+Z*.21f;
-            Beam(hook-Z*.05f,drop+Z*.03f,.034f,Iron,Metal);
-            Beam(hook-Y*.17f,drop-Y*.012f,.024f,Iron,Metal);
-            Spar(drop-Y*.09f,drop,.009f,.009f,Iron,Metal,5,false);
-            Lantern(drop-Y*.44f,.58f);
-        }
-
         void Coil(V floor, float r)
         {
-            // Lay five turns on the deck. The three strands revolve once
-            // every 29 cm along the rope, independently of the coil radius.
-            // Equal arc steps keep the outer lay as round as the eye.
-            const int steps = 208, sides = 9;
-            const float width = .252f, turns = 5;
+            // A heavy warp makes five turns. A painter or fall uses
+            // narrower line and fewer turns so there is still an eye.
+            // Share nine corners between three strands and limit steps
+            // by the length of their lay, including on the small boat.
+            const int sides = 9;
+            int turns = (int)Round(5*Sqrt(r/.34f));
+            float width = r*.7412f, lay = width/turns/.0504f;
             float inner = r-width, length = (inner+r)*.5f*Tau*turns;
+            int steps = (int)Ceiling(Max(26*turns,length/(.0398f*lay)));
             int first = vertices.Count;
             for (int i = 0; i <= steps; i++)
             {
                 float t = i/(float)steps, radius = Sqrt(inner*inner+t*(r*r-inner*inner));
                 float a = Tau*turns*(radius-inner)/width;
                 V radial = X*Cos(a)+Z*Sin(a);
-                V center = floor+Y*.0245f+radial*radius;
+                V center = floor+Y*(.0245f*lay)+radial*radius;
                 for (int j = 0; j < sides; j++)
                 {
                     float b = Tau*j/sides;
-                    float strand = 3*(b-Tau*t*length/.29f);
+                    float strand = 3*(b-Tau*t*length/(.29f*lay));
                     V normal = radial*Cos(b)-Y*Sin(b);
                     V tangent = -radial*Sin(b)-Y*Cos(b);
-                    V p = center+normal*(.0228f+.0018f*Cos(strand));
+                    V p = center+normal*((.0228f+.0018f*Cos(strand))*lay);
                     V n = V.Normalize(normal+tangent*(.36f*Sin(strand)));
                     float tone = (.83f+.14f*Cos(strand))*(.8f+.25f*n.Y);
                     Add(p,n,Tint(0xcba977,tone),Cloth);

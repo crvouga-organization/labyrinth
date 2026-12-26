@@ -14,10 +14,14 @@ namespace Labyrinth.Contracts
         // in them. Nobody burns charcoal under a crown or hangs a sign behind
         // a trunk. Surveyed stems are part of the chart and stay, except where
         // they would stand in a door.
-        internal static Woods Cleared(IIsland island, RunPlan plan)
+        internal static Woods Cleared(IIsland island, RunPlan plan, bool cold)
         {
-            var left = Thin(island, For(island), plan);
-            return new Woods(plan.Card.Cold ? AtHome(island, left, true) : left);
+            var whole = For(island);
+            var left = Thin(island, whole, plan);
+            // A cold spell changes the snow on a crown. It cannot turn the
+            // alder on the riverbank into a pine between two expeditions.
+            return new Woods(!whole.RegionalFlora && cold ? AtHome(island, left, true) : left,
+                             whole.RegionalFlora, whole.StandHistory);
         }
 
         // How far somebody steps out of a door, and half the room that takes.
@@ -41,17 +45,38 @@ namespace Labyrinth.Contracts
             return (from + way * u).Distance(t.At) < room + t.Radius;
         }
 
+        // Indices in this stand. The close, terrain-fitted roots have
+        // to leave the very same opening as the trunk and crown.
+        public IReadOnlyList<int> AtDoors(IIsland island)
+        {
+            List<int> found = null;
+            foreach (var (sill,outward) in Doors(island))
+            {
+                Point end = sill+outward*DoorStep;
+                foreach (int i in Along(sill,end,DoorRoom+Stoutest))
+                    if (Reaches(this[i],sill,end,DoorRoom)) (found ??= new List<int>()).Add(i);
+            }
+            return found == null ? Array.Empty<int>() : found;
+        }
+
         static Trunk[] Thin(IIsland island, Woods whole, RunPlan plan)
         {
             var gone = new bool[whole.Count];
-            void Fell(Point from, Point to, float room, bool surveyed = false)
+            void Fell(Point from, Point to, float room)
             {
                 foreach (int i in whole.Along(from, to, room + Stoutest))
-                    if ((surveyed || !whole[i].Surveyed) && Reaches(whole[i], from, to, room)) gone[i] = true;
+                    if (!whole[i].Surveyed && Reaches(whole[i], from, to, room)) gone[i] = true;
             }
-            foreach (var (sill, outward) in Doors(island)) Fell(sill, sill + outward * DoorStep, DoorRoom, true);
+            foreach (int i in whole.AtDoors(island)) gone[i] = true;
             foreach (var s in plan.Spots)
             {
+                if (s.Kind == SpotKind.Hut && plan.Hut is WoodlandHut hut)
+                {
+                    Fell(hut.Center, hut.Center, WoodlandHut.Pad + .65f);
+                    Fell(hut.Center, hut.Foot, WoodlandHut.Reach + .4f);
+                    continue;
+                }
+                if (s.AtCounter && s.Arg == (byte)Person.Sedge) continue;
                 // Room to stand round it, and a way to see it from the front.
                 bool house = s.Ring == Ring.None && (s.Kind == SpotKind.Place || s.Kind == SpotKind.Person);
                 Fell(s.At, s.At, s.Solid + (house ? 2.4f : 1.7f));

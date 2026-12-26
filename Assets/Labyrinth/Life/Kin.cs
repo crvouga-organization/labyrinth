@@ -6,8 +6,8 @@ namespace Labyrinth.Life
 {
     // The rest of each household. The chart counts the mouths, the room says
     // whether another bed can be unrolled on its floor, and age, trade, hour
-    // and weather decide what somebody does between waking and dusk. Nothing
-    // here touches the householders' errands or the stock of the town.
+    // and weather decide what somebody does between waking and dusk. Guests
+    // at an operating inn can share the kitchen's surplus drinking water.
     public sealed partial class Village
     {
         internal enum Pastime : byte { Mend, Sweep, Doorstep, Tavern, Angle, Talk, Play, Fetch }
@@ -54,6 +54,7 @@ namespace Labyrinth.Life
         List<Relative> Kin(ISettlement town, int most)
         {
             var kin = new List<Relative>();
+            var shaft = MillShaft.For(town);
             for (int i = 0; i < town.Homes.Count; i++)
             {
                 var lease = town.Homes[i];
@@ -67,7 +68,7 @@ namespace Labyrinth.Life
                     var own = new Home(home, at);
                     return ground.Clear(at, home.Turn, Shoulder, home.Plot, own) && ground.Clear(home.Turn, at, Shoulder, home.Plot, own);
                 }
-                foreach (var (bed, headward) in Beds(lease, home, new Interior(lease, home.Walls), Open))
+                foreach (var (bed, headward) in Beds(lease, home, new Interior(lease, home.Walls, Market.For(island).ForgePlot), Open, shaft))
                     if (kin.Count < most)
                         kin.Add(new Relative(i, AgeOf(island.Seed, i, 1 + Place(kin, i)), new Home(home, bed), headward));
             }
@@ -84,7 +85,7 @@ namespace Labyrinth.Life
         // Unroll a mat clear of the walls, the furniture and the other mats,
         // with nobody asleep in the way from the door to another bed.
         internal static List<(Point Bed, Point Headward)> Beds(in Residence lease, in Home home, in Interior room,
-                                                                    Func<Point, bool> open)
+                                                                    Func<Point, bool> open, MillShaft shaft = default)
         {
             var found = new List<(Point, Point)>();
             Point n = home.Outward, u = n.Right, door = home.Door;
@@ -98,7 +99,30 @@ namespace Labyrinth.Life
                 taken.Add((at.Dot(u), -at.Dot(n), MathF.Abs(b.Half.Dot(u)), MathF.Abs(b.Half.Dot(n))));
             }
             Take(home.Bedding); Take(room.Bench.On(home.Floor)); Take(room.Seat.On(home.Floor)); Take(room.Cupboard.On(home.Floor));
+            foreach (var piece in room.PublicFittings()) Take(piece.On(home.Floor));
+            if (room.Loft.Built) Take(room.Loft.Flight);
+            if (lease.Work == Trade.Mill && shaft.Grist.Fitted)
+            {
+                Take(shaft.Pedestal.Box);
+                Take(shaft.Grist.Pit.Box);
+                Take(shaft.Grist.Frame.Box);
+            }
             var ways = new List<(Point From, Point To)> { (door, home.Turn), (home.Turn, home.Bed) };
+            if (room.Counter.Length > 0)
+            {
+                ways.Add((home.Turn, room.Caller));
+                ways.Add((home.Turn, room.ServiceTurn));
+                ways.Add((room.ServiceTurn, room.Host));
+            }
+            var shop = room.Service;
+            if (shop.Fitted)
+            {
+                Take(shop.Standing);
+                ways.Add((shop.Turn, shop.Aisle));
+                ways.Add((shop.Aisle, shop.Caller));
+                ways.Add((shop.Turn, shop.StaffTurn));
+                ways.Add((shop.StaffTurn, shop.Host));
+            }
             for (int mouth = 1; mouth < lease.Residents; mouth++)
             {
                 float best = float.NegativeInfinity;
@@ -119,6 +143,7 @@ namespace Labyrinth.Life
                         foreach (var (from, to) in ways) clear &= Beside(from, to, at) >= pass;
                         foreach (var (other, _) in found) clear &= Beside(home.Turn, at, other) >= pass;
                         clear &= Beside(home.Turn, at, home.Bed) >= pass;
+                        if (shop.Fitted) clear &= Beside(home.Turn, at, shop.Host) >= .75f;
                         // Far from the draught of the door, along a wall.
                         float score = z + .5f * MathF.Abs(x - middle) - .01f * turn;
                         if (!clear || score <= best || !open(at)) continue;
@@ -137,7 +162,7 @@ namespace Labyrinth.Life
             new Block(bed, new Point(MathF.Abs(headward.X) * Interior.MatLength + MathF.Abs(headward.Z) * Interior.MatWidth,
                                      MathF.Abs(headward.Z) * Interior.MatLength + MathF.Abs(headward.X) * Interior.MatWidth) * .5f, floor);
 
-        static float Beside(Point from, Point to, Point at)
+        internal static float Beside(Point from, Point to, Point at)
         {
             Point way = to - from;
             float t = way.Squared < 1e-6f ? 0 : Rules.Clamp((at - from).Dot(way) / way.Squared, 0, 1);
@@ -190,6 +215,8 @@ namespace Labyrinth.Life
         void FindHaunts(List<Relative> kin)
         {
             Port p = island.Port;
+            // Issued checkpoints address the original gathering places by index.
+            var street = p.Harbor.Bays == Harbor.IssuedBays ? null : new Conversation(settlement, ground);
             var kept = new List<(Point At, float Room)>
             {
                 (p.Seller, 1.2f), (p.Counter, 1.5f), (p.Landing, 2.1f), (p.Market, .9f), (ground.Well.Stance, 1.4f), (p.Exit, 1.2f)
@@ -209,6 +236,7 @@ namespace Labyrinth.Life
                 for (int i = 0; i < 9; i++)
                 {
                     Point spot = i == 0 ? at : at + Point.Forward(i * MathF.PI / 4) * .45f;
+                    if (street != null && kind == Pastime.Tavern && !street.Stance(spot, out _)) continue;
                     if (!Free(spot, room) || !Within(spot)) continue;
                     haunts.Add(new Haunt(kind, spot, facing, family));
                     return true;
@@ -262,24 +290,38 @@ namespace Labyrinth.Life
                     break;
                 }
             }
-            // Two rings of seats by the tavern door, each around its own talk.
-            int inn = -1;
-            for (int i = 0; i < settlement.Homes.Count; i++)
-                if (settlement.Homes[i].Work == Trade.Inn && (inn < 0 || settlement.Homes[i].Trips > settlement.Homes[inn].Trips)) inn = i;
+            // Gather outside while someone is crossing the tavern threshold.
+            int inn = Busiest(settlement, Trade.Inn);
             if (inn >= 0)
             {
                 var tavern = new Home(settlement.Homes[inn], island);
+                int beforeYard = haunts.Count;
                 for (int ring = 0; ring < 4; ring++)
                 {
                     int side = ring % 2 == 0 ? 1 : -1;
                     Point middle = tavern.Approach + tavern.Outward * (1.35f + 1.9f * (ring / 2)) + tavern.Outward.Right * (side * 2.35f);
                     float yaw = tavern.Outward.Yaw + side * .5f;
                     for (int seat = 0; seat < 3; seat++)
-                        Offer(Pastime.Tavern, middle + Point.Forward(yaw + seat * 2.094f) * .92f, middle);
+                        Offer(Pastime.Tavern, middle + Point.Forward(yaw + seat * 2.094f) * .92f, middle,
+                              room: street == null ? .85f : 1.25f);
                 }
+                // On a steep street a guest may have to look farther along
+                // the frontage for a place to wait in sight of the door.
+                if (street != null && haunts.Count - beforeYard < 2)
+                    for (int side = -1; side <= 1; side += 2)
+                    for (int i = 0; i < 18; i++)
+                    {
+                        Point at = tavern.Approach + tavern.Outward * (.95f * (i % 6)) +
+                                   tavern.Outward.Right * (side * (2.55f + 1.3f * (i / 6)));
+                        if (Offer(Pastime.Tavern, at, tavern.Door, room: 1.25f)) break;
+                    }
+                // A doorway without a yard still serves the table indoors.
+                // In that case offer the walk inside, never a stool in the lane.
+                if (street != null && haunts.Count == beforeYard && hall != null)
+                    haunts.Add(new Haunt(Pastime.Tavern, hall.Room.Turn, hall.Room.Table.Center, -1));
             }
-            // Pairs with news to tell, about the square.
-            for (int i = 0; i < 8; i++)
+            if (street != null) FindConversations(street, kin.Count, Free, Within);
+            else for (int i = 0; i < 8; i++)
             {
                 Point middle = p.Center + Point.Forward(i * .785f + 3 * Rules.Unit(island.Seed, 0x6b900)) * (2.6f + .7f * (i % 3));
                 Point apart = Point.Forward(i * 2.4f) * .52f;
@@ -398,6 +440,12 @@ namespace Labyrinth.Life
             m.Fatigue = r.Moving ? Math.Min(65535, m.Fatigue + 1 + r.LoadKg / 5) : Math.Max(0, m.Fatigue - 3);
             r.Fatigue = Rules.Clamp(m.Fatigue / 18000f, 0, 1);
             Pass(ref r, m);
+            if (r.Job != Job.Greet || m.Glance > 0) m.LastSeen = 0;
+            // The idle family's phase tracks a familiar neighbour's
+            // question. A walking greeting keeps its own footfall phase.
+            if (r.Job == Job.Greet && !r.Moving)
+                r.Motion.Phase = m.LastSeen > 0 && m.Partner == m.Familiar && Tick >= m.LastSeen
+                    ? MathF.Min(.999f, (Tick - m.LastSeen) / (float)AnswerDelay(r)) : 0;
             r.Metres += r.Position.Distance(before[r.Id].Position);
         }
 
@@ -405,15 +453,29 @@ namespace Labyrinth.Life
         // of their own house there lets them through first.
         bool Doorway(in Resident r, Mind m, bool leaving)
         {
+            int owner = r.Id < households ? r.Id : m.Family;
+            if (hall != null && r.Home.Plot == hall.Home.Plot && Crossing(r)) return true;
             for (int i = 0; i < people.Length; i++)
             {
-                if (i == r.Id || i != m.Family && minds[i].Family != m.Family) continue;
+                if (i == r.Id || i != owner && minds[i].Family != owner) continue;
                 ref readonly var mate = ref people[i];
                 if (mate.Errand == Errand.Leave) return true;
                 if (leaving && (mate.Errand == Errand.Bed && mate.Position.Distance(mate.Home.Bed) > .06f ||
                                 mate.Errand == Errand.Return && mate.Position.Distance(mate.Home.Approach) < 2.2f)) return true;
             }
             return false;
+        }
+
+        // Whoever has started down the single indoor turn gets out
+        // first. The returning householder has to yield here too.
+        bool HomeAgain(ref Resident r, Mind m)
+        {
+            if (r.Position.Distance(r.Home.Approach) < 2.2f && Doorway(r, m, leaving: false))
+            {
+                WaitInYard(ref r, m);
+                return false;
+            }
+            return Walk(ref r, m, r.Home.Approach, .045f);
         }
 
         void Pass(ref Resident r, Mind m)
@@ -423,8 +485,20 @@ namespace Labyrinth.Life
                 if (!Walk(ref r, m, r.Home.Bed, .05f, true)) return;
                 bool rising = !m.Up && Clock >= m.Wake && Clock < Rules.Dusk / 2;
                 if (m.Up && m.Work > 0) m.Work--;
-                bool again = m.Up && m.Work == 0 && Clock < Curfew(r) - 100 * Hz;
-                if ((rising || again) && !Doorway(r, m, leaving: true))
+                // Get back on both feet during the last part of a
+                // break. If the turn was occupied and they sat down
+                // again, allow the same rise after the way clears.
+                const int stand = Hz + 4;
+                bool outing = m.Up && Clock < Curfew(r) - 100 * Hz;
+                bool clear = (rising || outing && m.Work == 0) && !Doorway(r, m, leaving: true);
+                if (clear && r.Posture == Job.Sit) m.Work = stand;
+                if (outing && m.Work is > 0 and <= stand)
+                {
+                    Pause(ref r, m, Job.Rest, r.Position + m.Headward);
+                    r.Motion.Phase = 0;
+                    return;
+                }
+                if (clear)
                 {
                     m.Up = true;
                     Assign(ref r, m, Errand.Leave, r.Home.Approach);
@@ -433,8 +507,7 @@ namespace Labyrinth.Life
                 else
                 {
                     bool sleeping = (Clock >= Rules.Dusk || !m.Up) && Point.Forward(r.Yaw).Dot(m.Headward) > .9998f;
-                    if (sleeping && r.Job != Job.Sleep) Cue(Source.Resident, r.Id, LifeCue.Sleep, r.Motion);
-                    Pause(ref r, m, sleeping ? Job.Sleep : Job.Rest, r.Position + m.Headward);
+                    OnBedding(ref r, m, sleeping, m.Headward);
                     return;
                 }
             }
@@ -447,21 +520,19 @@ namespace Labyrinth.Life
                 m.Work = 60 * Hz;
                 return;
             }
-            // Somebody sitting looks up. They only get to their feet for work of their own.
+            if (VisitHall(ref r, m)) return;
+            // A greeting can be answered from a stool. When a shoulder
+            // actually presses in, get up and look for a quieter spot.
             if (Seated(r.Job) && r.Errand == Errand.Pastime)
             {
+                if (GiveWay(ref r, m)) { Wander(ref r, m); return; }
                 if (m.Glance == 0 && Tick >= m.Cooldown && (Tick + (ulong)r.Id * 3) % 7 == 0) Notice(ref r, m);
                 if (m.Glance > 0) m.Glance--;
             }
             else if (React(ref r, m)) return;
             if (r.Errand == Errand.Return)
             {
-                if (r.Position.Distance(r.Home.Approach) < 2.2f && Doorway(r, m, leaving: false))
-                {
-                    Pause(ref r, m, Job.Rest, r.Home.Door);
-                    return;
-                }
-                if (!Walk(ref r, m, r.Home.Approach, .045f)) return;
+                if (!HomeAgain(ref r, m)) return;
                 Assign(ref r, m, Errand.Bed, r.Home.Bed);
                 m.Work = 30 * Hz; // a rest and a bite before going out again
                 return;
@@ -509,11 +580,14 @@ namespace Labyrinth.Life
                     Pause(ref r, m, Job.Tend, haunt.Facing);
                     break;
                 default:
-                    Pause(ref r, m, Pose(haunt.Kind), haunt.Facing);
+                    // Wait outside a fitted kitchen with empty hands.
+                    // Notice already handles a neighbour in sight here.
+                    bool waiting = haunt.Kind == Pastime.Tavern && hall != null;
+                    Pause(ref r, m, waiting ? Job.Sit : Pose(haunt.Kind), haunt.Facing);
                     if (m.Glance > 0) r.Motion.Gaze = m.Attention;
                     if (haunt.Kind == Pastime.Sweep && m.Work % (2 * Hz) == 0)
                         Cue(Source.Resident, r.Id, LifeCue.Work, r.Motion, .16f);
-                    if (haunt.Kind == Pastime.Tavern) Chatter(r, m, .22f);
+                    if (!waiting && haunt.Kind == Pastime.Tavern) Chatter(r, m, .22f);
                     break;
             }
             if (--m.Work > 0) return;
@@ -524,14 +598,86 @@ namespace Labyrinth.Life
             Assign(ref r, m, Errand.Pastime, r.Home.Approach);
         }
 
-        // Two people talk when both are there. The first to come waits and looks about.
+        // A conversation needs the other end of this particular meeting
+        // place. Someone passing, carrying goods or already turning away
+        // cannot take the other side of a question.
+        static bool Waiting(in Resident r, Point at) =>
+            r.Errand == Errand.Pastime && r.LoadKg == 0 && !r.Moving &&
+            r.Job is Job.Greet or Job.Rest && r.Destination.Equals(at) && r.Position.Distance(at) < .12f;
+
+        int Companion(in Resident r, in Haunt haunt)
+        {
+            for (int i = households; i < before.Length; ++i)
+            {
+                ref readonly var p = ref before[i];
+                if (i == r.Id || !Waiting(p, haunt.Facing)) continue;
+                if (ground.Visible(r.Position, r.Y + .86f * r.Identity.Height, p.Position,
+                                   p.Y + .86f * p.Identity.Height)) return i;
+            }
+            return -1;
+        }
+
+        static bool Attends(in Resident a, in Resident b)
+        {
+            Point to = b.Position - a.Position;
+            return a.Gaze.Distance(b.Position) < .34f && Point.Forward(a.Yaw).Dot(to) > .82f * to.Length;
+        }
+
+        static ulong AnswerDelay(in Resident r) => (ulong)MathF.Round(Hz * (.74f + .15f * r.Patience));
+
+        static void Attend(Mind m, in Resident other, ulong until)
+        {
+            m.Partner = other.Id;
+            m.Attention = other.Position;
+            m.Cooldown = until;
+        }
+
         void Converse(ref Resident r, Mind m, in Haunt haunt)
         {
-            bool answered = false;
-            for (int i = households; i < before.Length; i++)
-                answered |= i != r.Id && before[i].Position.Distance(haunt.Facing) < .35f && !before[i].Moving;
-            Pause(ref r, m, answered ? Job.Greet : Job.Rest, haunt.Facing);
-            if (answered) Chatter(r, m, .34f);
+            int id = Companion(r, haunt);
+            if (id < 0)
+            {
+                m.LastSeen = 0;
+                Pause(ref r, m, Job.Rest, haunt.Facing);
+                return;
+            }
+
+            ref readonly var neighbour = ref before[id];
+            Pause(ref r, m, Job.Greet, neighbour.Position);
+            if (!Attends(r, neighbour) || !Attends(neighbour, r))
+            {
+                m.LastSeen = 0;
+                return;
+            }
+
+            // For a family member LastSeen records when a neighbour spoke
+            // to them here. Keep the tick across a save. The speaker's
+            // 0.57–0.76 s phrase leaves a short gap before an answer.
+            if (m.LastSeen > 0)
+            {
+                ulong delay = AnswerDelay(r);
+                if (m.Partner != id || Tick < m.LastSeen || Tick - m.LastSeen > delay) m.LastSeen = 0;
+                else if (Tick - m.LastSeen == delay)
+                {
+                    m.LastSeen = 0;
+                    m.Familiar = id;
+                    Sound(Source.Resident, r.Id, LifeCue.Greet, r.Position, r.Y + .86f * r.Identity.Height, .26f);
+                }
+                return;
+            }
+
+            // The other resident may already have turned to a new
+            // stimulus since this tick's shared observation.
+            Mind other = minds[id];
+            if (other.Glance > 0 || other.LastSeen > 0 || m.Familiar == id && Tick < m.Cooldown ||
+                Rules.Stream(m.Random, Tick) % (ulong)(6 * Hz) != 0) return;
+            float breath = m.Familiar == id ? .34f : .42f;
+            Sound(Source.Resident, r.Id, LifeCue.Greet, r.Position, r.Y + .86f * r.Identity.Height, breath);
+            ulong pause = Tick + (ulong)MathF.Round(Hz * (2.3f + r.Patience));
+            m.Familiar = id;
+            Attend(m, neighbour, pause);
+            Attend(other, r, pause);
+            other.LastSeen = Tick;
         }
 
         void Chatter(in Resident r, Mind m, float strength)

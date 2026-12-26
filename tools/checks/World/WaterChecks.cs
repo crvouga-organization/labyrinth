@@ -20,10 +20,15 @@ namespace Labyrinth.Checks
             // The parts do not need each other: water twin, water ice, water
             // marks, water adrift, water sight, water 7, water 12 and water 40 side by side
             // check what water alone does.
+            if (args.Length == 3 && args[1] == "brook" && ulong.TryParse(args[2], out ulong id))
+            {
+                CheckBrookSurface(Surveyor.Create(id, null, CancellationToken.None).First);
+                return;
+            }
             string only = args.Length == 2 ? args[1] : null;
             var islands = new[] { "7", "12", "40" };
             Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || islands.Contains(only)),
-                    "Use check water [twin|ice|marks|adrift|sight|7|12|40]");
+                    "Use check water [twin|ice|marks|adrift|sight|7|12|40|brook SEED]");
             bool Asked(string part) => only == null || only == part;
             if (Asked("twin")) CheckTwin();
             if (Asked("marks")) CheckMarks();
@@ -120,9 +125,122 @@ namespace Labyrinth.Checks
             Console.WriteLine($"seed {island.Seed}: sea from {low:F2} to {high:F2} m over {n} places, the picture at most {worst * 1000:F0} mm off");
         }
 
+        // Inspect the actual indexed surface. A wet first sounding used to
+        // be sunk and faded exactly like the far end of a reach.
+        // Across the running channel, gravel can share the flood
+        // survey's water level without being under today's current.
+        static void CheckGravel(IIsland island)
+        {
+            if (!(island is ILayeredIsland layers) || layers.Atlas?.Land == null) return;
+            var water = Waters.For(island);
+            int banks = 0, pools = 0, runs = 0;
+            foreach (var line in water.Brook.Reaches)
+            for (int i = 0; i < line.Length; i += 5)
+            for (int n = -4; n <= 4; n++)
+            {
+                var section = line[i];
+                var p = section.At + section.Way.Right * (n * .55f * (n < 0 ? section.Left : section.Right));
+                var ground = island.Sample(p);
+                if (ground.Depth <= .01f || ground.Water <= Harbor.Sea + .06f || ground.Flow.Squared <= .01f) continue;
+                var live = water.At(p, 0, 0);
+                if (live.Marine) continue;
+                bool inReach = water.Brook.Abreast(p, out var stream, out float share);
+                if (stream.Share <= .5f || MathF.Abs((p - stream.At).Dot(stream.Way)) >= 2) continue;
+                int cell = SurveyGrid.Index(layers.Frame.ToGeographic(p));
+                if ((uint)cell >= SurveyGrid.Count) continue;
+                var form = layers.Atlas.Land[cell].Form;
+                if (MathF.Abs(share) < .8f && stream.Level > ground.Y + .05f)
+                {
+                    Require(!live.Dry, $"{island.Seed} dried the middle of the brook at {p}");
+                    runs++;
+                }
+                if (inReach) continue;
+                if ((form & (Landform.Lake | Landform.Pond | Landform.Marsh | Landform.Sea)) != 0)
+                {
+                    Require(live.Level == ground.Water, $"{island.Seed} drained a neighbouring pool at {p}");
+                    pools++;
+                }
+                else if ((form & Landform.Channel) != 0)
+                {
+                    var frost = water.At(p, 0, 0, true);
+                    Require(live.Dry && live.Current.Squared == 0 && live.White == 0 && !frost.Frozen,
+                        $"{island.Seed} current or ice outside the channel at {p}, {share:F2} half-widths");
+                    banks++;
+                }
+            }
+            Console.WriteLine($"Brook {island.Seed} retained {runs} wet sections and {pools} pool levels, {banks} dry bank readings");
+        }
+
+        static void CheckBrookSurface(IIsland island)
+        {
+            CheckGravel(island);
+            var brook = Brook.For(island);
+            var heads = new System.Collections.Generic.HashSet<Point>();
+            int seams = 0, wet = 0, seeps = 0, most = 0;
+            foreach (var piece in WaterBrook.Build(island))
+            {
+                int detail = 0;
+                foreach (var v in piece.Cobbles)
+                {
+                    if (v.Spare == 0) continue;
+                    Point at = new Point(v.Position.X, v.Position.Z);
+                    float rise = v.Position.Y - island.Sample(at).Y;
+                    Require(rise >= -.036f && rise <= (v.Spare == 1 ? .171f : .431f) &&
+                            at.Distance(island.Port.Wheel) >= 4 && !island.Port.Bridge.Contains(at),
+                            $"seep detail outside the bed or in the works at {at}");
+                    detail++;
+                }
+                if (detail > 0)
+                {
+                    foreach (var index in piece.CobbleFaces) Require(index < piece.Cobbles.Length, "broken gravel mesh");
+                    Require(detail <= 1500, "excessive headwater detail");
+                    most = Math.Max(most, detail);
+                    seeps++;
+                }
+                foreach (var index in piece.Faces)
+                {
+                    ref readonly var c = ref piece.Corners[index];
+                    if (c.Speed <= 0 || c.Across != 0) continue;
+                    var p = new Point(c.Position.X, c.Position.Z);
+                    Require(c.White == 0 || c.Deep > 0, $"foam off the water at {p}");
+                    if (c.Travel < 0)
+                    {
+                        Require(c.Share == 0 && c.White == 0, $"exposed upstream edge at {p}");
+                        seams++;
+                    }
+                    if (c.Travel == 0 && c.Share > 127 && c.Deep > 0 && c.Position.Y > island.Sample(p).Y) heads.Add(p);
+                }
+            }
+            foreach (var line in brook.Reaches)
+            {
+                var head = line[0];
+                var ground = island.Sample(head.At);
+                if (ground.Depth > .01f && ground.Water > Harbor.Sea + .06f)
+                {
+                    Require(head.White == 0 && heads.Contains(head.At), $"seed {island.Seed}: missing head at {head.At}");
+                    // Move just the bank sample above the surface. The
+                    // current stays fixed while the gravel dries.
+                    Point flow = brook.Current(head.At);
+                    Require(brook.Over(head.At, ground.Y) > 0 && brook.Over(head.At, head.Level + .1f) < 0 &&
+                            flow.Equals(brook.Current(head.At)), $"wet bank contact disagrees at {head.At}");
+                    wet++;
+                }
+                for (int i = 1; i < line.Length; i++)
+                {
+                    var a = line[i - 1]; var b = line[i];
+                    Require(b.Level <= a.Level && (b.Travel > a.Travel || a.At.Equals(b.At)),
+                            $"seed {island.Seed}: stalled or uphill current at {b.At}");
+                    if (b.White > 0) Require(island.Sample(b.At).Depth > 0, $"dry fall at {b.At}");
+                }
+            }
+            Require(wet > 0 && seams > 0, $"seed {island.Seed}: no upstream water to inspect");
+            Console.WriteLine($"seed {island.Seed}: {wet} inland starts meet water, {brook.Reaches.Count} reaches run downhill, {seeps} seep beds (max {most} vertices)");
+        }
+
         static void CheckBrook(IIsland island, IIsland again)
         {
             var brook = Brook.For(island);
+            CheckBrookSurface(island);
             var twin = Brook.For(again);
             Require(brook.Reaches.Count == twin.Reaches.Count && brook.Stones.Count == twin.Stones.Count, "one island made two brooks");
             var atlas = ((ILayeredIsland)island).Atlas;
@@ -140,8 +258,7 @@ namespace Labyrinth.Checks
                     ref readonly var s = ref line[i];
                     Require(s.Level == twin.Reaches[r][i].Level && s.At.Equals(twin.Reaches[r][i].At), "one island made two brooks");
                     Require(float.IsFinite(s.Level) && s.Way.Finite && s.Left > 0 && s.Right > 0 && s.Speed > 0 && s.Speed < 6 && s.White is >= 0 and <= 1, "a broken brook");
-                    // It may stand a hand high behind a stone, never more.
-                    Require(s.Level <= before + .20f, $"seed {island.Seed}: a brook climbs {s.Level - before:F2} m at {s.At}");
+                    Require(s.Level <= before, $"seed {island.Seed}: a brook climbs {s.Level - before:F2} m at {s.At}");
                     before = MathF.Min(before, s.Level);
                     if (i > 0) fall = MathF.Max(fall, line[i - 1].Level - s.Level);
                 }
@@ -162,14 +279,18 @@ namespace Labyrinth.Checks
         static void CheckLaunch(IIsland island)
         {
             var waters = Waters.For(island);
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             float heave = 0, tilt = 0, jump = 0;
             Ride before = default;
             for (int k = 0; k < 6000; k++)
             {
                 float seconds = k * Rules.Seconds;
-                int phase = k % (2 * Harbor.Journey);
-                var ride = waters.Aboard(harbor.Boat(phase), Harbor.BoatHalfLength, Harbor.BoatHalfWidth, seconds, k / 6000f);
+                int phase = k % (2 * harbor.Crossing);
+                var pose = harbor.Passage(phase);
+                var ride = pose.Davits ? waters.Aboard(harbor,pose,seconds,k/6000f) :
+                    waters.Aboard(pose.Center, LaunchLayout.HalfHull, Harbor.BoatHalfWidth, seconds, k / 6000f);
+                if (pose.Davits && pose.Gathered == 0)
+                    Require(ride.Heave == 0 && ride.Roll == 0 && ride.Pitch == 0, "waves tugged a suspended tender");
                 heave = MathF.Max(heave, MathF.Abs(ride.Heave));
                 tilt = MathF.Max(tilt, MathF.Max(MathF.Abs(ride.Pitch), MathF.Abs(ride.Roll)));
                 if (k > 0) jump = MathF.Max(jump, MathF.Abs(ride.Heave - before.Heave));
@@ -183,7 +304,7 @@ namespace Labyrinth.Checks
         static void CheckVoices(IIsland island)
         {
             var waters = Waters.For(island);
-            var harbor = new Harbor(island.Port.Landing);
+            var harbor = island.Port.Harbor;
             var beach = waters.Heard(harbor.Landing, 40, 0);
             var maze = waters.Heard(island.Works.Entrance.Center, 40, 0);
             var brook = waters.Brook;
@@ -202,7 +323,7 @@ namespace Labyrinth.Checks
             float floor = island.Sample(court).Y, level = floor + .12f;
             int Wade(bool cold, float y, Point from)
             {
-                var marks = new WaterMarks(Waters.For(island), cold);
+                var marks = new WaterMarks(island, cold);
                 marks.Lay(court, 6, level);
                 for (int i = 0; i < 120; i++) marks.Body(1, from + new Point(i * .02f, 0), y, 1.8f, .2f, 1 + i / 60.0, 0);
                 marks.Strike(from, y, .5f, 3, 0);
@@ -210,6 +331,78 @@ namespace Labyrinth.Checks
                 foreach (var c in marks.Corners) if (c.Kind == WaterMarks.Ring) { rings++; Require(MathF.Abs(c.Position.Y - level) < .001f, "a ring off the water it lies on"); }
                 return rings / 4;
             }
+            // A lower-deck walker is below the waterline. The same
+            // contact in the channel must still scatter water.
+            var harbor = island.Port.Harbor;
+            Point inside = harbor.Ship + new Point(-.75f, 0);
+            var clothes = new Labyrinth.Motion.Drench();
+            clothes.Observe(island, inside, ShipLayout.Floor, 1);
+            Require(clothes.Amount == 0, "the hold soaked a dry coat");
+            clothes.Observe(island, harbor.Boat(harbor.Crossing/2), ShipLayout.Floor, 1);
+            Require(clothes.Amount == 1, "a coat ignored the open water");
+            clothes.Observe(island, inside, ShipLayout.Floor, 1);
+            Require(clothes.Amount > .9f && clothes.Amount < 1, "the hold must let a wet coat dry gradually");
+            var wake = new WaterMarks(island);
+            for (int j = 0; j < 60; ++j)
+                wake.Body(1, inside + new Point(0, -.02f*j), ShipLayout.Floor, 1.76f, .3f, 1 + j/60.0, 0);
+            wake.Strike(inside, ShipLayout.Floor, .65f, 2, 0);
+            Require(!wake.Fresh, "water spray in dry cargo space");
+            wake.Strike(harbor.Boat(harbor.Crossing/2), ShipLayout.Floor, .65f, 2, 0);
+            Require(wake.Fresh, "hull suppressed a splash in the fairway");
+
+            if (harbor.Davits)
+            {
+                CheckBilge(island);
+                var launch = harbor.Passage(Tender.UnderWay+10);
+                var coat = new Labyrinth.Motion.Drench();
+                var dry = new WaterMarks(island) { Cutter = launch };
+                for (int j = 0; j < 60; ++j)
+                {
+                    coat.Observe(island,launch.Center,launch.Sole,1f/60,launch);
+                    dry.Body(1,launch.Center,launch.Sole,1.76f,.3f,1+j/60.0,0);
+                }
+                dry.Strike(launch.Center,launch.Sole,.64f,2,0);
+                Require(!dry.Fresh && coat.Amount == 0,"a dry passenger was wading");
+                dry.Cutter = harbor.Passage(0);
+                dry.Strike(launch.Center,launch.Sole,.64f,2.1,0);
+                coat.Observe(island,launch.Center,launch.Sole,1,dry.Cutter);
+                Require(dry.Fresh && coat.Amount > 0,"moving the tender left a dry patch");
+
+                var pool = new WaterMarks(island);
+                int contacts = 0;
+                for (int k = 0; k <= 2*harbor.Crossing; ++k)
+                {
+                    double now = 1+k/(double)Rules.Hz;
+                    var pose = harbor.Passage(k);
+                    pool.Cutter = pose;
+                    pool.Hull(pose.Center,default,now,0);
+                    if (!pool.Take()) continue;
+                    for (int j = 0; j < pool.Corners.Length; j += 4)
+                    {
+                        var c = pool.Corners[j];
+                        if (c.Kind != WaterMarks.Ring || c.Motion.Z != (float)now) continue;
+                        var at = new Point(c.Position.X,c.Position.Z);
+                        int side = pose.Local(at).X > 0 ? 1 : -1;
+                        Require(at.Distance(pose.World(Tender.Oar(pose,side).Blade)) < .379f &&
+                            MathF.Abs(c.Position.Y-Harbor.Sea) < .001f,"oar pool detached from a blade");
+                        contacts++;
+                    }
+                }
+                Require(contacts == 8*Tender.Strokes,"missing or duplicate blade catches or releases");
+                Console.WriteLine($"{contacts} distinct wet blade contacts, dry seats and wet fairway");
+            }
+
+            // Move just the hull. A fallen sailor's low eye should meet
+            // the very same wave it was protected from a moment earlier.
+            var eye = new Vector3(inside.X, ShipLayout.Floor + .56f, inside.Z);
+            var facts = new FrameFacts();
+            var sea = Waters.For(island);
+            float before = sea.Sea(inside, 2, .45f);
+            facts.Moor(harbor);
+            Require(facts.Under(sea, eye, 2, .45f) == 0, "submerged camera in the hold");
+            facts.Moor(new Harbor(harbor.Landing + new Point(0, 20), harbor.Bays));
+            Require(facts.Under(sea, eye, 2, .45f) > 0 && before == sea.Sea(inside, 2, .45f),
+                "moving the ship changed the sea");
             int wet = Wade(false, floor, court), high = Wade(false, level + .4f, court), past = Wade(false, floor, court + new Point(-9, 0)), ice = Wade(true, floor, court);
             Require(wet > 3 && high == 0 && past == 0 && ice == 0, $"{wet} rings in the court, {high} over it, {past} beside it, {ice} on ice");
             Console.WriteLine($"two seconds of wading in 12 cm of laid water leave {wet} rings, and none over it, beside it or on ice");
@@ -260,7 +453,7 @@ namespace Labyrinth.Checks
                     if (open == 0) dry++;
                     parts += System.Numerics.BitOperations.PopCount((uint)open);
                 }
-                Point deck = new Harbor(island.Port.Landing).Boat(0);
+                Point deck = island.Port.Harbor.Boat(0);
                 Require(sight.Open(new Vector3(deck.X, 3, deck.Z)) == all, "part of the sea is missing from the deck");
                 Require(dry > places / 10, $"seed {seed}: only {dry} of {places} courts hide the sea");
                 Console.WriteLine($"seed {seed}: {dry} of {places} courts draw no sea, {parts / places:F1} of {SeaGrid.Parts} parts on average");
@@ -281,12 +474,13 @@ namespace Labyrinth.Checks
             }
         }
 
-        // The first island from the seventh on whose first run is a cold one.
+        // One surveyed cold brook, then the same brook in a mild winter.
         static void CheckIce()
         {
-            ulong seed = 7;
-            while (!Themes.Card((Theme)new RunPlan.Dice(seed, 0x52554e).Below((int)Theme.Count)).Cold) seed++;
-            using var trials = new HuntTrials(Surveyor.Create(seed, null, CancellationToken.None));
+            const ulong seed = 18;
+            var chart = Surveyor.Create(seed, null, CancellationToken.None);
+            CheckColdSpell(chart.First);
+            using var trials = new HuntTrials(chart);
             float under = trials.Ice(out float off, out int places);
             Console.WriteLine($"seed {seed}: somebody stood {MathF.Abs(off) * 100:F0} cm off the ice over {under * 100:F0} cm of water, one of {places} such places");
         }

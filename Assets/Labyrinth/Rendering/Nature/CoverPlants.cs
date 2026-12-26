@@ -11,7 +11,8 @@ namespace Labyrinth.Rendering
     internal enum PlantKind : byte
     {
         Fern, Buckler, Bracken, Broadleaf, Laurel, Willow, Berry, Nettle, Dock,
-        Dandelion, Celandine, Daisy, Thrift, Periwinkle, Sorrel, Reed, Rush, Wrack, Marguerite, Count
+        Dandelion, Celandine, Daisy, Thrift, Periwinkle, Sorrel, Reed, Rush, Wrack, Marguerite,
+        Rosette, BeachFig, Saltwort, Oat, Plume, Tussock, Count
     }
 
     // One corner, 24 bytes. Place in quarters of a metre by four, and how far
@@ -21,16 +22,16 @@ namespace Labyrinth.Rendering
     {
         public short X, Y, Z, Sway;
         public sbyte NX, NY, NZ, Sky, TX, TY, TZ, Side;
-        public byte Page, Phase, Weed, Old;      // Weed: cast up by the sea, brown and wet
+        public byte Page, Phase, Skin, Old;      // painted leaf 0, solid 128, wrack 255
         public ushort U, V;
         public const int Size = 24;
         public const float Metres = 4;
     }
 
     // Small plants put together from the painted leaf pages. A fern is a
-    // rosette of bent fronds, a bush a dome of sprays, a herb a few stems.
+    // rosette of bent fronds, a bush a stool of shoots, a herb a few stems.
     // Metres throughout, the root at the origin.
-    internal static class CoverPlants
+    internal static partial class CoverPlants
     {
         public const int Count = (int)PlantKind.Count, Levels = 2;
 
@@ -69,7 +70,8 @@ namespace Labyrinth.Rendering
                     wide = Max(wide, new Point(c.X, c.Z).Length / 32767f * PlantCorner.Metres);
                 }
                 // Low herbs drop no shadow worth the draw.
-                all[k] = new Card(high, wide, high > .5f && (PlantKind)k is not (PlantKind.Dock or PlantKind.Marguerite));
+                all[k] = new Card(high, wide, high > .5f &&
+                    (PlantKind)k is not (PlantKind.Dock or PlantKind.Marguerite or PlantKind.Oat or PlantKind.Plume or PlantKind.Tussock));
             }
             return all;
         }
@@ -121,7 +123,7 @@ namespace Labyrinth.Rendering
             // as long. Such a card has two pieces.
             public const float Stem = .38f;
             public float Stretch = 1;
-            public bool Weed;       // Its cards are ribbons, which the shader cuts out. U is which, and how far across.
+            public byte Skin;       // Wrack ribbons use U for the ribbon index and lateral position.
             readonly ulong seed;
             public Sheaf(ulong seed) => this.seed = seed;
             public float Draw(int leaf, int n) => Rules.Unit(seed, (ulong)(16 * leaf + n));
@@ -133,14 +135,23 @@ namespace Labyrinth.Rendering
             void Add(V p, float s, float sway, V n, float sky, V along, float u, float v, int page, float phase, float old)
             {
                 const float k = 1 / PlantCorner.Metres;
-                if (Weed) { u = (Drawn % 8 + (Corners.Count & 1)) / 8f; v = s; }
+                if (Skin == 255) { u = (Drawn % 8 + (Corners.Count & 1)) / 8f; v = s; }
                 Corners.Add(new PlantCorner
                 {
                     X = Wide(p.X * k), Y = Wide(p.Y * k), Z = Wide(p.Z * k), Sway = Wide(sway),
                     NX = Thin(n.X), NY = Thin(n.Y), NZ = Thin(n.Z), Sky = Thin(sky),
                     TX = Thin(along.X), TY = Thin(along.Y), TZ = Thin(along.Z), Side = 127,
-                    U = Share(u), V = Share(v), Page = (byte)page, Phase = (byte)(phase * 255), Weed = (byte)(Weed ? 255 : 0), Old = (byte)(old * 255)
+                    U = Share(u), V = Share(v), Page = (byte)page, Phase = (byte)(phase * 255), Skin = Skin, Old = (byte)(old * 255)
                 });
+            }
+
+            // A modelled surface carries its linear colour in the coordinates
+            // otherwise used to sample a leaf and vary its age. All joints
+            // of a stem share the same phase, including the side branches.
+            public void Flesh(V p, V n, V across, V colour)
+            {
+                Add(p, 0, .32f * p.Y * p.Y, n, Min(1, .59f + 2 * p.Y), across, colour.X, colour.Y, 0,
+                    Draw(0, 0), colour.Z);
             }
 
             // A strip that leaves the root at an angle and bows as it goes.
@@ -190,13 +201,16 @@ namespace Labyrinth.Rendering
                 case PlantKind.Fern: Rosette(g, Fern0, near ? 9 : 5, near ? 3 : 2, 1.0f, 1.12f, .84f, near ? 1.15f : 1.9f); break;
                 case PlantKind.Buckler: Rosette(g, Fern1, near ? 8 : 5, near ? 3 : 2, 1.16f, .98f, .80f, near ? 1.15f : 1.8f); break;
                 case PlantKind.Bracken: Rosette(g, Bracken0, near ? 5 : 3, near ? 4 : 2, 1.30f, 1.35f, 1.22f, near ? 1 : 1.3f); break;
-                case PlantKind.Broadleaf: Dome(g, Broad, near ? 20 : 9, near, .42f, .62f, 1.02f); break;
-                case PlantKind.Laurel: Dome(g, Laurel, near ? 24 : 10, near, .40f, .60f, 1.0f); break;
-                case PlantKind.Willow: Dome(g, Willow, near ? 24 : 10, near, .38f, .62f, 1.0f); break;
-                case PlantKind.Berry: Dome(g, Berry, near ? 26 : 11, near, .38f, .54f, .94f); break;
+                case PlantKind.Broadleaf: Stool(g, Broad, near, .74f, .91f, .70f); break;
+                case PlantKind.Laurel: Stool(g, Laurel, near, .54f, .62f, .46f); break;
+                case PlantKind.Willow: Stool(g, Willow, near, .37f, 1.63f, 1.14f); break;
+                case PlantKind.Berry: Stool(g, Berry, near, .86f, .76f, .59f); break;
                 case PlantKind.Reed: Stand(g, near ? Reed0 : Reed0, Reed1, near ? 6 : 3, near ? 3 : 2, .22f, .92f); break;
                 case PlantKind.Rush: Stand(g, Rush0, Rush0, near ? 5 : 3, near ? 2 : 1, .10f, .95f); break;
-                case PlantKind.Wrack: g.Weed = true; Tangle(g, near ? 40 : 13, near ? 2 : 1, near ? 1 : 1.9f); break;
+                case PlantKind.Rosette: case PlantKind.BeachFig: case PlantKind.Saltwort: Succulent(g,kind,near); break;
+                case PlantKind.Tussock: RoughGrass(g,near); break;
+                case PlantKind.Oat: case PlantKind.Plume: Meadow(g,kind == PlantKind.Plume,near); break;
+                case PlantKind.Wrack: g.Skin = 255; Tangle(g, near ? 40 : 13, near ? 2 : 1, near ? 1 : 1.9f); break;
                 default:
                     ref readonly var herb = ref Herb(kind);
                     if (kind == PlantKind.Marguerite) g.Stretch = 2.9f;
@@ -220,20 +234,34 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // Sprays that point out of a dome. Each is lit as a piece of it.
-        static void Dome(Sheaf g, in LeafCell leaf, int count, bool near, float core, float reach, float size)
+        // The wands of the willow spring up and arch over the bank. A
+        // berry bush spreads from the same kind of stool, close to the
+        // ground. Side shoots start on an actual joint of their parent.
+        static void Stool(Sheaf g, in LeafCell leaf, bool near, float spread, float bow, float drop)
         {
-            for (int i = 0; i < count; i++)
+            int rods = near ? 7 : 4, parts = near ? 4 : 2;
+            var heart = new V(0, .21f, 0);
+            for (int i = 0; i < rods; i++)
             {
-                // Evenly over the half ball and a little below its rim.
-                float y = 1 - (i + .5f) / count * 1.12f, turn = i * Golden + .4f * (g.Draw(i, 1) - .5f);
-                float up = Asin(Rules.Clamp(y, -1, 1)), flat = Cos(up);
-                float inner = core * (.40f + .35f * g.Draw(i, 2));
-                var root = new V(Sin(turn) * flat * inner, .22f + (y + .1f) * inner * 1.15f, Cos(turn) * flat * inner) * size;
-                if (root.Y < .02f) root.Y = .02f;
-                float length = leaf.Height * (near ? .82f : 1.12f) * (.8f + .4f * g.Draw(i, 3)) * size * (reach / .6f);
-                g.Bow(leaf, root, turn, up * .85f + .22f, .55f * g.Draw(i, 4), length, length * leaf.Width / leaf.Height, near ? 2 : 1,
-                      2.4f * (g.Draw(i, 5) - .5f), new V(0, .18f, 0), .72f, .30f + .35f * Max(0, y), g.Draw(i, 6));
+                float turn = i * Golden + .32f * (g.Draw(i, 1) - .5f);
+                float rim = (i % 4 + g.Draw(i, 2)) * .25f;
+                float lift = 1.51f - spread * rim;
+                float length = leaf.Height * (1.34f + .32f * g.Draw(i, 3) - .31f * rim);
+                float phase = g.Draw(i, 4);
+                V root = new V(Sin(turn), 0, Cos(turn)) * (.12f * rim);
+                int first = g.Corners.Count;
+                g.Bow(leaf, root, turn, lift, bow * (.65f + .45f * rim), length,
+                      leaf.Width * (near ? .81f : 1.08f), parts, .43f * (g.Draw(i, 5) - .5f),
+                      heart, .58f, .30f, phase);
+                int joint = first + parts;
+                V fork = (Place(g.Corners[joint]) + Place(g.Corners[joint+1])) * .5f;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float angle = turn + side * (.85f + .65f * g.Draw(i, 7 + side));
+                    float reach = length * (.48f + .17f * g.Draw(i, 10 + side));
+                    g.Bow(leaf, fork, angle, lift * .56f, drop, reach, leaf.Width * (near ? .63f : .78f),
+                          near ? 2 : 1, side * .57f, heart, .70f, .52f, phase);
+                }
             }
         }
 

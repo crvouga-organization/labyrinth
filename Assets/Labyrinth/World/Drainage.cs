@@ -121,7 +121,53 @@ namespace Labyrinth.World
             }
         }
 
-        internal void Inundate(LandCell[] survey, float rain)
+        // A valley must gather a perennial catchment before its tributaries
+        // can sustain exposed water. Work back from those outlets, then
+        // downstream from the divides. Reuse the spent sediment workspace.
+        internal const int MinimumSource = 48;
+        const int Perennial = 360;
+
+        void Collect(float normal)
+        {
+            Array.Clear(load, 0, Length);
+            for (int j = 0; j < count; j++)
+            {
+                int i = order[j], n = next[i];
+                // Negative values encode the depth to saturated ground in
+                // centimetres, offset by one to leave zero for disconnected
+                // slopes. Beyond the wet valley floor allow a 2% recession
+                // plus 4 cm per metre climbed. Only shallow seepage can
+                // sustain a runnel through the weathered surface layer.
+                if (area[i] >= Perennial) load[i] = -1;
+                else if (area[i] >= MinimumSource && load[n] < 0)
+                {
+                    int recession = Round(2 * At(i).Distance(At(n)) + .04f * (level[i] - level[n]));
+                    int depth = -load[n] - 1 + recession;
+                    if (depth <= 36 + normal * .08f) load[i] = -1 - depth;
+                }
+            }
+            // Steeper, wetter hollows need less contributing area. Once
+            // collected, a runnel crosses gentler ground and pond spillways
+            // without disappearing. Positive values are cut depths in cm.
+            for (int j = count - 1; j >= 0; j--)
+            {
+                int i = order[j], n = next[i];
+                if (load[i] == 0) continue;
+                if (load[i] < 0)
+                {
+                    float grade = (level[i] - level[n]) * .01f / At(i).Distance(At(n));
+                    float runoff = Saturate(normal / 400 + grade * 1.5f);
+                    if (area[i] < Round(112 - 64 * runoff)) continue;
+                    load[i] = 5 + Round(3 * runoff + 4 * Saturate((area[i] - MinimumSource) / 260f));
+                }
+                int capacity = area[i] < Perennial ? 8 + (area[i] - MinimumSource) * 42 / (Perennial - MinimumSource)
+                                                  : 44 + Math.Min(45, area[i] / 52);
+                load[i] = Math.Min(load[i], capacity);
+                if (next[n] != Ocean) load[n] = Math.Max(load[n], load[i] + 12);
+            }
+        }
+
+        internal void Inundate(LandCell[] survey, float rain, float normal = 160)
         {
             for (int i = 0; i < Length; i++)
             {
@@ -129,6 +175,7 @@ namespace Labyrinth.World
                 survey[i].Downstream = next[i];
                 if (next[i] == Ocean) survey[i].Form |= Landform.Sea;
             }
+            Collect(normal);
             float supply = MathF.Sqrt(rain / 160);
             for (int j = 0; j < count; j++)
             {
@@ -140,16 +187,17 @@ namespace Labyrinth.World
                     e.Stage = level[i];
                     continue;
                 }
-                if (area[i] < 360) continue;
+                if (load[i] <= 0) continue;
                 // Keep flood head and old incision independent of the season.
                 e.Stage = level[i];
-                e.Bed = (short)(e.Stage - 44 - Math.Min(45, area[i] / 52));
+                e.Bed = (short)(e.Stage - load[i]);
                 float fall = (level[i] - level[n]) * 0.01f;
                 if (fall <= 0) continue;
                 survey[i].Form |= Landform.Channel;
                 if (next[n] == Ocean) Outfall(i, n);
+                float section = MathF.Sqrt(Math.Min(50, load[i]) / 50f);
                 float speed = MathF.Min(2.9f, (0.48f + MathF.Sqrt(fall) * 0.78f +
-                                 0.009f * MathF.Sqrt(area[i])) * supply);
+                                 0.009f * MathF.Sqrt(area[i])) * supply * section);
                 var v = (At(n) - At(i)).Unit * speed;
                 e.Vx = (sbyte)Round(v.X * 40);
                 e.Vz = (sbyte)Round(v.Z * 40);

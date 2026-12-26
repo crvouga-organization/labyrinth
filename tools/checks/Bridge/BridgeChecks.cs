@@ -214,7 +214,7 @@ namespace Labyrinth.Checks
                 int seat = start.Seat;
                 Require(start.Island.Seed == seed && start.Authority.Equals(Installed) &&
                     start.Crew.Count == Rules.Crew && start.Crew[seat].Online && start.Tick == 0 &&
-                    new Harbor(start.Island.Port.Landing).OnShip(start.Crew[seat].Position) &&
+                    start.Island.Port.Harbor.OnShip(start.Crew[seat].Position) &&
                     !start.Cargo.Visible && !start.Won && start.EarlierVoyages.Count == 0, "unseated welcome");
                 var originalActors = start.Actors.ToArray();
                 session.Advance(new Command(1, default, 1.25f, action: Verb.Call));

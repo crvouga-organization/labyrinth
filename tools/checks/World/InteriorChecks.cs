@@ -16,14 +16,16 @@ namespace Labyrinth.Checks
             var town = (ISettlement)island;
             var sites = island.Atlas.Town.Sites;
             var records = sites.Where(s => s.Kind == Feature.Resident).ToArray();
+            CheckIronTrade(island, records);
             var ground = new Ground(town, !town.Port.Abandoned);
-            var frame = new MotionFrame { Boat = new Harbor(town.Port.Landing).Berth };
+            var steps = new Audio.RoomSound(town);
+            var frame = new MotionFrame { Boat = town.Port.Harbor.Berth };
             for (int d = 0; d < (int)DoorId.Count; d++)
                 frame.Guides[d] = Mechanics.Drive((DoorId)d, island.Works, default, false, false, false);
             using var contacts = new Journey.SurveyContacts();
             contacts.Bind(town, frame);
             var report = new ContactReport();
-            int cross = 0, front = 0, damp = 0, occupied = 0, changedWall = 0;
+            int cross = 0, front = 0, damp = 0, occupied = 0, vacant = 0, changedWall = 0, served = 0;
             float walk = 0;
             // Change only the prevailing wind. Keep geology, the actual
             // lots, work, water, people and the dated charter in place.
@@ -32,7 +34,16 @@ namespace Labyrinth.Checks
             Array.Copy(land.Cells, reversed.Cells, land.Cells.Length);
             foreach (var plot in town.Plots)
             {
-                if (!Interior.AtPlot(town, plot.Walls, out var room)) continue;
+                Require(Interior.Shell(town, plot, out var room), $"Lost threshold at {plot.Door} on {town.Seed}");
+                if (!room.Furnished)
+                {
+                    Require(!Interior.AtPlot(town, plot.Walls, out _) && !room.PublicFittings().Any() && room.RangeSide == 0,
+                            $"Unoccupied lease furnished at {plot.Door} on {town.Seed}");
+                    CheckRoomSound(town, steps, room, -1);
+                    WalkVacancy(town, plot, room, ground, contacts, frame, report);
+                    vacant++;
+                    continue;
+                }
                 int id = Array.FindIndex(records, r => island.Frame.ToWorld(r.At).Distance(room.Bed) < .001f);
                 string tag = $"island {town.Seed} resident {id}";
                 Require(id >= 0 && Interior.TryGet(town, id, out var same) && same.Bed.Equals(room.Bed),
@@ -58,7 +69,7 @@ namespace Labyrinth.Checks
                 {
                     var moved = new Residence(h.Plot, h.Approach, h.Door, h.Outward, otherBed, h.Sill, h.Floor,
                         h.Work, h.Workplace, h.Founded, h.Residents, h.WorkMetres, h.Income, h.Shortfall, h.Stores, h.Trips);
-                    Require(RoomSurvey.Clear(moved, town.Plots, town.Drive) && !Households.ValidBed(island, town, moved, plot) &&
+                    Require(Interior.Clear(moved, town.Plots, town.Drive) && !Households.ValidBed(island, town, moved, plot) &&
                             moved.Approach.Equals(home.Approach) && moved.Workplace.Equals(h.Workplace) &&
                             new Interior(moved, plot.Walls).Threshold.Equals(room.Threshold),
                             $"Wind failed to move only the interior of {tag}");
@@ -79,7 +90,7 @@ namespace Labyrinth.Checks
                 foreach (var part in parts)
                     Require(!Overlap(room.Bedding, part), $"Sleeping through solid at {part.Center} on {tag}");
                 var furniture = new[] { room.Bench, room.Seat, room.Cupboard };
-                foreach (var item in furniture)
+                foreach (var item in furniture.Concat(room.PublicFittings()))
                 {
                     var block = item.On(h.Floor);
                     Require(parts.Count(part => Overlap(block, part)) == 1 &&
@@ -89,6 +100,25 @@ namespace Labyrinth.Checks
                 }
                 Point jamb = h.Door + u * .68f;
                 float eye = room.Floor + 1.56f;
+                if (room.Service.Grindstone.Length > 0)
+                {
+                    Point stone = room.Service.Spindle, n = room.Service.Grindstone.Face;
+                    float axis = room.Floor + ServiceBay.SpindleHeight;
+                    Require(!contacts.Clear(stone - n * .32f, axis, stone + n * .32f, axis) &&
+                            contacts.Clear(stone - n * .32f, eye, stone + n * .32f, eye),
+                            $"Wrong grindstone section at {tag}");
+                }
+                if (room.RangeSide != 0)
+                {
+                    Point pipe = room.Flue, axis = room.Cupboard.Face, clear = axis.Right * (room.RangeSide * .145f);
+                    Point a = pipe + axis * .18f, b = pipe - axis * .13f;
+                    var cupboard = room.Cupboard.On(room.Floor);
+                    Require(cupboard.Contains(pipe, -.077f) &&
+                            Abs(room.Cupboard.Length - room.Dresser.Length - Interior.RangeWidth) < .001f &&
+                            !ground.Visible(a, eye, b, eye) && !contacts.Clear(a, eye, b, eye) &&
+                            ground.Visible(a - clear, eye, b - clear, eye) && contacts.Clear(a - clear, eye, b - clear, eye),
+                            $"Fitted flue or clear sight beside it lost at {tag}");
+                }
                 Require(ground.Visible(h.Approach, eye, room.Turn, eye) &&
                         contacts.Clear(h.Approach, eye, room.Turn, eye) &&
                         !contacts.Clear(jamb + h.Outward, eye, jamb - h.Outward, eye) &&
@@ -124,7 +154,7 @@ namespace Labyrinth.Checks
                 Light(eye, room.WindowFoot - .04f, true);
                 Require(!ground.Clear(inside, outside, .27f, h.Plot, home),
                         $"Walked through a window on {tag}");
-                CheckRoomSound(town, room, id);
+                CheckRoomSound(town, steps, room, id);
                 // Check the entire sweep, then move a sailor through the
                 // portable fixture in real drives in both directions.
                 Body sailor = new Body(h.Approach, town.Sample(h.Approach).Y, support: Support.Ground);
@@ -158,6 +188,97 @@ namespace Labyrinth.Checks
                     throw new InvalidOperationException($"Sailor still falling at {b} on {tag}");
                 }
                 To(room.Turn);
+                if (ServiceBay.TryGet(island, id, out var bay))
+                {
+                    served++;
+                    Require(bay.Work == h.Work && bay.Approach.Equals(h.Approach) &&
+                            bay.Turn.Equals(room.Turn) && bay.Floor == h.Floor &&
+                            bay.Counter.On(h.Floor).Contains((bay.Host + bay.Caller) * .5f) &&
+                            bay.Facing.Dot((bay.Caller - bay.Host).Unit) > .999f &&
+                            bay.Host.Distance(bay.Caller) <= Harbor.Reach &&
+                            ground.Visible(bay.Host, eye, bay.Caller, eye) &&
+                            contacts.Clear(bay.Host, eye, bay.Caller, eye) &&
+                            ground.Visible(bay.Turn, eye, bay.Host, eye) &&
+                            contacts.Clear(bay.Turn, eye, bay.Host, eye) &&
+                            !contacts.Clear(bay.Host, room.Floor + .60f, bay.Caller, room.Floor + .60f) &&
+                            ground.Clear(bay.Host, bay.Host, ServiceBay.HostClearance, h.Plot, home) &&
+                            (h.Work == Trade.Mill) == (bay.Grindstone.Length > 0) &&
+                            (Market.For(island).ForgePlot == h.Plot) == (bay.Forge.Length > 0),
+                            $"Shop closed or misplaced at {tag}");
+                    To(bay.Aisle);
+                    To(bay.Caller);
+                    To(bay.Aisle);
+                    To(bay.Turn);
+                    To(bay.StaffTurn);
+                    To(bay.Host);
+                    To(bay.StaffTurn);
+                    To(bay.Turn);
+                }
+                if (h.Work == Trade.Mill)
+                {
+                    var mill = MillShaft.For(town).Grist;
+                    if (mill.Fitted)
+                    {
+                        Point turn = mill.Turn(room), stance = mill.Stance(room);
+                        To(turn);
+                        To(stance);
+                        Require(stance.Distance(mill.Outlet) < Harbor.Reach &&
+                                contacts.Clear(stance, eye, mill.Outlet + mill.Axis * .015f, room.Floor + .67f) &&
+                                !contacts.Clear(stance, eye, mill.Center, room.Floor + .67f),
+                                $"Missing working stance at the meal spout on {tag}");
+                        To(turn);
+                        To(room.Turn);
+                    }
+                }
+                bool hall = h.Work == Trade.Inn && room.HalfWidth >= 5 && room.Depth >= 8;
+                bool shop = h.Work == Trade.Market && room.HalfWidth >= 4.5f && room.Depth >= 7;
+                Require((room.Counter.Length > 0) == (hall || shop),
+                        $"Serving space disagrees with the measured bays on {tag}");
+                if (hall || shop)
+                {
+                    Require(room.Counter.Length > 2 &&
+                            (room.Hearth.Length > 0) == (h.Work == Trade.Inn) &&
+                            room.Host.Distance(room.Caller) <= Harbor.Reach &&
+                            room.Counter.On(h.Floor).Contains((room.Host + room.Caller) * .5f) &&
+                            ground.Visible(room.Host, eye, room.Caller, eye) &&
+                            contacts.Clear(room.Host, eye, room.Caller, eye) &&
+                            !ground.Clear(room.Host, room.Caller, .26f, h.Plot, home),
+                            $"Missing serving aisle or obstructed conversation at {tag}");
+                    // A different lease removes trade fittings alone.
+                    var privateLease = new Residence(h.Plot, h.Approach, h.Door, h.Outward, h.Bed,
+                        h.Sill, h.Floor, Trade.Grain, h.Workplace, h.Founded, h.Residents, h.WorkMetres,
+                        h.Income, h.Shortfall, h.Stores, h.Trips);
+                    var privateRoom = new Interior(privateLease, plot.Walls);
+                    Require(privateRoom.Counter.Length == 0 && !privateRoom.PublicFittings().Any() &&
+                            privateRoom.Bedding.Equals(room.Bedding) &&
+                            privateRoom.Threshold.Equals(room.Threshold) && privateRoom.Window.Equals(room.Window),
+                            $"Lease moved the working light or the floor at {tag}");
+                    To(room.Caller);
+                    if (hall) CheckLoft(town, h, room, ground, contacts, frame, report);
+                    To(room.Turn);
+                    To(room.ServiceTurn);
+                    To(room.Host);
+                    To(room.ServiceTurn);
+                    To(room.Turn);
+                    if (room.Loft.Built)
+                        for (int seat = 0; seat < DiningPlace.Count; ++seat)
+                        {
+                            var place = new DiningPlace(room, seat);
+                            CheckDining(island, place, room.Floor);
+                            To(place.DoorTurn);
+                            To(place.Aisle);
+                            To(place.End);
+                            To(place.At);
+                            Require(DiningPlace.AtTable(island, place.At, room.Floor, out var found) &&
+                                    found.Seat.Equals(place.Seat) &&
+                                    room.DiningBench(-1).On(room.Floor).Contains(place.Seat),
+                                    $"No bench at {place.At} on {tag}");
+                            To(place.End);
+                            To(place.Aisle);
+                            To(place.DoorTurn);
+                            To(room.Turn);
+                        }
+                }
                 To(h.Bed);
                 Require(sailor.Y == room.MatY, $"Sailor missed pallet on {tag}");
                 To(room.Turn);
@@ -165,12 +286,46 @@ namespace Labyrinth.Checks
                 walk += 2 * (h.Approach.Distance(room.Turn) + room.Turn.Distance(h.Bed));
                 occupied++;
             }
-            Require(occupied == town.Homes.Count && !Interior.TryGet(town, occupied, out _),
+            Require(occupied == town.Homes.Count && occupied + vacant == town.Plots.Count &&
+                    !Interior.TryGet(town, occupied, out _),
                     $"Missing or vacant room on {island.Seed}");
             int peak = DistrictChecks.Fittings(town);
             if (occupied > 0) BlockDoor(town);
-            Console.WriteLine($"Interiors {island.Seed} {occupied} homes, {cross} crosswise, {front} behind door, " +
+            Console.WriteLine($"Interiors {island.Seed} {occupied} homes, {served} counters, {vacant} vacant, {cross} crosswise, {front} behind door, " +
                               $"{damp} moved with reversed wind, {changedWall} over .5 m, {walk:F1} m both ways, {peak} tris peak");
+        }
+
+        static void WalkVacancy(ISettlement town, Plot plot, Interior room, Ground ground,
+                                Journey.SurveyContacts contacts, MotionFrame frame, ContactReport report)
+        {
+            var doorside = plot.Door;
+            var inside = plot.Walls.Center;
+            float eye = room.Floor + 1.56f;
+            string tag = $"empty {plot.Use} at {doorside} on {town.Seed}";
+            Require(ground.Visible(doorside, eye, inside, eye) &&
+                    contacts.Clear(doorside, eye, inside, eye) &&
+                    contacts.Clear(doorside, room.Floor + .6f, inside, room.Floor + .6f, .31f) &&
+                    !contacts.Clear(doorside, room.Lintel + .05f, inside, room.Lintel + .05f),
+                    $"Lost the open way into {tag}");
+            var body = new Body(doorside, town.Sample(doorside).Y, support: Support.Ground);
+            foreach (Point goal in new[] { inside, doorside })
+            {
+                Point start = body.Position;
+                int steps = (int)Ceiling(start.Distance(goal) * Rules.Hz);
+                for (int i = 1; i <= steps + 8; i++)
+                {
+                    Point p = i >= steps ? goal : start + (goal - start) * (i / (float)steps);
+                    frame.Bodies[0] = new BodyDrive(body, Mechanics.SailorKg, Mechanics.SailorRadius,
+                        Mechanics.SailorHeight, (p - body.Position) * Rules.Hz, body.Vertical);
+                    report.Begin();
+                    contacts.Solve(frame, report);
+                    body = report.Read(BodyId.Seat0, frame.Bodies[0]);
+                    Require(body.Position.Distance(p) < .001f, $"Blocked at {p} through {tag}");
+                }
+                float y = goal.Equals(inside) ? room.Floor : town.Sample(goal).Y;
+                Require(body.Support != Support.None && Abs(body.Y - y) < .001f,
+                        $"Lost the floor at {goal} in {tag}, {body.Y:F3}/{y:F3}");
+            }
         }
     }
 }

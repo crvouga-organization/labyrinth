@@ -81,18 +81,18 @@ namespace Labyrinth.Checks
                     float above = v.Y - chart.Sample(at).Y;
                     return above > .055f && above < .09f;
                 }), "missing landed packet");
-                var harbor = new Harbor(chart.Port.Landing);
+                var harbor = chart.Port.Harbor;
                 foreach (var v in body.Vertices)
                 {
                     Point p = new Point(v.X, v.Z) - harbor.Landing;
-                    Check(p.Z > -Harbor.PierLength, "inside launch sweep");
+                    Check(p.Z > -port.Harbor.PierLength, "inside launch sweep");
                     if (p.Z < -1)
                         Check(MathF.Abs(p.X) >= Harbor.PierHalfWidth || v.Y < Harbor.Deck, "intruding into gangway");
                 }
                 Check(body.Vertices.Any(v =>
                 {
                     Point d = new Point(v.X, v.Z) - harbor.Landing;
-                    return d.Z < -Harbor.PierLength + 2 && MathF.Abs(d.X) > Harbor.PierHalfWidth &&
+                    return d.Z < -port.Harbor.PierLength + 2 && MathF.Abs(d.X) > Harbor.PierHalfWidth &&
                            v.Y > Harbor.Deck + .5f;
                 }), "missing mooring");
                 return body;
@@ -123,7 +123,7 @@ namespace Labyrinth.Checks
         static void CheckLockerContact(IIsland site, TradeStand stand)
         {
             var frame = new MotionFrame();
-            frame.Boat = frame.BoatTo = new Harbor(site.Port.Landing).Berth;
+            frame.Boat = frame.BoatTo = site.Port.Harbor.Berth;
             for (int i = 0; i < (int)DoorId.Count; ++i)
                 frame.Guides[i] = Mechanics.Drive((DoorId)i, site.Works, default, false, false, false);
             using var contacts = new Journey.SurveyContacts();

@@ -171,7 +171,9 @@ namespace Labyrinth.Checks
             var routes = new WildlifeRoutes(island);
             art.SurveyRefuges(routes);
             var parts = art.Landscape().ToArray();
-            var rock = art.WildGround().FirstOrDefault();
+            // The bank material and loose minerals have independent
+            // index buffers. Preserve survey order within each one.
+            var rocks = art.StoneFaces().ToDictionary(c => c.Vertices[0].Material == 7);
             clock.Stop();
             var soil = parts[0];
             var sheet = parts.Single(c => c.Group == 2);
@@ -195,10 +197,11 @@ namespace Labyrinth.Checks
             }
             Require(depthError < .008f && speedError <= .018f,
                     $"seed {island.Seed}, water encoding error {depthError:F5} m or {speedError:F5} m/s");
-            if (rock != null) CheckMesh(rock);
+            foreach (var mesh in rocks.Values) CheckMesh(mesh);
+            WorldSuite.CheckRockSurfaces(island, rocks.Values);
             var atlas = island.Atlas;
             int blocks = 0;
-            int triangles = 0;
+            int loose = 0, attached = 0;
             for (int i = 0; i < atlas.Land.Sites.Count; i++)
             {
                 SiteRecord site = atlas.Land.Sites[i];
@@ -206,7 +209,9 @@ namespace Labyrinth.Checks
                 var profile = new RockProfile(site,island.Frame,atlas.Land,atlas.JointedRock,island.Sample,atlas.BeddedRock);
                 var joints = profile.Joints;
                 int faces = joints?.Triangles ?? 56;
-                Require(rock != null && (triangles+faces)*3 <= rock.Indices.Length,
+                bool joined = joints != null && atlas.BeddedRock && site.Kind == Feature.Outcrop;
+                int triangles = joined ? attached : loose;
+                Require(rocks.TryGetValue(joined, out var rock) && (triangles+faces)*3 <= rock.Indices.Length,
                         $"seed {island.Seed}, rock site {i} omitted");
                 for (int j = 0; j < (joints == null ? 1 : faces*3); j++)
                 {
@@ -234,7 +239,7 @@ namespace Labyrinth.Checks
                                 $"seed {island.Seed}, rock site {i} turned its grain edge-on at face {t}");
                     }
                 }
-                triangles += faces;
+                if (joined) attached += faces; else loose += faces;
                 blocks++;
             }
             int count = 0;

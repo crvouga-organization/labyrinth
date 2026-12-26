@@ -106,7 +106,8 @@ namespace Labyrinth.Art
             if (island is ISettlement settlement)
                 for (int i = 0; i < settlement.Homes.Count; ++i)
                     if (settlement.Homes[i].Plot == index) { home = settlement.Homes[i]; resident = i; break; }
-            bool occupied = Interior.TryGet(island,resident,out var room);
+            bool surveyed = Interior.Shell(island,plot,out var room);
+            bool occupied = surveyed && room.Furnished;
             var shaft = HouseDrive(plot.Use);
             V drive = At(-shaft.Axis,0);
             Block wall = plot.Walls;
@@ -135,7 +136,8 @@ namespace Labyrinth.Art
             }
             var job = Market.For(island).Role(resident);
             int dye = home.HasValue && job != MarketRole.None ? Homespun(job,home.Value,trim) : trim;
-            var face = new Frontage(island,plot,job,faded,finish,dye,worn,home);
+            var face = new Frontage(island,plot,job,faded,finish,dye,worn,home,
+                room.Service.Fitted && room.Service.Work == Trade.Market);
             var air = island.Climate;
             float wet = Rules.Ease((air.RainMm-36)/182)*air.Humidity;
             int kiln = Mix(0xb85e3a,0x715445,face.Exposure);
@@ -144,23 +146,27 @@ namespace Labyrinth.Art
             Point along = new Point(across.X,across.Z);
             float shift = Rules.Clamp((home?.Door ?? plot.Door).Dot(along)-wall.Center.Dot(along),
                                       -w+halfOpening,w-halfOpening);
-            Point at = home?.Door ?? wall.Center+new Point(outwards.X,outwards.Z)*d+along*shift;
+            Point at = surveyed ? room.Door : home?.Door ?? wall.Center+new Point(outwards.X,outwards.Z)*d+along*shift;
             Point jamb = along*.5f;
-            float sill = home?.Sill ?? .065f+Max(island.Sample(at).Y,
+            float sill = surveyed ? room.Sill : home?.Sill ?? .065f+Max(island.Sample(at).Y,
                 Max(island.Sample(at+jamb).Y,island.Sample(at-jamb).Y));
-            float floor = home?.Floor ?? sill+.028f;
+            float floor = surveyed ? room.Floor : home?.Floor ?? sill+.028f;
             V basePoint = At(wall.Center,sill);
             float height = Max(3.05f,wall.Top-sill);
             bool upperFloor = plot.Use == Trade.Inn && height > 4.8f;
             float eave = face.Plate(height,Min(w,d),upperFloor);
             if (shaft.Bearing) eave = Max(eave,shaft.Axle-sill+Cheek+.15f);
+            if (shaft.Grist.Fitted) eave = Max(eave,shaft.Grist.Crown-sill+.234f);
             V front = basePoint+outwards*d;
             V door = At(at,sill);
             int hand = drive == outwards ? (V.Dot(At(shaft.Wall,sill)-door,across) > 0 ? -1 : 1) :
                 face.WorkingSide(across,shift);
             // The door and room share the resident's clear passage, sill and floor.
             Slab(basePoint-Y*.094f,across*(2*w-.146f),Y*.188f,outwards*(2*d-.146f),0x5c4d3e,Matte);
-            if (!occupied) Floorboards(At(wall.Center,floor)-outwards*.1f,across,outwards,w-.062f,d-.1f,key);
+            if (surveyed && !occupied)
+                Floorboards(At(room.Boards.Center,floor),across,outwards,w-.16f,d-.18f,key);
+            else if (!occupied)
+                Floorboards(At(wall.Center,floor)-outwards*.1f,across,outwards,w-.062f,d-.1f,key);
             if (!home.HasValue && island is ILayeredIsland { Atlas: { } })
                 BankCourse(At(wall.Center,floor),across,outwards,w-.154f,d-.154f,wet);
             V back = basePoint-outwards*d;
@@ -193,7 +199,7 @@ namespace Labyrinth.Art
                     Beam(post+Y*2.344f,post+Y*eave,.101f,Umber);
                 }
             }
-            float transom = plot.Use == Trade.Market && eave > 3.84f ? Max(3.224f,eave-.826f) : eave;
+            float transom = face.Transom(eave);
             if (header > 1.12f && !face.Stone)
             {
                 float level = 2.345f;
@@ -284,7 +290,7 @@ namespace Labyrinth.Art
                         HouseLight(casement,across*s,narrow,2*d/bays-.15f,face,room,
                                    flowers:plant ? Rules.Stream(baseKey,18) : null);
                     }
-                    if (upperFloor) HouseLight(casement+Y*1.67f,across*s,true,2*d/bays-.15f,face,room,true);
+                    if (upperFloor) HouseLight(casement+Y*(room.UpperLight-1.448f),across*s,true,2*d/bays-.15f,face,room,true);
                 }
                 if (bays > 1)
                     Beam(side+Y*.26f,side+Y*eave,.136f,Umber);
@@ -293,14 +299,23 @@ namespace Labyrinth.Art
                         Beam(side+outwards*(r*d)+Y*(eave-.764f),
                              side+outwards*(r*(d-.683f))+Y*eave,.104f,Teak);
             }
+            if (shaft.Grist.Fitted)
+                MillEaves(shaft,front,outwards,w,d,eave,face);
+            if (room.Loft.Built)
+                GuestEaves(room,front,outwards,w,d,shift,eave,face);
             int thatched = vertices.Count;
-            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,CoverDye(face,roof,wet),key);
+            int cover = CoverDye(face,roof,wet);
+            Roof(basePoint+Y*eave,height-eave,across,outwards,w,d,plot.Use,face,cover,key,room);
             Settle(thatched,basePoint+Y*eave,across,outwards,w,d,
                 Min(.06f*(height-eave),(.035f+.10f*face.Wear)*(face.Cover == RoofCover.Thatch ? 1.5f : 1)));
             if (backLight && drive != -outwards) OpenLight(rear+Y*1.454f,-outwards,face.Paint);
             else if (drive != -outwards)
                 HouseLight(back+Y*1.454f,-outwards,false,2*w-.15f,face,room,flowers:plot.Use == Trade.Garden ? key : null);
             Entry(door,across,outwards,face.Paint,key,Traffic(home,yard));
+            ShopBoard(room,eave,face.Paint,face.Wear);
+            if (shaft.Grist.Fitted)
+                GrindingFloor(shaft.Grist,sill+eave,face.Frame,face.Paint,home);
+            if (room.Loft.Built) GalleryFrame(room.Loft,face.Frame,dye);
             if (occupied)
                 Furnish(home.Value,room,job,eave,finish,trim);
             else if (home.HasValue || !(island is ILayeredIsland { Atlas: { } }))
@@ -309,7 +324,13 @@ namespace Labyrinth.Art
                 IssuedMat(bed,across,outwards,d,trim);
             }
             if (drive != outwards)
-                StreetWork(front,across,outwards,w,shift,hand,eave,face,roof);
+            {
+                StreetWork(front,across,outwards,w,shift,hand,eave,face,room.Loft.Built ? cover : roof,room.Loft.Built);
+                if (occupied && room.Service.Fitted && room.Service.Work == Trade.Garden)
+                    PhysicGarden(door,outwards,w,shift,hand,eave,face);
+                if (occupied && face.Job == MarketRole.Fisher)
+                    MendingRack(door,outwards,w+hand*shift,hand,eave,face);
+            }
             else if (!faded)
                 EntranceLamp(door,across*hand,outwards,w-hand*shift,eave,face);
         }
@@ -336,8 +357,9 @@ namespace Labyrinth.Art
             Panel(a-sink,b-sink,r-sink,l-sink,-Y,Umber,Wood);
             // Match the exposed end grain to the underside. House the
             // lower edge of each pan inside the rolled lip of the next.
-            Covering(a,b,l,r,down,face,tile,key);
-            Eaves(ridge,heel,end,run,depth,collect);
+            Covering(a,b,l,r,down,face.Cover,tile,key);
+            float catchment = (full+(back+front)*.5f)*V.Dot(end-ridge,down);
+            Eaves(ridge,heel,end,run,depth,collect ? catchment : 0);
         }
 
         // Thin boards set over a backing need only their face, drip and

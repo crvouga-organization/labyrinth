@@ -9,8 +9,8 @@ namespace Labyrinth.Audio
         Foot, Wheel, Bell, Call, Bird, Mechanism, Latch, Lift, Discovery, Bank, Thrust,
         // Runs, synthesized. A blow, a throat, a small bell, fire, snapped iron, the maze stirring.
         Hit, Growl, Chime, Burst, Break, Wake,
-        // An animal that has seen something. Tone says which: gull, crow, dog, hen.
-        Beast
+        // An animal responding to its surroundings. Tone identifies the throat.
+        Beast, Sheave, Oar, Rooting, Blade, Wing
     }
 
     public enum Footing : byte { Earth, Timber, Stone, Grass, Water }
@@ -26,6 +26,42 @@ namespace Labyrinth.Audio
         public readonly float Surge;        // how near the flood under it is
         public readonly float Song, Dark;   // crickets and birds about, and which of them
 
+        internal readonly float Race, RacePan;
+        internal readonly float Wings, WingPan;
+
+        // The eye already resolved distance and the number of airborne
+        // workers. Keep the bearing of the strongest individual contributor.
+        AcousticScene(in AcousticScene scene, Point source, float height, float pressure)
+        {
+            this = scene;
+            Point path = source - Listener;
+            float y = height - Y;
+            Wings = Clamp(pressure, 0, 1) * (1 - .9f * Shelter);
+            WingPan = path.Dot(Point.Forward(Yaw).Right) / MathF.Sqrt(.05f + path.Squared + y * y);
+        }
+
+        public AcousticScene WithWings(Point source, float height, float pressure) =>
+            new AcousticScene(this, source, height, pressure);
+
+        // The entry strike is already a timed wheel contact. The continuous
+        // wash comes from the opposite crossing, where each paddle drains.
+        AcousticScene(in AcousticScene scene, in MillDrive drive)
+        {
+            this = scene;
+            if (drive.Exit <= 0 || drive.Entry <= 0) return;
+            float run = Math.Sign(drive.Flow.Z) * drive.Radius * MathF.Sin(drive.Exit);
+            Point path = drive.Center + new Point(0, run) - Listener;
+            float rise = drive.Axle - drive.Radius * MathF.Cos(drive.Exit) - Y;
+            float squared = path.Squared + rise * rise;
+            if (squared >= 24 * 24) return;
+            // Rim speed (m/s) times wetted width (m) approximates swept
+            // area per second. Cross-current does no work on the paddles.
+            float swept = MathF.Abs(drive.RadiansPerSecond) * drive.Radius * 2 * drive.HalfSpan;
+            Race = MathF.Sqrt(Clamp(swept, 0, 1)) * (1 - Ease(squared / (24 * 24))) /
+                   (1 + squared / 36);
+            RacePan = path.Dot(Point.Forward(Yaw).Right) / MathF.Sqrt(1 + squared);
+        }
+
         public AcousticScene(Point listener, float y, float yaw, Point wind = default, float rain = 0,
                              float cover = 0, float surf = 0, float harbor = 0, float works = 0,
                              bool returning = false, float shelter = 0, AreaKind area = AreaKind.None, float surge = 0,
@@ -34,6 +70,7 @@ namespace Labyrinth.Audio
             if (!listener.Finite || !wind.Finite || !Finite(y) || !Finite(yaw) ||
                 !Finite(rain) || !Finite(cover) || !Finite(surf) || !Finite(harbor) ||
                 !Finite(works) || !Finite(shelter) || !Finite(song) || !Finite(dark)) throw new ArgumentException("Invalid listener");
+            Race = RacePan = Wings = WingPan = 0;
             Listener = listener; Y = y; Yaw = yaw; Wind = wind;
             Rain = Clamp(rain, 0, 1); Cover = Clamp(cover, 0, 1); Surf = Clamp(surf, 0, 1);
             Harbor = Clamp(harbor, 0, 1); Works = Clamp(works, 0, 1);
@@ -48,7 +85,24 @@ namespace Labyrinth.Audio
         {
             var site = island.Sample(at);
             var port = island.Port;
-            var ship = new Contracts.Harbor(port.Landing);
+            var ship = port.Harbor;
+            Point local = at - ship.Ship;
+            if (ShipLayout.Inside(local, y) && !ShipLayout.InHatch(local)) shelter = 1;
+            if (ShipLayout.InCabin(local) && y >= Contracts.Harbor.Deck)
+            {
+                var parts = ShipLayout.Pieces;
+                for (int i = 0; i < parts.Count; ++i)
+                    if (parts[i].Kind == ShipLayout.Part.Roof && y < Contracts.Harbor.Deck + parts[i].Bottom)
+                    {
+                        shelter = 1;
+                        break;
+                    }
+            }
+            for (int i = 0; i < ship.Wharf.Count; i++)
+            {
+                var room = ship.Wharf.House(ship, i);
+                if (room.Roof(at) && y < Contracts.Harbor.Deck + room.Eaves) shelter = 1;
+            }
             float shore = MathF.Min(at.Distance(port.Landing), at.Distance(ship.Ship));
             float town = port.Abandoned ? 0 : 1 - Ease((at.Distance(port.Center) - 24) / 62);
             float home = MathF.Max(town, 1 - Ease((shore - 30) / 48));
@@ -57,9 +111,10 @@ namespace Labyrinth.Audio
             // never track an item or mark the coffer.
             float surf = MathF.Max(1 - Ease(shore / 43), Ease(site.Depth * 3) *
                 (1 - Ease(MathF.Abs(y - site.Water) / 12)));
-            return new AcousticScene(at, y, yaw, wind, rain, site.Cover, surf,
+            var scene = new AcousticScene(at, y, yaw, wind, rain, site.Cover, surf,
                                      home * (1 - works), works, returning, shelter, area, surge,
                                      song * Ease(site.Cover * 2.5f), dark);
+            return island is ISettlement settlement ? new AcousticScene(scene, settlement.Drive) : scene;
         }
     }
 
@@ -70,18 +125,22 @@ namespace Labyrinth.Audio
         public readonly float Y, Energy, Moisture, Obstruction;
         public readonly Footing Surface;
         public readonly GuardianKind Guardian;
+        public readonly HumanCall Speech;
         public readonly ulong Id;
         public readonly byte Tone; // which bell, or how large a throat
 
         public SoundContact(Cue kind, Point at, float y, float energy = 1, ulong id = 0,
                             Footing surface = Footing.Earth, float moisture = 0, float obstruction = 0,
-                            GuardianKind guardian = GuardianKind.None, byte tone = 0)
+                            GuardianKind guardian = GuardianKind.None, byte tone = 0, HumanCall speech = default)
         {
             Tone = tone;
-            if (kind > Cue.Beast || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
+            if (kind > Cue.Wing || !at.Finite || !Finite(y) || !Finite(energy) || !Finite(moisture) ||
                 !Finite(obstruction) || surface > Footing.Water) throw new ArgumentException("Invalid contact");
             if (guardian != GuardianKind.None && (kind != Cue.Call || guardian > GuardianKind.Orro))
                 throw new ArgumentException("Invalid guardian call");
+            if (speech.Speaker != 0 && (kind != Cue.Call || guardian != GuardianKind.None))
+                throw new ArgumentException("Invalid speaker");
+            Speech = speech;
             Guardian = guardian;
             Kind = kind; At = at; Y = y; Energy = Clamp(energy, 0, 2); Id = id;
             Surface = surface; Moisture = Clamp(moisture, 0, 1); Obstruction = Clamp(obstruction, 0, 1);
@@ -90,6 +149,15 @@ namespace Labyrinth.Audio
         public static SoundContact Step(Point at, float y, Footing surface, float pressure,
                                         float moisture, ulong id) =>
             new SoundContact(Cue.Foot, at, y, pressure, id, surface, moisture);
+
+        internal const byte Bristle = 4;
+        public static SoundContact Grunt(Point at, float y, ulong id) =>
+            new SoundContact(Cue.Beast, at, y, .88f, id, tone: Bristle);
+
+        internal const byte Scratching = 4, Chattering = 5;
+        public static SoundContact Rat(Point at, float y, bool coiled, float loudness, ulong id) =>
+            new SoundContact(Cue.Growl, at, y, .68f + .65f * loudness, id,
+                tone: coiled ? Chattering : Scratching);
 
         internal float Distance(in AcousticScene scene)
         {
@@ -104,7 +172,9 @@ namespace Labyrinth.Audio
                 Cue.Bell => 38, Cue.Mechanism => 16, Cue.Bank => 18, Cue.Latch => 15,
                 Cue.Bird => 11, Cue.Call => 14, Cue.Wheel => 12, Cue.Foot => 3.4f,
                 Cue.Growl => 13, Cue.Chime => 24, Cue.Burst => 20, Cue.Wake => 90,
-                Cue.Beast => Tone == 3 ? 6 : 19, _ => 7
+                Cue.Beast => Tone == 3 ? 6 : Tone == Bristle ? 9 : 19,
+                Cue.Sheave => 9, Cue.Oar => 8, Cue.Rooting => 3,
+                Cue.Blade => 8, Cue.Wing => 2.6f, _ => 7
             };
             float d = distance / radius;
             return (1 - 0.77f * Obstruction) / (1 + d * d);
@@ -120,9 +190,14 @@ namespace Labyrinth.Audio
         public SoundContact Screened(IIsland island, in AcousticScene scene)
         {
             Point path = At - scene.Listener;
-            if (path.Squared < 1) return this;
-            float blocked = Obstruction;
             Point ear = scene.Listener, tower = island.Port.Beacon;
+            // Test the deck even for a caller directly below the listener.
+            // Lift the point of radiation just clear of its supporting board.
+            float sourceY = Kind == Cue.Foot && Surface == Footing.Timber ? Y + .01f : Y;
+            bool partition = ShipScreen(island.Port.Harbor.Ship, ear, scene.Y, path, sourceY);
+            if (path.Squared + (scene.Y - sourceY) * (scene.Y - sourceY) < 1 && !partition) return this;
+            float blocked = Obstruction;
+            if (partition) blocked += (1 - blocked) * .63f;
             const float radius = QuayFitting.FoundationRadius;
             if (tower.X >= MathF.Min(At.X, ear.X) - radius && tower.X <= MathF.Max(At.X, ear.X) + radius &&
                 tower.Z >= MathF.Min(At.Z, ear.Z) - radius && tower.Z <= MathF.Max(At.Z, ear.Z) + radius &&
@@ -134,17 +209,32 @@ namespace Labyrinth.Audio
             if (rails.Blocks(island, ear, scene.Y, At, Y, 0, 0))
                 blocked += (1 - blocked) * .16f;
             // One narrow timber screen even along a row of posts.
-            if (QuayFitting.NearPier(island.Port.Landing, ear, At, 0))
-                for (int i = 0; i < QuayFitting.PierParts; ++i)
+            if (QuayFitting.NearPier(island.Port.Harbor, ear, At, 0))
+                for (int i = 0; i < island.Port.Harbor.PierParts; ++i)
                 {
                     if (!QuayFitting.Timber(island, i).Blocks(ear, scene.Y, At, Y, 0, 0)) continue;
                     blocked += (1 - blocked) * .16f;
                     break;
                 }
-            // A step radiates from the upper face. Keep the source just
-            // outside the wood so it cannot screen its own direct sound.
-            float sourceY = Kind == Cue.Foot && Surface == Footing.Timber ? Y + .01f : Y;
-            if (IslandRelief.For(island).TimberBlocks(ear, scene.Y, At, sourceY, 0, 0))
+            var harbor = island.Port.Harbor;
+            for (int i = 0; i < harbor.Wharf.Count; i++)
+            {
+                var house = harbor.Wharf.House(harbor, i);
+                var slab = house.Floor;
+                if (MathF.Max(ear.X, At.X) < slab.Center.X - slab.Half.X ||
+                    MathF.Min(ear.X, At.X) > slab.Center.X + slab.Half.X ||
+                    MathF.Max(ear.Z, At.Z) < slab.Center.Z - slab.Half.Z - (house.TakingIn ? PierHouse.Overhang : 0) ||
+                    MathF.Min(ear.Z, At.Z) > slab.Center.Z + slab.Half.Z) continue;
+                for (int j = 0; j < house.Parts; j++)
+                {
+                    var (box, bottom) = house.Part(j);
+                    if (!new MillPart(box, bottom).Crosses(ear, scene.Y, At, sourceY, 0, 0)) continue;
+                    blocked += (1 - blocked) * .48f;
+                    break;
+                }
+            }
+            if (IslandRelief.For(island).TimberBlocks(ear, scene.Y, At, sourceY, 0, 0) ||
+                island.EntranceShelter()?.Crosses(ear, scene.Y, At, sourceY) == true)
                 blocked += (1 - blocked) * .16f;
             blocked += (1 - blocked) * ShaftScreen(island, scene);
             var walls = island.FittedWalls();
@@ -152,17 +242,27 @@ namespace Labyrinth.Audio
             {
                 // The vibrating leaf is itself audible on both sides.
                 if ((Kind == Cue.Mechanism || Kind == Cue.Latch) && walls[i].Contains(At)) continue;
-                if (Crosses(walls[i], scene.Listener, scene.Y, path, Y))
+                var crown = walls.Profile(i);
+                for (int k = 0; k <= crown.Steps; ++k)
+                {
+                    if (!Crosses(crown.Course(k), scene.Listener, scene.Y, path, Y)) continue;
                     blocked += (1 - blocked) * 0.78f;
+                    break;
+                }
             }
             var plots = island.Plots;
             for (int i = 0; i < plots.Count && blocked < 0.98f; ++i)
             {
                 var wall = plots[i].Walls;
+                // A footfall in the sleeping gallery passes through
+                // timber to the room below, or clearly over the rail.
+                if (plots[i].Use == Trade.Inn && wall.Contains(scene.Listener) && wall.Contains(At) &&
+                    Interior.Shell(island, plots[i], out var hall) && hall.Loft.Built &&
+                    hall.Loft.Screens(scene.Listener, scene.Y, At, sourceY))
+                    blocked += (1 - blocked) * .43f;
                 if (!Crosses(wall, scene.Listener, scene.Y, path, Y)) continue;
-                // The charter gives occupied plots the resident's index.
                 // A ray through the entire lot must clear both faces.
-                if (Interior.TryGet(island, i, out var room) &&
+                if (Interior.Shell(island, plots[i], out var room) &&
                     Open(room, wall, scene.Listener, scene.Y, At, Y) &&
                     Open(room, wall, At, Y, scene.Listener, scene.Y)) continue;
                 blocked += (1 - blocked) * 0.63f;
@@ -179,7 +279,7 @@ namespace Labyrinth.Audio
                     break;
                 }
             }
-            return new SoundContact(Kind, At, Y, Energy, Id, Surface, Moisture, blocked, Guardian, Tone);
+            return new SoundContact(Kind, At, Y, Energy, Id, Surface, Moisture, blocked, Guardian, Tone, Speech);
         }
 
         // Check both edges of a reveal. A grazing ray through the
@@ -207,7 +307,7 @@ namespace Labyrinth.Audio
             }
             return Through(room.Door, room.Outward, Interior.HalfOpening, Interior.HalfJambDepth,
                            Interior.HalfJambDepth, room.Sill, room.Lintel) ||
-                   Through(room.Window, -room.Bench.Face, Interior.WindowWidth * .5f, 0,
+                   room.Furnished && Through(room.Window, -room.Bench.Face, Interior.WindowWidth * .5f, 0,
                            Interior.WallThickness, room.WindowFoot, room.WindowHead);
         }
 
@@ -220,15 +320,42 @@ namespace Labyrinth.Audio
             Point ear = scene.Listener;
             float left = MathF.Min(ear.Z, At.Z) - d.Center.Z;
             float right = MathF.Max(ear.Z, At.Z) - d.Center.Z;
-            if (!(d.Radius > 0) || left > d.Radius || right < -d.Radius) return 0;
+            float half = MathF.Max(d.Radius, GristMill.Largest);
+            if (!(d.Radius > 0) || left > half || right < -half) return 0;
             if (MillShaft.Wheel(d).Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.HalfWidth;
-            if (left > MillShaft.HalfWidth || right < -MillShaft.HalfWidth) return 0;
+            if (left > GristMill.Largest || right < -GristMill.Largest) return 0;
             var shaft = MillShaft.For(town);
             if (!shaft.Connected) return 0;
             // Approximate coverage as diameter divided by a two-metre span.
+            if (shaft.Grist.Screens(ear, scene.Y, At, Y)) return GristMill.Half;
             if (shaft.Bearing && shaft.Pedestal.Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.HalfWidth;
             if (shaft.Sleeve.Crosses(ear, scene.Y, At, Y, 0, 0)) return MillShaft.SleeveRadius;
             return shaft.Timber.Crosses(ear, scene.Y, At, Y, 0, 0) ? MillShaft.Radius : 0;
+        }
+
+        // One timber partition at most. Clip all three axes against the
+        // actual panels so the companionway, door and bulkhead stay open.
+        static bool ShipScreen(Point ship, Point ear, float y, Point path, float sourceY)
+        {
+            Point local = ear - ship;
+            float start = 0, end = 1;
+            if (!Clip(-local.X, ShipLayout.HalfDeck, path.X, ref start, ref end) ||
+                !Clip(-local.Z, Harbor.ShipHalfLength, path.Z, ref start, ref end)) return false;
+            var pieces = ShipLayout.Pieces;
+            for (int i = 0; i < pieces.Count; ++i)
+            {
+                var piece = pieces[i];
+                if (piece.Kind != ShipLayout.Part.Deck && piece.Kind != ShipLayout.Part.Cabin &&
+                    piece.Kind != ShipLayout.Part.Roof && piece.Kind != ShipLayout.Part.Bulkhead &&
+                    piece.Kind != ShipLayout.Part.Lining) continue;
+                float a = start, b = end;
+                Point delta = piece.Center - local;
+                if (Clip(delta.X, piece.Half.X, path.X, ref a, ref b) &&
+                    Clip(delta.Z, piece.Half.Z, path.Z, ref a, ref b) &&
+                    Clip(Harbor.Deck + (piece.Top + piece.Bottom) * .5f - y,
+                         (piece.Top - piece.Bottom) * .5f, sourceY - y, ref a, ref b)) return true;
+            }
+            return false;
         }
 
         static bool Crosses(Block wall, Point from, float y, Point path, float endY)
