@@ -12,7 +12,8 @@ namespace Labyrinth.Checks
         {
             if (!harbor.Davits) return;
             const float radius = Mechanics.SailorRadius;
-            bool changing = false;
+            int limits = 0, clashes = 0;
+            float slip = 0;
             for (int tick = Tender.Clear; tick <= 2 * Tender.Passage - Tender.Clear; ++tick)
             {
                 var pose = harbor.Passage(tick);
@@ -22,7 +23,45 @@ namespace Labyrinth.Checks
                 float middle = pose.Local(plank.At).Z + s * plank.Height / 2;
                 float top = plank.Y + c * plank.Height / 2;
                 float limit = pose.HeadY == Tender.Drop ? Tender.Head : Tender.Head - radius;
-                changing |= pose.HeadY > 0 && pose.HeadY < Tender.Drop;
+                if (pose.HeadY < Tender.Drop)
+                {
+                    // Independently measure the capsule-to-box distance at
+                    // the breast hook. A flat-foot calculation lets the
+                    // corner take the reaction away from the plank.
+                    float Gap(float z)
+                    {
+                        Point p = pose.World(new Point(0, z));
+                        float dz = Tender.Head - pose.Local(p).Z;
+                        float dy = MathF.Max(0, TenderStep.Bearing(pose, p) + radius - (pose.Sole + Tender.Drop));
+                        return MathF.Sqrt(dz * dz + dy * dy) - radius;
+                    }
+                    float clear = Gap(TenderStep.Limit(pose));
+                    Require(MathF.Abs(clear - .003f) < .0004f, $"Brow toe at {tick} clears {clear:F5} m");
+                    ++limits;
+                    float flat = MathF.Max(0, radius - (Tender.Drop - pose.HeadY));
+                    if (Gap(Tender.Head - MathF.Sqrt(radius * radius - flat * flat) - .003f) < 0) ++clashes;
+
+                    if (tick > Tender.Passage)
+                    {
+                        var next = harbor.Passage(tick + 1);
+                        Point p = pose.World(new Point(.01f, 1.08f));
+                        Point drift = pose.DriftTo(next, p) * Rules.Hz;
+                        var feet = new Body(p, TenderStep.Bearing(pose, p), support: Support.Boat);
+                        BodyDrive Drive(Point v) => new BodyDrive(feet, Mechanics.SailorKg, radius, Mechanics.SailorHeight, v, 0);
+                        var planted = TenderStep.Brace(pose, next, Drive(drift));
+                        float push = planted.push.Dot(pose.Forward);
+                        float gravity = Mechanics.Gravity * Rules.Seconds;
+                        float down = gravity - planted.lift;
+                        Require(MathF.Abs(push * c + down * s) < .0001f &&
+                                MathF.Abs(down * c - push * s - gravity * c) < .0001f,
+                                $"A planted foot slipped or unloaded the moving plank at {tick}");
+                        var walking = TenderStep.Brace(pose, next, Drive(drift + pose.Forward));
+                        Require(walking.push.Squared == 0 && walking.lift == 0, "Brow resisted a deliberate step");
+                        // A frictionless sole under the same gravity load,
+                        // with the same commanded deck velocity every tick.
+                        slip -= gravity * s * c * Rules.Seconds;
+                    }
+                }
                 for (float z = .53f; z <= limit; z += .01f)
                 {
                     Point p = pose.World(new Point(.01f, z));
@@ -36,7 +75,8 @@ namespace Labyrinth.Checks
                     Require(MathF.Abs(gap) < .0004f, $"Boot misses brow at {tick}, {z:F3} m by {gap:F5} m");
                 }
             }
-            Require(changing, "Brow did not travel on its guides");
+            Require(limits > clashes && clashes > 0 && slip > .12f,
+                    $"Brow did not challenge toe and heel in motion, {clashes}/{limits}, {slip:F3} m");
 
             var dock = harbor.Passage(harbor.Crossing);
             Point crest = dock.World(new Point(0, 2.54f));

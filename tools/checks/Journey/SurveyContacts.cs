@@ -482,7 +482,7 @@ namespace Labyrinth.Checks.Journey
             if (craft.Contains(p))
             {
                 surface = Support.Boat;
-                if (craft.Davits) return craft.Floor(p);
+                if (craft.Davits) return (int)id < Rules.Crew ? TenderStep.Bearing(craft, p) : craft.Floor(p);
                 int side = p.X < boat.X ? -1 : 1;
                 if (launch[side+1] && y >= Harbor.Deck + LaunchLayout.SeatHeight - .12f &&
                     Inside(p - boat - LaunchLayout.Bench(side), LaunchLayout.BenchHalf.X, LaunchLayout.BenchHalf.Z))
@@ -617,7 +617,8 @@ namespace Labyrinth.Checks.Journey
                         !Blocked(b.Position,carry,b.Y,b.Y+d.Height,d.Radius,false,boatFrom:motion.Launch))
                     {
                         q = carry;
-                        vertical = (craft.Floor(q)-motion.Launch.Floor(b.Position))*Rules.Hz-Mechanics.Gravity*Rules.Seconds;
+                        float rise = TenderStep.Bearing(craft, q) - TenderStep.Bearing(motion.Launch, b.Position);
+                        vertical = rise * Rules.Hz - Mechanics.Gravity * Rules.Seconds;
                         y = b.Y+vertical*Rules.Seconds;
                     }
                     else q = yielding && i < Rules.Crew && Free(b.Position, b.Y, b.Y + d.Height, d.Radius, out Point freed) ? freed : b.Position;

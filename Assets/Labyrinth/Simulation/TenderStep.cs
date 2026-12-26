@@ -21,6 +21,37 @@ namespace Labyrinth.Simulation
             return boat.Sole + Max(0, (z - boat.Heel) * boat.Slope + Radius * (secant - 1));
         }
 
+        // The raised breast hook and the moving plank can both touch
+        // the same round boot. Project the fixed corner onto the normal
+        // and tangent of the plank. Below the corner the toe meets the
+        // vertical face instead. Leave 3 mm clear in the contact normal.
+        internal static float Limit(in BoatPose boat)
+        {
+            const float toe = Radius + .003f;
+            float cosine = 1 / Sqrt(1 + boat.Slope * boat.Slope);
+            float sine = boat.Slope * cosine;
+            float normal = Radius - (Tender.Drop - boat.HeadY) * cosine;
+            if (normal <= toe * sine) return Tender.Head - toe;
+            float tangent = Sqrt(toe * toe - normal * normal);
+            return Tender.Head - (sine * normal + cosine * tangent);
+        }
+
+        // A rider at rest in the hull frame still has a world velocity.
+        // Balance the component of gravity along a moving plank, leaving
+        // its whole normal load to the solver. The heel rolls on the sole,
+        // so sticking the capsule to that moving piece would tow it aft.
+        internal static (Point push, float lift) Brace(in BoatPose boat, in BoatPose next, in BodyDrive drive)
+        {
+            Point at = drive.Start.Position;
+            if (boat.Slope <= 0 || !drive.Start.On(Support.Boat) || drive.Velocity.Squared == 0 ||
+                !drive.Velocity.Equals(boat.DriftTo(next, at) * Rules.Hz)) return default;
+            float gap = Tender.Head - boat.Local(at).Z;
+            if (gap <= 0 || Bearing(boat, at) <= boat.Sole) return default;
+            float sine = Min(gap / Radius, boat.Slope / Sqrt(1 + boat.Slope * boat.Slope));
+            float impulse = Mechanics.Gravity * Rules.Seconds * sine;
+            return (boat.Forward * (impulse * Sqrt(1 - sine * sine)), impulse * sine);
+        }
+
         internal static Point Walk(in BoatPose boat, in Body feet, Point velocity)
         {
             if (boat.Slope <= 0 || velocity.Squared == 0) return velocity;

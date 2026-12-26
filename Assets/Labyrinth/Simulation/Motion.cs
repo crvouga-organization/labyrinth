@@ -96,9 +96,7 @@ namespace Labyrinth.Simulation
             if (next.HeadY >= Tender.Drop && next.Tick <= Tender.Passage) return velocity;
             float here = frame.Launch.Local(feet).Z;
             if (here < Tender.Toe || here >= Tender.Head) return velocity;
-            const float radius = Mechanics.SailorRadius;
-            float clear = MathF.Max(0,radius-(Tender.Drop-next.HeadY));
-            float edge = Tender.Head-MathF.Sqrt(radius*radius-clear*clear)-.003f;
+            float edge = TenderStep.Limit(next);
             float wish = next.Local(feet+velocity*Rules.Seconds).Z;
             float correction = wish-MathF.Max(edge,here-.04f);
             return correction > 0 ? velocity-next.Forward*(correction*Rules.Hz) : velocity;

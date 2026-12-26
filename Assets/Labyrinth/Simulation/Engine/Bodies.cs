@@ -194,6 +194,7 @@ namespace Labyrinth.Simulation
                     EntityManager.SetEnabled(e, active[i]);
                 }
                 if (!active[i]) continue;
+                float3 velocity = At(d.Velocity, d.Vertical);
                 if (i < Rules.Crew)
                 {
                     // A walking capsule can slide past a jamb. When standing on a slope,
@@ -205,6 +206,8 @@ namespace Labyrinth.Simulation
                         EntityManager.SetComponentData(e, stand ? boots[i].Stand : boots[i].Walk);
                         planted[i] = stand;
                     }
+                    var brace = TenderStep.Brace(frame.Launch, frame.LaunchTo, d);
+                    velocity += At(brace.push, brace.lift);
                 }
                 if (d.Fixed && EntityManager.GetComponentData<PhysicsMass>(e).InverseMass > 0)
                 {
@@ -214,7 +217,7 @@ namespace Labyrinth.Simulation
                 }
                 var center = At(d.Start.Position, d.Start.Y + d.Height / 2);
                 EntityManager.SetComponentData(e, LocalTransform.FromPosition(center));
-                EntityManager.SetComponentData(e, new PhysicsVelocity { Linear = At(d.Velocity, d.Vertical) });
+                EntityManager.SetComponentData(e, new PhysicsVelocity { Linear = velocity });
             }
             for (int i = 0; i < guides.Length; i++)
             {

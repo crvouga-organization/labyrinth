@@ -71,8 +71,19 @@ the sailor pressed to 0.64 m off centre can still order the boat home.
 Only a real supporting contact permits that order. The two-island
 journey reverses a second sailor over the crest with the carrier aboard.
 Check the actual support, velocity and clearance on the return. Portable
-contacts use the surveyed tread height and cannot reproduce a lost
-solver contact on the rounded lip.
+contacts and the engine drive use the same rounded bearing. Only Unity
+Physics can confirm that the moving boards supply a positive reaction.
+
+On the first four-person return, the old flat clearance calculation
+allowed a foot 2.566 m forward at tick 922. A capsule centred at 2.430 m
+already touched the fixed hook. Measure the distance from the foot to
+the corner and the vertical face at every moving pitch, leaving 3 mm
+normal clearance. For the loaded return, test a stationary foot 1.08 m
+forward while the hull moves. The downward component along the board
+used to slide it more than 12 cm. Resolve that same gravity step in
+the plank tangent and normal. A resting sailor balances the tangential
+component, preserving the full normal load for the solver. A deliberate
+step releases the brace.
 
 The journey writes the eye trace and optional action CSV under
 `.local/review`. Replay checks the full trace and, when requested, the sparse
