@@ -27,6 +27,11 @@ namespace Labyrinth.Art
                 wash = Mix(wash,room.Hearth.Length > 0 ? 0xe29452 : 0x6da495,.25f);
                 frame = Mix(frame,dye,.51f);
             }
+            if (room.Service.Fitted)
+            {
+                if (h.Work == Trade.Mill) wash = Mix(wash,0xab6c47,.65f);
+                if (h.Work == Trade.Garden) wash = Mix(wash,0x8aa678,.46f);
+            }
             TreadBoards(h,room,wear);
             V back = door-n*room.Depth;
             if (drive != -n) Laths(back,n,w-.16f,eave,wash,frame,age,room);
@@ -64,8 +69,8 @@ namespace Labyrinth.Art
                 foreach (int r in Sides)
                 {
                     V heel = tie+u*(r*(w-.208f));
-                    Beam(heel-Y*(eave-.20f),heel,.111f,Mix(Teak,frame,.33f));
-                    Beam(heel-Y*.54f,heel-u*(r*.60f),.103f,Umber);
+                    Housed(heel-Y*(eave-.17f),heel,.111f,Mix(Teak,frame,.33f));
+                    Housed(heel-Y*.54f,heel-u*(r*.60f),.103f,Umber);
                 }
             }
             Pegs(h,room,role,dye,wear);
@@ -73,7 +78,22 @@ namespace Labyrinth.Art
             Cupboard(h,room,role,frame,dye,wear);
             Workbench(h,room,role,dye,wear);
             if (room.Counter.Length > 0) PublicHall(room,role,eave,dye,wear);
-            else if (room.Service.Fitted) SideCounter(room.Service,dye,frame,wear);
+            else if (room.Service.Fitted) SideCounter(room.Service,dye,frame,wear,room.Sill+eave);
+            if (room.Service.Fitted && room.Service.Work != Trade.Inn) Stores(room,frame,dye);
+        }
+
+        // Both ends finish in mortises. Leave out just the hidden end
+        // grain, retaining all four faces of each square post and brace.
+        void Housed(V a, V b, float width, int colour)
+        {
+            V d = V.Normalize(b-a);
+            V u = Across(d)*(width*.5f), v = V.Cross(d,u);
+            foreach (int s in Sides)
+            {
+                V front = v*s, side = u*s;
+                Panel(a-u+front,a+u+front,b+u+front,b-u+front,front,Tint(colour,.83f),Wood,colour);
+                Panel(a-v+side,a+v+side,b+v+side,b-v+side,side,Tint(colour,.83f),Wood,colour);
+            }
         }
 
         // Scuff what gets used. Carry the two turns of the walk and the
@@ -211,37 +231,53 @@ namespace Labyrinth.Art
                 int dye = Tint(slat,.89f+.045f*((i*3)%5));
                 Panel(a,b,b+Y*.839f,a+Y*.839f,n,Mix(0x442621,0x443d30,wet),Wood,dye);
             }
-            Batten(foot+Y*.846f+n*.021f,end*2,Y*.083f,n*.062f,Umber);
-            Batten(foot+Y*.890f+n*.021f,end*2,Y*.016f,n*.079f,Mix(Oak,0x836141,age));
+            // Mitre the two shoulders of the dado cap into the wall.
+            V rail = foot+Y*.807f+n*.052f, lip = rail+Y*.074f;
+            Panel(rail-end,rail+end,lip+end,lip-end,n,Umber,Wood,Teak);
+            V crown = lip+Y*.017f+n*.009f;
+            Panel(lip-end,lip+end,crown+end,crown-end,n,Teak,Wood,Mix(Oak,0x836141,age));
+            Panel(crown-end,crown+end,crown+end-n*.085f,crown-end-n*.085f,Y,Oak,Wood,Teak);
             Batten(head-Y*.155f+n*.025f,end*2,Y*.176f,n*.059f,Umber);
         }
 
         // The inside and outside share the axis, sill height and bay count.
         // The coloured pane approximates transmitted sky behind closed glass.
-        void Reveal(V pane, V n, int frame, float scale)
+        void Reveal(V pane, V n, int frame, float scale, bool upper = false)
         {
             V u = V.Cross(Y,n);
             Point face = new Point(-n.X,-n.Z);
             float sun = .5f-.42f*Sin(island.Climate.Latitude)*face.Dot(island.Frame.North);
-            int low = Mix(0x597187,0x819baf,sun), sky = Mix(0xb2ebfd,0xdcf4ff,sun);
+            int low = Mix(0x557389,0x7596a5,sun), sky = Mix(0xb2ebfd,0xe5f6ff,sun);
             V c = pane+n*.183f;
-            V edge = u*(.449f*scale), rise = Y*.499f, reveal = n*.057f;
-            // The two lights tilt back slightly in opposing directions.
-            // Keep a continuous reflection behind the glazing bars.
+            V edge = u*((upper ? .397f : .449f)*scale), rise = Y*(upper ? .4925f : .499f);
+            V inset = n*.094f, spread = u*.038f;
+            V opening = edge+spread, end = opening+u*.068f;
+            // Splay the sides onto the plaster and project the sill past
+            // them. The light-facing cheek is paler on the sunny elevation.
             foreach (int s in Sides)
             {
                 V a = c+edge*s;
                 V lean = n*(s*.006f);
                 Panel(c-rise,a-rise,a+rise+lean,c+rise+lean,n,Tint(low,1+.045f*s),Matte,sky);
-                Panel(a-rise,a+rise,a+rise+reveal,a-rise+reveal,-u*s,Pitch,Wood,Umber);
-                a = c+reveal+u*(s*(.449f*scale+.041f));
-                Batten(a,u*.085f,Y*1.12f,n*.045f,frame);
-                V rail = c+Y*(s*.53f)+reveal;
-                Batten(rail,edge*2+u*.207f,Y*.092f,n*(s < 0 ? .149f : .072f),s < 0 ? Oak : Umber);
-                V bar = c+Y*(s*.154f)+n*.04f;
-                Panel(bar-edge,bar+edge,bar+edge+Y*.028f,bar-edge+Y*.028f,n,Umber,Wood,Oak);
+                V lip = c+opening*s+inset;
+                int jamb = Mix(frame,0xdca867,.16f+.28f*sun);
+                Panel(a-rise,a+rise,lip+rise,lip-rise,-u*s,Pitch,Wood,jamb);
+                V outer = c+end*s+inset;
+                Panel(lip-rise,outer-rise,outer+rise,lip+rise,n,Umber,Wood,frame);
+                Panel(outer-rise,outer+rise,outer+rise-inset,outer-rise-inset,u*s,Umber,Wood,frame);
+
+                V rail = c+rise*s, front = rail+inset*(s < 0 ? 1.45f : 1);
+                V overhang = end+u*(s < 0 ? .042f : 0);
+                V step = Y*(s*.078f);
+                int light = s > 0 ? Teak : Mix(0xc89456,0xffefbf,.28f+.44f*sun);
+                Panel(rail-overhang,rail+overhang,front+overhang,front-overhang,-Y*s,frame,Wood,light);
+                Panel(front-overhang,front+overhang,front+overhang+step,front-overhang+step,
+                      n,light,Wood,frame);
+                V bar = c+Y*(s*.151f)+n*.033f;
+                Panel(bar-edge,bar+edge,bar+edge+Y*.032f,bar-edge+Y*.032f,n,Umber,Wood,Oak);
             }
-            Batten(c+n*.041f,u*.047f,Y*.995f,n*.036f,Teak);
+            V mullion = c+n*.041f, fillet = u*.027f;
+            Panel(mullion-fillet-rise,mullion+fillet-rise,mullion+fillet+rise,mullion-fillet+rise,n,Teak,Wood,Oak);
         }
     }
 }

@@ -12,7 +12,7 @@ namespace Labyrinth.Art
         {
             public readonly Trade Shell;
             public readonly MarketRole Job;
-            public readonly bool Open, Timber, Stores, Hides;
+            public readonly bool Open, Timber, Stores, Hides, Outfitter;
             public readonly float Exposure, Wear;
             public readonly V Wind;
             readonly V walk;
@@ -26,9 +26,10 @@ namespace Labyrinth.Art
             public int Facing => Stone ? Rubble : Matte;
 
             public Frontage(IIsland site, Plot plot, MarketRole role, bool vacant, int wash, int dye, float wear,
-                            Residence? home = null)
+                            Residence? home = null, bool outfitter = false)
             {
                 Shell = plot.Use;
+                Outfitter = outfitter;
                 Stores = home?.Stores > 0;
                 walk = home.HasValue ? At(home.Value.Workplace-home.Value.Door,0) : default;
                 Job = role == MarketRole.None ? (MarketRole)plot.Use : role;

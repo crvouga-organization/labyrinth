@@ -1,0 +1,198 @@
+using Labyrinth.Contracts;
+using static System.MathF;
+using V = System.Numerics.Vector3;
+
+namespace Labyrinth.Art
+{
+    internal sealed partial class Workshop
+    {
+        // Same rope and hook at the lintel and on the outfitter's board.
+        // Lay the turns flat at the counter with the hook inside the coil.
+        // The three seizings hold the hank together when it hangs up.
+        void ClimbingLine(V centre, V u, V v, V face, float radius, int dye, bool backed = true)
+        {
+            const int count = 10;
+            int fibre = Market.For(island).LocalShafts ? 0xcc9951 : 0xdab884;
+            V Radial(int i) => u*Cos(Tau*i/count)+v*Sin(Tau*i/count);
+            V axis = face*(radius*.19f);
+            for (int i = 0; i < count; ++i)
+            {
+                V a = Radial(i)*radius, b = Radial(i+1)*radius;
+                V rim = a+b;
+                // The coils sit flush on the counter or against the
+                // stock board. Only a line hung outside shows both faces.
+                V k = centre+axis, back = centre-axis;
+                Panel(k+a,k+b,k+b*.618f,k+a*.618f,face,Hemp,Rope,fibre);
+                if (!backed)
+                    Panel(back+a,back+b,back+b*.618f,back+a*.618f,-face,Hemp,Rope,fibre);
+                Panel(back+a,back+b,k+b,k+a,rim,Teak,Rope,fibre);
+                Panel(back+a*.618f,back+b*.618f,k+b*.618f,k+a*.618f,-rim,Teak,Rope,fibre);
+                if (i == 0 || i == 3 || i == 7)
+                {
+                    V start = centre+a*.573f, end = centre+a*1.039f;
+                    V edge = (b-a)*.118f, binding = axis*1.061f;
+                    Panel(start-edge+binding,start+edge+binding,end+edge+binding,end-edge+binding,
+                          face,dye,Cloth,Tint(dye,.83f));
+                    foreach (int s in Sides)
+                    {
+                        V lip = s > 0 ? end : start;
+                        Panel(lip-edge-binding,lip+edge-binding,lip+edge+binding,lip-edge+binding,
+                              a*s,Tint(dye,.67f),Cloth,dye);
+                    }
+                    if (!backed)
+                        Panel(start-edge-binding,start+edge-binding,end+edge-binding,end-edge-binding,
+                              -face,dye,Cloth);
+                }
+            }
+            V tail = centre+v*(radius*.678f), head = centre-v*(radius*.464f);
+            Beam(tail,head,.036f,Iron,Metal);
+            foreach (int s in Sides)
+            {
+                V toe = centre+u*(s*radius*.465f)-v*(radius*.203f);
+                Beam(head,toe,.034f,Iron,Metal);
+                Beam(toe,toe+v*(radius*.247f)-u*(s*.023f),.026f,0xa7a58e,Metal);
+            }
+        }
+
+        // The rope and firepot come straight from the opening offer.
+        // Keep the fuse cold at the far end from the lamp. A snare from
+        // the second shelf is laid out with the toggle still unarmed.
+        void Outfit(V top, V u, V n, int dye)
+        {
+            V p = top+u*.633f-n*.054f;
+            int glaze = Mix(0xb64224,dye,.23f);
+            Turn(p,Fired,8,(0,.108f,Teak),(.092f,.157f,glaze),(.218f,.131f,glaze),
+                 (.253f,.059f,0xad703a),(.289f,.067f,0x6a4127));
+            V fuse = p+Y*.284f;
+            Strand(fuse,fuse+u*.042f+Y*.093f,.016f,Hemp);
+            Strand(fuse+u*.042f+Y*.093f,fuse+u*.093f+Y*.086f,.013f,Umber);
+            V trap = top+u*.143f+n*.065f;
+            V Loop(int i) => trap+u*(.163f*Cos(i*Tau/10))+n*(.208f*Sin(i*Tau/10))+Y*.013f;
+            for (int i = 0; i < 10; ++i)
+                Strand(Loop(i),Loop(i+1),.012f,Hemp);
+            Beam(Loop(1),Loop(1)+u*.201f-n*.029f,.031f,Teak);
+            Slab(Loop(1)+u*.052f+n*.017f,u*.047f,Y*.036f,n*.087f,Brass,Metal);
+            ClimbingLine(top-u*.425f+Y*.045f+n*.047f,u,n,Y,.239f,Red);
+        }
+
+        // Hang the eleven-rung ladder from the long rail. Use the
+        // whole clear bay between the window and the corner post.
+        void WallLadder(V p, V half, V n)
+        {
+            V rise = Y*.168f;
+            foreach (int s in Sides)
+            {
+                Slab(p+rise*s,half*2,Y*.061f,n*.075f,Oak);
+                Slab(p+half*(.81f*s)-rise-Y*.057f,V.Normalize(half)*.074f,Y*.049f,n*.173f,Iron,Metal);
+            }
+            for (int i = -5; i <= 5; ++i)
+            {
+                V rung = p+half*(i/6f);
+                Housed(rung-rise,rung+rise,.044f,Teak);
+            }
+        }
+
+        // Let the bench occupant keep the window. A shallow peg rail
+        // uses the dry strip of rear wall on the seller's side. Its stock
+        // stays between the window head and the end post, above the dado.
+        void Stores(Interior room, int frame, int dye)
+        {
+            var bay = room.Service;
+            V n = At(room.Outward,0), u = V.Cross(Y,n);
+            if (V.Dot(u,At(bay.Host-room.Door,0)) < 0) u = -u;
+            bool mill = bay.Work == Trade.Mill, garden = bay.Work == Trade.Garden;
+            V back = At(room.Door-room.Outward*room.Depth,room.Floor)+n*.187f;
+            float start = mill ? 1.177f : 1.12f;
+            float end = room.HalfWidth-(mill ? 1.32f : .478f);
+            V centre = back+u*((start+end)*.5f);
+            V rail = centre+Y*1.952f;
+            V half = u*((end-start)*.5f);
+            int paint = Mix(frame,mill ? 0x874b2c : garden ? 0x3c6244 : 0x34594f,.67f);
+            V basePoint = centre+Y*1.025f;
+            Panel(basePoint-half,basePoint+half,rail+half,rail-half,n,Tint(paint,.55f),Wood,paint);
+            Batten(rail,half*2,Y*.145f,n*.11f,Teak);
+            foreach (int s in Sides)
+                Batten((basePoint+rail)*.5f+half*s,Y*1.016f,u*.092f,n*.116f,frame);
+            V shelf = basePoint+n*.067f;
+            Slab(shelf,half*2,Y*.064f,n*.192f,Oak);
+            if (mill)
+            {
+                // A broad axe and a square maul hang beside a pair of
+                // wet-ground spear points. Hang the steel by its eye.
+                V row = rail+n*.104f-Y*.087f;
+                Axe(row-u*.306f,u,n);
+                V head = row+u*.077f+Y*.037f;
+                Slab(head,u*.304f,Y*.166f,n*.134f,Iron,Metal);
+                foreach (int s in Sides)
+                    Slab(head+u*(s*.158f),u*.021f,Y*.172f,n*.144f,0x9e9785,Metal);
+                Beam(head+Y*.11f,head-Y*.708f+u*.097f,.059f,Oak);
+                foreach (int s in Sides)
+                {
+                    V point = row+u*(.485f+s*.109f);
+                    V heel = point-Y*.319f;
+                    V tip = point+Y*.116f;
+                    foreach (int t in Sides)
+                    {
+                        V edge = heel+u*(t*.073f);
+                        Tri(heel+n*.027f,edge,tip,n,t > 0 ? Iron : 0x908c83,Metal,Linen);
+                        Tri(heel+n*.027f,edge,heel-Y*.075f,n,Iron,Metal);
+                    }
+                    Beam(heel-Y*.084f,heel-Y*.177f,.052f,Brass,Metal);
+                }
+                foreach (float x in new[] { -.306f, .077f, .485f })
+                {
+                    V lug = row+u*x-Y*.061f;
+                    Slab(lug-n*.051f,u*.22f,Y*.042f,n*.173f,Teak);
+                }
+                return;
+            }
+            if (!garden)
+            {
+                WallLadder(rail+n*.111f,half,n);
+                foreach (int s in Sides)
+                {
+                    // Reserve the low peg for a short line. Keep the
+                    // stem of either hook clear of the ladder above it.
+                    float radius = s < 0 ? .197f : .251f;
+                    V pin = rail+half*(s*.71f)+n*(radius*.19f-.001f)-Y*(s < 0 ? .49f : .36f);
+                    Beam(pin-n*.108f,pin+n*.071f,.054f,Oak);
+                    ClimbingLine(pin-Y*(radius*.723f),u,Y,n,radius,s < 0 ? dye : Red);
+                    V pot = shelf+half*(s*.39f)+Y*.032f+n*.012f;
+                    Turn(pot,Fired,6,(0,.062f,Teak),(.126f,.085f,0xaa4828),(.161f,.034f,Teak),
+                         (.199f,.037f,0xb9784a));
+                }
+                // Short planks for the pool crossing sit below the
+                // ladder. The full stock is on the long trestle.
+                for (int i = 0; i < 3; ++i)
+                {
+                    V board = shelf+Y*(.07f+i*.076f);
+                    Slab(board,u*(.824f-i*.056f),Y*.075f,n*.172f,i == 1 ? Teak : Oak);
+                }
+                return;
+            }
+
+            // Cut linen and bandages below drying stems. These are
+            // hung by their stalks, with the leaves at different heights.
+            foreach (int s in Sides)
+            {
+                V pile = shelf+half*(s*.588f);
+                for (int i = 0; i < 3; i++)
+                    Batten(pile+Y*(.079f+i*.088f),u*(.58f-i*.057f),Y*.087f,n*.169f,
+                           i == 1 ? Hemp : Linen);
+                for (int i = 0; i < 3; i++)
+                {
+                    V knot = rail+half*(s*(.154f+i*.326f))+n*.053f;
+                    V b = knot-Y*(.326f+.047f*i)+u*(.021f*s);
+                    V edge = u*.082f;
+                    Panel(knot-edge*.27f,knot+edge*.27f,b+edge,b-edge,n,Hemp,Cloth,Jade);
+                    for (int j = -1; j <= 1; ++j)
+                    {
+                        V stem = b+u*(j*.054f);
+                        Tri(stem-edge*.448f,stem+edge*.448f,stem-Y*(.113f-j*.024f)-u*(j*.049f),n,
+                            i == 0 ? 0x91a553 : 0x628458,Cloth,j == 0 ? Pine : Hemp);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -147,6 +147,17 @@ namespace Labyrinth.Art
                     Brackets(head,n,span,fall,face.Frame);
                     if (!face.Open) return;
                     if (role == MarketRole.Sailor) Reef(head,n,span,fall,face.Paint);
+                    else if (face.Outfitter)
+                    {
+                        V shelf = head-Y*(fall-.063f)+n*.239f;
+                        Slab(shelf,u*(span*2),Y*.049f,n*.361f,face.Frame);
+                        foreach (int s in Sides)
+                        {
+                            V p = shelf+n*(s*.076f)+Y*.086f;
+                            Spar(p-u*span,p+u*span,.061f,.061f,Oak,Wood,7);
+                            Beam(p-u*(span*.91f)+Y*.067f,p+u*(span*.91f)+Y*.067f,.054f,Teak);
+                        }
+                    }
                     else Bolts(head,n,span,fall,face);
                     break;
                 case MarketRole.Innkeeper:

@@ -58,14 +58,31 @@ the counter must stop the same caller's reach. Any narrower charter
 without room to serve keeps its earlier fittings.
 
 The publican's partner stands 970 mm beyond the keeper, at the other
-end of the counter from the tap. The builder shows a joint, a plane and
-square on the long board beside market stock. The herb desk sits 710 mm
-past the inside turn. On island 12, reversing wind put a bed behind the
-door leaf and moved that turn 390 mm inward. The earlier fixed desk
-blocked a loaded caller. Test the changed wind in
+end of the counter from the tap. The [builder's board](../../../Assets/Labyrinth/Art/HouseStores.cs)
+holds a coiled climbing line, a cold firepot and a loose snare. The
+eleven-rung ladder and the planks on the ledge match the
+[second shelf](../../../Assets/Labyrinth/Contracts/Run/RunPlan.IslandPages.cs).
+These are workshop samples. The live plan owns offers and prices. Changing
+the expedition can change the steel for sale without refitting the house.
+
+On island 7 the old beam balance passed the contact test yet obscured
+the seller's eyes. Test the actual mesh as well. Keep every triangle
+bound out of a 310 mm wide strip 1.36 to 1.76 m above the boards,
+from caller to seller. On 11, 17, 21 and 25 the first loaded rope rack
+took the room over 3,600 triangles. Lay the coils flush on their supports
+and omit their hidden backs. Keep the free-hanging outdoor coil closed
+on both sides. Check both empty and full shelves in
+`./lab check world --epochs --seed 11`.
+
+The herb desk sits 710 mm past the inside turn. On island 12, reversing
+wind put a bed behind the door leaf and moved that turn 390 mm inward.
+The earlier fixed desk blocked a loaded caller. Test the changed wind in
 `./lab check world --epochs --seed 12`. At a full mill the repair bench
 and disused hearth are against the dry wall opposite the moving wheel.
-The blackened hearth remains cold while the mill grinds.
+Carry the brickwork above both jambs and flash the chimney at the
+centre of that same hearth. The blackened hearth remains cold while
+the mill grinds. The oil light moves from the window bench to the work
+in hand. The metalworker's tools and the medicines stay below it.
 
 The [cut signs](../../../Assets/Labyrinth/Art/ShopSigns.cs) carry the
 partner's cup, the builder's square, the herbalist's mortar or the
@@ -104,10 +121,11 @@ read the berth from the same confirmed position and life state.
 
 The upper window centres rise to 1.345 m above that deck. Fit the
 headboard to the number of guest mattresses and run short lined
-screens between their pillows. Keep an open end towards the common
-aisle. A sight ray 710 mm above the gallery can pass between the
-uprights. The same ray meets timber when moved onto a post, down
-to the foot rail or up to the cap. The chamber and the taproom
+screens between their pillows. Hang one bundle per traveller on the
+rear wall. Shorten the drops where the last partition meets it. Keep an
+open end towards the common aisle. A sight ray 710 mm above the gallery
+can pass between the uprights. The same ray meets timber when moved
+onto a post, down to the foot rail or up to the cap. The chamber and the taproom
 share the sound of conversation across this opening. Only the
 heavy deck muffles the sound between these two floors.
 

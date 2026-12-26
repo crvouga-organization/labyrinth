@@ -136,7 +136,8 @@ namespace Labyrinth.Art
             }
             var job = Market.For(island).Role(resident);
             int dye = home.HasValue && job != MarketRole.None ? Homespun(job,home.Value,trim) : trim;
-            var face = new Frontage(island,plot,job,faded,finish,dye,worn,home);
+            var face = new Frontage(island,plot,job,faded,finish,dye,worn,home,
+                room.Service.Fitted && room.Service.Work == Trade.Market);
             var air = island.Climate;
             float wet = Rules.Ease((air.RainMm-36)/182)*air.Humidity;
             int kiln = Mix(0xb85e3a,0x715445,face.Exposure);

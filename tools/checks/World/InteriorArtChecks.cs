@@ -58,6 +58,30 @@ namespace Labyrinth.Checks
             }
         }
 
+        // A good contact ray alone misses the scales which once cut
+        // across the builder's eyes on island 7. Sweep a face-sized box
+        // through the actual triangles between the two standing points.
+        static void CounterView(Chunk batch, ServiceBay bay, string tag)
+        {
+            var side = bay.Facing.Right;
+            float depth = bay.Host.Distance(bay.Caller);
+            Point Offset(Vertex v) => new Point(v.X, v.Z) - bay.Host;
+            static bool Outside(float a, float b, float c, float low, float high) =>
+                a < low && b < low && c < low || a > high && b > high && c > high;
+            var f = batch.Indices;
+            var v = batch.Vertices;
+            for (int j = 0; j < f.Length; j += 3)
+            {
+                Vertex a = v[f[j]], b = v[f[j + 1]], c = v[f[j + 2]];
+                if (Outside(a.Y, b.Y, c.Y, bay.Floor + 1.36f, bay.Floor + 1.76f)) continue;
+                Point p = Offset(a), q = Offset(b), r = Offset(c);
+                if (Outside(p.Dot(side), q.Dot(side), r.Dot(side), -.155f, .155f)) continue;
+                if (!Outside(p.Dot(bay.Facing), q.Dot(bay.Facing), r.Dot(bay.Facing), 0, depth))
+                    throw new InvalidOperationException($"Stock covers the seller's face at {tag}, {p}, " +
+                        $"heights {a.Y - bay.Floor:F3}, {b.Y - bay.Floor:F3}, {c.Y - bay.Floor:F3} m");
+            }
+        }
+
         internal static int Fittings(ISettlement town)
         {
             var workshop = new Workshop(town);
@@ -101,6 +125,7 @@ namespace Labyrinth.Checks
                 }
                 Chunk batch = Fit(home);
                 CheckMesh(batch);
+                if (shop) CounterView(batch, room.Service, tag);
                 var surfaces = DistrictPanels.Fit(batch);
                 int panes = 0;
                 foreach (byte corner in surfaces)
@@ -178,6 +203,7 @@ namespace Labyrinth.Checks
                     float eave = face.Plate(shell.Top - home.Sill, MathF.Min(shell.Half.X, shell.Half.Z), true);
                     var hall = Fit(Stock((ushort)(2 * home.Residents)), eave);
                     CheckMesh(hall);
+                    if (shop) CounterView(hall, room.Service, tag);
                     int lights = Array.FindAll(DistrictPanels.Fit(hall),
                         corner => (corner & 60) == DistrictPanels.Pane).Length;
                     int triangles = hall.Indices.Length / 3;
@@ -199,6 +225,16 @@ namespace Labyrinth.Checks
                                 lamps[0].Y < loft.Tie &&
                                 !loft.OnDeck(new Point(lamps[0].X, lamps[0].Z)),
                                 $"Gallery lantern in the aisle at {tag}");
+                        // The rear wall takes one peg per guest. The
+                        // last screen can approach within a hand of it.
+                        for (int j = 0; j < loft.Berths; j++)
+                        {
+                            Point pin = loft.At(-loft.EdgeX + 1.37f + (j - (loft.Berths - 1) * .5f) * .605f,
+                                               loft.Back - .163f);
+                            Require(Array.Exists(frame.Vertices, v =>
+                                new Point(v.X, v.Z).Distance(pin) < .024f &&
+                                MathF.Abs(v.Y - (loft.Level + 1.61f)) < .024f), $"No peg for guest {j} at {tag}");
+                        }
                         var runner = loft.Runner;
                         Require(Array.Exists(frame.Vertices, v =>
                             new Point(v.X, v.Z).Distance(runner.Center + runner.Half) < .001f &&

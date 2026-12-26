@@ -8,7 +8,7 @@ namespace Labyrinth.Art
     {
         // Put the apothecary and the ironworker in their own working
         // corners. The household keeps its existing window and day bench.
-        void SideCounter(ServiceBay bay, int dye, int frame, float wear)
+        void SideCounter(ServiceBay bay, int dye, int frame, float wear, float ceiling)
         {
             var top = bay.Counter;
             V n = At(top.Face,0), u = V.Cross(Y,n);
@@ -22,9 +22,12 @@ namespace Labyrinth.Art
             Batten(front-Y*.203f,2*width,Y*.226f,n*.064f,paint);
             Batten(front-Y*.291f,2*width,Y*.022f,n*.073f,mill ? Pitch : Brass);
             ShopMark(bay.Work,front-Y*.189f+n*.036f,n,.61f,wear);
+            // Hold the light at the end where it catches the anvil or
+            // the labels on the tonic bottles, clear of the seller's face.
+            WorkLight(p+u*(top.Length*.5f-.107f)+n*.246f,u,-n);
             if (mill)
             {
-                ColdHearth(bay);
+                ColdHearth(bay,ceiling);
                 // A shoulder and tapered horn project from a solid iron
                 // anvil. This low bench is used to fit tools and rehang
                 // worn irons. Keep sparks away from the meal hopper.
@@ -52,13 +55,15 @@ namespace Labyrinth.Art
             for (int i = -1; i <= 1; i++)
             {
                 V pot = tray+u*(i*.147f)+Y*.048f;
-                int glaze = i < 0 ? Jade : i == 0 ? 0x995f28 : Mix(dye,Pine,.48f);
+                int glaze = i < 0 ? 0x387095 : i == 0 ? 0xd08425 : Mix(0x459957,Jade,.32f);
                 float height = i == 0 ? .193f : .149f;
-                Turn(pot,Fired,6,(0,.061f,glaze),(height,.069f,glaze),(height+.044f,.031f,glaze),
+                Turn(pot,Metal,6,(0,.061f,glaze),(height,.069f,glaze),(height+.044f,.031f,glaze),
                      (height+.077f,.032f,glaze),(height+.086f,.028f,Gold));
                 Spar(pot+Y*(height+.084f),pot+Y*(height+.115f),.023f,.026f,Hemp,Wood,5);
-                V label = pot+n*.069f+Y*(height*.48f);
-                Panel(label-u*.038f,label+u*.038f,label+u*.038f+Y*.041f,label-u*.038f+Y*.041f,n,Linen,Cloth);
+                V label = pot+n*.069f+Y*(height*.39f);
+                Panel(label-u*.038f,label+u*.038f,label+u*.038f+Y*.058f,label-u*.038f+Y*.058f,n,Linen,Cloth);
+                V mark = label+n*.002f+Y*.029f;
+                Tri(mark-u*.016f-Y*.014f,mark+u*.016f-Y*.014f,mark+Y*.021f,n,i == 0 ? Red : Pine,Cloth);
             }
             V bowl = p-u*.031f;
             Turn(bowl,Matte,8,(0,.081f,Umber),(.124f,.154f,0xb8a486),(.133f,.122f,Hemp),(.054f,.084f,Pine));
@@ -77,21 +82,21 @@ namespace Labyrinth.Art
 
         // A recess under a smoke-blackened hood. The hearth is cold
         // while flour is being ground, so it casts no false firelight.
-        void ColdHearth(ServiceBay bay)
+        void ColdHearth(ServiceBay bay, float ceiling)
         {
             var fire = bay.Forge;
             V n = At(fire.Face,0), u = V.Cross(Y,n);
             V p = At(fire.Center,bay.Floor);
             V side = u*(fire.Length*.5f), face = n*(fire.Depth*.5f);
-            int rock = 0x5b5550, dark = 0x29201d;
+            int rock = 0x92674c, dark = 0x40261e;
             Slab(p+Y*.328f,2*side,Y*.656f,2*face,rock,Rubble);
-            Slab(p+Y*.706f,2*side,Y*.10f,2*face,0x8e7c6e,Rubble);
+            Slab(p+Y*.706f,2*side,Y*.10f,2*face,0xba8b5a,Matte);
             Slab(p+Y*1.155f-face*.801f,2*side,Y*.8f,face*.392f,dark,Rubble);
             foreach (int s in Sides)
             {
                 V jamb = p+side*s-u*(s*.101f);
                 for (int i = 0; i < 4; i++)
-                    Slab(jamb+Y*(.856f+i*.20f),u*.202f,Y*.196f,2*face,i%2 == 0 ? rock : 0x73675a,Rubble);
+                    Slab(jamb+Y*(.856f+i*.20f),u*.202f,Y*.196f,2*face,i%2 == 0 ? rock : 0x784732,Matte);
             }
             V pot = p+Y*.759f;
             Slab(pot+Y*.061f,side*1.29f,Y*.122f,face*1.21f,Pitch,Rubble);
@@ -103,15 +108,26 @@ namespace Labyrinth.Art
             Slab(p+Y*1.599f,side*2,Y*.094f,face*2,Iron,Metal);
             V crown = p+Y*fire.Height;
             V rim = p+Y*1.646f;
-            Panel(rim-side+face,rim+side+face,crown+side*.42f-face*.15f,
-                  crown-side*.42f-face*.15f,n,Pitch,Rubble,rock);
+            // A corbelled breast bears directly on the two jambs. Carry
+            // its full depth to the cap, then taper to the flashed stack.
+            V lintel = crown-Y*.113f;
+            Slab((lintel+rim)*.5f,2*side,lintel-rim,2*face,0x834832,Matte);
+            Slab(crown-Y*.0565f,2*side,Y*.113f,2*face,0xb6835e,Matte);
+            V shoulder = crown+Y*Min(.54f,ceiling-crown.Y);
             foreach (int s in Sides)
             {
                 V edge = side*s;
-                Panel(rim+edge-face,rim+edge+face,crown+edge*.42f-face*.15f,
-                      crown+edge*.42f-face,edge,0x3c312d,Rubble,rock);
+                V cheek = shoulder+u*(.2485f*s);
+                Panel(crown+edge-face,crown+edge+face,cheek+n*.27f,cheek-n*.27f,
+                      edge,0x6f4031,Matte,rock);
+                V lip = crown+face*s, thin = shoulder+n*(s*.27f);
+                Panel(lip-side,lip+side,thin+u*.2485f,thin-u*.2485f,n*s,0x7a4631,Matte,rock);
+                V band = rim+edge*.64f;
+                Batten((lintel+rim)*.5f+edge*.64f+face,lintel-rim,u*.066f,n*.021f,Iron,Brass,Metal);
+                Batten(band,face*2,Y*.069f,u*.042f,Iron,Brass,Metal);
             }
-            Slab(crown-Y*.046f,2*side,Y*.092f,2*face,rock,Rubble);
+            if (ceiling-shoulder.Y > .001f)
+                Slab(shoulder+Y*((ceiling-shoulder.Y)*.5f),u*.497f,Y*(ceiling-shoulder.Y),n*.54f,rock,Matte);
         }
 
         void Hammer(V p, V along, V across)
@@ -141,7 +157,8 @@ namespace Labyrinth.Art
             for (int i = 1; i < 10; ++i)
             {
                 V mark = square+along*(i*.034f)+Y*.011f;
-                Beam(mark,mark-across*(i%3 == 0 ? .02f : .012f),.004f,Pitch);
+                V to = mark-across*(i%3 == 0 ? .02f : .012f);
+                Panel(mark,to,to+along*.004f,mark+along*.004f,Y,Pitch,Metal);
             }
             Hammer(a+along*.201f+Y*.053f,across,along);
         }

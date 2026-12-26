@@ -47,8 +47,10 @@ namespace Labyrinth.Art
                 Tankard(drinks-u*.348f+n*.204f,u,n);
                 Tankard(drinks-u*.071f+n*.173f,-u,n);
                 Kitchen(room,eave);
+                if (room.Loft.Built) Scullery(room.Loft);
                 foreach (int s in Sides) Trestle(room.DiningBench(s),room.Floor,frame,wood);
             }
+            else if (bay.Fitted) Outfit(top,u,n,dye);
             else Weigh(top-u*.16f,u,n,role == MarketRole.Merchant,dye);
 
             var table = room.Table;
@@ -59,6 +61,20 @@ namespace Labyrinth.Art
             V strip = u*.163f;
             WovenMat(room.Rushes,n,u,dye,wear);
             V a = centre+Y*.004f;
+            if (bay.Fitted && bay.Work == Trade.Market)
+            {
+                // The long trestle is a cutting bench. Use an oiled board
+                // under the square and a short vice at the working end.
+                Slab(a+Y*.015f,end*1.94f,Y*.035f,broad*1.85f,Oak);
+                Joiner(a+Y*.033f,n,u,dye);
+                V jaw = a-end*.665f+Y*.083f;
+                foreach (int t in Sides)
+                    Slab(jaw+n*(t*.105f),n*.082f,Y*.107f,u*.438f,Teak);
+                Spar(jaw-n*.308f,jaw+n*.174f,.022f,.022f,Iron,Metal,5);
+                Beam(jaw-n*.285f-u*.151f,jaw-n*.285f+u*.151f,.034f,Oak);
+                Booth(room,dye,frame);
+                return;
+            }
             Panel(a-end-strip,a-end+strip,a+end+strip,a+end-strip,Y,Tint(dye,.76f),Cloth,dye);
             foreach (int s in Sides)
             {
@@ -74,7 +90,6 @@ namespace Labyrinth.Art
                 }
                 else
                 {
-                    if (room.Service.Fitted && s > 0) continue;
                     // A merchant can lift the goods straight back aboard.
                     // A shop lays out the same provisions in open bins.
                     Slab(place+Y*.134f,n*.601f,Y*.268f,u*.707f,role == MarketRole.Merchant ? dye : Oak);
@@ -86,8 +101,7 @@ namespace Labyrinth.Art
                     PortMeal(place+Y*.272f,n,u,Market.For(island).Pack);
                 }
             }
-            if (room.Service.Fitted && room.Service.Work == Trade.Market) Joiner(a,n,u,dye);
-            else PortMeal(a+Y*.005f,n,u,Market.For(island).Pack);
+            PortMeal(a+Y*.005f,n,u,Market.For(island).Pack);
             Booth(room,dye,frame);
             int wool = Mix(dye,0x54171b,.16f);
             WallHanging(room,eave,wool,Market.For(island).Pack);
@@ -183,6 +197,28 @@ namespace Labyrinth.Art
             else
                 for (int i = -1; i <= 1; i++)
                     Slab(p+u*(i*.153f)+Y*.033f,n*.318f,Y*.066f,u*.135f,0xe1ae62,Matte);
+        }
+
+        // Hang the beaten pans upside down beside the cook's hearth.
+        // The plate is low enough to reach beneath the rear gallery.
+        void Scullery(InnLoft loft)
+        {
+            V u = At(loft.Across,0), n = -At(loft.Inward,0);
+            V rail = At(loft.At(loft.EdgeX-1.015f,loft.Back-.06f),loft.Floor+1.889f);
+            Batten(rail,u*1.398f,Y*.117f,n*.139f,Teak);
+            for (int j = -1; j <= 1; j++)
+            {
+                V hook = rail+u*(j*.432f)+n*.077f;
+                V p = hook-Y*(j == 0 ? .366f : .254f);
+                int pan = j == 0 ? Iron : Copper;
+                float width = j == 0 ? .215f : .149f;
+                V edge = u*.026f;
+                Panel(hook-edge,hook+edge,p+edge,p-edge,n,Brass,Metal,pan);
+                V hub = p+n*.033f;
+                V Rim(int i) => p+(u*Cos(Tau*i/9)+Y*Sin(Tau*i/9))*width;
+                for (int i = 0; i < 9; i++)
+                    Tri(Rim(i),Rim(i+1),hub,n,i < 4 ? Gold : pan,Metal,pan);
+            }
         }
 
         void Kitchen(Interior room, float eave)

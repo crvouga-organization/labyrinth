@@ -32,7 +32,8 @@ namespace Labyrinth.Art
                 for (int j = 0; j < ties; ++j)
                 {
                     V bottom = mid-Y*(InnLoft.Deck+.041f)+n*(((j+.5f)/ties-.5f)*depth);
-                    Slab(bottom,side*2,Y*.084f,n*.133f,oak);
+                    // Both ends are housed in the plate or the hung beam.
+                    Batten(bottom,side*2,n*.133f,-Y*.084f,oak);
                 }
             }
             Floor(loft.Gallery);
@@ -43,12 +44,14 @@ namespace Labyrinth.Art
             for (int i = 0; i < loft.Berths; ++i)
             {
                 Point at = runner.Center+loft.Inward*(loft.Berth(i).Center-runner.Center).Dot(loft.Inward);
-                V pick = At(at,runner.Top+.002f);
+                V pick = At(at,runner.Top+.003f);
                 foreach (int s in Sides)
+                foreach (int t in Sides)
                 {
-                    V a = pick-u*.151f, b = pick+u*.139f+n*(s*.132f);
-                    Panel(a,b,b-u*.073f,a-u*.073f,Y,Hemp,Cloth,Linen);
+                    V side = u*(s*.239f), tip = n*(t*.323f);
+                    Panel(pick+side,pick+tip,pick+tip*.73f,pick+side*.73f,Y,Hemp,Cloth,Linen);
                 }
+                Panel(pick-u*.074f,pick+n*.105f,pick+u*.074f,pick-n*.105f,Y,Hemp,Cloth,Gold);
             }
             foreach (var rail in loft.Rails())
             {
@@ -121,13 +124,57 @@ namespace Labyrinth.Art
                 {
                     V a = foot+side*(s*1.06f)+Y*.21f, b = a+Y*.695f;
                     V edge = end*.797f;
-                    int cloth = Mix(dye,Hemp,.28f);
+                    int cloth = Mix(i%2 == 0 ? Pine : dye,Hemp,.26f);
                     Panel(a-edge,a+edge,b+edge,b-edge,n*s,Tint(cloth,.62f),Cloth,cloth);
                     V hem = b+side*(s*.082f)-Y*.057f;
                     Panel(hem-edge,hem+edge,hem+edge+Y*.024f,hem-edge+Y*.024f,n*s,Linen,Cloth,Gold);
                 }
             }
+            TravellersRail(loft,u,n,frame,dye);
             StairJoinery(loft,frame,dye,boards);
+        }
+
+        // The spare end wall carries one peg per pallet. With the third
+        // screen close behind, hang the bundles above the timber instead
+        // of taking away space for a loaded guest at the foot of the bed.
+        void TravellersRail(InnLoft loft, V u, V n, int frame, int dye)
+        {
+            int count = loft.Berths;
+            V p = At(loft.At(-loft.EdgeX+1.37f,loft.Back-.043f),loft.Level+1.61f);
+            V run = u*(count*.605f+.188f);
+            Slab(p,run,Y*.139f,n*.089f,frame);
+            Batten(p+Y*.093f-n*.032f,run+u*.114f,Y*.056f,-n*.19f,Oak);
+            for (int i = 0; i < count; ++i)
+            {
+                V hook = p+u*((i-(count-1)*.5f)*.605f)-n*.12f;
+                Beam(hook+n*.112f,hook,.044f,Oak);
+                V peg = hook+n*.037f+Y*.019f;
+                if (i == 0)
+                {
+                    // Fold a striped travel cloak over the pin.
+                    V Fold(int j, float t) => peg+u*((j-3)*(.011f+.076f*t))-
+                        Y*((count == 2 ? .897f : .46f)*t+.021f*(j%2))+n*((j%2)*.044f);
+                    for (int j = 0; j < 6; ++j)
+                    {
+                        V left = Fold(j,.86f), right = Fold(j+1,.86f);
+                        Panel(Fold(j,0),Fold(j+1,0),right,left,-n,0x456461,Cloth,0x243b3d);
+                        Panel(left,right,Fold(j+1,1),Fold(j,1),-n,Hemp,Cloth,Linen);
+                    }
+                    continue;
+                }
+                int hide = Market.For(island).LocalHides ? 0x914729 : Mix(dye,Hemp,.41f);
+                V bag = peg-Y*(count == 2 ? .545f : .348f)+n*.024f;
+                V w = u*.181f, h = Y*.132f;
+                Slab(bag,2*w,2*h,n*.112f,hide,Cloth);
+                foreach (int s in Sides)
+                {
+                    V end = bag+w*(s*.896f)+h;
+                    Strand(peg,end,.013f,Teak);
+                }
+                V flap = bag-n*.059f;
+                Panel(flap-w+h,flap+w+h,flap+w*.65f,flap-w*.65f,-n,0x683523,Cloth,0xc07034);
+                Panel(flap-u*.022f,flap+u*.022f,flap+u*.022f-Y*.059f,flap-u*.022f-Y*.059f,-n,Brass,Metal,Gold);
+            }
         }
 
         // Travellers take a place under the eaves. The head of each
@@ -224,9 +271,9 @@ namespace Labyrinth.Art
             }
             V ledge = inner+along*2.656f+Y*.871f-side*.062f;
             Slab(ledge,side*.149f,Y*.062f,along*1.951f,Teak);
-            for (int j = -3; j <= 3; ++j)
+            for (int j = -1; j <= 1; ++j)
             {
-                V pot = ledge+along*(j*.246f)+Y*.031f;
+                V pot = ledge+along*(j*.32f)+Y*.031f;
                 int glaze = j%3 == 0 ? Mix(0x448078,Pitch,.27f) : j%2 == 0 ? 0xb77946 : 0xdac399;
                 Turn(pot,Matte,5,(0,.091f,glaze),(.155f,.102f,glaze),(.197f,.054f,glaze),(.274f,.051f,glaze));
             }

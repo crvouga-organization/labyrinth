@@ -26,7 +26,7 @@ namespace Labyrinth.Art
                 foreach (int k in Sides)
                 {
                     V heel = a+n*(k*.267f);
-                    Beam(heel,a+n*(k*.223f)+Y*(bench.Height-.067f),.086f,frame);
+                    Housed(heel,a+n*(k*.223f)+Y*(bench.Height-.067f),.086f,frame);
                 }
                 Slab(a+Y*.195f,n*.534f,Y*.094f,u*.058f,Teak);
             }
@@ -79,7 +79,7 @@ namespace Labyrinth.Art
             if ((seat.Center-bench.Center).Dot(bench.Face.Right) > 0) u = -u;
             if (room.Counter.Length == 0)
             {
-                WorkLight(top+u*(bench.Length*.5f-.092f)-n*.223f,u,n);
+                if (!room.Service.Fitted) WorkLight(top+u*(bench.Length*.5f-.092f)-n*.223f,u,n);
                 HandTools(role,top,u,n,dye,wear,h);
             }
             else
@@ -87,7 +87,16 @@ namespace Labyrinth.Art
                 // The sale moved to the front. The best daylight stays
                 // over the back table for sorting and preparing produce.
                 Slab(top+Y*.026f,u*1.23f,Y*.052f,n*.51f,Oak);
-                PortMeal(top+Y*.054f,u,n,Market.For(island).Pack);
+                if (room.Service.Fitted && room.Service.Work == Trade.Market)
+                {
+                    // Shape new handles at the light, away from the goods.
+                    for (int i = -1; i <= 1; ++i)
+                    {
+                        V a = top+n*(i*.117f)+Y*.09f;
+                        Spar(a-u*.58f,a+u*(.42f+i*.094f),.035f,.028f,i == 0 ? Teak : Oak,Wood,6);
+                    }
+                }
+                else PortMeal(top+Y*.054f,u,n,Market.For(island).Pack);
             }
         }
 

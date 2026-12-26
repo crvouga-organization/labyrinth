@@ -79,14 +79,15 @@ namespace Labyrinth.Art
                 // the base to that slope and darken only the hot courses.
                 // A public kitchen takes its pots straight up from the
                 // centre of the hearth hood, clear of the walk behind the bar.
-                bool kitchen = room.Hearth.Length > 0;
-                V outlet = kitchen ? At(room.Hearth.Center,summit.Y) : default;
-                float hand = V.Dot(across,kitchen ? outlet-summit : face.Wind) > 0 ? 1 : -1;
+                var stove = room.Hearth.Length > 0 ? room.Hearth : room.Service.Forge;
+                bool fixedFlue = stove.Length > 0;
+                V outlet = fixedFlue ? At(stove.Center,summit.Y) : default;
+                float hand = V.Dot(across,fixedFlue ? outlet-summit : face.Wind) > 0 ? 1 : -1;
                 V side = across*hand;
                 V edge = RoofEdge(summit,heel+side*w);
                 float pitch = (summit.Y-edge.Y)/V.Dot(side,edge-summit);
-                float offset = kitchen ? V.Dot(side,outlet-summit) : Min(w*.51f,1.38f);
-                V flue = kitchen ? outlet : summit+side*offset+run*((front-back)*.5f-.17f*d);
+                float offset = fixedFlue ? V.Dot(side,outlet-summit) : Min(w*.51f,1.38f);
+                V flue = fixedFlue ? outlet : summit+side*offset+run*((front-back)*.5f-.17f*d);
                 if (face.Cover == RoofCover.Thatch) flue += Y*StrawDepth;
                 Chimney(flue,side,run,offset*pitch,pitch,trade == Trade.Inn,heel.Y,face);
             }

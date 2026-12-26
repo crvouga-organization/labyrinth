@@ -23,39 +23,21 @@ namespace Labyrinth.Art
                 V spring = post+Y*2.345f;
                 // The plate reaches the end walls. The offset truss can
                 // land anywhere along it without shifting its joinery.
-                Batten(wall+Y*2.345f,n*(room.Depth-.34f),Y*.173f,-u*(s*.137f),frame);
+                Batten(wall+Y*2.345f,n*(room.Depth-.26f),Y*.173f,-u*(s*.137f),frame);
                 if (room.Loft.Built)
                 {
                     // A short knee above standing room clears heads on the
                     // bunks and a loaded shoulder on the stairs.
-                    Beam(tie-Y*.51f,tie-u*(s*.568f),.105f,frame);
+                    Housed(tie-Y*.51f,tie-u*(s*.568f),.105f,frame);
                     continue;
                 }
                 Beam(spring,tie-u*(s*1.59f),.142f,frame);
                 Beam(spring+Y*.368f,tie-u*(s*.568f),.067f,Oak);
             }
 
-            void Light(V wall, V facing)
-            {
-                V edge = V.Cross(Y,facing)*.397f;
-                V foot = wall+Y*(room.UpperLight-.4925f);
-                V top = foot+Y*.985f;
-                foreach (int k in Sides)
-                {
-                    V side = edge*k;
-                    Panel(foot,foot+side,top+side,top,facing,0x597688,Matte,0xd4e5ec);
-                    V head = top+side, sill = foot+side;
-                    Panel(sill,sill+side*.19f,head+side*.19f,head,facing,frame,Wood,Oak);
-                    V rail = k < 0 ? foot : top;
-                    Panel(rail-edge*1.19f,rail+edge*1.19f,rail+edge*1.19f+Y*(k*.082f),
-                          rail-edge*1.19f+Y*(k*.082f),facing,frame,Wood,Oak);
-                }
-                V bar = foot+facing*.014f;
-                V upright = edge*.065f;
-                Panel(bar-upright,bar+upright,bar+upright+Y*.985f,bar-upright+Y*.985f,facing,frame,Wood);
-            }
+            void Light(V wall, V facing) =>
+                Reveal(wall-facing*.207f+Y*room.UpperLight,facing,frame,1,true);
         }
-
 
         // Set the trestle and both benches on a woven rush mat. The
         // denser binding is replaced on the trampled long edges first.

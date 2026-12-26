@@ -365,7 +365,10 @@ namespace Labyrinth.Art
             {
                 case MarketRole.Hunter: BowRack(peg,u,n,face); break;
                 case MarketRole.Forester: Axe(peg,u,n); break;
-                case MarketRole.Merchant: Samples(peg,u,n,face.Paint); break;
+                case MarketRole.Merchant:
+                    if (face.Outfitter) ClimbingLine(peg-Y*.187f,u,Y,n,.203f,face.Paint,false);
+                    else Samples(peg,u,n,face.Paint);
+                    break;
                 case MarketRole.Farmer: Rake(peg,u,n); break;
             }
         }
