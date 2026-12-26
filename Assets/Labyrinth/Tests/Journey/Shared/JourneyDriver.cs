@@ -145,6 +145,7 @@ namespace Labyrinth.Tests.Journey
             uint prior = game.Run;
             ulong tick = game.Tick;
             Point from = Here;
+            Point recoil = game.Hunt == null ? default : game.Hunt.Crew[0].Push * (1f / Rules.Hz);
             Body before = Cargo;
             bool carrying = game.Grip == Grip.Player;
             bool banked = game.Won;
@@ -160,15 +161,19 @@ namespace Labyrinth.Tests.Journey
                     Check(false, $"dropped cargo moving from {from}, item {before.Position} at {before.Y:F3} m, " +
                         $"feet {game[0].Y:F3} m, coffer rim {Site.Sample(Works.Chest).Y + Chest.Rim:F3} m");
                 Check(game.Tick == tick + 1, "skipped fixed step");
-                float distance = from.Distance(Here);
+                // A blow on the last tick can carry the sailor farther in
+                // that direction. A wall can arrest some or all of it.
+                Point moved = Here - from;
+                float used = recoil.Squared > 0 ? Rules.Clamp(moved.Dot(recoil) / recoil.Squared, 0, 1) : 0;
+                float stride = (moved - recoil * used).Length;
                 float drift = Harbor.Boat(phase).Distance(Harbor.Boat(game.Phase));
-                Check(distance <= 0.17f + drift && before.Position.Distance(Cargo.Position) < 0.32f,
+                Check(stride <= 0.17f + drift && before.Position.Distance(Cargo.Position) < 0.32f,
                     "unbounded displacement");
                 Body grazer = game[BodyId.Grazer];
                 if (grazer.Active && MathF.Abs(grazer.Y - game[0].Y) < 0.2f)
                     Check(Here.Distance(grazer.Position) >= Mechanics.SailorRadius + Passages.GrazerRadius - 0.02f,
                         "walk intersects a moving grazer");
-                if (drift == 0) walked += distance;
+                if (drift == 0) walked += moved.Length;
             }
 
             int grants = 0, secured = 0;

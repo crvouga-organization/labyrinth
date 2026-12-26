@@ -13,12 +13,12 @@ namespace Labyrinth.Checks.Journey
     // test must still complete the same journey with Unity Physics.
     internal sealed class SurveyContacts : IVoyageContacts
     {
-        readonly Dictionary<(int, int), List<Block>> solids = new Dictionary<(int, int), List<Block>>();
+        readonly Dictionary<(int, int), List<(Block, bool)>> solids = new Dictionary<(int, int), List<(Block, bool)>>();
         readonly Dictionary<Block, float> headers = new Dictionary<Block, float>();
         readonly HashSet<Block> shipBoards = new HashSet<Block>();
         readonly HashSet<Block> loftBoards = new HashSet<Block>();
         readonly List<InnLoft> galleries = new List<InnLoft>();
-        readonly Dictionary<(int, int), List<Block>> boards = new Dictionary<(int, int), List<Block>>();
+        readonly Dictionary<(int, int), List<(Block, bool)>> boards = new Dictionary<(int, int), List<(Block, bool)>>();
         readonly Guide[] guides = new Guide[(int)DoorId.Count];
         readonly float[] lift = new float[(int)DoorId.Count];
         readonly List<QuayFitting> quay = new List<QuayFitting>();
@@ -123,7 +123,7 @@ namespace Labyrinth.Checks.Journey
             foreach (var wall in site.FittedWalls()) if (!plots.Contains(wall)) Add(wall);
             foreach (var tree in Bole.Of(site, start.Woods))
             {
-                Add(new Block(tree.At, new Point(tree.Radius, tree.Radius), site.Sample(tree.At).Y + tree.Height));
+                Add(new Block(tree.At, new Point(tree.Radius, tree.Radius), site.Sample(tree.At).Y + tree.Height), round: true);
             }
             foreach (var (wall, low) in Wharf.Parts(harbor))
             {
@@ -146,7 +146,7 @@ namespace Labyrinth.Checks.Journey
         }
 
         static int Tile(float n) => (int)MathF.Floor(n / 8);
-        void Add(Block block, Dictionary<(int, int), List<Block>> index = null)
+        void Add(Block block, Dictionary<(int, int), List<(Block, bool)>> index = null, bool round = false)
         {
             index ??= solids;
             Point half = block.Half;
@@ -156,8 +156,8 @@ namespace Labyrinth.Checks.Journey
             for (int x = Tile(low.X); x <= Tile(high.X); x++)
             {
                 if (!index.TryGetValue((x, z), out var list))
-                    index.Add((x, z), list = new List<Block>());
-                list.Add(block);
+                    index.Add((x, z), list = new List<(Block, bool)>());
+                list.Add((block, round));
             }
         }
 
@@ -225,7 +225,7 @@ namespace Labyrinth.Checks.Journey
             for (int x = Tile(MathF.Min(a.X, b.X) - pad); x <= Tile(MathF.Max(a.X, b.X) + pad); x++)
             {
                 if (!solids.TryGetValue((x, z), out var list)) continue;
-                foreach (var s in list)
+                foreach (var (s, round) in list)
                 {
                     if (s.Top <= low || (cargo && s.Center.Equals(works.Chest))) continue;
                     // The walking projection uses the continuous pitch
@@ -241,6 +241,14 @@ namespace Labyrinth.Checks.Journey
                         if (sightFrom.Value > s.Top) start = cut; else end = cut;
                     }
                     if (!Hit(start - s.Center, end - s.Center, s.Half + extra)) continue;
+                    if (round)
+                    {
+                        // Unity fits a cylinder to each bole. The square
+                        // indexes the tiles but its corners have no bark.
+                        Point line = end - start;
+                        float t = line.Squared == 0 ? 0 : Rules.Clamp((s.Center - start).Dot(line) / line.Squared, 0, 1);
+                        if ((start + line * t).Distance(s.Center) >= s.Half.X + pad) continue;
+                    }
                     if (headers.TryGetValue(s, out float underside))
                     {
                         if (high <= underside) continue;
@@ -268,11 +276,17 @@ namespace Labyrinth.Checks.Journey
             for (int x = Tile(at.X - pad); x <= Tile(at.X + pad); x++)
             {
                 if (!solids.TryGetValue((x, z), out var list)) continue;
-                foreach (var s in list)
+                foreach (var (s, round) in list)
                 {
                     if (s.Top <= low || loftBoards.Contains(s) ||
                         headers.TryGetValue(s, out float underside) && high <= underside) continue;
                     Point d = clear - s.Center;
+                    if (round)
+                    {
+                        float overlap = s.Half.X + pad - d.Length;
+                        if (overlap > 0 && overlap <= pad + .05f) clear += d.Unit * (overlap + .001f);
+                        continue;
+                    }
                     float dx = s.Half.X + pad - MathF.Abs(d.X), dz = s.Half.Z + pad - MathF.Abs(d.Z);
                     if (dx <= 0 || dz <= 0 || MathF.Min(dx, dz) > pad + .05f) continue;
                     clear += dx < dz ? new Point(d.X < 0 ? -dx - .001f : dx + .001f, 0) : new Point(0, d.Z < 0 ? -dz - .001f : dz + .001f);
@@ -520,7 +534,7 @@ namespace Labyrinth.Checks.Journey
             if (boards.TryGetValue((Tile(p.X), Tile(p.Z)), out var room))
             {
                 float bearing = float.NegativeInfinity;
-                foreach (var step in room)
+                foreach (var (step, _) in room)
                     if (step.Contains(p, Interior.SupportTolerance)) bearing = MathF.Max(step.Top, bearing);
                 if (bearing > float.NegativeInfinity)
                 {
