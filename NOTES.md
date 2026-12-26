@@ -760,3 +760,18 @@ The runner's Ubuntu 24.04 and a newer host differ: voyage 31 fails on one and pa
 ### Browser voyage budget
 
 Run 50801694896 passed every step through the captain's rejoin and hit the 390 s total during the server restart. Hosted software rendering seats a player in 36 to 45 s, against 8 to 17 s before the overhaul. The total is now 600 s. Island loading cost is still open.
+
+### Follow-up handoff after the provider limit (2026-12-26)
+
+The old Codex threads resumed after their limit reset. The user asked for a wrap-up, so each thread handed over what it had verified. Only the cave recovery check landed (`d1da708e`, test-only: it reads the decoded fruit-bed flag, not the outer snapshot byte).
+
+Open, with evidence under `~/.local/share/labyrinth/review/overhaul/`:
+
+- **Day-long herd jam.** On `8e4db2d0` a sailor standing a day in a goat lane still leaves six goats stopped at the beds. Candidate m03 cleared the two named stands, kept main's `cb51c315…` checkpoint and allocated 0 B over 33,980 steps, but six of ten other departures jammed. Candidate m05 regressed the short stand. Receipt `wild-encounters/zero-delta.md`. The main recover hash is `cb51c315…`, not `75377d8b…`: the traces diverge at T6941 because main carries the version 2 push record.
+- **Street chord patch, held.** `street-passage/continuation/street-passage.patch` restores about 610 mm at T14083 and T14114 on chart 11172679425889040981, but contracts, assemblies, ingredients, portable, the seed 7 overnight run, save-byte comparison and the 17 and 18 traffic controls were not run on the final candidate. Main already improved the closest approach from 190.64 to 306.89 mm and the 17→18 waits from 775 and 1,192 to 69 and 228 ticks. Waits rose on 7→8 first leg (37 to 131) and 18→19 first leg (18 to 134).
+- **Boar on the validation walk.** On island 3 Port at T1787 a resting boar alone clips the sailor's velocity in `WildEncounters.SlidePast` at the 85 mm pad. Twelve rightward ticks from a reload clear it and both voyages bank. Its Rest action cannot yield and it contributes 0 pixels in the stuck gaze. The driver fix (side-step like a player, test driver only) was dropped at wrap-up.
+- **Spear guard on wildlife.** Landed guard `11355446` leaves 293 gear or skin crossings in 5,204 dry-footing stances on the M5 7/8 chart. The hunter's 0.38 m authority disc against a muzzle 1.019 m ahead is unchanged and still needs a Unity Physics run and a balance decision.
+- **Meadow check on main.** Island 3 pocket 50992 fails at `tools/checks/World/Meadow.cs:473` on `8e4db2d0`: the current survey puts a Hart fern with zero nectar there while the archived chart still has wood sorrel. The ground-fold fix `dc486f05` did not cause it (four earlier controls match). The introducing commit between `41e6e632` and `8e4db2d0` is unresolved. See `meadow/reproduction/lineage-8e4db2d0/README.md`.
+- **Independent retake on `41e6e632` (islands 0–19).** The paired wheel is in frame at 8 m on 20 of 20 but only 9 at 4 m and none at 2 m. The unaided 72 kg walk on 7 still loses the iron two ticks in. Stored water is visible on 20 of 20 inside the door and 0 of 20 at 6 m or at the lid. Island 16 T6405 hides its remote wheel.
+- **Unseen start 17006615830714479641.** A grip loss at T14356 on the old export did not reproduce on `8e4db2d0`: 35,240 replay steps matched and both bankings passed at ticks 17218 and 17657.
+- **Not run at any point in this handoff:** Unity Edit/Play Mode, `./lab verify --portable --sweep`, `./lab content --rebuild`, and M5 frame times.
