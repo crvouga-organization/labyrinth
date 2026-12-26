@@ -75,7 +75,7 @@ namespace Labyrinth.Motion
             var up = support.Normal;
             var forward = XYZ(Point.Forward(foot.Yaw));
             var along = Vector3.Normalize(forward - up * Vector3.Dot(forward, up));
-            sole = XYZ(foot.At, support.Height(foot.At) + foot.Rise);
+            sole = XYZ(foot.At, foot.Floor + foot.Rise);
             if (foot.Roll == 0)
             {
                 toes = along; normal = up;

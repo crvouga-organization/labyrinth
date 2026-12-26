@@ -14,6 +14,7 @@ namespace Labyrinth.Checks
             CheckObservedTurn();
             CheckAnimalSkins();
             CheckFastTravel();
+            CheckBankFooting();
             CheckSideStep();
             CheckPivotRise();
             CheckHuntBody();
@@ -376,6 +377,63 @@ namespace Labyrinth.Checks
             Require(span < .285f && rate < 6 && reach > .02f && brake > 0 && drift < .002f &&
                     maxFree > 0 && maxFree <= .15f && high < .15f && fall < 4,
                     "sideways step stretched the ribs or lost its support");
+        }
+
+        // A planted boot can be across the lip while the other is on
+        // approach. The room's cadence is identical in both solvers.
+        static void CheckBankFooting()
+        {
+            var bank = new TrailIsland(GuideForm(Creature.Deer), sill: true);
+            var shape = new BodyShape(61, 1.73f);
+            float sunk = 0, floating = 0, missed = 0;
+            int contacts = 0;
+            foreach (int fps in new[] { 30, 60, 120 })
+            foreach (int sign in new[] { 1, -1 })
+            foreach (float load in new[] { 0f, Harbor.CargoKg })
+            {
+                var body = new BodyMotion(shape);
+                var tangent = new BodyMotion(shape);
+                var ahead = new Point(sign, 0);
+                float speed = load > 0 ? 2.35f : 4f;
+                float cycle = .19f;
+                for (int i = 0; i < fps * 2; i++)
+                {
+                    var at = new Point(3, 0) + ahead * ((i / (float)fps - 1) * speed);
+                    var a = FootSupport.Ground(bank, at - ahead.Right * .105f);
+                    var b = FootSupport.Ground(bank, at + ahead.Right * .105f);
+                    float length = Walking.StepLength(shape.Height, speed, load / Harbor.CargoKg, 0,
+                        (a.Gradient + b.Gradient).Dot(ahead) * .5f);
+                    cycle = (cycle + speed / (2 * length * fps)) % 1;
+                    var input = new BodyInput(at, bank.Sample(at).Y, ahead.Yaw, ahead * speed, a, b)
+                    {
+                        LoadKg = load,
+                        WalkCycle = Walking.Unpack(Walking.Pack(cycle))
+                    };
+                    if (load > 0)
+                        input.Handles = Handholds.Tideglass(at + ahead * .89f, input.Bottom + Harbor.GripHeight, ahead.Yaw);
+                    var fitted = body.Step(input, 1f / fps);
+                    // Remove only the measured ground beyond the hips.
+                    input.Left = new FootSupport(a.At, a.Y, a.Gradient);
+                    input.Right = new FootSupport(b.At, b.Y, b.Gradient);
+                    var flat = tangent.Step(input, 1f / fps);
+                    float Below(FootPose foot) => bank.Sample(new Point(foot.Sole.X, foot.Sole.Z)).Y - foot.Sole.Y;
+                    void Compare(FootPose foot, FootPose other)
+                    {
+                        Require(foot.Landed == other.Landed, "the hill added or delayed a step");
+                        if (foot.Landed) contacts++;
+                        if (other.Planted) missed = MathF.Max(missed, Below(other));
+                        if (!foot.Planted) return;
+                        float depth = Below(foot);
+                        sunk = MathF.Max(sunk, depth);
+                        floating = MathF.Max(floating, -depth);
+                    }
+                    Compare(fitted.LeftFoot, flat.LeftFoot);
+                    Compare(fitted.RightFoot, flat.RightFoot);
+                }
+            }
+            Console.WriteLine($"Bank crossing at {contacts} strikes: deepest {sunk:F5}, highest {floating:F5}, plane {missed:F5} m");
+            Require(contacts > 0 && missed > .04f && sunk < .001f && floating < .001f,
+                "a boot lost its purchase on the bank");
         }
 
         static void CheckFastTravel()

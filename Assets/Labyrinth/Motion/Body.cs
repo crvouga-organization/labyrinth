@@ -43,20 +43,21 @@ namespace Labyrinth.Motion
             new BodyShape(face, height, 0.89f + 0.22f * Rules.Unit(face, 0x44));
     }
 
-    // A measured tangent plane at At. Origin and Yaw describe the *support's* frame,
+    // A surveyed surface or a measured plane. Origin and Yaw describe the support,
     // independent of the sample point. A boat's changing world XZ is its Origin.
     public readonly struct FootSupport
     {
         public readonly Point At, Gradient, Origin;
         public readonly float Y, Yaw;
         public readonly ulong Id;
+        readonly IIsland ground;
 
         public FootSupport(Point at, float y, Point gradient = default, ulong id = 0,
                            Point origin = default, float yaw = 0)
         {
             if (!at.Finite || !origin.Finite || !gradient.Finite || !Rules.Finite(y) || !Rules.Finite(yaw))
                 throw new ArgumentException("Invalid foot support");
-            At = at; Y = y; Gradient = gradient; Id = id; Origin = origin; Yaw = yaw;
+            At = at; Y = y; Gradient = gradient; Id = id; Origin = origin; Yaw = yaw; ground = null;
         }
 
         public static FootSupport Deck(Point origin, ulong id = 1) =>
@@ -83,6 +84,9 @@ namespace Labyrinth.Motion
             return new FootSupport(at, craft.Floor(at)+ride.Lift(local), grade, 1, craft.Center, craft.Yaw);
         }
 
+        FootSupport(IIsland ground, Point at, Point gradient) : this(at, ground.Sample(at).Y, gradient) =>
+            this.ground = ground;
+
         // For unbuilt terrain only. A resolved support overrides this on stairs, decks and bridges.
         public static FootSupport Ground(IIsland island, Point at)
         {
@@ -91,10 +95,13 @@ namespace Labyrinth.Motion
             var dz = new Point(0, d);
             var gradient = new Point(island.Sample(at + dx).Y - island.Sample(at - dx).Y,
                                      island.Sample(at + dz).Y - island.Sample(at - dz).Y) * (0.5f / d);
-            return new FootSupport(at, island.Sample(at).Y, gradient);
+            return new FootSupport(island, at, gradient);
         }
 
+        // Keep the tangent for the drift of a prop. A planted sole may
+        // be half a pace beyond it, across a crest or a change of grade.
         public float Height(Point at) => Y + Gradient.Dot(at - At);
+        internal float SoleHeight(Point at) => ground == null ? Height(at) : ground.Sample(at).Y;
         internal Vector3 Normal => Vector3.Normalize(new Vector3(-Gradient.X, 1, -Gradient.Z));
         internal Point Local(Point world)
         {

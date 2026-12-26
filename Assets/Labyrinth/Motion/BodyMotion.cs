@@ -109,7 +109,7 @@ namespace Labyrinth.Motion
             float heading, duration, clock;
             ulong id;
             public Point At;
-            public float Yaw, Rise, Roll;
+            public float Yaw, Floor, Rise, Roll;
             public bool Swing, Landed;
 
             public void Set(Point at, float yaw, in FootSupport support)
@@ -373,6 +373,10 @@ namespace Labyrinth.Motion
             Point ahead = Point.Forward(hipYaw), side = ahead.Right;
             float slope = (input.Left.Gradient + input.Right.Gradient).Dot(input.Velocity.Unit) * 0.5f;
             float lead = Transfer(input, dt, exertion, side, speed, slope);
+            // After choosing both steps, measure each support once.
+            // The pelvis and knee solvers share the same two heights.
+            left.Floor = input.Left.SoleHeight(left.At);
+            right.Floor = input.Right.SoleHeight(right.At);
             Tread(input.Position, lead, speed);
             ready = true;
             // Weight on the bad leg is quick and heavy.
