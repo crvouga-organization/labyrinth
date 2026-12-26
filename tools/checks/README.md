@@ -181,6 +181,24 @@ strike. Separately, let the second reach a fallen partner, then deny
 that rescue by bringing both down. Keep the chase, the bystander’s
 decision and the actual injuries in the review, including failed runs.
 
+## Late callers at the woodland shop
+
+Run `./lab check run hut 7` or substitute a saved chart path for the
+seed. The ordinary visit follows the road from the ship, buys a bell,
+reloads inside and walks back. The separate overnight fixture changes
+only a quiet visitor’s call, repeats it outside the rear wall, then
+rings the real counter bell and blocks the aisle during the return.
+The same steps, voice sources and saved bytes must survive a reload.
+
+The furnished room owns Sedge’s travel in its existing spot byte. Zero
+still means serving at the counter. The day clock and what Sedge sees
+or hears set her goal. The body and foot sounds follow the distance
+she actually covers at 30 Hz. The motion check samples at 60 Hz,
+measures the grip at the bowl and spoon rack, and checks the pillow
+against the sleeping head. The light test traces the one lantern from
+its glass to both ends of the bolster. The separation of decisions,
+travel and pose follows [Reynolds on steering](https://www.red3d.com/cwr/steer/gdc99/).
+
 ## Shipped pages and session diagnostics
 
 ```sh

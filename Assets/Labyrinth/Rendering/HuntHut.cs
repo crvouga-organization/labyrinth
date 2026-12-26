@@ -125,13 +125,15 @@ namespace Labyrinth.Rendering
 
         // The pairs of bent crucks carry the purlins. A darker underthatch
         // over the laths is visible from inside and under the dripping eaves.
+        const float RearTie = -.93f, TieHeight = 3.25f;
+
         void CottageRoof(ulong seed, uint oak)
         {
             const float span = H.Half + .53f, end = H.Depth + .48f, eave = 2.21f, rise = 2.64f;
             float Height(float t) => eave + rise * (1 - t) - .13f * Sin(PI * t);
             for (int side = -1; side <= 1; side += 2)
             {
-                foreach (float z in new[] { -H.Depth, -.93f, .96f, H.Depth })
+                foreach (float z in new[] { -H.Depth, RearTie, .96f, H.Depth })
                 {
                     var a = new Vector3(side * (H.Half - .15f), 0, z);
                     var b = new Vector3(side * (H.Half - .16f), 2.23f, z);
@@ -140,7 +142,7 @@ namespace Labyrinth.Rendering
                     Rod(a, b, .118f, .105f, oak, Wood, 7);
                     Rod(b, c, .113f, .119f, oak, Wood, 7);
                     Rod(c, tip, .122f, .083f, Heart, Wood, 7);
-                    if (side == 1) Block(new Vector3(0, 3.25f, z), 3.69f, .166f, .147f, Cedar, Wood);
+                    if (side == 1) Block(new Vector3(0, TieHeight, z), 3.69f, .166f, .147f, Cedar, Wood);
                 }
                 for (int k = 1; k <= 4; k++)
                 {
@@ -206,14 +208,15 @@ namespace Labyrinth.Rendering
         void SedgeStock(ulong seed, uint stain)
         {
             Vector3 table = new Vector3(H.Trade, H.Bench, H.Counter);
-            // A short iron crane from the back jamb of the shutter keeps
-            // the flame above the bell handles, away from bedding and herbs.
-            var wall = new Vector3(H.Half - .07f, 2.19f, -H.Window - .064f);
-            var foot = new Vector3(H.Trade + .83f, 1.64f, H.Counter);
-            var arm = new Vector3(foot.X, wall.Y, foot.Z);
-            Block(wall - .12f * Y, .088f, .32f, .094f, Wrought, Metal);
-            Rod(wall, arm - .04f * X, .023f, .014f, Wrought, Metal, 7);
-            Rod(wall - .24f * Y, Vector3.Lerp(wall, arm, .68f), .018f, .009f, Wrought, Metal, 6);
+            // The inner end of the bench takes a single lantern hung
+            // from the rear tie. The same glass lights the caller, the
+            // shelf and the way back to bed. Clear a tall visitor's head.
+            var foot = new Vector3(H.Trade - H.Board + .121f, 2.058f, H.Counter);
+            var timber = new Vector3(foot.X, TieHeight - .083f, RearTie);
+            var arm = new Vector3(foot.X, timber.Y - .176f, foot.Z);
+            Block(timber, .09f, .035f, .145f, Wrought, Metal);
+            Rod(timber, arm, .021f, .015f, Wrought, Metal, 7);
+            Rod(timber + .16f * Y, Vector3.Lerp(timber, arm, .78f), .018f, .011f, Wrought, Metal, 6);
             var hanger = foot + .4f * Y;
             Bent(Brass, Metal, 6, .008f, .006f, arm, hanger + .027f * Z, hanger - Y * .015f,
                 hanger - .023f * Z, hanger - .026f * Z + .03f * Y);

@@ -35,6 +35,18 @@ namespace Labyrinth.Checks
                     MathF.Abs(lamp.Center.X - WoodlandHut.Trade) < WoodlandHut.Board &&
                     MathF.Abs(lamp.Center.Z - WoodlandHut.Counter) < WoodlandHut.Lip &&
                     lamp.Center.Y > 1.5f && lamp.Center.Y < WoodlandHut.Lintel, name + " missing work light above the counter");
+            // Check the one real flame against both duties. The whole
+            // bolster should be within its falloff with a clear path to it.
+            Point light = hut.At(lamp.Center.X, lamp.Center.Z);
+            float lightY = hut.Deck + lamp.Center.Y;
+            foreach (float edge in new[] { -.41f, .41f })
+            {
+                Point end = hut.Roll + hut.Front.Right * edge;
+                float rise = lightY - (hut.Deck + WoodlandHut.HeadY);
+                Require(lamp.Center.Y - lamp.Radius > 2 && (light - end).Squared + rise * rise < lamp.Range * lamp.Range &&
+                        !built.Crosses(light, lightY, end, hut.Deck + WoodlandHut.HeadY + .08f, run, 0),
+                        name + " the bed is out of the lantern's reach or the aisle lacks headroom");
+            }
             Require(mesh.Vertices.Count < 65536, name + " exceeds a single 16-bit mesh");
             // Test the actual opening independently of the contact solver.
             // The projected triangle must contain (x,y), and its intersection
