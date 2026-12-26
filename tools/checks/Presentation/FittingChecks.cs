@@ -134,6 +134,7 @@ namespace Labyrinth.Checks
         static void CheckFittings()
         {
             CheckContactShade();
+            CheckPilotChart();
             CheckTrim();
             int total = 0;
             void Mesh(Fittings part)

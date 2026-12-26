@@ -303,6 +303,8 @@ namespace Labyrinth.Rendering
                 gallery[i].gameObject.SetActive(false);
                 seals[i].gameObject.SetActive(false);
             }
+            var pilot = new PilotChart(island);
+            meshes.Place(meshes.Upload("Pilot chart",pilot.Sheet),root.transform,At(pilot.At,pilot.Y),shadows:false);
             yield return "trophies";
             foreach (bool _ in TreeShelf.For(ingredients).Need(woods)) yield return "trees";
             forest = new ForestView(island, woods, ingredients, depth != null);

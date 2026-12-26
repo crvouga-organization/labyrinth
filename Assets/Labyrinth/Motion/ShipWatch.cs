@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
+using Labyrinth.Art;
 using static System.MathF;
 using Ship = Labyrinth.Contracts.ShipLayout;
 
@@ -60,6 +61,7 @@ namespace Labyrinth.Motion
         };
 
         readonly Harbor harbor;
+        readonly PilotSheet page;
         Place from, to, goal;
         Point here, speed;
         float yaw, age, pause, lookout, inventory, records, idle, resting;
@@ -72,6 +74,7 @@ namespace Labyrinth.Motion
         {
             this = default;
             harbor = port;
+            page = new PilotSheet(port);
             from = to = goal = Place.Brake;
             here = Ways[(int)goal].At;
             yaw = -PI*.5f;
@@ -305,13 +308,15 @@ namespace Labyrinth.Motion
                     input.Pitch = -.56f;
                     break;
                 case Duty.Log:
-                    // Pin one corner and follow the grid beside the rose.
-                    var chart = harbor.Ship+Table.Center+new Point(-.08f,.19f);
-                    float sheet = Harbor.Deck+Table.Top+.053f;
-                    float mark = Sin(2.52f*pause);
-                    var finger = chart+new Point(-.246f+.057f*mark,.017f*Cos(pause*2.52f));
-                    input.Handles = new Handholds(BodyMotion.XYZ(chart+new Point(.108f,.027f),sheet),
-                                                  BodyMotion.XYZ(finger,sheet));
+                    // Hold the sheet with the right and trace the
+                    // actual length of the pier from heel to toe.
+                    var berth = harbor.Landing+(harbor.Toe-harbor.Landing)*(.5f-.5f*Cos(1.8f*pause));
+                    var finger = page.At+page.Plot(berth);
+                    // Handholds refer to grip centres. With the watch's
+                    // cupped fingers the pad of the middle finger
+                    // is 16 mm to port and 15 mm aft, below the grip.
+                    input.Handles = new Handholds(BodyMotion.XYZ(finger+new Point(.016f,.0145f),page.Y+.0645f),
+                        BodyMotion.XYZ(page.At+new Point(-.228f,.192f),page.Y+.0606f));
                     input.Gaze = finger-at;
                     input.Pitch = -.76f;
                     break;

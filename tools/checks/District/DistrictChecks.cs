@@ -155,6 +155,7 @@ namespace Labyrinth.Checks
             // Survey one actual landfall. The scene checks can consume these
             // exact batches without fitting them or reading a chart twice.
             var island = Surveyor.Survey(7,1,null,default);
+            CheckPilotSurvey(island);
             RockSurvey(island);
             var chunks = District.Build(island,library).ToArray();
             Require(chunks.Length >= 10 && chunks[1].Group == 1 && chunks[4].Group == 2 && chunks[7].Group == 3,

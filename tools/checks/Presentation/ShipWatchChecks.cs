@@ -113,6 +113,8 @@ namespace Labyrinth.Checks
             Require(under > -.023f && above < .025f,"watch above or below the deck");
             CheckWatchObstruction(harbor);
             CheckWatchDelivery(harbor);
+            for (int bays = Harbor.WorkingBays; bays <= Harbor.MaxBays; ++bays)
+                CheckWatchDelivery(new Harbor(harbor.Landing,bays,davits:true));
             CheckSeaChests(harbor);
         }
 
@@ -155,21 +157,64 @@ namespace Labyrinth.Checks
 
         static void CheckWatchDelivery(Harbor harbor)
         {
+            var outfit = ShipWatch.Dress(People);
+            var rig = new FigureRig(People,outfit.Body);
+            var motion = new BodyMotion(outfit);
             var ordinary = new ShipWatch(harbor);
             var delivered = ordinary;
             var receipt = new PropPose(harbor.Cradle,Harbor.Deck+Harbor.Lip);
             var empty = Array.Empty<Sailor>();
             var atRest = harbor.Passage(0);
             bool logged = false, ahead = false;
+            float floor = float.MaxValue, ceiling = float.MinValue, off = 0;
+            float first = float.MaxValue, last = float.MinValue;
+            int ready = 0;
             for (int i = 0; i < 21*Rules.Hz; i++)
             {
                 var a = ordinary.Attend(atRest,empty,default,0,Rules.Seconds);
                 var b = delivered.Attend(atRest,empty,receipt,0,Rules.Seconds);
+                var pose = motion.Step(b,Rules.Seconds);
+                // Measure dressed fingertips along the centreline of
+                // the inked pier, independently of the grip targets.
+                if (delivered.Doing == Duty.Log && b.Handles.Active && ++ready > 49 && i%5 == 0)
+                {
+                    rig.Solve(pose);
+                    Vector3 left = new Vector3(0,float.MaxValue,0), right = left, pad = left;
+                    foreach (ref readonly var v in outfit.Levels[0].Corners.AsSpan())
+                    {
+                        var joint = (Joint)(v.Bones&255);
+                        if (joint != Joint.HandL && joint != Joint.HandR && joint < Joint.FingersL) continue;
+                        Dressed.Skin(rig,v,out var p,out _);
+                        p += rig.Origin;
+                        if (joint == Joint.HandR || joint >= Joint.FingersR)
+                        {
+                            if (p.Y < right.Y) right = p;
+                        }
+                        else
+                        {
+                            if (p.Y < left.Y) left = p;
+                            // Three bones per digit from thumb through little.
+                            if (joint >= Joint.FingersL && (joint-Joint.FingersL)/3 == 2 && p.Y < pad.Y) pad = p;
+                        }
+                    }
+                    float ink = Harbor.Deck+.87f+.0176f;
+                    floor = MathF.Min(floor,MathF.Min(left.Y,right.Y)-ink);
+                    ceiling = MathF.Max(ceiling,MathF.Max(pad.Y,right.Y)-ink);
+                    off = MathF.Max(off,MathF.Abs(pad.X-harbor.Ship.X-.24f));
+                    float along = pad.Z-harbor.Ship.Z+9.48f;
+                    first = MathF.Min(first,along);
+                    last = MathF.Max(last,along);
+                }
                 ahead |= ordinary.Doing == Duty.Lookout;
                 logged |= delivered.Doing == Duty.Log && b.Handles.Active;
                 Require(ordinary.Doing != Duty.Log && !a.Bed.Active && atRest.Center.Equals(harbor.Boat(0)),
                     "the arrival of cargo changed another watch");
             }
+            float heel = ((harbor.Landing.Z-harbor.Ship.Z)*.5f+5)/250;
+            float toe = heel-harbor.PierLength/250;
+            Console.WriteLine($"Pier {harbor.PierLength:F1} m, trace {1000*first:F1} to {1000*last:F1} mm, ink {1000*toe:F1} to {1000*heel:F1} mm, {1000*off:F1} mm across, skinned hands {1000*floor:F1} to {1000*ceiling:F1} mm off sheet.");
+            Require(MathF.Abs(first-toe) < .006f && MathF.Abs(last-heel) < .006f && off < .006f &&
+                floor > -.003f && ceiling < .008f,"the watch lost the printed pier");
             Require(logged && ahead,"cargo did not interrupt the watch to attend the chart");
         }
 

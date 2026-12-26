@@ -173,6 +173,30 @@ Walk through both mess places and sight across the drum in `--ship`.
 walks to the other. The compiler reads back the tops of the cushions,
 the spindle, the ring, the hawse and the submerged cable.
 
+The [pilot's sheet](../../Assets/Labyrinth/Rendering/PilotChart.cs)
+mounts once when the island comes into view. It uses the settled bed,
+geographic north, the pier and its wharf. At a scale of 1 to 250, the
+printed area covers 225 by 120 metres. Each of the 2013 stations sounds
+the bed relative to mean sea level. The clipped washes mark the shore
+and both clearance limits from [Harbor](../../Assets/Labyrinth/Contracts/Harbor.cs).
+The davit boat needs 1.00 m and the schooner 1.96 m. Earlier launches
+keep 0.57 m and original short piers keep 1.60 m for the ship. The
+[metre and decimetre convention in U.S. Chart No. 1](https://nauticalcharts.noaa.gov/publications/docs/us-chart-1/ChartNo1.pdf#page=6)
+uses a smaller digit for tenths below ten metres. Deeper soundings
+give whole metres. Round down in both cases. A rule has five ten-metre
+divisions. A figure beside the dividers must belong to an actual nearby
+station with space for the pen.
+
+This is a generalization at 3.75 m spacing. Smaller rocks may disappear.
+The sailing survey still checks the whole swept path. Inland detail,
+routes and player positions are absent. The [watch](../../Assets/Labyrinth/Motion/ShipWatch.cs)
+follows the pier across the same [paper](../../Assets/Labyrinth/Art/PilotSheet.cs)
+with a fingertip. Run `./lab check presentation day fittings` for hand
+contact, a changed launch on the same shoal, a submerged skerry and the
+bearing of both red arrows. The district check reads back a surveyed
+island. Studio prints the time to assemble and counts of depth stations,
+labels and triangles beside the matching 3D view.
+
 Issued charts keep [LaunchLayout](../../Assets/Labyrinth/Contracts/LaunchLayout.cs),
 the 0.88 m transfer decks, fixed warp, 0.365 m wheel pitch radius and their
 measured crossing time. No new survey installs that equipment.
