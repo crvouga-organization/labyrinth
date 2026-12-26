@@ -37,6 +37,12 @@ float HeapAt(float2 p)
     return .5 + .25 * (sin(p.x * 1.9 + 2.1 * sin(p.y * 1.3)) + sin(p.y * 2.3 + 1.3 * sin(p.x * 1.1)));
 }
 
+// One cover byte for two mutually exclusive surfaces. The first
+// 207 cm are three half axles. The final 48 steps encode the pressure
+// of feet on the ground beyond the freight verge. See CoverMap.
+float RoadLane(float route) { return route * (255.0 / 69.0); }
+float FootWear(float route) { return saturate((route * 255.0 - 207.0) / 48.0); }
+
 // Road distance is in half axles, with a wheel centred on one.
 // A contact repeated over soft earth polishes the bed between its lips.
 float Wheel(float lane, float mid, float fine)

@@ -160,7 +160,7 @@ Shader "Labyrinth/Cover"
             look /= away;
             float turf = soil.x, lush = soil.y, tuft = kin.z, tall = sward.y;
             // Bilinear filtering must not replant the polished wheel bands.
-            turf *= 1 - Wheel(sward.w * 3, soil.z, .5) * (1 - turf);
+            turf *= 1 - Wheel(RoadLane(sward.w), soil.z, .5) * (1 - turf);
             Mottle m = (Mottle)0;
             m.mid = soil.z;
 
@@ -341,7 +341,7 @@ Shader "Labyrinth/Cover"
             float3 foot = float3(root.x, lay.x + lay.y, root.y), up = normalize(float3(-lay.z, 1, -lay.w));
             float3 look = _WorldSpaceCameraPos - foot;
             float away = length(look), turf = soil.x, lush = soil.y, tall = sward.y;
-            turf *= 1 - Wheel(sward.w * 3, soil.z, .5) * (1 - turf);
+            turf *= 1 - Wheel(RoadLane(sward.w), soil.z, .5) * (1 - turf);
             float marram = saturate(sward.z * 2 - 1.02);
             bool isDune = marram > .16 + .5 * own.z;
             // A tuft stands or it does not, but it leaves and comes slowly.

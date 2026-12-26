@@ -163,13 +163,6 @@ namespace Labyrinth.Rendering
                 falls[i].localRotation = Turn(wall.Normal.Yaw);
                 falls[i].gameObject.SetActive(false);
             }
-            for (int i = 0; i < plan.Trails.Count; i++)
-            {
-                // A fall or a stranding leaves its own traces.
-                if (i == plan.SalvageTrail) continue;
-                yield return "trails";
-                Trail(plan.Trails[i], island, meshes, parent);
-            }
             maze = (drawing ?? new MazeDrawing(plan, island)).Finish();
             foreach (var bed in maze.Beds)
             {
@@ -213,35 +206,6 @@ namespace Labyrinth.Rendering
 
         static Vector3 At(Point at, float y) => new Vector3(at.X, y, at.Z);
         static Quaternion Turn(float radians) => Quaternion.AngleAxis(radians * Mathf.Rad2Deg, Vector3.up);
-
-        // A stake at the roadside and stones to follow. One mesh for each way.
-        static void Trail(Point[] way, IIsland island, DistrictMeshes meshes, Transform parent)
-        {
-            if (way == null || way.Length < 2) return;
-            var f = new Fittings();
-            Point start = way[0];
-            float ground = island.Sample(start).Y;
-            Point ahead = (way[1] - way[0]).Unit;
-            Point stake = start + ahead * 1.2f + ahead.Right * .9f;
-            f.Lay(Fittings.Stake(), stake - start, island.Sample(stake).Y - ground, ahead.Yaw);
-            float left = 1.6f;
-            int n = 0;
-            for (int i = 1; i < way.Length; i++)
-            {
-                Point step = way[i] - way[i - 1];
-                float length = step.Length;
-                while (left < length)
-                {
-                    Point at = way[i - 1] + step * (left / length) + step.Unit.Right * (n % 2 == 0 ? .17f : -.17f);
-                    if (island.Sample(at).Depth < .1f)
-                        f.Lay(Fittings.Flagstone(n % 3), at - start, island.Sample(at).Y - ground, n * 1.7f);
-                    n++;
-                    left += 1.15f + .5f * Rules.Unit(island.Seed, (ulong)n);
-                }
-                left -= length;
-            }
-            meshes.Still(meshes.Place(meshes.Upload("Trail", f), parent, At(start, ground), shadows: false));
-        }
 
         public Mesh Weapon(Ware ware) => weapons[(int)ware];
         public Mesh Ember => thrown[1];

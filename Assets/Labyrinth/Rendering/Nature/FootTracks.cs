@@ -29,12 +29,13 @@ namespace Labyrinth.Rendering
                     Pressure = pressure;
                 }
 
-                internal float At(Point p)
+                internal float At(Point p, float inset = 0)
                 {
                     Point q = p - A;
                     float d2 = (q - Leg * Rules.Clamp(q.Dot(Leg) * Inverse,0,1)).Squared;
-                    if (d2 >= Radius * Radius) return 0;
-                    return Pressure * Rules.Ease((Radius - Sqrt(d2)) / CoverMap.Texel);
+                    float radius = Radius - inset;
+                    if (d2 >= radius * radius) return 0;
+                    return Pressure * Rules.Ease((radius - Sqrt(d2)) / CoverMap.Texel);
                 }
             }
 
@@ -92,24 +93,32 @@ namespace Labyrinth.Rendering
                         ++i;
                     }
                     if (b.Along <= reach) leg = b.At-a.At;
-                    var track = new Track(a.At,leg,radius,pressure);
-                    Point end = a.At + leg;
-                    int x0 = (int)Floor((Min(a.At.X,end.X)-radius) / Tile);
-                    int x1 = (int)Floor((Max(a.At.X,end.X)+radius) / Tile);
-                    int z0 = (int)Floor((Min(a.At.Z,end.Z)-radius) / Tile);
-                    int z1 = (int)Floor((Max(a.At.Z,end.Z)+radius) / Tile);
-                    for (int x = x0; x <= x1; ++x)
-                    for (int z = z0; z <= z1; ++z)
-                        Listed(tiles,Key(x,z)).Add(track);
+                    Add(a.At, leg, radius, pressure);
                 }
             }
 
-            internal float At(Point p)
+            internal FootTracks() { }
+
+            internal void Add(Point fromPoint, Point leg, float radius, float pressure)
+            {
+                if (leg.Squared < .000001f) return;
+                var track = new Track(fromPoint,leg,radius,pressure);
+                Point end = fromPoint + leg;
+                int x0 = (int)Floor((Min(fromPoint.X,end.X)-radius) / Tile);
+                int x1 = (int)Floor((Max(fromPoint.X,end.X)+radius) / Tile);
+                int z0 = (int)Floor((Min(fromPoint.Z,end.Z)-radius) / Tile);
+                int z1 = (int)Floor((Max(fromPoint.Z,end.Z)+radius) / Tile);
+                for (int x = x0; x <= x1; ++x)
+                for (int z = z0; z <= z1; ++z)
+                    Listed(tiles,Key(x,z)).Add(track);
+            }
+
+            internal float At(Point p, float inset = 0)
             {
                 if (!tiles.TryGetValue(Key(p),out var near)) return 0;
                 // A bend or several shorter pieces do not make more journeys.
                 float peak = 0;
-                foreach (var track in near) peak = Max(peak,track.At(p));
+                foreach (var track in near) peak = Max(peak,track.At(p, inset));
                 return peak;
             }
         }

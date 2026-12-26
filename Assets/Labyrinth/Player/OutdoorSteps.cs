@@ -70,8 +70,9 @@ namespace Labyrinth.Player
                 else
                 {
                     float rock = GroundFacts.Underfoot(island, at, ground.Y);
-                    float? road = RoadCover.Underfoot(island, plan?.Woods, at, ground, rock);
-                    sound = Natural(ground, rock, crew ? sole[source] : null, road);
+                    Footing? prior = crew ? sole[source] : null;
+                    float? road = RoadCover.Underfoot(island, plan, at, ground, rock);
+                    sound = Natural(ground, rock, prior, road);
                     if (crew) sole[source] = sound;
                     return SoundContact.Step(at, y, sound, pressure, ground.Moisture, id);
                 }
@@ -83,11 +84,13 @@ namespace Labyrinth.Player
         // At an uncertain edge retain the last nearby material, with
         // independent margins on bare rock and soft grass. Traffic wears
         // through grass but cannot turn a deep earth road into paving.
+        static float GrassEdge(Footing? prior) => prior == Footing.Grass ? RoadCover.KeepGrass : .57f;
+
         internal static Footing Natural(in Surface ground, float rock, Footing? prior, float? road = null)
         {
             if (rock > (prior == Footing.Stone ? .49f : .65f)) return Footing.Stone;
             if (road.HasValue)
-                return road.Value > (prior == Footing.Grass ? .40f : .57f) ? Footing.Grass : Footing.Earth;
+                return road.Value > GrassEdge(prior) ? Footing.Grass : Footing.Earth;
             float turf = ground.Cover * (1 - Rules.Ease(ground.Wear * 2.5f));
             if (turf > (prior == Footing.Grass ? .18f : .28f)) return Footing.Grass;
             return Footing.Earth;

@@ -104,6 +104,7 @@ namespace Labyrinth.Checks
         static void CheckSharedSums()
         {
             var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthLand.hlsl"));
+            CheckTrailByte(shader);
             float Width(float metres) => shader.Of("Wheel", metres / RoadBed.Span * 3, .5f, .5f);
             Require(Width(0) == 0 && Width(RunPlan.AxleHalf) == 1 && Width(1.1f) == 0 &&
                     Width(RunPlan.AxleHalf - .18f) > .2f && Width(RunPlan.AxleHalf + .18f) > .2f,

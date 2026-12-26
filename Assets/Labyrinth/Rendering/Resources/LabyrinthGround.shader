@@ -207,7 +207,8 @@ Shader "Labyrinth/Ground"
                 [branch] if (away < 46)
                 {
                     float4 sward = SAMPLE_TEXTURE2D_LOD(_LabSward, sampler_LabSward, flat / COVER_METRES, 0);
-                    float lane = sward.w * 3, near = smoothstep(46, 30, away);
+                    float lane = RoadLane(sward.w), near = smoothstep(46, 30, away);
+                    wear = max(wear, FootWear(sward.w) * near);
                     margin = saturate(3 - lane) * near;
                     rut = Wheel(lane, mid, fine) * near * saturate(wear * 6);
                     // A fitted drill reserves the soil from walking

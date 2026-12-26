@@ -819,16 +819,6 @@ namespace Labyrinth.Rendering
             return f;
         }
 
-        // A leaning stake with a rag on it, where a faint way leaves the road,
-        // and the flat stones somebody once laid along it.
-        public static Fittings Stake()
-        {
-            var f = new Fittings();
-            f.Rod(-Y * .1f, new Vector3(.1f, 1.25f, .04f), .045f, .035f, 0x6e5a40, Wood, 6);
-            f.Face(new Vector3(.09f, 1.2f, .05f), new Vector3(.08f, .98f, .05f), new Vector3(.4f, .96f, .1f), Wine, Weave);
-            f.Face(new Vector3(.08f, .98f, .05f), new Vector3(.09f, 1.2f, .05f), new Vector3(.4f, .96f, .1f), Wine, Weave);
-            return f;
-        }
         public static Fittings Flagstone(int kind)
         {
             var f = new Fittings();

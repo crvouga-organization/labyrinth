@@ -113,6 +113,7 @@ namespace Labyrinth.Checks
             {
                 var road = island.Road;
                 var survey = new CoverSurvey(island, plan);
+                CheckFootpaths(island, plan, survey, Tap);
                 int matched = 0;
                 float[] treads = { 0, -RunPlan.AxleHalf, RunPlan.AxleHalf };
                 for (int i = 1; i < road.Count; i++)
@@ -137,7 +138,7 @@ namespace Labyrinth.Checks
                             float rock = GroundFacts.Underfoot(island, q, ground.Y);
                             var spot = survey.At(q);
                             float turf = new LandMottle(q).Turf(spot, 0, rock);
-                            Require(RoadCover.Underfoot(island, plan?.Woods, q, ground, rock) == turf &&
+                            Require(RoadCover.Underfoot(island, plan, q, ground, rock) == turf &&
                                     hit.Surface == (turf > .57f ? Footing.Grass : Footing.Earth) &&
                                     hit.At.Equals(q) && hit.Y == ground.Y && hit.Moisture == Rules.Clamp(ground.Moisture, 0, 1),
                                     $"seed {island.Seed} tread {q} carried {turf:F3} turf and {ground.Moisture:F3} dampness, " +

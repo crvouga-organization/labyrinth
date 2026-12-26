@@ -119,7 +119,7 @@ namespace Labyrinth.Checks
             foreach (var (name, make) in new (string, Func<Fittings>)[]
             {
                 ("hung rope", Fittings.HungRope), ("spike plate", Fittings.SpikePlate), ("spike teeth", Fittings.SpikeTeeth), ("rubble", () => Fittings.Rubble(plan.Seed)),
-                ("stake", Fittings.Stake), ("lamp", Fittings.HandLamp), ("brazier", Fittings.Brazier), ("toll pole", Fittings.TollPole),
+                ("lamp", Fittings.HandLamp), ("brazier", Fittings.Brazier), ("toll pole", Fittings.TollPole),
                 ("snare", Fittings.Noose), ("songbird", Fittings.Songbird), ("apple", Fittings.Apple), ("cask", Fittings.Barrel),
                 ("draw irons", Fittings.DrawIrons), ("lever", Fittings.Lever), ("drawbar", Fittings.Drawbar), ("coffer", () => Fittings.Coffer(false)),
                 ("hood", () => Fittings.Coffer(true)), ("spear", Fittings.Spear), ("camp coals", Fittings.CampCoals), ("Tideglass", Fittings.Tideglass), ("transfer wheels", Fittings.TransferWheel)
