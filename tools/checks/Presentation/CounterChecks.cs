@@ -19,6 +19,9 @@ namespace Labyrinth.Checks
             var plan = RunPlan.For(w);
             var cast = new HuntCast(plan, People);
             while (cast.Step()) { }
+            for (int i = 0; i < cast.People.Length; i++)
+                Require(MathF.Abs(HuntCast.Height(plan, (Person)i) - cast.People[i].Shape.Height) < .0001f,
+                        $"Visitor clearance disagrees with the outfit of {(Person)i}");
             var walls = new SpearSpace(w);
             CheckHutGuard(w, plan, walls);
             var crew = new Sailor[Rules.Crew];
