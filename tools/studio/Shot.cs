@@ -168,6 +168,15 @@ internal static partial class Shot {
         case SpotKind.TurnCoffer: case SpotKind.Chest: case SpotKind.Prize: case SpotKind.RuneCoffer: case SpotKind.KeyCoffer: case SpotKind.BellCoffer:
           Part(Fittings.Casket(q.Kind, false), q.At, q.Y, q.Facing.Yaw);
           Part(Fittings.Casket(q.Kind, true), q.At + q.Facing * Fittings.CasketBack, q.Y + Fittings.CasketRim, q.Facing.Yaw); break;
+        case SpotKind.Wreck when plan.Edition >= 3:
+          var timber = Fittings.Prop(q.Kind, q.Arg, plan);
+          timber.Add(Fittings.WreckCover(),
+            M.CreateRotationX(Environment.GetEnvironmentVariable("DONE") == "1" ? -108 * MathF.PI / 180 : 0) *
+            M.CreateTranslation(Fittings.WreckHinge((Wreckage)q.Arg)));
+          var tilt = Fittings.WreckTilt(plan, (Wreckage)q.Arg);
+          var load = new Fittings();
+          load.Add(timber, M.CreateFromYawPitchRoll(0, tilt.X, tilt.Z));
+          Part(load, q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Rune: Part(Fittings.PillarFoot(), q.At, q.Y, q.Facing.Yaw); Part(Fittings.Pillar(), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Bell: Part(Fittings.Bell(q.Arg, false), q.At, q.Y, q.Facing.Yaw); break;
         case SpotKind.Chime: Part(Fittings.Chime(), q.At, q.Y, q.Facing.Yaw); break;

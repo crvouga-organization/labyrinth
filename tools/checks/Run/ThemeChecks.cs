@@ -9,16 +9,15 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
-        // Hold the very same survey, geology, port and passage services. Only
-        // the temperature read before drawing this season's card changes.
-        sealed class MildWinter : ISettlement, ILayeredIsland, IIslandRelief, IStonework, IIslandLevels, IRockSurvey
+        // Change one site measurement while keeping the same finished island.
+        sealed class SurveyChange : ISettlement, ILayeredIsland, IIslandRelief, IStonework, IIslandLevels, IRockSurvey
         {
             readonly SettledIsland source;
-            internal MildWinter(IIsland island)
+            internal SurveyChange(IIsland island, Climate? climate = null, IslandAtlas atlas = null)
             {
                 source = (SettledIsland)island;
-                var c = source.Climate;
-                Climate = new Climate(c.RainMm, c.Latitude, c.DaylightHours, c.Humidity, 24);
+                Climate = climate ?? source.Climate;
+                Atlas = atlas ?? source.Atlas;
             }
 
             public Climate Climate { get; }
@@ -43,7 +42,7 @@ namespace Labyrinth.Checks
             public IReadOnlyList<Point> ToCounter => source.ToCounter;
             public Point FarmTrailhead => source.FarmTrailhead;
             public IReadOnlyList<Point> Grazing => source.Grazing;
-            public IslandAtlas Atlas => source.Atlas;
+            public IslandAtlas Atlas { get; }
         }
 
         // Compare against the original draw stream, including every puzzle
@@ -76,7 +75,8 @@ namespace Labyrinth.Checks
 
         static void CheckColdSpell(IIsland island)
         {
-            var warm = new MildWinter(island);
+            var c = island.Climate;
+            var warm = new SurveyChange(island, new Climate(c.RainMm, c.Latitude, c.DaylightHours, c.Humidity, 24));
             var winter = RunPlan.For(island);
             var summer = RunPlan.For(warm);
             CheckRunDraw(island, winter);

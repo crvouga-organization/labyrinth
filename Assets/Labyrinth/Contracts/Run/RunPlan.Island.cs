@@ -246,7 +246,9 @@ namespace Labyrinth.Contracts
             if (Take(p => -island.Sample(p.At).Y * .08f, out var wreck))
             {
                 Point f = Face(wreck);
-                Put(SpotKind.Wreck, Ring.None, wreck, f, 1.5f, 0, -1, 6, new Lot(Ware.Jerkin), new Lot(Ware.Salt), new Lot(Ware.Bandage));
+                Wreckage kind = Edition >= 3 ? Salvage(land, chosen, ref wreck, ref f) : Wreckage.Hull;
+                Put(SpotKind.Wreck, Ring.None, wreck, f, Edition >= 3 ? SalvageRadius(kind) : 1.5f,
+                    (int)kind, -1, 6, new Lot(Ware.Jerkin), new Lot(Ware.Salt), new Lot(Ware.Bandage));
                 for (int i = 0; i < 3; i++) lairs.Add(new FoeDen(FoeKind.Rat, wreck + f * (2.2f + .5f * i) + f.Right * (i - 1), -1));
             }
             for (int i = 0; i < 3; i++)

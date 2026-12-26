@@ -523,7 +523,10 @@ namespace Labyrinth.Contracts
             var s = spots[spot];
             return s.Kind switch
             {
-                SpotKind.Place => Places.Card((PlaceKind)s.Arg).Name, SpotKind.Cairn => "the cairn", SpotKind.Wreck => "the wreck",
+                SpotKind.Place => Places.Card((PlaceKind)s.Arg).Name, SpotKind.Cairn => "the cairn",
+                SpotKind.Wreck when (Wreckage)s.Arg == Wreckage.Cart => "the broken cart",
+                SpotKind.Wreck when (Wreckage)s.Arg == Wreckage.Packs => "the lost packs",
+                SpotKind.Wreck => "the wreck",
                 SpotKind.HollowTree => "the hollow tree", _ => "it"
             };
         }

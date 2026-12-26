@@ -651,6 +651,9 @@ namespace Labyrinth.Rendering
                     f.Lamp(new Vector3(.38f, 0, -.2f), .9f);
                     break;
                 case SpotKind.Hut: f.Hut(); break;
+                case SpotKind.Wreck when plan.Edition >= 3:
+                    f.Salvage((Wreckage)arg);
+                    break;
                 case SpotKind.Wreck:
                     for (int i = 0; i < 5; i++)
                     {

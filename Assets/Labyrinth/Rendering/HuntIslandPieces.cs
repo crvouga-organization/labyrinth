@@ -59,6 +59,10 @@ namespace Labyrinth.Rendering
                 bool Opened(RunState run) => run.Has(index, RunState.Opened);
                 switch (spot.Kind)
                 {
+                    case SpotKind.Wreck when plan.SalvageTrail >= 0 && (Wreckage)arg != Wreckage.Packs:
+                        list.Add(new IslandPiece("Spill " + i, () => Fittings.Spill(island, spot, plan.Trails[plan.SalvageTrail]),
+                                                 spot.At, spot.Y, 0, flat: true));
+                        break;
                     case SpotKind.Place:
                         if (plan.Lookout is TimberLookout tower && tower.Index == index)
                         {

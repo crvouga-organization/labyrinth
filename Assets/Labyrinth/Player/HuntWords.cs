@@ -63,7 +63,7 @@ namespace Labyrinth.Player
                 case RunHint.Talk: return "E   Talk to " + RunStory.Names[spot.Arg];
                 case RunHint.Read: return "E   " + (spot.Kind == SpotKind.Riddle ? PuzzleWords.Slab(spot) : "Read " + Thing(spot.Kind));
                 case RunHint.Search: return (run.Has(i, RunState.Opened) ? "E   Take the next thing from " : "E   Search ") +
-                    (spot.Kind == SpotKind.Place ? plan.Called(i) : Thing(spot.Kind));
+                    (spot.Kind is SpotKind.Place or SpotKind.Wreck ? plan.Called(i) : Thing(spot.Kind));
                 case RunHint.Take: return i < run.Piles.Count ? "E   Pick up " + Many(run.Piles[i].Ware, run.Piles[i].Count) : "";
                 case RunHint.Full: return "No room   /   Q sets down the pocket you have selected";
                 case RunHint.Turn: return "E   Turn the pillar   /   It shows a " + RunStory.Symbols[run.Dials[spot.Arg]];

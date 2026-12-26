@@ -87,6 +87,12 @@ namespace Labyrinth.Checks
                 var kind = k;
                 if (kind == SpotKind.Person) { foreach (Person who in Enum.GetValues(typeof(Person))) if (who != Person.Sedge && who != Person.Count) all.See("stall of " + who, () => Fittings.Stall(who)); }
                 else if (kind is SpotKind.Chest or SpotKind.TurnCoffer or SpotKind.KeyCoffer or SpotKind.RuneCoffer or SpotKind.BellCoffer or SpotKind.Prize) for (int i = 0; i < 2; i++) { bool lid = i == 1; all.See($"{kind} lid {lid}", () => Fittings.Casket(kind, lid)); }
+                else if (kind == SpotKind.Wreck)
+                {
+                    foreach (Wreckage cargo in Enum.GetValues(typeof(Wreckage)))
+                        all.See("Lost " + cargo, () => Fittings.Prop(kind, (int)cargo, plan));
+                    all.See("Sea chest lid", Fittings.WreckCover);
+                }
                 else if (kind == SpotKind.Rune) { all.See("rune foot", Fittings.PillarFoot); all.See("rune", Fittings.Pillar); }
                 else if (kind == SpotKind.Bell) for (int i = 0; i < 6; i++) { int size = i / 2; bool lit = i % 2 == 1; all.See($"bell {size} lit {lit}", () => Fittings.Bell(size, lit)); }
                 else if (kind == SpotKind.Chime) all.See("chime", Fittings.Chime);

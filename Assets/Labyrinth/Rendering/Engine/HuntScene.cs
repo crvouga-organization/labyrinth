@@ -81,6 +81,14 @@ namespace Labyrinth.Rendering
                         Put(Shape(kind, () => Fittings.Casket(box, false)));
                         lids[i] = Put(Shape(kind + 1, () => Fittings.Casket(box, true)), new Vector3(0, Fittings.CasketRim, Fittings.CasketBack));
                         break;
+                    case SpotKind.Wreck when plan.Edition >= 3:
+                        var grade = Fittings.WreckTilt(plan, (Wreckage)spot.Arg);
+                        root.localRotation *= Quaternion.Euler(grade.X * Mathf.Rad2Deg, 0, grade.Z * Mathf.Rad2Deg);
+                        Put(Shape(kind + spot.Arg, () => Fittings.Prop(spot.Kind, spot.Arg, plan)));
+                        var hinge = Fittings.WreckHinge((Wreckage)spot.Arg);
+                        lids[i] = Put(Shape(kind + 4, Fittings.WreckCover),
+                                      new Vector3(hinge.X, hinge.Y, hinge.Z));
+                        break;
                     case SpotKind.Rune:
                         Put(Shape(kind, Fittings.PillarFoot));
                         turning[i] = Put(Shape(kind + 1, Fittings.Pillar));
@@ -143,6 +151,8 @@ namespace Labyrinth.Rendering
             }
             for (int i = 0; i < plan.Trails.Count; i++)
             {
+                // A fall or a stranding leaves its own traces.
+                if (i == plan.SalvageTrail) continue;
                 yield return "trails";
                 Trail(plan.Trails[i], island, meshes, parent);
             }

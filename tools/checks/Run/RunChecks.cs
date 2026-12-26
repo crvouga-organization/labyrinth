@@ -62,7 +62,17 @@ namespace Labyrinth.Checks
                 foreach (string seed in args.Skip(2)) CheckDoors(Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None).First);
                 return;
             }
-            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED or check run archive CHART");
+            if (args.Length > 2 && args[1] == "salvage")
+            {
+                foreach (string seed in args.Skip(2))
+                {
+                    var pair = Surveyor.Create(ulong.Parse(seed), null, CancellationToken.None);
+                    CheckSalvage(pair.First, RunPlan.For(pair.First));
+                    Tests.Journey.JourneyDriver.VisitSalvage(pair);
+                }
+                return;
+            }
+            Require(args.Length == 1, "Use check run, check run themes, check run growth, check run doors SEED, check run salvage SEED or check run archive CHART");
             CheckStory();
             CheckJournal();
             CheckErrands();
@@ -76,6 +86,7 @@ namespace Labyrinth.Checks
                 galleries += CheckPlans(chart);
             }
             galleries += CheckPlans(wrapped);
+            CheckStranding();
             Require(galleries > 0, "No surviving vaults to check across the run surveys");
             CheckBlows(Surveyor.Create(7, null, CancellationToken.None));
             CheckEndings(Surveyor.Create(7, null, CancellationToken.None));
@@ -312,6 +323,7 @@ namespace Labyrinth.Checks
                 foreach (var plan in plans.Skip(1))
                 {
                     CheckRunDraw(island, plan);
+                    CheckSalvage(island, plan);
                     int Amount(Func<Ring, bool> where, params Ware[] wares) => plan.Spots.Where(s => where(s.Ring))
                         .Sum(s => Enumerable.Range(0, 3).Select(s.Lot).Where(l => wares.Contains(l.Ware)).Sum(l => l.Count));
                     int healing = Amount(r => r != Ring.None, Ware.Bandage, Ware.Tonic, Ware.Bread), oil = Amount(r => r != Ring.None, Ware.Flask);

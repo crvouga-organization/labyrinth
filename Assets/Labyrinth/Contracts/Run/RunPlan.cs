@@ -95,7 +95,7 @@ namespace Labyrinth.Contracts
         // What a seed grows into. A run in progress keeps the edition it began
         // with, since its save points at spots and foes by number. Add new
         // content behind a check on Edition and leave older editions alone.
-        public const byte First = 1, Latest = 2;
+        public const byte First = 1, Latest = 3;
 
         sealed class Mounted { internal RunPlan Plan; internal uint Round; internal RunClimate Climate; }
         static readonly ConditionalWeakTable<IIsland, Mounted> charts = new ConditionalWeakTable<IIsland, Mounted>();
@@ -175,7 +175,7 @@ namespace Labyrinth.Contracts
             Falls = falls.AsReadOnly(); Trails = trails.AsReadOnly();
             var dice = new Dice(Seed, 0x52554e);
             // The first edition knew three kinds of island and four curses.
-            Theme = edition == 2 && WorkingPort
+            Theme = edition >= 2 && WorkingPort
                 ? (mounted.Climate ??= new RunClimate(island)).Choose(island.Climate, dice.Below(RunClimate.Rolls))
                 : (Theme)dice.Below(edition < 2 ? 3 : (int)Theme.Count);
             Curse = (Curse)dice.Below(edition < 2 ? 4 : (int)Curse.Count);
