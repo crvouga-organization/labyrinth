@@ -136,6 +136,16 @@ namespace Labyrinth.Motion
                 var across = Vector3.Cross(at[b] - at[a], at[c] - at[a]);
                 normals[a] += across; normals[b] += across; normals[c] += across;
             }
+            // A strap made to clear a coat stands proud of a thin
+            // smock. Taper the allowance away from the bag at the hip.
+            if (piece.Name == "strap" && look.Wears.Contains("smock") && !look.Wears.Contains("scarf"))
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    float rise = Labyrinth.Contracts.Rules.Ease((at[i].Y - .62f) / .13f);
+                    at[i] -= Unit(normals[i]) * (.007f * rise);
+                }
+            }
             float wrinkled = Math.Max(0, Math.Min(1, age));
             bool shaded = look.Wears.Contains("hat.felt") || look.Wears.Contains("hat.straw");
             for (int i = 0; i < n; i++)

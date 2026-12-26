@@ -128,6 +128,11 @@ namespace Labyrinth.Checks
                     var pose = body.Step(input, 1 / 60f);
                     if (k < -61) continue;
                     var arm = side > 0 ? pose.RightArm : pose.LeftArm;
+                    // At rest the wrist is outside the rail. A flared
+                    // elbow here makes the arm look stuck on the tool.
+                    if (k == -5)
+                        Require(arm.Elbow.Y <= arm.Shoulder.Y + .02f * height,
+                                $"raised resting elbow at {seed}/{who.Id}, {height:F3} m");
                     if (prior != default) step = Max(step, Vector3.Distance(prior, arm.Elbow));
                     prior = arm.Elbow;
                     if (input.Touch.Amount >= .9999f) gap = Max(gap, Vector3.Distance(input.Touch.Palm(height), arm.Hand));
