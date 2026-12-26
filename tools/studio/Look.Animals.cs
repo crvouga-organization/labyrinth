@@ -45,10 +45,14 @@ internal static partial class Shot {
   // Everybody the island itself keeps, as the game shows them. A line "crew at"
   // or "foe at [metres a second] [degrees]" in HERD sends somebody among them.
   sealed class Fauna_ {
+    public readonly WildBatch Wild;
     public readonly AnimalField Field; readonly (Presence Who, Point At, Point Go)[] about; 
     static readonly IReadOnlyList<WildEncounter> nobody = Array.Empty<WildEncounter>();
     public Fauna_(Chunk[] chunks, string file) {
-      Run ??= ThisRun(); Field = new AnimalField(S, Run, WildlifeRoutes.For(S, default), null, AnimalField.Lamps(chunks));
+      Run ??= ThisRun();
+      var routes = WildlifeRoutes.For(S);
+      Field = new AnimalField(S, Run, routes, WildSeats, AnimalField.Lamps(chunks));
+      Wild = new WildBatch(S.Frame, routes, supports: WildSeats, elsewhere: species => AnimalWild.Knows(species, out _));
       about = file == null ? Array.Empty<(Presence, Point, Point)>() : File.ReadAllLines(file).Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(f => f.Length > 1 && f[0] is "crew" or "foe").Select(f => (f[0] == "foe" ? Presence.Foe : Presence.Crew, Anchor(f[1]), f.Length > 3 ? Point.Forward(float.Parse(f[3]) * MathF.PI / 180) * float.Parse(f[2]) : default)).ToArray();
     }
     // The state of things so many seconds into a clip that begins at this hour.
@@ -67,9 +71,31 @@ internal static partial class Shot {
       Tell(eye, day, rain, start, t); Field.Step(); Field.Show(animals, animals, new WildPassage(nobody, nobody, 1), sheet); }
   }
 
+  // The second animal mesh in the browser. Interleave the existing streams
+  // for WebGL using the same offsets and normalized colour as WildlifeView.
+  [StructLayout(LayoutKind.Sequential, Pack = 4)]
+  struct WildCorner { public AnimalSkin.Frame Frame; public AnimalSkin.Coating Coat; }
+
+  static void Ranges(Pack pack, Fauna_ fauna, int cam, int picture, V look, float diagonal) {
+    var news = fauna.Field.News; var wild = fauna.Wild;
+    V direction = look - news.Eye;
+    var horizontal = new Point(direction.X, direction.Z);
+    wild.Show(new Point(news.Eye.X, news.Eye.Z), news.Eye.Y, horizontal.Yaw,
+      MathF.Atan2(direction.Y, horizontal.Length), news.Clock, (float)news.Seconds, diagonal);
+    if (wild.IndexCount == 0) return;
+    var corners = new WildCorner[wild.Count];
+    for (int i = 0; i < corners.Length; i++) corners[i] = new WildCorner { Frame = wild.Frames[i], Coat = wild.Coats[i] };
+    var faces = new int[wild.IndexCount];
+    for (int i = 0; i < faces.Length; i++) faces[i] = wild.Indices[i];
+    pack.Mesh("wildlife", "wild", corners, faces, wild.Minimum, wild.Maximum,
+      "District.District", "opaque", "District.Shadows", cam: cam, frame: picture);
+    if (picture <= 0) Console.WriteLine($"  wildlife for camera {cam}: {wild.Bodies} bodies, {wild.Detailed} detailed, {wild.Omitted} omitted, {wild.IndexCount / 3} triangles");
+  }
+
   static partial void AddAnimals(Pack pack, Chunk[] chunks, FrameFacts facts, string[][] cams) {
     if (Environment.GetEnvironmentVariable("NOLIFE") == "1") return;
     var file = Environment.GetEnvironmentVariable("HERD"); var clock = System.Diagnostics.Stopwatch.StartNew();
+    pack.Layout("wild", Marshal.SizeOf<WildCorner>(), "\"position\":[3,\"FLOAT\",false,0],\"normal\":[3,\"FLOAT\",false,12],\"tint\":[4,\"UNSIGNED_BYTE\",true,24],\"surface\":[3,\"FLOAT\",false,28]");
     pack.Layout("beast", AnimalCorner.Size, "\"position\":[3,\"FLOAT\",false,0],\"normal\":[4,\"BYTE\",true,12],\"colour\":[4,\"UNSIGNED_BYTE\",true,16],\"joints\":[4,\"UNSIGNED_BYTE\",true,20],\"cloth\":[2,\"FLOAT\",false,24]");
     var herd = file == null ? Array.Empty<Func<float, AnimalSight>>() : Herd(file); float start = float.Parse(Environment.GetEnvironmentVariable("SECONDS_AT") ?? "43.1"); var fauna = new Fauna_(chunks, file);
     Console.WriteLine($"  animals settled in {clock.ElapsedMilliseconds} ms: " + Settled(fauna.Field)); Console.WriteLine("  lamps " + string.Join("  ", AnimalField.Lamps(chunks).Select(l => $"{l.X:F1},{l.Z:F1} ={l.Y:F1}")));
@@ -82,7 +108,17 @@ internal static partial class Shot {
       // Each picture has its own sheet, but one list of meshes serves the whole
       // clip, so whoever is seen at any time in it keeps a row throughout.
       var sheets = new List<AnimalSheet>(); fauna.Among(cam, 0); fauna.Settle(eye, day, rain, start, 12);
-      for (int k = 0; k < pictures; k++) { float along = pictures > 1 ? k / (pictures - 1f) : 0; along *= along * (3 - 2 * along); eye = Along(stops, along, x => x.Eye); var sheet = new AnimalSheet(); sheet.Open(eye, System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, Along(stops, along, x => x.Look), V.UnitY) * lens); foreach (var a in herd) sheet.Put(a(k / rate)); fauna.Among(cam, k); fauna.Show(eye, day, rain, start, k / rate, 1 / rate, sheet); sheet.Close(); sheets.Add(sheet); }
+      float half = MathF.Tan(1.05f * .5f), diagonal = .95f / MathF.Sqrt(1 + half * half * (1 + Aspect * Aspect));
+      for (int k = 0; k < pictures; k++) {
+        float along = pictures > 1 ? k / (pictures - 1f) : 0; along *= along * (3 - 2 * along);
+        eye = Along(stops, along, x => x.Eye); look = Along(stops, along, x => x.Look);
+        var sheet = new AnimalSheet();
+        sheet.Open(eye, System.Numerics.Matrix4x4.CreateLookAtLeftHanded(eye, look, V.UnitY) * lens);
+        foreach (var a in herd) sheet.Put(a(k / rate));
+        fauna.Among(cam, k); fauna.Show(eye, day, rain, start, k / rate, 1 / rate, sheet);
+        Ranges(pack, fauna, cam, pictures > 1 ? k : -1, look, diagonal);
+        sheet.Close(); sheets.Add(sheet);
+      }
       int[] most = Enumerable.Range(0, sheets[0].Copies.Length).Select(l => sheets.Max(s => s.Count[l])).ToArray(); int rows = most.Sum(); if (rows == 0) continue;
       int wide = AnimalSheet.Wide * 4; var texels = new float[rows * pictures * wide]; int first = 0;
       for (int l = 0; l < most.Length; l++) if (most[l] > 0) {

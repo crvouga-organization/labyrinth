@@ -30,6 +30,14 @@ Standing and seated bodies also leave their soles on the local contact
 map. The packer writes only occupied rows for each picture. The viewer
 reuses one texture and clears its binding when the view moves away.
 
+The animal sheets and the surveyed wildlife mesh share the browser's
+routes, supports and clock. A mouse in a clip takes its poses from the
+undisturbed journey to its own crop. Studio has no live player encounters.
+Each visible wildlife mesh belongs to one camera and one frame. For an
+offline comparison of an animal approaching a meal, repeat one view at
+the same hour before and after a clip. Check the bodies and triangle
+counts in the packing log. With `NOLIFE=1` neither animal draw is present.
+
 The sky is the one the game has at that hour of the first day, by its own
 rule for fronts, and packing prints the cloud cover of every view. `FRONT=0`
 leaves the front out, for pairs that must share one sky. `COVER=.3` sets the
