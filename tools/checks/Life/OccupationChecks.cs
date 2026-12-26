@@ -32,16 +32,24 @@ namespace Labyrinth.Checks
             public IslandRelief Relief => IslandRelief.For(source);
             public MillDrive Drive => source.Drive;
             public IReadOnlyList<Residence> Homes => source.Homes;
-            public IReadOnlyList<Point> ToCounter => source.ToCounter;
+            public IReadOnlyList<Point> ToCounter { get; }
             public int Attendant => source.Attendant;
             public Point FarmTrailhead => source.FarmTrailhead;
             public IReadOnlyList<Point> Grazing => source.Grazing;
             public IslandAtlas Atlas { get; }
 
+            public WorkSurvey(ISettlement map, IReadOnlyList<Point> route)
+            {
+                source = map;
+                Atlas = ((ILayeredIsland)map).Atlas;
+                ToCounter = route;
+            }
+
             public WorkSurvey(ISettlement map, int id, Func<TownCell, TownCell> supply = null,
                               bool dry = false, bool predators = false)
             {
                 source = map;
+                ToCounter = source.ToCounter;
                 var a = ((ILayeredIsland)map).Atlas;
                 var land = a.Land;
                 var wildlife = a.Wildlife;

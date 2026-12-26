@@ -162,7 +162,7 @@ namespace Labyrinth.Life
             new Block(bed, new Point(MathF.Abs(headward.X) * Interior.MatLength + MathF.Abs(headward.Z) * Interior.MatWidth,
                                      MathF.Abs(headward.Z) * Interior.MatLength + MathF.Abs(headward.X) * Interior.MatWidth) * .5f, floor);
 
-        static float Beside(Point from, Point to, Point at)
+        internal static float Beside(Point from, Point to, Point at)
         {
             Point way = to - from;
             float t = way.Squared < 1e-6f ? 0 : Rules.Clamp((at - from).Dot(way) / way.Squared, 0, 1);
@@ -215,6 +215,8 @@ namespace Labyrinth.Life
         void FindHaunts(List<Relative> kin)
         {
             Port p = island.Port;
+            // Issued checkpoints address the original gathering places by index.
+            var street = p.Harbor.Bays == Harbor.IssuedBays ? null : new Conversation(settlement, ground);
             var kept = new List<(Point At, float Room)>
             {
                 (p.Seller, 1.2f), (p.Counter, 1.5f), (p.Landing, 2.1f), (p.Market, .9f), (ground.Well.Stance, 1.4f), (p.Exit, 1.2f)
@@ -234,6 +236,7 @@ namespace Labyrinth.Life
                 for (int i = 0; i < 9; i++)
                 {
                     Point spot = i == 0 ? at : at + Point.Forward(i * MathF.PI / 4) * .45f;
+                    if (street != null && kind == Pastime.Tavern && !street.Stance(spot, out _)) continue;
                     if (!Free(spot, room) || !Within(spot)) continue;
                     haunts.Add(new Haunt(kind, spot, facing, family));
                     return true;
@@ -287,22 +290,38 @@ namespace Labyrinth.Life
                     break;
                 }
             }
-            // Two rings of seats by the tavern door, each around its own talk.
+            // Gather outside while someone is crossing the tavern threshold.
             int inn = Busiest(settlement, Trade.Inn);
             if (inn >= 0)
             {
                 var tavern = new Home(settlement.Homes[inn], island);
+                int beforeYard = haunts.Count;
                 for (int ring = 0; ring < 4; ring++)
                 {
                     int side = ring % 2 == 0 ? 1 : -1;
                     Point middle = tavern.Approach + tavern.Outward * (1.35f + 1.9f * (ring / 2)) + tavern.Outward.Right * (side * 2.35f);
                     float yaw = tavern.Outward.Yaw + side * .5f;
                     for (int seat = 0; seat < 3; seat++)
-                        Offer(Pastime.Tavern, middle + Point.Forward(yaw + seat * 2.094f) * .92f, middle);
+                        Offer(Pastime.Tavern, middle + Point.Forward(yaw + seat * 2.094f) * .92f, middle,
+                              room: street == null ? .85f : 1.25f);
                 }
+                // On a steep street a guest may have to look farther along
+                // the frontage for a place to wait in sight of the door.
+                if (street != null && haunts.Count - beforeYard < 2)
+                    for (int side = -1; side <= 1; side += 2)
+                    for (int i = 0; i < 18; i++)
+                    {
+                        Point at = tavern.Approach + tavern.Outward * (.95f * (i % 6)) +
+                                   tavern.Outward.Right * (side * (2.55f + 1.3f * (i / 6)));
+                        if (Offer(Pastime.Tavern, at, tavern.Door, room: 1.25f)) break;
+                    }
+                // A doorway without a yard still serves the table indoors.
+                // In that case offer the walk inside, never a stool in the lane.
+                if (street != null && haunts.Count == beforeYard && hall != null)
+                    haunts.Add(new Haunt(Pastime.Tavern, hall.Room.Turn, hall.Room.Table.Center, -1));
             }
-            // Pairs with news to tell, about the square.
-            for (int i = 0; i < 8; i++)
+            if (street != null) FindConversations(street, kin.Count, Free, Within);
+            else for (int i = 0; i < 8; i++)
             {
                 Point middle = p.Center + Point.Forward(i * .785f + 3 * Rules.Unit(island.Seed, 0x6b900)) * (2.6f + .7f * (i % 3));
                 Point apart = Point.Forward(i * 2.4f) * .52f;
@@ -555,8 +574,13 @@ namespace Labyrinth.Life
         void Converse(ref Resident r, Mind m, in Haunt haunt)
         {
             bool answered = false;
-            for (int i = households; i < before.Length; i++)
-                answered |= i != r.Id && before[i].Position.Distance(haunt.Facing) < .35f && !before[i].Moving;
+            for (int i = households; i < before.Length && !answered; i++)
+            {
+                ref readonly var other = ref before[i];
+                if (i == r.Id || other.Moving || other.Position.Distance(haunt.Facing) >= .35f) continue;
+                answered = ground.Visible(r.Position, r.Y + .86f * r.Identity.Height, other.Position,
+                                          other.Y + .86f * other.Identity.Height);
+            }
             Pause(ref r, m, answered ? Job.Greet : Job.Rest, haunt.Facing);
             if (answered) Chatter(r, m, .34f);
         }

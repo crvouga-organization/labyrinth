@@ -91,6 +91,25 @@ one millimetre and take the first stride along the tested segment.
 
 They choose among `Haunts`: a stool by the door, a yard to sweep, nets to mend near the landing or the water, a rock to fish from, the tavern's benches, a place to talk, and for children somewhere to run. Each is found once from doors, water, footing and clearance. What somebody picks follows from age, trade, hour, weather, distance and who has the place already. Children go in just before dusk and the rest 100 seconds after it. Nobody is spawned, moved or given an audience.
 
+In a working port, people meet on the verges of real frontages, the
+market, well and landing. `Conversation` measures those places once when
+the village mounts. Keep clear of the walls, doorway approaches, freight
+road, seller's walk and the chart's recorded journeys to work. The edges of
+those walks each need a spare 66 cm for a standing person. Avoid the pier
+and bridge. Reject a gathering if the ground rises or falls by more than
+8 cm within 38 cm of either person, or 17 cm over the 1.32 m between them.
+Check the walk and eye line through the middle. Prefer level, lightly worn
+ground. Leave five metres between pairs. A tavern guest also needs steady
+footing outside and can try the opening again after a delivery goes through.
+Where neither shoulder offers footing, the inn can still host guests.
+They walk directly to the entrance, continuing elsewhere if it is busy.
+
+Only the two positions are reserved as possible destinations. Choices, travel,
+visibility at the actual eyes and the moment of greeting remain live. Neither
+the street's candidate list nor a listener is saved as new state. The first
+harbours retain their original gathering order for old checkpoint indexes.
+The eight samples around each stance approximate the space for a step.
+
 Only a voyage with a hunt invites them, through `IVoyageFamilies`. A save from before keeps the village it had. The section then has revision 3 and adds the haunt of each of the kin. Approximations: ages, partners and grandparents are drawn from the seed, a mended net is never finished, and a line in the water catches nothing for the household's stock.
 
 ## Observations and replay
@@ -112,6 +131,11 @@ Use `./lab check life --occupations` for two measured work days, a paired kitche
 Append `--profile` to the survey or index command to time the offscreen village update with four stationary crew members. This measures five minutes at 30 Hz after a 15-second warm-up. It excludes presentation, Unity Physics and the rest of the voyage.
 
 `life --families SEED...` (or `PATH:SEED` for a saved chart) lives one day on both islands of a pair with and without families, side by side. It compares householders and town, the space between beds, the distance between any two people, waiting, bedtime, a reload at midday and the cost of a tick. `--moments` lists who is doing what and where 48 times a day.
+
+The family watch measures the rise at both ends of every conversation,
+adds a delivery across one pair and verifies that only that verge becomes
+unavailable. It reports time when both participants actually stand at their
+chosen places greeting each other.
 
 ## Methods and limits
 

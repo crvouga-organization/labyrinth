@@ -78,6 +78,8 @@ namespace Labyrinth.Checks
                 foreach (var home in town.Homes)
                     Require(h.At.Distance(home.Approach) > 1, "somebody sits in a doorway");
 
+            var partners = Conversations(town, village, woods);
+            int talking = 0;
             var crew = new Sailor[Rules.Crew];
             Village replay = null;
             var spent = new int[count, 16];
@@ -118,6 +120,13 @@ namespace Labyrinth.Checks
                     Require(r.Position.Equals(before[i].Position) || !woods.Meets(before[i].Position, r.Position, .245f, out int tree),
                             $"{i} walks through a tree at {r.Position}, tick {t}");
                     spent[i, (int)r.Job]++;
+                    if (r.Job == Job.Greet && partners.TryGetValue(r.Destination, out var partner) &&
+                        r.Position.Distance(r.Destination) < .08f && r.Gaze.Distance(partner) < .2f)
+                    {
+                        for (int j = heads; j < i; j++)
+                            if (now[j].Job == Job.Greet && now[j].Destination.Equals(partner) &&
+                                now[j].Position.Distance(partner) < .08f) talking++;
+                    }
                     if (!r.Home.Inside(r.Position)) { out_[i] = true; if (!r.Moving) out1++; }
                     if (r.InBed) { if (abed[i] == 0 && t > Rules.Dusk / 2) abed[i] = t; }
                     else abed[i] = 0;
@@ -165,6 +174,8 @@ namespace Labyrinth.Checks
             Require(instep < abreast * .25f || abreast < 20 * Rules.Hz, "neighbours march in step");
             Require(replay.Save().AsSpan().SequenceEqual(village.Save()), "a household forgets its afternoon on reload");
             Require(closest > .5f, $"two people stand in each other, {closest:F2} m");
+            Console.WriteLine($"Conversations on {map.Seed}: {partners.Count / 2} places, " +
+                              $"{talking / (float)Rules.Hz:F1} s talking face to face");
             int early = Enumerable.Range(heads, count - heads).Count(i => !out_[i]);
             int late = Enumerable.Range(heads, count - heads).Count(i => abed[i] == 0);
             int home0 = count == heads ? 0 : Enumerable.Range(heads, count - heads).Max(i => abed[i]);

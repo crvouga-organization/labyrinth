@@ -148,19 +148,22 @@ namespace Labyrinth.Life
             return true;
         }
 
-        // Approach from an actual gathering outside. The door is narrow,
-        // so enter singly. Once inside look for a place by the table.
+        // Where the ground allows, gather outside. Else make a direct
+        // visit and move on if the opening is busy. Enter singly and
+        // look for a place by the table only once inside.
         bool VisitHall(ref Resident r, Mind m)
         {
             if (hall == null || r.Errand != Errand.Pastime || m.Haunt < 0 ||
                 haunts[m.Haunt].Kind != Pastime.Tavern) return false;
-            var outside = haunts[m.Haunt];
+            var visit = haunts[m.Haunt];
             var room = hall.Room;
             var door = hall.Home;
             var path = m.Path;
-            if (r.Destination.Equals(outside.At))
+            bool yard = !visit.At.Equals(room.Turn);
+            if (yard && r.Destination.Equals(visit.At))
             {
-                if (m.Work > 0 || r.Position.Distance(outside.At) > .36f || BusyDoor(r) || Crossing(r) ||
+                // A guest delayed by a crossing looks again as the queue moves.
+                if (m.Work % (4 * Hz) != 0 || r.Position.Distance(visit.At) > .36f || BusyDoor(r) || Crossing(r) ||
                     !ground.Visible(r.Position, r.Y + 1.41f, door.Approach, room.Floor + 1.41f)) return false;
                 Assign(ref r, m, Errand.Pastime, room.Turn);
             }
@@ -173,17 +176,16 @@ namespace Labyrinth.Life
             {
                 if (!path.Goal.Equals(room.Turn))
                 {
-                    if (!Walk(ref r, m, door.Approach, .043f))
+                    bool reached = Walk(ref r, m, door.Approach, .043f);
+                    if (!reached && path.Stalled < 3 * Hz) return true;
+                    if (!reached || Crossing(r) || !yard && BusyDoor(r))
                     {
-                        if (path.Stalled < 3 * Hz) return true;
-                        Assign(ref r, m, Errand.Pastime, outside.At);
-                        m.Work = Spell(outside.Kind, m);
-                        return true;
-                    }
-                    if (Crossing(r))
-                    {
-                        Assign(ref r, m, Errand.Pastime, outside.At);
-                        m.Work = Spell(outside.Kind, m);
+                        if (!yard) Wander(ref r, m);
+                        else
+                        {
+                            Assign(ref r, m, Errand.Pastime, visit.At);
+                            m.Work = Spell(visit.Kind, m);
+                        }
                         return true;
                     }
                     Start(path, room.Turn);
@@ -213,7 +215,7 @@ namespace Labyrinth.Life
                 bool there = InHall(ref r, m, place.At);
                 if (there)
                 {
-                    if (m.Work == 0) m.Work = Spell(outside.Kind, m);
+                    if (m.Work == 0) m.Work = Spell(visit.Kind, m);
                     Pause(ref r, m, Job.Drink, place.At + place.Facing);
                     if (m.Glance == 0 && Tick >= m.Cooldown && (Tick + (ulong)r.Id * 3) % 7 == 0) Notice(ref r, m);
                     if (m.Glance > 0)
