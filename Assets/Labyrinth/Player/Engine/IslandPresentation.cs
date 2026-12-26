@@ -242,6 +242,11 @@ namespace Labyrinth.Player
                         continue;
                     }
                 }
+                if (e.Kind == ContactKind.Impact && ContactSource.Crockery(view, scene, e, out var clay))
+                {
+                    Emit(clay);
+                    continue;
+                }
                 if (e.Kind >= ContactKind.Hit) { Fight(e, view); continue; }
                 // The guardian's jaw and voice accept the same onset.
                 if (e.Kind == ContactKind.Voice)

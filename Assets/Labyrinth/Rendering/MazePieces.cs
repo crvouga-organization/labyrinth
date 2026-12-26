@@ -113,13 +113,17 @@ namespace Labyrinth.Rendering
                     case HazardKind.Window:
                         if (plan.Edition >= 3)
                         {
+                            float stone = Fittings.PavedAt(plan, island, h.Bay, h.At);
+                            if (!float.IsNaN(stone)) at.Y = Max(at.Y, stone);
                             Pieces.Add(new Piece(PieceKind.Shutter, Shared(PieceKind.Shutter, Fittings.StormShutter),
                                 i, V(h.Hinge, h.Sill), h.Along.Yaw, 48));
                             Pieces.Add(new Piece(PieceKind.Shards, Shared(PieceKind.Shards, Fittings.Crockery),
                                 i, at, h.Along.Yaw, 30));
                         }
-                        Pieces.Add(new Piece(PieceKind.Pot, Shared(PieceKind.Pot, Fittings.FlowerPot), i, at, h.Along.Yaw, 40));
-                        Pieces.Add(new Piece(PieceKind.Shade, Shared(PieceKind.Shade, Fittings.Shadow), i, at, 0, 30));
+                        Pieces.Add(new Piece(PieceKind.Pot, Shared(PieceKind.Pot,
+                            plan.Edition >= 3 ? Fittings.GlazedPot : Fittings.FlowerPot), i, at, h.Along.Yaw, 40));
+                        if (plan.Edition < 3)
+                            Pieces.Add(new Piece(PieceKind.Shade, Shared(PieceKind.Shade, Fittings.Shadow), i, at, 0, 30));
                         break;
                     case HazardKind.Bells:
                         Pieces.Add(new Piece(PieceKind.Bells, Shared(PieceKind.Bells, Fittings.TrumpetFlowers), i, at, h.Phase, 50));
@@ -292,12 +296,6 @@ namespace Labyrinth.Rendering
                             break;
                         }
                         if (!drop.Falling) return false;
-                        if (p.Kind == PieceKind.Shade)
-                        {
-                            float r = .24f + .86f * drop.Shadow;
-                            scale = new Vector3(r, 1, r); at.Y += .09f;
-                            break;
-                        }
                         at = new Vector3(h.At.X + h.Along.X * drop.Out, drop.Height, h.At.Z + h.Along.Z * drop.Out);
                         turn = Quaternion.CreateFromYawPitchRoll(p.Yaw, drop.Tilt, 0);
                         break;
@@ -587,6 +585,15 @@ namespace Labyrinth.Rendering
                 var q = new Vector3(Sin(angle), 0, Cos(angle)) * (.46f + .12f * (i % 4));
                 f.Lump(q, new Vector3(.084f, .058f, .056f), i % 2 == 0 ? 0xbb734du : 0x894a2cu, Matte, 4, 3, .32f, (ulong)i);
             }
+            return f;
+        }
+
+        internal static Fittings GlazedPot()
+        {
+            var f = FlowerPot();
+            // The pale slip on the collar catches available light while
+            // the cupboard behind it stays dark.
+            f.Rod(Y * .222f, Y * .258f, .214f, .214f, 0xd7ba80, Matte, 10, false, false);
             return f;
         }
 

@@ -56,7 +56,7 @@ namespace Labyrinth.Rendering
             yield return null;
         }
 
-        partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt)
+        partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt, ContactShade contacts)
         {
             var pieces = maze.Live.Pieces;
             for (int i = 0; i < pieces.Count; i++)
@@ -65,6 +65,7 @@ namespace Labyrinth.Rendering
                 float x = piece.At.X - eye.x, z = piece.At.Z - eye.z;
                 if (x * x + z * z > piece.Range * piece.Range) continue;
                 if (!maze.Live.Pose(piece, before, run, alpha, time, out int shape, out N4 pose)) continue;
+                if (piece.Kind == PieceKind.Pot && plan.Edition >= 3) contacts.Crockery(pose, piece.At.Y);
                 if (piece.Kind == PieceKind.Water) Graphics.RenderMesh(torrent, mazeWaters[shape], 0, Convert(pose));
                 else if (piece.Kind == PieceKind.Spores)
                 {

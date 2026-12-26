@@ -119,6 +119,7 @@ namespace Labyrinth.Rendering
                 var along = new Vector3(right.X, 0, right.Z);
                 float span = Abs(h.Lintel.Half.Dot(right));
                 float offset = (h.Lintel.At - pot.WindowFoot).Dot(right);
+                Scar(pot);
                 float seat = pot.Sill;
                 Vector3 On(float x, float y, float z) => m.Put(pot.WindowFoot + right * x + pot.Along * z, seat + y);
                 void Piece(float x, float y, float z, float width, float high, float depth, uint color) =>
@@ -148,6 +149,28 @@ namespace Labyrinth.Rendering
                 Piece(0, -.058f, Hazard.SillLip / 2, Hazard.Casing, .116f, Hazard.SillLip, Cedar);
                 Piece(0, .39f, .018f, Hazard.Shutter, .78f, .07f, Dark);
                 Piece(0, .84f, .265f, Hazard.Casing + .11f, .12f, .79f, beam);
+            }
+
+            // Old pieces of glazed collars driven into the joints below
+            // the window. Follow each paving stone or the exposed earth;
+            // there is no floating disc when the lane falls away.
+            void Scar(Hazard pot)
+            {
+                for (int i = 0; i < 6; i++)
+                {
+                    Point chip = Point.Forward(i * 2.4f + .7f);
+                    var at = pot.At + chip * (pot.Reach * (.23f + .51f * Roll(94 + i)));
+                    float y = m.Ground(at);
+                    float stone = PavedAt(m.Plan, m.Island, pot.Bay, at);
+                    if (!float.IsNaN(stone)) y = Max(y, stone);
+                    if (Abs(y - pot.Y) > .26f) continue;
+                    Vector3 p = m.Put(at, y + .011f);
+                    var a = new Vector3(chip.X, 0, chip.Z);
+                    var b = Vector3.Cross(a, Y);
+                    float size = .042f + .032f * Roll(101 + i);
+                    fine.Face(p - a * size, p + b * size, p + a * (.6f * size) + Y * .019f,
+                        i % 3 == 0 ? 0xc6a570u : 0x9b563bu, Matte);
+                }
             }
 
             void Wall(in Built wall)

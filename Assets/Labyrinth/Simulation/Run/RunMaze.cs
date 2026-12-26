@@ -559,7 +559,7 @@ namespace Labyrinth.Simulation
                     var sound = fall ? VoyageEventKind.Impact :
                         h.Kind == HazardKind.Bells ? VoyageEventKind.Burst : VoyageEventKind.Clicked;
                     if (plan.Edition >= 3 && h.Kind == HazardKind.Window)
-                        Tell(sound, fall ? h.At : h.Hinge, fall ? h.Y + .12f : h.Sill + .4f, value: 40);
+                        Tell(sound, fall ? h.At : h.Hinge, fall ? h.BrokenAt : h.Sill + .4f, value: 40);
                     else
                         Tell(sound, h.At, h.Y + (h.Kind == HazardKind.Window ? 2.5f : 1), value: 40);
                 }

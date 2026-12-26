@@ -1,13 +1,36 @@
+using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using static System.MathF;
 
 namespace Labyrinth.Player
 {
-    // Resident IDs overlap seat numbers in the shared event stream.
-    // Compare the two actual emitters in metres at the height of the
-    // named contact, regardless of the listener's seat or camera.
     internal static class ContactSource
     {
+        // The bridge preserves the exact XYZ and whether anyone caused
+        // the blow. Do not consult the current beat: a contact can arrive
+        // later than the frames that saw the crock leave the window.
+        internal static bool Crockery(PlaySnapshot view, in AcousticScene scene, in PlayContact hit, out SoundContact sound)
+        {
+            sound = default;
+            RunPlan plan = view.HuntPlan;
+            if (hit.Kind != ContactKind.Impact || hit.Source != -1 || plan == null || plan.Edition < 3) return false;
+            for (int i = 0; i < plan.Hazards.Count; i++)
+            {
+                var h = plan.Hazards[i];
+                if (h.Kind != HazardKind.Window || !h.At.Equals(hit.At) || h.BrokenAt != hit.Y) continue;
+                // Timber muffles the sound around a corner. The district
+                // mix still checks stonework, distance and the listener.
+                bool screened = view.Hunt != null &&
+                    plan.Built.Crosses(scene.Listener, scene.Y, hit.At, hit.Y, view.Hunt, view.Hunt.Ticks);
+                sound = new SoundContact(Cue.Break, hit.At, hit.Y, 1.2f, hit.Sequence, obstruction: screened ? .38f : 0);
+                return true;
+            }
+            return false;
+        }
+
+        // Resident IDs overlap seat numbers in the shared event stream.
+        // Compare the two actual emitters in metres at the height of the
+        // named contact, regardless of the listener's seat or camera.
         internal static bool Actor(PlaySnapshot view, in ActorPose actor, in PlayContact hit)
         {
             if (hit.Source != actor.Id) return false;

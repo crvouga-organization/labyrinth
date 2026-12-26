@@ -133,6 +133,20 @@ namespace Labyrinth.Rendering
                   .82f * share * foot.W);
         }
 
+        // Direct light follows the moving caster. A falling crock also
+        // cuts out a patch of sky. Its upright radius is 21 cm and the
+        // centre of the bowl moves forward as the foot tips off the ledge.
+        // Never use one of the slots reserved for feet pressing the grass.
+        internal void Crockery(in Matrix4x4 pose, float paving)
+        {
+            var centre = Vector3.Transform(Vector3.UnitY * .17f, pose);
+            float gap = Max(0, centre.Y - paving - .21f);
+            float spread = .075f + .15f * gap;
+            float shade = .91f / (1 + 1.42f * gap * gap);
+            centre.Y = paving;
+            Stamp(centre, Point.Forward(0), default, .21f, .21f, spread, shade);
+        }
+
         public void Root(Point at, float bottom, float radius)
         {
             var p = new Vector3(at.X, bottom, at.Z);

@@ -46,6 +46,7 @@ namespace Labyrinth.Contracts
         public Point WindowFoot => At - Along * WindowReach;
         public Point Hinge => WindowFoot + Along * Pin - Along.Right * (Shutter / 2);
         public float Sill => Y + Hang;
+        public float BrokenAt => Y + .12f;
         public const float AxeSwing = 3.1f, AxeHalf = .55f, HandLength = 3.9f, HandHeight = .95f;
 
         public bool Warns(int ticks, bool awake)
@@ -99,7 +100,7 @@ namespace Labyrinth.Contracts
     // first damage tick is the instant the pot reaches the paving.
     public readonly struct FallingPot
     {
-        public readonly float Open, Shadow, Out, Height, Tilt, Scatter;
+        public readonly float Open, Out, Height, Tilt, Scatter;
         public readonly bool Falling;
 
         public FallingPot(in Hazard h, int ticks, bool awake, float alpha)
@@ -109,7 +110,6 @@ namespace Labyrinth.Contracts
             float age = Hazard.Lean - until;
             float latch = Rules.Clamp(MathF.Min(age / 10, until / 9), 0, 1);
             Open = latch * latch * (3 - 2 * latch);
-            Shadow = Rules.Clamp(age / Hazard.Lean, 0, 1);
             Scatter = -until / Hazard.Crash;
             Falling = age >= 0 && until > 0;
 

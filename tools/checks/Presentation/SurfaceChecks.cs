@@ -183,6 +183,7 @@ namespace Labyrinth.Checks
             for (int i = 0; i < plan.Bars.Count; i++) { var bar = plan.Bars[i]; all.See($"bar jambs {i}", () => Fittings.BarFrame(bar.Wall, island, plan.Puzzles[bar.Puzzle])); all.See($"bars {i}", () => Fittings.Bars(bar.Wall, island)); }
 
             var maze = new MazeDrawing(plan, island).Finish();
+            CheckCrockery(plan, maze.Live);
             for (int i = 0; i < maze.Live.Shapes.Count; i++) { var shape = maze.Live.Shapes[i]; all.See("maze piece " + i, () => shape); }
             for (int i = 0; i < maze.Live.Waters.Count; i++) { var water = maze.Live.Waters[i]; all.See("flood " + i, water.Corners.Length, water.Faces.Length, ushort.MaxValue); }
             for (int i = 0; i < maze.Beds.Count; i++)
@@ -195,6 +196,79 @@ namespace Labyrinth.Checks
                     if (!grown.Empty) all.See($"growth {i} {name}", grown.Corners.Count, grown.Faces.Count);
             }
             return maze;
+        }
+
+        static void CheckCrockery(RunPlan plan, MazePieces live)
+        {
+            if (plan.Edition < 3) return;
+            var pots = live.Pieces.Where(p => p.Kind == PieceKind.Pot).ToArray();
+            Require(!live.Pieces.Any(p => p.Kind == PieceKind.Shade) &&
+                    pots.Length == plan.Hazards.Count(h => h.Kind == HazardKind.Window),
+                    $"missing crock or painted target on {plan.Seed}");
+            if (pots.Length == 0) return;
+            var run = new RunState(plan);
+            var shade = new ContactShade();
+            var view = new PlaySnapshot { HuntPlan = plan, Hunt = run };
+            // Fill all ground pressures. A bowl dipping into the last
+            // metre must leave the crew and wildlife's actual feet alone.
+            Vector3 first = pots[0].At;
+            shade.Begin(first + Vector3.UnitY * 1.6f);
+            for (int i = 0; i < ContactShade.Most; i++)
+            {
+                float a = i * 2 * MathF.PI / ContactShade.Most;
+                shade.Foot(first + new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * 2, Vector3.UnitZ, Vector3.UnitY, 1);
+            }
+            var loads = shade.Loads.ToArray();
+            shade.Crockery(Matrix4x4.CreateTranslation(first + Vector3.UnitY * .4f), first.Y);
+            Require(shade.Weights == ContactShade.Most && loads.SequenceEqual(shade.Loads),
+                    "crockery displaced a planted foot");
+            foreach (var vessel in pots)
+            {
+                var h = plan.Hazards[vessel.Index];
+                CheckBreak(view, h);
+                foreach (bool awake in new[] { false, true })
+                {
+                    run.Awake = awake;
+                    int hit = Hazard.Period(h.Kind, awake) * 4 - h.Phase - Hazard.Crash;
+                    int Peak(int tick)
+                    {
+                        run.Ticks = tick;
+                        shade.Begin(vessel.At + Vector3.UnitY * 1.6f);
+                        if (!live.Pose(vessel, run, run, 1, tick * Rules.Seconds, out _, out var pose)) return 0;
+                        shade.Crockery(pose, vessel.At.Y);
+                        Require(shade.Weights == 0, "a pot displaced a planted foot");
+                        int peak = 0;
+                        for (int k = 3; k < shade.Rgba.Length; k += 4) peak = Math.Max(peak, shade.Rgba[k]);
+                        return peak;
+                    }
+                    int high = Peak(hit - Hazard.Lean), low = Peak(hit - 1);
+                    Require(high > 0 && high < low / 3 && low > 160 && Peak(hit) == 0,
+                            $"pot lost its landing contrast on {plan.Seed} at {h.At}: {high} to {low}");
+                }
+            }
+        }
+
+        static void CheckBreak(PlaySnapshot view, Hazard h)
+        {
+            var direct = new Audio.AcousticScene(h.At, h.Y + 1.6f, 0);
+            var impact = new PlayContact(19, 301, ContactKind.Impact, -1, h.At, h.BrokenAt, .22f);
+            bool Mistaken(ulong id, ContactKind kind, int source, Point at, float y) =>
+                Player.ContactSource.Crockery(view, direct, new PlayContact(19, id, kind, source, at, y, .22f), out _);
+            Require(Player.ContactSource.Crockery(view, direct, impact, out var heard) &&
+                    heard.Kind == Audio.Cue.Break && heard.At.Equals(impact.At) && heard.Y == impact.Y &&
+                    heard.Id == impact.Sequence && heard.Obstruction == 0 &&
+                    !Mistaken(302, ContactKind.Impact, 0, h.At, impact.Y) &&
+                    !Mistaken(303, ContactKind.Mechanism, -1, h.At, impact.Y) &&
+                    !Mistaken(304, ContactKind.Impact, -1, h.At, impact.Y + .1f) &&
+                    !Mistaken(305, ContactKind.Impact, -1, h.At + h.Along * .03f, impact.Y),
+                    $"ambiguous contact under a casement on {view.HuntPlan.Seed} at {h.At}");
+
+            // A listener across a shutter or wall can still hear the fall.
+            var side = new Audio.AcousticScene(h.At - h.Along * 3.13f, direct.Y, 0);
+            if (!view.HuntPlan.Built.Crosses(side.Listener, side.Y, h.At, impact.Y, view.Hunt, view.Hunt.Ticks)) return;
+            Require(Player.ContactSource.Crockery(view, side, impact, out var muffled) &&
+                    muffled.Gain(3.13f) > 0 && muffled.Gain(3.13f) < heard.Gain(3.13f),
+                    $"no distinction behind the sill on {view.HuntPlan.Seed} at {h.At}");
         }
 
         // Stands for the graphics card. What arrives is known by its indices.

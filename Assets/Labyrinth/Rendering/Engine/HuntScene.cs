@@ -207,7 +207,7 @@ namespace Labyrinth.Rendering
         }
 
         // What the second edition adds. Each part draws itself in its own file.
-        partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
+        partial void ShowMaze(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt, ContactShade contacts);
         partial void ShowPuzzles(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
         partial void ShowIsland(RunState before, RunState run, float alpha, float time, Vector3 eye, float dt);
 
@@ -348,7 +348,7 @@ namespace Labyrinth.Rendering
                 Stir(air, Matrix4x4.TRS(flash.At, Turn(flash.At.x * 7), new Vector3(size, size * tall, size)), size, since, strength);
             }
             if (plan.Edition < 2) return;
-            ShowMaze(before, run, alpha, time, eye, dt);
+            ShowMaze(before, run, alpha, time, eye, dt, contacts);
             ShowPuzzles(before, run, alpha, time, eye, dt);
             ShowIsland(before, run, alpha, time, eye, dt);
         }
