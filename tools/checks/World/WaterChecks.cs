@@ -131,9 +131,27 @@ namespace Labyrinth.Checks
         {
             var brook = Brook.For(island);
             var heads = new System.Collections.Generic.HashSet<Point>();
-            int seams = 0, wet = 0;
+            int seams = 0, wet = 0, seeps = 0, most = 0;
             foreach (var piece in WaterBrook.Build(island))
             {
+                int detail = 0;
+                foreach (var v in piece.Cobbles)
+                {
+                    if (v.Spare == 0) continue;
+                    Point at = new Point(v.Position.X, v.Position.Z);
+                    float rise = v.Position.Y - island.Sample(at).Y;
+                    Require(rise >= -.036f && rise <= (v.Spare == 1 ? .171f : .431f) &&
+                            at.Distance(island.Port.Wheel) >= 4 && !island.Port.Bridge.Contains(at),
+                            $"seep detail outside the bed or in the works at {at}");
+                    detail++;
+                }
+                if (detail > 0)
+                {
+                    foreach (var index in piece.CobbleFaces) Require(index < piece.Cobbles.Length, "broken gravel mesh");
+                    Require(detail <= 1500, "excessive headwater detail");
+                    most = Math.Max(most, detail);
+                    seeps++;
+                }
                 foreach (var index in piece.Faces)
                 {
                     ref readonly var c = ref piece.Corners[index];
@@ -171,7 +189,7 @@ namespace Labyrinth.Checks
                 }
             }
             Require(wet > 0 && seams > 0, $"seed {island.Seed}: no upstream water to inspect");
-            Console.WriteLine($"seed {island.Seed}: {wet} inland starts meet water, {brook.Reaches.Count} reaches run downhill");
+            Console.WriteLine($"seed {island.Seed}: {wet} inland starts meet water, {brook.Reaches.Count} reaches run downhill, {seeps} seep beds (max {most} vertices)");
         }
 
         static void CheckBrook(IIsland island, IIsland again)

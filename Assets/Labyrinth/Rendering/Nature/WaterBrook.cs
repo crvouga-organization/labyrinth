@@ -30,7 +30,7 @@ namespace Labyrinth.Rendering
         public const int Size = 20;
         public V Position;
         public byte NormalX, NormalY, NormalZ, Tone;
-        // Metres over the water + .5, moss, height over the bed, spare.
+        // Metres over the water + .5, moss, height over the bed, seep gravel (1) or leaf (255).
         public byte Above, Moss, Foot, Spare;
     }
 
@@ -97,12 +97,133 @@ namespace Labyrinth.Rendering
                     while (last < own.Count && own[last].Along < end) last++;
                     var piece = Run(island, reach, from, to, own, first);
                     Cobble(piece, own, first, last);
+                    if (from == 0) Seep(piece, island, reach[0]);
                     yield return piece;
                     first = last;
                     from = to;
                 }
             }
             foreach (var pool in Pools(island)) yield return pool;
+        }
+
+        // Follow the dry tributaries feeding a wet first section. Gravel
+        // gathers below their convergence. Only mapped permeable springs
+        // expose larger flakes at the lip. Everything fits the occupied bed.
+        static void Seep(Piece piece, IIsland island, Brook.Station head)
+        {
+            if (!(island is ILayeredIsland chart) || chart.Atlas?.Land == null) return;
+            var land = chart.Atlas.Land;
+            int cell = SurveyGrid.Index(chart.Frame.ToGeographic(head.At));
+            if ((uint)cell >= SurveyGrid.Count || (land[cell].Form & Landform.Channel) == 0 ||
+                head.Level <= Harbor.Sea + .1f || head.Level <= Ground(island, head.At)) return;
+            var walls = island.FittedWalls();
+            var vertices = new List<CobbleCorner>();
+            var faces = new List<ushort>();
+            int limit = Math.Min(1500, ushort.MaxValue - piece.Cobbles.Length);
+            bool spring = (land[cell].Form & Landform.Spring) != 0;
+            for (int k = 0; k < 9; k++)
+            {
+                int up = cell + k % 3 - 1 + (k / 3 - 1) * SurveyGrid.Side;
+                if ((uint)up >= SurveyGrid.Count || land[up].Downstream != cell) continue;
+                if (land[up].Depth > 0) return;
+                if (land[up].Height <= head.Level || land[up].Catchment < 8) continue;
+                Point delta = chart.Frame.ToWorld(SurveyGrid.At(up)) - head.At;
+                float fraction = land[up].Catchment / Max(1, land[cell].Catchment);
+                float grade = (land[up].Height - head.Level) / delta.Length;
+                float width = Rules.Clamp(head.Half * Sqrt(fraction), .17f, .82f);
+                ulong seed = Rules.Stream(island.Seed ^ 0x53454550UL, (ulong)up);
+                // A small seasonal hollow supplies less sediment than a
+                // persistent spring. Secondary forks share the same budget.
+                float supply = Rules.Clamp(land[up].Catchment / 200f, .18f, 1);
+                float samples = (spring ? 96 : 72) * fraction * Sqrt(supply);
+                for (int j = 0; j < samples && vertices.Count + 20 <= limit; j++)
+                {
+                    ulong key = Rules.Stream(seed, (ulong)j);
+                    float Pick(int n) => Rules.Unit(key, (ulong)n);
+                    float t = Pick(1), along = t * t * delta.Length;
+                    Point way = delta.Unit;
+                    float side = (2 * Pick(2) - 1) * width * (1.8f - t);
+                    Point p = head.At + way * along + way.Right * side;
+                    // Sort sediment toward the thread, leaving the flanks
+                    // for roots. The downhill side also beds the first riffle.
+                    if (j % 5 == 0) p = head.At + head.Way * (t * 1.4f) + head.Way.Right * side;
+                    var bed = island.Sample(p);
+                    float damp = Rules.Clamp(bed.Moisture * (1 - .65f * t * t) + .4f * (1 - t), 0, 1);
+                    if (bed.Wear > .06f || damp < .25f || bed.Depth > .16f) continue;
+                    var town = chart.Atlas.Town;
+                    int owner = SurveyGrid.Index(chart.Frame.ToGeographic(p));
+                    if (town != null && (uint)owner < SurveyGrid.Count && town[owner].Cultivation > 0) continue;
+                    bool leaf = Abs(side) > width * .65f && bed.Depth < .02f && bed.Cover > .05f && Pick(3) < damp;
+                    float rock = island is IRockSurvey survey ? survey.RockAt(p).Resistance : land[up].Resistance / 255f;
+                    float ledge = spring && along < 1 && Abs(side) > width * .35f ? Rules.Clamp(grade * 3 + rock * .45f, 0, 1) : 0;
+                    float radius = leaf ? .21f : .045f + Pick(4) * (.105f + .32f * ledge);
+                    bool clear = p.Distance(island.Port.Wheel) > 4 + radius && !island.Port.Bridge.Contains(p, radius);
+                    for (int i = 0; clear && i < walls.Count; i++) clear = !walls[i].Contains(p, radius + .3f);
+                    if (!clear) continue;
+                    foreach (var plot in island.Plots)
+                        if (plot.Door.Distance(p) < 1.2f + radius) { clear = false; break; }
+                    if (!clear) continue;
+                    int Vertex(Point at, float h, V normal, float tone)
+                    {
+                        float y = Ground(island, at) + h;
+                        vertices.Add(new CobbleCorner {
+                            Position = new V(at.X, y, at.Z), NormalX = Signed(normal.X), NormalY = Signed(normal.Y), NormalZ = Signed(normal.Z),
+                            Tone = Part(tone), Moss = Part(damp), Foot = Part(h), Spare = leaf ? (byte)255 : (byte)1,
+                            Above = Part(.5f + h + .14f * (1 - damp) - bed.Depth)
+                        });
+                        return piece.Cobbles.Length + vertices.Count - 1;
+                    }
+                    void Face(int a, int b, int c)
+                    {
+                        faces.Add((ushort)a); faces.Add((ushort)b); faces.Add((ushort)c);
+                    }
+                    if (leaf)
+                    {
+                        // Folded blades rooted in the moist shoulder.
+                        for (int b = 0; b < 4; b++)
+                        {
+                            Point d = Point.Forward(Pick(5 + b) * 6.28f);
+                            float height = (.11f + .32f * Pick(10 + b)) * damp;
+                            Point mid = p + d * (.23f * height), span = d.Right * (.09f * height);
+                            V n = V.Normalize(new V(-d.X, .65f, -d.Z));
+                            float tint = Pick(15 + b);
+                            int a = Vertex(p, -.025f, n, tint);
+                            Vertex(mid - span, height * .58f, n, tint);
+                            Vertex(mid, height * .65f, V.UnitY, tint);
+                            Vertex(mid + span, height * .58f, n, tint);
+                            Vertex(p + d * (.47f * height), height, n, tint);
+                            Face(a,a+1,a+2); Face(a,a+2,a+3); Face(a+1,a+4,a+2); Face(a+2,a+4,a+3);
+                        }
+                        continue;
+                    }
+                    // A shallow, irregular crown with its perimeter buried.
+                    float rise = Min(.17f, radius * (.33f + .36f * Pick(6))), tone = Pick(7);
+                    int top = Vertex(p, rise, V.UnitY, tone);
+                    for (int b = 0; b < 6; b++)
+                    {
+                        float turn = (b + .4f * Pick(10 + b)) * MathF.PI / 3;
+                        Point d = (way * (.64f * Cos(turn)) + way.Right * Sin(turn)) * (radius * (.8f + .2f * Pick(20 + b)));
+                        V n = V.Normalize(new V(d.X, radius * .6f, d.Z));
+                        Vertex(p + d * .68f, rise * (.48f + .46f * Pick(30 + b)), n, tone);
+                        Vertex(p + d, -.035f, n, tone);
+                    }
+                    for (int b = 0; b < 6; b++)
+                    {
+                        int a = top + 1 + b * 2, next = top + 1 + (b + 1) % 6 * 2;
+                        Face(top,a,next); Face(a,a+1,next); Face(next,a+1,next+1);
+                    }
+                }
+            }
+            if (vertices.Count == 0) return;
+            foreach (var v in vertices)
+            {
+                piece.Low = V.Min(piece.Low, v.Position);
+                piece.High = V.Max(piece.High, v.Position);
+            }
+            vertices.InsertRange(0, piece.Cobbles);
+            faces.InsertRange(0, piece.CobbleFaces);
+            piece.Cobbles = vertices.ToArray();
+            piece.CobbleFaces = faces.ToArray();
         }
 
         // No sill is straight. It bows with the stones that hold it.
