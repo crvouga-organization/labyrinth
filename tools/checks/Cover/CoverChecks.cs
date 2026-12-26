@@ -31,6 +31,7 @@ namespace Labyrinth.Checks
             CheckPlantMeshes();
             CheckRegionalCover();
             CheckSharedSums();
+            CheckRoadRoughness();
             CheckMeshesEnd();
             for (int n = 0; n < count; n++)
             {
@@ -42,6 +43,21 @@ namespace Labyrinth.Checks
                 DistrictChecks.CheckPollination(chart.First);
                 DistrictChecks.CheckPollination(chart.Second);
             }
+        }
+
+        static void CheckRoadRoughness()
+        {
+            var shader = new ShaderSums(FromRepository("Assets/Labyrinth/Rendering/Resources/LabyrinthGround.shader"));
+            // Median of the path scan. Check a dry bank before the next
+            // pass adds the reflection of rainwater sitting on the surface.
+            const float scan = .545f;
+            float Road(float tread, float rut, float soak) => shader.Of("RoadRoughness", scan, tread, rut, soak);
+            float loose = Road(1, 0, 0), rolled = Road(1, 1, 0), damp = Road(1, 1, .5f);
+            // In Shine(), a roughness of .70 gathers the whole sky.
+            Require(loose > rolled && rolled > .70f && rolled > damp && damp > scan, "dry lane, pressed rut and damp earth lost their distinct highlights");
+            Require(Road(0, 1, 0) == scan && Road(1, 0, 1) == scan && Road(1, 1, 1) == scan, "road dust spread beyond the lane or stayed after soaking");
+            float edge = Road(.5f, 0, 0);
+            Require(edge > scan && edge < loose && shader.Of("RoadRoughness", .90f, 1f, 0f, 0f) == .90f, "dust sharpened a rough stone or missed a broken edge");
         }
 
         // A mesh may only leave out blades that the shader has laid down by the

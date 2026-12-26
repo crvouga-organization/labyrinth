@@ -138,6 +138,13 @@ Shader "Labyrinth/Ground"
                     o.rough = lerp(o.rough, b.z, near); o.shelter = lerp(o.shelter, b.w, near);
                 }
             }
+            // Loose fines scatter the sun along a dry lane. Wheels bind
+            // some of them into the rut, and soaking binds the rest.
+            float RoadRoughness(float rough, float tread, float rut, float soak)
+            {
+                float powder = tread * (1 - soak) * (.84 - .26 * rut);
+                return rough + powder * max(0, .85 - rough);
+            }
             half3 Tint(float slice, half3 meadow, half3 dust, float moist, Mottle spots)
             {
                 if (slice >= UPRIGHT) slice -= UPRIGHT;
@@ -268,11 +275,13 @@ Shader "Labyrinth/Ground"
                     Rank(k, left, SKIN_SAND, sandy);
                 }
                 if (brook > .1) Rank(k, left, SKIN_STONES, Eroded(brook, grain));
+                float tread = left;
                 [branch] if (path > 0)
                 {
                     Rank(k, left, SKIN_SHINGLE, path * Eroded(loose * .8, grain * 1.6));
                     Rank(k, left, SKIN_PATH, path);
                 }
+                tread -= left;   // excludes the rock and washed sand already laid down
                 if (litter > .05) Rank(k, left, SKIN_LEAVES, Eroded(saturate(1.55 * litter - 1.6 * wear - edge + .35 * (mid - .5)), grain) * smoothstep(.7, .45, slope));
                 Rank(k, left, SKIN_GRAVEL, lerp(Eroded(scree * .9, grain), scree * .8, smoothstep(30, 120, away)));
                 Rank(k, left, SKIN_TURF, sod);
@@ -370,6 +379,7 @@ Shader "Labyrinth/Ground"
                 float pool = saturate(film + _LabWet.y * smoothstep(.62, .3, ground.height + .3 * (mid - .5)) * smoothstep(.93, .985, n.y) * .9);
                 float gone = saturate(drowned * 6);
                 ground.albedo *= lerp(1, lerp(.46 + .16 * ground.albedo, .74, sward), soak);
+                ground.rough = RoadRoughness(ground.rough, tread, rut, soak);
                 ground.rough = lerp(ground.rough, .30 + .25 * ground.rough, soak * (1 - gone));
                 pool *= 1 - .8 * sward;
                 ground.rough = lerp(ground.rough, .05, pool * (1 - gone));
