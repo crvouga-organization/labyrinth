@@ -113,7 +113,7 @@ export function instrumentMix() {
     connect.call(bus, tap);
     tap.connect(ctx.destination);
     window.endMix = async () => {
-      const endMs = performance.now();
+      const endMs = performance.now(), until = ctx.currentTime;
       let deadline;
       try {
         if (ctx.state !== "running") throw new Error("Game sound stopped during recording");
@@ -122,7 +122,7 @@ export function instrumentMix() {
           deadline = setTimeout(() => reject(new Error("Timed out draining game audio")), 30_000);
         });
         await Promise.race([finished, timeout]);
-        return { startMs, endMs, origin, rate: ctx.sampleRate, scheduled: scheduled.get(ctx) ?? [],
+        return { startMs, endMs, origin, until, rate: ctx.sampleRate, scheduled: scheduled.get(ctx) ?? [],
           silentOutput: ctx.sinkId?.type === "none" };
       } finally {
         clearTimeout(deadline);
@@ -176,12 +176,16 @@ export function stereo(write) {
       }
       write(bytes);
     },
-    summary({ startMs, endMs, origin, rate, scheduled, silentOutput = false }) {
+    summary({ startMs, endMs, origin, until, rate, scheduled, silentOutput = false }) {
       assert.ok(next > first, "No stereo samples");
       const firstMs = startMs + 1000 * (first / rate - origin);
       const timing = mixTiming(firstMs, endMs, 1000 * samples / rate);
+      // A throttled output clock can lose wall time even if every sample
+      // on that clock was scheduled and recorded. Compare all three spans.
+      const contextMs = Number.isFinite(until) ? 1000 * (until - first / rate) : null;
       const gaps = coverage(scheduled, first / rate, next / rate);
       return { startMs: firstMs, endMs, rate, samples, silentOutput,
+        contextMs, contextShortfallMs: contextMs == null ? null : timing.elapsedMs - contextMs,
         peak: peak / 32767, rms: Math.sqrt(energy / (2 * samples)) / 32767,
         longestSilentMs: 1000 * longest / rate, ...timing, ...gaps,
         clockForwardFrames: ahead, clockBackwardFrames: behind, maxClockStepMs: 1000 * maxStep / rate,

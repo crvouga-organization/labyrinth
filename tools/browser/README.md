@@ -176,7 +176,10 @@ track. It neither accelerates the walk nor pads missing sound. The recorder
 rejects a skipped or repeated packet, a silent track, a duration discrepancy
 over 250 ms or a 50 ms gap in scheduled sources or audible samples. It also
 checks both individual and accumulated worklet clock jumps against 50 ms.
-The context and page clocks can disagree under CPU throttling. Keep the raw
+Compare `contextMs` (the audio clock) with `elapsedMs` (the page clock)
+and `decodedMs` (sample count). If `contextShortfallMs` accounts for
+the missing duration, check output throttling separately from gaps in
+the game's scheduled buffers. Both still count in review. Keep the raw
 evidence and `measurement.json` for a failed continuity check. Passing does
 not prove that every cue or a physical speaker played correctly.
 
