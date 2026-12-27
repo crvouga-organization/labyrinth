@@ -54,14 +54,16 @@ Leaving the district restores the prior scale.
 for the scene alone. It keeps the same textures, shadow range, sample
 count, projection, interaction and full-resolution interface. The usual
 level-of-detail rules use the new pixel height to select meshes.
-`AutoResolution` measures unscaled frame intervals over at least 450 ms
-and eight frames. It excludes the longest interval, ignores gaps of
-250 ms or more and reacts faster to a large sustained overrun. It can
-reduce the linear scale by up to three sixteenths at once, down to half
+`AutoResolution` normally measures unscaled frame intervals over at
+least 450 ms and eight frames. It excludes the longest interval, ignores
+gaps of 250 ms or more and can reverse a failing increase after five
+frames. It reduces the linear scale by up to three sixteenths at once, down to half
 the initial dimensions or about 960 × 540 pixels, whichever is larger.
-If two more windows run at the same slow pace it restores the previous
-size and waits for a change. Recovery tries one step at a time with
-backoff. CPU stalls, background scheduling and display caps can also
+On a 60 Hz screen, both 29 ms and 19 ms of work can take two refreshes.
+If even the lowest resolution stays at the same pace for two windows,
+restore the sharpest size that achieved it and wait for a change.
+Recovery tries one step at a time with backoff.
+CPU stalls, background scheduling and display caps can also
 affect these intervals. This feedback cannot measure GPU cost directly.
 The portable `presentation` check varies those inputs at a fixed pixel
 count and tests the small-window floor separately.

@@ -32,15 +32,37 @@ namespace Labyrinth.Checks
             for (int i = 0; i < 120 * 60; i++) scene.Sample(frame);
             Require(scene.Scale == 1, "a light view did not recover");
 
+            // A missed refresh can look like a 30 Hz cap even after
+            // the first drop. Crossing the next threshold restores 60.
+            scene.Reset(pixels);
+            int missed = 0;
+            for (int i = 0; i < 60 * 60; ++i)
+            {
+                double work = .004 + .022 * scene.Scale * scene.Scale;
+                double refreshes = Math.Ceiling(work / frame);
+                if (i >= 120 && refreshes > 1) ++missed;
+                scene.Sample(refreshes * frame);
+            }
+            Require(missed < 24 && scene.Scale == .75f, "mistook missed refreshes for a capped browser");
+
             // If the browser itself caps callbacks, fewer pixels don't
-            // help. Roll back that attempt and wait for a change of pace.
+            // help. Restore the sharpest picture and leave it alone.
             scene.Reset(pixels);
             changes = 0;
             for (int i = 0; i < 30 * 60; ++i)
-                if (scene.Sample(1.0 / 30)) ++changes;
-            Require(scene.Scale == 1 && changes == 2, "30 Hz cap kept reducing the scene");
+                if (scene.Sample(1.0 / 30))
+                {
+                    Require(i < 90, "an unchanged cap kept resizing the picture");
+                    ++changes;
+                }
+            Require(scene.Scale == 1 && changes >= 2 && changes <= 4, "30 Hz cap kept reducing the scene");
             for (int i = 0; i < 120; ++i) scene.Sample(Math.Max(frame, .004 + .022 * scene.Scale * scene.Scale));
             Require(scene.Scale < 1, "a former cap disabled scaling");
+
+            scene.Reset(pixels);
+            for (int i = 0; i < 90; ++i) scene.Sample(scene.Scale > .5f ? .045 : .024);
+            for (int i = 0; i < 90; ++i) scene.Sample(.045);
+            Require(scene.Scale == .5f, "a later slowdown undid an effective reduction");
 
             scene.Reset(1280 * 720);
             for (int i = 0; i < 120; i++) scene.Sample(.09 * scene.Scale * scene.Scale);

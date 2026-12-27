@@ -43,7 +43,14 @@ namespace Labyrinth.Rendering
             sinceRaise += seconds;
             elapsed += seconds;
             longest = Math.Max(longest, seconds);
-            if (++frames < 8 || elapsed < .45) return false;
+            ++frames;
+            if (frames < 8 || elapsed < .45)
+            {
+                // An increase that just halved the display rate shouldn't
+                // cost half a second of motion. Still ignore one outlier.
+                if (sinceRaise >= 2 || frames < 5 || elapsed - longest < (frames - 1) * Budget * 1.35)
+                    return false;
+            }
 
             // One slow frame (a buffer allocation, for instance) cannot
             // make the next forty frames blurry. Repeated slow frames can.
@@ -61,22 +68,39 @@ namespace Labyrinth.Rendering
             if (mean > Budget * 1.018)
             {
                 stable = 0;
-                if (priorStep > step && mean >= priorMean * .97 && mean <= priorMean * 1.03)
+                bool flat = priorStep > step && mean >= priorMean * .97 && mean <= priorMean * 1.03;
+                if (flat && step == floor)
                 {
+                    // At a 60 Hz display both 29 ms and 19 ms of work can
+                    // present every other refresh. Only call it a cap once
+                    // even the smallest picture has failed to draw faster.
                     if (++unchanged < 2) return false;
                     step = priorStep;
                     blockedAt = priorMean;
                     Restart();
                     return true;
                 }
-                if (step == floor || (++late < 2 && mean < Budget * 1.12)) return false;
-                if (sinceRaise < 2) recovery = Math.Min(48, recovery * 2);
+                if (step == floor)
+                {
+                    // It did help. Later load at the floor says nothing
+                    // about the cost of the old size in the old view.
+                    priorStep = unchanged = 0;
+                    return false;
+                }
+                if (++late < 2 && mean < Budget * 1.12) return false;
+                bool undo = sinceRaise < 2;
+                if (undo) recovery = Math.Min(48, recovery * 2);
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
-                // three steps since geometry and CPU time stay put.
-                priorMean = mean;
-                priorStep = step;
-                step = Math.Max(Math.Max(floor, step - 3), (int)(step * Math.Sqrt(.96 * Budget / mean)));
+                // three steps since geometry and CPU time stay put. A
+                // failed one-step increase should only cost one step.
+                if (!flat)
+                {
+                    priorMean = mean;
+                    priorStep = step;
+                }
+                step = undo ? step - 1 :
+                    Math.Max(Math.Max(floor, step - 3), (int)(step * Math.Sqrt(.96 * Budget / mean)));
                 unchanged = late = 0;
                 return true;
             }
