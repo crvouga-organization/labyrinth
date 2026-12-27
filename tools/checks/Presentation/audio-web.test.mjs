@@ -61,8 +61,8 @@ function fixture(active = false, limit = 11520) {
   const lead = (volume = .6, paused = 0) => api.LabyrinthSoundLead(id, volume, paused);
   const elapsed = () => api.LabyrinthSoundElapsed(id);
   const remaining = () => api.LabyrinthSoundRemaining(id);
-  const submit = (frames = 960, ptr = 16, overlap = 0, append = 0) =>
-    api.LabyrinthSoundWrite(id, ptr, frames, overlap, append);
+  const submit = (frames = 960, ptr = 16, overlap = 0, unchanged = 0) =>
+    api.LabyrinthSoundWrite(id, ptr, frames, overlap, unchanged);
   return { window, document, vm, contexts, lead, elapsed, remaining, submit, close: () => api.LabyrinthSoundClose(id) };
 }
 
@@ -185,7 +185,7 @@ test('append only new stereo samples until a contact changes the queued sound', 
   assert.equal(submit(5760), 1);
   const [first] = ctx.plays;
   vm.HEAPF32.set([.5, -.25, .75, -.125], 4 + 2 * 2880);
-  assert.equal(submit(3840, 16, 2880, 1), 1);
+  assert.equal(submit(3840, 16, 2880, 2880), 1);
   const second = ctx.plays[1];
   assert.equal(second.buffer.length, 960);
   assert.deepEqual([...second.buffer.data[0].slice(0, 2)], [.5, .75]);
@@ -193,14 +193,45 @@ test('append only new stereo samples until a contact changes the queued sound', 
   assert.equal(first.stopped, undefined);
   assert.equal(second.at, first.at + .12);
   const before = lead();
-  assert.equal(submit(3840, 16, 3840, 1), 1);
+  assert.equal(submit(3840, 16, 3840, 3840), 1);
   assert.equal(ctx.plays.length, 2);
   assert.equal(submit(3840, 16, 3840), 1);
   const replacement = ctx.plays[2];
   assert.equal(first.stopAt, replacement.at);
   assert.equal(second.stopAt, replacement.at);
+  assert.equal(second.gain, null);
+  assert.ok(first.gain);
   assert.ok(Math.abs(replacement.at - first.at - .06) < 1e-8);
   assert.ok(Math.abs(lead() - before) < 1e-8);
+  close();
+});
+
+test('leave an entire intermittent reserve and its propagation delay in place', () => {
+  const { contexts, vm, lead, submit, close } = fixture(true);
+  lead();
+  const [ctx] = contexts;
+  assert.equal(submit(), 1);
+  for (let i = 1; i <= 8; ++i) {
+    assert.equal(submit(960 * (i + 1), 16, 960 * i, 960 * i), 1);
+    assert.equal(ctx.plays[i].buffer.length, 960);
+  }
+  const before = lead();
+  vm.HEAPF32.set([.5, -.25], 4 + 2 * 480);
+  assert.equal(submit(5760, 16, 5760, 5761), 0);
+  assert.equal(submit(5760, 16, 5760, -1), 0);
+  assert.equal(submit(5760, 16, 5760, 480), 1);
+  const replacement = ctx.plays[9];
+  assert.equal(replacement.buffer.length, 5280);
+  assert.equal(replacement.buffer.data[0][0], .5);
+  assert.ok(Math.abs(replacement.at - ctx.plays[0].at - .07) < 1e-8);
+  assert.equal(ctx.plays[3].stopAt, replacement.at);
+  assert.deepEqual(ctx.plays.map(node => !!node.gain),
+    [true, true, true, true, false, false, false, false, false, true]);
+  assert.ok(Math.abs(lead() - before) < 1e-8);
+  ctx.currentTime += .09;
+  const result = submit(5760, 16, 5760, 480);
+  assert.equal(result, 1 + 480 + Math.round(ctx.plays[10].offset * 48000));
+  assert.ok(Math.abs(lead() - before + .09) < 1e-8);
   close();
 });
 

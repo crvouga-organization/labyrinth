@@ -360,9 +360,14 @@ or 40–60 ms once only the intermittent reserve remains.
 The mixer keeps that stereo tail. When no new voice started in it,
 [Web Audio](https://web.dev/articles/audio-scheduling) can keep the
 scheduled samples and append only the new part on the same clock.
-With eight outstanding sources the next write consolidates the tail to
-leave room for callbacks to arrive late. A new attack always replaces
-the affected sequence, even across multiple sources.
+Even with an attack, retain the identical samples up to its first
+arrival, including propagation time. Use the original mixer frame number
+when reporting a late attack. A 160 ms reserve occupies eight blocks
+plus the one playing. Consolidate the tail at twelve outstanding sources,
+leaving four slots for late callbacks. A replacement can cross multiple
+sources. [Stopping one before its start](https://developer.mozilla.org/en-US/docs/Web/API/AudioScheduledSourceNode/stop)
+lets us disconnect it immediately. Leave a partially played source
+connected through the cut so that no gap opens before the new attack.
 Pausing clears both the forecast and the queued contacts. The presentation
 checks replay measured intervals with exact and 128-sample clocks and
 compare the resulting footstep against an uninterrupted mix. Measure

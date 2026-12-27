@@ -87,7 +87,7 @@ namespace Labyrinth.Checks
                 if (strike)
                 {
                     double delay = lead - overlap / (double)MixRate;
-                    Require(browser.TailChanged && delay >= .0399 && delay <= .0601,
+                    Require(browser.Unchanged(overlap) == 0 && overlap > 0 && delay >= .0399 && delay <= .0601,
                         $"isolated stalls delayed the strike by {delay * 1000:F1} ms");
                 }
                 if (count > 0) until = Math.Max(until, now + MixRate / 200) + count - overlap;
@@ -187,12 +187,13 @@ namespace Labyrinth.Checks
                 control.Refresh(remaining);
                 float[] hear = live.Render(out int frames, out int overlap);
                 float[] bed = control.Render(out int otherFrames, out int otherOverlap);
-                Require(live.TailChanged && !control.TailChanged, $"failed to distinguish queued {kind} from unchanged stereo");
                 double wait = remaining - overlap / (double)MixRate;
                 int onset = 0;
                 while (onset < 2 * frames && hear[onset] == bed[onset]) ++onset;
                 // The recorded call has a soft attack after its propagation delay.
                 int arrival = MixRate / 100;
+                Require(live.Unchanged(overlap) == arrival && control.Unchanged(otherOverlap) == otherOverlap,
+                    $"failed to retain the propagation delay for queued {kind}");
                 Require(frames == otherFrames && overlap == otherOverlap && wait >= .0599 && wait < .0801 &&
                     onset / 2 >= arrival && onset / 2 <= arrival + (kind == Cue.Call ? 2 : 0),
                     $"late {kind} was truncated before submission at {onset / 2}");
