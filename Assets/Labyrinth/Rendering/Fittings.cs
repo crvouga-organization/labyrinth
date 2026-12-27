@@ -22,6 +22,8 @@ namespace Labyrinth.Rendering
         public static Point Escutcheon(int index) => Mount(index) + new Point(.380f,0);
         public static float TrophyYaw(ulong island) => Rules.Unit(island,94) * PI / 3;
         public static int Mark(ulong island) => (int)(Rules.Stream(island, 93) % Marks);
+        // The maker's stamp on the seal and its impression in the logbook.
+        static int Rays(int mark) => 3 + mark;
         public static int FirstTrophy(int count, bool currentInCradle) =>
             Math.Max(0, count - (currentInCradle ? 1 : 0) - Mounts);
 

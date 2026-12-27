@@ -3,9 +3,8 @@ using static Labyrinth.Art.IngredientLibrary;
 
 namespace Labyrinth.Art
 {
-    // Runs of whole numbers that only their reader understands: what the trees
-    // are made of. Each is unpacked when somebody asks for it, so an island
-    // pays for the trees that stand on it.
+    // Tree and creature models have separate runs of whole numbers. Each
+    // reader unpacks only the kinds that can appear on the current island.
     public sealed class IngredientRuns
     {
         internal const int Most = 8192, Longest = 1 << 20;

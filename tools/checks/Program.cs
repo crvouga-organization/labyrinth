@@ -159,6 +159,8 @@ namespace Labyrinth.Checks
                 Console.Error.WriteLine("Expected " + string.Join(", ", Commands.Keys));
                 return 2;
             }
+            // Bodies are grown where nobody brought the content.
+            Rendering.FoesForms.Afresh();
             try { action(args); return 0; }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         }

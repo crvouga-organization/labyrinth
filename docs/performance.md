@@ -453,6 +453,27 @@ position lookup still joins corners that meet at the same place.
 the opposite side of each edge, measures the height of the resulting
 triangles and verifies the quay stayed still.
 
+### Creature models
+
+Before the first frame, a crew used to grow each required skin from its
+distance field, fit its joints and reduce a second copy for the distance.
+The workshop now does this once per kind. The browser opens the verified
+`foes` family with the rest of the art and reads the near and far columns
+for `FoesForms.Cast` separately. The cache belongs to that family. A
+change of island can reuse the same bodies. A change of art clears them.
+Only the body in its rest pose is shared. The actor still follows the
+room's motion, terrain and contacts.
+
+Joint positions retain their float bits. Skin positions use 8192 steps
+per metre, bind-space cloth uses 4096, and weights use 1024 per unit.
+Normals reuse the tree reader's octahedral projection with 2047 steps per
+half axis. See [Cigolle et al. on unit vector representations](https://jcgt.org/published/0003/02/01/).
+Far vertices refer to the corresponding near skin and carry their own
+normals. Run `./lab check foes --bodies` for positional and angular error,
+winding, materials and malformed columns. Compare cold `maze` time,
+heap size and download bytes on the same island. Include a second island
+to measure the cost of loading any newly required kinds.
+
 ### Fitting the eel pools
 
 The island supplies 38 bank heights in metres per pool. The water sheet

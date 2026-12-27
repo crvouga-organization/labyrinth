@@ -39,7 +39,7 @@ namespace Labyrinth.Rendering
         public IEnumerable<object> Steps(DistrictModels cut = null)
         {
             if (spent) throw new InvalidOperationException("The shapes of this maze were let go of. Draw it anew.");
-            foreach (var _ in FoesForms.Grow(plan)) yield return null;
+            foreach (var _ in FoesForms.Prepare(plan)) yield return null;
             if (grown) yield break;
             var openings = new List<FaceOpening>();
             if (plan.Edition >= 2)
