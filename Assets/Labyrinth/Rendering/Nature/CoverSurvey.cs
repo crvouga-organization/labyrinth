@@ -342,7 +342,17 @@ namespace Labyrinth.Rendering
         public readonly byte[] Sward = new byte[4 * Side * Side];
         readonly CoverSurvey survey;
         readonly int[] owner = new int[2 * Side * Side];
-        int x0 = int.MinValue, z0;
+        int x0 = int.MinValue, z0, next;
+
+        // Blade tiles and their four height samples wrap with the textures.
+        // Cache the measurements, never the result of a camera or hill test.
+        const int Across = (int)(Metres / CoverBlades.Tile);
+        struct Patch
+        {
+            public bool Read, Grows;
+            public float Least, Most;
+        }
+        readonly Patch[] patches = new Patch[Across * Across];
 
         public CoverMap(CoverSurvey survey)
         {
@@ -357,18 +367,36 @@ namespace Labyrinth.Rendering
         {
             int x = (int)Floor(eye.X / Texel) - Side / 2, z = (int)Floor(eye.Z / Texel) - Side / 2;
             changed = false;
-            if (x == x0 && z == z0) return true;
-            for (int j = z; j < z + Side; j++)
-            for (int i = x; i < x + Side; i++)
+            bool moved = x != x0 || z != z0;
+            bool complete = next == Side * Side;
+            if (!moved && complete) return true;
+            // An ordinary half-metre step exposes one strip. The overlap
+            // is known only after the last request finished. If the player
+            // turns back halfway through, consult the owners again.
+            int left = Math.Max(x, x0), right = Math.Min(x + Side, x0 + Side), bottom = z0;
+            if (moved) { x0 = x; z0 = z; next = 0; }
+            int first = x + next % Side;
+            for (int j = z + next / Side; j < z + Side; ++j, first = x)
             {
-                int at = Wrap(j) * Side + Wrap(i);
-                if (owner[2 * at] == i && owner[2 * at + 1] == j) continue;
-                if (spots-- <= 0) return false;
-                Read(i, j, at);
-                owner[2 * at] = i; owner[2 * at + 1] = j;
-                changed = true;
+                bool overlap = complete && (uint)(j - bottom) < Side && left < right;
+                int row = Wrap(j) * Side;
+                for (int i = first; i < x + Side; ++i)
+                {
+                    if (overlap && i == left) { i = right - 1; continue; }
+                    int at = row + Wrap(i);
+                    if (owner[2 * at] == i && owner[2 * at + 1] == j) continue;
+                    if (spots-- <= 0)
+                    {
+                        next = (j - z) * Side + (i - x);
+                        return false;
+                    }
+                    if (!changed) Array.Clear(patches, 0, patches.Length);
+                    Read(i, j, at);
+                    owner[2 * at] = i; owner[2 * at + 1] = j;
+                    changed = true;
+                }
             }
-            x0 = x; z0 = z;
+            next = Side * Side;
             return true;
         }
 
@@ -418,6 +446,31 @@ namespace Labyrinth.Rendering
                 return (ushort)(sign | (fraction + (1 << shift - 1)) >> shift);
             }
             return (ushort)(sign | ((exponent << 10) + ((fraction + 0x1000) >> 13)));
+        }
+
+        public bool Grass(int x, int z, out float least, out float most)
+        {
+            int i = x % Across, j = z % Across;
+            if (i < 0) i += Across;
+            if (j < 0) j += Across;
+            ref var patch = ref patches[j * Across + i];
+            if (!patch.Read)
+            {
+                const float tile = CoverBlades.Tile;
+                var low = new Point(x * tile, z * tile);
+                patch.Read = true;
+                patch.Grows = Grows(low, tile);
+                if (patch.Grows)
+                {
+                    float a = HeightAt(low), b = HeightAt(low + new Point(tile, 0));
+                    float c = HeightAt(low + new Point(0, tile)), d = HeightAt(low + new Point(tile, tile));
+                    patch.Least = Min(Min(a, b), Min(c, d));
+                    patch.Most = Max(Max(a, b), Max(c, d));
+                }
+            }
+            least = patch.Least;
+            most = patch.Most;
+            return patch.Grows;
         }
 
         // Anything to draw on this tile? Reads the finished square.

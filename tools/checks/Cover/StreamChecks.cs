@@ -9,6 +9,56 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        // Move less than the map span, turn back before all the new rows
+        // arrive, then cross the wrap. No blade should depend on which
+        // camera asked for the previous half-metre of land.
+        static void CheckCoverWindow(IIsland island, RunPlan plan, Point landing, Point road)
+        {
+            var survey = new CoverSurvey(island, plan);
+            var streamed = new CoverMap(survey);
+            void CheckTiles(Point eye)
+            {
+                const float tile = CoverBlades.Tile;
+                int radius = (int)Math.Ceiling(CoverBlades.Reach[^1] / tile);
+                int x = (int)Math.Floor(eye.X / tile), z = (int)Math.Floor(eye.Z / tile);
+                for (int j = z - radius; j <= z + radius; ++j)
+                for (int i = x - radius; i <= x + radius; ++i)
+                {
+                    var low = new Point(i * tile, j * tile);
+                    bool grows = streamed.Grass(i, j, out float least, out float most);
+                    Require(grows == streamed.Grows(low, tile), "Grass coverage did not follow the map");
+                    if (!grows) continue;
+                    float a = streamed.HeightAt(low), b = streamed.HeightAt(low + new Point(tile, 0));
+                    float c = streamed.HeightAt(low + new Point(0, tile)), d = streamed.HeightAt(low + new Point(tile, tile));
+                    Require(least == Math.Min(Math.Min(a, b), Math.Min(c, d)) &&
+                        most == Math.Max(Math.Max(a, b), Math.Max(c, d)), "Grass bounds retained an old slope");
+                }
+            }
+            streamed.Fill(landing);
+            CheckTiles(landing);
+            var moved = landing + new Point(3, -3);
+            Require(!streamed.Follow(moved, 1500, out bool changed) && changed,
+                "Expected an incomplete row of the moving grass map");
+            CheckTiles(moved);
+            Require(streamed.Follow(landing, 1500, out changed) && changed,
+                "A turn back accepted an incomplete grass map");
+            foreach (Point at in new[] { landing, moved, road, road + new Point(-.5f, 0), landing })
+            {
+                var fresh = new CoverMap(survey);
+                fresh.Fill(at);
+                int passes = 0;
+                while (!streamed.Follow(at, 1500, out changed))
+                {
+                    Require(changed && ++passes < 25, "The grass map stopped making progress");
+                    CheckTiles(at);
+                }
+                CheckTiles(at);
+                Require(streamed.Lay.SequenceEqual(fresh.Lay) && streamed.Facts.SequenceEqual(fresh.Facts) &&
+                    streamed.Sward.SequenceEqual(fresh.Sward), "A previous view left stale heights, soil or grass");
+                Require(streamed.Follow(at, 1500, out changed) && !changed, "Resting rewrote the grass map");
+            }
+        }
+
         // Compare every instance, its part and the level chosen from the
         // same eye. Tile insertion order can change after a return trip.
         static void CheckCoverStream(IIsland island, RunPlan plan, Stones stones)
@@ -24,6 +74,7 @@ namespace Labyrinth.Checks
                     .ThenBy(p => p.Item.Size).ThenBy(p => p.Item.Yaw).ToArray();
 
             Point landing = island.Port.Landing, road = island.Road[island.Road.Count / 2];
+            CheckCoverWindow(island, plan, landing, road);
             var full = New();
             var sorted = Bins();
             Require(full.Follow(landing,int.MaxValue),"The landing did not settle in one unlimited pass");

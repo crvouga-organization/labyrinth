@@ -132,6 +132,22 @@ own coordinates. The approximation only applies to built finishes and
 ground flecks. Placement, wind, water, and the shared land colours still
 evaluate the original noise.
 
+### Grass at walking speed
+
+The compiled survey supplies ground heights, plant cover and wear. The
+camera carries a 96 m square of these samples at half-metre spacing.
+Following the [moving window in geometry clipmaps](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry),
+`CoverMap.Follow` skips the overlap after a complete update. An interrupted
+move resumes at the next unfilled sample. Changing direction before it
+finishes requires checking ownership again, even on a return to the old
+view. Each call still reads at most 1,500 new samples in the player.
+
+Each 4 m grass tile keeps the coverage test and the range of its four
+heights until the underlying pixels change. The camera still tests the
+current frustum, hills and distance every frame. Run `./lab check cover
+--stream --seed 7` to check every edge of the wrapped map during a move,
+an interrupted return and two complete landfalls against fresh samples.
+
 ## Rehearse a private player package
 
 Keep M5 Air tests offscreen and silent until the user schedules onscreen
