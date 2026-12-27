@@ -37,9 +37,10 @@ do not describe the entire WebAssembly process.
 
 ### Check the scene resolution
 
-The private Web player's page memory line includes `Preparation ms`.
-These are elapsed milliseconds of synchronous work between yields, grouped
-by task. They include blocking driver calls. Browser scheduling, network
+The private Web player's page memory line includes `Preparation ms` and
+`Longest slice ms`. These give the sum and maximum elapsed time in a
+task between measurements or yields. Several slices can precede the
+same frame. They include blocking driver calls. Browser scheduling, network
 and other work outside these spans still count toward total startup.
 Compare with the program calls in the same run before attributing a slow
 frame to shader compilation.

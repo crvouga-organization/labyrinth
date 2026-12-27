@@ -17,7 +17,7 @@ namespace Labyrinth.Player
         // Start again after each yield so network and frame waits are
         // never charged to the next piece of the island.
 #if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
-        static readonly Dictionary<string,double> work = new Dictionary<string,double>();
+        static readonly Dictionary<string,(double Total, double Peak)> work = new Dictionary<string,(double, double)>();
         static double start;
 #endif
 
@@ -34,8 +34,9 @@ namespace Labyrinth.Player
         {
 #if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
             double now = Time.realtimeSinceStartupAsDouble;
-            work.TryGetValue(part, out double previous);
-            work[part] = previous + (now - start);
+            work.TryGetValue(part, out var prior);
+            double span = now - start;
+            work[part] = (prior.Total + span, System.Math.Max(prior.Peak, span));
             start = now;
 #endif
         }
@@ -92,9 +93,12 @@ namespace Labyrinth.Player
             foreach (var (part, grew, mine) in parts) words.Append(' ').Append(part).Append(' ').Append(grew).Append(" (own ").Append(mine).Append(");");
             parts.Clear();
 #if LABYRINTH_VALIDATION
+            words.Append(" Longest slice ms:");
+            foreach (var item in work)
+                words.Append(' ').Append(item.Key).Append(' ').Append((int)(item.Value.Peak * 1000 + .5)).Append(';');
             words.Append(" Preparation ms:");
             foreach (var item in work)
-                words.Append(' ').Append(item.Key).Append(' ').Append((int)(item.Value * 1000 + .5)).Append(';');
+                words.Append(' ').Append(item.Key).Append(' ').Append((int)(item.Value.Total * 1000 + .5)).Append(';');
             work.Clear();
 #endif
             before = page = own = times = 0;
