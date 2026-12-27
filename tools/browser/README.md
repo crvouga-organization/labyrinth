@@ -343,8 +343,13 @@ callbacks. Standing still at the start and end of a leg is expected.
 For a launch lowered on davits the first few seconds are vertical.
 `through.pier.underway` starts one horizontal metre from the launch
 position and ends one metre from arrival. Divide its `repeats` by
-`perFrame.n` for the fraction of held steps while under way. The
-untrimmed timings and travel for the whole leg stay in the report.
+`perFrame.n` for the fraction of steps with no horizontal travel.
+Compare `sameEye`, which also requires an unchanged height. On a davit
+launch the sideways push ends nine ticks before `Tender.UnderWay`, and
+forward travel starts seven ticks before it. The swell can still lift
+the passenger during those two ticks. Keep both measures alongside
+callback times and the untrimmed travel for the whole leg. Even a fixed
+eye can turn, so check the view matrix separately for a look test.
 
 ## Find what a frame spends its time on
 

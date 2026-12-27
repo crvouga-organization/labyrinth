@@ -169,7 +169,7 @@ export function distribution(values) {
 // walk between runs. Never bridge a missing sample or count it as a stop.
 export function travel(rows) {
   const steps = [];
-  let held = 0, longest = 0, distance = 0;
+  let held = 0, longest = 0, distance = 0, sameEye = 0;
   for (let i = 1; i < rows.length; ++i) {
     const a = rows[i - 1].eye, b = rows[i].eye;
     const step = a && b ? Math.hypot(b[0] - a[0], b[2] - a[2]) : NaN;
@@ -177,10 +177,11 @@ export function travel(rows) {
     steps.push(step);
     distance += step;
     held = step === 0 ? held + 1 : 0;
+    if (held && Number.isFinite(a[1]) && a[1] === b[1]) ++sameEye;
     longest = Math.max(longest, held);
   }
   return steps.length ? { metres: distance, perFrame: distribution(steps),
-    repeats: steps.filter(d => d === 0).length, longest } : null;
+    repeats: steps.filter(d => d === 0).length, longest, sameEye } : null;
 }
 
 // The launch spends the first seconds lowering straight down on the

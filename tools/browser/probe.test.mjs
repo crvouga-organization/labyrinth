@@ -62,8 +62,13 @@ test("a missing eye breaks a walk and rising on the swell is not forward travel"
   const rows = [[0, 1, 0], [3, 2, 4], [3, 3, 4], null, [9, 0, 9], [9, 1, 9]]
     .map((eye, i) => ({ eye, ms: i * 16, draws: 1 }));
   assert.deepEqual(legs(rows, {}).finish.travel, {
-    metres: 5, perFrame: { n: 3, p50: 0, p95: 5, p99: 5, max: 5 }, repeats: 2, longest: 1
+    metres: 5, perFrame: { n: 3, p50: 0, p95: 5, p99: 5, max: 5 }, repeats: 2, longest: 1, sameEye: 0
   });
+  rows[2].eye[1] = rows[1].eye[1];
+  const stopped = travel(rows);
+  assert.equal(stopped.sameEye, 1);
+  assert.equal(stopped.repeats, 2);
+  assert.equal(stopped.metres, 5);
 });
 
 test("the davits lower on the spot but an actual pause at sea counts", () => {
