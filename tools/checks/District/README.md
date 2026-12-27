@@ -10,6 +10,14 @@ Run the [workshop staging example](../../ingredients/README.md) first.
 In the same shell run `./lab check ingredients "$out/StreamingAssets" "$digest"`.
 The complete portable suite also runs this test.
 
+To price the static surfaces before culling, run
+`./lab check scene --assets "$out/StreamingAssets" "$digest" --seed 7 --levels`.
+The level totals show the cost of drawing every piece at that one level.
+The buffer totals count all distinct levels uploaded, including the extra
+index range for a mesh with several finishes. They exclude moving parts,
+the separately assembled labyrinth and per-frame vegetation. Use a browser
+trace for the passes and triangles actually drawn from the ship.
+
 Mount and load the families on one loading worker before sharing them.
 Treat the decoded arrays as immutable. Each district owns its scratch
 pages, planting sites, surface lookup and colour choices. The ship shares
