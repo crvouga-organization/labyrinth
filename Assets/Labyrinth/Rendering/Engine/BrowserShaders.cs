@@ -9,11 +9,27 @@ namespace Labyrinth.Rendering
     public static class BrowserShaders
     {
         static ShaderVariantCollection programs;
+        static readonly int MainShadows = Shader.PropertyToID("_MainLightShadowmapTexture");
 
         public static bool Step()
         {
             if (!programs) programs = Make();
-            return programs.isWarmedUp || programs.WarmUpProgressively(1);
+            if (programs.isWarmedUp) return true;
+
+            // The district has no shadow atlas during admission. A white
+            // colour texture is invalid for the WebGL comparison sampler.
+            var previous = Shader.GetGlobalTexture(MainShadows);
+            var depth = RenderTexture.GetTemporary(2, 2, 16, RenderTextureFormat.Shadowmap);
+            try
+            {
+                Shader.SetGlobalTexture(MainShadows, depth);
+                return programs.WarmUpProgressively(1);
+            }
+            finally
+            {
+                Shader.SetGlobalTexture(MainShadows, previous);
+                RenderTexture.ReleaseTemporary(depth);
+            }
         }
 
         static ShaderVariantCollection Make()
