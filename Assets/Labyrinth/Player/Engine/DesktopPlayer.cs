@@ -667,6 +667,7 @@ namespace Labyrinth.Player
             double elapsed = !mountedThisFrame && presented && (installed == null || installed.Active)
                 ? Time.unscaledDeltaTime : 0;
             mountedThisFrame = false;
+            FrameCosts.Mark(FramePart.Begin);
             frame = voyage.Update(elapsed, Settings, ReviewOutput != null ? BeforeAdvance : null);
             if (district == null || district.Island != frame.Current.Island || district.Run != frame.Current.Run)
             {
@@ -708,6 +709,7 @@ namespace Labyrinth.Player
             district.PrepareCrew(ref view, voyage.Contacts, elapsed);
             lens.transform.SetPositionAndRotation(new Vector3(view.Eye.X, view.Height, view.Eye.Z),
                 Quaternion.Euler(-view.Pitch * Mathf.Rad2Deg, view.Yaw * Mathf.Rad2Deg, view.Roll * Mathf.Rad2Deg));
+            FrameCosts.Mark(FramePart.Seat);
             district.Show(view, voyage.Contacts, elapsed);
             // Room motion can still be finishing the preceding step. Offers
             // and notes must follow the sample accepting the next command.
@@ -716,11 +718,13 @@ namespace Labyrinth.Player
             ui.Show(voyage.Current, voyage.Controls.Slot);
             if (Keyboard.current?.f3Key.wasPressedThisFrame == true) ui.Meter.Toggle();
             if (ui.Meter.Shown) ui.Meter.Show(Time.unscaledDeltaTime, district.Count(view));
+            FrameCosts.Mark(FramePart.Panel);
         }
 
         void Rendered(ScriptableRenderContext context, Camera camera)
         {
             if (camera != lens || closing || district == null || voyage == null || lastFrame == Time.frameCount) return;
+            FrameCosts.Mark(FramePart.Camera);
             lastFrame = Time.frameCount;
             // A trial needs an actual render before its exchange. Only the
             // acknowledged seat may publish a review receipt or accept input.

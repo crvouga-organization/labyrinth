@@ -237,6 +237,16 @@ power source, power mode, load averages, swap use and thermal warnings
 before and after Chrome runs. Check both ends when repeating a result,
 particularly across a long market watch.
 
+The private validation player also reports mean and peak elapsed
+microseconds per stage in windows of 300 camera frames. The first span
+starts at the voyage update and includes positioning the crew and eye.
+District includes the sea, sky, forest, light selection and mechanisms.
+People includes listening. Contacts includes the crowd upload, cover
+and wakes. Camera runs from the end of panel updates to the end of camera
+rendering. These wall times include any driver waits, exclude work outside
+the marked interval, and must not be added to GPU timer results. The
+release build omits the sampling calls.
+
 - `berth` records a full minute at the starting view with the mouse captured
   and no turn or walk. Add `--minutes 12` to keep that same view through
   dusk without forcing garbage collection or turning the camera.

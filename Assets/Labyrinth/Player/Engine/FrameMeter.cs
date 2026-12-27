@@ -6,6 +6,57 @@ using UnityEngine.UIElements;
 
 namespace Labyrinth.Player
 {
+    // For the private Web player. Chrome records the whole WebAssembly
+    // callback, including waits for the driver. Time the work up to the
+    // end of the camera as well, without retaining any game state.
+    internal enum FramePart { Begin, Seat, District, People, Animals, Hunt, Residents, Contacts, Panel, Camera }
+
+    internal static class FrameCosts
+    {
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+        static readonly double[] total = new double[1 + (int)FramePart.Camera];
+        static readonly double[] peak = new double[total.Length];
+        static readonly double[] current = new double[total.Length];
+        static int frame = -1, count;
+        static double last;
+#endif
+
+        [System.Diagnostics.Conditional("LABYRINTH_VALIDATION")]
+        public static void Mark(FramePart part)
+        {
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (part == FramePart.Begin)
+            {
+                Array.Clear(current, 0, current.Length);
+                frame = Time.frameCount;
+                last = now;
+                return;
+            }
+            if (frame != Time.frameCount) return;
+            current[(int)part] = (now - last) * 1e6;
+            last = now;
+            if (part != FramePart.Camera) return;
+            frame = -1;
+            for (int i = 1; i < current.Length; ++i)
+            {
+                total[i] += current[i];
+                peak[i] = Math.Max(peak[i], current[i]);
+            }
+            if (++count < 300) return;
+            var line = new StringBuilder("Camera spans us mean/max over 300 frames");
+            for (int j = 1; j < total.Length; ++j)
+            {
+                line.Append(' ').Append((FramePart)j).Append(' ').Append((int)(total[j] / count))
+                    .Append('/').Append((int)peak[j]);
+                total[j] = peak[j] = 0;
+            }
+            count = 0;
+            Debug.Log(line.ToString());
+#endif
+        }
+    }
+
     // F3 shows what the last second cost. Off by default, and it reads
     // nothing until someone asks. Text changes twice a second at most.
     internal sealed class FrameMeter : IDisposable

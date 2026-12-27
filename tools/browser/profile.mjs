@@ -129,11 +129,12 @@ try {
     }
   });
   const page = game = await context.newPage();
-  // Read the two aggregate counters the player already prints. Never
+  // Read only the aggregate counters printed by the player. Never
   // forward arbitrary console output, room URLs or ticket diagnostics.
   page.on("console", entry => {
     const line = entry.text().split("\n", 1)[0].trim();
-    if (/^(?:Island opened: \d+ ms of work|Page memory: \d+ MB before the island)/.test(line))
+    if (/^(?:Island opened: \d+ ms of work|Page memory: \d+ MB before the island)/.test(line) ||
+        /^Camera spans us mean\/max over 300 frames(?: [A-Za-z]+ \d+\/\d+){9}$/.test(line))
       console.log(line);
   });
   page.on("requestfailed", r => console.log("Request failed", r.resourceType(), r.failure()?.errorText));
