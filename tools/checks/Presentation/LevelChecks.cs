@@ -125,6 +125,21 @@ namespace Labyrinth.Checks
             Require(Hut(60, 100, 13.5f), "a hut higher than the ridge that hides it");
             Require(ridge.Shades(At(57, 0, 97), At(63, 13.5f, 103), V.Normalize(new V(0, .06f, 1)), 170), "a shadow over the ridge");
             Require(!ridge.Shades(At(57, 0, 97), At(63, 5, 103), V.Normalize(new V(0, 1, .1f)), 170), "a shadow under a high sun stays behind the ridge");
+
+            // All the near samples end before this hill. Keep a gap just
+            // one metre across open even when it falls between rays.
+            var distant = Over((x, z) => z > 320 && z < 368 && (x < 3 || x > 4) ? 18 : 0, out _);
+            for (int frame = 0; frame < Skyline.Round * 3; frame++)
+            {
+                float x = 3.5f + .3f * MathF.Sin(frame * .4f);
+                distant.Look(At(x, 1.6f, frame * .1f));
+                bool Bank(float side, float y, float z) =>
+                    distant.Hides(At(side - 1, 0, z - 1), At(side + 1, y, z + 1));
+                Require(Bank(90, 4, 470) && !Bank(90, 4, 300) && !Bank(90, 30, 470) && !Bank(3.5f, 4, 470),
+                    "A distant ridge failed to separate its banks, pass and visible crest");
+            }
+            distant.Look(At(90, 20, 366));
+            Require(!distant.Hides(At(89, 0, 469), At(91, 4, 471)), "The old horizon survived a jump to the crest");
             ridge.Look(At(100, -4, 54));
             Require(!ridge.Hides(At(-60, 0, 150), At(-50, 3, 160)), "from a cellar the land is no guide");
             // Rolling land, crossed at a run, a share of the directions in every frame.

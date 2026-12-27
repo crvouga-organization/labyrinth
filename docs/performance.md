@@ -321,6 +321,17 @@ triangles at the edge of the frame. Compare the visible and shadow
 submissions as well as the whole district in `scene --levels`. The
 nearest level must keep every face and all levels keep the shared seams.
 
+The skyline test uses the [occlusion horizon principle](https://people.eecs.berkeley.edu/~sequin/PAPERS/I3D01_HorizonCull.pdf).
+Every direction covered by a box must have higher ground **in front**
+of it. The first 250 m keep the original 2.5 m spacing. Beyond that,
+sample every 7.5 m up to 610 m, taking the minimum height of a wider
+footprint. The narrower geographic axis limits the range so the space
+between rays cannot close a pass. The coarser table costs 256 KiB and
+the extra slopes at most 96 KiB. These are render estimates. Movement,
+sound and the authority still use the original ground. In
+`./lab check presentation`, the distant ridge must hide a bank while a
+one-metre pass, a nearer bank and the top of a tower remain visible.
+
 Brooks, fixed pools and stream stones use the same rolling skyline as
 their banks. The box includes the stones and 10 cm of vertical travel
 on either side of the surface. Hidden stones can still cast shadows.
@@ -361,6 +372,17 @@ Following the [moving window in geometry clipmaps](https://developer.nvidia.com/
 move resumes at the next unfilled sample. Changing direction before it
 finishes requires checking ownership again, even on a return to the old
 view. Each call still reads at most 1,500 new samples in the player.
+Each address also remembers its previous coordinates and all 16 bytes
+of the displaced sample. This costs 864 KiB per island in play. A short
+turn back can reuse those bits. Crossing an entire texture span again
+must consult the survey if the coordinates disagree.
+
+The plant survey and loose stones share a 96-cell budget. Starting a
+bed costs 48 cells, then two survey entries cost one cell. Each bed
+keeps its own cursor until the patch is complete or the bed leaves the
+cache. Show the survey together, then add the loose material in order.
+The stream check interrupts planting after a single pair and compares
+the resumed positions, scales, draw levels and order with a single pass.
 
 Each 4 m grass tile keeps the coverage test and the range of its four
 heights until the underlying pixels change. The camera still tests the

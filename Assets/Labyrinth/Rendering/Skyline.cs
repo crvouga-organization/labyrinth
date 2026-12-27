@@ -11,10 +11,10 @@ namespace Labyrinth.Rendering
     {
         // The land in cells of two dots of its map, some two metres.
         const int Dots = 2, Side = GroundHeights.Size / Dots;
-        // Directions looked along, and how far. No two of them are further
-        // apart out there than a cell is wide.
-        const int Rays = 512, Steps = 100;
-        const float Step = 2.5f;
+        // Beyond 250 m look for broad ridges. Keep every near measurement
+        // and the same directions, with larger footprints as the rays diverge.
+        const int Rays = 512, Steps = 100, Beyond = 48, Coarse = Side / 2;
+        const float Step = 2.5f, Limit = Step * Steps, FarStep = 3 * Step;
         // Frames in which every direction is looked along again, and the step
         // of the eye after which all of them are at once.
         public const int Round = 8;
@@ -26,7 +26,7 @@ namespace Labyrinth.Rendering
         // A shadow is followed down to the ground in steps of so many metres.
         const float Stride = 12;
 
-        static readonly float[] Across = new float[Rays], Along = new float[Rays], Part = new float[Steps];
+        static readonly float[] Across = new float[Rays], Along = new float[Rays], Part = new float[Steps + Beyond];
         static Skyline()
         {
             for (int i = 0; i < Rays; i++)
@@ -35,6 +35,7 @@ namespace Labyrinth.Rendering
                 Along[i] = MathF.Sin(i * (MathF.PI * 2 / Rays));
             }
             for (int k = 0; k < Steps; k++) Part[k] = 1 / ((k + 1) * Step);
+            for (int k = 0; k < Beyond; k++) Part[Steps + k] = 1 / (Limit + (k + 1) * FarStep);
         }
 
         // The lowest land in every cell and those round it, so that no gap
@@ -45,7 +46,8 @@ namespace Labyrinth.Rendering
         readonly float apart;
         readonly Point scale, offset;
         // For every direction the steepest rise to any land up to each step.
-        readonly float[] rise = new float[Rays * Steps];
+        readonly int samples;
+        readonly float[] rise, far;
         Vector3 eye, from = new Vector3(float.PositiveInfinity);
         int turn;
         bool open;
@@ -84,6 +86,25 @@ namespace Labyrinth.Rendering
                     low[here + x] = a < c ? a : c;
                 }
             }
+
+            // Each distant lookup covers a two by two block plus three
+            // cells each way. Stop before half the angle between rays
+            // spans two cells on the narrower axis of this particular map.
+            float reach = 2 * Rays / (MathF.PI * MathF.Max(this.scale.X, this.scale.Z));
+            samples = Steps + Math.Clamp((int)((reach - Limit) / FarStep), 0, Beyond);
+            rise = new float[Rays * samples];
+            if (samples == Steps) return;
+            far = new float[Coarse * Coarse];
+            for (int z = 1; z < Coarse - 1; z++)
+            for (int x = 1; x < Coarse - 1; x++)
+            {
+                // An entry of low already covers three by three cells.
+                // Read centres -2, 0, +3 to cover offsets -3 through +4.
+                int mid = (z * Side + x) * 2;
+                far[z * Coarse + x] = MathF.Min(Row(mid - 2 * Side), MathF.Min(Row(mid), Row(mid + 3 * Side)));
+            }
+
+            float Row(int at) => MathF.Min(low[at - 2], MathF.Min(low[at], low[at + 3]));
         }
 
         // Before every picture. True if the eye has jumped, so that everything
@@ -103,12 +124,25 @@ namespace Labyrinth.Rendering
             for (int i = first; i < last; i++)
             {
                 float du = Across[i] * Step * scale.X, dv = Along[i] * Step * scale.Z, x = u, z = v, most = float.MinValue;
-                for (int k = 0, at = i * Steps; k < Steps; k++, at++)
+                int at = i * samples;
+                for (int k = 0; k < Steps; k++, at++)
                 {
                     x += du; z += dv;
                     if (x >= 0 && z >= 0 && x < Side && z < Side)
                     {
                         float here = (low[(int)z * Side + (int)x] - eye.Y) * Part[k];
+                        if (here > most) most = here;
+                    }
+                    rise[at] = most;
+                }
+                x *= .5f; z *= .5f;
+                du *= .5f * FarStep / Step; dv *= .5f * FarStep / Step;
+                for (int k = Steps; k < samples; k++, at++)
+                {
+                    x += du; z += dv;
+                    if (x >= 1 && z >= 1 && x < Coarse - 1 && z < Coarse - 1)
+                    {
+                        float here = (far[(int)z * Coarse + (int)x] - eye.Y) * Part[k];
                         if (here > most) most = here;
                     }
                     rise[at] = most;
@@ -123,7 +157,8 @@ namespace Labyrinth.Rendering
             if (!open) return false;
             float x0 = lowest.X - Loose - eye.X, x1 = highest.X + Loose - eye.X, z0 = lowest.Z - Loose - eye.Z, z1 = highest.Z + Loose - eye.Z;
             float x = MathF.Max(0, MathF.Max(x0, -x1)), z = MathF.Max(0, MathF.Max(z0, -z1)), near = MathF.Sqrt(x * x + z * z);
-            int step = Math.Min(Steps, (int)(near / Step)) - 1;
+            int step = (near <= Limit ? (int)(near / Step) :
+                Math.Min(samples, Steps + (int)((near - Limit) / FarStep))) - 1;
             if (step < 1) return false;
             float top = highest.Y + Loose - eye.Y;
             if (top > 0) top /= near;
@@ -139,7 +174,7 @@ namespace Labyrinth.Rendering
             const float each = Rays / (MathF.PI * 2);
             int first = (int)MathF.Floor((middle + left) * each), last = (int)MathF.Ceiling((middle + right) * each);
             for (int i = first; i <= last; i++)
-                if (rise[(i & Rays - 1) * Steps + step] <= top) return false;
+                if (rise[(i & Rays - 1) * samples + step] <= top) return false;
             return true;
 
             void Turn(float px, float pz)
