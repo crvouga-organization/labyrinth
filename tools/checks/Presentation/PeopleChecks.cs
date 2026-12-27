@@ -129,10 +129,11 @@ namespace Labyrinth.Checks
             var group = new FigureGroup();
             var visible = new Dictionary<int, Outfit>();
             var origin = new Vector3(420, 5, -338);
+            Vector3 Start(int row) => origin + new Vector3(255 - row, 0, 0);
             void Add(Outfit outfit, int row)
             {
                 Require(outfit.IsResident, "a change of clothes lost the resident");
-                group.Add(outfit.Levels[^1], row, origin + new Vector3(255 - row, 0, 0), outfit.Shape.DrawSize);
+                group.Add(outfit.Levels[^1], row, Start(row), outfit.Shape.DrawSize);
                 visible.Add(row, outfit);
             }
             void Check()
@@ -161,17 +162,20 @@ namespace Labyrinth.Checks
                 }
                 Require(seen.Count == visible.Count && face == indices.Length, "incomplete distant residents");
             }
+            int changed = Array.FindIndex(outfits, outfit => outfit != outfit.Night);
+            Require(changed >= 0, "the group needs someone who changes clothes at night");
+            (outfits[2], outfits[changed]) = (outfits[changed], outfits[2]);
             Add(outfits[0], 255);
             Require(!group.Fits(outfits[1].Levels[^1], origin + 50 * Vector3.UnitZ), "batched across the harbour");
             for (int i = 1; i < outfits.Length; i++) Add(outfits[i], 255 - i);
             Require(!group.Fits(outfits[0].Levels[^1], origin), "overflowed the group");
             Check();
             group.Measure(out var low, out var high);
-            Require(group.Move(253, origin + 11 * Vector3.UnitZ), "a local step split the group");
+            Require(group.Move(253, Start(253) + 11 * Vector3.UnitZ), "a local step split the group");
             group.Measure(out var movedLow, out var movedHigh);
             Require(!group.Changed && movedLow.X == low.X && movedHigh.Z > high.Z + 10,
                 "a step either rebuilt the clothes or left the resident outside the bounds");
-            Require(!group.Move(253, origin + 80 * Vector3.UnitZ), "a traveller stretched the group across town");
+            Require(!group.Move(253, Start(253) + 80 * Vector3.UnitZ), "a traveller stretched the group across town");
             group.Remove(253);
             visible.Remove(253);
             Check();
