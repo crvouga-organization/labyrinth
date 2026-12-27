@@ -113,7 +113,7 @@ namespace Labyrinth.Art
         // A two-metre lattice supports the trees. At a threshold or under a
         // movable load, match the contact mesh down to its half-metre diagonal.
         // Transition fans use exactly the same edge vertices as the finer grid.
-        // Each null is a place to rest between two rows. The rivers are ready
+        // Each null lets the browser check its budget. The rivers are ready
         // once the last one has been taken.
         RiverBed rivers;
         IEnumerable<Chunk> FitGround(float[] x, float[] z, float[] depth, int[] cells)
@@ -142,6 +142,7 @@ namespace Labyrinth.Art
             for (int i = 1; i+2 < stride; i++)
             {
                 int a = j*stride+i, b = a+stride;
+                if (i == 1 && j % 32 == 0) yield return null;
                 float span = Max(x[i+1]-x[i],z[j+1]-z[j]);
                 if (fine[a] || span <= 4 || Min(Min(depth[a],depth[b]),Min(depth[b+1],depth[a+1])) > 3) continue;
                 var mid = new Point((x[i]+x[i+1])*.5f,(z[j]+z[j+1])*.5f);
@@ -158,6 +159,7 @@ namespace Labyrinth.Art
             }
             // Keep half-metre contact patches under the track. Its edges
             // retain the same transition fan as the working beds below.
+            yield return null;
             var road = island.Road;
             for (int k = 1; k < road.Count; k++)
             {
@@ -226,8 +228,15 @@ namespace Labyrinth.Art
                 Bed(works.Latch,reach);
             }
 
+            yield return null;
             bool[] inland = Headwaters(x,z,fine,Bed);
-            var survey = inland == null ? null : Soundings(x,z,fine,inland,graded ? depth : null);
+            BankSites survey = null;
+            if (inland != null)
+            {
+                survey = new BankSites(this,x,z,fine,inland);
+                foreach (var rest in Soundings(survey,x,z,graded ? depth : null)) yield return rest;
+            }
+            yield return null;
             SurveyHollows(x,z,Bed);
             rivers = inland == null ? null : new RiverBed(depth.Length);
             int catchment = -1;
@@ -337,7 +346,8 @@ namespace Labyrinth.Art
             }
             float Separation(int a, int b)
             {
-                var v = vertices[a]; var w = vertices[b];
+                ref readonly var v = ref vertices[a];
+                ref readonly var w = ref vertices[b];
                 float u = v.X-w.X, t = v.Z-w.Z;
                 return u*u+t*t;
             }
@@ -345,7 +355,8 @@ namespace Labyrinth.Art
             {
                 // Halves and quarters on the same 1/1024 m lattice preserve collinearity
                 // through recursion, even on the long thin transition faces.
-                var v = vertices[a]; var w = vertices[b];
+                ref readonly var v = ref vertices[a];
+                ref readonly var w = ref vertices[b];
                 float u = w.X-v.X, t = w.Z-v.Z;
                 float length2 = u*u+t*t, cover = Min(stages[a]-v.Y,stages[b]-w.Y);
                 if (length2 < .13f*.13f || cover >= 3) return -1;
@@ -619,25 +630,40 @@ namespace Labyrinth.Art
             yield return null;
             for (int j = 1; j+2 < z.Length; j++)
             {
-            for (int i = 1; i+2 < stride; i++)
-            {
-                int a = j*stride+i, b = a+stride;
-                if (cells != null) cells[a] = indices.Count;
-                // A fitted neighbour also splits the edge of a transition
-                // fan. Include that cell to keep both sides of a wet edge.
-                float shoal = Min(Min(depth[a],depth[a+1]),Min(depth[b],depth[b+1]));
-                catchment = inland != null && ((graded && shoal < 3) || inland[a] || fine[a] ||
-                            fine[a-1] || fine[a+1] || fine[a-stride] || fine[b]) ? a : -1;
-                opening = hollows != null && hollows.Select(a);
-                measured = survey != null && survey.Present(a);
-                Patch(a,b,b+1,a+1,false);
-                if (cells != null) cells[a+1] = indices.Count;
-            }
+                int start = indices.Count;
+                for (int i = 1; i+2 < stride; i++)
+                {
+                    int a = j*stride+i, b = a+stride;
+                    if (cells != null) cells[a] = indices.Count;
+                    // A fitted neighbour also splits the edge of a transition
+                    // fan. Include that cell to keep both sides of a wet edge.
+                    float shoal = Min(Min(depth[a],depth[a+1]),Min(depth[b],depth[b+1]));
+                    catchment = inland != null && ((graded && shoal < 3) || inland[a] || fine[a] ||
+                                fine[a-1] || fine[a+1] || fine[a-stride] || fine[b]) ? a : -1;
+                    opening = hollows != null && hollows.Select(a);
+                    measured = survey != null && survey.Present(a);
+                    Patch(a,b,b+1,a+1,false);
+                    if (cells != null) cells[a+1] = indices.Count;
+                    // A single row can cross many tightly fitted banks.
+                    if (indices.Count-start >= 3*2048)
+                    {
+                        yield return null;
+                        start = indices.Count;
+                    }
+                }
                 yield return null;
             }
             hollows?.Stain();
             SeatTimber();
-            FinishGround();
+            // Finish whole faces. A folded corner gets a new index, so
+            // the next batch still sees its original shared vertices.
+            const int batch = 3*8192;
+            for (int first = 0; first < indices.Count; first += batch)
+            {
+                yield return null;
+                FinishGround(first,System.Math.Min(first+batch,indices.Count));
+            }
+            yield return null;
         }
 
         // Face ranges survive bank cuts and corner packing. Intersect the
@@ -851,13 +877,11 @@ namespace Labyrinth.Art
         // normal. Give just that corner a new normal, preserving the common
         // edge and the exact stage. A narrow return must not turn the whole
         // neighbouring bank towards the sky.
-        void FinishGround()
+        void FinishGround(int first, int end)
         {
-            static V Position(Vertex v) => new V(v.X,v.Y,v.Z);
-            void Limit(int corner, V face)
+            static V Position(in Vertex v) => new V(v.X,v.Y,v.Z);
+            void Limit(int corner, int index, in Vertex v, V face)
             {
-                int index = indices[corner];
-                var v = vertices[index];
                 float across = v.NX*face.X+v.NZ*face.Z;
                 float rise = v.NY*face.Y;
                 if (across+rise >= 0) return;
@@ -870,12 +894,16 @@ namespace Labyrinth.Art
                 indices[corner] = vertices.Count;
                 vertices.Add(new Vertex(v,n));
             }
-            for (int k = 0; k < indices.Count; k += 3)
+            for (int k = first; k < end; k += 3)
             {
                 int i = indices[k], j = indices[k+1], l = indices[k+2];
-                V a = Position(vertices[i]), b = Position(vertices[j]), c = Position(vertices[l]);
+                ref readonly var v = ref vertices[i];
+                ref readonly var w = ref vertices[j];
+                ref readonly var u = ref vertices[l];
+                V a = Position(v), b = Position(w), c = Position(u);
                 V face = V.Cross(b-a,c-a);
-                Limit(k,face); Limit(k+1,face); Limit(k+2,face);
+                Limit(k,i,v,face); Limit(k+1,j,w,face); Limit(k+2,l,u,face);
+                if (loose.Count == 0) continue;
                 PlaceFragments(i,a,b,c,face);
                 PlaceFragments(j,b,c,a,face);
                 PlaceFragments(l,c,a,b,face);

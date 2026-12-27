@@ -11,11 +11,11 @@ namespace Labyrinth.Art
         // A surveyed low point can vanish between all four terrain corners.
         // Preserve the measured vertices of the drainage and active ground
         // routes before separating the dry bed, wet triangles and cut bank.
-        BankSites Soundings(float[] x, float[] z, bool[] fine, bool[] inland, float[] depth)
+        IEnumerable<Chunk> Soundings(BankSites sites, float[] x, float[] z, float[] depth)
         {
-            var sites = new BankSites(this,x,z,fine,inland);
             for (int i = 0; i < geology.Cells.Count; i++)
             {
+                if (i % 8192 == 0) yield return null;
                 var s = geology[i];
                 if ((s.Form & Landform.Sea) != 0 || (s.Depth <= 0 && depth == null)) continue;
                 Point p = island.Frame.ToWorld(SurveyGrid.At(i));
@@ -41,8 +41,10 @@ namespace Labyrinth.Art
                 sites.Add(q);
                 for (int k = 1; k < 16; k++) sites.Add(p+(q-p)*(k/16f),false);
             }
+            int stones = 0;
             foreach (var rock in IslandRelief.For(island).Rocks)
             {
+                if (stones++ % 64 == 0) yield return null;
                 if (rock.Joints == null) continue;
                 // Sample each support and every possible crease of the
                 // rotated survey it crosses. The active diagonal can
@@ -69,25 +71,26 @@ namespace Labyrinth.Art
                     }
                 }
             }
+            yield return null;
             foreach (var tree in island.Trees) sites.Add(tree.At);
             // A plant-only survey can contain pollinator homes without
             // the travel records needed to resolve occupied wildlife routes.
             if (refuges == null && ((ILayeredIsland)island).Atlas.Wildlife?.Map.Sites.Count > 0)
                 SurveyRefuges(null);
-            if (refuges == null) return sites;
+            if (refuges == null) yield break;
             var shallows = new HashSet<int>();
             foreach (var area in refuges)
             {
                 if (area == null) continue;
                 foreach (var r in area.Homes)
                 {
+                    yield return null;
                     Path(r.Food,r.Species.Length);
                     Path(r.Water,r.Species.Length);
                     if (r.DrinkingAt is Point lip) Pool(lip,r.DrinkingSource.Value,r.Colony.Water);
                     for (int j = 0; j < r.BedCount; ++j) Path(r.Bed(j),r.Species.Length);
                 }
             }
-            return sites;
 
             void Pool(Point lip, Point pool, int cell)
             {

@@ -77,9 +77,8 @@ namespace Labyrinth.Art
 
         int GroundCorner(Surface s, Point p, V normal)
         {
-            float edge = Colony(p,.243f), district = Colony(p,.044f);
             float bare = geology != null && LandSurface.Sample(geology,island.Frame.ToGeographic(p),out var bed)
-                ? GroundFacts.Bare(bed,normal,district) : Exposure(s,normal,edge);
+                ? GroundFacts.Bare(bed,normal,Colony(p,.044f)) : Exposure(s,normal,Colony(p,.243f));
             float compacted = Compacted(p,s);
             float tilled = Farmstead.Cultivated(island.Farm,p,.48f) ? 1 : Farmstead.Browsed(island,p,0) ? .35f*(1-s.Wear) : 0;
             int facts = Byte(255*compacted)<<16 | Byte(255*bare)<<8 | Byte(255*tilled);

@@ -110,6 +110,9 @@ namespace Labyrinth.Checks
             // return on the other side of its rim and keep the first face.
             var a = new Workshop(bank).SlopeRim(false);
             var b = new Workshop(bank).SlopeRim(true);
+            var split = new Workshop(bank).SlopeRim(true,split:true);
+            Require(b.Vertices.SequenceEqual(split.Vertices) && b.Indices.SequenceEqual(split.Indices) &&
+                    b.Waterline.SequenceEqual(split.Waterline),"a pause on the crease changed the bank");
             CheckMesh(a);
             CheckMesh(b);
             Require(a.Indices.Length == 3 && b.Indices.Length == 6 &&
@@ -493,7 +496,7 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
-        internal Chunk SlopeRim(bool folded)
+        internal Chunk SlopeRim(bool folded, bool split = false)
         {
             V up = V.Normalize(Y+Z);
             stages = new MeshPages<float>();
@@ -511,7 +514,8 @@ namespace Labyrinth.Art
                 Corner(X-.001f*Z-.04f*Y);
                 Face(0,2,3);
             }
-            FinishGround();
+            if (split) FinishGround(0,3);
+            FinishGround(split ? 3 : 0,indices.Count);
             return TakeGround();
         }
     }

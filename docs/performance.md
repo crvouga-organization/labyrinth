@@ -377,6 +377,19 @@ addition to ongoing texture work. These are yield points between steps.
 A single step can take longer. Measure the worst gap and the delay to
 the next controllable deck, including any wait for the room.
 
+When the survey supplies soil, evaluate the broad patch used by
+`GroundFacts.Bare`. Only the older ground model needs the finer
+exposure patch. They use independent coordinates in the same seeded
+field. During fitting, return control to the loading budget between
+survey batches and at each home. A row may contain dense riverbanks,
+so also check after cells that took the current batch past 2,048
+triangles. Finish at most 8,192 faces per step. A fold still reads
+the original three corners before redirecting an index. Compare the
+same folded bank in one step and two, including water heights and
+normals. Time complete landfalls as well as their longest steps.
+These checks do not limit a single cell or make a new mesh visible
+before fitting ends.
+
 A single 64 m survey interval can contain thousands of fitted triangles
 under the old works. For a cell with more than 24 faces, the first
 bearing or paving query records the horizontal bounds of each eight
