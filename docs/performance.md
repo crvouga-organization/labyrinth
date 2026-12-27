@@ -103,6 +103,16 @@ erasing it. An actual reduction clears the accumulated time. Once the
 larger size holds, the following step needs at most 4.5 seconds of good
 frames. A plateau ends as soon as frame times meet the budget,
 including a change from 55 to 60 Hz.
+
+If frames remain late even at a floor below half size, a temporary
+overload can leave the view soft long after it clears. At 60 Hz allow
+the first four increases their usual four seconds each. After those
+four steps, a second of good frames can buy the next step even at
+vsync. A reduction, a pause or a fixed cap cancels this faster return.
+It cannot shorten the wait to retry a failed size. In the portable
+burst check a 2560 × 1664 scene returns from 960 × 624 in ten steps
+within 26 seconds. Repeat with a slowdown at the fifth increase.
+
 CPU stalls, background scheduling and display caps can also
 affect these intervals. This feedback cannot measure GPU cost directly.
 The portable `presentation` check varies those inputs at a fixed pixel

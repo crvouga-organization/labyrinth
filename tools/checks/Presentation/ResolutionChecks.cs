@@ -59,6 +59,33 @@ namespace Labyrinth.Checks
             for (int i = 0; i < 120 * 60; i++) scene.Sample(frame);
             Require(scene.Scale == 1, "a light view did not recover");
 
+            // During a burst of work even the smallest image is late.
+            // Every reduction helps, unlike a fixed browser cap.
+            void Burst()
+            {
+                scene.Reset(pixels);
+                for (int i = 0; i < 120; ++i) scene.Sample(.018 + .026 * scene.Scale);
+                Require(scene.Scale == .375f, "burst did not reach the dense-display floor");
+            }
+            Burst();
+            changes = 0;
+            for (int i = 0; i < 26 * 60; ++i)
+            {
+                float before = scene.Scale;
+                if (!scene.Sample(frame)) continue;
+                Require(scene.Scale == before + 1f / 16, "recovery skipped an untested size");
+                ++changes;
+                if (changes <= 4) Require(i + 1 >= changes * 4 * 60, "rushed a slow view");
+            }
+            Require(changes == 10 && scene.Scale == 1, "long blur after a temporary overload");
+
+            Burst();
+            for (int i = 0; i < 20 * 60 && scene.Scale < 11f / 16; ++i) scene.Sample(frame);
+            Require(scene.Scale == 11f / 16, "the fifth increase never came");
+            for (int i = 0; i < 3; ++i) scene.Sample(2 * frame);
+            Require(scene.Scale == .625f, "missed refreshes did not cancel fast recovery");
+            for (int i = 0; i < 7 * 60; ++i) Require(!scene.Sample(frame), "retried a failed size too soon");
+
             // A missed refresh can look like a 30 Hz cap even after
             // the first drop. Crossing the next threshold restores 60.
             scene.Reset(pixels);

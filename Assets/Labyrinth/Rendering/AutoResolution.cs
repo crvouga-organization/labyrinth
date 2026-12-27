@@ -10,6 +10,7 @@ namespace Labyrinth.Rendering
         const int Full = 16;
         const double Budget = 1.0 / 60;
         const double Trial = 4, Rollback = Trial + .5;
+        bool recovering;
         int step, floor, frames, slow, late, priorStep, unchanged;
         double elapsed, limited, longest, stable, priorMean, blockedAt, recovery, sinceRaise;
         public float Scale => (float)step / Full;
@@ -33,6 +34,7 @@ namespace Labyrinth.Rendering
 
         void Restart()
         {
+            recovering = false;
             frames = slow = late = priorStep = unchanged = 0;
             stable = elapsed = limited = longest = 0;
         }
@@ -115,6 +117,7 @@ namespace Labyrinth.Rendering
                     // It did help. Later load at the floor says nothing
                     // about the cost of the old size in the old view.
                     priorStep = unchanged = 0;
+                    recovering = floor < Full / 2 && recovery == Trial;
                     return false;
                 }
                 // A new target can take a few seconds to show its cost.
@@ -124,6 +127,7 @@ namespace Labyrinth.Rendering
                 bool undo = sinceRaise < Rollback;
                 if (++late < 2 && mean < Budget * (undo ? 1.06 : 1.12)) return false;
                 stable = 0;
+                recovering = false;
                 if (undo) recovery = Math.Min(48, recovery * 2);
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
@@ -150,7 +154,11 @@ namespace Labyrinth.Rendering
             // The long wait applies to retrying a size that failed. Once
             // that size survives its trial, test the next one normally.
             double wait = double.IsInfinity(sinceRaise) ? recovery : Math.Min(Rollback, recovery);
-            if (stable < wait && !(mean < Budget * .85 && stable >= 1)) return false;
+            // A temporary overload can outlast even the smallest picture.
+            // Require four ordinary increases before treating the rebound
+            // like spare time under vsync. Any reversal ends it.
+            bool spare = mean < Budget * .85 || (recovering && step >= floor + 4);
+            if (stable < wait && !(spare && stable >= 1)) return false;
             if (sinceRaise >= wait && !double.IsInfinity(sinceRaise)) recovery = Math.Max(Trial, recovery / 2);
             stable = sinceRaise = 0;
             ++step;
