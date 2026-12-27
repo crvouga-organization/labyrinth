@@ -46,20 +46,20 @@ namespace Labyrinth.Rendering
             // Mean squared distance from the planes gathered so far.
             public double At(Vector3 p) => weight <= 0 ? 0 : Math.Max(0, Sum(p) / weight);
 
-            public double Sum(Vector3 p)
+            public readonly double Sum(Vector3 p)
             {
                 double a = p.X, b = p.Y, c = p.Z;
                 return xx * a * a + yy * b * b + zz * c * c + 2 * (xy * a * b + xz * a * c + yz * b * c + x * a + y * b + z * c) + one;
             }
 
-            public double Weight => weight;
+            public readonly double Weight => weight;
         }
 
         DistrictCorner[] corners = Array.Empty<DistrictCorner>();
         int count, places;                                  // corners and places in use
-        int[] faces = Array.Empty<int>(), place = Array.Empty<int>(), first = Array.Empty<int>(), around = Array.Empty<int>();
+        int[] faces = Array.Empty<int>(), incoming = Array.Empty<int>(), first = Array.Empty<int>(), around = Array.Empty<int>();
         int[] mark = Array.Empty<int>();                    // the place of each face corner, as Around found it
-        int[] table = Array.Empty<int>(), up = Array.Empty<int>(), scratch = Array.Empty<int>();
+        int[] table = Array.Empty<int>(), up = Array.Empty<int>(), packedIndex = Array.Empty<int>();
         int[] spot = Array.Empty<int>();                    // the place of each corner
         Vector3[] at = Array.Empty<Vector3>();              // where each place is, from the first corner
         int[] seat = Array.Empty<int>();                    // one corner of each place
@@ -73,7 +73,21 @@ namespace Labyrinth.Rendering
         // where the surface may be too.
         static double Faint(float error) => .035 + .3 * error;
         Quadric[] paints = Array.Empty<Quadric>();
-        double[] runs = Array.Empty<double>();              // slope and origin of each paint, summed
+
+        // All four terms of one appearance attribute are consumed together.
+        struct Gradient
+        {
+            public double X, Y, Z, Origin;
+
+            public void Add(double x, double y, double z, double origin)
+            {
+                X += x; Y += y; Z += z; Origin += origin;
+            }
+
+            public readonly double At(Vector3 p) => X * p.X + Y * p.Y + Z * p.Z + Origin;
+        }
+
+        Gradient[] runs = Array.Empty<Gradient>();
         double[] dyes = Array.Empty<double>();              // the paint at each original corner
         bool land;
         double dear;                                        // square metres a full step of paint is worth
@@ -141,11 +155,37 @@ namespace Labyrinth.Rendering
             }
             var kept = new int[used];
             Array.Copy(faces, kept, used);
-            Room(ref scratch, count);
-            Array.Clear(scratch, 0, count);
-            bool[] seam = source.Seam == null ? null : new bool[count];
-            if (seam != null) for (int i = 0; i < seam.Length; i++) seam[i] = held[spot[i]];
-            Result = Levels.Pack(corners, kept, scratch, seam);
+            Result = Pack(corners, kept, source.Seam == null ? null : held, spot);
+        }
+
+        // The index array belongs to the new piece. Reuse it in face
+        // order, copying each distinct corner only once. The adjacency
+        // list is no longer needed, so it holds the inverse mapping.
+        internal Shape Pack(DistrictCorner[] source, int[] indices, bool[] seam, int[] seamIndex = null)
+        {
+            Room(ref packedIndex, source.Length);
+            Room(ref around, indices.Length);
+            int n = 0;
+            for (int i = 0; i < indices.Length; i++)
+            {
+                int vertex = indices[i];
+                if (packedIndex[vertex] == 0)
+                {
+                    around[n] = vertex;
+                    packedIndex[vertex] = ++n;
+                }
+                indices[i] = packedIndex[vertex] - 1;
+            }
+            var packed = new DistrictCorner[n];
+            var stays = seam == null ? null : new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                int v = around[i];
+                packed[i] = source[v];
+                if (stays != null) stays[i] = seam[seamIndex == null ? v : seamIndex[v]];
+                packedIndex[v] = 0;
+            }
+            return new Shape(packed, indices, stays);
         }
 
         void Begin(Shape source)
@@ -231,9 +271,15 @@ namespace Labyrinth.Rendering
             Room(ref mark, used);
             for (int i = 0; i < used; i++) first[(mark[i] = spot[faces[i]]) + 1]++;
             for (int i = 0; i < places; i++) first[i + 1] += first[i];
-            // Keep the exact corner in the index buffer. Its predecessor
-            // gives the incoming edge without another search of the face.
-            for (int i = 0; i < used; i++) around[first[mark[i]]++] = i;
+            // Keep each corner with its predecessor. Neighbour can
+            // scan one short run without going back to all the faces.
+            Room(ref incoming, used);
+            for (int f = 0; f < used; f += 3)
+            {
+                int a = first[mark[f]]++, b = first[mark[f + 1]]++, c = first[mark[f + 2]]++;
+                around[a] = f; around[b] = f + 1; around[c] = f + 2;
+                incoming[a] = mark[f + 2]; incoming[b] = mark[f]; incoming[c] = mark[f + 1];
+            }
             for (int i = places; i > 0; i--) first[i] = first[i - 1];
             first[0] = 0;
         }
@@ -245,8 +291,8 @@ namespace Labyrinth.Rendering
             int found = -1;
             for (int n = first[a]; n < first[a + 1]; n++)
             {
+                if (incoming[n] != b) continue;
                 int i = around[n];
-                if (mark[i % 3 == 0 ? i + 2 : i - 1] != b) continue;
                 if (found >= 0 || mark[i % 3 == 2 ? i - 2 : i + 1] == a) return -1;
                 found = i;
             }
@@ -261,8 +307,8 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < places; i++) stands[i] = faded[i] = -1;
             if (land)
             {
-                Room(ref paints, places); Room(ref runs, places * Paints * 4); Room(ref dyes, count * Paints);
-                Array.Clear(paints, 0, places); Array.Clear(runs, 0, places * Paints * 4);
+                Room(ref paints, places); Room(ref runs, places * Paints); Room(ref dyes, count * Paints);
+                Array.Clear(paints, 0, places); Array.Clear(runs, 0, places * Paints);
             }
             if (seam != null) for (int i = 0; i < seam.Length; i++) held[spot[i]] |= seam[i];
             Around();
@@ -397,11 +443,11 @@ namespace Labyrinth.Rendering
             if (weight <= 0) return 0;
             Vector3 p = at[to];
             double sum = q.Sum(p);
-            for (int k = 0, r = around * Paints * 4, dye = seat[to] * Paints; k < Paints; k++, r += 4)
+            for (int k = 0, r = around * Paints, dye = seat[to] * Paints; k < Paints; k++, r++)
             {
                 double s = dyes[dye + k];
                 if (s == 0) continue;
-                sum += s * (s * weight - 2 * (runs[r] * p.X + runs[r + 1] * p.Y + runs[r + 2] * p.Z + runs[r + 3]));
+                sum += s * (s * weight - 2 * runs[r].At(p));
             }
             return Math.Max(0, sum / weight);
         }
@@ -426,20 +472,18 @@ namespace Labyrinth.Rendering
                     if (s == 0) continue;
                     all.Constant(s, twice);
                     double flat = twice * s;
-                    runs[(p * Paints + k) * 4 + 3] += flat;
-                    runs[(q * Paints + k) * 4 + 3] += flat;
-                    runs[(o * Paints + k) * 4 + 3] += flat;
+                    runs[p * Paints + k].Origin += flat;
+                    runs[q * Paints + k].Origin += flat;
+                    runs[o * Paints + k].Origin += flat;
                     continue;
                 }
                 Vector3 slope = u * (float)(t - s) + v * (float)(w - s);
                 double d = s - Vector3.Dot(slope, a);
                 all.Add(slope, d, twice);
                 double x = twice * slope.X, y = twice * slope.Y, z = twice * slope.Z, one = twice * d;
-                for (int j = 0, place = p; j < 3; j++, place = j == 1 ? q : o)
-                {
-                    int r = (place * Paints + k) * 4;
-                    runs[r] += x; runs[r + 1] += y; runs[r + 2] += z; runs[r + 3] += one;
-                }
+                runs[p * Paints + k].Add(x, y, z, one);
+                runs[q * Paints + k].Add(x, y, z, one);
+                runs[o * Paints + k].Add(x, y, z, one);
             }
             paints[p].Add(all); paints[q].Add(all); paints[o].Add(all);
         }
@@ -456,7 +500,11 @@ namespace Labyrinth.Rendering
                 if (land)
                 {
                     paints[to].Add(paints[from]);
-                    for (int k = 0; k < Paints * 4; k++) runs[to * Paints * 4 + k] += runs[from * Paints * 4 + k];
+                    for (int k = 0; k < Paints; k++)
+                    {
+                        ref readonly var r = ref runs[from * Paints + k];
+                        runs[to * Paints + k].Add(r.X, r.Y, r.Z, r.Origin);
+                    }
                 }
                 Follow(from, to);
                 busy[from] = busy[to] = true;
@@ -500,6 +548,14 @@ namespace Labyrinth.Rendering
         // the place it goes to, or carries its own paint there.
         void Follow(int from, int to)
         {
+            // If every corner occupies a different place, there is just
+            // one possible match. This stays true until Match adds one.
+            if (count == places && Same(corners[from], corners[to]) &&
+                Vector3.Dot(corners[from].Normal, corners[to].Normal) > (Land(corners[from]) ? -2 : .8f))
+            {
+                for (int i = first[from]; i < first[from + 1]; i++) faces[around[i]] = to;
+                return;
+            }
             // Busy places cannot collapse twice in one pass. Every
             // occurrence of this corner is still in the original list.
             for (int n = first[from]; n < first[from + 1]; n++)

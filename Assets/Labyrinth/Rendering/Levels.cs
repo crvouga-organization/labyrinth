@@ -179,28 +179,8 @@ namespace Labyrinth.Rendering
                 var bin = bins[owner[t]];
                 for (int k = 0; k < 3; k++) bin[counts[owner[t]]++] = faces[3 * t + k];
             }
-            var to = new int[corners.Length];
             foreach (var bin in bins)
-                if (bin != null) yield return Pack(corners, bin, to, seam);
-        }
-
-        // Only the corners in use, in the order the faces ask for them.
-        // to: zeros, and zeros again on return.
-        internal static Shape Pack(DistrictCorner[] corners, int[] faces, int[] to, bool[] seam)
-        {
-            int count = 0;
-            foreach (int v in faces) if (to[v] == 0) to[v] = ++count;
-            var used = new DistrictCorner[count];
-            var stays = seam == null ? null : new bool[count];
-            var packed = new int[faces.Length];
-            for (int i = 0; i < faces.Length; i++)
-            {
-                int v = packed[i] = to[faces[i]] - 1;
-                used[v] = corners[faces[i]];
-                if (stays != null) stays[v] = seam[faces[i]];
-            }
-            foreach (int v in faces) to[v] = 0;
-            return new Shape(used, packed, stays);
+                if (bin != null) yield return reducer.Pack(corners, bin, seam);
         }
     }
 }

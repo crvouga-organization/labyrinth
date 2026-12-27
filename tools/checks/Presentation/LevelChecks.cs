@@ -65,10 +65,22 @@ namespace Labyrinth.Checks
                 Board(.02f, .02f), Board(.02f, .02f) };
             var faces = new[] { 0, 1, 4, 1, 2, 4, 2, 3, 5, 3, 0, 5 };
             var fixedRing = new[] { true, true, true, true, false, false };
-            var reduced = new Reducer().Reduce(new Shape(corners, faces, fixedRing), .24f);
+            var reducer = new Reducer();
+            var reduced = reducer.Reduce(new Shape(corners, faces, fixedRing), .24f);
             Require(reduced.Faces.SequenceEqual(new[] { 0, 1, 2, 1, 3, 2 }) && reduced.Corners.Length == 4 &&
                 reduced.Corners[2].Position == V.Zero && reduced.Corners[2].Material == 1 && reduced.Seam[2],
                 "A collapsed corner split its paint or took the metal underneath");
+
+            // Two pieces name the same four original corners in different
+            // orders. Neither may inherit the other's mapping or seam.
+            var first = reducer.Pack(corners, new[] { 4, 2, 1, 1, 0, 4 }, fixedRing);
+            var next = reducer.Pack(corners, new[] { 0, 4, 2, 2, 1, 0 }, null);
+            Require(first.Faces.SequenceEqual(new[] { 0, 1, 2, 2, 3, 0 }) && next.Faces.SequenceEqual(first.Faces) &&
+                first.Seam.SequenceEqual(new[] { false, true, true, true }) && next.Seam == null &&
+                first.Corners[3].Material == 2 && next.Corners[0].Material == 2 &&
+                first.Corners[0].Position == next.Corners[1].Position &&
+                faces.SequenceEqual(new[] { 0, 1, 4, 1, 2, 4, 2, 3, 5, 3, 0, 5 }),
+                "A packed piece lost its face order, rewrote the source or retained a previous seam");
         }
 
         static void CheckCoverBounds()
