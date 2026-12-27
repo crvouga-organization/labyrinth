@@ -115,6 +115,7 @@ namespace Labyrinth.Rendering
         // estimate to 512 KiB of vertices. Lists still grow normally.
         static void Reserve(Fittings next, Fittings prior)
         {
+            if (prior.Indices.Count == 0) return;
             next.Vertices.Capacity = Math.Min(16384, prior.Vertices.Capacity / 2);
             next.Indices.Capacity = Math.Min(16384, prior.Indices.Capacity / 2);
         }
@@ -197,6 +198,13 @@ namespace Labyrinth.Rendering
                 if (loft.Gap is GapKind.Rope or GapKind.Raft) Gallows(bed, loft, bay.At);
             }
             order.RemoveAll(b => b.Core.Indices.Count + b.Fine.Indices.Count == 0);
+            // A court can have stone without trim, or trim supplied by a
+            // neighbour. Empty parts will never go through mesh upload.
+            foreach (var bed in order)
+            {
+                if (bed.Core.Indices.Count == 0) bed.Core.LetGo();
+                if (bed.Fine.Indices.Count == 0) bed.Fine.LetGo();
+            }
         }
 
         // In the edge of a floor, for its ladder while that is drawn up.

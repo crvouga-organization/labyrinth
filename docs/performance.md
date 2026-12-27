@@ -294,6 +294,10 @@ each. The estimate belongs to this build alone. Lists can still grow.
 Measure total allocations and retained capacity separately. The latter
 can increase when a small court follows a large one. Compare the bytes
 of the vertices, indices and paving marks before accepting a change.
+Empty sections give their reserves back after the last fittings. Mesh
+upload skips them. Use `./lab check surfaces --assets STREAMING_ASSETS
+INGREDIENT_DIGEST 7` to check that all the indices arrive and that no
+court buffers are left behind, including those with no faces.
 
 A 32 m leaf keeps dense folds separate. Four sparsely occupied siblings
 can share a draw up to 6,400 triangles for continuous ground. Buildings
