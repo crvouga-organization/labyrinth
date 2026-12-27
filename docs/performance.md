@@ -110,6 +110,15 @@ passes stay shared. Small groups stay together to bound the extra draws.
 `LevelChecks` changes one corner, checks the winding and order in each
 range and checks a homogeneous wall and a tiny mixed patch.
 
+The same corner goes through `Displaced` for colour, depth and shadows.
+Test the old paving cut before branching into the two wind calculations.
+Combining the tests in one expression made the generated GLSL require
+both the cloth and stone material codes on the same vertex. Use the
+[browser paving check](../tools/browser/README.md#find-what-a-frame-spends-its-time-on)
+on the translated programs. A rigid wall, timber and a character's bind
+coordinates all stay fixed when the wind blows. Leaves, cloth and the
+apparent width of distant cords still use their own measurements.
+
 Only mixed batches need an extra copy of the indices. Unity requires
 [disjoint submesh ranges](https://docs.unity3d.com/2023.2/Documentation/ScriptReference/Mesh.SetSubMeshes.html).
 Their last range covers all the triangles. The [material pass switches](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Material.SetShaderPassEnabled.html)

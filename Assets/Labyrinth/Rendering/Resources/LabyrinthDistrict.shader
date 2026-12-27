@@ -109,19 +109,31 @@ Shader "Labyrinth/Tide and Timber"
             return p.y - GroundAt(p.xz) - _LabHaze.w < .2 ? deep : 0;
         }
 
-        float3 Displaced(InputVertex v, uint family, out float2 waveDirection)
+        float3 Displaced(InputVertex v, uint family)
         {
             float3 p = TransformObjectToWorld(v.position.xyz);
-            waveDirection = 0;
-            if (family == 4 && v.surface.x > 0)
+            // Keep this test separate from the cloth tag. In WebGL the
+            // combined predicates could require a slab to be cloth too.
+            #if !defined(_FOLIAGE)
+                [branch] if (Worn(v, family))
+                {
+                    p.y -= Buried(p);
+                    return p;
+                }
+            #endif
+            // Most of the district is rigid. Skip both sets of wind waves
+            // for it, including in the depth pass and every shadow map.
+            [branch] if (family == 4u && v.surface.x > 0)
             {
                 float phase = dot(p.xz, float2(0.19, 0.14)) - _Weather.w * 1.37;
                 float flex = 0.085 * sin(phase + p.y * 0.4) + 0.026 * sin(3.11 * phase + p.y * 1.8);
                 p.xz += SwellDirection() * flex * v.surface.x * saturate(length(_Weather.xy) / 8);
+                return p;
             }
             // A travelling ripple grows towards the pennant points. The hoist
             // stays fixed. Body vertices carry bind UVs and a negative tag.
-            if (family == 3 && v.surface.z == 0 && v.surface.x > 0)
+            [branch] if (family != 3u || v.surface.z != 0) return p;
+            if (v.surface.x > 0)
             {
                 float reach = v.surface.x;
                 float speed = saturate(length(_Weather.xy) * .1);
@@ -130,11 +142,8 @@ Shader "Labyrinth/Tide and Timber"
                 p.z += reach * (.073 * clamp(_Weather.y * .1, -1, 1) + billow * speed);
                 p.y += reach * (.053 * sin(phase * .83) * speed - .19 * (1 - speed));
             }
-            if (family == 3 && v.surface.z == 0 && (uint)round(v.surface.w * 255.0) == CORD)
+            if ((uint)round(v.surface.w * 255.0) == CORD)
                 p += TransformObjectToWorldNormal(v.normal) * Widened(p);
-            #if !defined(_FOLIAGE)
-                if (Worn(v, family)) p.y -= Buried(p);
-            #endif
             return p;
         }
 
@@ -214,8 +223,7 @@ Shader "Labyrinth/Tide and Timber"
             UNITY_SETUP_INSTANCE_ID(v);
             DistrictVaryings o;
             uint family = MaterialId(v);
-            float2 waveDirection;
-            o.world = Displaced(v, family, waveDirection);
+            o.world = Displaced(v, family);
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.albedo = half4(SRGBToLinear(v.tint.rgb), 0);
             #if defined(_FOLIAGE)
@@ -292,8 +300,7 @@ Shader "Labyrinth/Tide and Timber"
         {
             UNITY_SETUP_INSTANCE_ID(v);
             DepthVaryings o;
-            float2 waveDirection;
-            float3 p = Displaced(v, MaterialId(v), waveDirection);
+            float3 p = Displaced(v, MaterialId(v));
             o.clip = TransformWorldToHClip(p);
             #if defined(_FOLIAGE)
                 o.card = PlantCard(v.surface.w, p);
@@ -709,8 +716,7 @@ Shader "Labyrinth/Tide and Timber"
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 DepthVaryings o;
-                float2 waveDirection;
-                float3 p = Displaced(v, MaterialId(v), waveDirection);
+                float3 p = Displaced(v, MaterialId(v));
                 float3 n = TransformObjectToWorldNormal(v.normal);
                 #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
                     float3 light = normalize(_LightPosition - p);

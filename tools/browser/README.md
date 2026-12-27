@@ -380,6 +380,22 @@ The run fails if a pair matches nothing. `shaders.json` holds the original
 text. Use `--uncapped`. The run's overall frame times mix every version and
 never count as the game's performance.
 
+For a check of the compiled district vertices, capture the deck with a
+patch file containing only `{"same":[]}`. Use the shaders from that run
+with the browser installed by the checks above.
+
+```sh
+./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/paving.mjs "$OUTPUT/shaders.json"
+```
+
+The test reads clip positions with WebGL 2
+[transform feedback](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/transformFeedbackVaryings).
+With identity matrices, the old path must sink 22 cm under a hall, 16 cm
+under the flooded court and zero in the open. The same corner a little higher on a
+wall must stay put. Keep the wind on for leaves, flags and cords. Check the
+colour, depth and shadow programs together. The check uses SwiftShader
+and does no timing.
+
 Add `--crowd` for the stress scene: ten times the plants, small buildings,
 lamps, residents and animals, repeated around the originals. Ground, sea and
 large streets stay single. Only a private validation build contains it.
