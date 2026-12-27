@@ -51,6 +51,11 @@ namespace Labyrinth.Rendering
         // For every direction the steepest rise to any land up to each step.
         readonly int samples;
         readonly float[] rise, far;
+        const int Band = Rays / Round;
+        // Preserve the scheduled eye of each sector even when the first
+        // box that needs its rays comes several frames later.
+        readonly Vector3[] origins = new Vector3[Round];
+        readonly float[] heights = new float[Rays], uncertainty = new float[Rays];
         Vector3 eye, from = new Vector3(float.PositiveInfinity);
         int turn;
         bool open;
@@ -121,37 +126,62 @@ namespace Labyrinth.Rendering
             open = !(u >= 0 && v >= 0 && u < Side && v < Side) || low[(int)v * Side + (int)u] < eye.Y - .3f;
             if (all) turn = 0;
             if (turn == 0) from = eye;
-            const int some = Rays / Round;
-            int first = turn * some, last = all ? Rays : first + some;
-            turn = all ? 0 : (turn + 1) % Round;
-            for (int i = first; i < last; i++)
+            var here = new Vector3(u, eye.Y, v);
+            for (int sector = turn; sector < (all ? Round : turn + 1); sector++)
             {
-                float du = Across[i] * Step * scale.X, dv = Along[i] * Step * scale.Z, x = u, z = v, most = float.MinValue;
-                int at = i * samples;
-                for (int k = 0; k < Steps; k++, at++)
+                var old = origins[sector];
+                if (!all && old == here) continue;
+                origins[sector] = here;
+                int start = sector * Band;
+                if (all || old.X != u || old.Z != v)
                 {
-                    x += du; z += dv;
-                    if (x >= 0 && z >= 0 && x < Side && z < Side)
-                    {
-                        float here = (low[(int)z * Side + (int)x] - eye.Y) * Part[k];
-                        if (here > most) most = here;
-                    }
-                    rise[at] = most;
+                    Array.Fill(uncertainty, float.PositiveInfinity, start, Band);
+                    continue;
                 }
-                x *= .5f; z *= .5f;
-                du *= .5f * FarStep / Step; dv *= .5f * FarStep / Step;
-                for (int k = Steps; k < samples; k++, at++)
+                // Breathing above the same spot only changes slopes. The
+                // nearest sample gives the largest possible change, also
+                // for a maximum over many samples. Allow rounding as well.
+                for (int i = start; i < start + Band; i++)
                 {
-                    x += du; z += dv;
-                    if (x >= 1 && z >= 1 && x < Coarse - 1 && z < Coarse - 1)
-                    {
-                        float here = (far[(int)z * Coarse + (int)x] - eye.Y) * Part[k];
-                        if (here > most) most = here;
-                    }
-                    rise[at] = most;
+                    if (uncertainty[i] == float.PositiveInfinity) continue;
+                    float drift = MathF.Abs(heights[i] - eye.Y);
+                    uncertainty[i] = drift == 0 ? 0 : drift / Step + .0005f;
                 }
             }
+            turn = all ? 0 : (turn + 1) % Round;
             return all;
+        }
+
+        void Trace(int i)
+        {
+            var source = origins[i / Band];
+            uncertainty[i] = 0;
+            heights[i] = source.Y;
+            float du = Across[i] * Step * scale.X, dv = Along[i] * Step * scale.Z, x = source.X, z = source.Z;
+            float most = float.MinValue;
+            int at = i * samples;
+            for (int k = 0; k < Steps; k++, at++)
+            {
+                x += du; z += dv;
+                if (x >= 0 && z >= 0 && x < Side && z < Side)
+                {
+                    float here = (low[(int)z * Side + (int)x] - source.Y) * Part[k];
+                    if (here > most) most = here;
+                }
+                rise[at] = most;
+            }
+            x *= .5f; z *= .5f;
+            du *= .5f * FarStep / Step; dv *= .5f * FarStep / Step;
+            for (int k = Steps; k < samples; k++, at++)
+            {
+                x += du; z += dv;
+                if (x >= 1 && z >= 1 && x < Coarse - 1 && z < Coarse - 1)
+                {
+                    float here = (far[(int)z * Coarse + (int)x] - source.Y) * Part[k];
+                    if (here > most) most = here;
+                }
+                rise[at] = most;
+            }
         }
 
         // Whether nothing in this box can be seen.
@@ -170,15 +200,45 @@ namespace Labyrinth.Rendering
                 x = MathF.Max(-x0, x1); z = MathF.Max(-z0, z1);
                 top /= MathF.Sqrt(x * x + z * z);
             }
-            // The directions it takes up, each measured from its middle.
+            Bearings(x0, x1, z0, z1, out int first, out int last);
+            for (int i = first; i <= last; i++)
+            {
+                int ray = i & Rays - 1, at = ray * samples + step;
+                // A new bearing, or a vertical shift that might move
+                // the skyline across this box. Resolve either before use.
+                if (uncertainty[ray] > 0 && MathF.Abs(rise[at] - top) <= uncertainty[ray]) Trace(ray);
+                if (rise[at] <= top) return false;
+            }
+            return true;
+        }
+
+        // The eye lies outside the rectangle. On the right, increasing z
+        // turns away from the positive x axis counterclockwise. On the
+        // left it turns clockwise. A rectangle spanning both sides shows
+        // its widest angle on the nearer edge.
+        internal static void Bearings(float x0, float x1, float z0, float z1, out int first, out int last)
+        {
+            float leftZ, rightZ;
+            if (x0 >= 0) { leftZ = z0; rightZ = z1; }
+            else if (x1 <= 0) { leftZ = z1; rightZ = z0; }
+            else leftZ = rightZ = z0 > 0 ? z0 : z1;
+            const float each = Rays / (MathF.PI * 2);
+            float start = MathF.Atan2(leftZ, leftZ >= 0 ? x1 : x0) * each;
+            float end = MathF.Atan2(rightZ, rightZ >= 0 ? x0 : x1) * each;
+            if (MathF.Abs(start - MathF.Round(start)) > .0005f && MathF.Abs(end - MathF.Round(end)) > .0005f)
+            {
+                first = (int)MathF.Floor(start);
+                last = (int)MathF.Ceiling(end);
+                if (last < first) last += Rays;
+                return;
+            }
+            // At a ray boundary, two aligned corners can round in opposite
+            // directions. Keep the complete span about the middle.
             float mx = x0 + x1, mz = z0 + z1, left = 0, right = 0;
             Turn(x0, z0); Turn(x0, z1); Turn(x1, z0); Turn(x1, z1);
             float middle = MathF.Atan2(mz, mx);
-            const float each = Rays / (MathF.PI * 2);
-            int first = (int)MathF.Floor((middle + left) * each), last = (int)MathF.Ceiling((middle + right) * each);
-            for (int i = first; i <= last; i++)
-                if (rise[(i & Rays - 1) * samples + step] <= top) return false;
-            return true;
+            first = (int)MathF.Floor((middle + left) * each);
+            last = (int)MathF.Ceiling((middle + right) * each);
 
             void Turn(float px, float pz)
             {

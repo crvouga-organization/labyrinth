@@ -25,7 +25,7 @@ namespace Labyrinth.Checks
                     "lost the separate draw budgets for ground and buildings");
             CheckBoards();
             CheckLevelRule();
-            CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline(); CheckCoverBounds();
+            CheckLamps(); CheckSpare(); CheckTreePasses(); CheckBearings(); CheckSkyline(); CheckCoverBounds();
             CheckPaintedCorner();
         }
 
@@ -102,6 +102,45 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Compare the selected rays, including the wrap, with all four
+        // signed turns. A whole side can lie on one bearing.
+        static void CheckBearings()
+        {
+            const int rays = 512;
+            var random = new Random(77);
+            for (int i = 0; i < 8192; i++)
+            {
+                float angle = (i % rays) * (MathF.PI * 2 / rays);
+                float range = 6 + 800 * (float)random.NextDouble();
+                float x = MathF.Cos(angle) * range, z = MathF.Sin(angle) * range;
+                float w = .6f + 280 * (float)random.NextDouble(), d = .6f + 280 * (float)random.NextDouble();
+                float x0 = i / rays % 2 == 0 ? x : x - w, z0 = i / rays % 4 < 2 ? z : z - d;
+                if (i >= 4096) { x0 += .74f; z0 -= .38f; }
+                Check(x0, x0 + w, z0, z0 + d);
+            }
+            Check(-1714.6846f, 0, 1454.3135f, 1564.1848f);
+            Check(910.8402f, 1102.2507f, 0, 815.5609f);
+            Check(-92, -10, -2, 2);
+
+            void Check(float x0, float x1, float z0, float z1)
+            {
+                if (x0 < 5 && x1 > -5 && z0 < 5 && z1 > -5) return;
+                float x = x0 + x1, z = z0 + z1, left = 0, right = 0;
+                void Corner(float a, float b)
+                {
+                    float angle = MathF.Atan2(x * b - z * a, x * a + z * b);
+                    left = MathF.Min(left, angle);
+                    right = MathF.Max(right, angle);
+                }
+                Corner(x0, z0); Corner(x0, z1); Corner(x1, z0); Corner(x1, z1);
+                float middle = MathF.Atan2(z, x);
+                const float each = rays / (2 * MathF.PI);
+                int low = (int)MathF.Floor((middle + left) * each), high = (int)MathF.Ceiling((middle + right) * each);
+                Skyline.Bearings(x0, x1, z0, z1, out int first, out int last);
+                Require((low - first) % rays == 0 && high - low == last - first, "skyline skipped a corner bearing");
+            }
+        }
+
         // Hills hide what lies behind them and nothing else, also from somebody
         // who runs, and a shadow that comes over a ridge is not lost with its owner.
         static void CheckSkyline()
@@ -143,6 +182,29 @@ namespace Labyrinth.Checks
             for (int i = 1; i <= 3 * Skyline.Round; ++i)
                 Require(!ridge.LightChanged(V.Normalize(new V(.002f * i, 1, 0)), 120),
                         "a steadily moving light asked for every caster at once");
+
+            // Follow a roof just crossing the skyline as the eye rises
+            // and falls. One observer reuses the ground underfoot. The
+            // other looks anew from the same position for every comparison.
+            var fresh = Over((x, z) => z > 48 && z < 60 && MathF.Abs(x) > 12 ? 10 : 0, out _);
+            int crossings = 0;
+            var prior = new bool[300];
+            for (int turn = 0; turn < 20; turn++)
+            {
+                var here = At(0, 1.6f + .01f * MathF.Sin(turn) + (turn % 4 == 0 ? .4f : 0), 0);
+                for (int k = 0; k < Skyline.Round; k++) ridge.Look(here);
+                fresh.Look(At(-100, 1, 0));
+                Require(fresh.Look(here), "the reference skyline was reused");
+                for (int i = 0; i < prior.Length; i++)
+                {
+                    float y = 11 + .025f * i;
+                    bool hidden = Hut(60, 100, y);
+                    Require(hidden == fresh.Hides(At(57, 0, 97), At(63, y, 103)), "stale skyline after a vertical step");
+                    if (turn > 0 && prior[i] != hidden) crossings++;
+                    prior[i] = hidden;
+                }
+            }
+            Require(crossings > 0, "the roof never crossed the skyline");
 
             // All the near samples end before this hill. Keep a gap just
             // one metre across open even when it falls between rays.

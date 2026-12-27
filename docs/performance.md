@@ -512,6 +512,16 @@ sound and the authority still use the original ground. In
 `./lab check presentation`, the distant ridge must hide a bank while a
 one-metre pass, a nearer bank and the top of a tower remain visible.
 
+Keep the scheduled eye for each eighth of the compass. Trace a ray
+when a box first asks for it. A vertical movement of `h` metres changes
+each slope by at most `abs(h) / 2.5`. This also bounds the change of
+their maximum. Add 0.0005 for rounding and trace again if a roof, plant
+or shadow could cross that limit. A horizontal change replaces the rays
+for its sector. The two tangent corners of a box set its angular extent.
+Near a ray boundary check all four for rounding in opposite directions.
+Test the wrap, a side aligned with a ray and a roof crossing a ridge
+as the eye moves vertically. Compare against a freshly measured skyline.
+
 The scene shaders use URP's main-light fade to end shadows at the
 selected distance from the eye. A visible object can be outside this
 range while its shadow still crosses it. Sweep the sphere enclosing its
