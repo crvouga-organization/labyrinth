@@ -70,13 +70,13 @@ namespace Labyrinth.Rendering
         const float Pixels = 1.25f;
         // Come back to the nearer level a little earlier than it was left.
         const float Hold = .88f;
-        // Wide surfaces are cut into squares, so that each is culled and
-        // reduced alone. Four squares with few triangles are one again.
+        // Cut wide surfaces into squares for culling and reduction.
+        // Sparse neighbours can share a draw.
         const float Side = 32;
-        const int Full = 2600;
+        const int Full = 3400;
         // A hillside is one material. Join more of its sparse neighbours
         // per draw, keeping the same 32 m leaves in dense, folded ground.
-        const int Ground = 6400;
+        const int Ground = 8000;
         // Below this many triangles another mesh costs more than it saves.
         const int Worth = 160;
 
@@ -135,6 +135,26 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Siblings are in Morton order. If all four cannot share a draw,
+        // take the cut that joins more pairs along a common edge. Redirect
+        // every descendant of a merged square straight to the final owner.
+        static void Pair(int[] counts, int first, int step, int limit)
+        {
+            bool Fits(int a, int b) => counts[a] > 0 && counts[b] > 0 && counts[a] + counts[b] <= limit;
+            void Join(int a, int b)
+            {
+                if (!Fits(a, b)) return;
+                counts[a] += counts[b];
+                for (int i = b; i < b + step; i++) counts[i] = -a - 1;
+            }
+
+            int east = first + step, north = east + step, last = north + step;
+            int rows = (Fits(first, east) ? 1 : 0) + (Fits(north, last) ? 1 : 0);
+            int columns = (Fits(first, north) ? 1 : 0) + (Fits(east, last) ? 1 : 0);
+            if (columns > rows) { Join(first, north); Join(east, last); }
+            else if (rows > 0) { Join(first, east); Join(north, last); }
+        }
+
         // Cut a wide surface into squares. Pieces that hang together and fit
         // in a square stay whole, so that boards and stones are never cut.
         public static IEnumerable<Shape> Cut(Shape whole, Reducer reducer)
@@ -164,7 +184,12 @@ namespace Labyrinth.Rendering
                         // A quarter that could not join up keeps its parts.
                         for (int n = part + 1; n < part + four / 4; n++) one &= counts[n] <= 0;
                     }
-                if (!one || sum > 3 * capacity) continue;
+                    if (!one) continue;
+                    if (sum > 3 * capacity)
+                    {
+                        Pair(counts, at, four / 4, 3 * capacity);
+                        continue;
+                    }
                     for (int n = at; n < at + four; n++) counts[n] = -at - 1;
                     counts[at] = sum;
                 }

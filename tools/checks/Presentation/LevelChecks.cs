@@ -23,10 +23,40 @@ namespace Labyrinth.Checks
             Require(ReferenceEquals(Levels.Cut(hill, new Reducer()).Single(), hill) &&
                     Levels.Cut(Hills(49, 1, 0), new Reducer()).Count() > 1,
                     "lost the separate draw budgets for ground and buildings");
+            // Sixteen leaves make four squares, then two equal rows.
+            // On the second slope most faces lie south of the halfway
+            // line. Only a cut into columns lets both pairs fit.
+            CheckPairs(Hills(65, 2, 7), 64, false);
+            CheckPairs(Hills(81, .8f, 7, crowded: true), 32, true);
             CheckBoards();
             CheckLevelRule();
             CheckLamps(); CheckSpare(); CheckTreePasses(); CheckBearings(); CheckSkyline(); CheckCoverBounds();
             CheckPaintedCorner();
+        }
+
+        static void CheckPairs(Shape land, float split, bool columns)
+        {
+            float Across(V p) => columns ? p.X : p.Z;
+            var pieces = Levels.Cut(land, new Reducer()).ToArray();
+            Require(pieces.Length == 2, "sparse neighbours were split into extra draws");
+            for (int side = 0; side < 2; ++side)
+            {
+                var piece = pieces[side];
+                int next = 0;
+                for (int i = 0; i < land.Faces.Length; i += 3)
+                {
+                    float At(int k) => Across(land.Corners[land.Faces[i + k]].Position);
+                    if ((At(0) + At(1) + At(2) < 3 * split) != (side == 0)) continue;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        int index = piece.Faces[next++];
+                        var p = piece.Corners[index].Position;
+                        Require(p == land.Corners[land.Faces[i + k]].Position, "pairing changed a triangle or its order");
+                        Require(piece.Seam[index] == (Across(p) == split), "the retained seam belongs to the wrong pair");
+                    }
+                }
+                Require(next == piece.Faces.Length, "a paired draw repeated a face");
+            }
         }
 
         // Equal-cost edges must keep the order in which the surface
@@ -510,12 +540,16 @@ namespace Labyrinth.Checks
 
         static float Hill(float x, float z) => 1.8f * MathF.Sin(x * .09f) * MathF.Cos(z * .07f) + .25f * MathF.Sin(x * .55f + z * .4f);
 
-        static Shape Hills(int side, float step, byte material)
+        static Shape Hills(int side, float step, byte material, bool crowded = false)
         {
             var f = new Fittings();
             for (int z = 0; z < side; z++)
+            {
+                float north = z * step;
+                if (crowded) north *= z / (side - 1f);
                 for (int x = 0; x < side; x++)
-                    f.Vertices.Add(new Fittings.Vertex(new V(x * step, Hill(x * step, z * step), z * step), V.UnitY, 0x808080, material));
+                    f.Vertices.Add(new Fittings.Vertex(new V(x * step, Hill(x * step, north), north), V.UnitY, 0x808080, material));
+            }
             for (int z = 0; z + 1 < side; z++)
                 for (int x = 0; x + 1 < side; x++)
                 {

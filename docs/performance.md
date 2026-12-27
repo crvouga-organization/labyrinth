@@ -510,12 +510,17 @@ upload skips them. Use `./lab check surfaces --assets STREAMING_ASSETS
 INGREDIENT_DIGEST 7` to check that all the indices arrive and that no
 court buffers are left behind, including those with no faces.
 
-A 32 m leaf keeps dense folds separate. Four sparsely occupied siblings
-can share a draw up to 6,400 triangles for continuous ground. Buildings
-still use 2,600. Larger groups have wider bounds and can cost extra
-triangles at the edge of the frame. Compare the visible and shadow
-submissions as well as the whole district in `scene --levels`. The
-nearest level must keep every face and all levels keep the shared seams.
+A 32 m leaf keeps dense folds separate. Four sparse siblings can share a
+draw up to 8,000 triangles for continuous ground or 3,400 for buildings.
+If all four cannot fit, try two rows and two columns. Choose the direction
+that joins more adjacent pairs, preferring rows on a tie. Keep each dense
+leaf intact. Mark the shared seams after grouping. Unity
+[culls a combined mesh as one](https://docs.unity3d.com/6000.0/Documentation/Manual/combining-meshes.html),
+so wider groups can submit extra triangles at the frame edges. Compare
+draws and triangles for the eye and shadows on deck, road and inside the
+works, alongside `scene --levels`. The presentation checks use a broad
+hill and a slope with denser faces on one side. The nearest level must
+keep every face in order within its group and all levels keep the seams.
 
 The skyline test uses the [occlusion horizon principle](https://people.eecs.berkeley.edu/~sequin/PAPERS/I3D01_HorizonCull.pdf).
 Every direction covered by a box must have higher ground **in front**
