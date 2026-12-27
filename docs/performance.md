@@ -177,7 +177,10 @@ guidance](https://developer.apple.com/videos/play/wwdc2016/606/).
 
 `BrowserShaders` uses [progressive warm-up](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/shadervariantcollection/warmupprogressively)
 during room preparation. Check both admission time and the first
-encounters with cover, climbing leaves and tree shadows. Reload a crew
+encounters with cover, climbing leaves and tree shadows. The final
+scene copy has [no LightMode tag](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Rendering.PassType.ScriptableRenderPipelineDefaultUnlit.html).
+Warm it as the default unlit pass. Check its link before the first
+shadow atlas, even if the deck never needs the smaller image. Reload a crew
 returning with the glass. Check for the river stones' shadows, then for
 the stream and stones themselves on the approach to the ship. Trace
 any remaining late status calls in the browser. Warming a variant does

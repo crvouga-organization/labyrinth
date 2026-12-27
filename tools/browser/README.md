@@ -396,11 +396,14 @@ wall must stay put. Keep the wind on for leaves, flags and cords. Check the
 colour, depth and shadow programs together. The check uses SwiftShader
 and does no timing.
 
-For the final scene copy use the same patch file on Auto. Include the
-loading frames so that the warm-up of `LabyrinthResolve` is captured.
+For the final scene copy use the same patch file on Auto with
+`--mode detail` and a non-square window. Keep the loading frames.
+The probe marks the translated shader with `sceneCopy` from its source.
+Check its link against the first shadow atlas, including on a device
+where Auto holds full resolution throughout the run.
 
 ```sh
-./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/resolve.mjs "$OUTPUT/shaders.json"
+./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/resolve.mjs "$OUTPUT/shaders.json" "$OUTPUT/frames.json"
 ```
 
 This compares a half-size moving pattern with its full-size source in

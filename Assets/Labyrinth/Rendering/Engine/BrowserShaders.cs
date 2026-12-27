@@ -52,7 +52,9 @@ namespace Labyrinth.Rendering
             Add("Mantle", shadow);
             Add("Dust", light, sun);
             Add("Fall", light);
-            Add("Resolve", light);
+            // The final blit has no LightMode tag. Warming it as a lit
+            // pass leaves the first reduction in play to link the program.
+            Add("Resolve", PassType.ScriptableRenderPipelineDefaultUnlit);
             Add("Tree", shadow, copies, "_SOLID");
             Add("Tree", shadow, copies);
             Add("Plant", light, sun, lamps, copies);

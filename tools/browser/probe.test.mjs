@@ -137,6 +137,9 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
       if (stamp === 16.67) {
         const program = { id: 7 }, shader = {};
         gl.shaderSource(shader, "test");
+        const copy = {};
+        gl.shaderSource(copy, "_BlitTexture _LabResolve");
+        gl.attachShader(program, copy);
         gl.attachShader(program, shader);
         gl.linkProgram(program);
         assert.equal(gl.getProgramParameter(program, 4), 1);
@@ -172,7 +175,8 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   assert.equal(report.programs.n, 2);
   assert.equal(report.programs.max, 6);
   assert.equal(rows[1].programCalls[1].key, "getProgramParameter");
-  assert.deepEqual(Array.from(rows[1].programCalls[1].lengths), [4]);
+  assert.deepEqual(Array.from(rows[1].programCalls[1].lengths), ["_BlitTexture _LabResolve".length, 4]);
+  assert.ok(rows[1].programCalls.every(call => call.sceneCopy));
   assert.equal(rows[1].mainMs, 13);
   assert.equal(rows[1].draws, 3);
   assert.deepEqual({ ...rows[1].maskedDraws }, { "512x512": 1, "2560x1440": 1 });

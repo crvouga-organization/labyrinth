@@ -74,6 +74,20 @@ function measure(source) {
 const { seen } = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const programs = [...new Set(seen)].filter(s => s.includes("_LabResolve") && s.includes("_BlitTexture"));
 assert.equal(programs.length, 1, "Expected the compiled scene copy");
+if (process.argv[3]) {
+  // The first square depth pass is the sun atlas, before the first
+  // view of the deck. A five-second settling wait can hide a late link.
+  const frames = JSON.parse(readFileSync(process.argv[3], "utf8"));
+  const scene = frames.findIndex(row => Object.entries(row.maskedDraws ?? {}).some(([size, draws]) => {
+    const [w, h] = size.split("x");
+    return w === h && draws > 0;
+  }));
+  assert.ok(scene >= 0, "No shadow atlas in the detailed run");
+  const links = frames.flatMap((row, i) => (row.programCalls ?? [])
+    .filter(call => call.sceneCopy && call.key === "linkProgram").map(() => i));
+  assert.ok(links.length > 0, "Missing the link of the scene copy");
+  assert.ok(links.every(i => i < scene), "The first Auto reduction can still link a shader in play");
+}
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 try {
   const page = await browser.newPage();

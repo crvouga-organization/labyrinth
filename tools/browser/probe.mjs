@@ -65,16 +65,21 @@ export function instrumentDetail() {
   // A missing shadow pass can ask the driver for a new shader long
   // after launch. Time only the game's calls. Never force a compilation
   // status read or a flush to attribute the delay.
-  const sources = new WeakMap(), stages = new WeakMap();
+  const sources = new WeakMap(), stages = new WeakMap(), sceneCopy = new WeakSet();
   const source = api.shaderSource, attach = api.attachShader;
   api.shaderSource = function (shader, text) {
-    if (this === gl) sources.set(shader, text.length);
+    if (this === gl) {
+      sources.set(shader, text.length);
+      if (text.includes("_LabResolve") && text.includes("_BlitTexture")) sceneCopy.add(shader);
+      else sceneCopy.delete(shader);
+    }
     return source.apply(this, arguments);
   };
   api.attachShader = function (program, shader) {
     if (this === gl) {
       if (!stages.has(program)) stages.set(program, []);
       stages.get(program).push(sources.get(shader));
+      if (sceneCopy.has(shader)) sceneCopy.add(program);
     }
     return attach.apply(this, arguments);
   };
@@ -86,8 +91,9 @@ export function instrumentDetail() {
       if (!inFrame || this !== gl) return method.apply(this, args);
       const begin = performance.now();
       const result = method.apply(this, args);
-      (inFrame.programCalls ??= []).push({ key, ms: performance.now() - begin,
-        lengths: stages.get(args[0]) ?? sources.get(args[0]) });
+      const call = { key, ms: performance.now() - begin, lengths: stages.get(args[0]) ?? sources.get(args[0]) };
+      if (sceneCopy.has(args[0])) call.sceneCopy = true;
+      (inFrame.programCalls ??= []).push(call);
       return result;
     };
   }
