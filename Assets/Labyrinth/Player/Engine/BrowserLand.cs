@@ -42,13 +42,18 @@ namespace Labyrinth.Player
                 spend = share();
                 PageMemory.StartWork();
             }
-            Routes = WildlifeRoutes.For(island, token);
-            PageMemory.Measure("routes");
-            if (Spent()) await Rest();
-            // The ground asks where the brooks run.
+            // The ground and the drinking pools of displaced colonies
+            // can both ask where the brooks run.
             foreach (var _ in Brook.Steps(island))
                 if (Spent()) { PageMemory.Measure("waterways"); await Rest(); }
             PageMemory.Measure("waterways");
+            if (Spent()) await Rest();
+
+            foreach (var _ in WildlifeRoutes.Steps(island, token))
+                if (Spent()) { PageMemory.Measure("routes"); await Rest(); }
+            Routes = WildlifeRoutes.For(island, token);
+            PageMemory.Measure("routes");
+            if (Spent()) await Rest();
             Models = EarlyMeshes.Cut(island, library);
             foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {

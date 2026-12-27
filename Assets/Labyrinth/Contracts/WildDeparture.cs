@@ -363,7 +363,7 @@ namespace Labyrinth.Contracts
                 }
             }
 
-            public void Settle(CancellationToken token)
+            public IEnumerable<object> Settle(CancellationToken token)
             {
                 int count = 0;
                 foreach (var track in occupied) count += track.Range.starts.Length / 2;
@@ -374,9 +374,18 @@ namespace Labyrinth.Contracts
                     token.ThrowIfCancellationRequested();
                     Build(line);
                     for (int j = 0; j < line.Range.starts.Length / 2; ++j) calls[i++] = new Call(line, j);
+                    yield return null;
                 }
                 Array.Sort(calls);
-                foreach (var call in calls) call.Leave();
+                for (int n = 0; n < calls.Length; ++n)
+                {
+                    if (n % 64 == 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        yield return null;
+                    }
+                    calls[n].Leave();
+                }
             }
 
             void Build(Track track)

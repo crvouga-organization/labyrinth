@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
@@ -15,6 +16,30 @@ namespace Labyrinth.Contracts
 
         static readonly ConditionalWeakTable<IIsland, Mount> mounts =
             new ConditionalWeakTable<IIsland, Mount>();
+
+        // One-thread loading can pause between colonies, shelters and
+        // departures. Never yield with a lock or expose a partial fit.
+        // A synchronous visitor arriving during a pause may finish first.
+        public static IEnumerable<object> Steps(IIsland island, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            var mount = mounts.GetOrCreateValue(island);
+            if (Volatile.Read(ref mount.Routes) != null) yield break;
+            var made = new WildlifeRoutes();
+            foreach (var _ in made.Shape(island, token))
+            {
+                yield return null;
+                token.ThrowIfCancellationRequested();
+                if (Volatile.Read(ref mount.Routes) != null) yield break;
+            }
+            while (!Monitor.TryEnter(mount, 20)) token.ThrowIfCancellationRequested();
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                mount.Routes ??= made;
+            }
+            finally { Monitor.Exit(mount); }
+        }
 
         // Use the same installation for the authority, replay and
         // presentation. A cancelled fit publishes nothing. Waiting for a

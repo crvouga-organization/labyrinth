@@ -39,15 +39,26 @@ namespace Labyrinth.Contracts
 
             public bool Exposed(int index) => fit.Exposed(groups[index]);
 
-            public bool Try(int index, Point geographic, out float radius) =>
-                fit.Shelter(groups, index, geographic, out radius);
+            public bool Try(int index, Point geographic, out float radius)
+            {
+                radius = ShelterRadius(groups[index]);
+                foreach (var next in fit.Shelter(groups, index, geographic, radius))
+                {
+                    if (next == null) continue;
+                    groups[index] = next;
+                    return true;
+                }
+                return false;
+            }
         }
+
+        static float ShelterRadius(WildRange r) => Max(r.Site.Radius, .52f * r.Species.Length);
 
         // Reapply only the recorded decisions, in the order they were
         // made. Old charts have none. Do not let a new feeder path move
         // an earlier animal out of a bed it already occupied.
-        static void RestoreShelters(Fitting fit, IslandAtlas atlas, WildRange[] groups,
-                                     IReadOnlyList<SiteRecord> records, CancellationToken token)
+        static IEnumerable<object> RestoreShelters(Fitting fit, IslandAtlas atlas, WildRange[] groups,
+                                                   IReadOnlyList<SiteRecord> records, CancellationToken token)
         {
             var homes = atlas.Wildlife.Map.Sites;
             var seen = new HashSet<int>();
@@ -63,8 +74,17 @@ namespace Labyrinth.Contracts
                 var old = homes[parent];
                 int index = Array.FindIndex(groups, r => r.Colony.Species == old.Subtype &&
                                                         r.Colony.Root.Equals(old.At));
-                if (index < 0 || !fit.Shelter(groups, index, record.At, out _))
+                WildRange restored = null;
+                if (index >= 0)
+                    foreach (var next in fit.Shelter(groups, index, record.At, ShelterRadius(groups[index])))
+                    {
+                        if (next == null) yield return null;
+                        else restored = next;
+                    }
+                if (restored == null)
                     throw new InvalidDataException("Occupied shelter has lost its beds, food or water");
+                groups[index] = restored;
+                yield return null;
             }
             foreach (var range in groups)
                 if (range.BedCount > 0) groups[range.Index] = fit.Schedule(range);
@@ -107,20 +127,19 @@ namespace Labyrinth.Contracts
                         busy.Add(new Run(plot.Door, plot.Door, room + FieldMargin.DoorRoom));
             }
 
-            public bool Shelter(WildRange[] groups, int index, Point geographic, out float radius)
+            public IEnumerable<WildRange> Shelter(WildRange[] groups, int index, Point geographic, float radius)
             {
                 var old = groups[index];
                 var c = old.Colony;
                 var s = old.Species;
-                radius = Max(old.Site.Radius, .52f * s.Length);
                 if (c.Home != Refuge.Lair || s.Form == Creature.Cat || old.BedCount == 0 ||
-                    old.Food.End != TrailEnd.Resource || old.Water.End is not (TrailEnd.Resource or TrailEnd.Dry)) return false;
+                    old.Food.End != TrailEnd.Resource || old.Water.End is not (TrailEnd.Resource or TrailEnd.Dry)) yield break;
                 Point? pool = null;
                 if (old.Water.End == TrailEnd.Dry)
                 {
-                    if (WildMuzzle.For(s.Form).High <= 0) return false;
+                    if (WildMuzzle.For(s.Form).High <= 0) yield break;
                     pool = RetainedPool(c.Water);
-                    if (!pool.HasValue) return false;
+                    if (!pool.HasValue) yield break;
                 }
                 bool same = frame.ToGeographic(old.Food[0].At).Equals(geographic);
                 var current = old;
@@ -128,29 +147,29 @@ namespace Labyrinth.Contracts
                 {
                     Point entrance = frame.ToWorld(geographic);
                     var soil = island.Sample(entrance);
-                    if (soil.Depth > .002f || soil.Wear > .42f) return false;
+                    if (soil.Depth > .002f || soil.Wear > .42f) yield break;
                     var pad = new TrailPoint(entrance, soil.Y, WildSupport.Ground);
-                    if (Blocked(pad, pad, radius) || MeetsTree(pad, pad, radius, out _)) return false;
+                    if (Blocked(pad, pad, radius) || MeetsTree(pad, pad, radius, out _)) yield break;
                     current = Range(index, c, s, old.Site, null, null, geographic, pool);
                     if (current.HomeStatus != TrailEnd.Resource ||
                         current.Food.End != TrailEnd.Resource || current.Water.End != TrailEnd.Resource ||
                         current.Food.Length > s.Radius || current.Water.Length > s.WaterRange ||
-                        current.Food[0].At.Distance(entrance) > .001f || CrossesBeds(current, groups)) return false;
+                        current.Food[0].At.Distance(entrance) > .001f || CrossesBeds(current, groups)) yield break;
                     if (pool.HasValue)
                     {
-                        if (current.DrinkingAt is not Point lip) return false;
+                        if (current.DrinkingAt is not Point lip) yield break;
                         var wet = Waters.For(island).At(lip, 0, 0);
-                        if (wet.Marine || wet.Depth <= BankContact.MinimumDepth) return false;
+                        if (wet.Marine || wet.Depth <= BankContact.MinimumDepth) yield break;
                     }
                 }
 
-                groups[index] = current;
-                var beds = Beds(current, groups, true);
-                groups[index] = old;
-                if (beds.Length < c.Population) return false;
-                groups[index] = new WildRange(index, c, old.Site, s, current.Facing, current.Food, current.Water,
-                                              current.HomeStatus, null, beds, island, current.Bank);
-                return true;
+                foreach (var beds in Beds(current, groups, true))
+                {
+                    if (beds == null) yield return null;
+                    else if (beds.Length >= c.Population)
+                        yield return new WildRange(index, c, old.Site, s, current.Facing, current.Food, current.Water,
+                                                   current.HomeStatus, null, beds, island, current.Bank);
+                }
             }
 
             // The occupied surface is piecewise linear on the local metre

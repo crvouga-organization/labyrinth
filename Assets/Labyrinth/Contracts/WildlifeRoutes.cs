@@ -9,9 +9,16 @@ namespace Labyrinth.Contracts
     // No placement, resource search or simulation state belongs to a view.
     public sealed partial class WildlifeRoutes
     {
-        public IReadOnlyList<WildRange> Ranges { get; }
+        public IReadOnlyList<WildRange> Ranges { get; private set; }
+
+        WildlifeRoutes() { }
 
         public WildlifeRoutes(IIsland island, CancellationToken token = default)
+        {
+            foreach (var _ in Shape(island, token)) { }
+        }
+
+        IEnumerable<object> Shape(IIsland island, CancellationToken token)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             var atlas = (island as ILayeredIsland)?.Atlas;
@@ -19,7 +26,7 @@ namespace Labyrinth.Contracts
             if (map == null || map.Homes.Count == 0)
             {
                 Ranges = Array.Empty<WildRange>();
-                return;
+                yield break;
             }
             token.ThrowIfCancellationRequested();
             var fit = new Fitting(island, atlas, map.Homes);
@@ -45,6 +52,7 @@ namespace Labyrinth.Contracts
                 paths.TryGetValue(id, out var records);
                 var prey = c.Prey > 0 && c.Prey <= i ? result[c.Prey - 1] : null;
                 result[i] = fit.Range(i, c, FieldGuide.Animal(c.Species), sites[id - 1], records, prey);
+                yield return null;
             }
 
             List<SiteRecord> shelters = null;
@@ -59,14 +67,19 @@ namespace Labyrinth.Contracts
             {
                 token.ThrowIfCancellationRequested();
                 if (r.HomeStatus != TrailEnd.Resource || r.Colony.Home != Refuge.Lair) continue;
-                var beds = fit.Beds(r, result);
-                result[r.Index] = new WildRange(r.Index, r.Colony, r.Site, r.Species, r.Facing, r.Food, r.Water,
-                                               beds.Length == 0 ? TrailEnd.Obstacle : r.HomeStatus,
-                                               shelters == null ? fit.Departures : null,
-                                               beds.Length == 0 ? null : beds, island, r.Bank);
+                foreach (var beds in fit.Beds(r, result))
+                {
+                    if (beds != null)
+                        result[r.Index] = new WildRange(r.Index, r.Colony, r.Site, r.Species, r.Facing, r.Food, r.Water,
+                                                       beds.Length == 0 ? TrailEnd.Obstacle : r.HomeStatus,
+                                                       shelters == null ? fit.Departures : null,
+                                                       beds.Length == 0 ? null : beds, island, r.Bank);
+                    yield return null;
+                }
             }
-            if (shelters != null) RestoreShelters(fit, atlas, result, shelters, token);
-            fit.Departures.Settle(token);
+            if (shelters != null)
+                foreach (var _ in RestoreShelters(fit, atlas, result, shelters, token)) yield return null;
+            foreach (var _ in fit.Departures.Settle(token)) yield return null;
             Ranges = Array.AsReadOnly(result);
         }
 

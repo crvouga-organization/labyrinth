@@ -327,6 +327,17 @@ to keep the interval merges and waiting times unchanged. The shared
 bank check moves one herd's water and compares the other herd's
 stations on both legs.
 
+The browser prepares the streams before the colonies. A displaced
+colony may need the water depth at a retained pool. During a fit the
+loading page can also run between colonies, after every eight resting
+sites tried on a hillside, between contacts on the longer feeding
+path and after a batch of 64 departures. Failed sites count towards
+the budget. A settled range only replaces the old one once the whole
+group has room. Cancellation abandons the private fit. A synchronous
+consumer can still finish a fit while the browser is paused. Keep the
+first complete result for that island object. The presentation checks
+interrupt a fit and compare contact and visitor order over a day.
+
 The wall builder can yield after a fitted arm, building or surviving
 course and around the operations on the combined stone mesh. No partial
 mesh leaves the workshop. Compare the ordered vertex and index bytes
