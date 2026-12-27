@@ -83,11 +83,17 @@ window within 12% of budget by this measure uses the capped average,
 so a pair of unrelated long pauses cannot dominate it. During the first
 two seconds of a trial, three consecutive late intervals or five
 consistently expensive frames can reverse the increase.
-It reduces the linear scale by up to three sixteenths at once, down to half
-the initial dimensions or about 960 × 540 pixels, whichever is larger.
+It reduces the linear scale by up to four sixteenths at once. On a dense
+display it tries half size before going lower. If frames are still too
+slow, it can use seven or six sixteenths of each dimension. A 2560 × 1664
+canvas can reach 960 × 624. Always preserve at least the area of 960 × 540
+pixels or the entire window if smaller.
 On a 60 Hz screen, both 29 ms and 19 ms of work can take two refreshes.
 If even the lowest resolution stays at the same pace for two windows,
 restore the sharpest size that achieved it and wait for a change.
+Allow 3% variation when comparing costs, or 5.5% below half size where
+a small speedup costs more visible detail. When a cap changes, compare
+again using the next complete window.
 Recovery tries one step at a time. If the new size starts missing
 refreshes within 4.5 seconds, drop one step and double the wait before
 the next attempt, up to 48 seconds. A mildly late window costs a second
@@ -104,8 +110,9 @@ count and tests the small-window floor separately.
 
 When Auto reduces the scene, the final enlargement softens textured
 surfaces. For buildings and fittings, narrow the texture gradients by
-58% of the lost linear scale. At half size the texture footprint is
-71% of the usual width, a [mip bias](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Texture-mipMapBias.html)
+58% of the lost linear scale up to a 29% reduction. At half size or
+below the texture footprint is 71% of the usual width, a
+[mip bias](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Texture-mipMapBias.html)
 just under half a level toward more detail. The original scale and all
 fixed grades keep the usual footprint. Inspect the wood on deck and
 the plaster in the shop while moving. Look for sparkling seams and

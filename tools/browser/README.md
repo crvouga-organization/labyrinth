@@ -406,9 +406,10 @@ where Auto holds full resolution throughout the run.
 ./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/resolve.mjs "$OUTPUT/shaders.json" "$OUTPUT/frames.json"
 ```
 
-This compares a half-size moving pattern with its full-size source in
-linear light and checks an edge, a flat colour and opacity. Also inspect
-a real Auto run at or below 87.5% scale. Expect one copy from the small
+This compares a moving pattern at 50%, 43.75% and 37.5% of the canvas
+dimensions with the native pattern in linear light. It also checks an
+edge, a flat colour and opacity. Inspect a real Auto run at or below
+87.5% scale. Expect one copy from the small
 scene to the canvas before the overlay. Check the scene orientation and
 the native resolution of the interface after resizing.
 

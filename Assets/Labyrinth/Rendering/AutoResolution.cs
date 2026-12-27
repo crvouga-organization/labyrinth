@@ -16,14 +16,14 @@ namespace Labyrinth.Rendering
         // A lower resolution already blends neighbouring pixels on the
         // way back to the display. Recover some grain, leaving headroom
         // for moving diagonals. Stop just short of half a mip level.
-        public float ScanRecovery => .58f * (1 - Scale);
+        public float ScanRecovery => .58f * Math.Min(.5f, 1 - Scale);
 
         public void Reset(double pixels)
         {
-            // One sixteenth clears the pipeline's 5% dead band. Even a
-            // sustained overload keeps half the linear resolution. Leave
-            // small windows alone once they reach roughly 960 x 540.
-            floor = (int)Math.Ceiling(Full * Math.Clamp(Math.Sqrt(960 * 540 / Math.Max(1, pixels)), .5, 1));
+            // One sixteenth clears the pipeline's 5% dead band. Keep at
+            // least three eighths of each dimension on dense displays and
+            // leave small windows alone at roughly 960 x 540 pixels.
+            floor = (int)Math.Ceiling(Full * Math.Clamp(Math.Sqrt(960 * 540 / Math.Max(1, pixels)), .375, 1));
             step = Full;
             blockedAt = 0;
             recovery = Trial;
@@ -85,6 +85,9 @@ namespace Labyrinth.Rendering
                 // until frame times change materially.
                 if (mean > Budget * 1.018 && Math.Abs(mean - blockedAt) < blockedAt * .14) return false;
                 blockedAt = 0;
+                // The interval that ended a plateau can straddle two
+                // frame rates. Start the comparison with a full window.
+                return false;
             }
 
             if (mean > Budget * 1.018)
@@ -94,7 +97,8 @@ namespace Labyrinth.Rendering
                 // refresh after excluding the longest frame. Sustained
                 // delays still cancel a probe and reduce the size below.
                 stable = mean > Budget * 1.12 ? 0 : Math.Max(0, stable - excess / Budget);
-                bool flat = priorStep > step && mean >= priorMean * .97 && mean <= priorMean * 1.03;
+                double tolerance = step < Full / 2 ? 0.055 : .03;
+                bool flat = priorStep > step && Math.Abs(mean - priorMean) <= priorMean * tolerance;
                 if (flat && step == floor)
                 {
                     // At a 60 Hz display both 29 ms and 19 ms of work can
@@ -123,15 +127,17 @@ namespace Labyrinth.Rendering
                 if (undo) recovery = Math.Min(48, recovery * 2);
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
-                // three steps since geometry and CPU time stay put. A
-                // failed one-step increase should only cost one step.
+                // four steps since geometry and CPU time stay put. Try
+                // half size first. Only a late window at that scale can
+                // spend the last two steps on a large canvas.
                 if (!flat)
                 {
                     priorMean = mean;
                     priorStep = step;
                 }
-                step = undo ? step - 1 :
-                    Math.Max(Math.Max(floor, step - 3), (int)(step * Math.Sqrt(.96 * Budget / mean)));
+                int next = (int)(step * Math.Sqrt(.96 * Budget / mean));
+                int lower = step > Full / 2 ? Math.Max(floor, Full / 2) : floor;
+                step = undo ? step - 1 : Math.Max(Math.Max(lower, step - 4), next);
                 unchanged = late = 0;
                 return true;
             }

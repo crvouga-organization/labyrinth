@@ -130,6 +130,26 @@ namespace Labyrinth.Checks
             float footprint = 1 - scene.ScanRecovery;
             Require(footprint >= MathF.Sqrt(.5f) && footprint < .75f, "scan filter lost the moving edge margin");
 
+            // On a dense screen ten milliseconds of work remains even
+            // if all scene pixels are free. The two loads here fit at
+            // seven and six sixteenths respectively.
+            scene.Reset(pixels);
+            for (int i = 0; i < 90 * 60; ++i)
+                scene.Sample(Math.Max(frame, .010 + .032 * scene.Scale * scene.Scale));
+            Require(scene.Scale == .4375f, "dense display skipped a useful size");
+
+            scene.Reset(pixels);
+            for (int i = 0; i < 90 * 60; ++i)
+                scene.Sample(Math.Max(frame, .010 + .042 * scene.Scale * scene.Scale));
+            Require(scene.Scale == .375f, "dense display could not afford the last step");
+            Require(1 - scene.ScanRecovery >= MathF.Sqrt(.5f), "lost filter margin on a dense display");
+            for (int i = 0; i < 120 * 60; ++i) scene.Sample(frame);
+            Require(scene.Scale == 1, "a quiet scene kept the smallest image");
+
+            scene.Reset(1920 * 1080);
+            for (int i = 0; i < 120; ++i) scene.Sample(.09 * scene.Scale * scene.Scale);
+            Require(scene.Scale == .5f, "full HD lost the 960 by 540 floor");
+
             scene.Reset(1280 * 720);
             Require(scene.ScanRecovery == 0, "a fixed-size picture kept the smaller filter");
             for (int i = 0; i < 120; i++) scene.Sample(.09 * scene.Scale * scene.Scale);

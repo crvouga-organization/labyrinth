@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
-function measure(source) {
+function measure({ source, scale }) {
   const canvas = document.createElement("canvas");
-  const w = canvas.width = 388, h = canvas.height = 260;
+  const w = canvas.width = 384, h = canvas.height = 256;
+  const width = w * scale, height = h * scale;
   const gl = canvas.getContext("webgl2", { antialias: false, premultipliedAlpha: false });
   const program = gl.createProgram();
   function attach(type, text) {
@@ -32,25 +33,28 @@ function measure(source) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.disable(gl.DITHER);
-  const scene = new Uint8Array(w * h), pixels = new Uint8Array(w * h * 4);
+  const scene = new Uint8Array(width * height * 4), pixels = new Uint8Array(w * h * 4);
   const strength = gl.getUniformLocation(program, "_LabResolve");
   let plain = 0, sharp = 0, samples = 0, low = 255, high = 0, drift = 0;
   for (let step = 0; step < 8; step++) {
     // Sample the same ridges, high-contrast edge, flat colour and
-    // transparency at native size and as a box-filtered half-size scene.
+    // transparency at native size and at the centres of four quadrants per scene pixel.
     function ridge(x, y) {
       x += .25 * step;
       return 112 + 49 * Math.sin(.48 * x + .13 * y) + 28 * Math.cos(.52 * y - .47 * x);
     }
-    for (let y = 0, i = 0; y < h; y += 2) {
-      for (let x = 0; x < w; x += 2) {
-        scene[i++] = Math.round((ridge(x, y) + ridge(x + 1, y) + ridge(x, y + 1) + ridge(x + 1, y + 1)) / 4);
-        scene[i++] = x < w / 2 ? 24 : 204;
+    const d = .5 / scale;
+    for (let j = 0, i = 0; j < height; ++j) {
+      const y = (j + .25) / scale - .5;
+      for (let k = 0; k < width; ++k) {
+        const x = (k + .25) / scale - .5;
+        scene[i++] = Math.round((ridge(x, y) + ridge(x + d, y) + ridge(x, y + d) + ridge(x + d, y + d)) / 4);
+        scene[i++] = k < width / 2 ? 24 : 204;
         scene[i++] = 75;
         scene[i++] = 161;
       }
     }
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w / 2, h / 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, scene);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, scene);
     for (const gain of [0, 1]) {
       gl.uniform1f(strength, gain);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -91,11 +95,13 @@ if (process.argv[3]) {
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 try {
   const page = await browser.newPage();
-  const result = await page.evaluate(measure, programs[0]);
-  console.log(result);
-  assert.ok(result.sharp < .9 * result.plain, "Lost the detail in the moving ridges");
-  assert.ok(result.low >= 21 && result.high <= 215, "An edge gained a halo");
-  assert.ok(result.drift <= 1, "Changed a flat surface or its opacity");
+  for (const scale of [.5, .4375, .375]) {
+    const result = await page.evaluate(measure, { source: programs[0], scale });
+    console.log({ scale, ...result });
+    assert.ok(result.sharp < .9 * result.plain, "Lost the detail in the moving ridges");
+    assert.ok(result.low >= 21 && result.high <= 215, "An edge gained a halo");
+    assert.ok(result.drift <= 1, "Changed a flat surface or its opacity");
+  }
 } finally {
   await browser.close();
 }
