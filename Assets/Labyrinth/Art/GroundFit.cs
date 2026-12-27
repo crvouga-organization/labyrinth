@@ -349,7 +349,11 @@ namespace Labyrinth.Art
                 float u = w.X-v.X, t = w.Z-v.Z;
                 float length2 = u*u+t*t, cover = Min(stages[a]-v.Y,stages[b]-w.Y);
                 if (length2 < .13f*.13f || cover >= 3) return -1;
-                if (u*1024%2 != 0 || t*1024%2 != 0) return -1;
+                // Count half-edge steps of 1/1024 m. Whole steps permit
+                // a midpoint. Even counts on both axes permit quarters.
+                float xSteps = u*512, zSteps = t*512;
+                int ix = (int)xSteps, iz = (int)zSteps;
+                if (ix != xSteps || iz != zSteps) return -1;
                 Point p = new Point(v.X,v.Z), q = new Point(w.X,w.Z), d = q-p;
                 Point start = frame.ToGeographic(p), end = frame.ToGeographic(q);
                 float ya = v.Y, dy = w.Y-ya, error = courts != null && courts.Contains(p+d*.5f) ? PavedTolerance : HeightTolerance, split = 0;
@@ -364,7 +368,7 @@ namespace Labyrinth.Art
                 if (split == 0 && error == PavedTolerance) { Check(.25f); Check(.75f); }
                 if (split == 0) return -1;
                 float fraction = .5f;
-                if (length2 <= 9 && u*1024%4 == 0 && t*1024%4 == 0)
+                if (length2 <= 9 && ((ix | iz) & 1) == 0)
                     fraction = split < 1f/3 ? .25f : split > 2f/3 ? .75f : .5f;
                 float px = v.X+u*fraction, pz = v.Z+t*fraction;
                 // Only a proposed cut can fold a face. The candidate

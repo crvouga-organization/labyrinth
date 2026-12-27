@@ -381,6 +381,14 @@ ingredient check exercises the last short group, the shared edge and
 a gap within the same cell. Compare both vertices and indices of every
 district batch on the same charts.
 
+When refining a ground face, measure half its edge in 1/1024 m steps.
+A fractional count in either direction rules out a midpoint. Two even
+counts also permit quarters. Multiplication by 512 is exact for these
+survey coordinates, including negative offsets, and the counts fit in
+signed 32-bit integers. This replaces floating-point remainders in
+the inner loop. Compare all vertex and index bytes, including the faces
+beside an unsplit edge. The survey and error tolerances stay fixed.
+
 Fitting a colony's departure times compares trips to the same bank.
 Following the [broad phase in GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-v-physics-simulation/chapter-32-broad-phase-collision-detection-cuda),
 group eight successive stretches of a trip by the bounds of their
