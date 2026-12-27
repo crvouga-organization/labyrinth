@@ -319,6 +319,10 @@ try {
     save("failure-stages.json", JSON.stringify(shots));
     const frames = await game.evaluate(() => window.readDraws()).catch(() => []);
     save("failure-frames.json", JSON.stringify(frames));
+    if (patchFile) {
+      const shaders = await game.evaluate(() => window.readShaders()).catch(() => null);
+      if (shaders) save("failure-shaders.json", JSON.stringify(shaders));
+    }
     if (survey) {
       const trace = await game.evaluate(() => window.readReview()).catch(() => []);
       save("failure-review.json", JSON.stringify(trace));

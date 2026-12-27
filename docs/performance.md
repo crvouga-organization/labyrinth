@@ -52,7 +52,8 @@ Leaving the district restores the prior scale.
 **Auto**, the default, starts with High. It follows the
 [WebGL recommendation to budget the back buffer](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#consider_rendering_to_a_smaller_back_buffer)
 for the scene alone. It keeps the same textures, shadow range, sample
-count, geometry, projection, interaction and full-resolution interface.
+count, projection, interaction and full-resolution interface. The usual
+level-of-detail rules use the new pixel height to select meshes.
 `AutoResolution` measures unscaled frame intervals over at least 450 ms
 and eight frames. It excludes the longest interval, ignores gaps of
 250 ms or more and reacts faster to a large sustained overrun. It can
@@ -76,6 +77,22 @@ keep the general path. The vertex buffer, contact field, depth and shadow
 passes stay shared. Small groups stay together to bound the extra draws.
 `LevelChecks` changes one corner, checks the winding and order in each
 range and checks a homogeneous wall and a tiny mixed patch.
+
+The [timber scan](../tools/ingredients/Materials/README.md) has seven
+planks across two metres. The normal map contains steep slopes on each
+side of the photographed seams. Sampling across them put two broken dark
+lines *inside* a fitted deck board. `Dress` keeps its old physical panel
+width, selects the grain inside one photographed board and supplies its
+own texture derivatives. `WeatheringChecks.BoardCuts` reads the packed
+relief at 256, 512 and 1024 texels and checks both the cuts and adjacent
+joints. The fitted nails, caulking and actual contact surface stay put.
+
+The WebGL depth pass reads the camera's culled additional light count.
+URP can keep its additional light keyword enabled with an empty list.
+Only a count of zero selects the ground and district programs without
+the lamp loop. This follows the same [specialization principle](https://developer.apple.com/documentation/Metal/using-function-specialization-to-build-pipeline-variants)
+as the material groups. Check a torch entering and leaving the view as
+well as daylight and lantern light. The sun, moon and shadows stay active.
 
 A WebGL driver can also block the first draw of an unseen program.
 `BrowserShaders` uses [progressive warm-up](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/shadervariantcollection/warmupprogressively)

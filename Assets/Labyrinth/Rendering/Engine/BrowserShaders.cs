@@ -34,6 +34,8 @@ namespace Labyrinth.Rendering
             Add("Mantle", light, sun, lamps);
             Add("Mantle", light, sun, lamps, "_CUT");
             Add("Mantle", shadow);
+            Add("Dust", light, sun);
+            Add("Fall", light);
             Add("Tree", shadow, copies, "_SOLID");
             Add("Tree", shadow, copies);
             Add("Plant", light, sun, lamps, copies);
@@ -41,13 +43,18 @@ namespace Labyrinth.Rendering
             Add("Rock", light, sun, lamps, copies, "_LEAVES");
             Add("Rock", shadow, copies, "_LEAVES");
 
-            // Spread the large programs in the first frame over the same wait.
+            // A single torch entering or leaving the frustum can change
+            // the program for every wall. Prepare both sides of that change.
             Add("District", light, sun, lamps);
-            Add("District", light, sun, lamps, "_PLAIN");
-            Add("District", light, sun, lamps, "_PLANKS");
-            Add("District", light, sun, lamps, "_IRON");
-            Add("District", light, sun, lamps, "_PLASTER");
+            Add("District", light, sun, lamps, SceneDepth.KeyOnly);
+            foreach (string finish in new[] { "_PLAIN", "_PLANKS", "_IRON", "_PLASTER", "_FOLIAGE" })
+            {
+                Add("District", light, sun, lamps, finish);
+                Add("District", light, sun, lamps, SceneDepth.KeyOnly, finish);
+            }
+            Add("District", shadow, "_FOLIAGE");
             Add("Ground", light, sun, lamps);
+            Add("Ground", light, sun, lamps, SceneDepth.KeyOnly);
             Add("Sea", light, sun, lamps);
             Add("Tree", light, sun, lamps, copies, "_LAID");
             return list;

@@ -262,7 +262,9 @@ decoder on the controller.
   and `failure-frames.json` together in the private gallery. The first
   records completed marks, the second retains up to 900 public observations
   including positions, health and a fall's cause where available, and the
-  last holds the frame intervals including startup. A partial walk can
+  last holds the frame intervals including startup. With `--patch`, also
+  keep `failure-shaders.json` to identify programs first used on the walk.
+  A partial walk can
   identify an expensive view but cannot establish sustained round-trip
   performance.
 - The default `timing` mode records draw-bearing callbacks with no readback.

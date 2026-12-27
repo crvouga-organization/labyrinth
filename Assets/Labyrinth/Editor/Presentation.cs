@@ -106,8 +106,11 @@ namespace Labyrinth.Editor
                         let pass = sub.GetPass(i)
                         where pass.Name != "Depth" // The pipeline is told above to draw no such pass.
                         let known = ShaderUtil.GetPassKeywords(shader, new PassIdentifier(0, (uint)i)).Select(keyword => keyword.name).ToArray()
-                        let usual = known.Where(name => name is "_MAIN_LIGHT_SHADOWS_CASCADE" or "_ADDITIONAL_LIGHTS" or "INSTANCING_ON").ToArray()
-                        from own in known.Where(name => name is "_CUT" or "_FOLIAGE" or "_PLAIN" or "_LAID" or "_LEAVES" or "_SOLID" or "_TUFTS").Prepend("")
+                        let lit = known.Where(name => name is "_MAIN_LIGHT_SHADOWS_CASCADE" or "_ADDITIONAL_LIGHTS" or "INSTANCING_ON")
+                        from lighting in known.Where(name => name == "LABYRINTH_KEY_ONLY").Prepend("")
+                        let usual = (lighting == "" ? lit : lit.Append(lighting)).ToArray()
+                        from own in known.Where(name => name is "_CUT" or "_FOLIAGE" or "_PLAIN" or "_PLANKS" or "_IRON" or "_PLASTER"
+                            or "_LAID" or "_LEAVES" or "_SOLID" or "_TUFTS").Prepend("")
                         orderby i
                         select (path, pass, own, usual)).ToArray();
             int done = 0;

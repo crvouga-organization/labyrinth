@@ -425,6 +425,9 @@ half KeyShade(float3 p, float3 n) { return KeyShade(p, n, 1.1); }
 // Lamps and fires. Few of them, near the eye.
 half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
 {
+    #if defined(LABYRINTH_KEY_ONLY)
+    return 0;
+    #else
     half3 sum = 0;
     // Lamps are set for the eye at night. In full day it does not see them.
     half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
@@ -448,11 +451,15 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
         sum += lamp.color * (1.2 * near / (1 + .5 * near) * wrap);
     LIGHT_LOOP_END
     return albedo * sum * seen;
+    #endif
 }
 
 // What a lamp leaves on an eye, a tongue or slime. It goes where the lamp goes.
 half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
 {
+    #if defined(LABYRINTH_KEY_ONLY)
+    return 0;
+    #else
     half3 sum = 0;
     half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
     [branch] if (seen <= 0) return 0;
@@ -467,5 +474,6 @@ half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
         sum += lamp.color * (2.4 * near / (1 + near) * pow(saturate(dot(n, normalize(lamp.direction + eye))), 60));
     LIGHT_LOOP_END
     return sum * seen;
+    #endif
 }
 #endif

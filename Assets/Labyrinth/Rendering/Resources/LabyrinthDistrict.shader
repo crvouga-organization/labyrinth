@@ -679,6 +679,7 @@ Shader "Labyrinth/Tide and Timber"
             // It draws the same picture without carrying the water, glass and
             // skin code, which costs registers even where no pixel runs it.
             #pragma multi_compile_local _ _FOLIAGE _PLAIN _PLANKS _IRON _PLASTER
+            #pragma multi_compile_fragment _ LABYRINTH_KEY_ONLY
             #pragma multi_compile_instancing
             #pragma multi_compile _ _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP

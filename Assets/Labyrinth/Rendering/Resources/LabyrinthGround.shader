@@ -93,6 +93,7 @@ Shader "Labyrinth/Ground"
             #pragma fragment GroundFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ LABYRINTH_KEY_ONLY
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             // The two surfaces that show most at a point. Only these are read.
