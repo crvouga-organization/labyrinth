@@ -713,6 +713,23 @@ updating a load, a cup in motion or a resident just coming into view.
 This decision affects drawing only. It has no bearing on the room,
 the listener or an inhabitant's own sight.
 
+On the farthest mesh the colour, depth and shadow passes see the same
+cut. Keep up to eight neighbouring residents in one mesh. Each corner
+retains its own bone row. Put the pelvis position in metres beside
+the clothing state in the [animation texture](https://developer.nvidia.com/gpugems/gpugems3/part-i-geometry/chapter-2-animated-crowd-rendering).
+This lets each person move even on a frame that holds the rig. The
+ordinary individual mesh keeps zero there and moves with its root.
+On a change of level, dress or company, pack the affected group once
+before the camera renders. Update the bounds on every frame.
+
+Unity [culls combined meshes as a whole](https://docs.unity3d.com/6000.0/Documentation/Manual/combining-meshes.html).
+A hidden neighbour may draw and refresh poses while another is in sight.
+Limit admission to 32 m from the first resident. A traveller over 64 m
+away finds a new group. Check every index, dye, bone and row across
+movement, departure and a change to night clothes with
+`./lab check presentation people`. Compare the number of draws and
+triangles for the eye and sun on both sides of a walk through town.
+
 The local open arm and the gripping arm share their cut and bones.
 The first time a weapon is held, skin the right palm and fingers once
 to measure their distance and facing against the 20 mm shaft radius.

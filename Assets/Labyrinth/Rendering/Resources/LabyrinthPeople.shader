@@ -63,6 +63,11 @@ Shader "Labyrinth/People"
             }
             float4 q = float4(v.position, 1);
             p = TransformObjectToWorld(float3(dot(x, q), dot(y, q), dot(z, q)));
+            #ifndef LABYRINTH_STUDIO
+                // A shared mesh is rooted at zero. Each resident still
+                // moves from their own pelvis between poses.
+                p += LOAD_TEXTURE2D(_Bones, int2(193, row)).xyz;
+            #endif
             n = float3(dot(x.xyz, v.normal.xyz), dot(y.xyz, v.normal.xyz), dot(z.xyz, v.normal.xyz));
             // After the last bone: height of the water line on the clothes
             // and how wet it left them.

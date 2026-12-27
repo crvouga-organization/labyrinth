@@ -17,6 +17,7 @@ namespace Labyrinth.Motion
         internal readonly float Hide;       // skin, red + 256 green + 65536 blue
         // Only a change in what is worn in bed needs a second cut.
         public Outfit Night { get; private set; }
+        internal bool IsResident { get; private set; }
 
         // Corners a level of detail uses, renumbered so that a distant
         // person costs only what they show.
@@ -60,6 +61,7 @@ namespace Labyrinth.Motion
             Look day = Look.Of(figure, shape, wardrobe), night = Look.Of(figure, shape, wardrobe, forBed: true);
             var outfit = new Outfit(figure, shape, day, false);
             if (!day.Wears.TrueForAll(night.Wears.Contains)) outfit.Night = new Outfit(figure, shape, night, false);
+            outfit.IsResident = outfit.Night.IsResident = true;
             return outfit;
         }
 

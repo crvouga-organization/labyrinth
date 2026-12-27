@@ -25,6 +25,7 @@ namespace Labyrinth.Motion
         readonly float[] reach;
         Outfit cut;
         FigureRig rig;
+        CrowdGroup group;
         Mesh sleeves, gripping;
         int level = -1;
         float waterline = -1000, soaked;
@@ -110,6 +111,7 @@ namespace Labyrinth.Motion
         public void FirstPerson(bool value)
         {
             if (firstPerson == value) return;
+            LeaveGroup();
             firstPerson = value;
             Cast();
         }
@@ -136,7 +138,7 @@ namespace Labyrinth.Motion
 
         // In the world, but in no picture and no shadow of the last frame.
         public bool Unseen => root.activeSelf && !Drawn;
-        bool Drawn => skin.isVisible || caster.isVisible;
+        bool Drawn => group != null ? group.Drawn : skin.isVisible || caster.isVisible;
 
         // Stagger the existing half-rate distant rigs by row. The person
         // supplying this pose can use the same decision before solving it.
@@ -146,21 +148,40 @@ namespace Labyrinth.Motion
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
             var at = V(pose.Pelvis);
-            root.transform.position = at;
             float far = (at - viewer).sqrMagnitude;
             // A little slack on the way back stops two levels from flickering.
             float slack = level >= 0 ? 1.1f : 1;
             int wanted = far < Square(Near * (level == 0 ? slack : 1)) ? 0 : far < Square(Middle * (level <= 1 ? slack : 1)) ? 1 : 2;
             if (wanted != level)
             {
+                LeaveGroup();
                 level = wanted;
-                int casts = Outfit.Caster(level);
-                if (!meshes[level]) meshes[level] = Upload(cut.Levels[level], row, "Islander");
-                if (!meshes[casts]) meshes[casts] = Upload(cut.Levels[casts], row, "Islander");
-                shell.sharedMesh = meshes[level];
-                outline.sharedMesh = meshes[casts];
-                Cast();
+                if (level == Figure.Levels - 1 && cut.IsResident && !spear && !firstPerson)
+                {
+                    group = crowd.Join(cut, row, pose.Pelvis);
+                    skin.enabled = false;
+                    shade.SetActive(false);
+                }
+                else
+                {
+                    int casts = Outfit.Caster(level);
+                    if (!meshes[level]) meshes[level] = Upload(cut.Levels[level], row, "Islander");
+                    if (!meshes[casts]) meshes[casts] = Upload(cut.Levels[casts], row, "Islander");
+                    shell.sharedMesh = meshes[level];
+                    outline.sharedMesh = meshes[casts];
+                    Cast();
+                }
                 posed = false;
+            }
+            if (group == null) root.transform.position = at;
+            else
+            {
+                if (!group.Figures.Move(row, pose.Pelvis))
+                {
+                    group.Figures.Remove(row);
+                    group = crowd.Join(cut, row, pose.Pelvis);
+                }
+                crowd.Origin(row, pose.Pelvis);
             }
             bool sees = Outfit.OwnArms(firstPerson, pose.Life), armed = pose.SpearAxis.LengthSquared() > .5f;
             if (arms && arms.activeSelf != sees) arms.SetActive(sees);
@@ -221,12 +242,23 @@ namespace Labyrinth.Motion
 
         public void Hide()
         {
+            LeaveGroup();
             if (root.activeSelf) root.SetActive(false);
             posed = false;
         }
 
+        void LeaveGroup()
+        {
+            if (group == null) return;
+            group.Figures.Remove(row);
+            group = null;
+            crowd.Origin(row, default);
+            level = -1;
+        }
+
         void Drop()
         {
+            LeaveGroup();
             for (int i = 0; i < meshes.Length; i++) if (meshes[i]) { Object.Destroy(meshes[i]); meshes[i] = null; }
             if (sleeves) { Object.Destroy(sleeves); sleeves = null; }
             if (gripping) { Object.Destroy(gripping); gripping = null; }

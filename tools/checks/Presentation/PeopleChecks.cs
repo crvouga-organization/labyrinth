@@ -37,6 +37,7 @@ namespace Labyrinth.Checks
             float stretch = 0, skirt = 0;
             string worst = "";
             int count = 0, slings = 0;
+            var neighbours = new Outfit[FigureGroup.Limit];
             void Take(Outfit cut, string who)
             {
                 count++;
@@ -60,6 +61,7 @@ namespace Labyrinth.Checks
                 var shape = BodyShape.Resident(face, height);
                 var clothes = Wardrobe.For(face, 47, age, .08f, (Trade)(id % 6));
                 var cut = Outfit.Resident(People, shape, clothes);
+                if (id < (ulong)neighbours.Length) neighbours[id] = cut;
                 if (CheckSling(cut, Labyrinth.Motion.Look.Of(People, shape, clothes))) slings++;
                 Take(cut, $"resident {id}");
                 if (id % 6 != 0) continue;
@@ -118,7 +120,66 @@ namespace Labyrinth.Checks
             Require(outlines.Count >= 55 && faces.Count >= 40, "identical silhouettes");
             Require(alike > .3f, "two sailors look alike from the far bank");
             Require(stretch < .12f && skirt < .32f, "torn or stretched clothes");
+            CheckNeighbours(neighbours);
             CheckDrench();
+        }
+
+        static void CheckNeighbours(Outfit[] outfits)
+        {
+            var group = new FigureGroup();
+            var visible = new Dictionary<int, Outfit>();
+            var origin = new Vector3(420, 5, -338);
+            void Add(Outfit outfit, int row)
+            {
+                Require(outfit.IsResident, "a change of clothes lost the resident");
+                group.Add(outfit.Levels[^1], row, origin + new Vector3(255 - row, 0, 0), outfit.Shape.DrawSize);
+                visible.Add(row, outfit);
+            }
+            void Check()
+            {
+                Require(group.Changed && group.Count == visible.Count, "missed a resident changing level");
+                var corners = new FigureCorner[group.Vertices];
+                var indices = new ushort[group.Indices];
+                group.Pack(corners, indices);
+                var seen = new HashSet<int>();
+                int at = 0, face = 0;
+                while (at < corners.Length)
+                {
+                    int row = (byte)corners[at].Kind;
+                    Require(seen.Add(row), "resident drawn twice");
+                    var cut = visible[row].Levels[^1];
+                    for (int j = 0; j < cut.Corners.Length; j++)
+                    {
+                        var source = cut.Corners[j];
+                        Require((source.Kind & 255) == 0, "the shared outfit kept a pose");
+                        source.Kind |= (uint)row;
+                        Require(source.Equals(corners[at + j]), "lost the resident's own clothes or bones");
+                    }
+                    foreach (ushort index in cut.Faces)
+                        Require(indices[face++] == at + index, "faces crossed between residents");
+                    at += cut.Corners.Length;
+                }
+                Require(seen.Count == visible.Count && face == indices.Length, "incomplete distant residents");
+            }
+            Add(outfits[0], 255);
+            Require(!group.Fits(outfits[1].Levels[^1], origin + 50 * Vector3.UnitZ), "batched across the harbour");
+            for (int i = 1; i < outfits.Length; i++) Add(outfits[i], 255 - i);
+            Require(!group.Fits(outfits[0].Levels[^1], origin), "overflowed the group");
+            Check();
+            group.Measure(out var low, out var high);
+            Require(group.Move(253, origin + 11 * Vector3.UnitZ), "a local step split the group");
+            group.Measure(out var movedLow, out var movedHigh);
+            Require(!group.Changed && movedLow.X == low.X && movedHigh.Z > high.Z + 10,
+                "a step either rebuilt the clothes or left the resident outside the bounds");
+            Require(!group.Move(253, origin + 80 * Vector3.UnitZ), "a traveller stretched the group across town");
+            group.Remove(253);
+            visible.Remove(253);
+            Check();
+            Add(outfits[2].Night, 253);
+            Check();
+            foreach (int row in visible.Keys) group.Remove(row);
+            visible.Clear();
+            Check();
         }
 
         static void CheckFigureFile()
