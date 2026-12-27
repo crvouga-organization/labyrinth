@@ -287,14 +287,7 @@ namespace Labyrinth.Art
                     if (edge.Other == a) return edge.Cut;
                     id = edge.Next;
                 }
-                bool interior = false;
-                if (outer < accepted.Count)
-                {
-                    var v = vertices[a]; var w = vertices[b];
-                    var middle = new Point((v.X+w.X)*.5f,(v.Z+w.Z)*.5f);
-                    interior = Nearest(middle,outer,accepted.Count) >= .0001f;
-                }
-                int made = Crease(a,b,interior);
+                int made = Crease(a,b,outer);
                 // Zero terminates a chain. A cut of -1 is a recorded
                 // decision to keep this edge intact on both faces.
                 decided.Add(new SplitEdge(a,made,first));
@@ -312,16 +305,15 @@ namespace Labyrinth.Art
                 var v = vertices[a]; var w = vertices[b];
                 accepted.Push(new Edge(new Point(v.X,v.Z),new Point(w.X,w.Z),v.Y,w.Y));
             }
-            float Nearest(Point p, int from, int to)
+            bool OnBoundary(Point p, int from)
             {
-                float best = float.MaxValue;
-                for (int i = from; i < to; i++)
+                for (int i = from; i < accepted.Count; i++)
                 {
                     ref Edge e = ref accepted.Edges[i];
                     Point ab = e.B-e.A, rel = p-e.A;
-                    best = Min(best,(rel-ab*Rules.Clamp(rel.Dot(ab)/Max(.00001f,ab.Squared),0,1)).Length);
+                    if ((rel-ab*Rules.Clamp(rel.Dot(ab)/Max(.00001f,ab.Squared),0,1)).Length < .0001f) return true;
                 }
-                return best;
+                return false;
             }
             void Divide(int a, int b, int c, int d, int e)
             {
@@ -349,7 +341,7 @@ namespace Labyrinth.Art
                 float u = v.X-w.X, t = v.Z-w.Z;
                 return u*u+t*t;
             }
-            int Crease(int a, int b, bool interior)
+            int Crease(int a, int b, int outer)
             {
                 // Halves and quarters on the same 1/1024 m lattice preserve collinearity
                 // through recursion, even on the long thin transition faces.
@@ -375,7 +367,11 @@ namespace Labyrinth.Art
                 if (length2 <= 9 && u*1024%4 == 0 && t*1024%4 == 0)
                     fraction = split < 1f/3 ? .25f : split > 2f/3 ? .75f : .5f;
                 float px = v.X+u*fraction, pz = v.Z+t*fraction;
-                if (interior && Folds(new Point(px,pz))) return -1;
+                // Only a proposed cut can fold a face. The candidate
+                // search above never changes the accepted boundary.
+                if (outer < accepted.Count &&
+                    !OnBoundary(new Point((v.X+w.X)*.5f,(v.Z+w.Z)*.5f),outer) &&
+                    Folds(new Point(px,pz))) return -1;
                 return Extra(px,pz);
 
                 void Check(float at)

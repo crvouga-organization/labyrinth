@@ -204,6 +204,10 @@ The tilted survey can put a ridge between two ground samples. The fitter
 tests each edge in a canonical direction and records the decision under
 its higher numbered vertex. A short list of neighbours in mesh pages
 holds both cuts and intact edges. Both faces read the same result.
+Only an edge that needs a cut can fold a new face. Check the midpoint
+against the accepted boundary after finding the cut, and stop at the
+first boundary segment within 0.1 mm. Keep the candidate test and the
+fold test at their original positions on the edge.
 No island-sized edge table needs to be copied when a page fills. The
 position lookup still joins corners that meet at the same place.
 `SurveyFold` in the ingredient checks raises an isolated ridge, checks
