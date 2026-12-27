@@ -318,6 +318,32 @@ test('mixed duration and outstanding nodes stay bounded even when callbacks stal
   assert.ok(ctx.plays.every(node => !node.gain));
 });
 
+test('a 340 ms reserve consolidates small appends without interrupting the active source', () => {
+  const { contexts, lead, submit, close } = fixture(true, 96000);
+  lead();
+  const [ctx] = contexts;
+  assert.equal(submit(17 * 960), 1);
+  const start = ctx.plays[0].at;
+  for (let i = 1; i <= 17; i++) {
+    ctx.currentTime += .02;
+    // The safe prefix lasts 65 ms. The 260 ms already in the queue
+    // matches the mixer exactly. Only the final block is new.
+    assert.equal(submit(14 * 960, 16, 13 * 960, 13 * 960), 1);
+    assert.ok(Math.abs(lead() - .345) < 1e-8);
+    if (i === 12) {
+      const tail = ctx.plays[i];
+      assert.equal(tail.buffer.length, 14 * 960);
+      assert.ok(Math.abs(tail.at - start - .300) < 1e-8);
+      assert.equal(ctx.plays[0].stopAt, tail.at);
+      assert.ok(ctx.plays[0].gain);
+      assert.ok(ctx.plays.slice(1, i).every(source => !source.gain));
+    } else assert.equal(ctx.plays[i].buffer.length, 960);
+  }
+  ctx.plays[0].onended();
+  close();
+  assert.ok(ctx.plays.every(source => !source.gain));
+});
+
 test('a full slow-display reserve accepts replacement audio but no excess duration', () => {
   const { contexts, lead, submit, close } = fixture(true, 96000);
   lead();

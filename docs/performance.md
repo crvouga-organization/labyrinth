@@ -599,14 +599,23 @@ clothes keep their original shading. Check all five digits with
 
 `BrowserMix` measures consumption in seconds on the Web Audio clock.
 Once several callbacks arrive late, a second stall can follow even after
-40 ordinary frames. Keep 160–300 ms of forecast for 800 ms after a stall
+40 ordinary frames. Keep 160 ms of forecast for 800 ms after a stall
 or a repeated late callback. The regular decay takes over afterwards.
+The four-player market watch showed a 24 ms frame as the only warning
+of a 69 ms interval. A slip over 22 ms between two short callbacks
+keeps 86 ms of forecast for six seconds. A long block over 120 ms
+increases the short-lived busy forecast to 320 ms for the next 24
+seconds. This covers the spacing of repeat stalls during recording.
+The long block alone does not keep that much sound queued once the
+display recovers. A first unexpected stop can still exhaust the mix.
 On fast displays the crossing also showed isolated stalls over eight
 seconds apart. If a callback exceeds 25 ms between two shorter than
 23 ms, retain a forecast of 1.5 times the gap, bounded to 68–160 ms,
 for 12 seconds. A sustained fall to 30 Hz does not trigger this.
-New contacts can replace the unplayed tail beyond the first 60–80 ms,
-or 40–60 ms once only the intermittent reserve remains.
+New contacts can replace the unplayed tail beyond the first 60–80 ms
+under load. Once only the intermittent reserve remains, that falls
+to 40–60 ms, or 32–52 ms for small slips. These are mixer times before
+propagation and playback on the output device.
 The mixer keeps that stereo tail. When no new voice started in it,
 [Web Audio](https://web.dev/articles/audio-scheduling) can keep the
 scheduled samples and append only the new part on the same clock.
@@ -614,7 +623,8 @@ Even with an attack, retain the identical samples up to its first
 arrival, including propagation time. Use the original mixer frame number
 when reporting a late attack. A 160 ms reserve occupies eight blocks
 plus the one playing. Consolidate the tail at twelve outstanding sources,
-leaving four slots for late callbacks. A replacement can cross multiple
+leaving four slots for late callbacks even when the reserve grows to
+seventeen blocks. A replacement can cross multiple
 sources. [Stopping one before its start](https://developer.mozilla.org/en-US/docs/Web/API/AudioScheduledSourceNode/stop)
 lets us disconnect it immediately. Leave a partially played source
 connected through the cut so that no gap opens before the new attack.

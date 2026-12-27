@@ -75,19 +75,20 @@ namespace Labyrinth.Checks
             var browser = new BrowserMix(7, timbres);
             int clock = 0, until = 0;
             const int frame = MixRate / 60;
-            void Advance(int samples, bool strike = false)
+            void Advance(int samples, double attack = 0)
             {
                 int prior = clock / 128 * 128;
                 clock += samples;
                 int now = clock / 128 * 128;
                 double lead = Math.Max(0, until - now) / (double)MixRate;
                 browser.Begin(default, lead, (now - prior) / (double)MixRate);
-                if (strike) Require(browser.Emit(new SoundContact(Cue.Thrust, default, 0)), "lost strike");
+                if (attack > 0) Require(browser.Emit(new SoundContact(Cue.Thrust, default, 0)), "lost strike");
                 browser.Render(out int count, out int overlap);
-                if (strike)
+                if (attack > 0)
                 {
                     double delay = lead - overlap / (double)MixRate;
-                    Require(browser.Unchanged(overlap) == 0 && overlap > 0 && delay >= .0399 && delay <= .0601,
+                    Require(browser.Unchanged(overlap) == 0 && overlap > 0 &&
+                            delay >= attack - .0001 && delay <= attack + .0201,
                         $"isolated stalls delayed the strike by {delay * 1000:F1} ms");
                 }
                 if (count > 0) until = Math.Max(until, now + MixRate / 200) + count - overlap;
@@ -95,11 +96,41 @@ namespace Labyrinth.Checks
             }
             for (int i = 0; i < 60; ++i) Advance(frame);
             Advance(11 * MixRate / 100);
-            for (int i = 0; i < 480; ++i) Advance(frame, strike: i == 300);
+            for (int i = 0; i < 480; ++i) Advance(frame, attack: i == 300 ? .040 : 0);
             Require(until - clock >= 155 * MixRate / 1000, "missed the second isolated gap");
             Advance(15 * MixRate / 100);
             for (int i = 0; i < 14 * 60; ++i) Advance(frame);
             Require(until - clock < .075 * MixRate && browser.Dropped == 0, "intermittent reserve never cleared");
+
+            // A 24 ms callback was the only warning before a 69 ms gap
+            // during the four-player market watch. Keep new attacks close.
+            const int ms = MixRate / 1000;
+            Advance(24 * ms);
+            for (int i = 0; i < 3 * 60; ++i) Advance(frame, attack: i == 120 ? .032 : 0);
+            Require(until - clock >= 90 * ms && until - clock <= 130 * ms, "brief warning went unused");
+            Advance(69 * ms);
+
+            // In the recorded walk, stalls of 202, 314 and 295 ms were
+            // separated by 18 and 21 seconds. Recreate the intermittent
+            // load before a repeat. Stable frames in between stay short.
+            Advance(202 * ms);
+            for (int i = 0; i < 18 * 60; ++i) Advance(frame);
+            Require(until - clock < 75 * ms, "kept a large reserve on a smooth display");
+            void Repeat(int gap)
+            {
+                for (int i = 0; i < 12; ++i) Advance((i % 2 == 0 ? 24 : 27) * ms);
+                for (int i = 0; i < 12; ++i) Advance(21 * ms);
+                Advance(frame, attack: .060);
+                Require(until - clock >= (gap + 8) * ms, "recording stalled a second time without cover");
+                Advance(gap * ms);
+            }
+            Repeat(314);
+            for (int i = 0; i < 20 * 60; ++i) Advance(frame);
+            Repeat(295);
+            for (int i = 0; i < 25 * 60; ++i) Advance(frame);
+            for (int i = 0; i < 12; ++i) Advance((i % 2 == 0 ? 24 : 27) * ms);
+            Require(until - clock >= 160 * ms && until - clock <= 205 * ms && browser.Dropped == 0,
+                "past stalls left a long reserve behind");
         }
 
         static void MarketCadence(ContactTimbres timbres)
