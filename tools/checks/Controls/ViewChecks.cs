@@ -22,7 +22,47 @@ namespace Labyrinth.Checks
             public Works Works => throw new NotSupportedException();
             public Farm Farm => throw new NotSupportedException();
             public Climate Climate => throw new NotSupportedException();
-            public Surface Sample(Point p) => throw new NotSupportedException();
+            public Func<Point, Surface> Bank;
+            public Surface Sample(Point p) => Bank == null ? throw new NotSupportedException() : Bank(p);
+        }
+
+        static void CheckStandingFeet()
+        {
+            var at = new Point(18, 21);
+            int samples = 0;
+            Surface Rise(Point p)
+            {
+                ++samples;
+                return new Surface(.2f * (p.X - at.X), 0, 0, 0, 0, 0, 0, default);
+            }
+            var shore = new ControlIsland { Seed = 7, Bank = Rise };
+            var feet = new StandingFeet();
+            var away = new BoatPose(new Point(0, -10), 0);
+            feet.Resolve(shore, away, default, at, 0, 0, out var left, out var right);
+            int surveyed = samples;
+            Require(surveyed > 0 && left.Y < 0 && right.Y > 0, "two soles did not follow a cross slope");
+            for (int i = 0; i < 3600; i++)
+            {
+                feet.Resolve(shore, away, default, at, 0, 0, out var a, out var b);
+                Require(a.Y == left.Y && b.Y == right.Y && a.Gradient.X == left.Gradient.X, "a resting tangent drifted");
+            }
+            var below = new BoatPose(at, 0);
+            feet.Resolve(shore, below, new Ride(.08f, 0, 0), at, 0, 0, out left, out right);
+            Require(left.Id == 1 && right.Y == .08f, "a launch arriving underfoot inherited the bank");
+            feet.Resolve(shore, below, new Ride(.04f, .02f, 0), at, 0, 0, out left, out right);
+            Require(left.Y == .04f && right.Gradient.Z == .02f, "the launch stopped following the swell");
+            feet.Resolve(shore, away, default, at, 0, 0, out left, out right);
+            Require(samples == surveyed && left.Id == 0 && right.Y > 0, "resampled unmoved feet or retained the launch");
+            feet.Resolve(shore, away, default, at, 0, MathF.PI, out left, out right);
+            Require(left.Y > 0 && right.Y < 0, "turning left the feet on the old slope");
+            var step = at + new Point(.22f, 0);
+            feet.Resolve(shore, away, default, step, 0, MathF.PI, out left, out right);
+            Require(right.Y > 0, "a step did not move the supports");
+            feet.Resolve(shore, away, default, step, 1, MathF.PI, out left, out right);
+            Require(left.Y == 1 && right.Y == 1, "a raised floor inherited the bank");
+            var next = new ControlIsland { Seed = shore.Seed, Bank = _ => new Surface(1.1f, 0, 0, 0, 0, 0, 0, default) };
+            feet.Resolve(next, away, default, step, 1, MathF.PI, out left, out right);
+            Require(left.Y == 1.1f && right.Y == 1.1f, "a newly mounted island inherited the old floor");
         }
 
         static PlaySnapshot OnDeck(IIsland island, ulong tick, uint run = 0)
@@ -35,6 +75,7 @@ namespace Labyrinth.Checks
 
         static void ControlFrames()
         {
+            CheckStandingFeet();
             var preferences = new Preferences { DeckMotion = 0 };
             var island = new ControlIsland { Seed = 7 };
             var counter = OnDeck(island, 0);

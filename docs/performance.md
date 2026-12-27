@@ -238,6 +238,17 @@ even if the bodies did not change. Run `./lab check presentation` for
 the boundary, largest shoal, unchanged pose and small colony. Compare
 actual WebGL array uploads and drawn index counts during a crossing.
 
+### Where people stand
+
+The two support planes follow the exact sole position in metres, bearing
+and floor of each sailor and resident. A slope needs eleven height samples
+to establish the planes. `StandingFeet` reuses those planes only while the
+person and mounted island are the same and all three inputs hold. The
+launch always gets the first test, including its live pitch, roll and
+heave. A planted foot can still query the ground beyond its local tangent.
+The controls check turns on a bank, moves onto a raised floor, brings a
+moving launch underneath and changes charts at the same location.
+
 ### Sound between frames
 
 `BrowserMix` measures consumption in seconds on the Web Audio clock.
