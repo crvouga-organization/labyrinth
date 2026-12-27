@@ -1,5 +1,5 @@
 using System; using System.IO; using System.Threading.Tasks;
-using Labyrinth.Art; using Labyrinth.Contracts;
+using Labyrinth.Art; using Labyrinth.Contracts; using Labyrinth.Rendering;
 namespace Studio {
 internal static partial class Shot {
   // The leaf pages and the slow change over tens of metres, with the mips the
@@ -20,5 +20,6 @@ internal static partial class Shot {
     pack.Texture("_LabVein", "array", "rgba8", size, size, count, vein, mips: levels, generate: false);
     var (fields, marks) = Labyrinth.Baking.Macro.Draw();
     pack.Texture("_LabMacro", "2d", "rgba8", 512, 512, 1, fields); pack.Texture("_LabMarks", "2d", "rgba8", 512, 512, 1, marks);
+    pack.Texture("_LabLattice", "2d", "r8", SurfaceNoise.Side, SurfaceNoise.Side, 1, SurfaceNoise.Table(), generate: false);
   }
 }}
