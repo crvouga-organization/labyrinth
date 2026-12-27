@@ -150,6 +150,7 @@ namespace Labyrinth.Player
             FrameCosts.Mark(FramePart.District);
             animals.Observe(f);
             if (sound != null) Listen(f, contacts);
+            FrameCosts.Mark(FramePart.Listener);
             people.Show(f, contacts, dt, district.Contacts);
             district.ShowTrophies(b.EarlierVoyages, observed:b.Won && people.Recorded);
             FrameCosts.Mark(FramePart.People);
@@ -176,9 +177,11 @@ namespace Labyrinth.Player
             }
             crowd.Upload();
             animals.PressWildlife(district.Contacts);
+            FrameCosts.Mark(FramePart.Upload);
             district.ShowContacts();
-            Wet(f, contacts);
             FrameCosts.Mark(FramePart.Contacts);
+            Wet(f, contacts);
+            FrameCosts.Mark(FramePart.Water);
         }
 
         // Whatever touches the water leaves a mark on it.

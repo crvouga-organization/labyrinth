@@ -9,7 +9,11 @@ namespace Labyrinth.Player
     // For the private Web player. Chrome records the whole WebAssembly
     // callback, including waits for the driver. Time the work up to the
     // end of the camera as well, without retaining any game state.
-    internal enum FramePart { Begin, Seat, District, People, Animals, Hunt, Residents, Contacts, Panel, Camera }
+    internal enum FramePart
+    {
+        Begin, Room, Seat, District, Listener, People, Animals, Hunt, Residents,
+        Upload, Contacts, Water, Panel, Before, Camera
+    }
 
     internal static class FrameCosts
     {

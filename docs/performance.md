@@ -44,6 +44,16 @@ and other work outside these spans still count toward total startup.
 Compare with the program calls in the same run before attributing a slow
 frame to shader compilation.
 
+Every 300 presented frames a private validation player records average
+and peak wall time in microseconds. `Room` ends with the current snapshot.
+`Listener` includes animal observation and listening. `Upload` includes
+the guardians and crowd. `Contacts` covers the small contact map and
+the ground cover it moves. `Water` ends after wakes and splashes. The
+time after the panel and before the camera begins is separate from
+`Camera`, which runs between the two render pipeline events. Older
+nine-part samples include that gap in `Camera`. These are elapsed spans
+on one thread and include waits. Use the GPU query for graphics time.
+
 Select **High** on both builds for a fixed comparison. The Web player
 sets the [Universal Render Pipeline render scale](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/urp-reference/universalrp-asset)
 when the camera dimensions change. Through 5.76 million pixels High uses

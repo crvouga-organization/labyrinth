@@ -108,6 +108,9 @@ namespace Labyrinth.Player
             Application.wantsToQuit += WantsToQuit;
             Application.deepLinkActivated += OpenDocument;
             RenderPipelineManager.endCameraRendering += Rendered;
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            RenderPipelineManager.beginCameraRendering += Rendering;
+#endif
 
             lens = new GameObject("Deck camera", typeof(Camera)).GetComponent<Camera>();
             lens.transform.SetParent(transform, false);
@@ -691,6 +694,7 @@ namespace Labyrinth.Player
             mountedThisFrame = false;
             FrameCosts.Mark(FramePart.Begin);
             frame = voyage.Update(elapsed, Settings, ReviewOutput != null ? BeforeAdvance : null);
+            FrameCosts.Mark(FramePart.Room);
             if (district == null || district.Island != frame.Current.Island || district.Run != frame.Current.Run)
             {
                 Release();
@@ -742,6 +746,13 @@ namespace Labyrinth.Player
             if (ui.Meter.Shown) ui.Meter.Show(Time.unscaledDeltaTime, district.Count(view));
             FrameCosts.Mark(FramePart.Panel);
         }
+
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+        void Rendering(ScriptableRenderContext context, Camera camera)
+        {
+            if (camera == lens) FrameCosts.Mark(FramePart.Before);
+        }
+#endif
 
         void Rendered(ScriptableRenderContext context, Camera camera)
         {
@@ -938,6 +949,9 @@ namespace Labyrinth.Player
             Application.wantsToQuit -= WantsToQuit;
             Application.deepLinkActivated -= OpenDocument;
             RenderPipelineManager.endCameraRendering -= Rendered;
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            RenderPipelineManager.beginCameraRendering -= Rendering;
+#endif
             if (rendererUI) rendererUI.UnregisterUIReloadCallback(Mount);
             Shutdown();
             installed?.Dispose();
