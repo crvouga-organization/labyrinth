@@ -34,6 +34,7 @@ namespace Labyrinth.Rendering
                 x += w * a * d; y += w * b * d; z += w * c * d; one += w * d * d;
             }
 
+            public void Constant(double d, double w) => one += w * d * d;
             public void Weigh(double w) => weight += w;
 
             public void Add(in Quadric q)
@@ -82,9 +83,9 @@ namespace Labyrinth.Rendering
         // collapsing and has not changed since.
         double[] stands = Array.Empty<double>(), faded = Array.Empty<double>();
         bool[] calm = Array.Empty<bool>();
-        readonly List<ulong> order = new List<ulong>();
+        ulong[] order = Array.Empty<ulong>(), work = Array.Empty<ulong>();
         readonly List<(int From, int To)> edges = new List<(int, int)>();
-        readonly List<(int At, int End)> heads = new List<(int, int)>();
+        readonly int[] bins = new int[256];
         int used;                                           // face corners in use
         int slots;                                          // the table's size, less one
 
@@ -118,13 +119,23 @@ namespace Labyrinth.Rendering
             {
                 int before = used;
                 if (pass != 0) Around(); // Prepare already indexed the original faces.
-                order.Clear(); edges.Clear();
+                edges.Clear();
                 yield return pass;
                 for (int f = 0; f < used; f += 3 * Slice) { Gather(f, Math.Min(f + 3 * Slice, used), limit); yield return pass; }
                 Settle();
                 yield return pass;
-                for (int i = 0; i < order.Count; i += 10 * Slice) { Sort(i, Math.Min(i + 10 * Slice, order.Count)); yield return pass; }
-                for (int i = 0; i < order.Count; i += Slice) { Collapse(i, Math.Min(i + Slice, order.Count)); yield return pass; }
+                if (edges.Count <= 128) Array.Sort(order, 0, edges.Count);
+                else
+                {
+                    Room(ref work, edges.Count);
+                    for (int shift = 32; shift < 64; shift += 8)
+                    {
+                        OrderByte(order, work, bins, edges.Count, shift);
+                        (order, work) = (work, order);
+                        yield return pass;
+                    }
+                }
+                for (int i = 0; i < edges.Count; i += Slice) { Collapse(i, Math.Min(i + Slice, edges.Count)); yield return pass; }
                 Tidy();
                 if (used > before * .97f) break;
             }
@@ -320,7 +331,8 @@ namespace Labyrinth.Rendering
                     double ab = held[a] ? double.MaxValue : Cost(a, b, limit), ba = held[b] ? double.MaxValue : Cost(b, a, limit);
                     double cost = Math.Min(ab, ba);
                     if (cost > limit) continue;
-                    order.Add((ulong)(uint)BitConverter.SingleToInt32Bits((float)cost) << 32 | (uint)edges.Count);
+                    if (order.Length == edges.Count) Array.Resize(ref order, Math.Max(128, 2 * edges.Count));
+                    order[edges.Count] = (ulong)(uint)BitConverter.SingleToInt32Bits((float)cost) << 32 | (uint)edges.Count;
                     edges.Add(ab <= ba ? (a, b) : (b, a));
                 }
         }
@@ -330,24 +342,27 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < places; i++) calm[i] = true;
             foreach (var (from, to) in edges) calm[from] = calm[to] = false;
             Array.Clear(busy, 0, places);
-            heads.Clear();
         }
 
-        // Sorted in stretches, and merged as they are taken. No two keys are
-        // alike, so no sort may differ.
-        void Sort(int from, int to)
+        // Gather appends the edge numbers in increasing order. A stable
+        // sort on just the four cost bytes therefore preserves the same
+        // tie break without merging the heads at every collapse.
+        internal static void OrderByte(ulong[] order, ulong[] work, int[] bins, int count, int shift)
         {
-            order.Sort(from, to - from, null);
-            heads.Add((from, to));
-        }
-
-        ulong Next()
-        {
-            int best = 0;
-            for (int i = 1; i < heads.Count; i++) if (order[heads[i].At] < order[heads[best].At]) best = i;
-            var (at, end) = heads[best];
-            if (at + 1 < end) heads[best] = (at + 1, end); else heads.RemoveAt(best);
-            return order[at];
+            Array.Clear(bins, 0, bins.Length);
+            for (int i = 0; i < count; i++) ++bins[(int)((order[i] >> shift) & 255)];
+            int sum = 0;
+            for (int i = 0; i < bins.Length; i++)
+            {
+                int size = bins[i];
+                bins[i] = sum;
+                sum += size;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                ulong key = order[i];
+                work[bins[(int)((key >> shift) & 255)]++] = key;
+            }
         }
 
         double Cost(int from, int to, double limit)
@@ -385,6 +400,7 @@ namespace Labyrinth.Rendering
             for (int k = 0, r = around * Paints * 4, dye = seat[to] * Paints; k < Paints; k++, r += 4)
             {
                 double s = dyes[dye + k];
+                if (s == 0) continue;
                 sum += s * (s * weight - 2 * (runs[r] * p.X + runs[r + 1] * p.Y + runs[r + 2] * p.Z + runs[r + 3]));
             }
             return Math.Max(0, sum / weight);
@@ -403,6 +419,18 @@ namespace Labyrinth.Rendering
             for (int k = 0; k < Paints; k++)
             {
                 double s = dyes[ia + k], t = dyes[ib + k], w = dyes[ic + k];
+                // The same value at all corners has zero slope.
+                // Only its intercept contributes to the paint error.
+                if (s == t && t == w)
+                {
+                    if (s == 0) continue;
+                    all.Constant(s, twice);
+                    double flat = twice * s;
+                    runs[(p * Paints + k) * 4 + 3] += flat;
+                    runs[(q * Paints + k) * 4 + 3] += flat;
+                    runs[(o * Paints + k) * 4 + 3] += flat;
+                    continue;
+                }
                 Vector3 slope = u * (float)(t - s) + v * (float)(w - s);
                 double d = s - Vector3.Dot(slope, a);
                 all.Add(slope, d, twice);
@@ -420,7 +448,7 @@ namespace Labyrinth.Rendering
         {
             for (int i = start; i < end; i++)
             {
-                var (from, to) = edges[(int)(uint)Next()];
+                var (from, to) = edges[(int)(uint)order[i]];
                 if (busy[from] || busy[to] || !Clean(from, to)) continue;
                 errors[to].Add(errors[from]);
                 stands[to] = faded[to] = -1;

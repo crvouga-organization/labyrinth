@@ -192,6 +192,14 @@ triangles at the edge of the frame. Compare the visible and shadow
 submissions as well as the whole district in `scene --levels`. The
 nearest level must keep every face and all levels keep the shared seams.
 
+During loading the reducer ranks candidate edges by the same error and
+original edge number. A stable [radix sort](https://xlinux.nist.gov/dads/HTML/radixsort.html)
+of the four cost bytes replaces repeated searches across sorted runs.
+Equal costs keep their original order. A paint channel constant across a
+triangle has zero gradient, so only its intercept needs accumulating.
+The level checks compare repeated costs with the full two-key sort and
+verify painted ground, seams, walls and disappearing small pieces.
+
 The tilted survey can put a ridge between two ground samples. The fitter
 tests each edge in a canonical direction and records the decision under
 its higher numbered vertex. A short list of neighbours in mesh pages

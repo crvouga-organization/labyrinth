@@ -15,6 +15,7 @@ namespace Labyrinth.Checks
         // a made-up wall whose right answers are known.
         static void CheckLevels()
         {
+            CheckCollapseOrder();
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             // Same extent and faces. A continuous hillside can afford to
             // keep these cells together. Houses must still cull separately.
@@ -26,6 +27,31 @@ namespace Labyrinth.Checks
             CheckLevelRule();
             CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline(); CheckCoverBounds();
             CheckPaintedCorner();
+        }
+
+        // Equal-cost edges must keep the order in which the surface
+        // supplied them. Try a long run of ties and reuse the pages.
+        static void CheckCollapseOrder()
+        {
+            var a = new ulong[16541];
+            var b = new ulong[a.Length];
+            var bins = new int[256];
+            foreach (int count in new[] { a.Length, 129, 513, a.Length - 1 })
+            {
+                for (int i = 0; i < count; ++i)
+                {
+                    float cost = i % 3 == 0 ? 0 : i % 5 != 0 ? .0144f : Rules.Unit((ulong)i, 7) * .01f;
+                    a[i] = (ulong)(uint)BitConverter.SingleToInt32Bits(cost) << 32 | (uint)i;
+                }
+                var expected = (ulong[])a.Clone();
+                Array.Sort(expected, 0, count);
+                for (int shift = 32; shift < 64; shift += 8)
+                {
+                    Reducer.OrderByte(a, b, bins, count, shift);
+                    (a, b) = (b, a);
+                }
+                Require(a.SequenceEqual(expected), "the cost sort changed a tie or the next page");
+            }
         }
 
         static void CheckPaintedCorner()
