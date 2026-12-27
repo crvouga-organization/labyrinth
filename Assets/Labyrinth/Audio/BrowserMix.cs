@@ -28,6 +28,9 @@ namespace Labyrinth.Audio
         }
 
         internal int Dropped => dropped + (patch?.Dropped ?? 0);
+        // After Render, only an onset in the retained samples requires
+        // replacing a sound already scheduled on the browser's clock.
+        internal bool TailChanged => inserted != 0;
 
         internal void Pause()
         {

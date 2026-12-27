@@ -61,7 +61,8 @@ function fixture(active = false, limit = 11520) {
   const lead = (volume = .6, paused = 0) => api.LabyrinthSoundLead(id, volume, paused);
   const elapsed = () => api.LabyrinthSoundElapsed(id);
   const remaining = () => api.LabyrinthSoundRemaining(id);
-  const submit = (frames = 960, ptr = 16, overlap = 0) => api.LabyrinthSoundWrite(id, ptr, frames, overlap);
+  const submit = (frames = 960, ptr = 16, overlap = 0, append = 0) =>
+    api.LabyrinthSoundWrite(id, ptr, frames, overlap, append);
   return { window, document, vm, contexts, lead, elapsed, remaining, submit, close: () => api.LabyrinthSoundClose(id) };
 }
 
@@ -175,6 +176,32 @@ test('each stereo packet is copied once and scheduled against the audio clock', 
   assert.ok(Math.abs(ctx.plays[2].at - ctx.currentTime - .005) < 1e-8);
   close();
   assert.equal(ctx.plays[2].stopped, true);
+});
+
+test('append only new stereo samples until a contact changes the queued sound', () => {
+  const { contexts, vm, lead, submit, close } = fixture(true);
+  lead();
+  const [ctx] = contexts;
+  assert.equal(submit(5760), 1);
+  const [first] = ctx.plays;
+  vm.HEAPF32.set([.5, -.25, .75, -.125], 4 + 2 * 2880);
+  assert.equal(submit(3840, 16, 2880, 1), 1);
+  const second = ctx.plays[1];
+  assert.equal(second.buffer.length, 960);
+  assert.deepEqual([...second.buffer.data[0].slice(0, 2)], [.5, .75]);
+  assert.deepEqual([...second.buffer.data[1].slice(0, 2)], [-.25, -.125]);
+  assert.equal(first.stopped, undefined);
+  assert.equal(second.at, first.at + .12);
+  const before = lead();
+  assert.equal(submit(3840, 16, 3840, 1), 1);
+  assert.equal(ctx.plays.length, 2);
+  assert.equal(submit(3840, 16, 3840), 1);
+  const replacement = ctx.plays[2];
+  assert.equal(first.stopAt, replacement.at);
+  assert.equal(second.stopAt, replacement.at);
+  assert.ok(Math.abs(replacement.at - first.at - .06) < 1e-8);
+  assert.ok(Math.abs(lead() - before) < 1e-8);
+  close();
 });
 
 test('a contact can replace only the unplayed tail without extending or doubling it', () => {

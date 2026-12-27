@@ -121,7 +121,7 @@ mergeInto(LibraryManager.library, {
 
   // Zero signals failure. Success returns one plus the prefix skipped.
   LabyrinthSoundWrite__deps: ['$LabyrinthSound'],
-  LabyrinthSoundWrite: function (id, ptr, frames, overlap) {
+  LabyrinthSoundWrite: function (id, ptr, frames, overlap, append) {
     var bus = LabyrinthSound.buses[id];
     if (!bus || !bus.enabled || !bus.focus || document.hidden || !bus.context || !bus.gain ||
         bus.context.state !== 'running' || bus.reset || frames <= 0 || frames > bus.limit ||
@@ -131,9 +131,18 @@ mergeInto(LibraryManager.library, {
     if (bus.nodes.length >= 16 || Math.max(0, bus.until - ctx.currentTime) +
         (frames - overlap) / bus.rate > bus.limit / bus.rate + 0.01) return 0;
     try {
+      var sample = ptr >>> 2;
+      // The retained music and ambience already play at exactly these
+      // sample times. Leave them there unless a contact changed them.
+      // A deep queue still needs consolidation to bound live sources.
+      if (append && overlap && bus.nodes.length < 8) {
+        if (frames === overlap) return 1;
+        sample += 2 * overlap;
+        frames -= overlap;
+        overlap = 0;
+      }
       var buffer = ctx.createBuffer(2, frames, bus.rate);
       var left = buffer.getChannelData(0), right = buffer.getChannelData(1);
-      var sample = ptr >>> 2;
       for (var i = 0; i < frames; i++) {
         left[i] = HEAPF32[sample++];
         right[i] = HEAPF32[sample++];

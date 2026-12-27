@@ -152,6 +152,7 @@ namespace Labyrinth.Checks
                 control.Refresh(remaining);
                 float[] hear = live.Render(out int frames, out int overlap);
                 float[] bed = control.Render(out int otherFrames, out int otherOverlap);
+                Require(live.TailChanged && !control.TailChanged, $"failed to distinguish queued {kind} from unchanged stereo");
                 double wait = remaining - overlap / (double)MixRate;
                 int onset = 0;
                 while (onset < 2 * frames && hear[onset] == bed[onset]) ++onset;
