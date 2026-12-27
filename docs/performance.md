@@ -633,6 +633,12 @@ original edge number. A stable [radix sort](https://xlinux.nist.gov/dads/HTML/ra
 of the four cost bytes replaces repeated searches across sorted runs.
 Equal costs keep their original order. A paint channel constant across a
 triangle has zero gradient, so only its intercept needs accumulating.
+When scoring an edge, each nonzero channel at the destination contributes
+one more term. Record their indices once per corner in the space previously
+used for the position lookup. Keep their original order, followed by the
+normal, so a tie between edges still resolves the same way. The flat grid
+check switches between full, sparse and empty paint, then adds one sharp
+spot that must survive reduction.
 The level checks compare repeated costs with the full two-key sort and
 verify painted ground, seams, walls and disappearing small pieces.
 

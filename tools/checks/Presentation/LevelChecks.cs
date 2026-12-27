@@ -32,6 +32,7 @@ namespace Labyrinth.Checks
             CheckLevelRule();
             CheckLamps(); CheckSpare(); CheckTreePasses(); CheckBearings(); CheckSkyline(); CheckCoverBounds();
             CheckPaintedCorner();
+            CheckGroundPaint();
         }
 
         static void CheckPairs(Shape land, float split, bool columns)
@@ -111,6 +112,34 @@ namespace Labyrinth.Checks
                 first.Corners[0].Position == next.Corners[1].Position &&
                 faces.SequenceEqual(new[] { 0, 1, 4, 1, 2, 4, 2, 3, 5, 3, 0, 5 }),
                 "A packed piece lost its face order, rewrote the source or retained a previous seam");
+        }
+
+        static void CheckGroundPaint()
+        {
+            // Adding any constant paint to a flat grid costs nothing.
+            // Change the active channels between uses of the same reducer.
+            var grid = Hills(9, 1, 7);
+            var reducer = new Reducer();
+            Shape Painted(uint color, byte detail, byte lean, bool spot = false)
+            {
+                var corners = grid.Corners.Select(c =>
+                {
+                    var p = new V(c.Position.X, 0, c.Position.Z);
+                    uint ink = spot && p.X == 4 && p.Z == 4 ? 0xff0000u : color;
+                    return new DistrictCorner(new Fittings.Vertex(p, V.UnitY, ink, 7, detail, lean), null);
+                }).ToArray();
+                return reducer.Reduce(new Shape(corners, grid.Faces), .05f);
+            }
+
+            var plain = Painted(0, 0, 0);
+            Require(plain.Faces.Length < grid.Faces.Length / 2, "the unpainted grid kept its interior");
+            foreach (var flat in new[] { Painted(0xffffff, 255, 255), Painted(0x00ff00, 0, 0),
+                                         Painted(0, 255, 0), Painted(0, 0, 0) })
+                Require(flat.Faces.SequenceEqual(plain.Faces) && Places(flat).SetEquals(Places(plain)),
+                    "constant ground paint changed the edge costs");
+            var marked = Painted(0, 0, 0, true);
+            Require(marked.Corners.Any(c => c.Position == new V(4, 0, 4) && c.R == 255),
+                "a sharp change in one paint channel vanished from flat ground");
         }
 
         static void CheckCoverBounds()

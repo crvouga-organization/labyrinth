@@ -68,7 +68,7 @@ namespace Labyrinth.Rendering
         // How the paint of land runs over the faces around a place, after
         // H. Hoppe, "New Quadric Metric for Simplifying Meshes with
         // Appearance Attributes", IEEE Visualization 1999.
-        const int Paints = 10;
+        const int Channels = 7, Paints = Channels + 3;
         // Paint may be wrong by this much of its full range, and by more
         // where the surface may be too.
         static double Faint(float error) => .035 + .3 * error;
@@ -89,6 +89,9 @@ namespace Labyrinth.Rendering
 
         Gradient[] runs = Array.Empty<Gradient>();
         double[] dyes = Array.Empty<double>();              // the paint at each original corner
+        // Seat is finished with the position table before Paint starts.
+        // Each original corner fits one list in a single table entry.
+        int[] activeChannels => table;
         bool land;
         double dear;                                        // square metres a full step of paint is worth
         bool[] held = Array.Empty<bool>(), busy = Array.Empty<bool>();
@@ -133,7 +136,7 @@ namespace Labyrinth.Rendering
             dear = limit / (Faint(error) * Faint(error));
             Prepare(source.Seam);
             yield return 0;
-            if (land) for (int i = 0; i < count; i += Slice) { Dye(i, Math.Min(i + Slice, count)); yield return 0; }
+            if (land) for (int i = 0; i < count; i += Slice) { Paint(i, Math.Min(i + Slice, count)); yield return 0; }
             for (int f = 0; f < used; f += 3 * Slice) { Measure(f, Math.Min(f + 3 * Slice, used), error < .1f); yield return 0; }
             for (int pass = 0; pass < 12; pass++)
             {
@@ -322,9 +325,32 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < used; i++) held[mark[i]] |= corners[faces[i]].Material == 4;
         }
 
-        void Dye(int from, int to)
+        // The normal counts as paint: it lights land and parts rock from turf.
+        void Paint(int from, int to)
         {
-            for (int i = from; i < to; i++) for (int k = 0; k < Paints; k++) dyes[i * Paints + k] = Paint(corners[i], k);
+            const double unit = 1 / 255.0;
+            for (int i = from; i < to; i++)
+            {
+                ref readonly var c = ref corners[i];
+                int start = i * Paints;
+                dyes[start] = c.R * unit;
+                dyes[start + 1] = c.G * unit;
+                dyes[start + 2] = c.PaintBlue * unit;
+                dyes[start + 3] = c.LeafFlex * unit;
+                dyes[start + 4] = c.Pigment * unit;
+                dyes[start + 5] = c.Wheel * unit;
+                dyes[start + 6] = c.Detail * unit;
+                dyes[start + 7] = c.Normal.X;
+                dyes[start + 8] = c.Normal.Y;
+                dyes[start + 9] = c.Normal.Z;
+
+                // A zero target contributes nothing in Faded. Pack one-based
+                // indices, lowest channel first, to keep the same sum order.
+                int channels = 0;
+                for (int k = Channels - 1; k >= 0; --k)
+                    if (dyes[start + k] != 0) channels = (channels << 4) | (k + 1);
+                activeChannels[i] = channels;
+            }
         }
 
         void Measure(int start, int end, bool paint)
@@ -437,14 +463,6 @@ namespace Labyrinth.Rendering
             return cost + 1e-9 * Vector3.DistanceSquared(at[from], p);
         }
 
-        // The normal counts as paint: it lights land and parts rock from turf.
-        static double Paint(in DistrictCorner c, int which) => which switch
-        {
-            0 => c.R * (1 / 255.0), 1 => c.G * (1 / 255.0), 2 => c.PaintBlue * (1 / 255.0), 3 => c.LeafFlex * (1 / 255.0),
-            4 => c.Pigment * (1 / 255.0), 5 => c.Wheel * (1 / 255.0), 6 => c.Detail * (1 / 255.0),
-            7 => c.Normal.X, 8 => c.Normal.Y, _ => c.Normal.Z
-        };
-
         // Mean squared step between the paint there was around one place and
         // the paint of another.
         double Faded(int around, int to)
@@ -454,11 +472,17 @@ namespace Labyrinth.Rendering
             if (weight <= 0) return 0;
             Vector3 p = at[to];
             double sum = q.Sum(p);
-            for (int k = 0, r = around * Paints, dye = seat[to] * Paints; k < Paints; k++, r++)
+            int r = around * Paints, corner = seat[to], dye = corner * Paints;
+            for (int channels = activeChannels[corner]; channels != 0; channels >>= 4)
+            {
+                int k = (channels & 15) - 1;
+                double s = dyes[dye + k];
+                sum += s * (s * weight - 2 * runs[r + k].At(p));
+            }
+            for (int k = Channels; k < Paints; k++)
             {
                 double s = dyes[dye + k];
-                if (s == 0) continue;
-                sum += s * (s * weight - 2 * runs[r].At(p));
+                sum += s * (s * weight - 2 * runs[r + k].At(p));
             }
             return Math.Max(0, sum / weight);
         }
