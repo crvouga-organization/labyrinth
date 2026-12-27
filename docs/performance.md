@@ -157,8 +157,8 @@ aim for one map per 1.5 seconds, bounded to 32–96 strips. The first map
 is complete at admission. Subsequent sweeps freeze their lighting and
 strip count until all columns have been filled. The sun, moon, and shift
 from `CloudDrift` still follow the current frame. Check for a step in cloud
-lighting at handover, especially at dusk. Resolution, mip levels, optical
-integration and weather in the room are unchanged.
+lighting at handover, especially at dusk. Resolution, mip levels and
+weather in the room are unchanged.
 
 Separate the clear sky from high-frequency cloud and sun detail, as in
 [Hillaire's sky-view method](https://sebh.github.io/publications/egsr2020.pdf).
@@ -170,6 +170,21 @@ cloud march, sun halo, wind and rain still use the full map. The portable
 presentation check compares both triangles with the independent CPU
 integral at five sun elevations, dry and misty horizons, and the wrap.
 Compare actual daylight, dusk, night and reflections on the same chart.
+
+For the [volumetric clouds](https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn),
+budget samples by distance inside the layer. A vertical view crosses
+1.6 km and uses 24 samples. Grazing views reach the original 44 samples
+after 4.89 km. Continuous spacing and a jittered start avoid rings where
+the number changes. Four intervals trace 852.5 m towards the sun. Taking
+their midpoints keeps dense material close to the lit edge in the integral.
+In a CPU study of 99,000 rays through the mounted billows at six cover
+values and three sun heights, mean texture reads fell from 112.5 to 74.2.
+Mean absolute error against a 144 by 12 sample reference fell from .0090
+to .0041 for direct light and rose from .0104 to .0110 for transmittance.
+Those are unitless model errors. Measure GPU time separately. The
+`weather` check compares obscured sky against 144 samples at eleven
+cover values and the same eight locations. Also look for lost shadow
+detail and shimmer in the reflected sky during a crossing.
 
 At night compare the horizon, a wall in shade, a moving figure and a
 lantern. [Jensen and colleagues](https://graphics.stanford.edu/~henrik/papers/night/)

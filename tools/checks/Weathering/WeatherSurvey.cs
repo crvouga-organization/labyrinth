@@ -49,9 +49,9 @@ namespace Labyrinth.Checks
             }
 
             // Averaged over eight places in the ten kilometres of cloud.
-            public float Share(float cover)
+            public float Share(float cover, int referenceSteps = 0)
             {
-                const int rays = 220, steps = 44, places = 8;
+                const int rays = 220, places = 8;
                 const float earth = 6360;
                 int hidden = 0;
                 for (int n = 0; n < rays * places; n++)
@@ -59,11 +59,14 @@ namespace Labyrinth.Checks
                     float rise = .05f + .95f * ((n % rays + .5f) / rays), flat = MathF.Sqrt(1 - rise * rise), turn = n * 2.39996f;
                     float dx = Rules.Unit(5, (ulong)(n / rays) * 2) * 10, dz = Rules.Unit(5, (ulong)(n / rays) * 2 + 1) * 10;
                     float b = earth * rise, near = -b + MathF.Sqrt(b * b + 2 * earth * 1.1f), far = -b + MathF.Sqrt(b * b + 2 * earth * 2.7f);
-                    float span = (MathF.Min(far, near + 14) - near) / steps, cut = 1;
-                    for (int k = 0; k < steps && cut > .02f; k++)
+                    float end = MathF.Min(far, near + 14), run = end - near;
+                    float steps = referenceSteps > 0 ? referenceSteps : Rules.Clamp(9 * run, 24, 44);
+                    float span = run / steps, cut = 1;
+                    for (int k = 0; k + .5f < steps && cut > .02f; k++)
                     {
                         float t = near + (k + .5f) * span, x = MathF.Cos(turn) * flat * t, z = MathF.Sin(turn) * flat * t;
-                        cut *= MathF.Exp(-17 * span * Mass(x - dx, rise * t + (x * x + z * z) / (2 * earth), z - dz, cover, t));
+                        float mass = Mass(x - dx, rise * t + (x * x + z * z) / (2 * earth), z - dz, cover, t);
+                        if (mass > .001f) cut *= MathF.Exp(-17 * span * mass);
                     }
                     if (cut < .5f) hidden++;
                 }
@@ -90,6 +93,13 @@ namespace Labyrinth.Checks
                 }
             var clouds = new Clouds();
             var hides = Enumerable.Range(0, 41).Select(i => clouds.Share(i / 40f)).ToArray();
+            // Same sky and eye positions, with a much finer integral. In
+            // particular, don't open holes near the horizon on broken days.
+            float worst = 0;
+            for (int i = 0; i <= 40; i += 4)
+                worst = MathF.Max(worst, MathF.Abs(hides[i] - clouds.Share(i / 40f, 144)));
+            Console.WriteLine($"Largest change in cloud cover against 144 samples {worst:P2}");
+            Require(worst < .01f, "cloud sampling changed the obscured share of the sky");
             float Hidden(float cover)
             {
                 float at = Rules.Clamp(cover, 0, 1) * 40;

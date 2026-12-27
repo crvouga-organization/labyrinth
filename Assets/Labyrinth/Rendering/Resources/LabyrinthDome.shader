@@ -82,6 +82,7 @@ Shader "Labyrinth/Dome"
             {
                 float h = saturate((p.y - 1.1) / 1.6);
                 float round = saturate(h * 7) * saturate((1 - h) * 1.9);
+                if (round == 0) return 0;
                 float even = .16 * cover * cover * round;
                 if (far >= 1) return even;
                 // All three grains repeat within the ten kilometres of the drift.
@@ -157,13 +158,17 @@ Shader "Labyrinth/Dome"
                     float b = GROUND * ray.y;
                     float nearest = -b + sqrt(b * b + 2 * GROUND * 1.1), furthest = -b + sqrt(b * b + 2 * GROUND * 2.7);
                     float cover = lerp(_LabDeck.z, .97, rain);
-                    float away = min(furthest, nearest + 14), span = (away - nearest) / 44;
+                    // A vertical ray sees 1.6 km of cloud. A grazing one sees
+                    // up to 14 km. Vary the spacing continuously so adjacent
+                    // rows don't switch their whole sample pattern at once.
+                    float away = min(furthest, nearest + 14), run = away - nearest;
+                    float span = run / clamp(9 * run, 24, 44);
                     float t = nearest + span * Hash12(i.clip.xy);
                     float facing = dot(ray, _LabSun.xyz);
                     float phase = .55 * (1 - .36) / pow(1.36 - 1.2 * facing, 1.5) + .45 * (1 - .04) / pow(1.04 + .4 * facing, 1.5);
                     phase *= .0795775 * 9;
                     float far = 0, seen = 0;
-                    for (int k = 0; k < 44 && cut > .02; k++, t += span)
+                    for (int k = 0; k < 44 && t < away && cut > .02; k++, t += span)
                     {
                         float3 p = ray * t;
                         p.y = p.y + (p.x * p.x + p.z * p.z) / (2 * GROUND);
@@ -171,7 +176,16 @@ Shader "Labyrinth/Dome"
                         float mass = Mass(p, cover, dull, true);
                         if (mass <= .001) continue;
                         float deep = 0;
-                        for (int s = 1; s <= 5; s++) deep += Mass(p + _LabSun.xyz * (.055 * s * s * .62), cover, dull, false) * .055 * (2 * s - 1) * .62;
+                        // Keep the 852.5 m light path and its quadratic spacing.
+                        // Sample the centre of each interval. Sampling its far
+                        // end misses much of the density around a lit edge.
+                        const float unit = .8525 / 16;
+                        for (int s = 1; s <= 4; s++)
+                        {
+                            float width = (2 * s - 1) * unit;
+                            float mid = s * s * unit - .5 * width;
+                            deep += Mass(p + _LabSun.xyz * mid, cover, dull, false) * width;
+                        }
                         float h = saturate((p.y - 1.1) / 1.6);
                         float thick = mass * 17 * span;
                         float past = exp(-thick);
