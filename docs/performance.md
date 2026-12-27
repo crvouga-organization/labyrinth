@@ -111,6 +111,16 @@ encounters with cover, climbing leaves and tree shadows. Trace any
 remaining late status calls in the browser. Warming a variant does
 not guarantee that every driver has finished all of its work.
 
+The sky used to draw a thirty-second of the environment map every frame.
+The same map supplies the sky, water reflections and distant haze. A new
+sweep uses the duration of the last complete sweep in island seconds to
+aim for one map per 1.5 seconds, bounded to 32–96 strips. The first map
+is complete at admission. Subsequent sweeps freeze their lighting and
+strip count until all columns have been filled. The sun, moon, and shift
+from `CloudDrift` still follow the current frame. Check for a step in cloud
+lighting at handover, especially at dusk. Resolution, mip levels, optical
+integration and weather in the room are unchanged.
+
 ## Rehearse a private player package
 
 Keep M5 Air tests offscreen and silent until the user schedules onscreen

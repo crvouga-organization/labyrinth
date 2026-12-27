@@ -14,7 +14,6 @@ namespace Labyrinth.Rendering
     // place that sets them. FrameFacts decides the values.
     internal sealed class SeaAndSky : IDisposable
     {
-        const int Strips = 32;
         static readonly int Skins = Shader.PropertyToID("_LabSkinRate");
         static readonly int Glow = Shader.PropertyToID("_LabGlow");
         static readonly int Gather = Shader.PropertyToID("_LabGather");
@@ -43,7 +42,8 @@ namespace Labyrinth.Rendering
         // What the drawing of the sky reads, as it was when the drawing began.
         static readonly int[] Lit = { FrameFacts.Sun, FrameFacts.Key, FrameFacts.Up, FrameFacts.Side, FrameFacts.Down, FrameFacts.Wet, FrameFacts.Deck };
         readonly Vector4[] held = new Vector4[Lit.Length];
-        int strip = -1, shown;
+        int strip = -1, strips, shown;
+        double started;
         float soaked = -1;
         double last;
 
@@ -305,7 +305,7 @@ namespace Labyrinth.Rendering
             Shader.SetGlobalVector(Glow, Read(Facts.Values[FrameFacts.Glow]));
             var land = Facts.Values[FrameFacts.Land];
             falling.enabled = light.Rain > 0 || land.X * land.Z > 0 || land.Y * land.Z > 0;
-            Paint(drift);
+            Paint(drift, seconds);
         }
 
         // After everybody has taken their place for this frame.
@@ -319,12 +319,14 @@ namespace Labyrinth.Rendering
 
         // The sky costs too much for one frame. Draw it a strip at a time
         // behind the one on show, then change over.
-        void Paint(Point drift)
+        void Paint(Point drift, double seconds)
         {
             bool first = strip < 0;
-            if (first) strip = 0;
+            if (first) { strip = 0; strips = 0; }
             if (strip == 0)
             {
+                if (!first) strips = SkyRefresh.Strips(strips, seconds - started);
+                started = seconds;
                 painting = drift;
                 for (int i = 0; i < Lit.Length; i++) held[i] = Read(Facts.Values[Lit[i]]);
             }
@@ -333,7 +335,9 @@ namespace Labyrinth.Rendering
             paint.SetRenderTarget(target);
             if (!first)
             {
-                paint.EnableScissorRect(new Rect(strip * (target.width / Strips), 0, target.width / Strips, target.height));
+                int left = SkyRefresh.Edge(target.width, strip, strips);
+                int right = SkyRefresh.Edge(target.width, strip + 1, strips);
+                paint.EnableScissorRect(new Rect(left, 0, right - left, target.height));
                 // Every strip belongs to the same moment of the clouds and of the
                 // light. The last one meets the first again, and a change between
                 // the two would stand in the sky as a seam.
@@ -347,7 +351,7 @@ namespace Labyrinth.Rendering
             }
             Graphics.ExecuteCommandBuffer(paint);
             strip = first ? 0 : strip + 1;
-            if (!first && strip < Strips) return;
+            if (!first && strip < strips) return;
             strip = 0;
             target.GenerateMips();
             shown = 1 - shown;

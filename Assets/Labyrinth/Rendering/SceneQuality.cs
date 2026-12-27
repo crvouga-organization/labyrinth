@@ -1,5 +1,20 @@
 namespace Labyrinth.Rendering
 {
+    // Draw the next sky over about a second and a half of island time.
+    // The sun, moon and wind-driven shift still advance every frame. Rate
+    // changes only between maps, so two strips always meet at the same
+    // column, even at an awkward rate such as 47 frames per second.
+    internal static class SkyRefresh
+    {
+        public static int Strips(int frames, double seconds)
+        {
+            if (frames == 0 || !(seconds > 0)) return 64;
+            return (int)System.Math.Clamp(System.Math.Round(1.5 * frames / seconds), 32, 96);
+        }
+
+        public static int Edge(int width, int strip, int strips) => width * strip / strips;
+    }
+
     // Fixed grades. Auto keeps the reviewed High assets, lights and shadows,
     // and may spend fewer of its scene pixels. No grade changes the world.
     public readonly struct SceneQuality
