@@ -75,6 +75,7 @@ namespace Labyrinth.Editor
             MaterialAsset("LabyrinthCobble", "Labyrinth/Cobble", false);
             MaterialAsset("LabyrinthSpray", "Labyrinth/Spray", false);
             MaterialAsset("LabyrinthFall", "Labyrinth/Fall", false);
+            if (web) MaterialAsset("LabyrinthResolve", "Labyrinth/Resolve", false);
             // Drawn many at a time from a material made in play, so this one only keeps the variant in the build.
             MaterialAsset("LabyrinthAnimal", "Labyrinth/Animal", true);
             MaterialAsset("LabyrinthDust", "Labyrinth/Dust", false);

@@ -36,6 +36,7 @@ namespace Labyrinth.Rendering
             Add("Mantle", shadow);
             Add("Dust", light, sun);
             Add("Fall", light);
+            Add("Resolve", light);
             Add("Tree", shadow, copies, "_SOLID");
             Add("Tree", shadow, copies);
             Add("Plant", light, sun, lamps, copies);

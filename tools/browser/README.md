@@ -396,6 +396,19 @@ wall must stay put. Keep the wind on for leaves, flags and cords. Check the
 colour, depth and shadow programs together. The check uses SwiftShader
 and does no timing.
 
+For the final scene copy use the same patch file on Auto. Include the
+loading frames so that the warm-up of `LabyrinthResolve` is captured.
+
+```sh
+./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/resolve.mjs "$OUTPUT/shaders.json"
+```
+
+This compares a half-size moving pattern with its full-size source in
+linear light and checks an edge, a flat colour and opacity. Also inspect
+a real Auto run at or below 87.5% scale. Expect one copy from the small
+scene to the canvas before the overlay. Check the scene orientation and
+the native resolution of the interface after resizing.
+
 Add `--crowd` for the stress scene: ten times the plants, small buildings,
 lamps, residents and animals, repeated around the originals. Ground, sea and
 large streets stay single. Only a private validation build contains it.

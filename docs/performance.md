@@ -105,6 +105,20 @@ fixed grades keep the usual footprint. Inspect the wood on deck and
 the plaster in the shop while moving. Look for sparkling seams and
 check that the cut and the wood grain stay together.
 
+At 87.5% of the canvas dimensions or below, Auto replaces the last
+[URP scene copy](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/customizing-urp/render-graph/blit).
+The interface still goes on afterwards. The filter borrows the idea of
+combining enlargement and local sharpening from
+[AMD's contrast adaptive sharpening](https://gpuopen.com/fidelityfx-cas/).
+Our shader moves the sample a little closer to its texel centre and
+sharpens against four neighbours. It limits undershoot to the smaller
+of 3.5% of local range and 8% of the darkest linear value per channel.
+Strength rises with the reduction up to half size. Check the same turn
+with and without this copy. Watch thin lines against the sky and dark
+timber against the water. Count the full-size draws to catch a second
+copy or a change to the overlay. The [compiled shader check](../tools/browser/README.md)
+exercises the filter independently of the game.
+
 ### From triangles to shaded pixels
 
 The offline chart supplies the original faces, dyes, panel cuts and

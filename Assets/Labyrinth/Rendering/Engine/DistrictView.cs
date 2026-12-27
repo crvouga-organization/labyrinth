@@ -27,6 +27,7 @@ namespace Labyrinth.Rendering
         int grade = -1;
         float fullScale;
         SceneDepth depth;
+        SceneResolve resolve;
         int sceneWidth, sceneHeight, shadowSide, waited;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
@@ -199,6 +200,7 @@ namespace Labyrinth.Rendering
                     savedScale = pipeline.renderScale;
                     savedSamples = pipeline.msaaSampleCount;
                     savedShadowMap = pipeline.mainLightShadowmapResolution;
+                    resolve = new SceneResolve(camera);
                     FitViewport();
                     depth = new SceneDepth(camera, nature.Facts);
                 }
@@ -444,6 +446,7 @@ namespace Labyrinth.Rendering
             }
             else if (!sample || !automatic || !resolution.Sample(Time.unscaledDeltaTime)) return;
             webPipeline.renderScale = fullScale * resolution.Scale;
+            resolve.Fit(automatic ? webPipeline.renderScale : 1);
             nature.ScanDetail(resolution.ScanRecovery);
         }
 
@@ -635,6 +638,7 @@ namespace Labyrinth.Rendering
             if (key && RenderSettings.sun == key) RenderSettings.sun = savedSun;
             if (root) { root.SetActive(false); Object.Destroy(root); }
             depth?.Dispose();
+            resolve?.Dispose();
             meshes?.Dispose();
             forest?.Dispose();
             nature?.Dispose();
