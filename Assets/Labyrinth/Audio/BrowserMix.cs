@@ -17,7 +17,7 @@ namespace Labyrinth.Audio
         readonly int[] onsets = new int[SoundMix.MaxArrivals];
         AudioPatch patch;
         long cursor;
-        double target, previous, jitter;
+        double target, previous, jitter, lateWindow, reserve, hold;
         int count, dropped, retained, replace, inserted;
         bool contacts;
 
@@ -36,7 +36,7 @@ namespace Labyrinth.Audio
             count = retained = replace = inserted = 0;
             contacts = false;
             cursor = 0;
-            target = previous = jitter = 0;
+            target = previous = jitter = lateWindow = reserve = hold = 0;
         }
 
         internal void Begin(in AcousticScene scene, double lead, double elapsed)
@@ -59,9 +59,23 @@ namespace Labyrinth.Audio
             jitter = Math.Min(previous, elapsed) > .020
                 ? .85 * jitter + .15 * Math.Min(.003, Math.Abs(elapsed - previous))
                 : 0;
-            previous = elapsed;
             double forecast = elapsed > .05 ? 3 * elapsed : elapsed;
             if (jitter > .0005) forecast = Math.Max(forecast, Math.Min(.2, 5 * elapsed));
+            // GPU stalls can recur after dozens of smooth callbacks. Hold
+            // a replaceable bed for a little under a second after a stall
+            // or two late frames close together. An isolated change to a
+            // steady 30 Hz display still uses the regular short queue.
+            lateWindow -= elapsed;
+            bool late = previous > 0 && elapsed > .025 && elapsed - previous > .004;
+            if ((hold -= elapsed) <= 0) reserve = 0;
+            if (elapsed > .05 || jitter > .0005 || late && lateWindow > 0)
+            {
+                hold = .8;
+                reserve = Math.Max(reserve, Math.Clamp(1.25 * elapsed, .16, .30));
+            }
+            if (late) lateWindow = .2;
+            forecast = Math.Max(forecast, reserve);
+            previous = elapsed;
             double decay = elapsed > .12 ? .985 : 1 - Math.Min(.05, 2 * elapsed);
             target = Math.Min((MaxFrames - Block) / (double)Rate,
                 Math.Max(.045, Math.Max(target * decay, forecast + .02)));
