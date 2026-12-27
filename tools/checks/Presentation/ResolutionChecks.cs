@@ -61,6 +61,30 @@ namespace Labyrinth.Checks
             for (int i = 0; i < 120; ++i) scene.Sample(Math.Max(frame, .004 + .022 * scene.Scale * scene.Scale));
             Require(scene.Scale < 1, "a former cap disabled scaling");
 
+            // Recreate the deck case where an increase looks affordable
+            // for several seconds, then misses the next few refreshes.
+            scene.Reset(pixels);
+            double sinceChange = 0, elapsed = 0;
+            changes = 0;
+            while (elapsed < 120)
+            {
+                double cost = scene.Scale > .75f && (changes == 0 || sinceChange > 2.6) ? .019 : frame;
+                elapsed += cost;
+                sinceChange += cost;
+                if (!scene.Sample(cost)) continue;
+                sinceChange = 0;
+                ++changes;
+            }
+            Require(scene.Scale == .75f && changes <= 12, $"delayed load made the deck resize {changes} times");
+
+            // A 55 Hz plateau at the smaller sizes can end at 60 Hz.
+            // That is less than a 14% change, but the budget is met.
+            scene.Reset(pixels);
+            for (int i = 0; i < 600; ++i) scene.Sample(Math.Max(.018, scene.Scale * .026));
+            Require(scene.Scale < 1 && scene.Scale > .5f, "failed to find the cheaper plateau");
+            for (int i = 0; i < 60 * 60; ++i) scene.Sample(frame);
+            Require(scene.Scale == 1, "restoring 60 Hz left the picture stuck below full size");
+
             scene.Reset(pixels);
             for (int i = 0; i < 90; ++i) scene.Sample(scene.Scale > .5f ? .045 : .024);
             for (int i = 0; i < 90; ++i) scene.Sample(.045);

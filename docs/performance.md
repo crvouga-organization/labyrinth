@@ -62,7 +62,10 @@ the initial dimensions or about 960 × 540 pixels, whichever is larger.
 On a 60 Hz screen, both 29 ms and 19 ms of work can take two refreshes.
 If even the lowest resolution stays at the same pace for two windows,
 restore the sharpest size that achieved it and wait for a change.
-Recovery tries one step at a time with backoff.
+Recovery tries one step at a time. If the new size starts missing
+refreshes within 4.5 seconds, drop one step and double the wait before
+the next attempt. A plateau ends as soon as frame times meet the budget,
+including a change from 55 to 60 Hz.
 CPU stalls, background scheduling and display caps can also
 affect these intervals. This feedback cannot measure GPU cost directly.
 The portable `presentation` check varies those inputs at a fixed pixel

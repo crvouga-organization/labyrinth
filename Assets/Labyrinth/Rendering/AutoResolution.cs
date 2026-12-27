@@ -9,6 +9,7 @@ namespace Labyrinth.Rendering
     {
         const int Full = 16;
         const double Budget = 1.0 / 60;
+        const double Trial = 4;
         int step, floor, frames, late, priorStep, unchanged;
         double elapsed, longest, stable, priorMean, blockedAt, recovery, sinceRaise;
         public float Scale => (float)step / Full;
@@ -21,7 +22,7 @@ namespace Labyrinth.Rendering
             floor = (int)Math.Ceiling(Full * Math.Clamp(Math.Sqrt(960 * 540 / Math.Max(1, pixels)), .5, 1));
             step = Full;
             blockedAt = 0;
-            recovery = 4;
+            recovery = Trial;
             sinceRaise = double.PositiveInfinity;
             Restart();
         }
@@ -61,7 +62,7 @@ namespace Labyrinth.Rendering
                 // A browser capped at 30 Hz can give exactly the same
                 // result with far fewer pixels. Keep the sharper picture
                 // until frame times change materially.
-                if (Math.Abs(mean - blockedAt) < blockedAt * .14) return false;
+                if (mean > Budget * 1.018 && Math.Abs(mean - blockedAt) < blockedAt * .14) return false;
                 blockedAt = 0;
             }
 
@@ -87,8 +88,12 @@ namespace Labyrinth.Rendering
                     priorStep = unchanged = 0;
                     return false;
                 }
-                if (++late < 2 && mean < Budget * 1.12) return false;
-                bool undo = sinceRaise < 2;
+                // A new target can take a few seconds to show its cost.
+                // A fall just before the next probe is still a failed
+                // increase. Undo only the pixels we just added and leave
+                // more time before trying that size again.
+                bool undo = sinceRaise < Trial + .5;
+                if (++late < 2 && mean < Budget * (undo ? 1.06 : 1.12)) return false;
                 if (undo) recovery = Math.Min(48, recovery * 2);
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
@@ -111,7 +116,7 @@ namespace Labyrinth.Rendering
             // With vsync the fastest measurable interval may be 16.67 ms.
             // Try one step, backing off if the extra work loses refreshes.
             if (stable < recovery && !(mean < Budget * .85 && stable >= 1)) return false;
-            if (sinceRaise >= recovery && !double.IsInfinity(sinceRaise)) recovery = Math.Max(4, recovery / 2);
+            if (sinceRaise >= recovery && !double.IsInfinity(sinceRaise)) recovery = Math.Max(Trial, recovery / 2);
             stable = sinceRaise = 0;
             ++step;
             return true;
