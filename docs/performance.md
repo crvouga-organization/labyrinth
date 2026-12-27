@@ -73,16 +73,23 @@ for the scene alone. It keeps the same textures, shadow range, sample
 count, projection, interaction and full-resolution interface. The usual
 level-of-detail rules use the new pixel height to select meshes.
 `AutoResolution` normally measures unscaled frame intervals over at
-least 450 ms and eight frames. It excludes the longest interval, ignores
-gaps of 250 ms or more and can reverse a failing increase after five
-frames. It reduces the linear scale by up to three sixteenths at once, down to half
+least 450 ms and eight frames. It excludes the longest interval and ignores
+gaps of 250 ms or more. Six consecutive intervals above 25 ms allow an
+earlier decision. During the first two seconds of a trial, three such
+intervals or five consistently expensive frames can reverse the increase.
+It reduces the linear scale by up to three sixteenths at once, down to half
 the initial dimensions or about 960 × 540 pixels, whichever is larger.
 On a 60 Hz screen, both 29 ms and 19 ms of work can take two refreshes.
 If even the lowest resolution stays at the same pace for two windows,
 restore the sharpest size that achieved it and wait for a change.
 Recovery tries one step at a time. If the new size starts missing
 refreshes within 4.5 seconds, drop one step and double the wait before
-the next attempt. A plateau ends as soon as frame times meet the budget,
+the next attempt, up to 48 seconds. A mildly late window costs a second
+of recovery per extra refresh after the longest interval is excluded.
+This lets occasional pairs of slow frames interrupt recovery without
+erasing it. An actual reduction clears the accumulated time. Once the
+larger size holds, the following step needs at most 4.5 seconds of good
+frames. A plateau ends as soon as frame times meet the budget,
 including a change from 55 to 60 Hz.
 CPU stalls, background scheduling and display caps can also
 affect these intervals. This feedback cannot measure GPU cost directly.

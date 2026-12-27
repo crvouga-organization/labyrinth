@@ -19,6 +19,18 @@ namespace Labyrinth.Checks
                 Require(!scene.Sample(i == 9 ? .14 : frame + (i % 2 == 0 ? .002 : -.002)), "jitter changed scene size");
             Require(!scene.Sample(30) && scene.Scale == 1, "pausing changed scene size");
 
+            // A suddenly expensive view takes two refreshes per frame.
+            // Reverse a failed attempt to increase its size in 100 ms.
+            scene.Reset(pixels);
+            for (int i = 0; i < 6; ++i) scene.Sample(2 * frame);
+            float busy = scene.Scale;
+            Require(busy < 1, "a 30 Hz view did not react within 200 ms");
+            for (int i = 0; i < 300 && scene.Scale == busy; ++i) scene.Sample(frame);
+            Require(scene.Scale > busy, "a steady view did not try a larger picture");
+            Require(!scene.Sample(2 * frame) && !scene.Sample(2 * frame) &&
+                    scene.Sample(2 * frame) && scene.Scale == busy, "slow increase survived three missed refreshes");
+
+            scene.Reset(pixels);
             int changes = 0;
             float least = 1;
             for (int i = 0; i < 60 * 60; i++)
@@ -76,6 +88,19 @@ namespace Labyrinth.Checks
                 ++changes;
             }
             Require(scene.Scale == .75f && changes <= 12, $"delayed load made the deck resize {changes} times");
+
+            // After two minutes in a difficult view the next larger target
+            // has failed several times. Now the GPU has room for the entire
+            // picture. Two late callbacks every six seconds must not keep
+            // resetting the long wait for the next probe.
+            scene.Reset(pixels);
+            for (int i = 0; i < 120 * 60; i++)
+                scene.Sample(Math.Max(frame, .008 + .0312 * scene.Scale * scene.Scale));
+            Require(scene.Scale == .5f, "busy view did not settle at half size");
+            changes = 0;
+            for (int i = 0; i < 120 * 60; i++)
+                if (scene.Sample(i % 360 < 2 ? 2 * frame : frame)) ++changes;
+            Require(scene.Scale == 1 && changes <= 10, $"isolated delays trapped Auto at {scene.Scale} after {changes} changes");
 
             // A 55 Hz plateau at the smaller sizes can end at 60 Hz.
             // That is less than a 14% change, but the budget is met.

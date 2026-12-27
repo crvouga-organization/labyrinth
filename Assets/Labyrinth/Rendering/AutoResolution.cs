@@ -9,8 +9,8 @@ namespace Labyrinth.Rendering
     {
         const int Full = 16;
         const double Budget = 1.0 / 60;
-        const double Trial = 4;
-        int step, floor, frames, late, priorStep, unchanged;
+        const double Trial = 4, Rollback = Trial + .5;
+        int step, floor, frames, slow, late, priorStep, unchanged;
         double elapsed, longest, stable, priorMean, blockedAt, recovery, sinceRaise;
         public float Scale => (float)step / Full;
         // A lower resolution already blends neighbouring pixels on the
@@ -33,7 +33,7 @@ namespace Labyrinth.Rendering
 
         void Restart()
         {
-            frames = late = priorStep = unchanged = 0;
+            frames = slow = late = priorStep = unchanged = 0;
             stable = elapsed = longest = 0;
         }
 
@@ -48,19 +48,24 @@ namespace Labyrinth.Rendering
             sinceRaise += seconds;
             elapsed += seconds;
             longest = Math.Max(longest, seconds);
+            slow = seconds > Budget * 1.5 ? slow + 1 : 0;
             ++frames;
             if (frames < 8 || elapsed < .45)
             {
-                // An increase that just halved the display rate shouldn't
-                // cost half a second of motion. Still ignore one outlier.
-                if (sinceRaise >= 2 || frames < 5 || elapsed - longest < (frames - 1) * Budget * 1.35)
+                // A run of missed refreshes can be recognised much sooner.
+                // Be especially quick to reverse a recent increase. Even
+                // the shortest trial needs three consecutive slow frames.
+                bool trial = sinceRaise < 2;
+                if (slow < (trial ? 3 : 6) &&
+                    (!trial || frames < 5 || elapsed - longest < (frames - 1) * Budget * 1.35))
                     return false;
             }
 
             // One slow frame (a buffer allocation, for instance) cannot
             // make the next forty frames blurry. Repeated slow frames can.
             double span = elapsed, mean = (elapsed - longest) / (frames - 1);
-            elapsed = longest = frames = 0;
+            double excess = elapsed - longest - (frames - 1) * Budget;
+            elapsed = longest = frames = slow = 0;
             if (blockedAt > 0)
             {
                 // A browser capped at 30 Hz can give exactly the same
@@ -72,7 +77,11 @@ namespace Labyrinth.Rendering
 
             if (mean > Budget * 1.018)
             {
-                stable = 0;
+                // An isolated pair of late frames used to erase as much
+                // as 48 s of recovery. Charge one second per extra 60 Hz
+                // refresh after excluding the longest frame. Sustained
+                // delays still cancel a probe and reduce the size below.
+                stable = mean > Budget * 1.12 ? 0 : Math.Max(0, stable - excess / Budget);
                 bool flat = priorStep > step && mean >= priorMean * .97 && mean <= priorMean * 1.03;
                 if (flat && step == floor)
                 {
@@ -96,8 +105,9 @@ namespace Labyrinth.Rendering
                 // A fall just before the next probe is still a failed
                 // increase. Undo only the pixels we just added and leave
                 // more time before trying that size again.
-                bool undo = sinceRaise < Trial + .5;
+                bool undo = sinceRaise < Rollback;
                 if (++late < 2 && mean < Budget * (undo ? 1.06 : 1.12)) return false;
+                stable = 0;
                 if (undo) recovery = Math.Min(48, recovery * 2);
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
@@ -119,8 +129,11 @@ namespace Labyrinth.Rendering
             stable += span;
             // With vsync the fastest measurable interval may be 16.67 ms.
             // Try one step, backing off if the extra work loses refreshes.
-            if (stable < recovery && !(mean < Budget * .85 && stable >= 1)) return false;
-            if (sinceRaise >= recovery && !double.IsInfinity(sinceRaise)) recovery = Math.Max(Trial, recovery / 2);
+            // The long wait applies to retrying a size that failed. Once
+            // that size survives its trial, test the next one normally.
+            double wait = double.IsInfinity(sinceRaise) ? recovery : Math.Min(Rollback, recovery);
+            if (stable < wait && !(mean < Budget * .85 && stable >= 1)) return false;
+            if (sinceRaise >= wait && !double.IsInfinity(sinceRaise)) recovery = Math.Max(Trial, recovery / 2);
             stable = sinceRaise = 0;
             ++step;
             return true;
