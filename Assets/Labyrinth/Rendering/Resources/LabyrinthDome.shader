@@ -78,7 +78,7 @@ Shader "Labyrinth/Dome"
             // off they line up into rays that run to one point. So a distant
             // cloud gives up its shape for what all of them come to: "far" goes
             // from 0 to 1, and the sky near the skyline stays as full as it was.
-            float Mass(float3 p, float cover, float far, bool fine)
+            float Mass(float3 p, float cover, float far, float bodyMip, float curlFade, bool fine)
             {
                 float h = saturate((p.y - 1.1) / 1.6);
                 float round = saturate(h * 7) * saturate((1 - h) * 1.9);
@@ -88,14 +88,21 @@ Shader "Labyrinth/Dome"
                 // All three grains repeat within the ten kilometres of the drift.
                 p.xz -= _LabDeck.xy * 10;
                 float4 broad = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .1, .31, p.z * .1), 0);
-                float4 body = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .5, p.y * .55, p.z * .5), 0);
+                float4 body = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .5, p.y * .55, p.z * .5), bodyMip);
                 float base = broad.r * .62 + body.r * .38;
                 float edge = 1 - cover;
                 float mass = saturate((base * (.42 + .58 * round) - edge * .72) * 3.1) * round;
                 if (fine && mass > 0)
                 {
-                    float4 curl = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, p * 1.5, 0);
-                    mass = saturate(mass - (1 - curl.g) * .42 * (1 - mass));
+                    // At distance the step spans many curls. Fade to their
+                    // measured mean. Average the clipped edge too, otherwise
+                    // thin wisps disappear as the grain goes away.
+                    float curl = .477;
+                    if (curlFade < 1)
+                        curl = lerp(SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, p * 1.5, 1).g, curl, curlFade);
+                    float d = mass - (1 - curl) * .42 * (1 - mass);
+                    float width = .075 * curlFade, edgeWidth = max(0, width - abs(d));
+                    mass = max(0, d) + edgeWidth * edgeWidth * (.25 / max(.0001, width));
                 }
                 return lerp(mass, even, far);
             }
@@ -158,22 +165,31 @@ Shader "Labyrinth/Dome"
                     float b = GROUND * ray.y;
                     float nearest = -b + sqrt(b * b + 2 * GROUND * 1.1), furthest = -b + sqrt(b * b + 2 * GROUND * 2.7);
                     float cover = lerp(_LabDeck.z, .97, rain);
-                    // A vertical ray sees 1.6 km of cloud. A grazing one sees
-                    // up to 14 km. Vary the spacing continuously so adjacent
-                    // rows don't switch their whole sample pattern at once.
-                    float away = min(furthest, nearest + 14), run = away - nearest;
-                    float span = run / clamp(9 * run, 24, 44);
-                    float t = nearest + span * Hash12(i.clip.xy);
+                    // All rays share the same shells. Neighbouring pixels
+                    // see the same ridges in the noise. Boundaries at
+                    // exp(j / 56) - 1.4 km give a 45 m step at cloud base
+                    // overhead. Spacing grows with distance across the dome.
+                    float away = min(furthest, nearest + 14);
+                    const float rate = exp(1.0 / 56);
+                    const float widthFactor = exp(.5 / 56) - exp(-.5 / 56);
+                    float first = ceil(log(nearest + 1.4) * 56 - .5) + .5;
+                    float radius = exp(first / 56);
                     float facing = dot(ray, _LabSun.xyz);
                     float phase = .55 * (1 - .36) / pow(1.36 - 1.2 * facing, 1.5) + .45 * (1 - .04) / pow(1.04 + .4 * facing, 1.5);
                     phase *= .0795775 * 9;
                     float far = 0, seen = 0;
-                    for (int k = 0; k < 44 && t < away && cut > .02; k++, t += span)
+                    // The curved layer and the 14 km cap meet at 46 shells.
+                    for (int k = 0; k < 48 && cut > .02; k++, radius *= rate)
                     {
+                        float t = radius - 1.4;
+                        if (t >= away) break;
+                        float span = radius * widthFactor;
                         float3 p = ray * t;
                         p.y = p.y + (p.x * p.x + p.z * p.z) / (2 * GROUND);
                         float dull = smoothstep(10, 30, t);
-                        float mass = Mass(p, cover, dull, true);
+                        float bodyMip = saturate((t - 6) * .2);
+                        float curlFade = saturate((t - 4) * .25);
+                        float mass = Mass(p, cover, dull, bodyMip, curlFade, true);
                         if (mass <= .001) continue;
                         float deep = 0;
                         // Keep the 852.5 m light path and its quadratic spacing.
@@ -184,7 +200,7 @@ Shader "Labyrinth/Dome"
                         {
                             float width = (2 * s - 1) * unit;
                             float mid = s * s * unit - .5 * width;
-                            deep += Mass(p + _LabSun.xyz * mid, cover, dull, false) * width;
+                            deep += Mass(p + _LabSun.xyz * mid, cover, dull, bodyMip, curlFade, false) * width;
                         }
                         float h = saturate((p.y - 1.1) / 1.6);
                         float thick = mass * 17 * span;

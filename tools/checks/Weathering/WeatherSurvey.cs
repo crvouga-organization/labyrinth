@@ -17,60 +17,144 @@ namespace Labyrinth.Checks
         {
             const int N = NatureTiles.Billow;
             readonly byte[] billows = NatureTiles.Billows();
+            readonly byte[] halfSize = new byte[N * N * N / 2];
 
-            float Read(float u, float v, float w, int channel)
+            public Clouds()
             {
-                float x = (u - MathF.Floor(u)) * N - .5f, y = (v - MathF.Floor(v)) * N - .5f, z = (w - MathF.Floor(w)) * N - .5f;
+                // Approximate the first generated 3D mip. Rounding in the
+                // graphics driver can differ by one level of an 8-bit channel.
+                const int m = N / 2;
+                double sum = 0, square = 0;
+                for (int z = 0; z < m; z++) for (int y = 0; y < m; y++) for (int x = 0; x < m; x++)
+                {
+                    int red = 0, green = 0;
+                    for (int c = 0; c < 8; c++)
+                    {
+                        int i = 2 * x + (c & 1), j = 2 * y + (c >> 1 & 1), k = 2 * z + (c >> 2);
+                        int start = 4 * ((k * N + j) * N + i);
+                        red += billows[start];
+                        green += billows[start + 1];
+                        double curl = billows[start + 1] / 255d;
+                        sum += curl;
+                        square += curl * curl;
+                    }
+                    int offset = 4 * ((z * m + y) * m + x);
+                    halfSize[offset] = (byte)((red + 4) / 8);
+                    halfSize[offset + 1] = (byte)((green + 4) / 8);
+                }
+                double mean = sum / (N * N * N), sigma = Math.Sqrt(square / (N * N * N) - mean * mean);
+                Require(Math.Abs(mean - .477) < .001 && Math.Abs(sigma - .118) < .001,
+                    "cloud grain changed, remeasure its contribution to distant edges");
+            }
+
+            float Read(float u, float v, float w, int channel, bool coarse = false)
+            {
+                int size = coarse ? N / 2 : N;
+                byte[] texels = coarse ? halfSize : billows;
+                float x = (u - MathF.Floor(u)) * size - .5f, y = (v - MathF.Floor(v)) * size - .5f, z = (w - MathF.Floor(w)) * size - .5f;
                 int i = (int)MathF.Floor(x), j = (int)MathF.Floor(y), k = (int)MathF.Floor(z);
                 float fx = x - i, fy = y - j, fz = z - k, sum = 0;
                 for (int c = 0; c < 8; c++)
                 {
-                    int a = (i + (c & 1)) & N - 1, b = (j + (c >> 1 & 1)) & N - 1, d = (k + (c >> 2)) & N - 1;
-                    sum += billows[4 * ((d * N + b) * N + a) + channel] * ((c & 1) == 0 ? 1 - fx : fx) * ((c >> 1 & 1) == 0 ? 1 - fy : fy) * (c >> 2 == 0 ? 1 - fz : fz);
+                    int a = (i + (c & 1)) & size - 1, b = (j + (c >> 1 & 1)) & size - 1, d = (k + (c >> 2)) & size - 1;
+                    sum += texels[4 * ((d * size + b) * size + a) + channel] * ((c & 1) == 0 ? 1 - fx : fx) * ((c >> 1 & 1) == 0 ? 1 - fy : fy) * (c >> 2 == 0 ? 1 - fz : fz);
                 }
                 return sum / 255;
             }
 
-            // Far clouds fade into what they come to on the average.
-            float Mass(float x, float y, float z, float cover, float t)
+            float Mass(float x, float y, float z, float cover, float t, bool reference)
             {
                 float far = Rules.Ease((t - 10) / 20);
-                float h = Rules.Clamp((y - 1.1f) / 1.6f, 0, 1), body = Rules.Clamp(h * 7, 0, 1) * Rules.Clamp((1 - h) * 1.9f, 0, 1);
-                return Near(x, y, z, cover) * (1 - far) + .16f * cover * cover * body * far;
+                float h = Rules.Clamp((y - 1.1f) / 1.6f, 0, 1);
+                float round = Rules.Clamp(h * 7, 0, 1) * Rules.Clamp((1 - h) * 1.9f, 0, 1);
+                float even = .16f * cover * cover * round;
+                if (far >= 1 || round == 0) return even;
+                // Keep every frequency in the 144-step reference.
+                float mip = reference ? 0 : Rules.Clamp((t - 6) * .2f, 0, 1);
+                float body = Read(x * .5f, y * .55f, z * .5f, 0);
+                if (mip > 0) body += (Read(x * .5f, y * .55f, z * .5f, 0, true) - body) * mip;
+                float grain = Read(x * .1f, .31f, z * .1f, 0) * .62f + body * .38f;
+                float mass = Rules.Clamp((grain * (.42f + .58f * round) - (1 - cover) * .72f) * 3.1f, 0, 1) * round;
+                if (mass > 0)
+                {
+                    float fade = reference ? 0 : Rules.Clamp((t - 4) * .25f, 0, 1);
+                    float curl = Read(x * 1.5f, y * 1.5f, z * 1.5f, 1, !reference);
+                    curl += (.477f - curl) * fade;
+                    float d = mass - (1 - curl) * .42f * (1 - mass);
+                    float width = .075f * fade, edge = MathF.Max(0, width - MathF.Abs(d));
+                    mass = MathF.Max(0, d) + edge * edge * (.25f / MathF.Max(.0001f, width));
+                }
+                return mass * (1 - far) + even * far;
             }
 
-            float Near(float x, float y, float z, float cover)
+            float Transmission(float rise, float turn, float dx, float dz, float cover, int referenceSteps)
             {
-                float h = Rules.Clamp((y - 1.1f) / 1.6f, 0, 1);
-                float grain = Read(x * .1f, .31f, z * .1f, 0) * .62f + Read(x * .5f, y * .55f, z * .5f, 0) * .38f;
-                float round = Rules.Clamp(h * 7, 0, 1) * Rules.Clamp((1 - h) * 1.9f, 0, 1);
-                float mass = Rules.Clamp((grain * (.42f + .58f * round) - (1 - cover) * .72f) * 3.1f, 0, 1) * round;
-                return mass <= 0 ? 0 : Rules.Clamp(mass - (1 - Read(x * 1.5f, y * 1.5f, z * 1.5f, 1)) * .42f * (1 - mass), 0, 1);
+                const float earth = 6360;
+                bool reference = referenceSteps > 0;
+                float flat = MathF.Sqrt(1 - rise * rise), east = MathF.Cos(turn) * flat, north = MathF.Sin(turn) * flat;
+                float b = earth * rise, near = -b + MathF.Sqrt(b * b + 2 * earth * 1.1f), far = -b + MathF.Sqrt(b * b + 2 * earth * 2.7f);
+                float end = MathF.Min(far, near + 14);
+                float first = MathF.Ceiling(MathF.Log(near + 1.4f) * 56 - .5f) + .5f;
+                float rate = MathF.Exp(1f / 56), widthFactor = MathF.Exp(.5f / 56) - MathF.Exp(-.5f / 56);
+                float radius = MathF.Exp(first / 56);
+                int count = reference ? referenceSteps : (int)MathF.Ceiling(MathF.Log(end + 1.4f) * 56 - first);
+                Require(reference || count <= 48, "dome loop cut off the top of a grazing cloud");
+                float cut = 1;
+                for (int k = 0; k < count && cut > (reference ? .001f : .02f); k++)
+                {
+                    float span = reference ? (end - near) / count : radius * widthFactor;
+                    float t = reference ? near + (k + .5f) * span : radius - 1.4f;
+                    radius *= rate;
+                    float x = east * t, z = north * t;
+                    float mass = Mass(x - dx, rise * t + (x * x + z * z) / (2 * earth), z - dz, cover, t, reference);
+                    if (mass > .001f) cut *= MathF.Exp(-17 * span * mass);
+                }
+                return cut;
             }
 
             // Averaged over eight places in the ten kilometres of cloud.
             public float Share(float cover, int referenceSteps = 0)
             {
                 const int rays = 220, places = 8;
-                const float earth = 6360;
                 int hidden = 0;
                 for (int n = 0; n < rays * places; n++)
                 {
-                    float rise = .05f + .95f * ((n % rays + .5f) / rays), flat = MathF.Sqrt(1 - rise * rise), turn = n * 2.39996f;
+                    float rise = .05f + .95f * ((n % rays + .5f) / rays), turn = n * 2.39996f;
                     float dx = Rules.Unit(5, (ulong)(n / rays) * 2) * 10, dz = Rules.Unit(5, (ulong)(n / rays) * 2 + 1) * 10;
-                    float b = earth * rise, near = -b + MathF.Sqrt(b * b + 2 * earth * 1.1f), far = -b + MathF.Sqrt(b * b + 2 * earth * 2.7f);
-                    float end = MathF.Min(far, near + 14), run = end - near;
-                    float steps = referenceSteps > 0 ? referenceSteps : Rules.Clamp(9 * run, 24, 44);
-                    float span = run / steps, cut = 1;
-                    for (int k = 0; k + .5f < steps && cut > .02f; k++)
-                    {
-                        float t = near + (k + .5f) * span, x = MathF.Cos(turn) * flat * t, z = MathF.Sin(turn) * flat * t;
-                        float mass = Mass(x - dx, rise * t + (x * x + z * z) / (2 * earth), z - dz, cover, t);
-                        if (mass > .001f) cut *= MathF.Exp(-17 * span * mass);
-                    }
-                    if (cut < .5f) hidden++;
+                    if (Transmission(rise, turn, dx, dz, cover, referenceSteps) < .5f) hidden++;
                 }
                 return hidden / (float)(rays * places);
+            }
+
+            public void CheckEdges()
+            {
+                // Neighbouring pixels and a 17 m drift of the same field.
+                // Compare the change to the fine integral. A flat sky would
+                // hide speckle too, so check the strength of the edges.
+                const int count = 4096;
+                double spatial = 0, motion = 0, signal = 0, measured = 0;
+                for (int n = 0; n < count; n++)
+                {
+                    float rise = .0041f + .995f * Rules.Unit(71, (ulong)n);
+                    float turn = n * 2.39996f, cover = .18f + .56f * Rules.Unit(72, (ulong)n);
+                    float dx = 10 * Rules.Unit(73, (ulong)n), dz = 10 * Rules.Unit(74, (ulong)n);
+                    double Difference(int steps, bool moving) =>
+                        Transmission(rise, turn, dx, dz, cover, steps) - (moving
+                            ? Transmission(rise, turn, dx + .017f, dz, cover, steps)
+                            : Transmission(rise, turn + 2 * MathF.PI / 2048, dx, dz, cover, steps));
+                    double edge = Difference(0, false), expected = Difference(144, false);
+                    double drift = Difference(0, true) - Difference(144, true);
+                    spatial += (edge - expected) * (edge - expected);
+                    motion += drift * drift;
+                    signal += expected * expected;
+                    measured += edge * edge;
+                }
+                double contrast = Math.Sqrt(measured / signal);
+                spatial = Math.Sqrt(spatial / count);
+                motion = Math.Sqrt(motion / count);
+                Console.WriteLine($"Cloud transmission RMS error across pixels {spatial:F4}, across 17 m {motion:F4}, edge contrast {contrast:P1}");
+                Require(spatial < .02 && motion < .03 && contrast > .8 && contrast < 1.25,
+                    "cloud edges flicker, smear or swim compared with fine integration");
             }
         }
 
@@ -92,6 +176,7 @@ namespace Labyrinth.Checks
                     default: throw new ArgumentException("Use weather [--seed ID] [--count N] [--days N] [--charts DIRECTORY]");
                 }
             var clouds = new Clouds();
+            clouds.CheckEdges();
             var hides = Enumerable.Range(0, 41).Select(i => clouds.Share(i / 40f)).ToArray();
             // Same sky and eye positions, with a much finer integral. In
             // particular, don't open holes near the horizon on broken days.

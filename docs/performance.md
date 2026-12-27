@@ -208,19 +208,31 @@ integral at five sun elevations, dry and misty horizons, and the wrap.
 Compare actual daylight, dusk, night and reflections on the same chart.
 
 For the [volumetric clouds](https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn),
-budget samples by distance inside the layer. A vertical view crosses
-1.6 km and uses 24 samples. Grazing views reach the original 44 samples
-after 4.89 km. Continuous spacing and a jittered start avoid rings where
-the number changes. Four intervals trace 852.5 m towards the sun. Taking
-their midpoints keeps dense material close to the lit edge in the integral.
-In a CPU study of 99,000 rays through the mounted billows at six cover
-values and three sun heights, mean texture reads fell from 112.5 to 74.2.
-Mean absolute error against a 144 by 12 sample reference fell from .0090
-to .0041 for direct light and rose from .0104 to .0110 for transmittance.
-Those are unitless model errors. Measure GPU time separately. The
-`weather` check compares obscured sky against 144 samples at eleven
-cover values and the same eight locations. Also look for lost shadow
-detail and shimmer in the reflected sky during a crossing.
+use one set of sampling distances across the dome. Jittering each
+ray separately made lit edges sparkle. Starting each ray half a step
+inside the layer put bands across the horizon. Shell boundaries now lie
+at exp(j / 56) − 1.4 kilometres from the eye. The 1.4 km offset
+gives a 45 m step at the bottom of the layer. Twenty-eight samples span
+1.6 km overhead. At most 46 cross the curved layer before the 14 km cap.
+Multiply density by each shell's actual width before taking the
+exponential, following the [sampling-rate discussion in GPU Gems](https://developer.nvidia.com/gpugems/gpugems/part-vi-beyond-triangles/chapter-39-volume-rendering-techniques).
+Four midpoint samples still trace 852.5 m towards the sun.
+
+The wind moves all frequencies of the original noise field together.
+Use the first mip for fine curls. Between 4 and 8 km the step crosses
+enough curls to fade to the green channel's mean (.477, deviation .118).
+Approximate the remaining variation around the clipped edge by averaging
+over ±.075 density at full fade. The larger shapes shift to their first
+mip from 6 to 11 km. The broad pattern stays at full resolution.
+
+In a CPU study of 99,000 rays with six cover values and three sun
+heights, mean absolute error against a 144 by 12 sample reference fell
+from .0041 to .0033 for direct light and from .0110 to .0101 for
+transmittance. These are unitless model errors. Measure GPU cost
+separately. `./lab check weather --seed 7 --count 2 --days 1` checks
+the noise statistics, adjacent rays, a 17 m drift and obscured sky
+at eleven cover values in eight locations against the unfiltered
+144-step integral. Also watch for shimmer in water reflections.
 
 At night compare the horizon, a wall in shade, a moving figure and a
 lantern. [Jensen and colleagues](https://graphics.stanford.edu/~henrik/papers/night/)
