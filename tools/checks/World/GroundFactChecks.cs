@@ -8,10 +8,38 @@ namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
     {
+        // The fitter and movement read just the two levels. Probe both
+        // triangles where occupation crosses a tile edge or ends altogether.
+        static void CheckGroundLevels(SurveyedIsland island)
+        {
+            void Match(Point p)
+            {
+                Surface surface = island.Sample(p);
+                float bed = ((IIslandLevels)island).Elevation(p, out float water);
+                Require(BitConverter.SingleToInt32Bits(bed) == BitConverter.SingleToInt32Bits(surface.Y) &&
+                        BitConverter.SingleToInt32Bits(water) == BitConverter.SingleToInt32Bits(surface.Water),
+                        "Ground levels disagree with the full survey");
+            }
+
+            foreach (int key in island.Ground.Tiles.Keys)
+            {
+                int x = ((key & 255) - 128) * Occupation.Edge, z = ((key >> 8) - 128) * Occupation.Edge;
+                for (int i = -1; i < Occupation.Edge; ++i)
+                {
+                    Match(new Point(x - .25f, z + i + .125f));
+                    Match(new Point(x + i + .125f, z - .25f));
+                    Match(new Point(x + Occupation.Edge - .75f, z + i + .875f));
+                    Match(new Point(x + i + .875f, z + Occupation.Edge - .75f));
+                }
+            }
+            Match(new Point(1801, -1801));
+        }
+
         // What the ground shader is told must be what the survey found: sand on
         // the beaches, litter under the trees, and neither of them elsewhere.
         static void CheckGroundFacts(SurveyedIsland island)
         {
+            CheckGroundLevels(island);
             var atlas = island.Atlas;
             var plants = atlas.Regrowth ?? atlas.Plants;
             var wood = Woods.For(island);

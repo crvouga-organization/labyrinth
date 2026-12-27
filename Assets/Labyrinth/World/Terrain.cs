@@ -115,6 +115,21 @@ namespace Labyrinth.World
                 ((a.Rock - a.Bed) * u + (b.Rock - b.Bed) * v + (c.Rock - c.Bed) * w) * 0.01f);
         }
 
+        // Both reads use the same natural triangle, including river banks.
+        static float Elevation(in Earth a, in Earth b, in Earth c, float u, float v, float w, out float water)
+        {
+            float y = (a.Bed * u + b.Bed * v + c.Bed * w) * 0.01f;
+            water = (a.Stage * u + b.Stage * v + c.Stage * w) * 0.01f;
+            return y;
+        }
+
+        internal float Elevation(Point p, out float water)
+        {
+            if (!Inside(p)) { water = Offshore.Water; return Offshore.Y; }
+            Facet(p, out int i, out int j, out int k, out float u, out float v, out float w);
+            return Elevation(Cells[i], Cells[j], Cells[k], u, v, w, out water);
+        }
+
         internal Surface Sample(Point p, bool levelsOnly = false)
         {
             if (!Inside(p)) return Offshore;
@@ -122,8 +137,7 @@ namespace Labyrinth.World
             ref readonly Earth a = ref Cells[i];
             ref readonly Earth b = ref Cells[j];
             ref readonly Earth c = ref Cells[k];
-            float y = (a.Bed * u + b.Bed * v + c.Bed * w) * 0.01f;
-            float water = (a.Stage * u + b.Stage * v + c.Stage * w) * 0.01f;
+            float y = Elevation(a, b, c, u, v, w, out float water);
             if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
             return new Surface(y, water,
                 (a.Moisture * u + b.Moisture * v + c.Moisture * w) / 255,
@@ -177,12 +191,16 @@ namespace Labyrinth.World
 
         Change Get(int x, int z) => Tiles.TryGetValue(Key(x, z), out var t) ? t[Local(x, z)] : default;
 
-        internal Surface Apply(Surface s, Point p, bool levelsOnly = false)
+        // Keep the two scalar levels until the last ground operation.
+        // The courts need millions of heights without wear or cover.
+        internal bool Grade(Point p, ref float y, ref float water, bool levelsOnly,
+                            out float wear, out float clear)
         {
-            if (MathF.Abs(p.X) > 1800 || MathF.Abs(p.Z) > 1800) return s;
+            wear = clear = 0;
+            if (MathF.Abs(p.X) > 1800 || MathF.Abs(p.Z) > 1800) return false;
             int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
             if (!Tiles.TryGetValue(Key(x, z), out var tile) && (x & 15) != 15 && (z & 15) != 15)
-                return s;
+                return false;
             Triangle(p.X - x, p.Z - z, Edge, out int side, out float u, out float v, out float w);
             Change a, b, c;
             if ((x & 15) != 15 && (z & 15) != 15)
@@ -196,11 +214,19 @@ namespace Labyrinth.World
                 b = side == 1 ? Get(x + 1, z) : Get(x, z + 1);
                 c = Get(x + 1, z + 1);
             }
-            float y = s.Y + (a.Rise * u + b.Rise * v + c.Rise * w) * 0.01f;
-            float water = s.Water + (a.WaterRise * u + b.WaterRise * v + c.WaterRise * w) * 0.01f;
+            y += (a.Rise * u + b.Rise * v + c.Rise * w) * 0.01f;
+            water += (a.WaterRise * u + b.WaterRise * v + c.WaterRise * w) * 0.01f;
+            if (levelsOnly) return true;
+            wear = (a.Wear * u + b.Wear * v + c.Wear * w) / 255;
+            clear = (a.Clear * u + b.Clear * v + c.Clear * w) / 255;
+            return true;
+        }
+
+        internal Surface Apply(Surface s, Point p, bool levelsOnly = false)
+        {
+            float y = s.Y, water = s.Water;
+            if (!Grade(p, ref y, ref water, levelsOnly, out float wear, out float clear)) return s;
             if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
-            float wear = (a.Wear * u + b.Wear * v + c.Wear * w) / 255;
-            float clear = (a.Clear * u + b.Clear * v + c.Clear * w) / 255;
             return new Surface(y, water, s.Moisture, s.Fertility, s.Flood,
                                s.Cover * (1 - clear), wear, s.Flow);
         }

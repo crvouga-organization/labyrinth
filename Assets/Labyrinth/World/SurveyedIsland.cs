@@ -83,10 +83,9 @@ namespace Labyrinth.World
         float IIslandLevels.Elevation(Point p, out float water)
         {
             if (!p.Finite) throw new ArgumentException("Invalid surface position", nameof(p));
-            var natural = Land.Sample(Frame.ToGeographic(p), levelsOnly: true);
-            var occupied = foundations.Apply(p, Ground.Apply(natural, p, levelsOnly: true));
-            water = occupied.Water;
-            return occupied.Y;
+            float y = Land.Elevation(Frame.ToGeographic(p), out water);
+            Ground.Grade(p, ref y, ref water, levelsOnly: true, out _, out _);
+            return foundations.Apply(p, new Surface(y, water, 0, 0, 0, 0, 0, default)).Y;
         }
 
         Bedrock IRockSurvey.RockAt(Point at) => at.Finite ? Land.RockAt(Frame.ToGeographic(at)) :
