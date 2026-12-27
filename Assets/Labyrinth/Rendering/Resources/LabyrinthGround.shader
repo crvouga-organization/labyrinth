@@ -288,7 +288,7 @@ Shader "Labyrinth/Ground"
                 float span = max(dot(dx.xz, dx.xz), dot(dy.xz, dy.xz));
                 float grit = smoothstep(.13*.13, .035*.035, span);
                 float knots = smoothstep(.19*.19, .041*.041, span);
-                float crumb = away < 40 && grit > 0 ? (Patch(flat * 6.3 + 11) - .5) * grit * smoothstep(40, 26, away) : 0;
+                float crumb = away < 40 && grit > 0 ? (SurfacePatch(flat * 6.3 + 11) - .5) * grit * smoothstep(40, 26, away) : 0;
                 float grain = ((fine - .5) * 1.1 + crumb * .8) * .9;
                 float turf = TurfShare(wear, tilled, litter, edge, slope, TurfLoss(bare, moist), spots);
                 float knot = 0;
@@ -489,7 +489,7 @@ Shader "Labyrinth/Ground"
                 [branch] if (marine && abs(above - .70) < .35)
                 {
                     float line_ = abs(TideMark(flat, above, sqrt(max(0, 1 - n.y * n.y)) / max(.2, n.y)) + .5 * crumb), heap = HeapAt(flat);
-                    float fleck = away < 25 ? Patch(flat * 23 + 3) - .5 : 0;
+                    float fleck = away < 25 ? SurfacePatch(flat * 23 + 3) - .5 : 0;
                     float strewn = smoothstep(.14 + .55 * heap, .04, line_) * (.30 + .85 * heap);
                     strewn = saturate((strewn + .7 * crumb + 1.1 * fleck - .36) * 3.4) * smoothstep(0, .08, strewn) * (1 - sod);
                     ground.albedo = lerp(ground.albedo, half3(.050, .036, .019) * (.6 + 1.2 * ground.height), .9 * strewn);

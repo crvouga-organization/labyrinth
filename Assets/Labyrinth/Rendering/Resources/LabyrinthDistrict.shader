@@ -526,8 +526,8 @@ Shader "Labyrinth/Tide and Timber"
                     half covered = smoothstep(.62, .72, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, uv, 0).r);
                     if (covered > 0 && CourtOf(p) != 0u) covered = 0;
                     float2 at = p.xz * 5 + _LabWind.w * float2(.05, .04);
-                    m.albedo = baseColor * (.20 + .25 * Patch(p.xz * 2.3));
-                    m.normal = n = normalize(n + float3(Patch(at) - .5, 0, Patch(at.yx + 3.7) - .5) * .035);
+                    m.albedo = baseColor * (.20 + .25 * SurfacePatch(p.xz * 2.3));
+                    m.normal = n = normalize(n + float3(SurfacePatch(at) - .5, 0, SurfacePatch(at.yx + 3.7) - .5) * .035);
                     m.shelter *= 1 - .48 * covered;
                     m.shine = .03 - .018 * covered;
                     // Use the diffuse room term once the roof fills the
@@ -582,7 +582,7 @@ Shader "Labyrinth/Tide and Timber"
                 else if (family == 4u)
                 {
                     // Uncut broad leaves and waxy market fruit.
-                    half fleck = Patch(i.local.xz * 60 + i.local.y * float2(37, 48)) - .5;
+                    half fleck = SurfacePatch(i.local.xz * 60 + i.local.y * float2(37, 48)) - .5;
                     m.albedo = baseColor * (1 + fleck * .22) * (1 - .25 * soak);
                     m.rough = .42 + .14 * fleck - .2 * soak;
                     m.through = .5;

@@ -13,10 +13,11 @@ namespace Labyrinth.Rendering
         static readonly int Skin = Shader.PropertyToID("_LabSkin"), Grain = Shader.PropertyToID("_LabGrain");
         static readonly int Leaf = Shader.PropertyToID("_LabPage"), Vein = Shader.PropertyToID("_LabVein");
         static readonly int Macro = Shader.PropertyToID("_LabMacro"), Marks = Shader.PropertyToID("_LabMarks");
+        static readonly int Lattice = Shader.PropertyToID("_LabLattice");
         static ScanTextures shared;
         readonly IngredientLibrary library;
         readonly SurfaceArrays skins, leaves;
-        Texture2D macro, marks;
+        Texture2D macro, marks, lattice;
 
         ScanTextures(IngredientLibrary library)
         {
@@ -52,6 +53,15 @@ namespace Labyrinth.Rendering
         // left to do here.
         public IEnumerable<bool> Need()
         {
+            if (!lattice)
+            {
+                const int side = SurfaceNoise.Side;
+                lattice = new Texture2D(side, side, TextureFormat.R8, false, true)
+                { name = "Surface noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+                lattice.SetPixelData(SurfaceNoise.Table(), 0);
+                lattice.Apply(false, true);
+                yield return false;
+            }
             while (!skins.Colour) { skins.Step(50); yield return false; }
             while (!leaves.Colour) { leaves.Step(50); yield return false; }
             if (!macro)
@@ -78,6 +88,7 @@ namespace Labyrinth.Rendering
 
         void Bind()
         {
+            if (lattice) Shader.SetGlobalTexture(Lattice, lattice);
             if (macro) { Shader.SetGlobalTexture(Macro, macro); Shader.SetGlobalTexture(Marks, marks); }
             if (skins.Colour) { Shader.SetGlobalTexture(Skin, skins.Colour); Shader.SetGlobalTexture(Grain, skins.Relief); }
             if (leaves.Colour) { Shader.SetGlobalTexture(Leaf, leaves.Colour); Shader.SetGlobalTexture(Vein, leaves.Relief); }
@@ -89,6 +100,7 @@ namespace Labyrinth.Rendering
             leaves.Dispose();
             if (macro) UnityEngine.Object.Destroy(macro);
             if (marks) UnityEngine.Object.Destroy(marks);
+            if (lattice) UnityEngine.Object.Destroy(lattice);
             if (shared == this) shared = null;
         }
     }

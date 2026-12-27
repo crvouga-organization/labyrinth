@@ -121,6 +121,17 @@ from `CloudDrift` still follow the current frame. Check for a step in cloud
 lighting at handover, especially at dusk. Resolution, mip levels, optical
 integration and weather in the room are unchanged.
 
+Surface weathering used four evaluations of `Hash12` per smooth noise band.
+Following the [GPU Gems discussion of noise lookup tables](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-26-implementing-improved-perlin-noise),
+`ScanTextures` prepares 256 KiB of linear R8 samples once with the material
+pages. A bilinear read at the same cubic weights supplies the four corners.
+The table covers integer coordinates −256 through 255 on each axis, then
+repeats. Individual stains outside this range change. Other sources of
+variation, including the scanned wood and individual board cuts, keep their
+own coordinates. The approximation only applies to built finishes and
+ground flecks. Placement, wind, water, and the shared land colours still
+evaluate the original noise.
+
 ## Rehearse a private player package
 
 Keep M5 Air tests offscreen and silent until the user schedules onscreen

@@ -46,6 +46,33 @@ namespace Labyrinth.Checks
         // surfaces [--assets STREAMING_ASSETS INGREDIENT_DIGEST] [SEED ...]
         // With the finished art the houses and trees are the game's own, and
         // the land is looked at from afar too.
+        static void CheckSurfaceNoise()
+        {
+            // The shader samples texel centres, with Repeat across the
+            // origin. Compare with the old four explicit evaluations.
+            const int side = SurfaceNoise.Side;
+            byte[] table = SurfaceNoise.Table();
+            Require(side == 512 && table.Length == side * side, "surface noise coordinates");
+            static float Fraction(float f) => f - MathF.Floor(f);
+            static float Corner(int x, int y)
+            {
+                float a = Fraction(x * .1031f), b = Fraction(y * .1031f);
+                var q = new Vector3(a, b, a);
+                q += new Vector3(Vector3.Dot(q, new Vector3(b, a, a) + new Vector3(33.33f)));
+                return Fraction((q.X + q.Y) * q.Z);
+            }
+            float Read(int x, int y) => table[(x & (side - 1)) + (y & (side - 1)) * side] / 255f;
+            float worst = 0;
+            foreach (int y in new[] { -256, -231, -1, 0, 45, 209, 255 })
+            for (int x = -256; x < 256; ++x)
+            {
+                float value = Read(x, y);
+                worst = Math.Max(worst, Math.Abs(Corner(x, y) - value));
+                Require(value == Read(x - side, y + side), "surface noise changed on wrap");
+            }
+            Require(worst <= .501f / 255, $"surface noise lost more than half a byte step: {worst}");
+        }
+
         static void SurfaceChecks(string[] args)
         {
             IngredientLibrary library = null;

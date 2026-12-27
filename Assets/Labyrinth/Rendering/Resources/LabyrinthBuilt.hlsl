@@ -208,7 +208,7 @@ float Fresco(inout Clad c, Mason by, float2 at, float wide, float mid, float fin
     float h = by.above;
     // Water finds the same few ways down behind the mortar. Shoulders, carts
     // and rising damp have had the lowest two metres.
-    float leak = smoothstep(.56, .80, Patch(float2(at.x * .83 + 5.1 + .10 * mid, .5 + .05 * h))) * smoothstep(5.6, 4.6, h);
+    float leak = smoothstep(.56, .80, SurfacePatch(float2(at.x * .83 + 5.1 + .10 * mid, .5 + .05 * h))) * smoothstep(5.6, 4.6, h);
     float coat = .60 * wide + .40 * mid + .10 * (fine - .5) - .465 - .32 * smoothstep(5.1, 7.2, h) - .45 * smoothstep(1.1, .2, c.above) - .06 * smoothstep(2.4, .7, h + .8 * (mid - .5)) - .17 * leak;
     paint = 0;
     if (coat <= 0) return coat;
@@ -246,7 +246,7 @@ float Fresco(inout Clad c, Mason by, float2 at, float wide, float mid, float fin
     // reaches: high up, and on the walls that look south.
     half bleached = smoothstep(.6, 4.6, h) * saturate(.34 - .46 * c.normal.z) + .30 * leak;
     paint.rgb = lerp(paint.rgb, half3(.33, .28, .21), .50 * bleached);
-    paint.a *= (.12 + .76 * smoothstep(.37, .53, .62 * Patch(float2(at.x + .4 * at.y, at.y - .4 * at.x) * .83 + 17.3) + .24 * mid + .14 * fine)) * (1 - .45 * bleached);
+    paint.a *= (.12 + .76 * smoothstep(.37, .53, .62 * SurfacePatch(float2(at.x + .4 * at.y, at.y - .4 * at.x) * .83 + 17.3) + .24 * mid + .14 * fine)) * (1 - .45 * bleached);
     return coat;
 }
 
@@ -288,8 +288,8 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
     float2 uv = float2(dot(at0, c.side), dot(at0, c.rise));
     float2 ux = float2(dot(c.dx, c.side), dot(c.dx, c.rise)), uy = float2(dot(c.dy, c.side), dot(c.dy, c.rise));
     bool laid = c.bond != 0u;
-    float wide = Patch(c.world.xz * .31 + c.world.y * .23), mid = Patch(uv * 1.7 + 3.1), fine = .5;
-    [branch] if (c.away < 30) fine = lerp(Patch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
+    float wide = SurfacePatch(c.world.xz * .31 + c.world.y * .23), mid = SurfacePatch(uv * 1.7 + 3.1), fine = .5;
+    [branch] if (c.away < 30) fine = lerp(SurfacePatch(uv * 9.1 + 7.7), .5, smoothstep(18, 30, c.away));
     // A figure or a bowl that was rubbed smooth and then left out in the
     // garden. What was kept under a roof has stayed pale. It is round, so its
     // stains are read from where they are and not from the side they face.
@@ -298,8 +298,8 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
     [branch] if (rubbed)
     {
         float2 at = float2(.8 * c.world.x + .6 * c.world.z, c.world.y + .35 * (c.world.z - c.world.x));
-        mid = Patch(at * 2.9 + 3.1);
-        fine = lerp(Patch(at * 13 + 7.7), .5, smoothstep(12, 24, c.away));
+        mid = SurfacePatch(at * 2.9 + 3.1);
+        fine = lerp(SurfacePatch(at * 13 + 7.7), .5, smoothstep(12, 24, c.away));
         // The green in its dye says how much moss would like to grow here.
         half tone = dot(c.dye, half3(.2126, .7152, .0722));
         grown = saturate((c.dye.g - c.dye.r) * 28);
@@ -397,7 +397,7 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
     float2 over = 0, ox = 0, oy = 0;
     [branch] if (lime)
     {
-        aslant = smoothstep(.40, .60, .8 * Patch(uv * .73 + 5.3) + .2 * mid);
+        aslant = smoothstep(.40, .60, .8 * SurfacePatch(uv * .73 + 5.3) + .2 * mid);
         over = float2(-st.y, st.x) * .87 + float2(.37, .71); ox = float2(-sx.y, sx.x) * .87; oy = float2(-sy.y, sy.x) * .87;
     }
     bool aside = aslant >= 1;
@@ -482,7 +482,7 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
         // Each run went as far as its water did, and thin ones went beside it.
         float2 fall = float2(2.86, 4.42) - by.above;
         float down = fall.x > 0 ? fall.x : fall.y > 0 ? fall.y : 9;
-        float reach = Patch(float2(uv0.x * 1.9 + 3.7 * floor(down + by.above), .5)), thread = Patch(float2(uv0.x * 13 + .6 * mid, by.above * .7));
+        float reach = SurfacePatch(float2(uv0.x * 1.9 + 3.7 * floor(down + by.above), .5)), thread = SurfacePatch(float2(uv0.x * 13 + .6 * mid, by.above * .7));
         drip = saturate(1 - down / (.12 + 2.9 * reach * reach)) * (.25 + .75 * smoothstep(.30, .70, thread)) + .5 * smoothstep(.16, 0, down);
         albedo = lerp(albedo, half3(.090, .185, .145) * (.50 + 1.0 * height), .66 * saturate(drip));
     }
@@ -490,7 +490,7 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
     {
         // Every lamp that burned here has left its smoke on the stone above
         // it. Salt has come out of the chalk where the smoke never reached.
-        half tongue = Patch(float2(uv0.x * 1.3, by.above * .28 + 7.1));
+        half tongue = SurfacePatch(float2(uv0.x * 1.3, by.above * .28 + 7.1));
         half smoke = c.normal.y > .7 ? .35 * wide : smoothstep(.8, 3.5, by.above + 1.6 * (tongue - .5) + .5 * (mid - .5));
         albedo *= lerp(half3(1, 1, 1), half3(.17, .155, .14), smoke * (.72 + .28 * tongue));
         albedo = lerp(albedo, half3(.47, .45, .40) * (.6 + .7 * height), .55 * (1 - smoke) * smoothstep(.55, .78, .6 * mid + .4 * fine));
@@ -592,7 +592,7 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
     [branch] if ((lime || stone) && upright * outside > .02 && c.away < 90)
     {
         // Rain has run down from sills and ledges in the same places for years.
-        half run = smoothstep(.56, .92, Patch(rubbed ? float2((c.world.x - c.world.z) * 4.1, c.world.y * .3 + wide) : float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
+        half run = smoothstep(.56, .92, SurfacePatch(rubbed ? float2((c.world.x - c.world.z) * 4.1, c.world.y * .3 + wide) : float2(uv.x * 5.3, uv.y * .22 + wide))) * upright * outside;
         // It washes the dirt off smooth stone and leaves a pale streak.
         albedo *= 1 + run * smoothstep(90, 60, c.away) * (rubbed ? half3(.40, .39, .35) : -half3(.26, .29, .33));
     }

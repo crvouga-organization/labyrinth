@@ -6,6 +6,34 @@ using Labyrinth.Contracts;
 
 namespace Labyrinth.Rendering
 {
+    // A tile of the integer samples of Hash12 in LabyrinthFrame.hlsl.
+    // Store the origin at zero so that Repeat handles negative coordinates.
+    // Only shading uses the table. Blade placement and animation still
+    // evaluate the original function at their actual world coordinates.
+    internal static class SurfaceNoise
+    {
+        public const int Side = 512;
+
+        public static byte[] Table()
+        {
+            float Fraction(float x) => x - MathF.Floor(x);
+            float Axis(int i) => Fraction((i < Side / 2 ? i : i - Side) * .1031f);
+            var bytes = new byte[Side * Side];
+            for (int j = 0; j < Side; ++j)
+            {
+                float y = Axis(j);
+                for (int i = 0; i < Side; ++i)
+                {
+                    float x = Axis(i);
+                    float d = x * (y + 33.33f) + y * (x + 33.33f) + x * (x + 33.33f);
+                    float value = Fraction(((x + d) + (y + d)) * (x + d));
+                    bytes[j * Side + i] = (byte)(value * 255 + .5f);
+                }
+            }
+            return bytes;
+        }
+    }
+
     // Which scan covers a built surface. The recipes keep their own colours
     // and materials. This is the only place that turns those into slices of
     // the scan library, so a wall, a board and a hoop agree everywhere.
