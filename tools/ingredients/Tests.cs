@@ -199,6 +199,24 @@ namespace Labyrinth.Baking
                 }
                 Check(!steps.MoveNext());
             }
+            // The player can skip clearing a new array only if every
+            // slice supplies a complete chain, including sub-block sizes.
+            foreach (bool blocks in new[] { false, true })
+            {
+                var mips = new SurfaceMips(blocks);
+                foreach (bool relief in new[] { false, true })
+                {
+                    int width = 1;
+                    foreach (bool ready in mips.Run(sand, relief, 512))
+                    {
+                        if (!ready) continue;
+                        Check(512 >> mips.Level == width);
+                        Check(mips.Length == (blocks ? Math.Max(16, width * width) : 4 * width * width));
+                        width *= 2;
+                    }
+                    Check(width == 1024);
+                }
+            }
             // Nor does it matter what was unpacked in the same arrays before.
             var used = new SurfaceMips(true);
             foreach (bool _ in used.Run(sand, true, 256)) { }

@@ -76,11 +76,20 @@ namespace Labyrinth.Rendering
                 for (int map = 0; map < 2; ++map)
                 {
                     growing = Make(size, map == 1);
+                    int levels = growing.mipmapCount;
                     for (int slice = 0; slice < slices.Count; ++slice)
+                        {
+                        int remaining = levels;
                         foreach (bool ready in mips.Run(slices[slice], map == 1, size))
                         {
-                            if (ready) growing.SetPixelData(mips.Bytes, mips.Level, slice);
+                            if (ready)
+                            {
+                                if (mips.Level != --remaining) throw new InvalidOperationException("Unexpected material mip level.");
+                                growing.SetPixelData(mips.Bytes, mips.Level, slice);
+                            }
                             yield return false;
+                        }
+                        if (remaining != 0) throw new InvalidOperationException("Incomplete material slice.");
                         }
                     // One upload to a frame. The copy in memory goes with it.
                     growing.Apply(updateMipmaps: false, makeNoLongerReadable: true);
@@ -102,7 +111,10 @@ namespace Labyrinth.Rendering
 
         Texture2DArray Make(int size, bool linear)
         {
-            return new Texture2DArray(size, size, slices.Count, blocks ? TextureFormat.BC7 : TextureFormat.RGBA32, true, linear)
+            // Fill writes every mip of every slice before Apply. Avoid
+            // uploading a second array's worth of zeroes on construction.
+            return new Texture2DArray(size, size, slices.Count, blocks ? TextureFormat.BC7 : TextureFormat.RGBA32,
+                mipChain: true, linear: linear, createUninitialized: true)
             {
                 name = linear ? "Scanned relief" : "Scanned colour",
                 // One of the leaf pages is the face of a hedge and repeats.

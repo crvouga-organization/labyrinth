@@ -236,6 +236,11 @@ to 1024 texels and RGBA32 up to 512. Low and Medium cap the resizable
 surfaces at 512. The same strips decode from the same ingredient bytes.
 Check for six allocations at the selected sizes, a complete mip chain,
 no new uploads during the first walk, and stable memory between islands.
+A [new array](https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/texture2darray/ctor)
+can skip its initial fill. Each slice must supply all levels from a
+single texel to the selected width before the pair becomes visible.
+Count calls to `compressedTexSubImage3D` on a BC7 host. At 1024 texels
+the 48 slices, two maps and eleven levels require 1,056 updates.
 A quality change still builds its replacement beside the displayed pair.
 Time preparation separately from the network, shader startup and terrain.
 
