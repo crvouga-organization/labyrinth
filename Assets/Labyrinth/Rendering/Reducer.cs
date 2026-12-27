@@ -118,10 +118,16 @@ namespace Labyrinth.Rendering
             Begin(source);
             yield return 0;
             for (int i = 0; i < count; i += 4 * Slice) { Seat(i, Math.Min(i + 4 * Slice, count)); yield return 0; }
-            Join();
-            yield return 0;
-            DropSmall(error);
-            yield return 0;
+            // Even a tiny patch of ground can continue in the next
+            // visibility section. Only measure separate pieces for removal
+            // on surfaces where a whole piece may disappear.
+            if (used > 0 && corners[faces[0]].Material != 7)
+            {
+                Join();
+                yield return 0;
+                DropSmall(error);
+                yield return 0;
+            }
             double limit = (double)error * error * .25;     // half as the mean leaves the whole for the worst
             land = used > 0 && Land(corners[faces[0]]);
             dear = limit / (Faint(error) * Faint(error));
@@ -346,6 +352,11 @@ namespace Labyrinth.Rendering
                         ref readonly var theirs = ref corners[faces[other]];
                         if (paint ? Same(mine, theirs) : mine.Material == theirs.Material) continue;
                     }
+                    // VisibleSections cuts the ground before Levels sees it.
+                    // The other face may be in a different section at any
+                    // level of detail. Preserve both ends of that edge.
+                    else if (corners[faces[f + k]].Material == 7)
+                        held[from] = held[to] = true;
                     Vector3 along = at[to] - at[from];
                     Vector3 wall = Vector3.Cross(along, n);
                     float length = wall.Length();

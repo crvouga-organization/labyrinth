@@ -548,6 +548,15 @@ works, alongside `scene --levels`. The presentation checks use a broad
 hill and a slope with denser faces on one side. The nearest level must
 keep every face in order within its group and all levels keep the seams.
 
+The ground may already be divided into nine visibility sections before
+this cut. An edge at the limit of a section has no opposite face in the
+local mesh. Both ends must stay fixed even if its neighbour uses a
+different level. A tiny separate patch can also continue in the next
+section, so skip the connected component search for removing small
+pieces of ground. Keep it for buildings and fittings. Compare the
+directed edges left after cancelling all opposite pairs at each level.
+One displaced edge can show up as a few bright pixels of sky on a slope.
+
 The skyline test uses the [occlusion horizon principle](https://people.eecs.berkeley.edu/~sequin/PAPERS/I3D01_HorizonCull.pdf).
 Every direction covered by a box must have higher ground **in front**
 of it. The first 250 m keep the original 2.5 m spacing. Beyond that,

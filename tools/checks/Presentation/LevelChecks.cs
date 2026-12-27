@@ -388,10 +388,34 @@ namespace Labyrinth.Checks
             Require(Made(80, .025f) == 10, "a slow machine must get there in the end, an eighth as fast");
         }
 
+        // A neighbouring visibility section does not share this piece's
+        // index buffer. Compare its exposed edges in metres, with winding.
+        static HashSet<(V, V)> GroundEdges(Shape shape)
+        {
+            var edges = new HashSet<(V, V)>();
+            for (int i = 0; i < shape.Faces.Length; i += 3)
+            {
+                V At(int k) => shape.Corners[shape.Faces[i + k]].Position;
+                for (int k = 0; k < 3; k++)
+                {
+                    V a = At(k), b = At((k + 1) % 3);
+                    if (!edges.Remove((b, a))) Require(edges.Add((a, b)), "duplicate ground edge");
+                }
+            }
+            return edges;
+        }
+
         static void CheckLand(byte material)
         {
-            var land = Hills(97, 1, material);
             var reducer = new Reducer();
+            // A small corner cut off by an earlier partition may still
+            // complete a hillside. A loose fitting this small may vanish.
+            var corner = Hills(2, .125f, material);
+            var farCorner = reducer.Reduce(corner, Levels.Errors[^1]);
+            Require(material == 7 ? GroundEdges(corner).SetEquals(GroundEdges(farCorner)) : farCorner.Faces.Length == 0,
+                "small patch ignored its material");
+
+            var land = Hills(97, 1, material);
             var pieces = Levels.Cut(land, reducer).ToArray();
             Require(pieces.Length > 1 && pieces.Sum(p => p.Faces.Length) == land.Faces.Length, "a cut lost or doubled a face");
             var ends = new Dictionary<V, int>();
@@ -401,6 +425,7 @@ namespace Labyrinth.Checks
             {
                 var levels = Levels.Of(piece, reducer);
                 var again = Levels.Of(piece, new Reducer());
+                var boundary = material == 7 ? GroundEdges(piece) : null;
                 for (int i = 0; i < levels.Length; i++)
                 {
                     totals[i] += levels[i].Faces.Length / 3;
@@ -410,6 +435,8 @@ namespace Labyrinth.Checks
                     var here = Places(levels[i]);
                     foreach (var at in Places(piece))
                         Require(ends[at] == 1 || here.Contains(at), "a seam moved, so neighbours part");
+                    if (boundary != null)
+                        Require(boundary.SetEquals(GroundEdges(levels[i])), "ground parted at a visibility section");
                     float far = Stray(levels[i]);
                     Require(far <= Levels.Errors[i - 1] * 1.6f, $"level {i} stands {far:F3} m from the land");
                     if (material == 7) CheckGroundMist(levels[i], Levels.Errors[i - 1]);
