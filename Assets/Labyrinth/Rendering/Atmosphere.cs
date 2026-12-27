@@ -141,6 +141,10 @@ namespace Labyrinth.Rendering
             Cabin = Wing + 1, Hatch = Cabin + 1, Levels = Hatch + 1, Awning = Levels + 1, Keel = Awning + 1;
         public readonly Vector4[] Values = new Vector4[Keel + 1];
 
+        // LampLight and LampGlint ramp from zero between .30 and .42 of
+        // the exposure. Fire and the luminous parts of a lamp stay visible.
+        public bool LampsContribute => Values[Wet].Z > .30f;
+
         // The sun is drawn a little larger and dimmer than it is.
         const float SunPower = 20, MoonPower = .052f, Tipped = .38f;
         static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);

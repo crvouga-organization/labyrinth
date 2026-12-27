@@ -200,7 +200,7 @@ namespace Labyrinth.Rendering
                     savedSamples = pipeline.msaaSampleCount;
                     savedShadowMap = pipeline.mainLightShadowmapResolution;
                     FitViewport();
-                    depth = new SceneDepth(camera);
+                    depth = new SceneDepth(camera, nature.Facts);
                 }
             }
 

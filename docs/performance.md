@@ -119,8 +119,10 @@ joints. The fitted nails, caulking and actual contact surface stay put.
 
 The WebGL depth pass reads the camera's culled additional light count.
 URP can keep its additional light keyword enabled with an empty list.
-Only a count of zero selects the ground and district programs without
-the lamp loop. This follows the same [specialization principle](https://developer.apple.com/documentation/Metal/using-function-specialization-to-build-pipeline-variants)
+An empty list or exposure at or below 0.30 selects the ground and
+district programs without the lamp loop. The diffuse and glint terms
+already have zero weight there. Flames remain visible. This follows
+the same [specialization principle](https://developer.apple.com/documentation/Metal/using-function-specialization-to-build-pipeline-variants)
 as the material groups. Check a torch entering and leaving the view as
 well as daylight and lantern light. The sun, moon and shadows stay active.
 

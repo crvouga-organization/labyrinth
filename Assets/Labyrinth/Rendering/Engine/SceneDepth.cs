@@ -22,6 +22,7 @@ namespace Labyrinth.Rendering
         static readonly ShaderTagId Solid = new ShaderTagId(Tag);
         static readonly GlobalKeyword Only = GlobalKeyword.Create(KeyOnly);
         readonly Camera camera;
+        readonly FrameFacts light;
 
         sealed class Work
         {
@@ -29,9 +30,10 @@ namespace Labyrinth.Rendering
             internal bool NoLamps;
         }
 
-        internal SceneDepth(Camera camera)
+        internal SceneDepth(Camera camera, FrameFacts light)
         {
             this.camera = camera;
+            this.light = light;
             renderPassEvent = RenderPassEvent.BeforeRenderingOpaques;
             RenderPipelineManager.beginCameraRendering += Enqueue;
         }
@@ -56,7 +58,7 @@ namespace Labyrinth.Rendering
             // URP can keep its additional-light keyword on even with zero
             // lights. Use this camera's actual cull, including a torch or a
             // brazier by day. Decide before drawing any of the colour passes.
-            work.NoLamps = lights.additionalLightsCount == 0;
+            work.NoLamps = lights.additionalLightsCount == 0 || !light.LampsContribute;
             builder.AllowGlobalStateModification(true);
             // Keep the colour target bound too. A change of target would make
             // a tile-based GPU store the depth and read it back.

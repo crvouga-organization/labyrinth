@@ -31,6 +31,14 @@ namespace Labyrinth.Checks
             };
             var eye = new Vector3(0, 1.6f, 0);
             var light = Hour(noon);
+            var dusk = Hour(midnight);
+            Require(dusk.LampsContribute, "night lost its lanterns");
+            var key = dusk.Values[FrameFacts.Key];
+            dusk.Values[FrameFacts.Wet].Z = .30f;
+            Require(!dusk.LampsContribute, "lamp loop at zero exposure weight");
+            dusk.Values[FrameFacts.Wet].Z = .30001f;
+            Require(dusk.LampsContribute && dusk.Values[FrameFacts.Key] == key,
+                    "lamp exposure threshold changed the moon or missed the start of the fade");
             Require(light.Values[FrameFacts.Deck].W == 1, "an eye nobody has asked about is not the plain one");
             float Gain(Block[] walls, FrameFacts facts) => new EyeLight(walls).Adapt(eye, facts, 0);
             Require(Gain(Array.Empty<Block>(), light) == 1 && Gain(Court(5, 1.2f), light) == 1, "open ground opened the eye");
