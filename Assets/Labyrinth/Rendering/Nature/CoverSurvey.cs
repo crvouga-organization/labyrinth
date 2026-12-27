@@ -199,9 +199,12 @@ namespace Labyrinth.Rendering
             return 1 - Rules.Ease((Sqrt(best) - 9) * .06f);
         }
 
-        public CoverSpot At(Point p)
+        internal Surface Sample(Point p) => island.Sample(p);
+
+        public CoverSpot At(Point p) => At(p, Sample(p));
+
+        internal CoverSpot At(Point p, in Surface s)
         {
-            var s = island.Sample(p);
             float above = s.Y - Harbor.Sea, depth = s.Water - s.Y;
             if (above < -.6f || depth > 1.2f) return new CoverSpot { Height = s.Y, Lane = 9 };
             float lane = Min(shoulder, road.Lane(p, out float corner));
@@ -366,11 +369,36 @@ namespace Labyrinth.Rendering
         }
         readonly Patch[] patches = new Patch[Across * Across];
 
+        // Adjacent slopes use one another's centres. A step exposes a
+        // strip and the samples just outside it. Keep the survey at its
+        // original precision until both gradients have been taken.
+        struct Probe
+        {
+            public int X, Z;
+            public Surface Ground;
+        }
+        readonly Probe[] strip = new Probe[4096];
+
+        ref readonly Surface ReadGround(int i, int j, Point p)
+        {
+            // Both the stride and its inverse modulo 4096 space three
+            // adjacent rows (or columns) more than Side addresses apart.
+            // Check both coordinates even at a wrap or turn.
+            ref var slot = ref strip[unchecked(i * 1345 + j) & (strip.Length - 1)];
+            if (slot.X != i || slot.Z != j)
+            {
+                slot.Ground = survey.Sample(p);
+                slot.X = i; slot.Z = j;
+            }
+            return ref slot.Ground;
+        }
+
         public CoverMap(CoverSurvey survey)
         {
             this.survey = survey;
             Array.Fill(owner, int.MinValue);
             Array.Fill(previous, int.MinValue);
+            for (int k = 0; k < strip.Length; ++k) strip[k].X = int.MinValue;
         }
 
         static int Wrap(int i) => ((i % Side) + Side) % Side;
@@ -442,9 +470,9 @@ namespace Labyrinth.Rendering
         void Read(int i, int j, int at)
         {
             var p = new Point((i + .5f) * Texel, (j + .5f) * Texel);
-            var s = survey.At(p);
-            float east = survey.Level(p + new Point(Texel, 0)) - survey.Level(p - new Point(Texel, 0));
-            float north = survey.Level(p + new Point(0, Texel)) - survey.Level(p - new Point(0, Texel));
+            var s = survey.At(p, ReadGround(i, j, p));
+            float east = ReadGround(i + 1, j, p + new Point(Texel, 0)).Y - ReadGround(i - 1, j, p - new Point(Texel, 0)).Y;
+            float north = ReadGround(i, j + 1, p + new Point(0, Texel)).Y - ReadGround(i, j - 1, p - new Point(0, Texel)).Y;
             east /= 2 * Texel; north /= 2 * Texel;
             float whole = Round(s.Height * 4) * .25f;
             int k = 4 * at;

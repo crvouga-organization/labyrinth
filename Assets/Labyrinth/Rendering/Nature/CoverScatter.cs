@@ -4,6 +4,7 @@ using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
+using V4 = System.Numerics.Vector4;
 
 namespace Labyrinth.Rendering
 {
@@ -67,9 +68,53 @@ namespace Labyrinth.Rendering
         const float Cell = Tile / (float)Across, Near = 52;
         const ulong Salt = 0x534341545445UL;
 
+        // A bed grows in survey order. Consecutive things often share
+        // a root, bank or stand. A box that encloses all their individual
+        // tests can cheaply rule the whole group out, even mid-planting.
+        struct Extent
+        {
+            V low, high;
+            float reach;
+
+            public void Include(in Strewn t)
+            {
+                var r = new V(1.1f * t.Girth);
+                low = reach == 0 ? t.At - r : V.Min(low, t.At - r);
+                high = reach == 0 ? t.At + r : V.Max(high, t.At + r);
+                reach = Max(reach, t.Reach);
+            }
+
+            public bool Meets(V eye, ReadOnlySpan<V4> planes)
+            {
+                // Leave a millimetre for rounding the squared distance.
+                float far = reach + .001f;
+                return V.DistanceSquared(eye, V.Clamp(eye, low, high)) <= far * far &&
+                    ForestPicker.Meets(planes, low, high);
+            }
+        }
+
+        sealed class Row
+        {
+            public const int Batch = 16;
+            public readonly List<Strewn> Items = new List<Strewn>();
+            public readonly List<Extent> Groups = new List<Extent>();
+            public Extent Whole;
+
+            public void Add(in Strewn item)
+            {
+                Whole.Include(item);
+                int group = Items.Count / Batch;
+                if (group == Groups.Count) Groups.Add(default);
+                var bounds = Groups[group];
+                bounds.Include(item);
+                Groups[group] = bounds;
+                Items.Add(item);
+            }
+        }
+
         sealed class Bed
         {
-            public readonly List<Strewn> Small = new List<Strewn>(), Large = new List<Strewn>();
+            public readonly Row Small = new Row(), Large = new Row();
             public Point Middle;
             public List<PlantObservation> Patch;
             public int Planted, Done;   // survey entries placed, loose cells read
@@ -689,9 +734,12 @@ namespace Labyrinth.Rendering
             return false;
         }
 
-        // Sorts what shows from here by part and level. near is the camera's
-        // test of a ball. Things shrink into the grass before they go.
-        public void Choose(V eye, Func<V, float, bool> seen, List<Strewn>[] sorted)
+        // The player supplies the whole frustum. The studio and checks
+        // may instead test each ball with their own visibility function.
+        public void Choose(V eye, ReadOnlySpan<V4> planes, List<Strewn>[] sorted) => Choose(eye, planes, null, sorted);
+        public void Choose(V eye, Func<V, float, bool> seen, List<Strewn>[] sorted) => Choose(eye, default, seen, sorted);
+
+        void Choose(V eye, ReadOnlySpan<V4> planes, Func<V, float, bool> seen, List<Strewn>[] sorted)
         {
             foreach (var list in sorted) list.Clear();
             var from = new Point(eye.X, eye.Z);
@@ -700,19 +748,29 @@ namespace Labyrinth.Rendering
                 if (!bed.Grown) continue;
                 float gap = bed.Middle.Distance(from) - Tile * .7072f;
                 if (gap > 130) continue;
-                Take(bed.Large);
-                if (gap < Near) Take(bed.Small);
+                Take(bed.Large, planes);
+                if (gap < Near) Take(bed.Small, planes);
             }
 
-            void Take(List<Strewn> things)
+            void Take(Row row, ReadOnlySpan<V4> sides)
             {
-                for (int i = 0; i < things.Count; i++)
+                if (row.Items.Count == 0 || seen == null && !row.Whole.Meets(eye, sides)) return;
+                for (int group = 0; group < row.Groups.Count; group++)
                 {
-                    var t = things[i];
-                    float away = (t.At - eye).Length();
-                    if (away > t.Reach || !seen(t.At, t.Girth * 1.1f)) continue;
-                    float share = Rules.Ease((t.Reach - away) / (.16f * t.Reach));
-                    sorted[3 * t.Part + t.Level(away)].Add(share >= 1 ? t : new Strewn(t.At, t.Yaw, t.Size * share, t.Part, t.Visited));
+                    if (seen == null && !row.Groups[group].Meets(eye, sides)) continue;
+                    int first = group * Row.Batch, end = Math.Min(first + Row.Batch, row.Items.Count);
+                    for (int i = first; i < end; i++)
+                    {
+                        var t = row.Items[i];
+                        float away = (t.At - eye).Length();
+                        if (away > t.Reach) continue;
+                        float r = t.Girth * 1.1f;
+                        bool visible = seen != null ? seen(t.At, r) :
+                            ForestPicker.Meets(sides, t.At - new V(r), t.At + new V(r));
+                        if (!visible) continue;
+                        float share = Rules.Ease((t.Reach - away) / (.16f * t.Reach));
+                        sorted[3 * t.Part + t.Level(away)].Add(share >= 1 ? t : new Strewn(t.At, t.Yaw, t.Size * share, t.Part, t.Visited));
+                    }
                 }
             }
         }
@@ -723,8 +781,8 @@ namespace Labyrinth.Rendering
             var bed = new Bed();
             int cells = int.MaxValue;
             Grow(tile, bed, ref cells);
-            bed.Small.AddRange(bed.Large);
-            return bed.Small;
+            bed.Small.Items.AddRange(bed.Large.Items);
+            return bed.Small.Items;
         }
 
         // For the studio and for checks.
@@ -734,8 +792,8 @@ namespace Labyrinth.Rendering
             {
                 foreach (var bed in beds.Values)
                 {
-                    foreach (var t in bed.Small) yield return t;
-                    foreach (var t in bed.Large) yield return t;
+                    foreach (var t in bed.Small.Items) yield return t;
+                    foreach (var t in bed.Large.Items) yield return t;
                 }
             }
         }

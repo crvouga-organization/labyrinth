@@ -4,6 +4,8 @@ using System.Linq;
 using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 using V = System.Numerics.Vector3;
+using M = System.Numerics.Matrix4x4;
+using V4 = System.Numerics.Vector4;
 
 namespace Labyrinth.Checks
 {
@@ -16,6 +18,28 @@ namespace Labyrinth.Checks
         {
             var survey = new CoverSurvey(island, plan);
             var streamed = new CoverMap(survey);
+            // A fresh map and the moving map share the same reader. Also
+            // check the wrapped corners and centre against uncached heights.
+            void CheckHeights(Point eye)
+            {
+                const int side = CoverMap.Side;
+                const float step = CoverMap.Texel;
+                int Wrap(int i) => (i % side + side) % side;
+                float Height(int i, int j) => island.Sample(new Point((i+.5f)*step,(j+.5f)*step)).Y;
+                int x = (int)MathF.Floor(eye.X / step), z = (int)MathF.Floor(eye.Z / step);
+                int[] offsets = { -side/2, 0, side/2-1 };
+                foreach (int dx in offsets)
+                foreach (int dz in offsets)
+                {
+                    int i = x + dx, j = z + dz, k = 4 * (Wrap(j) * side + Wrap(i));
+                    float y = Height(i,j), whole = MathF.Round(y * 4) * .25f;
+                    float east = (Height(i+1,j) - Height(i-1,j)) / (2 * step);
+                    float north = (Height(i,j+1) - Height(i,j-1)) / (2 * step);
+                    Require(streamed.Lay[k] == CoverMap.Half(whole) && streamed.Lay[k+1] == CoverMap.Half(y-whole) &&
+                            streamed.Lay[k+2] == CoverMap.Half(east) && streamed.Lay[k+3] == CoverMap.Half(north),
+                            "Grass inherited a height or slope from another survey position");
+                }
+            }
             void CheckTiles(Point eye)
             {
                 const float tile = CoverBlades.Tile;
@@ -58,6 +82,7 @@ namespace Labyrinth.Checks
                     CheckTiles(at);
                 }
                 CheckTiles(at);
+                CheckHeights(at);
                 Require(streamed.Lay.SequenceEqual(fresh.Lay) && streamed.Facts.SequenceEqual(fresh.Facts) &&
                     streamed.Sward.SequenceEqual(fresh.Sward), "A previous view left stale heights, soil or grass");
                 Require(streamed.Follow(at, 1500, out changed) && !changed && streamed.Restored == 0,
@@ -87,6 +112,37 @@ namespace Labyrinth.Checks
             var laid = full.All.ToArray();
             full.Choose(Eye(landing),around,sorted);
             var home = Snapshot(sorted);
+
+            void CheckView(V eye)
+            {
+                var reference = Bins();
+                foreach (int count in new[] { 4, 6 })
+                {
+                    var planes = new V4[count];
+                    bool Seen(V p, float r) => ForestPicker.Meets(planes, p - new V(r), p + new V(r));
+                    for (int i = 0; i < 12; ++i)
+                    {
+                        float angle = 2.7f * i;
+                        V ahead = V.Normalize(new V(MathF.Cos(angle), .65f * MathF.Sin(2*angle), MathF.Sin(angle)));
+                        var view = M.CreateLookAt(eye, eye + ahead, V.UnitY);
+                        var lens = M.CreatePerspectiveFieldOfView(1.14f, 1.54f, .1f, 2400);
+                        ForestPicker.Planes(view * lens, planes.AsSpan(0,4));
+                        if (count == 6)
+                        {
+                            planes[4] = new V4(ahead, -V.Dot(eye,ahead) - .1f);
+                            planes[5] = new V4(-ahead, V.Dot(eye,ahead) + (i % 3 == 0 ? 23 : 2400));
+                        }
+                        full.Choose(eye, Seen, reference);
+                        full.Choose(eye, planes, sorted);
+                        for (int part = 0; part < reference.Length; part++)
+                            Require(reference[part].SequenceEqual(sorted[part]), "A bed hid or reordered visible plants");
+                    }
+                    long start = GC.GetAllocatedBytesForCurrentThread();
+                    for (int i = 0; i < 16; i++) full.Choose(eye, planes, sorted);
+                    Require(start == GC.GetAllocatedBytesForCurrentThread(), "The resting camera allocated plant lists");
+                }
+            }
+            CheckView(Eye(landing));
             // Older charts do not carry a plant atlas. The grass window
             // and the blank scatter must still stream correctly there.
             if (full.Retained != 0)
@@ -113,6 +169,7 @@ namespace Labyrinth.Checks
             Require(full.Follow(road,int.MaxValue),"The road did not settle in one unlimited pass");
             full.Choose(Eye(road),around,sorted);
             var away = Snapshot(sorted);
+            CheckView(Eye(road));
 
             int peak = 0;
             foreach (int budget in new[] { 95, 96, 97, 192, 1024, 4096 })

@@ -557,6 +557,13 @@ of the displaced sample. This costs 864 KiB per island in play. A short
 turn back can reuse those bits. Crossing an entire texture span again
 must consult the survey if the coordinates disagree.
 
+Height and both gradients come from the same half-metre stations.
+A moving strip holds 4,096 full-precision survey samples and their two
+integer coordinates, another 160 KiB. The address stride keeps three
+neighbouring rows or columns distinct across the window. A collision
+reads the survey again. Check height and both slopes at the centre and
+wrapped corners against the island itself, including after a reversal.
+
 The plant survey and loose stones share a 96-cell budget. Starting a
 bed costs 48 cells, then two survey entries cost one cell. Each bed
 keeps its own cursor until the patch is complete or the bed leaves the
@@ -569,6 +576,13 @@ heights until the underlying pixels change. The camera still tests the
 current frustum, hills and distance every frame. Run `./lab check cover
 --stream --seed 7` to check every edge of the wrapped map during a move,
 an interrupted return and two complete landfalls against fresh samples.
+
+A bed keeps the largest visible distance and the bounds of all the
+individual plant tests, also recorded for successive groups of 16.
+The camera tests these boxes before the individual plants. A partially
+built bed expands its bounds at each placement. Visible items retain
+their survey order, level and distance fade. Compare the lists element
+by element with a camera testing each plant separately on a turn.
 
 The grass tiles and animal copies only translate. Plants and scanned
 props add a turn about the vertical and one scale shared by all axes.

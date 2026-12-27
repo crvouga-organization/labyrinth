@@ -49,7 +49,6 @@ namespace Labyrinth.Rendering
         readonly V4[] planes = new V4[6];
         readonly Func<V, V, bool> box;
         Skyline hills;
-        readonly Func<V, float, bool> ball;
         readonly ScanMeshes scans;
         bool described;
 
@@ -60,7 +59,6 @@ namespace Labyrinth.Rendering
             map = new CoverMap(survey);
             scatter = new CoverScatter(island, survey, Stones.For(island, plan));
             box = (low, high) => ForestPicker.Meets(planes, low, high) && !hills.Hides(low, high);
-            ball = (at, reach) => ForestPicker.Meets(planes, at - new V(reach), at + new V(reach));
             try
             {
                 grass = DistrictView.MakeMaterial("LabyrinthCover");
@@ -202,7 +200,7 @@ namespace Labyrinth.Rendering
                 if (l < tufts.Length) Spread(tuft, tufts[l], tiles[l]);
             }
             if (scans.Ready && !described) Describe();
-            scatter.Choose(eye, ball, things);
+            scatter.Choose(eye, planes, things);
             for (int i = 0; i < things.Length; i++)
             {
                 if (things[i].Count == 0) continue;
