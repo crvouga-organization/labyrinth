@@ -69,15 +69,21 @@ The title screen shows launcher status and offers retry and previous-build recov
 The browser may get two replies together and none on the next frame.
 Following [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/),
 `Voyage` advances the display at room speed while it has confirmed travel
-left, up to two ticks behind the latest observation. That is at most 67 ms
-*in addition* to network delay. It drains to a stop on silence. It never
-predicts a step through a closed door. A change of crew seat, island or
+left. The walking window is two ticks (67 ms in addition to network delay).
+A stationary passenger on a moving launch can keep up to six ticks (200 ms)
+of a late batch. There is no wait to fill this window. It shrinks on
+approach to the berth or when the passenger walks. The launch can travel
+over a metre between replies. For a batch, compare feet and cargo in the
+moving deck's coordinates before testing for a discontinuity. Both samples
+must be on the launch. On silence the view comes to rest at the last
+confirmed position. A change of crew seat, island or
 run clears the history. Gaps over eight ticks cut to the new pose. Mouse
 look stays local. Controls, offers, contacts and journal updates use the
 latest accepted sample independently of the displayed interval. The
 `controls` check pairs deliveries at 60, 120 and 144 Hz, then changes
-direction, credit, grip, life, timing and island. A synthetic constant
-speed walk cannot measure the scheduling of a live browser.
+direction, credit, grip, life, timing and island. It also withholds five
+updates at a time during both crossings and starts a walk during a batch.
+These checks do not measure the scheduling of a live browser.
 
 In Web settings, Auto uses High's assets and follows the
 [scene pixel budget](../../../docs/performance.md#check-the-scene-resolution).

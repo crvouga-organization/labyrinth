@@ -9,10 +9,12 @@ namespace Labyrinth.Player
     // clock may interpolate confirmed travel, never advance the room.
     public sealed class Voyage
     {
+        const int PassengerTicks = 6;
         readonly IPlaySession session;
         readonly List<PlayContact> contacts = new List<PlayContact>(16);
-        PlaySnapshot previous, earlier;
-        double ticks, remaining;
+        readonly List<PlaySnapshot> history;
+        PlaySnapshot previous;
+        double ticks, remaining, passengerLag;
         Buttons slowWalk;
         bool hasContact;
         ulong lastTick, lastSequence;
@@ -24,6 +26,7 @@ namespace Labyrinth.Player
         public Voyage(IPlaySession session)
         {
             this.session = session;
+            if (session is IPacedRoom) history = new List<PlaySnapshot>(PassengerTicks);
             Accept(session.Snapshot);
         }
 
@@ -87,36 +90,56 @@ namespace Labyrinth.Player
 
         // Measure the unshown part of the confirmed walk in room ticks.
         // Spend it at real speed, even if two replies arrived together.
-        // An early reply can still need the preceding interval. Keep at most
-        // two ticks (67 ms), drain to rest on silence, and cut on a long gap.
+        // An early reply can still need a preceding interval. Drain to rest
+        // on silence and cut on a long gap.
         // Sample the interval containing the display time. Blending across a
         // third point instead would cut a corner, and skip a step of the gait.
         // The latest sample still owns actions, handoffs and the HUD.
         ViewFrame Playback(double due, Preferences preferences)
         {
-            ulong step = Current.Tick - previous.Tick;
-            if (due > 8)
+            if (due > 8 || remaining == 0)
             {
-                earlier = previous = Current;
-                remaining = 0;
-            }
-            if (remaining == 0)
+                history.Clear();
+                remaining = passengerLag = 0;
                 return new ViewFrame(Current, Current, 1, Controls, preferences);
-            remaining = Math.Max(0, Math.Min(2, remaining - due));
-            if (remaining > step)
-            {
-                int seat = ViewFrame.Watching(Current);
-                if (previous.Tick > earlier.Tick && previous.Grip == Current.Grip &&
-                    previous.Holder == Current.Holder && previous.Won == Current.Won &&
-                    previous.Wipe == Current.Wipe && seat == ViewFrame.Watching(previous) &&
-                    previous.Crew[seat].Life == Current.Crew[seat].Life)
-                {
-                    float t = (float)(1 - (remaining - step) / (previous.Tick - earlier.Tick));
-                    return new ViewFrame(earlier, previous, t, Controls, preferences);
-                }
-                remaining = step;
             }
-            return new ViewFrame(previous, Current, step == 0 ? 1 : (float)(1 - remaining / step), Controls, preferences);
+            remaining = Math.Max(0, remaining - due);
+            int index = history.Count - 1;
+            PlaySnapshot right = Current, left = history[index];
+            if (remaining > 2) remaining = Math.Min(remaining, Window(left, due));
+            while (index > 0 && remaining > Current.Tick - left.Tick)
+            {
+                int seat = ViewFrame.Watching(right);
+                if (left.Grip != right.Grip || left.Holder != right.Holder || left.Won != right.Won ||
+                    left.Wipe != right.Wipe || seat != ViewFrame.Watching(left) ||
+                    left.Crew[seat].Life != right.Crew[seat].Life) break;
+                right = left;
+                left = history[--index];
+            }
+            if (index > 0) history.RemoveRange(0, index);
+            remaining = Math.Min(remaining, Current.Tick - left.Tick);
+            passengerLag = remaining;
+            double behind = remaining - (Current.Tick - right.Tick);
+            return new ViewFrame(left, right, (float)(1 - behind / (right.Tick - left.Tick)), Controls, preferences);
+        }
+
+        // Several launch updates can arrive together after a network stall.
+        // A stationary passenger can play the confirmed passage in full,
+        // without jumping ahead and running dry before the next batch. No
+        // waiting for more samples. Return to the walking budget at the berth.
+        double Window(PlaySnapshot last, double due)
+        {
+            const int walk = 2;
+            if (last.Phase == Current.Phase) return walk;
+            var harbor = Current.Island.Port.Harbor;
+            var sailor = Current.Crew[ViewFrame.Watching(Current)];
+            if (!ViewFrame.OnLaunch(harbor, sailor, Current.Phase)) return walk;
+            // When a passenger gets up, drain an existing surplus over the
+            // next few frames. A key press must not cause a four-tick jump.
+            if (Controls.Movement != Buttons.None || sailor.Moving)
+                return Math.Max(walk, Math.Min(passengerLag, remaining - due));
+            int phase = Current.Phase % harbor.Crossing;
+            return phase == 0 ? walk : Math.Min(PassengerTicks, walk + (harbor.Crossing - phase) * .1);
         }
 
         void Accept(PlaySnapshot next)
@@ -143,23 +166,25 @@ namespace Labyrinth.Player
                 slowWalk = Buttons.None;
                 hasContact = false;
                 previous = next;
-                earlier = session is IPacedRoom ? next : null;
-                remaining = 0;
+                history?.Clear();
+                remaining = passengerLag = 0;
             }
             else if (!sameTick)
             {
                 // Discard a gap on arrival. A second packet in this same
                 // frame must not make the gap look like a walkable interval.
-                if (session is IPacedRoom && next.Tick - Current.Tick > 8)
+                if (history != null && next.Tick - Current.Tick > 8)
                 {
-                    earlier = previous = next;
-                    remaining = 0;
+                    history.Clear();
+                    previous = next;
+                    remaining = passengerLag = 0;
                 }
                 else
                 {
-                    if (session is IPacedRoom)
+                    if (history != null)
                     {
-                        earlier = previous;
+                        if (history.Count == PassengerTicks) history.RemoveAt(0);
+                        history.Add(Current);
                         remaining += next.Tick - Current.Tick;
                     }
                     previous = Current;

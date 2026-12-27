@@ -120,6 +120,104 @@ namespace Labyrinth.Checks
             var reconnect = Half();
             Require(reconnect.Previous.Tick == 100 && reconnect.Current.Tick == 101 &&
                     Math.Abs(reconnect.Seconds * Rules.Hz - 100.5) < .001, "two arrivals replayed a gap");
+
+            BrowserPassenger(island, settings);
+        }
+
+        static void BrowserPassenger(ControlIsland island, Preferences settings)
+        {
+            var harbor = island.Port.Harbor;
+            PlaySnapshot Ride(int tick)
+            {
+                var view = OnDeck(island, (ulong)tick);
+                view.Clock = tick;
+                view.Phase = tick % (2 * harbor.Crossing);
+                ref var sailor = ref ((Sailor[])view.Crew)[0];
+                sailor.Position = harbor.Boat(view.Phase);
+                sailor.Y = harbor.BoatStanding(sailor.Position, view.Phase);
+                view.Cargo = new PropPose(sailor.Position, sailor.Y);
+                return view;
+            }
+
+            // A seven tick batch can move the boat more than a metre, even
+            // though nothing on the launch has gone anywhere relative to it.
+            var earlier = Ride(harbor.Crossing / 2 - 3);
+            var later = Ride(harbor.Crossing / 2 + 4);
+            var middle = new ViewFrame(earlier, later, .5f, new Controls(), settings);
+            var rider = middle.SailorAt(0, out var velocity);
+            Require(earlier.Cargo.At.Distance(later.Cargo.At) > 1 && middle.Eye.Distance(middle.Boat) < .001f &&
+                rider.Position.Distance(middle.Boat) < .001f && velocity.Length == 0 &&
+                middle.Cargo.At.Distance(middle.Boat) < .001f, "long batch separated passenger or cargo from launch");
+
+            var walk = new WalkRoom { Snapshot = Ride(90) };
+            var up = new Player.Voyage(walk);
+            up.Controls.Sample(true, Buttons.None, 0, 0, settings);
+            walk.Snapshot = Ride(96);
+            double at = up.Update(1.0 / 60, settings).Seconds * Rules.Hz;
+            Require(Math.Abs(at - 90.5) < .001, "late batch jumped ahead on arrival");
+            for (int i = 1; i <= 10; ++i)
+            {
+                if (i % 2 == 0) walk.Snapshot = Ride(96 + i / 2);
+                up.Controls.Sample(true, Buttons.W, 1, 0, settings);
+                var view = up.Update(1.0 / 60, settings);
+                double now = view.Seconds * Rules.Hz;
+                Require(now >= at && now <= at + 1.001 && view.Yaw == up.Controls.Yaw,
+                    "walking on a moving launch jumped the view or delayed look");
+                at = now;
+            }
+            Require(walk.Snapshot.Tick - at <= 2.001 && walk.Inputs.Count == 5,
+                "walking inherited the full passenger delay or missed input");
+
+            // The same passage in both directions. Withhold five updates,
+            // then send them together. Alternate individual and late replies.
+            foreach (int start in new[] { 0, harbor.Crossing })
+            foreach (int hz in new[] { 60, 144 })
+            {
+                var room = new WalkRoom { Snapshot = Ride(start) };
+                var voyage = new Player.Voyage(room);
+                voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
+                double old = start, worst = 0, lag = 0, shortest = 1;
+                int shortened = 0;
+                int frames = harbor.Crossing * hz / Rules.Hz;
+                for (int i = 1; i <= frames; ++i)
+                {
+                    int tick = i * Rules.Hz / hz;
+                    int delivered = tick % 12 <= 6 ? tick : tick - tick % 12 + 6;
+                    if (tick >= harbor.Crossing - 54) delivered = tick;
+                    if (room.Snapshot.Tick < (ulong)(start + delivered)) room.Snapshot = Ride(start + delivered);
+                    voyage.Controls.Sample(true, Buttons.None, 1, 0, settings);
+                    var frame = voyage.Update(1.0 / hz, settings);
+                    double shown = frame.Seconds * Rules.Hz;
+                    Require(frame.Yaw == voyage.Controls.Yaw && shown >= old - .00001 &&
+                        shown <= start + delivered + .00001, "delayed look, reversed or unconfirmed passage");
+                    if (frame.Eye.Distance(frame.Boat) >= .001f)
+                        throw new InvalidOperationException($"Left the boat at {shown:F2} between " +
+                            $"{frame.Previous.Tick} and {frame.Current.Tick} by {frame.Eye.Distance(frame.Boat):F3} m");
+                    if (tick > 12 && tick < harbor.Crossing - 54)
+                    {
+                        // 144 Hz is not a multiple of 30. At the first longer
+                        // batch interval the display reaches the end of the
+                        // known passage part way through one frame.
+                        double speed = (shown - old) * hz / Rules.Hz;
+                        if (old + Rules.Hz / (double)hz > start + delivered + .00001)
+                        {
+                            ++shortened;
+                            shortest = Math.Min(shortest, speed);
+                        }
+                        else worst = Math.Max(worst, Math.Abs(speed - 1));
+                    }
+                    lag = Math.Max(lag, start + delivered - shown);
+                    old = shown;
+                }
+                Console.WriteLine($"Passenger at {hz} Hz from phase {start}, {shortened} partial frames, " +
+                    $"shortest {shortest:P0}, worst error with travel left {worst:P2}, lag {lag:F2} ticks");
+                Require(shortened <= (hz == 60 ? 0 : 1) && shortest > .59 && worst < .001 &&
+                    lag <= 6.001 && start + harbor.Crossing - old <= 2.001 &&
+                    room.Inputs.Count == harbor.Crossing, "late updates broke the ride, arrival or command rate");
+                for (int i = 0; i < hz; ++i)
+                    old = voyage.Update(1.0 / hz, settings).Seconds * Rules.Hz;
+                Require(Math.Abs(start + harbor.Crossing - old) < .00001, "continued sailing without an update");
+            }
         }
     }
 }

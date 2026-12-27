@@ -53,13 +53,15 @@ namespace Labyrinth.Player
             EyeSeat = Watching(current);
             var to = current.Crew[EyeSeat];
             var from = previous.Crew[EyeSeat];
-            bool cut = EyeSeat != Watching(previous) || from.Life != to.Life ||
-                       from.Position.Distance(to.Position) > 1 || MathF.Abs(from.Y - to.Y) > 1;
+            var a = new PropPose(from.Position, from.Y);
+            var b = new PropPose(to.Position, to.Y);
+            SameDeck(previous, current, Launch, ref a, ref b, .32f);
+            bool cut = EyeSeat != Watching(previous) || from.Life != to.Life || Apart(a, b);
             float t = cut ? 1 : alpha;
-            Eye = from.Position + (to.Position - from.Position) * t;
+            Eye = cut ? to.Position : a.At + (b.At - a.At) * t;
             // Ease the vertical rise of a step without filtering the player's look.
-            float rise = to.Y - from.Y;
-            Height = from.Y + rise * (MathF.Abs(rise) > 0.08f ? Rules.Ease(t) : t)
+            float rise = b.Bottom - a.Bottom;
+            Height = (cut ? to.Y : a.Bottom + rise * (MathF.Abs(rise) > 0.08f ? Rules.Ease(t) : t))
                 + (to.Life == Condition.Down ? 0.56f : 1.60f);
             Yaw = look.Yaw;
             Pitch = look.Pitch;
@@ -94,11 +96,16 @@ namespace Labyrinth.Player
                              MathF.Abs(pose.Bottom - launch.Floor(pose.At)) < 1.6f;
                 return rides ? new PropPose(pose.At, pose.Bottom + ride.Lift(off), pose.Yaw) : pose;
             }
+            PropPose Travel(PropPose start, PropPose end)
+            {
+                SameDeck(previous, current, launch, ref start, ref end, 1.6f);
+                return Interpolate(start, end, alpha);
+            }
             Cargo = previous.Grip == current.Grip && previous.Holder == current.Holder
-                ? Interpolate(previous.Cargo, current.Cargo, alpha) : current.Cargo;
+                ? Travel(previous.Cargo, current.Cargo) : current.Cargo;
             Cargo = Lifted(Cargo);
             Ballast = Interpolate(previous.Ballast, current.Ballast, alpha);
-            Barrel = Lifted(Interpolate(previous.Barrel, current.Barrel, alpha));
+            Barrel = Lifted(Travel(previous.Barrel, current.Barrel));
         }
 
         // The deck, seat and bunk have already moved the body. Keep the
@@ -156,17 +163,20 @@ namespace Labyrinth.Player
         {
             Sailor from = Previous.Crew[seat], to = Current.Crew[seat];
             relativeVelocity = default;
-            Point delta = to.Position - from.Position;
-            if (!from.Online || from.Life != to.Life || delta.Length > 1 || MathF.Abs(to.Y - from.Y) > 1) return to;
+            if (!from.Online || from.Life != to.Life) return to;
+            var a = new PropPose(from.Position, from.Y, from.Yaw);
+            var b = new PropPose(to.Position, to.Y, to.Yaw);
+            bool riding = SameDeck(Previous, Current, Launch, ref a, ref b, .32f);
+            if (Apart(a, b)) return to;
             if (to.Moving && Current.Tick > Previous.Tick)
             {
+                Point delta = b.At - a.At;
                 var harbor = Current.Island.Port.Harbor;
-                if (OnLaunch(harbor, from, Previous.Phase) && OnLaunch(harbor, to, Current.Phase))
+                if (!riding && OnLaunch(harbor, from, Previous.Phase) && OnLaunch(harbor, to, Current.Phase))
                     delta -= harbor.Passage(Previous.Phase).DriftTo(harbor.Passage(Current.Phase), from.Position);
                 relativeVelocity = delta * (Rules.Hz / (float)(Current.Tick - Previous.Tick));
             }
-            var pose = Interpolate(new PropPose(from.Position, from.Y, from.Yaw),
-                                   new PropPose(to.Position, to.Y, to.Yaw), Alpha);
+            var pose = Interpolate(a, b, Alpha);
             to.Position = pose.At;
             to.Y = pose.Bottom + Lift(pose.At, pose.Bottom);
             to.Yaw = pose.Yaw;
@@ -177,12 +187,39 @@ namespace Labyrinth.Player
         static float Berth(Harbor harbor, Point boat) =>
             1 - Rules.Ease(MathF.Min(boat.Distance(harbor.Boat(0)), boat.Distance(harbor.Boat(harbor.Crossing))) / 7);
 
-        static bool OnLaunch(Harbor harbor, Sailor sailor, int phase) =>
+        internal static bool OnLaunch(Harbor harbor, Sailor sailor, int phase) =>
             harbor.OnBoat(sailor.Position,phase) && MathF.Abs(sailor.Y - harbor.BoatStanding(sailor.Position,phase)) <= .32f;
+
+        // A moving launch can cover more than the one metre cut in a single
+        // batch of replies. Test the displacement of feet and cargo against
+        // their support. A step off the boat still uses world coordinates.
+        static bool SameDeck(PlaySnapshot previous, PlaySnapshot current, in BoatPose launch,
+            ref PropPose a, ref PropPose b, float clearance)
+        {
+            if (!a.Visible || !b.Visible || previous.Phase == current.Phase ||
+                current.Tick - previous.Tick < 2 || current.Tick - previous.Tick > 8) return false;
+            var harbor = current.Island.Port.Harbor;
+            int period = 2 * harbor.Crossing;
+            if ((current.Phase - previous.Phase + period) % period > 8) return false;
+            var start = harbor.Passage(previous.Phase);
+            if (!start.Contains(a.At) || MathF.Abs(a.Bottom - start.Floor(a.At)) > clearance) return false;
+            var end = harbor.Passage(current.Phase);
+            if (!end.Contains(b.At) || MathF.Abs(b.Bottom - end.Floor(b.At)) > clearance) return false;
+            Point first = a.At + start.DriftTo(launch, a.At), last = b.At + end.DriftTo(launch, b.At);
+            var from = new PropPose(first, a.Bottom + (launch.Floor(first) - start.Floor(a.At)), a.Yaw);
+            var to = new PropPose(last, b.Bottom + (launch.Floor(last) - end.Floor(b.At)), b.Yaw);
+            if (Apart(from, to)) return false;
+            a = from;
+            b = to;
+            return true;
+        }
+
+        static bool Apart(PropPose from, PropPose to) =>
+            from.At.Distance(to.At) > 1 || MathF.Abs(from.Bottom - to.Bottom) > 1;
 
         public static PropPose Interpolate(PropPose from, PropPose to, float t)
         {
-            if (!from.Visible || !to.Visible || from.At.Distance(to.At) > 1 || MathF.Abs(from.Bottom - to.Bottom) > 1)
+            if (!from.Visible || !to.Visible || Apart(from, to))
                 return to;
             float delta = to.Yaw - from.Yaw;
             float angle = MathF.Atan2(MathF.Sin(delta), MathF.Cos(delta));
