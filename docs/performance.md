@@ -204,6 +204,19 @@ so each instance needs only its forward matrix. Inspect the linked
 vertex programs and buffer uploads for both the visible and shadow
 passes. Independent axis scaling would require the inverse again.
 
+### Wildlife in view
+
+`WildBatch` still chooses all visible bodies, poses and indices. WebGL
+can upload the full 24-byte pose and 16-byte coat buffers for a partial
+mesh update. Size the dynamic mesh in `WildlifeView` to the next power
+of two from 512 vertices, capped by the island's batch. A dense index
+list can also trigger growth. After 180 visible frames below a quarter
+of capacity, a smaller buffer can take its place. On any resize, upload
+the coat and [rebuild the index range](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Mesh.SetIndexBufferParams.html)
+even if the bodies did not change. Run `./lab check presentation` for
+the boundary, largest shoal, unchanged pose and small colony. Compare
+actual WebGL array uploads and drawn index counts during a crossing.
+
 ### Sound between frames
 
 `BrowserMix` measures consumption in seconds on the Web Audio clock.
