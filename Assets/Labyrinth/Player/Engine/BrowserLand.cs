@@ -21,8 +21,15 @@ namespace Labyrinth.Player
 
         public async Task Shape(IIsland island, IngredientLibrary library, Func<double> share, CancellationToken token)
         {
-            // Every Task.Yield resumes on another Web player loop.
-            await Task.Yield();
+            // Starting in Update, the first continuation can still run
+            // before this frame draws. Present the loading page first.
+            int opening = Time.frameCount;
+            do
+            {
+                await Task.Yield();
+                token.ThrowIfCancellationRequested();
+            }
+            while (Time.frameCount == opening);
             PageMemory.StartWork();
             double resume = Time.realtimeSinceStartupAsDouble, spend = share();
             bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend || PageMemory.Due();
@@ -35,9 +42,9 @@ namespace Labyrinth.Player
                 spend = share();
                 PageMemory.StartWork();
             }
-            token.ThrowIfCancellationRequested();
             Routes = WildlifeRoutes.For(island, token);
             PageMemory.Measure("routes");
+            if (Spent()) await Rest();
             // The ground asks where the brooks run.
             foreach (var _ in Brook.Steps(island))
                 if (Spent()) { PageMemory.Measure("waterways"); await Rest(); }

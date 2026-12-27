@@ -351,12 +351,13 @@ namespace Labyrinth.Player
         }
 #endif
 
-        // How long the land may be worked in one frame, in seconds. Nothing
-        // moves on a loading page, so it takes nearly all of the time, and more
-        // of it when frames are slow: a browser that draws in software is still
-        // catching up on the last run. The one second ceiling keeps socket
-        // callbacks serviced.
+        // Seconds per loading batch. A costly route, shader or collection
+        // should not grant the next batch a whole second of the Web thread.
+#if UNITY_WEBGL && !UNITY_EDITOR
+        static double Share() => Math.Clamp(Time.unscaledDeltaTime * .5, .040, .100);
+#else
         static double Share() => Math.Min(1, Math.Max(0.1, Time.unscaledDeltaTime * 0.75));
+#endif
 
         bool CanOpen => Flow != null && !Flow.Busy && Flow.Session == null && voyage == null &&
             previous == null && retrying == null && !closing &&

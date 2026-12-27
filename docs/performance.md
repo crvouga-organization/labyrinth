@@ -263,6 +263,15 @@ victory or a wipe. Time the six seconds after stowing and the next
 admission separately. Time spent reading the summary no longer shortens
 the next loading screen.
 
+After requesting another run, find the first frame that draws only the
+loading page. A continuation posted from Update can still run before
+the same frame draws. Wait for the frame number to advance before
+fitting routes, then check the elapsed budget even on a dry island.
+Land and scene opening on Web aim for batches of 40 to 100 ms, in
+addition to ongoing texture work. These are yield points between steps.
+A single step can take longer. Measure the worst gap and the delay to
+the next controllable deck, including any wait for the room.
+
 For a terrace, each survey sample can only widen the range of heights
 above and below a proposed flag. Once this forces a cut or leaves too
 much bend for even the shortest piece, the remaining probes cannot
