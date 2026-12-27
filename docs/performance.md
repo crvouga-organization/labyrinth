@@ -661,8 +661,10 @@ cache. Show the survey together, then add the loose material in order.
 The stream check interrupts planting after a single pair and compares
 the resumed positions, scales, draw levels and order with a single pass.
 
-Each 4 m grass tile keeps the coverage test and the range of its four
-heights until the underlying pixels change. The camera still tests the
+Each 4 m grass tile reads coverage at every second texel, including both
+ends, and the height range of its four corners. Replacing or restoring a
+sample clears just the tiles that read it. A corner can belong to four
+tiles, even where both texture axes wrap. The camera still tests the
 current frustum, hills and distance every frame. Run `./lab check cover
 --stream --seed 7` to check every edge of the wrapped map during a move,
 an interrupted return and two complete landfalls against fresh samples.

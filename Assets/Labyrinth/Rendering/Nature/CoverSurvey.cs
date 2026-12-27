@@ -362,6 +362,7 @@ namespace Labyrinth.Rendering
         // Blade tiles and their four height samples wrap with the textures.
         // Cache the measurements, never the result of a camera or hill test.
         const int Across = (int)(Metres / CoverBlades.Tile);
+        const int GrassStep = 2;
         struct Patch
         {
             public bool Read, Grows;
@@ -432,8 +433,8 @@ namespace Labyrinth.Rendering
                         next = (j - z) * Side + (i - x);
                         return false;
                     }
-                    if (!changed) Array.Clear(patches, 0, patches.Length);
                     Replace(i, j, at);
+                    if (i % GrassStep == 0 && j % GrassStep == 0) Forget(at);
                     changed = true;
                 }
             }
@@ -512,6 +513,22 @@ namespace Labyrinth.Rendering
             return (ushort)(sign | ((exponent << 10) + ((fraction + 0x1000) >> 13)));
         }
 
+        // Coverage includes both ends of the tile. A new sample on a
+        // corner also replaces the height shared by all four neighbours.
+        void Forget(int at)
+        {
+            const int edge = (int)(CoverBlades.Tile / Texel);
+            int x = at % Side, z = at / Side;
+            int i = x / edge, j = z / edge;
+            int left = i == 0 ? Across - 1 : i - 1;
+            patches[j * Across + i] = default;
+            if (x % edge == 0) patches[j * Across + left] = default;
+            if (z % edge != 0) return;
+            int bottom = j == 0 ? Across - 1 : j - 1;
+            patches[bottom * Across + i] = default;
+            if (x % edge == 0) patches[bottom * Across + left] = default;
+        }
+
         public bool Grass(int x, int z, out float least, out float most)
         {
             int i = x % Across, j = z % Across;
@@ -541,8 +558,8 @@ namespace Labyrinth.Rendering
         public bool Grows(Point low, float metres)
         {
             int i0 = (int)Floor(low.X / Texel), j0 = (int)Floor(low.Z / Texel), n = (int)(metres / Texel);
-            for (int j = 0; j <= n; j += 2)
-            for (int i = 0; i <= n; i += 2)
+            for (int j = 0; j <= n; j += GrassStep)
+            for (int i = 0; i <= n; i += GrassStep)
                 if (Sward[4 * (Wrap(j0 + j) * Side + Wrap(i0 + i))] > 8) return true;
             return false;
         }

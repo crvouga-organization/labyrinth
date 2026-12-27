@@ -58,15 +58,40 @@ namespace Labyrinth.Checks
                         most == Math.Max(Math.Max(a, b), Math.Max(c, d)), "Grass bounds retained an old slope");
                 }
             }
+            // Put one unmistakable old height at the wrap in both axes.
+            // All four adjoining tiles must lose it on the very first
+            // sample, even before the next row or column is complete.
+            var corner = new Point(CoverMap.Metres / 2, CoverMap.Metres / 2);
+            streamed.Sward[0] = 255;
+            streamed.Lay[0] = CoverMap.Half(4096);
+            CheckTiles(corner);
+            Require(!streamed.Follow(corner, 1, out bool changed) && changed,
+                "Expected one fresh sample at the wrapped corner");
+            CheckTiles(corner);
             streamed.Fill(landing);
             CheckTiles(landing);
             var moved = landing + new Point(3, -3);
-            Require(!streamed.Follow(moved, 1500, out bool changed) && changed,
+            Require(!streamed.Follow(moved, 1500, out changed) && changed,
                 "Expected an incomplete row of the moving grass map");
             CheckTiles(moved);
             Require(streamed.Follow(landing, 1500, out changed) && changed,
                 "A turn back accepted an incomplete grass map");
             Require(streamed.Restored == 1500, "Turning back surveyed the same ground again");
+            // Straddle both even and odd texels, reversing before the
+            // second spot arrives. The restored sample has the same users.
+            for (int i = 0; i < 2; ++i)
+            {
+                var across = landing + new Point(i * CoverMap.Texel, 0);
+                streamed.Fill(across);
+                CheckTiles(across);
+                var step = across + new Point(CoverMap.Texel, 0);
+                Require(!streamed.Follow(step, 1, out changed) && changed,
+                    "Expected an interrupted step across the grass");
+                CheckTiles(step);
+                Require(streamed.Follow(across, 1, out changed) && changed && streamed.Restored == 1,
+                    "The grass did not restore the displaced sample");
+                CheckTiles(across);
+            }
             // Visit different sites with the very same wrapping texture
             // addresses. Only the last displaced strip still belongs here.
             Point east = new Point(CoverMap.Metres, 0);
