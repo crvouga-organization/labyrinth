@@ -318,6 +318,8 @@ Shader "Labyrinth/Animal"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             Cull Off
             ColorMask 0
             HLSLPROGRAM

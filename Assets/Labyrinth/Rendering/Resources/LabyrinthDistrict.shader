@@ -697,6 +697,8 @@ Shader "Labyrinth/Tide and Timber"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             ColorMask 0
             // The bias shifts each face along its own normal, so two that meet
             // at an angle part, and the sun came through walls in rows of

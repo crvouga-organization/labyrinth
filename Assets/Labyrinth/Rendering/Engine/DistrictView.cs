@@ -188,7 +188,9 @@ namespace Labyrinth.Rendering
             key.shadowStrength = 0.91f;
             key.shadowBias = 0.035f;
             key.shadowNormalBias = 0.34f;
-            key.gameObject.AddComponent<UniversalAdditionalLightData>().softShadowQuality = SoftShadowQuality.Medium;
+            var sunlight = key.gameObject.AddComponent<UniversalAdditionalLightData>();
+            sunlight.usePipelineSettings = false;
+            sunlight.softShadowQuality = SoftShadowQuality.Medium;
             if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
             {
                 pipeline.shadowDistance = quality.ShadowMetres;

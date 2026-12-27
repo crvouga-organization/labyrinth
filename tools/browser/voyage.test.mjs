@@ -10,6 +10,25 @@ import { observe } from "./observe.mjs";
 const seed = "7";
 const roomName = "Lantern crossing";
 
+// Watch the combined driver state for two frames on the deck. The sun
+// draws into square cascades. The eye and the sky both draw rectangles.
+async function shadowOffsets() {
+  const gl = document.getElementById("unity-canvas").getContext("webgl2");
+  const original = gl.polygonOffset;
+  const samples = [];
+  gl.polygonOffset = function (factor, units) {
+    const [, , width, height] = gl.getParameter(gl.VIEWPORT);
+    if (width === height && width >= 512 && (factor || units)) samples.push({ factor, units });
+    return original.call(this, factor, units);
+  };
+  try {
+    for (let i = 0; i < 2; ++i) await new Promise(requestAnimationFrame);
+    return samples;
+  } finally {
+    gl.polygonOffset = original;
+  }
+}
+
 async function open(page, host, peers, invite) {
   const peer = observe(page, host, seed);
   peers.push(peer);
@@ -79,6 +98,12 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(invite.origin === origin && invite.pathname === "/play/" && !invite.search && /^#[a-f0-9]{32}$/.test(invite.hash));
     assert.equal(a.seat, 0);
     assert.equal(a.first.phase, 0);
+    const shadows = await captain.evaluate(shadowOffsets);
+    assert.ok(shadows.length, "No slope bias on the sun's cascades");
+    for (const { factor, units } of shadows) {
+      assert.equal(units, 0, "A constant depth offset can erase the whole shadow map");
+      assert.ok(factor > 0 && factor < 5, "Sun inherited the pipeline's steep shadow bias");
+    }
     await look(captain, a);
 
     browsers.push(await launch(host, true));

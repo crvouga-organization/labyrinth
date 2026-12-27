@@ -567,6 +567,8 @@ Shader "Labyrinth/Ground"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             ColorMask 0
             HLSLPROGRAM
             #pragma target 3.5

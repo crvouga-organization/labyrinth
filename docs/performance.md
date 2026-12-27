@@ -559,6 +559,20 @@ Near a ray boundary check all four for rounding in opposite directions.
 Test the wrap, a side aligned with a ray and a roof crossing a ridge
 as the eye moves vertically. Compare against a freshly measured skyline.
 
+The sun and moon use the light's own
+[bias settings](https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.0/api/UnityEngine.Rendering.Universal.UniversalAdditionalLightData.html#UnityEngine_Rendering_Universal_UniversalAdditionalLightData_usePipelineSettings).
+URP 17.7 adds one constant depth unit to each shadow slice, on top of
+its slope factor. Each caster cancels just that unit with
+[`Offset 0, -1`](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Rendering.CommandBuffer.SetGlobalDepthBias.html).
+The [WebGL increment](https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/polygonOffset)
+depends on the implementation. In a 16-bit depth map on Mesa AGX even
+half a unit pushed all three cascades to the far plane. The browser still
+drew the geometry but every point facing the sun received full light.
+Keep the slope term, the normal displacement in metres and the filtered
+depth comparison. The browser crossing checks the combined offsets on
+the deck. When changing pipelines also compare the depth in each occupied
+slice with the unused quadrant and inspect low sun on the rail and pier.
+
 The scene shaders use URP's main-light fade to end shadows at the
 selected distance from the eye. A visible object can be outside this
 range while its shadow still crosses it. Sweep the sphere enclosing its
