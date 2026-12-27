@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
-import { detail, distribution, instrumentDetail, legs } from "./probe.mjs";
+import { detail, distribution, instrumentDetail, legs, travel } from "./probe.mjs";
 import { caught, checkBank } from "./home.mjs";
 import { moveMouse, paceLook } from "./sail.mjs";
 
@@ -57,6 +57,15 @@ test("missing counters stay unmeasured, and missed refreshes are distinct from c
   assert.deepEqual(report.trianglesByViewport, {});
 });
 
+test("a missing eye breaks a walk and rising on the swell is not forward travel", () => {
+  assert.equal(travel([{}, { eye: [2, 3, 4] }]), null);
+  const rows = [[0, 1, 0], [3, 2, 4], [3, 3, 4], null, [9, 0, 9], [9, 1, 9]]
+    .map((eye, i) => ({ eye, ms: i * 16, draws: 1 }));
+  assert.deepEqual(legs(rows, {}).finish.travel, {
+    metres: 5, perFrame: { n: 3, p50: 0, p95: 5, p99: 5, max: 5 }, repeats: 2, longest: 1
+  });
+});
+
 test("main callbacks and delayed timer results stay paired across disjoint periods", () => {
   let now = 10, n = 0, current, disjoint = false;
   const callbacks = [], disposed = [];
@@ -74,8 +83,14 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
     getQueryParameter(id, param) { return param === this.QUERY_RESULT_AVAILABLE ? true : id * 2e6; }
     deleteQuery(id) { disposed.push(id); }
     viewport() {}
-    linkProgram(program) { assert.equal(program, 7); now += 6; }
-    getProgramParameter(program, key) { assert.equal(program + key, 11); now += 3; return 1; }
+    useProgram() {}
+    getUniformLocation() { return {}; }
+    uniform3fv(location, values, offset, length) { assert.equal(length, 3); assert.equal(offset, 2); }
+    uniform3f() {}
+    shaderSource() {}
+    attachShader() {}
+    linkProgram(program) { assert.equal(program.id, 7); now += 6; }
+    getProgramParameter(program, key) { assert.equal(program.id + key, 11); now += 3; return 1; }
     drawArrays() { now += 1; }
     drawRangeElements() { now += 1; }
     drawElementsInstanced() { now += 2; }
@@ -90,13 +105,25 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
     window, HTMLCanvasElement: Canvas, WebGL2RenderingContext: Context, performance: { now: () => now },
   });
   new Canvas().getContext("webgl2");
+  const scene = {}, overlay = {};
+  const eye = gl.getUniformLocation(scene, "_WorldSpaceCameraPos");
+  const other = gl.getUniformLocation(scene, "_SomeLight");
+  const heap = new Float32Array([0, 0, 4, 2, 6, 0]);
   function frame(stamp) {
     window.requestAnimationFrame(() => {
+      gl.useProgram(scene);
+      gl.uniform3f(other, 0, 0, 0);
+      if (stamp === 0) gl.uniform3fv(eye, heap, 2, 3);
+      if (stamp === 16.67) gl.uniform3f(eye, 7, 8, 9);
       if (stamp === 16.67) {
-        gl.linkProgram(7);
-        assert.equal(gl.getProgramParameter(7, 4), 1);
+        const program = { id: 7 }, shader = {};
+        gl.shaderSource(shader, "test");
+        gl.attachShader(program, shader);
+        gl.linkProgram(program);
+        assert.equal(gl.getProgramParameter(program, 4), 1);
       }
       gl.viewport(0, 0, 512, 512);
+      if (stamp === 50) gl.useProgram(overlay);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.viewport(0, 0, 2560, 1440);
       gl.drawRangeElements(gl.TRIANGLES, 0, 6, 6);
@@ -110,6 +137,10 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   frame(33.33);
   const rows = window.readDraws();
   assert.equal(rows.length, 3);
+  heap.fill(0);
+  assert.deepEqual(Array.from(rows[0].eye), [4, 2, 6]);
+  assert.deepEqual(Array.from(rows[1].eye), [7, 8, 9]);
+  assert.deepEqual(Array.from(rows[2].eye), [7, 8, 9]);
   assert.equal(rows[0].gpuMs, 2);
   assert.equal(rows[1].gpuMs, undefined);
   assert.equal(rows[2].gpuMs, undefined);
@@ -120,11 +151,14 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   assert.equal(report.programs.n, 2);
   assert.equal(report.programs.max, 6);
   assert.equal(rows[1].programCalls[1].key, "getProgramParameter");
+  assert.deepEqual(Array.from(rows[1].programCalls[1].lengths), [4]);
   assert.equal(rows[1].mainMs, 13);
   assert.equal(rows[1].draws, 3);
   assert.equal(report.triangles.p95, 25);
   assert.equal(report.trianglesByViewport["512x512"].p50, 2);
   assert.equal(report.trianglesByViewport["2560x1440"].p50, 23);
+  frame(50);
+  assert.equal(rows[3].eye, undefined);
 });
 
 test("the return requires exactly one transfer and payout to every crew member", () => {

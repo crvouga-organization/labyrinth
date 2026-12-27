@@ -229,7 +229,9 @@ installed, real binaries on PATH. The paired source provides the isolated
 Worker, Linux build and Web runtime. Use the current compatible checks
 decoder on the controller.
 
-- `deck` records 30 seconds after warm-up. `crossing`, `market`, `watch`,
+- `berth` records a full minute at the starting view with the mouse captured
+  and no turn or walk. `deck` records 30 seconds facing the launch after
+  warm-up. `crossing`, `market`, `watch`,
   `sight` and `ruins` use the same stops as the local review.
 - On a fresh layered chart, `flight01` through `flight06` each follow a
   32-second path in the private validation player. `timeline` opens the
@@ -280,12 +282,24 @@ decoder on the controller.
 A detailed run records milliseconds from callback entry to the first
 draw in `beforeDraw` and records any shader compilation, linking and
 status calls made by the game in that callback as `programCalls` on
-the corresponding row. The `programs` summary is per call. These are
+the corresponding row. `lengths` gives a shader's source length, or the
+lengths of the shaders attached to a program, in JavaScript string units.
+Match these to the captured sources from a separate patch run. A length
+alone need not be unique. The `programs` summary is per call. These are
 wall times on the issuing thread. A slow status read may include driver
 work issued earlier. The probe makes no extra status requests. Inspect
 the adjacent viewport triangle counts for a render pass appearing or
 disappearing, and repeat in timing mode before drawing conclusions
 about ordinary play.
+
+In a detailed trace, `eye` gives the first world camera position in metres
+used by a drawn program in that frame. The probe keeps three uniform
+values per program until a new upload or link. A held camera can be
+drawn without a new upload. There is no GPU readback. The `travel` figures for
+each leg measure horizontal metres between consecutive samples, the number
+of exact repeats and their longest run in frames. They exclude gaps. Check
+the uninterrupted part of a crossing for repeated positions with steady
+callbacks. Standing still at the start and end of a leg is expected.
 
 ## Find what a frame spends its time on
 
@@ -308,7 +322,10 @@ every 48 frames in a shuffled order. Savings are averaged within each cycle
 of the list and carry a standard error, because a warm fanless Mac slows
 between runs. Include a version that changes nothing to see the noise.
 A version can instead leave draws out, such as `{"pass": "sun", "min": 90000}`
-for the largest shadow casters. The options are listed in `isolate.mjs`.
+for the largest shadow casters. Use `{"pass":"eye","depth":false,"shader":"_LabRipple"}`
+to leave out colour draws whose vertex or fragment source contains that exact
+text. Check the matched sources as more than one material can share a sampler.
+The options are listed in `isolate.mjs`.
 The run fails if a pair matches nothing. `shaders.json` holds the original
 text. Use `--uncapped`. The run's overall frame times mix every version and
 never count as the game's performance.
@@ -320,8 +337,12 @@ large streets stay single. Only a private validation build contains it.
 so the same flight with and without `--crowd` makes a repeatable pair.
 In any build F3 opens a frame meter.
 
-Add `--quality low`, `medium` or `ultra` to choose the picture quality through
-the Settings page first.
+Use `--quality high` on both players for a fixed-resolution comparison.
+Other choices are `low`, `medium`, `auto` and `ultra`. The driver uses the
+Settings slider and saves its image. Without the flag it leaves the
+player at its own default, High on older builds and Auto on current ones.
+Check `trianglesByViewport` on a separate detailed run. A full-resolution
+canvas alone cannot confirm which pixels the camera shaded.
 
 Add `--minutes 10` to the `deck` route to walk about for ten minutes and note
 the game, script and buffer memory once a minute, after a collection.

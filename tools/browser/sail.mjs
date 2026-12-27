@@ -147,7 +147,7 @@ async function turnOnDeck(page, peer) {
   console.log("Deck detail after four quarter turns (percent): %s", coverage.join(", "));
 }
 
-export async function look(page, peer, inspect = turnOnDeck) {
+export async function look(page, peer, inspect = turnOnDeck, faceLaunch = true) {
   await page.bringToFront();
   const old = peer.last;
   await page.mouse.move(420, 260, { steps: 4 });
@@ -167,6 +167,7 @@ export async function look(page, peer, inspect = turnOnDeck) {
   // The trusted click above must succeed. Do not invoke a Unity method or
   // change a player's position, camera, tick rate or room state directly.
   await inspect(page, peer);
+  if (!faceLaunch) return;
   const start = peer.last;
   const dx = Math.round((start.bearing - start.yaw) / 0.0024);
   await moveMouse(page, dx, 65);

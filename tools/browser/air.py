@@ -109,7 +109,7 @@ if __name__ == "__main__":
     parser.add_argument("mac")
     parser.add_argument("pair", type=Path)
     parser.add_argument("seed")
-    parser.add_argument("route", choices=("deck", "crossing", "market", "ruins", "voyage", "sight", "watch",
+    parser.add_argument("route", choices=("berth", "deck", "crossing", "market", "ruins", "voyage", "sight", "watch",
                                           "timeline", "voyage-timeline", "fieldbook", "voyage-fieldbook",
                                           *(f"flight0{i}" for i in range(1, 7))))
     parser.add_argument("output", type=Path)
@@ -123,7 +123,7 @@ if __name__ == "__main__":
                         help="leave one kind of GPU work out to measure its cost")
     parser.add_argument("--crowd", action="store_true", help="ten times the scenery, lamps, residents and animals")
     parser.add_argument("--minutes", type=int, default=0, help="walk the deck this long, noting memory every minute")
-    parser.add_argument("--quality", choices=("", "low", "medium", "high", "ultra"), default="",
+    parser.add_argument("--quality", choices=("", "low", "medium", "auto", "high", "ultra"), default="",
                         help="choose the picture quality in Settings first")
     parser.add_argument("--patch", type=Path, help="JSON pairs of exact text to replace in translated shaders")
     options = parser.parse_args()

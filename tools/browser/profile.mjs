@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { once } from "node:events";
 import { connect, createServer } from "node:net";
-import { mkdirSync, writeFileSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, readFileSync, renameSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -21,6 +21,11 @@ import { fieldbook } from "./fieldbook.mjs";
 import { isolate, omissions, block, compareShaders, compareTurns } from "./isolate.mjs";
 
 const [work, source, digits, scenario, dir, count, mode, width, height, scale, omit, uncapped, patchFile, crowd, minutes, quality] = process.argv.slice(2);
+// Allow the same probe to drive both members of a before/after pair.
+// The project in Source is the exact revision that built the player.
+const grades = existsSync(join(source, "Assets/Labyrinth/Rendering/AutoResolution.cs"))
+  ? ["low", "medium", "auto", "high", "ultra"] : ["low", "medium", "high", "ultra"];
+assert.ok(!quality || grades.includes(quality), "Picture quality is unavailable in this player");
 const dpr = Number(scale);
 const movie = mode === "movie";
 assert.ok(!omit || omissions.includes(omit), "Unknown omission");
@@ -30,10 +35,11 @@ const chapter = chapterOf(scenario);
 const notes = scenario === "fieldbook" || scenario === "voyage-fieldbook";
 const survey = notes || !!chapter || scenario === "timeline" || scenario === "voyage-timeline";
 const voyage = scenario === "voyage" || scenario === "voyage-timeline" || scenario === "voyage-fieldbook";
+const berth = scenario === "berth";
 const inland = voyage || scenario === "ruins";
 const market = inland || ["market", "watch"].includes(scenario);
 const course = voyage ? "voyage" : scenario === "sight" || inland ? scenario : market ? "market" : undefined;
-assert.ok(seed && (survey || course || scenario === "deck" || scenario === "crossing"));
+assert.ok(seed && (survey || course || berth || scenario === "deck" || scenario === "crossing"));
 const seats = Number(count);
 const viewport = { width: Number(width), height: Number(height) };
 if (notes) assert.ok(viewport.width === 1280 && viewport.height === 720 && dpr === 1, "Fieldbook requires 1280x720 at 1x");
@@ -140,9 +146,9 @@ try {
   const menuMs = await clock();
   if (quality) {
     // From the room name: seed, Create room, Join with a code, Settings. The
-    // picture quality is the first slider, and starts at High.
+    // quality slider starts at the third stop in a fresh profile.
     for (const key of ["Tab", "Tab", "Tab", "Tab", "Enter", "Tab"]) await menuKey(page, key);
-    const steps = ["low", "medium", "high", "ultra"].indexOf(quality) - 2;
+    const steps = grades.indexOf(quality) - 2;
     for (let i = 0; i < Math.abs(steps); ++i) await menuKey(page, steps < 0 ? "ArrowLeft" : "ArrowRight");
     save("settings.png", await page.screenshot());
     // Four more sliders and two switches come before Done.
@@ -193,7 +199,7 @@ try {
     assert.deepEqual(peers.map(p => p.seat).sort(), [0, 1, 2, 3]);
     if (voyage) await Promise.all(admissions.map(({ guest, observer }) => clearDeck(guest, observer, peer)));
   }
-  await look(page, peer, async () => {});
+  await look(page, peer, async () => {}, !berth);
   if (movie) {
     paceLook(page);
     await page.evaluate(() => window.prepareMix());
@@ -236,7 +242,14 @@ try {
     console.log("Observed", name, tick, Math.round(heap / 1e6) + " MB game heap");
   };
   await mark("deck");
-  if (scenario !== "deck" && (!survey || voyage)) {
+  if (berth) {
+    // The first view the player gets, before the turn towards the launch.
+    // Keep the six-second tail so the whole measured minute is stationary.
+    await delay(54_000);
+    assert.equal(peer.last.yaw, peer.first.yaw);
+    assert.equal(peer.last.pitch, peer.first.pitch);
+    if (mode === "stills" || movie) await mark("settled");
+  } else if (scenario !== "deck" && (!survey || voyage)) {
     await board(page, peer);
     await mark("launch");
     await page.keyboard.down("e");
@@ -284,7 +297,7 @@ try {
   const { revision, content, generator, protocol, schema } = host.identity;
   report = { seed, scenario, revision, content, generator, protocol, schema,
     chart: saveSurvey(host.chart(), save), survey: host.survey, viewport, mode,
-    omit: omit || null, uncapped: uncapped === "1", crowd: crowd === "1", quality: quality || "high", soak, versions,
+    omit: omit || null, uncapped: uncapped === "1", crowd: crowd === "1", quality: quality || grades[2], soak, versions,
     browser: viewer.version(), machine: readFileSync(join(work, "machine"), "utf8").trim().split("\n"), device,
     seats, finalTick, mix, warmupMs: startMs - ready, menuMs, creationToSeatMs: ready - start,
     loadMs: menuMs + ready - start, startupMemory, endMemory, startMs, endMs, shots,

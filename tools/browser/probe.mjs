@@ -27,17 +27,62 @@ export function instrumentDetail() {
     return viewport.call(this, x, y, width, height);
   };
 
+  // A steady callback rate can still show a stop-start walk. Observe the
+  // eye sent to the scene, without a readback or another call to the driver.
+  // Keep only three numbers, never a view of the player's WebAssembly heap.
+  // Uniforms persist between draws. A held pose commonly skips the
+  // upload entirely. Attribute it only to a program actually drawn.
+  const eyes = new WeakMap(), positions = new WeakMap();
+  let used;
+  const api = WebGL2RenderingContext.prototype;
+  const use = api.useProgram;
+  api.useProgram = function (program) {
+    if (this === gl) used = program;
+    return use.call(this, program);
+  };
+  const locate = api.getUniformLocation;
+  api.getUniformLocation = function (program, name) {
+    const location = locate.call(this, program, name);
+    if (location && name === "_WorldSpaceCameraPos") eyes.set(location, program);
+    return location;
+  };
+  const vector = api.uniform3fv, scalar = api.uniform3f;
+  api.uniform3fv = function (location, values, offset = 0) {
+    if (this === gl && eyes.has(location))
+      positions.set(eyes.get(location), [values[offset], values[offset + 1], values[offset + 2]]);
+    return vector.apply(this, arguments);
+  };
+  api.uniform3f = function (location, x, y, z) {
+    if (this === gl && eyes.has(location)) positions.set(eyes.get(location), [x, y, z]);
+    return scalar.apply(this, arguments);
+  };
+
   // A missing shadow pass can ask the driver for a new shader long
   // after launch. Time only the game's calls. Never force a compilation
   // status read or a flush to attribute the delay.
+  const sources = new WeakMap(), stages = new WeakMap();
+  const source = api.shaderSource, attach = api.attachShader;
+  api.shaderSource = function (shader, text) {
+    if (this === gl) sources.set(shader, text.length);
+    return source.apply(this, arguments);
+  };
+  api.attachShader = function (program, shader) {
+    if (this === gl) {
+      if (!stages.has(program)) stages.set(program, []);
+      stages.get(program).push(sources.get(shader));
+    }
+    return attach.apply(this, arguments);
+  };
   for (const key of ["compileShader", "linkProgram", "getShaderParameter", "getProgramParameter"]) {
     const method = WebGL2RenderingContext.prototype[key];
     if (!method) continue;
     WebGL2RenderingContext.prototype[key] = function (...args) {
+      if (key === "linkProgram") positions.delete(args[0]);
       if (!inFrame || this !== gl) return method.apply(this, args);
       const begin = performance.now();
       const result = method.apply(this, args);
-      (inFrame.programCalls ??= []).push({ key, ms: performance.now() - begin });
+      (inFrame.programCalls ??= []).push({ key, ms: performance.now() - begin,
+        lengths: stages.get(args[0]) ?? sources.get(args[0]) });
       return result;
     };
   }
@@ -73,6 +118,7 @@ export function instrumentDetail() {
           }
         }
         ++inFrame.draws;
+        if (!inFrame.eye && positions.has(used)) inFrame.eye = positions.get(used);
         const count = args[index];
         const n = args[0] === gl.TRIANGLES ? Math.floor(count / 3)
           : (args[0] === gl.TRIANGLE_STRIP || args[0] === gl.TRIANGLE_FAN) ? Math.max(0, count - 2) : 0;
@@ -108,6 +154,25 @@ export function distribution(values) {
   if (!all.length) return null;
   const rank = q => all[Math.ceil(q * all.length) - 1];
   return { n: all.length, p50: rank(.50), p95: rank(.95), p99: rank(.99), max: all.at(-1) };
+}
+
+// Horizontal displacement across adjacent submitted frames. Stationary
+// frames are expected at a counter. Compare the same continuous crossing or
+// walk between runs. Never bridge a missing sample or count it as a stop.
+export function travel(rows) {
+  const steps = [];
+  let held = 0, longest = 0, distance = 0;
+  for (let i = 1; i < rows.length; ++i) {
+    const a = rows[i - 1].eye, b = rows[i].eye;
+    const step = a && b ? Math.hypot(b[0] - a[0], b[2] - a[2]) : NaN;
+    if (!Number.isFinite(step)) { held = 0; continue; }
+    steps.push(step);
+    distance += step;
+    held = step === 0 ? held + 1 : 0;
+    longest = Math.max(longest, held);
+  }
+  return steps.length ? { metres: distance, perFrame: distribution(steps),
+    repeats: steps.filter(d => d === 0).length, longest } : null;
 }
 
 // 16.67 ms exceedances include phase jitter on a synchronized display.
@@ -152,7 +217,7 @@ export function legs(rows, shots) {
     const span = rows.slice(start, end + 1);
     const { missedRefreshes, gpu, mainThread } = detail(span);
     parts[name] = { fromMs: span[0].ms, throughMs: span.at(-1).ms,
-      ...summarize(span), missedRefreshes, gpu, mainThread };
+      ...summarize(span), missedRefreshes, gpu, mainThread, travel: travel(span) };
     start = end;
   }
   return parts;
