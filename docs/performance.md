@@ -194,6 +194,23 @@ weave on a whole garment for visible tiling. Scanned wood, individual
 board cuts and feather placement keep their own coordinates. Placement,
 wind, water and the shared land colours still evaluate the original noise.
 
+### Preparing material arrays
+
+In a cold Chrome join, trace WebGL `texStorage3D` by internal format,
+width and slice count, from the loading page through the first minute on
+deck. The six scan pages, 14 foliage pages and 28 materials each need a
+colour array and a relief array. With BC7 and High, three sets of 256,
+512 and 1024 texels had all been allocated before the first deck frame.
+Each larger set included the smaller mips again.
+
+On Web, `SurfaceArrays` prepares the requested size directly. BC7 uses up
+to 1024 texels and RGBA32 up to 512. Low and Medium cap the resizable
+surfaces at 512. The same strips decode from the same ingredient bytes.
+Check for six allocations at the selected sizes, a complete mip chain,
+no new uploads during the first walk, and stable memory between islands.
+A quality change still builds its replacement beside the displayed pair.
+Time preparation separately from the network, shader startup and terrain.
+
 ### Loading the fitted terrain
 
 A 32 m leaf keeps dense folds separate. Four sparsely occupied siblings

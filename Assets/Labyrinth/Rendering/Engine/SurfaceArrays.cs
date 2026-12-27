@@ -8,9 +8,8 @@ using Object = UnityEngine.Object;
 namespace Labyrinth.Rendering
 {
     // The scanned materials or the leaf pages on the graphics card, as two
-    // arrays with the same slices. A small pair is there almost at once. Each
-    // larger pair grows beside the last within the time a frame can spare, then
-    // takes its place. With BC7 the full pair is 1024 texels wide and takes
+    // arrays with the same slices. A replacement grows beside the last within
+    // the time a frame can spare. With BC7 the full pair is 1024 wide and takes
     // 2.8 MB a slice, without it 512 texels and 2.8 MB a slice too.
     public sealed class SurfaceArrays : IDisposable
     {
@@ -61,11 +60,17 @@ namespace Labyrinth.Rendering
 
         IEnumerable<bool> Fill()
         {
-            // The middle size costs a quarter more work in all and looks
-            // finished from a few steps away.
             for (;;)
             {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                // The browser starts filling behind the loading page. A full
+                // array already includes every smaller mip. Building previews
+                // here decoded, block-packed and uploaded them up to three
+                // times before the first view. Keep the same strip yields.
+                int size = Goal;
+#else
                 int size = Width == 0 ? 256 : Math.Min(Width * 2, Goal);
+#endif
                 Texture2DArray first = null;
                 var mips = new SurfaceMips(blocks);
                 for (int map = 0; map < 2; ++map)

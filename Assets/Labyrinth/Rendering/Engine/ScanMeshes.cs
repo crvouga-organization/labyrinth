@@ -55,7 +55,7 @@ namespace Labyrinth.Rendering
             return shared;
         }
 
-        // Ready once every part can be drawn, with small pages at first.
+        // Ready once every part can be drawn, even with preview pages.
         // Complete once the full pages have taken their place.
         public bool Ready => made == count && arrays.Colour;
         public bool Complete => made == count && arrays.Complete;
