@@ -19,19 +19,7 @@ Shader "Labyrinth/Dome"
             TEXTURE3D(_LabNoise);
             SAMPLER(sampler_LabNoise);
 
-            struct DomeVaryings { float4 clip : SV_POSITION; float2 uv : TEXCOORD0; };
-
-            DomeVaryings DomeVertex(uint id : SV_VertexID)
-            {
-                DomeVaryings o;
-                float2 p = float2(id == 1 ? 3 : -1, id == 2 ? 3 : -1);
-                o.clip = float4(p, 0, 1);
-                o.uv = p * .5 + .5;
-                #if UNITY_UV_STARTS_AT_TOP
-                    o.uv.y = 1 - o.uv.y;
-                #endif
-                return o;
-            }
+            float4 _LabAirGrid; // first column, rows, reciprocal grid dimensions
 
             #define GROUND 6360.0
             #define TOP 6440.0
@@ -111,16 +99,50 @@ Shader "Labyrinth/Dome"
                 return lerp(mass, even, far);
             }
 
-            half4 DomeFragment(DomeVaryings i) : SV_Target
+            float3 DomeRay(float2 uv)
             {
-                float turn = i.uv.x * 6.2831853, v = i.uv.y;
+                float turn = uv.x * 6.2831853, v = uv.y;
                 float up = (v - .125) / .875;
                 float rise = v >= .125 ? up * up * 1.5707963 : -(1 - v / .125) * (1 - v / .125) * 1.5707963;
-                float3 ray = float3(cos(turn) * cos(rise), sin(rise), sin(turn) * cos(rise));
+                return float3(cos(turn) * cos(rise), sin(rise), sin(turn) * cos(rise));
+            }
+
+            // Air scattering changes smoothly over angles much wider
+            // than a cloud edge or a sun glint. Integrate only that term
+            // on a fixed grid, regardless of how many strips we draw.
+            struct DomeVaryings
+            {
+                float4 clip : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float3 air : TEXCOORD1;
+            };
+
+            DomeVaryings DomeVertex(uint id : SV_VertexID)
+            {
+                uint cell = id / 6u, corner = id % 6u;
+                uint rows = (uint)_LabAirGrid.y;
+                float2 p = float2(_LabAirGrid.x + cell / rows, cell % rows);
+                if (corner == 1u || corner >= 4u) p.x += 1;
+                if (corner == 2u || corner == 3u || corner == 5u) p.y += 1;
+                DomeVaryings o;
+                o.uv = p * _LabAirGrid.zw;
+                o.clip = float4(o.uv * 2 - 1, 0, 1);
+                #if UNITY_UV_STARTS_AT_TOP
+                    o.uv.y = 1 - o.uv.y;
+                #endif
+                float3 ray = DomeRay(o.uv);
+                float3 sun = float3(_LabSun.xyz) * (_LabSun.w > .5 ? 1 : -1);
+                o.air = ClearSky(normalize(float3(ray.x, max(.004, ray.y), ray.z)), sun, _LabSide.w);
+                return o;
+            }
+
+            half4 DomeFragment(DomeVaryings i) : SV_Target
+            {
+                float3 ray = DomeRay(i.uv);
                 float mist = _LabSide.w, rain = _LabWet.x, night = _LabWet.w;
                 float3 sun = float3(_LabSun.xyz) * (_LabSun.w > .5 ? 1 : -1);
                 float power = _LabUp.w;
-                float3 sky = ClearSky(normalize(float3(ray.x, max(.004, ray.y), ray.z)), sun, mist) * power * Opened(ray.y, sun.y, mist);
+                float3 sky = i.air * power * Opened(ray.y, sun.y, mist);
                 sky += float3(.0011, .0017, .0029) * night * _LabWet.z;
                 float3 even = _LabUp.rgb * .92;
                 // Under rain the light comes from overhead and the horizon is dim.

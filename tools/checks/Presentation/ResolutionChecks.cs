@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using Labyrinth.Rendering;
 
 namespace Labyrinth.Checks
@@ -74,6 +75,7 @@ namespace Labyrinth.Checks
 
         static void CheckSkyRefresh()
         {
+            CheckSkyGrid();
             Require(SkyRefresh.Strips(0, 0) == 64 && SkyRefresh.Strips(64, 0) == 64,
                 "invalid first or paused sky");
             foreach (int hz in new[] { 12, 30, 47, 60, 120 })
@@ -96,6 +98,56 @@ namespace Labyrinth.Checks
                     Require(x == width, "sky did not wrap");
                 }
             }
+        }
+
+        static void CheckSkyGrid()
+        {
+            const int columns = SkyRefresh.AirColumns, rows = SkyRefresh.AirRows;
+            foreach (int width in new[] { 1024, 2048 })
+            for (int count = 1; count <= 96; count++)
+            for (int i = 0; i < count; i++)
+            {
+                int left = SkyRefresh.Edge(width, i, count);
+                int right = SkyRefresh.Edge(width, i + 1, count);
+                int vertices = SkyRefresh.AirVertices(width, left, right, out int first);
+                int end = first + vertices / (6 * rows);
+                Require(vertices % (6 * rows) == 0 && first >= 0 && first < end && end <= columns &&
+                    first * width <= left * columns && (first + 1) * width > left * columns &&
+                    end * width >= right * columns && (end - 1) * width < right * columns,
+                    "clear-air grid missed a strip edge or overdrew a full column");
+            }
+
+            // Sample inside both triangles, including the horizon, seam
+            // and bright halo. Use the independent CPU light integral.
+            float worst = 0;
+            foreach (float rise in new[] { -.05f, .001f, .034f, .45f, .95f })
+            foreach (float mist in new[] { 1f, 4f, 15f })
+            {
+                var sun = new Vector3(MathF.Sqrt(1 - rise * rise), rise, 0);
+                Vector3 Air(float x, float y)
+                {
+                    float v = y / rows, turn = x * (2 * MathF.PI / columns);
+                    float u = (v - .125f) / (v < .125f ? .125f : .875f);
+                    float angle = u * MathF.Abs(u) * MathF.PI / 2;
+                    float side = MathF.Cos(angle);
+                    var ray = new Vector3(side * MathF.Cos(turn), MathF.Max(.004f, MathF.Sin(angle)), side * MathF.Sin(turn));
+                    return Labyrinth.Rendering.Atmosphere.Sky(Vector3.Normalize(ray), sun, mist);
+                }
+                foreach (int x in new[] { 0, columns / 16, columns / 4, columns / 2, columns - 1 })
+                for (int y = rows / 14; y < rows; ++y)
+                {
+                    var diagonal = Air(x + 1, y) + Air(x, y + 1);
+                    for (int k = 0; k <= 1; ++k)
+                    {
+                        var value = (diagonal + Air(x + k, y + k)) / 3;
+                        float offset = (1 + k) / 3f;
+                        var exact = Air(x + offset, y + offset);
+                        worst = MathF.Max(worst, (exact - value).Length() / MathF.Max(.001f, exact.Length()));
+                    }
+                }
+            }
+            Require(worst < .01f, $"interpolated clear air diverged by {worst:P3}");
+            Console.WriteLine($"Clear-air grid {columns} x {rows}, worst relative radiance error {worst:P3} (CPU).");
         }
     }
 }

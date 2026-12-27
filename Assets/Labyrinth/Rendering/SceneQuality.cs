@@ -13,6 +13,19 @@ namespace Labyrinth.Rendering
         }
 
         public static int Edge(int width, int strip, int strips) => width * strip / strips;
+
+        // The sky map puts the horizon at 1/8 and concentrates sampling
+        // just above it. Row 19 is the lower limit of the clear-air ray
+        // to within one pixel of the larger sky. The scissor may cut a
+        // cell, so draw its two original triangles on both sides.
+        public const int AirColumns = 192, AirRows = 112;
+
+        public static int AirVertices(int width, int left, int right, out int first)
+        {
+            first = left * AirColumns / width;
+            int end = (right * AirColumns + width - 1) / width;
+            return 6 * AirRows * (end - first);
+        }
     }
 
     // Fixed grades. Auto keeps the reviewed High assets, lights and shadows,

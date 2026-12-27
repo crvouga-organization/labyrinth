@@ -19,6 +19,7 @@ namespace Labyrinth.Rendering
         static readonly int Gather = Shader.PropertyToID("_LabGather");
         static readonly int Stand = Shader.PropertyToID("_LabStand");
         static readonly int DomeMap = Shader.PropertyToID("_LabDome");
+        static readonly int AirGrid = Shader.PropertyToID("_LabAirGrid");
         static readonly int Coast = Shader.PropertyToID("_LabCoast");
         static readonly int Ripple = Shader.PropertyToID("_LabRipple");
         static readonly int Bed = Shader.PropertyToID("_LabGround");
@@ -333,17 +334,21 @@ namespace Labyrinth.Rendering
             var target = skies[1 - shown];
             paint.Clear();
             paint.SetRenderTarget(target);
+            int left = 0, right = target.width;
             if (!first)
             {
-                int left = SkyRefresh.Edge(target.width, strip, strips);
-                int right = SkyRefresh.Edge(target.width, strip + 1, strips);
+                left = SkyRefresh.Edge(target.width, strip, strips);
+                right = SkyRefresh.Edge(target.width, strip + 1, strips);
                 paint.EnableScissorRect(new Rect(left, 0, right - left, target.height));
                 // Every strip belongs to the same moment of the clouds and of the
                 // light. The last one meets the first again, and a change between
                 // the two would stand in the sky as a seam.
                 for (int i = 0; i < Lit.Length; i++) paint.SetGlobalVector(names[Lit[i]], held[i]);
             }
-            paint.DrawProcedural(Matrix4x4.identity, dome, 0, MeshTopology.Triangles, 3);
+            int count = SkyRefresh.AirVertices(target.width, left, right, out int column);
+            paint.SetGlobalVector(AirGrid, new Vector4(column, SkyRefresh.AirRows,
+                1f / SkyRefresh.AirColumns, 1f / SkyRefresh.AirRows));
+            paint.DrawProcedural(Matrix4x4.identity, dome, 0, MeshTopology.Triangles, count);
             if (!first)
             {
                 paint.DisableScissorRect();

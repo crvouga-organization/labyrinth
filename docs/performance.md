@@ -121,6 +121,17 @@ from `CloudDrift` still follow the current frame. Check for a step in cloud
 lighting at handover, especially at dusk. Resolution, mip levels, optical
 integration and weather in the room are unchanged.
 
+Separate the clear sky from high-frequency cloud and sun detail, as in
+[Hillaire's sky-view method](https://sebh.github.io/publications/egsr2020.pdf).
+The scattering integral depends on the viewing direction, sun and mist.
+Evaluate it at the corners of a 192 × 112 grid over the existing dome,
+with more samples near the horizon. Adjacent strips draw the same grid
+cells where they meet. Only clear-air radiance is interpolated. The
+cloud march, sun halo, wind and rain still use the full map. The portable
+presentation check compares both triangles with the independent CPU
+integral at five sun elevations, dry and misty horizons, and the wrap.
+Compare actual daylight, dusk, night and reflections on the same chart.
+
 Surface weathering used four evaluations of `Hash12` per smooth noise band.
 Following the [GPU Gems discussion of noise lookup tables](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-26-implementing-improved-perlin-noise),
 `ScanTextures` prepares 256 KiB of linear R8 samples once with the material
