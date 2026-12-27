@@ -41,7 +41,7 @@ namespace Labyrinth.Player
         public readonly AtlasWildlife Inspector;
         public readonly uint Run;
 
-        public void Quality(int level) => district.Quality(level);
+        public void Quality(int level, bool automatic) => district.Quality(level, automatic);
 
         public IslandPresentation(SceneAssets start, Camera camera, bool silent,
                                   Func<Chunk, IEnumerable<Vector3>> repeat = null)

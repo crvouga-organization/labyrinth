@@ -450,7 +450,7 @@ namespace Labyrinth.Player
             float degrees = DistrictView.VerticalFov * Mathf.Rad2Deg;
             lens.fieldOfView = Settings.FieldOfView == Mathf.RoundToInt(degrees) ? degrees : Settings.FieldOfView;
             AudioListener.volume = options.Silent ? 0 : Settings.Volume * 0.01f;
-            district?.Quality(Settings.Quality);
+            district?.Quality(Settings.Quality, Settings.AutoResolution);
         }
 
         internal void SaveSettings()

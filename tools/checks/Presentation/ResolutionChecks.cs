@@ -1,0 +1,52 @@
+using System;
+using Labyrinth.Rendering;
+
+namespace Labyrinth.Checks
+{
+    internal static partial class Program
+    {
+        static void CheckResolution()
+        {
+            const int pixels = 2560 * 1664;
+            var scene = new AutoResolution();
+            scene.Reset(pixels);
+            const double frame = 1.0 / 60;
+            // A periodic vsync phase wobble and a single slow upload must
+            // not take pixels away. Pausing cannot buy an upshift either.
+            for (int i = 0; i < 540; ++i)
+                Require(!scene.Sample(i == 9 ? .14 : frame + (i % 2 == 0 ? .002 : -.002)), "jitter changed scene size");
+            Require(!scene.Sample(30) && scene.Scale == 1, "pausing changed scene size");
+
+            int changes = 0;
+            float least = 1;
+            for (int i = 0; i < 60 * 60; i++)
+            {
+                double seconds = Math.Max(frame, .004 + .022 * scene.Scale * scene.Scale);
+                if (scene.Sample(seconds)) ++changes;
+                least = Math.Min(least, scene.Scale);
+                if (i == 45) Require(scene.Scale < 1, "slow scene did not respond within a second");
+            }
+            Require(least >= .625f && least <= .75f && changes < 14, "scaling did not settle " + changes + " / " + least);
+            var prior = scene.Scale;
+            Require(!scene.Sample(40) && prior == scene.Scale, "background time grew a busy view");
+            for (int i = 0; i < 120 * 60; i++) scene.Sample(frame);
+            Require(scene.Scale == 1, "a light view did not recover");
+
+            // If the browser itself caps callbacks, fewer pixels don't
+            // help. Roll back that attempt and wait for a change of pace.
+            scene.Reset(pixels);
+            changes = 0;
+            for (int i = 0; i < 30 * 60; ++i)
+                if (scene.Sample(1.0 / 30)) ++changes;
+            Require(scene.Scale == 1 && changes == 2, "30 Hz cap kept reducing the scene");
+            for (int i = 0; i < 120; ++i) scene.Sample(Math.Max(frame, .004 + .022 * scene.Scale * scene.Scale));
+            Require(scene.Scale < 1, "a former cap disabled scaling");
+
+            scene.Reset(1280 * 720);
+            for (int i = 0; i < 120; i++) scene.Sample(.09 * scene.Scale * scene.Scale);
+            Require(scene.Scale == .75f, "small viewport went below its floor");
+            scene.Reset(800 * 450);
+            for (int i = 0; i < 120; i++) Require(!scene.Sample(.04) && scene.Scale == 1, "small window lost resolution");
+        }
+    }
+}

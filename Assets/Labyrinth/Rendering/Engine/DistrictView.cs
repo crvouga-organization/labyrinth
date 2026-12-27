@@ -22,6 +22,10 @@ namespace Labyrinth.Rendering
         float savedScale;
         int savedSamples, savedShadowMap;
         SceneQuality quality = SceneQuality.At(SceneQuality.Default);
+        readonly AutoResolution resolution = new AutoResolution();
+        bool automatic;
+        int grade = -1;
+        float fullScale;
         SceneDepth depth;
         int sceneWidth, sceneHeight, shadowSide, waited;
         readonly float savedFov, savedNear, savedFar;
@@ -428,19 +432,27 @@ namespace Labyrinth.Rendering
 
         public double WheelAngle(double seconds) => Wheel.Angle(seconds);
 
-        void FitViewport()
+        void FitViewport(bool sample = false)
         {
             int width = camera.pixelWidth, height = camera.pixelHeight;
-            if (sceneWidth == width && sceneHeight == height) return;
-            sceneWidth = width;
-            sceneHeight = height;
-            webPipeline.renderScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height, quality.Pixels));
+            if (width != sceneWidth || height != sceneHeight || sceneWidth == 0)
+            {
+                sceneWidth = width;
+                sceneHeight = height;
+                fullScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height, quality.Pixels));
+                resolution.Reset((double)width * height * fullScale * fullScale);
+            }
+            else if (!sample || !automatic || !resolution.Sample(Time.unscaledDeltaTime)) return;
+            webPipeline.renderScale = fullScale * resolution.Scale;
         }
 
-        public void Quality(int level)
+        public void Quality(int level, bool adjust = false)
         {
             if (!webPipeline) return;
+            if (automatic == adjust && grade == level) return;
+            grade = level;
             quality = SceneQuality.At(level);
+            automatic = adjust;
             webPipeline.shadowDistance = quality.ShadowMetres;
             webPipeline.msaaSampleCount = quality.Samples;
             scans.Widest = quality.Scan;
@@ -456,7 +468,7 @@ namespace Labyrinth.Rendering
                          Ride ride = default, BoatPose? launch = null)
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
-            if (webPipeline) FitViewport();
+            if (webPipeline) FitViewport(true);
             var light = new Daylight(clock, north, climate, rain);
             if (!forest.Settle(3)) parts.Share(scans, 3);
             nature.Show(light, wind, seconds, camera);

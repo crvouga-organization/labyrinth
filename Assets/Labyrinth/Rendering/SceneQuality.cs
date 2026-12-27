@@ -1,8 +1,7 @@
 namespace Labyrinth.Rendering
 {
-    // What a player may trade for speed. High is the reviewed look and the
-    // default. Nothing here chooses a level from the machine, the route or the
-    // frame rate, and no level leaves anything out of the world.
+    // Fixed grades. Auto keeps the reviewed High assets, lights and shadows,
+    // and may spend fewer of its scene pixels. No grade changes the world.
     public readonly struct SceneQuality
     {
         public static readonly string[] Names = { "Low", "Medium", "High", "Ultra" };

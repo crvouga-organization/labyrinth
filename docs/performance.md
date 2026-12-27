@@ -37,16 +37,52 @@ do not describe the entire WebAssembly process.
 
 ### Check the scene resolution
 
-The Web player sets the [Universal Render Pipeline render scale](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/urp-reference/universalrp-asset)
-when the camera dimensions change. Through 5.76 million pixels, the scene
-uses the whole window. Above that budget it multiplies both dimensions by
+Select **High** on both builds for a fixed comparison. The Web player
+sets the [Universal Render Pipeline render scale](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/urp-reference/universalrp-asset)
+when the camera dimensions change. Through 5.76 million pixels High uses
+the whole window. Above that budget it multiplies both dimensions by
 the square root of budget divided by area, up to 0.95. The pinned renderer
 discards smaller departures from full size. A 5120 × 2880 canvas should
 have a 3200 × 1800 scene, the ordinary shadow passes and full-size UI.
-Check the actual geometry viewports on a detailed run. Do not infer them
-from the canvas dimensions. Report the 5K control separately from
-equal-resolution comparisons. The rule never reads the route, FPS, device
-model, benchmark or UA. Leaving the district restores the prior scale.
+Check the actual geometry viewports on a detailed run. Report the 5K
+control and any adaptive results separately. None of the four fixed
+grades depends on the route, frame rate, device model or browser identity.
+Leaving the district restores the prior scale.
+
+**Auto**, the default, starts with High. It follows the
+[WebGL recommendation to budget the back buffer](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#consider_rendering_to_a_smaller_back_buffer)
+for the scene alone. It keeps the same textures, shadow range, sample
+count, geometry, projection, interaction and full-resolution interface.
+`AutoResolution` measures unscaled frame intervals over at least 450 ms
+and eight frames. It excludes the longest interval, ignores gaps of
+250 ms or more and reacts faster to a large sustained overrun. It can
+reduce the linear scale by up to three sixteenths at once, down to half
+the initial dimensions or about 960 × 540 pixels, whichever is larger.
+If two more windows run at the same slow pace it restores the previous
+size and waits for a change. Recovery tries one step at a time with
+backoff. CPU stalls, background scheduling and display caps can also
+affect these intervals. This feedback cannot measure GPU cost directly.
+The portable `presentation` check varies those inputs at a fixed pixel
+count and tests the small-window floor separately.
+
+### From triangles to shaded pixels
+
+The offline chart supplies the original faces, dyes, panel cuts and
+weathering facts. After reduction, `Shape.GroupFaces` groups triangles
+whose three corners agree on the scan and material family. Timber,
+plaster and iron use the same shading equations with constants for the
+known inputs. Glass, openings, basins, the mill wheel and mixed triangles
+keep the general path. The vertex buffer, contact field, depth and shadow
+passes stay shared. Small groups stay together to bound the extra draws.
+`LevelChecks` changes one corner, checks the winding and order in each
+range and checks a homogeneous wall and a tiny mixed patch.
+
+A WebGL driver can also block the first draw of an unseen program.
+`BrowserShaders` uses [progressive warm-up](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/shadervariantcollection/warmupprogressively)
+during room preparation. Check both admission time and the first
+encounters with cover, climbing leaves and tree shadows. Trace any
+remaining late status calls in the browser. Warming a variant does
+not guarantee that every driver has finished all of its work.
 
 ## Rehearse a private player package
 
