@@ -171,6 +171,17 @@ presentation check compares both triangles with the independent CPU
 integral at five sun elevations, dry and misty horizons, and the wrap.
 Compare actual daylight, dusk, night and reflections on the same chart.
 
+At a low viewing angle a pixel spans a long, thin patch of sea. The
+shorter wind waves used to disappear across the view as well as along it.
+`LabyrinthSea` measures both screen derivatives in metres. For the 10.3 m
+band the filter covers at least 1.53 times the shorter derivative and
+0.29 times the longer one. The glittering bands use 2.55 and 0.55.
+The remaining slope variance still broadens the reflection, following
+[Bruneton, Neyret and Holzschuch](https://anato-data.inrialpes.fr/Publications/2010/BNH10/article.pdf).
+The 47 m band, swell, waterline and boat motion keep their own sampling.
+Compare the same morning from deck and launch, with the same shadow map,
+checking for sparkling edges in motion and the depth of the hull at rest.
+
 Surface weathering used four evaluations of `Hash12` per smooth noise band.
 Following the [GPU Gems discussion of noise lookup tables](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-26-implementing-improved-perlin-noise),
 `ScanTextures` prepares 256 KiB of linear R8 samples once with the material
