@@ -35,6 +35,11 @@ namespace Labyrinth.Art
             cursor += count;
         }
 
+        void TakeAxis()
+        {
+            best[0] = axis[0]; best[1] = axis[1]; best[2] = axis[2]; best[3] = axis[3];
+        }
+
         // Principal line of the weighted covariance without channel skip.
         // Returns the energy along it.
         float Along(int skip)
@@ -70,6 +75,9 @@ namespace Labyrinth.Art
         {
             var t = texel;
             int s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+            // Accumulate the integer products while all four channels
+            // are in hand. Keep the exact order of the mode comparisons.
+            int xx = 0, xy = 0, xz = 0, xw = 0, yy = 0, yz = 0, yw = 0, zz = 0, zw = 0, vv = 0;
             for (int y = 0, i = 0; y < 4; y++)
             {
                 int p = rows[y];
@@ -78,14 +86,9 @@ namespace Labyrinth.Art
                     int r = rgba[p], g = rgba[p + 1], b = rgba[p + 2], a = rgba[p + 3];
                     t[i] = r; t[i + 1] = g; t[i + 2] = b; t[i + 3] = a;
                     s0 += r; s1 += g; s2 += b; s3 += a;
+                    xx += r * r; xy += r * g; xz += r * b; xw += r * a; yy += g * g;
+                    yz += g * b; yw += g * a; zz += b * b; zw += b * a; vv += a * a;
                 }
-            }
-            int xx = 0, xy = 0, xz = 0, xw = 0, yy = 0, yz = 0, yw = 0, zz = 0, zw = 0, vv = 0;
-            for (int i = 0; i < 64; i += 4)
-            {
-                int r = t[i], g = t[i + 1], b = t[i + 2], a = t[i + 3];
-                xx += r * r; xy += r * g; xz += r * b; xw += r * a; yy += g * g;
-                yz += g * b; yw += g * a; zz += b * b; zw += b * a; vv += a * a;
             }
             const float n = 1 / 16f;
             var m = cov;
@@ -100,7 +103,7 @@ namespace Labyrinth.Art
             float along = Along(-1);
             float least = all - along + along * Fine;
             int mode = 6, turn = -1;
-            Array.Copy(axis, best, 4);
+            TakeAxis();
             if (least > Quiet)
             {
                 for (int c = 0; c < 4; c++)
@@ -113,9 +116,11 @@ namespace Labyrinth.Art
                     float five = off + (along + own) * Coarse;
                     float four = off + along * Coarse + own * Middle + Shallow;
                     float swap = off + along * Middle + own * Coarse + Shallow;
-                    if (five < least) { least = five; mode = 5; turn = c; Array.Copy(axis, best, 4); }
-                    if (four < least) { least = four; mode = 4; turn = c; Array.Copy(axis, best, 4); }
-                    if (swap < least) { least = swap; mode = 3; turn = c; Array.Copy(axis, best, 4); }
+                    float previous = least;
+                    if (five < least) { least = five; mode = 5; }
+                    if (four < least) { least = four; mode = 4; }
+                    if (swap < least) { least = swap; mode = 3; }
+                    if (least < previous) { turn = c; TakeAxis(); }
                 }
             }
             bits0 = bits1 = 0; cursor = 0;

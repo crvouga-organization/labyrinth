@@ -211,6 +211,15 @@ no new uploads during the first walk, and stable memory between islands.
 A quality change still builds its replacement beside the displayed pair.
 Time preparation separately from the network, shader startup and terrain.
 
+The [rANS decoder](https://fgiesen.wordpress.com/2014/02/02/rans-notes/)
+in `SurfaceStream` keeps the coding tables, neighbourhood and grain
+unchanged. Its nine weighted neighbours contribute at most 40 each.
+The last context extends to 360 so every valid sum indexes the table.
+Uncoded bands skip coefficient reads, retaining their grain. For BC7,
+`SurfaceBlocks` accumulates covariance products on the first read of
+each 4 × 4 block. Compare every emitted mip byte in both formats, including
+the two maps on a cutout, before accepting a change in preparation time.
+
 ### Loading the fitted terrain
 
 A 32 m leaf keeps dense folds separate. Four sparsely occupied siblings

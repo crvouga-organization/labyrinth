@@ -30,7 +30,8 @@ namespace Labyrinth.Art
         readonly int[] gain = new int[4], lift = new int[4];
         int at, rawAt, rawEnd, codeEnd;
         uint state;
-        ulong pool;
+        // An escape reads at most 15 bits with at most 7 left over.
+        uint pool;
         int pooled;
 
         public readonly int Size, Levels;
@@ -44,9 +45,12 @@ namespace Labyrinth.Art
 
         static byte[] MakeContexts()
         {
-            var map = new byte[256];
-            int[] ends = { 0, 1, 2, 3, 4, 6, 8, 11, 15, 21, 30, 44, 70, 255 };
-            for (int i = 0, c = 0; i < 256; i++)
+            // The neighbours in Coefficients have total weight nine. Pad
+            // the final context to their largest possible sum, so a coded
+            // difference needs only the lookup even in very busy patches.
+            var map = new byte[9 * SizeLimit + 1];
+            int[] ends = { 0, 1, 2, 3, 4, 6, 8, 11, 15, 21, 30, 44, 70, map.Length - 1 };
+            for (int i = 0, c = 0; i < map.Length; i++)
             {
                 if (i > ends[c]) c++;
                 map[i] = (byte)c;
@@ -55,10 +59,11 @@ namespace Labyrinth.Art
         }
 
         // The sizes that neighbours are judged by, from a stored difference.
+        const int SizeLimit = 40;
         static byte[] MakeSizes()
         {
             var map = new byte[256];
-            for (int i = 0; i < 256; i++) map[i] = (byte)Math.Min(40, i >> 1);
+            for (int i = 0; i < 256; i++) map[i] = (byte)Math.Min(SizeLimit, i >> 1);
             return map;
         }
 
@@ -122,7 +127,7 @@ namespace Labyrinth.Art
             while (pooled < count)
             {
                 Need(rawAt < rawEnd);
-                pool |= (ulong)data[rawAt++] << pooled;
+                pool |= (uint)data[rawAt++] << pooled;
                 pooled += 8;
             }
             int v = (int)(pool & ((1u << count) - 1));
@@ -220,20 +225,23 @@ namespace Labyrinth.Art
             var sizeOf = SizeOf;
             bool rooted = wide > 1;
             int half = wide >> 1;
+            var probability = table;
+            var context = ContextOf;
             uint x32 = state;
             int read = at;
             for (int y = from; y < to; y++)
             {
                 int row = y * wide, up = row - wide, west = 0, northwest = 0;
+                int parent = (y >> 1) * half;
                 int north = y > 0 ? sizeOf[into[up]] : 0;
                 for (int x = 0; x < wide; x++)
                 {
                     int northeast = y > 0 && x + 1 < wide ? sizeOf[into[up + x + 1]] : 0;
                     int sum = 2 * (west + north) + northwest + northeast;
-                    if (rooted) sum += 2 * sizeOf[above[(y >> 1) * half + (x >> 1)]];
+                    if (rooted) sum += 2 * sizeOf[above[parent + (x >> 1)]];
                     if (beside != null) sum += sizeOf[beside[row + x]];
                     uint slot = x32 & ((1u << TableBits) - 1);
-                    uint entry = table[(ContextOf[sum > 255 ? 255 : sum] << TableBits) + (int)slot];
+                    uint entry = probability[(context[sum] << TableBits) + (int)slot];
                     x32 = (entry >> 4 & 4095) * (x32 >> TableBits) + (entry >> 16);
                     if (x32 < Floor)
                     {
@@ -254,8 +262,17 @@ namespace Labyrinth.Art
                             int width = Bits(4);
                             v += Bits(width) + (1 << width) - 1;
                         }
-                        west = v > 40 ? 40 : v;
-                        int below = Bits(1);
+                        west = v > SizeLimit ? SizeLimit : v;
+                        // An ordinary nonzero symbol needs just its sign.
+                        if (pooled == 0)
+                        {
+                            Need(rawAt < rawEnd);
+                            pool = data[rawAt++];
+                            pooled = 8;
+                        }
+                        int below = (int)(pool & 1);
+                        pool >>= 1;
+                        pooled--;
                         if (v > 126) { room.FarAt.Add(i << 22 | row + x); room.Far.Add(v); v = 127; }
                         into[row + x] = (byte)(v << 1 | below);
                     }
@@ -271,6 +288,13 @@ namespace Labyrinth.Art
         void Open(int i, byte[] band, int wide, int y, short[] into, int to)
         {
             int row = y * wide, scale = step[i], noise = fill[i], grain = y * 709 + i * 977;
+            // A dropped band is entirely grain, sometimes quiet too.
+            if (scale == 0)
+            {
+                if (noise == 0) Array.Clear(into, to, wide);
+                else for (int x = 0; x < wide; x++) into[to + x] = (short)(noise * Grain[(grain + x) & 4095] >> 6);
+                return;
+            }
             for (int x = 0; x < wide; x++)
             {
                 int v = band[row + x];
@@ -281,8 +305,10 @@ namespace Labyrinth.Art
                 }
                 int size = v >> 1;
                 if (size == 127) size = room.Far[room.FarAt.BinarySearch(i << 22 | row + x)];
-                int value = size * scale >> 2;
-                into[to + x] = (short)((v & 1) != 0 ? -value : value);
+                // Sign extends to zero or all ones. Negate without branching
+                // on which way the surface tilts from one texel to the next.
+                int value = size * scale >> 2, sign = -(v & 1);
+                into[to + x] = (short)((value ^ sign) - sign);
             }
         }
 
