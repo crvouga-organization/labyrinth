@@ -19,6 +19,9 @@ namespace Labyrinth.Rendering
         // of the eye after which all of them are at once.
         public const int Round = 8;
         const float Leap = 1.25f;
+        const float Turn = .0025f; // change of unit direction between frames
+        Vector3 lastLight;
+        float lastReach;
         // Metres by which the land may be drawn too low from afar, and by which
         // the eye may rise before its next look. A thing may stand out of its
         // box a little: leaves, ropes and the far levels.
@@ -182,6 +185,33 @@ namespace Labyrinth.Rendering
                 float a = MathF.Atan2(mx * pz - mz * px, mx * px + mz * pz);
                 if (a < left) left = a; else if (a > right) right = a;
             }
+        }
+
+        // Check all casters after a jump of the light or a change of quality.
+        public bool LightChanged(Vector3 toward, float reach)
+        {
+            bool changed = lastReach != reach || Vector3.DistanceSquared(toward, lastLight) > Turn * Turn;
+            lastLight = toward;
+            lastReach = reach;
+            return changed;
+        }
+
+        // URP fades out the main light's shadows in a sphere about the
+        // eye. Sweep the caster away from the light. Even a very distant
+        // tree or roof can cast across that sphere at a low sun.
+        public bool Reaches(Vector3 lowest, Vector3 highest, Vector3 toward, float reach)
+        {
+            Vector3 middle = (lowest + highest) * .5f - eye;
+            float distance = middle.LengthSquared();
+            if (distance <= reach * reach) return true;
+            float along = MathF.Max(0, Vector3.Dot(middle, toward));
+            Vector3 closest = middle - toward * along;
+            // An old and a new look can straddle the start of a round.
+            // Allow a round of light travel, the eye moving between looks
+            // and three metres of filtering, bias and loose tips.
+            float slack = 3 * Leap + Round * Turn * MathF.Sqrt(distance) + 3;
+            float limit = reach + (highest - lowest).Length() * .5f + slack;
+            return closest.LengthSquared() <= limit * limit;
         }
 
         // Whether the shadow of something hidden may fall where it can be seen.

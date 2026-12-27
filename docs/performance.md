@@ -362,6 +362,17 @@ sound and the authority still use the original ground. In
 `./lab check presentation`, the distant ridge must hide a bank while a
 one-metre pass, a nearer bank and the top of a tower remain visible.
 
+The scene shaders use URP's main-light fade to end shadows at the
+selected distance from the eye. A visible object can be outside this
+range while its shadow still crosses it. Sweep the sphere enclosing its
+bounds away from the light and keep it if the sweep meets that range.
+Allow 3 m for the shadow filter, bias and movement of loose edges, up
+to three 1.25 m camera steps across a rolling update and a change of
+0.0025 in the unit light direction per frame for eight frames. Larger
+steps and changes of shadow distance refresh every caster immediately.
+The low sun, a turn of the light and a change of quality are separate
+checks on the same roof in the presentation suite.
+
 Brooks, fixed pools and stream stones use the same rolling skyline as
 their banks. The box includes the stones and 10 cm of vertical travel
 on either side of the surface. Hidden stones can still cast shadows.

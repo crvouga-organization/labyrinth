@@ -85,7 +85,7 @@ namespace Labyrinth.Rendering
             public readonly MeshRenderer Renderer;
             public System.Numerics.Vector3 Low, High;
             readonly bool casts, turns;
-            bool measured, walled, wallsShade, sunk, hillsShade, dull, off;
+            bool measured, walled, wallsShade, sunk, misses, dull, off;
             ShadowCastingMode mode;
             public Sighted(MeshRenderer renderer, bool turns = false) { Renderer = renderer; this.turns = turns; mode = renderer.shadowCastingMode; casts = mode == ShadowCastingMode.On; }
 
@@ -112,12 +112,21 @@ namespace Labyrinth.Rendering
             public void Measured(System.Numerics.Vector3 low, System.Numerics.Vector3 high) { measured = true; Low = low; High = high; }
 
             public void Walls(bool hide, bool shades) { if (walled == hide && wallsShade == shades) return; walled = hide; wallsShade = shades; Apply(); }
-            public void Hills(bool hide, bool shades) { if (sunk == hide && hillsShade == shades) return; sunk = hide; hillsShade = shades; Apply(); }
+            public void Hills(Skyline land, System.Numerics.Vector3 sun, float reach)
+            {
+                Measure();
+                bool hidden = land.Hides(Low, High);
+                bool outside = casts && (!land.Reaches(Low, High, sun, reach) || (hidden && !land.Shades(Low, High, sun, reach)));
+                if (sunk == hidden && misses == outside) return;
+                sunk = hidden;
+                misses = outside;
+                Apply();
+            }
             // Whether it throws a shadow at all as the sun stands.
             public void Throws(bool any) { if (dull != any) return; dull = !any; Apply(); }
             void Apply()
             {
-                bool hidden = walled || sunk, throws = casts && !dull, shades = throws && hidden && (!walled || wallsShade) && (!sunk || hillsShade);
+                bool hidden = walled || sunk, throws = casts && !dull && !misses, shades = throws && hidden && (!walled || wallsShade);
                 if (off != (hidden && !shades)) Renderer.forceRenderingOff = off = !off;
                 var now = shades ? ShadowCastingMode.ShadowsOnly : throws ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (mode != now) Renderer.shadowCastingMode = mode = now;
@@ -589,13 +598,11 @@ namespace Labyrinth.Rendering
             if (sighted.Count == 0) return;
             bool all = land.Look(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             var sun = new System.Numerics.Vector3(toward.x, toward.y, toward.z);
+            all |= land.LightChanged(sun, reach);
             for (int i = all ? sighted.Count : (sighted.Count + Skyline.Round - 1) / Skyline.Round; i > 0; i--)
             {
                 asked = (asked + 1) % sighted.Count;
-                var one = sighted[asked];
-                one.Measure();
-                bool hidden = land.Hides(one.Low, one.High);
-                one.Hills(hidden, hidden && land.Shades(one.Low, one.High, sun, reach));
+                sighted[asked].Hills(land, sun, reach);
             }
             // Most of the land lies in the light itself and shades nothing. One
             // piece within reach is asked in every frame. After a jump of the

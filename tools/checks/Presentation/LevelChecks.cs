@@ -125,6 +125,24 @@ namespace Labyrinth.Checks
             Require(Hut(60, 100, 13.5f), "a hut higher than the ridge that hides it");
             Require(ridge.Shades(At(57, 0, 97), At(63, 13.5f, 103), V.Normalize(new V(0, .06f, 1)), 170), "a shadow over the ridge");
             Require(!ridge.Shades(At(57, 0, 97), At(63, 5, 103), V.Normalize(new V(0, 1, .1f)), 170), "a shadow under a high sun stays behind the ridge");
+            // A visible roof need not cast. The same roof at sunset can
+            // throw a shadow almost back to the eye.
+            var grazing = V.Normalize(new V(0, .06f, 1));
+            var eaves = At(-5, 12, 213);
+            var peak = At(5, 23, 222);
+            Require(ridge.Reaches(eaves, peak, grazing, 170) &&
+                    !ridge.Reaches(eaves, peak, V.UnitY, 170) &&
+                    !ridge.Reaches(eaves, peak, V.Normalize(new V(0, .06f, -1)), 170) &&
+                    ridge.Reaches(eaves, peak, V.UnitY, 220), "shadow travel ignored the light direction or quality");
+            Require(ridge.Reaches(At(168, 0, 2), At(211, 19, 20), V.UnitY, 170) &&
+                    ridge.Reaches(At(172, 0, 0), At(173, 1, 1), V.UnitY, 170),
+                    "lost a caster overlapping the last shadow samples or between looks");
+            Require(ridge.LightChanged(grazing, 170) && !ridge.LightChanged(grazing, 170) &&
+                    ridge.LightChanged(grazing, 120) && ridge.LightChanged(V.UnitY, 120),
+                    "did not refresh all casters when the sun or shadow range changed");
+            for (int i = 1; i <= 3 * Skyline.Round; ++i)
+                Require(!ridge.LightChanged(V.Normalize(new V(.002f * i, 1, 0)), 120),
+                        "a steadily moving light asked for every caster at once");
 
             // All the near samples end before this hill. Keep a gap just
             // one metre across open even when it falls between rays.
