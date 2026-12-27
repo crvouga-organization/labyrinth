@@ -34,7 +34,8 @@ namespace Labyrinth.Art
                 for (int col = west; col <= east; ++col)
                 {
                     int cell = row * x.Length + col;
-                    for (int k = cells[cell]; k < cells[cell + 1]; k += 3)
+                    var faces = Within(cell, x0, x1, z0, z1);
+                    while (faces.Next(out int k))
                     {
                         for (int i = 0; i < 3; ++i)
                         {
@@ -125,7 +126,8 @@ namespace Labyrinth.Art
                 {
                     if (i < 1 || i + 2 >= x.Length || j < 1 || j + 2 >= z.Length) return false;
                     int cell = j * x.Length + i;
-                    for (int k = cells[cell]; k < cells[cell + 1]; k += 3)
+                    var faces = Within(cell, x0, x1, z0, z1);
+                    while (faces.Next(out int k))
                     {
                         ref readonly var l = ref ground.Vertices[ground.Indices[k]];
                         ref readonly var m = ref ground.Vertices[ground.Indices[k + 1]];

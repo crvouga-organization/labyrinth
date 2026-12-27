@@ -351,6 +351,17 @@ addition to ongoing texture work. These are yield points between steps.
 A single step can take longer. Measure the worst gap and the delay to
 the next controllable deck, including any wait for the room.
 
+A single 64 m survey interval can contain thousands of fitted triangles
+under the old works. For a cell with more than 24 faces, the first
+bearing or paving query records the horizontal bounds of each eight
+successive faces. Query points and rectangles reject only disjoint
+groups. Touching groups keep their original order so a root on a crease
+still finds the same normal. Fitted faces, water triangles and gameplay
+heights are unchanged. The index lives with the loading grid. The
+ingredient check exercises the last short group, the shared edge and
+a gap within the same cell. Compare both vertices and indices of every
+district batch on the same charts.
+
 Fitting a colony's departure times compares trips to the same bank.
 Following the [broad phase in GPU Gems 3](https://developer.nvidia.com/gpugems/gpugems3/part-v-physics-simulation/chapter-32-broad-phase-collision-detection-cuda),
 group eight successive stretches of a trip by the bounds of their

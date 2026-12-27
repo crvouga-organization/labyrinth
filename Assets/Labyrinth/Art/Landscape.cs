@@ -219,7 +219,7 @@ namespace Labyrinth.Art
                 {
                     // Jitter is under half the minimum lattice spacing.
                     int cell = i-(p.X < x[k] ? 1 : 0)-(p.Z < z[j] ? stride : 0);
-                    if (ground == null || !GroundPlane(ground,cells,cell,p,out foot,out up) ||
+                    if (ground == null || !grid.GroundPlane(cell,p,out foot,out up) ||
                         Max(Harbor.Sea,root.Water)-foot.Y > .14f) continue;
                 }
                 bool reed = (depth[i] > -.347f || margin) && s.Moisture > .36f &&

@@ -648,6 +648,99 @@ namespace Labyrinth.Art
             readonly bool[] wet;
             readonly RiverBed rivers;
 
+            // A distant survey interval spans up to 64 metres. A fitted road
+            // can divide one such cell into thousands of triangles. The fitting
+            // order keeps neighbouring faces together. Index their extents on
+            // first use and always visit candidates in the original order.
+            readonly Dictionary<int, FaceBounds[]> groups;
+
+            readonly struct FaceBounds
+            {
+                public const int Step = 8 * 3;
+                public readonly float Left, Right, South, North;
+                public FaceBounds(Chunk ground, int first, int end)
+                {
+                    Left = South = float.PositiveInfinity;
+                    Right = North = float.NegativeInfinity;
+                    for (int i = first; i < end; ++i)
+                    {
+                        ref readonly var v = ref ground.Vertices[ground.Indices[i]];
+                        if (v.X < Left) Left = v.X;
+                        if (v.X > Right) Right = v.X;
+                        if (v.Z < South) South = v.Z;
+                        if (v.Z > North) North = v.Z;
+                    }
+                }
+            }
+
+            struct FaceSearch
+            {
+                readonly FaceBounds[] bounds;
+                readonly float left, right, south, north;
+                readonly int end;
+                int at, limit, group;
+
+                public FaceSearch(FaceBounds[] bounds, int first, int end, float x0, float x1, float z0, float z1)
+                {
+                    this.bounds = bounds;
+                    at = first;
+                    this.end = end;
+                    limit = bounds == null ? end : first;
+                    group = 0;
+                    left = x0; right = x1; south = z0; north = z1;
+                }
+
+                public bool Next(out int index)
+                {
+                    while (at >= limit)
+                    {
+                        if (at >= end) { index = 0; return false; }
+                        ref readonly var box = ref bounds[group++];
+                        limit = System.Math.Min(end, at + FaceBounds.Step);
+                        if (box.Left > right || box.Right < left || box.South > north || box.North < south)
+                            at = limit;
+                    }
+                    index = at;
+                    at += 3;
+                    return true;
+                }
+            }
+
+            FaceSearch Within(int cell, float x0, float x1, float z0, float z1)
+            {
+                int first = cells[cell], end = cells[cell + 1];
+                FaceBounds[] bounds = null;
+                if (end - first > 3 * FaceBounds.Step && !groups.TryGetValue(cell, out bounds))
+                {
+                    bounds = new FaceBounds[(end - first + FaceBounds.Step - 1) / FaceBounds.Step];
+                    for (int j = 0; j < bounds.Length; j++)
+                    {
+                        int start = first + j * FaceBounds.Step;
+                        bounds[j] = new FaceBounds(ground, start, System.Math.Min(start + FaceBounds.Step, end));
+                    }
+                    groups.Add(cell, bounds);
+                }
+                return new FaceSearch(bounds, first, end, x0, x1, z0, z1);
+            }
+
+            internal bool GroundPlane(int cell, Point p, out V foot, out V up)
+            {
+                static V Corner(in Vertex v) => new V(v.X,v.Y,v.Z);
+                var faces = Within(cell, p.X, p.X, p.Z, p.Z);
+                while (faces.Next(out int i))
+                {
+                    V a = Corner(ground.Vertices[ground.Indices[i]]);
+                    V b = Corner(ground.Vertices[ground.Indices[i+1]]);
+                    V c = Corner(ground.Vertices[ground.Indices[i+2]]);
+                    if (!HeightOn(a,b,c,p,out float y)) continue;
+                    foot = At(p,y);
+                    up = V.Normalize(V.Cross(b-a,c-a));
+                    return true;
+                }
+                foot = up = default;
+                return false;
+            }
+
             public GroundGrid(Chunk ground, float[] x, float[] z, int[] cells, Surface[] samples, bool[] wet,
                               RiverBed rivers = null)
             {
@@ -657,6 +750,7 @@ namespace Labyrinth.Art
                 this.cells = cells;
                 this.samples = samples; this.wet = wet;
                 this.rivers = rivers;
+                groups = new Dictionary<int, FaceBounds[]>();
             }
 
             // The ground transition fans and water sheet can have different
@@ -669,7 +763,7 @@ namespace Labyrinth.Art
                 foot = up = default;
                 if (i < 1 || i+2 >= x.Length || j < 1 || j+2 >= z.Length) return false;
                 int sw = j*x.Length+i, nw = sw+x.Length, ne = nw+1, se = sw+1;
-                if (!GroundPlane(ground,cells,sw,p,out foot,out up)) return false;
+                if (!GroundPlane(sw,p,out foot,out up)) return false;
                 if (rivers != null && rivers.Covers(sw)) depth = rivers.Depth(sw,foot);
                 else if (wet[sw] || wet[nw] || wet[ne] || wet[se])
                 {
@@ -706,7 +800,8 @@ namespace Labyrinth.Art
                 {
                     if (i < 1 || i+2 >= x.Length || j < 1 || j+2 >= z.Length) continue;
                     int cell = j*x.Length+i;
-                    for (int k = cells[cell]; k < cells[cell+1]; k += 3)
+                    var faces = Within(cell, center.X-radius, center.X+radius, center.Z-radius, center.Z+radius);
+                    while (faces.Next(out int k))
                     {
                         Vertex a = ground.Vertices[ground.Indices[k]], b = ground.Vertices[ground.Indices[k+1]];
                         Vertex c = ground.Vertices[ground.Indices[k+2]];
@@ -722,7 +817,7 @@ namespace Labyrinth.Art
             {
                 int i = Cell(x,p.X), j = Cell(z,p.Z);
                 if (i >= 1 && i+2 < x.Length && j >= 1 && j+2 < z.Length)
-                    return GroundPlane(ground,cells,j*x.Length+i,p,out foot,out up);
+                    return GroundPlane(j*x.Length+i,p,out foot,out up);
                 foot = up = default;
                 return false;
             }
@@ -746,23 +841,6 @@ namespace Labyrinth.Art
             if (wc < 0 || wa+wb+wc <= 0) return false;
             y = (float)((wa*a.Y + wb*b.Y + wc*c.Y)/(wa+wb+wc));
             return true;
-        }
-
-        static bool GroundPlane(Chunk ground, int[] cells, int cell, Point p, out V foot, out V up)
-        {
-            static V Corner(in Vertex v) => new V(v.X,v.Y,v.Z);
-            for (int i = cells[cell]; i < cells[cell+1]; i += 3)
-            {
-                V a = Corner(ground.Vertices[ground.Indices[i]]);
-                V b = Corner(ground.Vertices[ground.Indices[i+1]]);
-                V c = Corner(ground.Vertices[ground.Indices[i+2]]);
-                if (!HeightOn(a,b,c,p,out float y)) continue;
-                foot = At(p,y);
-                up = V.Normalize(V.Cross(b-a,c-a));
-                return true;
-            }
-            foot = up = default;
-            return false;
         }
 
         // A face folded back across a slope may see the back of a shared
