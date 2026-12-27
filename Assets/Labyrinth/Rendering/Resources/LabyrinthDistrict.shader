@@ -434,7 +434,7 @@ Shader "Labyrinth/Tide and Timber"
             #define SIMPLE_SURFACE 1
         #endif
 
-        half4 DistrictFragment(DistrictVaryings i) : SV_Target
+        half4 DistrictLight(DistrictVaryings i)
         {
             float3 p = i.world;
             float3 eye = _WorldSpaceCameraPos - p;
@@ -508,6 +508,23 @@ Shader "Labyrinth/Tide and Timber"
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
                 float2 panel = float2(i.local.w, i.albedo.a);
                 float2 px = ddx(panel), py = ddy(panel);
+                // A recessed opening keeps the face normal. The wall around
+                // it takes the relief of its scan. Both need the same light.
+                #if defined(_PLASTER)
+                    const bool opening = false;
+                #else
+                    bool opening = family == 0u && kind == 3u && skin != 0u && body == 0u;
+                #endif
+                Clad c;
+                c.at = i.local.xyz; c.side = i.side; c.rise = i.rise;
+                c.dx = du; c.dy = dv;
+                c.panel = panel;
+                c.above = i.above;
+                c.away = away;
+                c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond; c.carved = (i.coating & (1u << 23u)) != 0u;
+                c.roofed = (i.coating & (1u << 24u)) != 0u;
+                c.world = p; c.normal = n;
+                c.dye = baseColor;
                 float direct = 1;
                 half wheel = 0;
                 #if !defined(SIMPLE_SURFACE)
@@ -521,7 +538,7 @@ Shader "Labyrinth/Tide and Timber"
                     m.through = .10 * cloth;
                 }
                 else if (kind == 9u && family == 0u)
-                    return half4(Develop(Through(Pane(p, n, eye, panel, saw, 1), p)), 1);
+                    return half4(Pane(p, n, eye, panel, saw, 1), 1);
                 else
                 #endif
                 #if !defined(_IRON)
@@ -544,24 +561,10 @@ Shader "Labyrinth/Tide and Timber"
                 }
                 else
                 #endif
-                if (skin != 0u)
+                [branch] if (skin != 0u && !opening)
                 {
                     #if !defined(SIMPLE_SURFACE)
                         if ((i.coating & 8u) != 0u) wheel = Spray(p);
-                    #endif
-                    Clad c;
-                    c.at = i.local.xyz; c.side = i.side; c.rise = i.rise;
-                    c.dx = du; c.dy = dv;
-                    c.panel = panel;
-                    c.above = i.above;
-                    c.away = away;
-                    c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond; c.carved = (i.coating & (1u << 23u)) != 0u;
-                    c.roofed = (i.coating & (1u << 24u)) != 0u;
-                    c.world = p; c.normal = n;
-                    c.dye = baseColor;
-                    #if !defined(_PLASTER)
-                        [branch] if (kind == 3u && family == 0u)
-                            return half4(Develop(Through(Opening(c, px, py, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
                     #endif
                     Clothed o = Dress(c, px, py, half3(wheel, 0, 0));
                     // A coloured metal keeps its colour, where iron only mirrors the sky.
@@ -594,13 +597,18 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = .42 + .14 * fleck - .2 * soak;
                     m.through = .5;
                 }
+                // Use the original geometric normal for shadow bias. Openings
+                // use the unit normal and admit light from behind the face.
+                half past = opening || family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0;
+                half key = KeyShade(p, opening ? n : i.normal, past);
+                half3 lamps = LampLight(p, i.clip, n, 1);
+                [branch] if (opening) return half4(Opening(c, px, py, eye, key, lamps), 1);
                 if (body == 0u && family <= 2u)
                 {
                     ContactShadow(p, i.normal.y, m.shelter, direct);
                     if (i.normal.y > .4) _Beside = Beside(p);
                 }
-                // Only cloth, leaves and skin still show light from behind them.
-                direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
+                direct *= key;
                 // Light that only just grazes a wall is stopped by its roughness
                 // before it reaches the bottom of a joint.
                 if (body == 0u && family <= 2u) direct *= smoothstep(0, .16, dot(i.normal, _LabSun.xyz));
@@ -632,7 +640,6 @@ Shader "Labyrinth/Tide and Timber"
                 }
                 #endif
                 if (family == 3u) sheen += above * (.10 * edge) * m.albedo;
-                half3 lamps = LampLight(p, i.clip, n, 1);
                 // Sunlit ground lights the wall that stands on it. An upright
                 // face sees as much of the yard as of the sky.
                 if (body == 0u) sheen += m.albedo * _LabDown.rgb * (.5 * (1 - abs(n.y)) * m.shelter * (1 - .8 * m.shine));
@@ -669,7 +676,14 @@ Shader "Labyrinth/Tide and Timber"
                 }
                 #endif
             #endif
-            return half4(Develop(Through(lit, p)), alpha);
+            return half4(lit, alpha);
+        }
+
+        // Share one haze and film response across panes, openings and walls.
+        half4 DistrictFragment(DistrictVaryings i) : SV_Target
+        {
+            half4 light = DistrictLight(i);
+            return half4(Develop(Through(light.rgb, i.world)), light.a);
         }
         ENDHLSL
 

@@ -174,6 +174,21 @@ and only the smaller ranges for colour. Compare the masked and colour
 draw counts, submitted triangles and actual shadows at the same camera.
 Missing occluders and extra copies of the geometry both fail this check.
 
+The panel cut distinguishes a pane of glass from an opening in a
+thick wall. An opening takes the unit face normal for shadow bias and
+can receive light from behind the face. A dressed wall keeps the
+geometric normal for bias and uses the scan normal for lamps. Both go
+through the same shadow filter and lamp loop. The pane keeps its own
+reflection. All three share the final haze and film response.
+
+During a cold launch, record the time in the player's existing
+[WebGL status queries](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#prefer_khr_parallel_shader_compile).
+These calls can wait for a compile or link. Compare the translated
+fragment programs with and without lamps. Each should contain one
+shadow filter even when it handles both walls and openings. Hold the
+camera and material fixed, vary the sunlight and check the sill, jamb,
+wall, glass and the room seen through the opening. Repeat under a lamp.
+
 The [timber scan](../tools/ingredients/Materials/README.md) has seven
 planks across two metres. The normal map contains steep slopes on each
 side of the photographed seams. Sampling across them put two broken dark
