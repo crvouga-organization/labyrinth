@@ -7,6 +7,8 @@ namespace Labyrinth.Session
 {
     // Single-threaded rooms poll once per display frame. The input producer
     // must check credit before numbering a command or consuming a button edge.
+    // Keep the last three distinct ticks immutable. Two intervals of confirmed
+    // motion can still be on screen when the next input is due.
     public interface IPacedRoom : IPlaySession
     {
         void PollFrame();

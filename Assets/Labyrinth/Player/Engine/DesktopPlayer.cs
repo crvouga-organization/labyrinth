@@ -30,7 +30,7 @@ namespace Labyrinth.Player
         internal LaunchFlow Flow { get; private set; }
         internal Preferences Settings { get; private set; } = new Preferences();
         internal Journal Journal { get; private set; } = new Journal();
-        internal PlaySnapshot Current => frame.Current;
+        internal PlaySnapshot Current => voyage?.Current ?? frame.Current;
         internal LauncherController Updates => installed?.Launcher;
         internal bool CanRecover => Updates?.Available == true && previous == null && retrying == null &&
             Flow?.Busy == false && Flow.Session == null && !closing;
@@ -705,9 +705,11 @@ namespace Labyrinth.Player
             lens.transform.SetPositionAndRotation(new Vector3(view.Eye.X, view.Height, view.Eye.Z),
                 Quaternion.Euler(-view.Pitch * Mathf.Rad2Deg, view.Yaw * Mathf.Rad2Deg, view.Roll * Mathf.Rad2Deg));
             district.Show(view, voyage.Contacts, elapsed);
-            Journal.Observe(frame.Current);
+            // Room motion can still be finishing the preceding step. Offers
+            // and notes must follow the sample accepting the next command.
+            Journal.Observe(voyage.Current);
             if (Journal.Dirty) DesktopInput.WriteJournal(Journal, options.DataRoot);
-            ui.Show(frame.Current, voyage.Controls.Slot);
+            ui.Show(voyage.Current, voyage.Controls.Slot);
             if (Keyboard.current?.f3Key.wasPressedThisFrame == true) ui.Meter.Toggle();
             if (ui.Meter.Shown) ui.Meter.Show(Time.unscaledDeltaTime, district.Count(view));
         }

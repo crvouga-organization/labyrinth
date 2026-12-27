@@ -25,6 +25,7 @@ namespace Labyrinth.Checks
                 PhotoChecks(root);
                 ControlFrames();
                 DelayedReply();
+                BrowserWalk();
                 CameraChecks();
                 OfferChecks();
                 new PrintChecks().Check(args);
