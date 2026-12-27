@@ -40,6 +40,8 @@ async function play() {
     frameworkUrl: prefix + ".framework.js" + extension,
     codeUrl: prefix + ".wasm" + extension,
     streamingAssetsUrl: base + "/StreamingAssets",
+    // Keep the player's selected quality and controls when this tab reloads.
+    autoSyncPersistentDataPath: true,
     companyName: "Labyrinth", productName: "Labyrinth", productVersion: version,
     arguments: room ? ["--join", room] : [],
     showBanner: (_, type) => {

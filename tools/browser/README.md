@@ -394,6 +394,12 @@ player at its own default, High on older builds and Auto on current ones.
 Check `trianglesByViewport` on a separate detailed run. A full-resolution
 canvas alone cannot confirm which pixels the camera shaded.
 
+For a reload test, change Auto to High, choose Done, reload the same
+address and check the slider again. The launcher enables
+[Unity's persistent data synchronization](https://docs.unity.com/en-us/engine/6000.5/manual/platform-specific/webgl/building-distribution/templates/web-templates-build-configuration)
+for local preferences. Check the actual scene size on both sides of a
+reconnection. The room keeps the chart and expedition separately.
+
 Add `--minutes 10` to the `deck` route to walk about for ten minutes and note
 the game, script and buffer memory once a minute, after a collection.
 Ahead of a flight the walk is not timed. A game day lasts 16 minutes, so
