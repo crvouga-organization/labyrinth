@@ -40,6 +40,7 @@ namespace Labyrinth.Checks
                 ulong seed = ulong.Parse(name);
                 var chart = Surveyor.Create(seed, null, CancellationToken.None);
                 CheckSea(chart.First);
+                CheckSwellSteps(chart.First, Surveyor.Read(chart.Encode(), seed).First);
                 CheckBrook(chart.First, Surveyor.Create(seed, null, CancellationToken.None).First);
                 CheckLaunch(chart.First);
                 CheckVoices(chart.First);
@@ -83,6 +84,26 @@ namespace Labyrinth.Checks
                 Require(MathF.Abs(drawn - own) < .004f, $"the wind sea at texel {i} is {drawn:F3} tiles high in the texture and {own:F3} on the processor");
             }
             Console.WriteLine($"{a.Length} lines of waves agree");
+        }
+
+        static void CheckSwellSteps(IIsland direct, IIsland guest)
+        {
+            // Abandon the first shore survey. A new fit must still run
+            // the wave front to completion before the first water query.
+            using (var partial = Swell.Steps(guest).GetEnumerator())
+                Require(partial.MoveNext(), "missing first water batch");
+            Require(Swell.Steps(guest).Count() > 3, "published a partial wave chart");
+            var b = Waters.For(guest).Swell;
+            Require(!Swell.Steps(guest).Any() && ReferenceEquals(b, Swell.For(guest)), "refit the waves");
+            var a = Waters.For(direct).Swell;
+            Require(a.Heading.Equals(b.Heading), "yield changed the offshore heading");
+            for (int i = 0; i < SurveyGrid.Count; ++i)
+            {
+                a.Copy(i, out float lag, out float depth, out float share, out float beach);
+                b.Copy(i, out float time, out float deep, out float open, out float shore);
+                Require(time == lag && depth == deep && share == open && beach == shore,
+                        "coast, shelter or crest changed between batches");
+            }
         }
 
         // The picture reads the coast from half floats and mixes four of them.

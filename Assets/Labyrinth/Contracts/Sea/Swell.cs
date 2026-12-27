@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 namespace Labyrinth.Contracts
@@ -16,8 +17,23 @@ namespace Labyrinth.Contracts
         const float Inland = 28;
 
         static readonly ConditionalWeakTable<IIsland, Swell> charts = new ConditionalWeakTable<IIsland, Swell>();
-        static readonly ConditionalWeakTable<IIsland, Swell>.CreateValueCallback mount = island => new Swell(island);
+        static readonly ConditionalWeakTable<IIsland, Swell>.CreateValueCallback mount = island =>
+        {
+            var made = new Swell(island);
+            foreach (var _ in made.Shape(island)) { }
+            return made;
+        };
         public static Swell For(IIsland island) => charts.GetValue(island, mount);
+
+        // Like Brook, the Web player can yield as it fits the water.
+        // A cancelled load leaves no half-filled chart for other readers.
+        public static IEnumerable<object> Steps(IIsland island)
+        {
+            if (charts.TryGetValue(island, out _)) yield break;
+            var made = new Swell(island);
+            foreach (var _ in made.Shape(island)) yield return null;
+            charts.GetValue(island, _ => made);
+        }
 
         readonly Geography frame;
         // Seconds later than over deep water, depth, share of the open swell
@@ -33,9 +49,17 @@ namespace Labyrinth.Contracts
             Heading = Point.Forward((Rules.Unit(island.Seed, 0x5357454cUL) - .5f) * .7f);
             if (!(island is ILayeredIsland layered) || layered.Atlas?.Land == null) return;
             frame = layered.Frame;
-            var land = layered.Atlas.Land;
+            depth = new float[SurveyGrid.Count];
+            late = new float[SurveyGrid.Count];
+            shore = new float[SurveyGrid.Count];
+            open = new float[SurveyGrid.Count];
+        }
+
+        IEnumerable<object> Shape(IIsland island)
+        {
+            if (!Charted) yield break;
+            var land = ((ILayeredIsland)island).Atlas.Land;
             int count = SurveyGrid.Count;
-            depth = new float[count];
             var wet = new bool[count];
             for (int i = 0; i < count; i++)
             {
@@ -43,10 +67,12 @@ namespace Labyrinth.Contracts
                 depth[i] = Harbor.Sea - cell.Height;
                 wet[i] = depth[i] > 0 && (cell.Form & (Landform.Lake | Landform.Pond | Landform.Marsh)) == 0;
             }
-            late = new float[count];
-            shore = Shore(wet);
-            Travel(wet);
-            open = Exposure(wet);
+            Shore(wet, shore);
+            yield return null;
+            foreach (var _ in Travel(wet)) yield return null;
+            yield return null;
+            Exposure(wet, open);
+            yield return null;
             Calm(island.Port.Harbor);
         }
 
@@ -56,8 +82,17 @@ namespace Labyrinth.Contracts
         {
             const float near = 1.5f, far = 9.5f, left = .42f;
             float length = harbor.PierLength + 2 * Harbor.BoatHalfLength;
-            for (int i = 0; i < open.Length; i++)
+            // Every point changed below is within the wharf search radius
+            // of the pier axis. Add a grid cell to the box for roundoff.
+            Point middle = frame.ToGeographic(harbor.Landing - new Point(0, length * .5f));
+            float reach = length * .5f + far + PierHouse.Depth + Harbor.PierHalfWidth + SurveyGrid.Step;
+            int Low(float x) => Math.Max(0, SurveyGrid.Half + (int)MathF.Floor((x - reach) / SurveyGrid.Step));
+            int High(float x) => Math.Min(Side - 1, SurveyGrid.Half + (int)MathF.Ceiling((x + reach) / SurveyGrid.Step));
+            int x0 = Low(middle.X), x1 = High(middle.X), z1 = High(middle.Z);
+            for (int row = Low(middle.Z); row <= z1; row++)
+            for (int col = x0; col <= x1; col++)
             {
+                int i = row * Side + col;
                 Point p = frame.ToWorld(SurveyGrid.At(i)) - harbor.Landing;
                 float along = Rules.Clamp(p.Z, -length, 0), away = new Point(p.X, p.Z - along).Length;
                 if (away < far + PierHouse.Depth + Harbor.PierHalfWidth)
@@ -74,10 +109,9 @@ namespace Labyrinth.Contracts
         }
 
         // Distance to the waterline, by two sweeps of an octagonal metric.
-        static float[] Shore(bool[] wet)
+        static void Shore(bool[] wet, float[] near)
         {
             const float far = 1e6f, straight = SurveyGrid.Step, across = SurveyGrid.Step * 1.41421356f;
-            var near = new float[wet.Length];
             for (int i = 0; i < near.Length; i++)
             {
                 int x = i % Side, z = i / Side;
@@ -100,7 +134,6 @@ namespace Labyrinth.Contracts
                 near[i] = d;
             }
             for (int i = 0; i < near.Length; i++) if (!wet[i]) near[i] = -near[i];
-            return near;
         }
 
         static float Speed(float depth) => MathF.Min(Offshore, MathF.Sqrt(Gravity * MathF.Max(.16f, depth)));
@@ -112,12 +145,14 @@ namespace Labyrinth.Contracts
         }
 
         // Fast marching: the first moment each crest could arrive. Sethian 1996.
-        void Travel(bool[] wet)
+        IEnumerable<object> Travel(bool[] wet)
         {
             int count = wet.Length;
             var when = new float[count];
             var done = new bool[count];
-            var heap = new Heap(count);
+            // The advancing front starts at the perimeter. Leave room
+            // for two passes along each edge and grow on demand.
+            var heap = new Heap(8 * Side);
             Array.Fill(when, float.PositiveInfinity);
             for (int i = 0; i < count; i++)
             {
@@ -126,8 +161,10 @@ namespace Labyrinth.Contracts
                 when[i] = Plane(i);
                 heap.Push(i, when[i]);
             }
+            int visits = 0;
             while (heap.Pop(out int cell))
             {
+                if (++visits == 4096) { visits = 0; yield return null; }
                 if (done[cell]) continue;
                 done[cell] = true;
                 int cx = cell % Side, cz = cell / Side;
@@ -170,37 +207,47 @@ namespace Labyrinth.Contracts
         }
 
         // The share of the swell that still reaches a place past the headlands.
-        float[] Exposure(bool[] wet)
+        void Exposure(bool[] wet, float[] share)
         {
             const int coarse = 4, side = Side / coarse + 1;
             var rough = new float[side * side];
             Point ahead = frame.ToGeographic(Heading) - frame.ToGeographic(default);
-            for (int z = 0; z < side; z++) for (int x = 0; x < side; x++)
+            // All rays on one bearing sample the same columns at a
+            // given x and rows at a given z. Preserve rounding *after*
+            // adding the origin, including positions near half a cell.
+            const int samples = 60;
+            var column = new int[side * samples];
+            var row = new int[side * samples];
+            float all = 0;
+            for (int k = -3; k <= 3; k++)
             {
-                float sum = 0, all = 0;
-                for (int k = -3; k <= 3; k++)
+                float turn = k * .27f, weight = MathF.Cos(turn);
+                Point way = (ahead * weight + ahead.Right * MathF.Sin(turn)) * -1f;
+                all += weight;
+                for (int i = 0; i < side; ++i)
+                for (int s = 1; s < samples; ++s)
                 {
-                    float turn = k * .27f, weight = MathF.Cos(turn);
-                    Point way = (ahead * MathF.Cos(turn) + ahead.Right * MathF.Sin(turn)) * -1f;
-                    float fx = x * coarse, fz = z * coarse;
+                    float origin = i * coarse;
+                    column[i * samples + s] = (int)MathF.Round(origin + way.X * 3 * s);
+                    row[i * samples + s] = (int)MathF.Round(origin + way.Z * 3 * s);
+                }
+                for (int z = 0; z < side; z++) for (int x = 0; x < side; x++)
+                {
                     int sea = 0, steps = 0;
                     bool blocked = false;
-                    for (int s = 1; s < 60 && !blocked; s++)
+                    for (int s = 1; s < samples && !blocked; s++)
                     {
-                        int cx = (int)MathF.Round(fx + way.X * 3 * s), cz = (int)MathF.Round(fz + way.Z * 3 * s);
+                        int cx = column[x * samples + s], cz = row[z * samples + s];
                         if ((uint)cx >= Side || (uint)cz >= Side) break;
                         steps++;
                         // Water starts a few steps away from a beach.
                         if (wet[cz * Side + cx]) sea++;
                         else blocked = s > 4;
                     }
-                    all += weight;
-                    if (!blocked) sum += weight;
-                    else sum += weight * .35f * sea / MathF.Max(1, steps + 8);
+                    rough[z * side + x] += blocked ? weight * .35f * sea / MathF.Max(1, steps + 8) : weight;
                 }
-                rough[z * side + x] = sum / all;
             }
-            var share = new float[wet.Length];
+            for (int i = 0; i < rough.Length; i++) rough[i] /= all;
             for (int i = 0; i < share.Length; i++)
             {
                 float x = i % Side / (float)coarse, z = i / Side / (float)coarse;
@@ -209,7 +256,6 @@ namespace Labyrinth.Contracts
                 share[i] = .10f + .90f * ((rough[b * side + a] * (1 - u) + rough[b * side + a + 1] * u) * (1 - v) +
                                           (rough[(b + 1) * side + a] * (1 - u) + rough[(b + 1) * side + a + 1] * u) * v);
             }
-            return share;
         }
 
         // Four floats a cell, for the picture's own copy of the field.

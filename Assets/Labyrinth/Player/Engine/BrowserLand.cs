@@ -44,6 +44,8 @@ namespace Labyrinth.Player
             }
             // The ground and the drinking pools of displaced colonies
             // can both ask where the brooks run.
+            foreach (var _ in Swell.Steps(island))
+                if (Spent()) { PageMemory.Measure("waterways"); await Rest(); }
             foreach (var _ in Brook.Steps(island))
                 if (Spent()) { PageMemory.Measure("waterways"); await Rest(); }
             PageMemory.Measure("waterways");

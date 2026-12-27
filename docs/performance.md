@@ -327,7 +327,19 @@ to keep the interval merges and waiting times unchanged. The shared
 bank check moves one herd's water and compares the other herd's
 stations on both legs.
 
-The browser prepares the streams before the colonies. A displaced
+The browser mounts the same wave fields as the authority in batches.
+Keep the [fast marching update and arrival order](https://cs.lbl.gov/assets/timeline/docs/1996-Fast-Marching-Level-Set-Methods.pdf)
+when pausing the wave front. Size the initial queue for the perimeter
+and grow it if needed. For exposure, rays on a given bearing use
+the same rounded columns and rows. Round after adding each origin,
+including origins next to the chart edge. Only cells within the pier
+and wharf search radius can lose swell at the landing. Test the bounds
+in the survey frame, with one extra grid cell for numerical error,
+then run the original distance test in the boat frame. The water
+suite abandons a partial fit and compares lag, depth, open share and
+distance to shore at every cell of a fresh decode.
+
+The browser prepares the sea and streams before the colonies. A displaced
 colony may need the water depth at a retained pool. During a fit the
 loading page can also run between colonies, after every eight resting
 sites tried on a hillside, between contacts on the longer feeding
