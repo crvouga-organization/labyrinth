@@ -198,10 +198,10 @@ namespace Labyrinth.Checks
                 for (int i = 0; i < prior.Length; i++)
                 {
                     float y = 11 + .025f * i;
-                    bool hidden = Hut(60, 100, y);
-                    Require(hidden == fresh.Hides(At(57, 0, 97), At(63, y, 103)), "stale skyline after a vertical step");
-                    if (turn > 0 && prior[i] != hidden) crossings++;
-                    prior[i] = hidden;
+                    bool roofHidden = Hut(60, 100, y);
+                    Require(roofHidden == fresh.Hides(At(57, 0, 97), At(63, y, 103)), "stale skyline after a vertical step");
+                    if (turn > 0 && prior[i] != roofHidden) crossings++;
+                    prior[i] = roofHidden;
                 }
             }
             Require(crossings > 0, "the roof never crossed the skyline");
