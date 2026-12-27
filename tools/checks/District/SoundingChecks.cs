@@ -131,6 +131,25 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckRidgeEdges(Chunk mesh, Point crest)
+        {
+            // A split belongs to both faces, including when the second
+            // one approaches a subdivided edge from the other direction.
+            var edges = new HashSet<(V from,V to)>();
+            for (int i = 0; i < mesh.Indices.Length; i += 3)
+            for (int k = 0; k < 3; k++)
+            {
+                var from = At(mesh.Vertices[mesh.Indices[i+k]]);
+                var to = At(mesh.Vertices[mesh.Indices[i+(k+1)%3]]);
+                var middle = new Point((from.X+to.X)*.5f,(from.Z+to.Z)*.5f);
+                if ((middle-crest).Squared > 8*8) continue;
+                Require(edges.Add((from,to)), "two ridge faces used the same side of an edge");
+            }
+            Require(edges.Count > 0, "no fitted ridge edges");
+            foreach (var edge in edges)
+                Require(edges.Contains((edge.to,edge.from)), "a ridge edge split on only one face");
+        }
+
         static void SurveyFold()
         {
             var bank = new Fold();
@@ -138,6 +157,7 @@ namespace Labyrinth.Checks
             var flat = new Workshop(bank).Landscape().First();
             bank.Raised = true;
             var crest = new Workshop(bank).Landscape().First();
+            CheckRidgeEdges(crest,bank.Frame.ToWorld(bank.Spur));
             var before = new CoastProbe(flat,default);
             var after = new CoastProbe(crest,default);
             int extra = (crest.Indices.Length-flat.Indices.Length)/3;

@@ -39,15 +39,23 @@ namespace Labyrinth.Art
             }
         }
 
-        // Open addressing over two flat arrays. Nothing is ever removed.
+        // An edge belongs to the higher numbered of its two vertices.
+        // Each vertex has very few earlier neighbours. Link those decisions
+        // in mesh pages instead of growing a hash table for every edge.
+        readonly struct SplitEdge
+        {
+            public readonly int Other, Cut, Next;
+            public SplitEdge(int other, int cut, int next) { Other = other; Cut = cut; Next = next; }
+        }
+
+        // Only new positions need a spatial lookup.
         sealed class Lookup
         {
-            const ulong Vacant = ulong.MaxValue; // two NaNs, or the edge (-1,-1)
+            const ulong Vacant = ulong.MaxValue; // two NaNs
             ulong[] keys = Empty(1 << 16);
             int[] values = new int[1 << 16];
             int count;
 
-            public static ulong Edge(int a, int b) => a < b ? (ulong)(uint)a << 32 | (uint)b : (ulong)(uint)b << 32 | (uint)a;
             // Adding zero gives both signs of it one key, as Point.Equals does.
             public static ulong At(Point p) => (ulong)(uint)System.BitConverter.SingleToInt32Bits(p.X+0f) << 32 |
                                                (uint)System.BitConverter.SingleToInt32Bits(p.Z+0f);
@@ -233,7 +241,8 @@ namespace Labyrinth.Art
             // Every edge a face accepts stays an edge of everything inside it.
             // Corners later placed beside one must not hang a fold on it (Folds).
             var accepted = new EdgeStack();
-            var decided = new Lookup();
+            var heads = new MeshPages<int>();
+            var decided = new MeshPages<SplitEdge>();
             int enclosing = 0;
             void TerrainFace(int a, int b, int c)
             {
@@ -265,29 +274,39 @@ namespace Labyrinth.Art
             // outside it, which cannot see what is accepted in here. Only the
             // diagonals made inside it are tested, so both faces that share
             // one reach the same answer.
-            int Cut(int a, int b, int outer)
+            int Cut(int a, int b, int outer = int.MaxValue)
             {
-                if (decided.Find(Lookup.Edge(a,b),out int made)) return made;
-                var v = vertices[a]; var w = vertices[b];
-                var middle = new Point((v.X+w.X)*.5f,(v.Z+w.Z)*.5f);
-                return Decide(a,b,outer < accepted.Count && Nearest(middle,outer,accepted.Count) >= .0001f);
-            }
-            // A face deeper in the same patch meets an edge again as its own
-            // boundary, so the first answer stands for every face that sees it.
-            int Decide(int a, int b, bool interior)
-            {
-                ulong key = Lookup.Edge(a,b);
-                if (decided.Find(key,out int made)) return made;
-                made = Crease(a,b,interior);
-                decided.Add(key,made);
+                // The lookup and the geometric test use the same direction,
+                // including when a child face meets this boundary again.
+                if (a > b) (a,b) = (b,a);
+                while (heads.Count <= b) heads.Add(0);
+                int first = heads[b];
+                for (int id = first; id != 0;)
+                {
+                    ref var edge = ref decided[id - 1];
+                    if (edge.Other == a) return edge.Cut;
+                    id = edge.Next;
+                }
+                bool interior = false;
+                if (outer < accepted.Count)
+                {
+                    var v = vertices[a]; var w = vertices[b];
+                    var middle = new Point((v.X+w.X)*.5f,(v.Z+w.Z)*.5f);
+                    interior = Nearest(middle,outer,accepted.Count) >= .0001f;
+                }
+                int made = Crease(a,b,interior);
+                // Zero terminates a chain. A cut of -1 is a recorded
+                // decision to keep this edge intact on both faces.
+                decided.Add(new SplitEdge(a,made,first));
+                heads[b] = decided.Count;
                 return made;
             }
             void Accept(int a, int b, int cut)
             {
                 if (cut >= 0)
                 {
-                    Accept(a,cut,Decide(a,cut,false));
-                    Accept(cut,b,Decide(cut,b,false));
+                    Accept(a,cut,Cut(a,cut));
+                    Accept(cut,b,Cut(cut,b));
                     return;
                 }
                 var v = vertices[a]; var w = vertices[b];
@@ -332,10 +351,8 @@ namespace Labyrinth.Art
             }
             int Crease(int a, int b, bool interior)
             {
-                // Evaluate the edge in a canonical direction. Halves and
-                // quarters on the same 1/1024 m lattice preserve collinearity
+                // Halves and quarters on the same 1/1024 m lattice preserve collinearity
                 // through recursion, even on the long thin transition faces.
-                if (a > b) (a,b) = (b,a);
                 var v = vertices[a]; var w = vertices[b];
                 float u = w.X-v.X, t = w.Z-v.Z;
                 float length2 = u*u+t*t, cover = Min(stages[a]-v.Y,stages[b]-w.Y);
