@@ -286,7 +286,12 @@ the listener or an inhabitant's own sight.
 Once several callbacks arrive late, a second stall can follow even after
 40 ordinary frames. Keep 160–300 ms of forecast for 800 ms after a stall
 or a repeated late callback. The regular decay takes over afterwards.
-New contacts can replace the unplayed tail beyond the first 60–80 ms.
+On fast displays the crossing also showed isolated stalls over eight
+seconds apart. If a callback exceeds 25 ms between two shorter than
+23 ms, retain a forecast of 1.5 times the gap, bounded to 68–160 ms,
+for 12 seconds. A sustained fall to 30 Hz does not trigger this.
+New contacts can replace the unplayed tail beyond the first 60–80 ms,
+or 40–60 ms once only the intermittent reserve remains.
 The mixer keeps that stereo tail. When no new voice started in it,
 [Web Audio](https://web.dev/articles/audio-scheduling) can keep the
 scheduled samples and append only the new part on the same clock.

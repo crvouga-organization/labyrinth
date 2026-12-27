@@ -64,7 +64,42 @@ namespace Labyrinth.Checks
             SlowBrowserAudio(timbres);
             BrowserBursts(timbres);
             MarketCadence(timbres);
+            IntermittentDisplay(timbres);
             LateBrowserContacts(timbres);
+        }
+
+        static void IntermittentDisplay(ContactTimbres timbres)
+        {
+            // The crossing can run at 60 Hz for eight seconds between
+            // isolated gaps. Measure the audio clock in 128-sample quanta.
+            var browser = new BrowserMix(7, timbres);
+            int clock = 0, until = 0;
+            const int frame = MixRate / 60;
+            void Advance(int samples, bool strike = false)
+            {
+                int prior = clock / 128 * 128;
+                clock += samples;
+                int now = clock / 128 * 128;
+                double lead = Math.Max(0, until - now) / (double)MixRate;
+                browser.Begin(default, lead, (now - prior) / (double)MixRate);
+                if (strike) Require(browser.Emit(new SoundContact(Cue.Thrust, default, 0)), "lost strike");
+                browser.Render(out int count, out int overlap);
+                if (strike)
+                {
+                    double delay = lead - overlap / (double)MixRate;
+                    Require(browser.TailChanged && delay >= .0399 && delay <= .0601,
+                        $"isolated stalls delayed the strike by {delay * 1000:F1} ms");
+                }
+                if (count > 0) until = Math.Max(until, now + MixRate / 200) + count - overlap;
+                browser.Submitted(1);
+            }
+            for (int i = 0; i < 60; ++i) Advance(frame);
+            Advance(11 * MixRate / 100);
+            for (int i = 0; i < 480; ++i) Advance(frame, strike: i == 300);
+            Require(until - clock >= 155 * MixRate / 1000, "missed the second isolated gap");
+            Advance(15 * MixRate / 100);
+            for (int i = 0; i < 14 * 60; ++i) Advance(frame);
+            Require(until - clock < .075 * MixRate && browser.Dropped == 0, "intermittent reserve never cleared");
         }
 
         static void MarketCadence(ContactTimbres timbres)

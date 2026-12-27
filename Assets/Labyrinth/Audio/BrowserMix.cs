@@ -18,8 +18,9 @@ namespace Labyrinth.Audio
         AudioPatch patch;
         long cursor;
         double target, previous, jitter, lateWindow, reserve, hold;
+        double intermittent, expires;
         int count, dropped, retained, replace, inserted;
-        bool contacts;
+        bool contacts, isolated;
 
         internal BrowserMix(ulong seed, ContactTimbres timbres)
         {
@@ -37,9 +38,10 @@ namespace Labyrinth.Audio
             dropped = Dropped;
             patch = null;
             count = retained = replace = inserted = 0;
-            contacts = false;
+            contacts = isolated = false;
             cursor = 0;
             target = previous = jitter = lateWindow = reserve = hold = 0;
+            intermittent = expires = 0;
         }
 
         internal void Begin(in AcousticScene scene, double lead, double elapsed)
@@ -77,7 +79,17 @@ namespace Labyrinth.Audio
                 reserve = Math.Max(reserve, Math.Clamp(1.25 * elapsed, .16, .30));
             }
             if (late) lateWindow = .2;
-            forecast = Math.Max(forecast, reserve);
+            // A fast display can stop for a single callback several seconds
+            // apart. Recognise it by the two good intervals on either side.
+            // A change to a steady lower refresh rate doesn't qualify.
+            if ((expires -= elapsed) <= 0) intermittent = 0;
+            if (isolated && elapsed < .023)
+            {
+                intermittent = Math.Max(intermittent, Math.Clamp(1.5 * previous, .068, .16));
+                expires = 12;
+            }
+            isolated = late && previous < .023;
+            forecast = Math.Max(forecast, Math.Max(reserve, intermittent));
             previous = elapsed;
             double decay = elapsed > .12 ? .985 : 1 - Math.Min(.05, 2 * elapsed);
             target = Math.Min((MaxFrames - Block) / (double)Rate,
@@ -93,9 +105,10 @@ namespace Labyrinth.Audio
             if (patch == null) return;
             if (lead < 0) { Pause(); return; }
             count = Math.Max(0, (int)Math.Ceiling((target - lead) * Rate / Block)) * Block;
-            // Leave the imminent stereo intact. A new action can enter the
-            // queued sound after 60–80 ms even with a long music reserve.
-            replace = Math.Min(retained, Math.Max(0, (int)Math.Floor((lead - .060) * Rate / Block)) * Block);
+            // Leave imminent stereo intact. After normal cadence resumes a
+            // strike can enter the reserve one block sooner (40–60 ms).
+            double safe = intermittent > 0 && reserve == 0 && previous < .023 ? .040 : .060;
+            replace = Math.Min(retained, Math.Max(0, (int)Math.Floor((lead - safe) * Rate / Block)) * Block);
         }
 
         internal bool Emit(in SoundContact contact)
