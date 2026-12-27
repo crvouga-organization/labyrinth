@@ -363,9 +363,12 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
         // One plank of the scan to a board, clear of its joints. A face too wide
         // for one was made of several, side by side. Each is cut from its own
         // place, some of them the other way round, and none is ever folded.
-        const float lo = .295, wide = .225;
+        // Seven boards across old_planks_02. The sharp slopes at the
+        // photographed joints must not cut extra seams through our boards.
+        // WeatheringChecks measures these strips in the packed relief.
+        const float start = .040, strip = .096;
         grow = 1.7;
-        float scale = _LabSkinRate[SKIN_PLANKS].x * grow, one = wide / scale;
+        float scale = _LabSkinRate[SKIN_PLANKS].x * grow, one = .225 / scale;
         // The grain runs the long way.
         bool tall = spans.x < spans.y;
         float broad = max(.005, round(min(spans.x, spans.y) * 200) * .005), count = max(1, ceil(broad / one - .3));
@@ -374,8 +377,13 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
         if (count > 1) { seam = min(t, 1 - t) * broad / count; sawn += luck; }
         float2 along = tall ? float2(px.x, py.x) : float2(px.y, py.y);
         flip.x = dot(float2(ux.x, uy.x), along) < 0 ? -1 : 1;
-        if (luck > .5) { t = 1 - t; flip.x = -flip.x; }
-        uv.x = (lo + wide * (t * share + frac(luck * 7.31) * (1 - share))) / scale;
+        if (luck > .5) { t = 1 - t; flip.x = -flip.x; along = -along; }
+        float lo = start + floor(luck * 7) * (1.0 / 7);
+        uv.x = (lo + strip * (t * share + frac(luck * 7.31) * (1 - share))) / scale;
+        // Use the footprint of this cut, even beside a different board.
+        float2 stepUV = along * (count * share * strip / scale);
+        ux.x = stepUV.x;
+        uy.x = stepUV.y;
         uv.y += 3.1 * luck;
     }
     else if (block) uv.x *= flip.x;

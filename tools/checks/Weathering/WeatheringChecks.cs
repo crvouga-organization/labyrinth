@@ -27,6 +27,7 @@ namespace Labyrinth.Checks
             Lamp(dyes, ship, false);
             Lamp(dyes, library.Load("flagship").Model("quarters").Geometry, true);
             Grain();
+            BoardCuts(library.Load("surfaces").Surfaces[Finishes.Planks]);
             Panels(dyes, library.Load("houses"));
             DistrictChecks.Daymark(dyes);
             DistrictChecks.Houses(library);
@@ -283,6 +284,42 @@ namespace Labyrinth.Checks
 
         // A leaning brace keeps its fibres along its length, a level or an
         // upright one needs no correction, and one piece shares one cut.
+        // The photographed joints have steep transverse slopes for nearly
+        // their full length. A knot can be steep too, over a few rows only.
+        // Check the regions used by Dress against the actual mounted scan.
+        static void BoardCuts(IngredientSurface planks)
+        {
+            Require(planks.Name == "planks" && planks.Metres == 2, "board scan or scale changed");
+            var relief = new SurfaceMips(false);
+            int checkedSizes = 0;
+            foreach (bool ready in relief.Run(planks, true, 1024))
+            {
+                if (!ready || relief.Level > 2) continue;
+                int side = 1024 >> relief.Level;
+                Require(relief.Length == 4 * side * side, $"missing relief at {side}");
+                ++checkedSizes;
+                int Steepest(float start, float width)
+                {
+                    int most = 0;
+                    for (int x = (int)(start * side); x <= (int)((start + width) * side); ++x)
+                    {
+                        int steep = 0;
+                        for (int y = 0; y < side; ++y)
+                            if (Math.Abs(relief.Bytes[4 * (x + y * side)] - 128) > 40) ++steep;
+                        most = Math.Max(steep, most);
+                    }
+                    return most;
+                }
+                for (int i = 0; i < 7; ++i)
+                {
+                    float origin = i / 7f;
+                    Require(Steepest(origin + .040f, .096f) < side / 4, $"joint inside board {i} at {side}");
+                    Require(Steepest(origin + .005f, .025f) > side / 2, $"missing reference joint {i} at {side}");
+                }
+            }
+            Require(checkedSizes == 3, "board cuts need the first three texture sizes");
+        }
+
         static void Grain()
         {
             foreach (float lean in new[] { 0f, .4f, MathF.PI / 4, 1.1f, MathF.PI / 2 })
