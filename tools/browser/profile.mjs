@@ -129,6 +129,13 @@ try {
     }
   });
   const page = game = await context.newPage();
+  // Read the two aggregate counters the player already prints. Never
+  // forward arbitrary console output, room URLs or ticket diagnostics.
+  page.on("console", entry => {
+    const line = entry.text().split("\n", 1)[0].trim();
+    if (/^(?:Island opened: \d+ ms of work|Page memory: \d+ MB before the island)/.test(line))
+      console.log(line);
+  });
   page.on("requestfailed", r => console.log("Request failed", r.resourceType(), r.failure()?.errorText));
   page.on("crash", () => console.error("Browser renderer crashed"));
   page.on("pageerror", e => console.error("Page exception", e.message.startsWith("Patch ") ? e.message : e.name));
