@@ -160,7 +160,13 @@ namespace Labyrinth.Checks
             {
                 var workshop = new Workshop(site);
                 workshop.SurveyWalls();
-                workshop.Masonry();
+                int walls = 0;
+                foreach (var rest in workshop.MasonrySteps())
+                {
+                    Require(rest == null, "part of an unfinished wall was published");
+                    walls++;
+                }
+                Require(walls == site.FinishedWalls.Count, "cannot pause loading between fitted walls");
                 var mesh = workshop.Take();
                 CheckMesh(mesh);
                 return mesh.Vertices.Where(v => MathF.Abs(v.X) < 4 && MathF.Abs(v.Z - 24) < .65f)

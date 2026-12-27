@@ -217,14 +217,16 @@ namespace Labyrinth.Art
             }
             foreach (var vine in art.Vines) yield return vine;
 
-            art.Masonry();
+            foreach (var rest in art.MasonrySteps()) yield return rest;
             if (art.HasMesh)
             {
+                yield return null;
                 var stone = art.Take();
                 stone.Flagstones = art.Flagstones;
                 art.PlantWalls(stone);
                 // The walls of an issued chart are modelled stone by stone.
                 if (island is ILayeredIsland { Atlas: { } }) stone.Quarry = Workshop.OneQuarry(stone);
+                yield return null;
                 var ivy = art.Ivy();
                 if (ivy != null) yield return ivy;
                 yield return stone;

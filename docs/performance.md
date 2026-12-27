@@ -272,6 +272,11 @@ addition to ongoing texture work. These are yield points between steps.
 A single step can take longer. Measure the worst gap and the delay to
 the next controllable deck, including any wait for the room.
 
+The wall builder can yield after a fitted arm, building or surviving
+course and around the operations on the combined stone mesh. No partial
+mesh leaves the workshop. Compare the ordered vertex and index bytes
+with an uninterrupted build and check the height at a supported return.
+
 For a terrace, each survey sample can only widen the range of heights
 above and below a proposed flag. Once this forces a cut or leaves too
 much bend for even the shortest piece, the remaining probes cannot
