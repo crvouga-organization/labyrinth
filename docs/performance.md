@@ -146,8 +146,10 @@ guidance](https://developer.apple.com/videos/play/wwdc2016/606/).
 
 `BrowserShaders` uses [progressive warm-up](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/shadervariantcollection/warmupprogressively)
 during room preparation. Check both admission time and the first
-encounters with cover, climbing leaves and tree shadows. Trace any
-remaining late status calls in the browser. Warming a variant does
+encounters with cover, climbing leaves and tree shadows. Reload a crew
+returning with the glass. Check for the river stones' shadows, then for
+the stream and stones themselves on the approach to the ship. Trace
+any remaining late status calls in the browser. Warming a variant does
 not guarantee that every driver has finished all of its work.
 
 The sky used to draw a thirty-second of the environment map every frame.

@@ -59,6 +59,11 @@ namespace Labyrinth.Rendering
             Add("Ground", light, sun, lamps);
             Add("Ground", light, sun, lamps, SceneDepth.KeyOnly);
             Add("Sea", light, sun, lamps);
+            // A returning crew may first see the brook while turning
+            // alongside the ship. Its stones cast before they come into view.
+            Add("Stream", light, sun, lamps);
+            Add("Cobble", shadow);
+            Add("Cobble", light, sun, lamps);
             Add("Tree", light, sun, lamps, copies, "_LAID");
             return list;
         }
