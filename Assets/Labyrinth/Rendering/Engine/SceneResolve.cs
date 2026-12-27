@@ -22,6 +22,27 @@ namespace Labyrinth.Rendering
             internal Material Material;
         }
 
+        // This pass uses the vertex ID of a full-screen triangle. The
+        // variant collection can leave it unlinked until Auto first
+        // shrinks the scene. Issue the real draw on a private target.
+        internal static void WarmUp()
+        {
+            var copy = Resources.Load<Material>("Labyrinth/LabyrinthResolve");
+            var properties = new MaterialPropertyBlock();
+            properties.SetTexture("_BlitTexture", Texture2D.blackTexture);
+            properties.SetVector("_BlitScaleBias", new Vector4(1, 1, 0, 0));
+            properties.SetFloat(Strength, 1);
+            var target = RenderTexture.GetTemporary(4, 2, 0);
+            try
+            {
+                using var draw = new CommandBuffer { name = "Warm scene copy" };
+                draw.SetRenderTarget(target);
+                draw.DrawProcedural(Matrix4x4.identity, copy, 0, MeshTopology.Triangles, 3, 1, properties);
+                Graphics.ExecuteCommandBuffer(draw);
+            }
+            finally { RenderTexture.ReleaseTemporary(target); }
+        }
+
         internal SceneResolve(Camera camera)
         {
             this.camera = camera;
