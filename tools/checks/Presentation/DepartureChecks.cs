@@ -69,6 +69,22 @@ namespace Labyrinth.Checks
             }
             Require(first.Water[first.Water.Count - 1].At.Equals(second.Water[second.Water.Count - 1].At) &&
                     visitors == 3 && waits > 0, "neighbouring trips ignored access to a shared bank");
+            // Moving the second herd's water changes the wait. It must
+            // leave every station of the first herd's trip in place.
+            CheckLeg(first.Water, lone[0].Water);
+            CheckLeg(first.Water.Inbound, lone[0].Water.Inbound);
+
+            static void CheckLeg(WildTrail shared, WildTrail separate)
+            {
+                Require(shared.Count == separate.Count && shared.End == separate.End,
+                        "a neighbour changed the route to the bank");
+                for (int i = 0; i < shared.Count; ++i)
+                {
+                    var a = shared[i]; var b = separate[i];
+                    Require(a.At.Equals(b.At) && a.Y == b.Y && a.Along == b.Along && a.Support == b.Support,
+                            "a neighbour moved a contact along the bank route");
+                }
+            }
         }
 
         static void CheckDepartures()
