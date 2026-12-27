@@ -35,6 +35,7 @@ namespace Labyrinth.Player
         {
             // Every Task.Yield resumes on another Web player loop.
             await Task.Yield();
+            PageMemory.StartWork();
             double resume = Time.realtimeSinceStartupAsDouble, spend = share();
             bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend || PageMemory.Due();
             async Task Rest()
@@ -44,11 +45,15 @@ namespace Labyrinth.Player
                 token.ThrowIfCancellationRequested();
                 resume = Time.realtimeSinceStartupAsDouble;
                 spend = share();
+                PageMemory.StartWork();
             }
             token.ThrowIfCancellationRequested();
             Routes = WildlifeRoutes.For(Island, token);
+            PageMemory.Measure("routes");
             // The ground asks where the brooks run.
-            foreach (var _ in Brook.Steps(Island)) if (Spent()) await Rest();
+            foreach (var _ in Brook.Steps(Island))
+                if (Spent()) { PageMemory.Measure("waterways"); await Rest(); }
+            PageMemory.Measure("waterways");
             Models = EarlyMeshes.Cut(Island, library);
             foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {
@@ -56,10 +61,14 @@ namespace Labyrinth.Player
                     foreach (var chunk in District.VisibleSections(batch))
                     {
                         Chunks.Add(chunk);
-                        foreach (var _ in Models.Steps(chunk)) if (Spent()) await Rest();
+                        PageMemory.Measure("district");
+                        foreach (var _ in Models.Steps(chunk))
+                            if (Spent()) { PageMemory.Measure("meshes"); await Rest(); }
+                        PageMemory.Measure("meshes");
                     }
-                if (Spent()) await Rest();
+                if (Spent()) { PageMemory.Measure("district"); await Rest(); }
             }
+            PageMemory.Measure("district");
         }
 
         public void Dispose()

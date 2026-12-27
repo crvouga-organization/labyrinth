@@ -267,17 +267,22 @@ namespace Labyrinth.Player
                 // and unpacking them all takes twice what is kept of them.
                 while (busy == Time.frameCount) { await Task.Yield(); token.ThrowIfCancellationRequested(); }
                 busy = Time.frameCount;
+                PageMemory.StartWork();
                 files.Add(relative, request.downloadHandler.data);
                 if (family == null) return;
                 library.Load(family);
                 files.Remove(relative);
+                PageMemory.Measure("ingredients");
             }
             await Fetch(IngredientLibrary.IndexPath, IngredientLibrary.IndexLimit, null);
             library = IngredientLibrary.Open(path => files[path], digest);
             var loads = new List<Task>();
             foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes, entry.Family));
             await Task.WhenAll(loads);
-            return PlayerAssets.Preload(library, figure, token);
+            PageMemory.StartWork();
+            var ready = PlayerAssets.Preload(library, figure, token);
+            PageMemory.Measure("preload");
+            return ready;
         }
 
         async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
@@ -294,6 +299,7 @@ namespace Labyrinth.Player
             land = null;
             try
             {
+                PageMemory.StartWork();
 #if LABYRINTH_VALIDATION
                 flight = AtlasFlight.Prepare(snapshot.Island, shaped.Routes, shaped.Chunks);
                 crowd = CrowdStudy.Prepare();
@@ -301,36 +307,46 @@ namespace Labyrinth.Player
                 if (crowd == null) // it asks for the size of every house
 #endif
                 shaped.Models.LetGo(shaped.Chunks);
+                PageMemory.Measure("survey");
                 var dressed = new Dressing(snapshot, content);
                 for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
                 {
                     if (Time.realtimeSinceStartupAsDouble < until && !PageMemory.Due()) continue;
                     PageMemory.Mark("people");
+                    PageMemory.Measure("people");
                     await Task.Yield();
+                    PageMemory.StartWork();
                     token.ThrowIfCancellationRequested();
                     until = Time.realtimeSinceStartupAsDouble + Share();
                 }
                 // The maze is the crew's own, so it is shaped after the land is.
+                PageMemory.Measure("people");
                 MazeDrawing maze = null;
                 async Task Shape(string part, IEnumerable<object> steps)
                 {
+                    PageMemory.StartWork();
                     const double share = .025;
                     double until = Time.realtimeSinceStartupAsDouble + share;
                     foreach (var _ in steps)
                     {
                         if (Time.realtimeSinceStartupAsDouble < until && !PageMemory.Due()) continue;
                         PageMemory.Mark(part);
+                        PageMemory.Measure(part);
                         await Task.Yield();
+                        PageMemory.StartWork();
                         token.ThrowIfCancellationRequested();
                         until = Time.realtimeSinceStartupAsDouble + share;
                     }
                     PageMemory.Mark(part);
+                    PageMemory.Measure(part);
                 }
                 if (snapshot.HuntPlan != null) await Shape("maze", (maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps(shaped.Models));
                 var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
                 await Shape("brooks", water.Steps());
                 await Shape("animal bodies", AnimalSheet.Prepare());
+                PageMemory.StartWork();
                 var scene = new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
+                PageMemory.Measure("places");
                 PageMemory.Mark("places");
                 return scene;
             }
@@ -496,16 +512,22 @@ namespace Labyrinth.Player
                     PageMemory.Due();
 #if UNITY_WEBGL && !UNITY_EDITOR
                     if (opening == null && (Flow?.Busy == true || assembling != null))
+                    {
+                        PageMemory.StartWork();
                         BrowserShaders.Step();
+                        PageMemory.Measure("shaders");
+                    }
 #endif
                 }
                 if (assets != null && district == null)
                 {
+                    PageMemory.StartWork();
                     double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
                     var materials = ScanTextures.For(assets.Library);
                     materials.Widest = SceneQuality.At(Settings.Quality).Scan;
                     ScanMeshes.For(assets.Library).Share(materials, share * 1.5);
                     TreeShelf.For(assets.Library).Step(share * .5);
+                    PageMemory.Measure("textures");
                     PageMemory.Mark("textures");
                 }
                 if (photos != null)

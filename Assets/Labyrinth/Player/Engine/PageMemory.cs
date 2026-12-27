@@ -13,6 +13,33 @@ namespace Labyrinth.Player
         // Set in every frame: no island is on screen.
         public static bool Hidden;
 
+        // On the private Web player measure work on the player thread.
+        // Start again after each yield so network and frame waits are
+        // never charged to the next piece of the island.
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+        static readonly Dictionary<string,double> work = new Dictionary<string,double>();
+        static double start;
+#endif
+
+        [System.Diagnostics.Conditional("LABYRINTH_VALIDATION")]
+        public static void StartWork()
+        {
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            start = Time.realtimeSinceStartupAsDouble;
+#endif
+        }
+
+        [System.Diagnostics.Conditional("LABYRINTH_VALIDATION")]
+        public static void Measure(string part)
+        {
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            double now = Time.realtimeSinceStartupAsDouble;
+            work.TryGetValue(part, out double previous);
+            work[part] = previous + (now - start);
+            start = now;
+#endif
+        }
+
 #if UNITY_WEBGL && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int LabyrinthPageMegabytes();
         // Page: all of it. Own: what the game's own objects may lie in. The
@@ -64,6 +91,12 @@ namespace Labyrinth.Player
                 .Append(Megabytes(Profiler.GetTotalReservedMemoryLong())).Append(" MB, ").Append(Megabytes(Profiler.GetTotalAllocatedMemoryLong())).Append(" in use. Cleared ").Append(times).Append(" times. Grew in:");
             foreach (var (part, grew, mine) in parts) words.Append(' ').Append(part).Append(' ').Append(grew).Append(" (own ").Append(mine).Append(");");
             parts.Clear();
+#if LABYRINTH_VALIDATION
+            words.Append(" Preparation ms:");
+            foreach (var item in work)
+                words.Append(' ').Append(item.Key).Append(' ').Append((int)(item.Value * 1000 + .5)).Append(';');
+            work.Clear();
+#endif
             before = page = own = times = 0;
             return words.ToString();
         }
