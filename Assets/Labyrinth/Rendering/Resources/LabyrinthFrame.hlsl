@@ -116,6 +116,13 @@ float3 Opened(float rise, float sun, float mist)
     return (1 + open * (.35 + .85 * low)) * (1 + open * float3(-.05, 0, .05));
 }
 
+// Fold saturation into each output row at shader compilation. The
+// luminance weights and the 1.14 grade stay in one place.
+float3 GradedRow(float3 row)
+{
+    return 1.14 * row - (.14 * (row.x + row.y + row.z)) * float3(.2126, .7152, .0722);
+}
+
 // Scene light to screen light. AgX, after Troy Sobotka, in Benjamin
 // Wrensch's compact fit. Bright colours run to white the way film does.
 half3 Develop(float3 c)
@@ -124,18 +131,17 @@ half3 Develop(float3 c)
     c = float3(dot(c, float3(.842479, .0784336, .0792237)),
                dot(c, float3(.0423282, .8784686, .0791661)),
                dot(c, float3(.0423757, .0784336, .879143)));
-    c = saturate((log2(c) + 12.47393) / 16.5);
-    float3 s = c * c, q = s * s;
-    c = 15.5 * q * s - 40.14 * q * c + 31.96 * q - 6.868 * s * c + .4298 * s + .1191 * c - .00232;
+    c = saturate(log2(c) * (1.0 / 16.5) + (12.47393 / 16.5));
+    // Horner form keeps the powers off the live register list. Retain
+    // full precision through the shoulder, where large terms cancel.
+    c = (((((15.5 * c - 40.14) * c + 31.96) * c - 6.868) * c + .4298) * c + .1191) * c - .00232;
     // A little more contrast and colour than the neutral curve.
     // x^1.2 to a third of a step in 255.
     c = max(0, c);
     c *= .40549 + .81057 * sqrt(c) - .21701 * c;
-    float grey = dot(c, float3(.2126, .7152, .0722));
-    c = grey + (c - grey) * 1.14;
-    c = float3(dot(c, float3(1.196879, -.0980209, -.0990297)),
-               dot(c, float3(-.0528969, 1.151903, -.0989612)),
-               dot(c, float3(-.0529716, -.0980435, 1.151074)));
+    c = float3(dot(c, GradedRow(float3(1.196879, -.0980209, -.0990297))),
+               dot(c, GradedRow(float3(-.0528969, 1.151903, -.0989612))),
+               dot(c, GradedRow(float3(-.0529716, -.0980435, 1.151074))));
     return pow(saturate(c), 2.2);
 }
 

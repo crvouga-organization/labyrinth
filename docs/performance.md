@@ -108,6 +108,14 @@ as the material groups. Check a torch entering and leaving the view as
 well as daylight and lantern light. The sun, moon and shadows stay active.
 
 A WebGL driver can also block the first draw of an unseen program.
+The final exposure and AgX film curve in `LabyrinthFrame.hlsl` apply to
+water, land, people and the sky. Evaluate the same polynomial in Horner
+form and fold the constant saturation into the three output rows before
+shading. Inspect the linked WebGL source for constant rows and check
+the result against the original curve before quantisation. Keep full
+precision on the bright shoulder. This follows Apple's [shader optimisation
+guidance](https://developer.apple.com/videos/play/wwdc2016/606/).
+
 `BrowserShaders` uses [progressive warm-up](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/shadervariantcollection/warmupprogressively)
 during room preparation. Check both admission time and the first
 encounters with cover, climbing leaves and tree shadows. Trace any
