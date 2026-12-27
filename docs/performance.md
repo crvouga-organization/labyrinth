@@ -252,6 +252,13 @@ The bands never move a joint. `./lab check run archive CHART` checks
 the drawn faces, uncovered edges and marks. `cover --charts DIRECTORY`
 checks the ground and grass beneath them.
 
+When starting a court, reserve half the previous vertex and index
+capacities for the same kind of area and mesh, capped at 16,384 entries
+each. The estimate belongs to this build alone. Lists can still grow.
+Measure total allocations and retained capacity separately. The latter
+can increase when a small court follows a large one. Compare the bytes
+of the vertices, indices and paving marks before accepting a change.
+
 A 32 m leaf keeps dense folds separate. Four sparsely occupied siblings
 can share a draw up to 6,400 triangles for continuous ground. Buildings
 still use 2,600. Larger groups have wider bounds and can cost extra

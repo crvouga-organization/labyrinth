@@ -109,12 +109,23 @@ namespace Labyrinth.Rendering
         static readonly uint[] Paints = { 0x5a7068, 0x7a4238, 0x3f5566, 0x7c6a3a, 0x55603c };
         static readonly uint[] Spines = { 0x5c2f28, 0x33403a, 0x6e5230, 0x3a3f4a, 0x83745a, 0x4a3632, 0x2a332c, 0x93866a, 0x54382a };
 
+        // Courts in the same area tend to need similar meshes. Start
+        // one doubling below the previous buffer to avoid the small
+        // arrays and copies on the way up. Limit a busy neighbour's
+        // estimate to 512 KiB of vertices. Lists still grow normally.
+        static void Reserve(Fittings next, Fittings prior)
+        {
+            next.Vertices.Capacity = Math.Min(16384, prior.Vertices.Capacity / 2);
+            next.Indices.Capacity = Math.Min(16384, prior.Indices.Capacity / 2);
+        }
+
         // Everything still, for each block of courts that the hedges use too.
         // One step for each court, so that a browser can breathe in between.
         internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows, List<FaceOpening> openings, List<(Point, Point)> paving = null)
         {
             var rocks = MazeStone.Beds(plan, island);
             var beds = new Dictionary<(int, int), Bed>();
+            var previous = new Bed[(int)AreaKind.Count];
             var byBay = new Dictionary<int, List<Built>>();
             foreach (var b in plan.Built.All)
             {
@@ -127,7 +138,18 @@ namespace Labyrinth.Rendering
                 if (kind == AreaKind.None) continue;
                 var bay = plan.Maze.Bays[i];
                 var key = Bed.Key(bay.At);
-                if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
+                if (!beds.TryGetValue(key, out var bed))
+                {
+                    bed = new Bed { At = bay.At, Y = bay.Y };
+                    if (previous[(int)kind] is Bed prior)
+                    {
+                        Reserve(bed.Core, prior.Core);
+                        Reserve(bed.Fine, prior.Fine);
+                    }
+                    previous[(int)kind] = bed;
+                    beds.Add(key, bed);
+                    order.Add(bed);
+                }
                 var m = new Mason
                 {
                     F = bed.Core, Fine = bed.Fine, Bed = bed, Index = i, Openings = openings, Paving = paving, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
