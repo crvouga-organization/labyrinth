@@ -45,6 +45,9 @@ namespace Labyrinth.Rendering
             public CobbleCorner[] Cobbles = Array.Empty<CobbleCorner>();
             public ushort[] CobbleFaces = Array.Empty<ushort>();
             public V Low, High;
+            // Both the camera and the skyline must leave room for heaving water.
+            public V DrawLow => Low - .1f * V.UnitY;
+            public V DrawHigh => High + .1f * V.UnitY;
         }
 
         const int Columns = 11;

@@ -39,7 +39,8 @@ namespace Labyrinth.Rendering
             return loop;
         }
 
-        public static IEnumerable<object> Open(WaterDrawing drawing, Transform root, Material stream, Material cobble, List<Object> owned)
+        public static IEnumerable<object> Open(WaterDrawing drawing, Transform root, Material stream, Material cobble,
+                                               List<Object> owned, DistrictMeshes meshes)
         {
             if (drawing.Waves != null)
             {
@@ -60,22 +61,29 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < drawing.Pieces.Count; i++)
             {
                 var piece = drawing.Pieces[i];
-                var box = new Bounds();
-                // Broken water heaves a little over its bed.
-                box.SetMinMax(new Vector3(piece.Low.X, piece.Low.Y - .1f, piece.Low.Z), new Vector3(piece.High.X, piece.High.Y + .1f, piece.High.Z));
-                if (piece.Faces.Length != 0) Place("Brook " + i, piece.Corners, piece.Faces, Water, box, node, stream, owned);
-                if (piece.CobbleFaces.Length != 0) Place("Stones " + i, piece.Cobbles, piece.CobbleFaces, Stone, box, node, cobble, owned, ShadowCastingMode.On);
+                var box = Box(piece);
+                // The water moves inside a fixed box. The same hills that hide the
+                // banks hide the channel, leaving visible stone shadows in play.
+                if (piece.Faces.Length != 0)
+                    meshes.Still(Place("Brook " + i, piece.Corners, piece.Faces, Water, box, node, stream, owned));
+                if (piece.CobbleFaces.Length != 0)
+                    meshes.Still(Place("Stones " + i, piece.Cobbles, piece.CobbleFaces, Stone, box, node, cobble, owned, ShadowCastingMode.On));
                 yield return null;
             }
         }
 
-        // One stretch of water by itself, for whoever moves it.
-        public static Mesh Upload(string name, WaterBrook.Piece piece)
+        static Bounds Box(WaterBrook.Piece piece)
         {
+            var low = piece.DrawLow;
+            var high = piece.DrawHigh;
             var box = new Bounds();
-            box.SetMinMax(new Vector3(piece.Low.X, piece.Low.Y - .1f, piece.Low.Z), new Vector3(piece.High.X, piece.High.Y + .1f, piece.High.Z));
-            return Upload(name, piece.Corners, piece.Faces, Water, box);
+            box.SetMinMax(new Vector3(low.X, low.Y, low.Z), new Vector3(high.X, high.Y, high.Z));
+            return box;
         }
+
+        // One stretch of water by itself, for whoever moves it.
+        public static Mesh Upload(string name, WaterBrook.Piece piece) =>
+            Upload(name, piece.Corners, piece.Faces, Water, Box(piece));
 
         static Mesh Upload<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box) where T : struct
         {
@@ -92,7 +100,7 @@ namespace Labyrinth.Rendering
             return mesh;
         }
 
-        static void Place<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box,
+        static Transform Place<T>(string name, T[] corners, ushort[] faces, VertexAttributeDescriptor[] layout, Bounds box,
                              Transform parent, Material material, List<Object> owned, ShadowCastingMode casts = ShadowCastingMode.Off) where T : struct
         {
             var mesh = Upload(name, corners, faces, layout, box);
@@ -105,6 +113,7 @@ namespace Labyrinth.Rendering
             renderer.shadowCastingMode = casts;
             renderer.lightProbeUsage = LightProbeUsage.Off;
             renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            return node.transform;
         }
     }
 }

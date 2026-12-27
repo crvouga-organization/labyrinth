@@ -306,6 +306,15 @@ triangles at the edge of the frame. Compare the visible and shadow
 submissions as well as the whole district in `scene --levels`. The
 nearest level must keep every face and all levels keep the shared seams.
 
+Brooks, fixed pools and stream stones use the same rolling skyline as
+their banks. The box includes the stones and 10 cm of vertical travel
+on either side of the surface. Hidden stones can still cast shadows.
+The open sea and water moved by a mechanism keep their own draws.
+Check the fitted boxes in `surfaces`, turn on deck and then walk to the
+bank. Compare submitted stream and stone triangles, the moving shoreline
+and the shadow under an overhang. None of this changes water depth,
+contacts or sound.
+
 During loading the reducer ranks candidate edges by the same error and
 original edge number. A stable [radix sort](https://xlinux.nist.gov/dads/HTML/radixsort.html)
 of the four cost bytes replaces repeated searches across sorted runs.

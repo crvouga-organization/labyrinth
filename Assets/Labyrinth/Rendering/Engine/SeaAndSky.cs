@@ -89,7 +89,8 @@ namespace Labyrinth.Rendering
             }
         }
 
-        public IEnumerable<object> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art, WaterDrawing water, Woods woods = null)
+        public IEnumerable<object> Steps(IIsland island, IReadOnlyList<Chunk> prepared, Transform root, IngredientLibrary art,
+                                         WaterDrawing water, DistrictMeshes meshes, Woods woods = null)
         {
             Facts.Moor(island.Port.Harbor);
             if (island.Port.Harbor.Davits)
@@ -173,7 +174,7 @@ namespace Labyrinth.Rendering
             Shader.SetGlobalVectorArray(Skins, rates);
             Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
             yield return "open sea";
-            foreach (object _ in WaterMeshes.Open(water, root, stream, cobble, owned)) yield return "brooks";
+            foreach (object _ in WaterMeshes.Open(water, root, stream, cobble, owned, meshes)) yield return "brooks";
             Fall(root, Own(DistrictView.MakeMaterial("LabyrinthFall")));
             yield return "weather";
         }

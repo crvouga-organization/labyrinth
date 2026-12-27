@@ -419,9 +419,25 @@ namespace Labyrinth.Checks
             all.See("scale", () => Fittings.Pan(false, island.Sample(works.Plate).Moisture));
 
             var water = new WaterDrawing(island, plan).Finish();
+            var hills = new Skyline(GroundHeights.Fit(chunks));
+            var deck = island.Port.Harbor.Seat(0);
+            var eye = new Vector3(deck.X, Harbor.Deck + 1.66f, deck.Z);
+            var rise = .1f * Vector3.UnitY;
             for (int i = 0; i < water.Pieces.Count; i++)
             {
                 var piece = water.Pieces[i];
+                var low = piece.DrawLow;
+                var high = piece.DrawHigh;
+                bool Inside(Vector3 at) => Vector3.Min(at, low) == low && Vector3.Max(at, high) == high;
+                Require(piece.Corners.All(c => Inside(c.Position - rise) && Inside(c.Position + rise)) &&
+                        piece.Cobbles.All(c => Inside(c.Position)), $"water or stone outside the skyline box of brook {i}");
+                hills.Look(eye);
+                if (hills.Hides(low, high))
+                {
+                    var at = piece.Corners.Length > 0 ? piece.Corners[0].Position : piece.Cobbles[0].Position;
+                    hills.Look(at + 1.66f * Vector3.UnitY);
+                    Require(!hills.Hides(low, high), $"brook {i} stays hidden on approach");
+                }
                 if (piece.Faces.Length != 0) all.See("brook " + i, piece.Corners.Length, piece.Faces.Length, ushort.MaxValue);
                 if (piece.CobbleFaces.Length != 0) all.See("stones " + i, piece.Cobbles.Length, piece.CobbleFaces.Length, ushort.MaxValue);
             }
