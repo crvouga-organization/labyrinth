@@ -42,6 +42,9 @@ namespace Labyrinth.Rendering
             Add("Plant", shadow, copies);
             Add("Rock", light, sun, lamps, copies, "_LEAVES");
             Add("Rock", shadow, copies, "_LEAVES");
+            // An animal well inland can enter the sun's view while the
+            // camera still sees only water and the fronts of the houses.
+            Add("Animal", shadow, copies);
 
             // A single torch entering or leaving the frustum can change
             // the program for every wall. Prepare both sides of that change.
