@@ -89,6 +89,32 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < 4; i++) planes[i] /= MathF.Sqrt(planes[i].X * planes[i].X + planes[i].Y * planes[i].Y + planes[i].Z * planes[i].Z);
         }
 
+        // Sweep the four sides of the view towards the light. A side facing
+        // the light still bounds the sweep. Where two sides face opposite
+        // ways, their common edge sweeps out a new side parallel to the rays.
+        // At most six sides: n facing and n * (4 - n) pairs.
+        internal static int ShadowSides(ReadOnlySpan<V4> view, V toward, Span<V4> sides)
+        {
+            var ray = new V4(toward, 0);
+            int count = 0;
+            foreach (V4 p in view)
+            {
+                float a = V4.Dot(p, ray);
+                if (a < 0) continue;
+                sides[count++] = p;
+                if (a == 0) continue;
+                foreach (V4 q in view)
+                {
+                    float b = V4.Dot(q, ray);
+                    if (b >= 0) continue;
+                    V4 edge = q * a - p * b;
+                    float length = MathF.Sqrt(edge.X * edge.X + edge.Y * edge.Y + edge.Z * edge.Z);
+                    if (length > 1e-5f) sides[count++] = edge / length;
+                }
+            }
+            return count;
+        }
+
         // The part of a view between two depths, as the smallest ball around it,
         // which is how the engine fits a shadow map.
         public static float Ball(V eye, V ahead, float slope, float near, float far, out V centre)
@@ -145,9 +171,13 @@ namespace Labyrinth.Rendering
 
         // Trees that can shade a ball of the world, which is what one shadow
         // map covers. A tree too far towards a low sun throws its shadow short.
-        public void Cast(int map, V centre, float radius, V toward, V eye)
+        public void Cast(int map, V centre, float radius, V toward, V eye,
+            ReadOnlySpan<V4> sides = default, float speed = 0)
         {
             Shaft(centre, radius, toward, planes);
+            // Blown in LabyrinthTrees: the largest horizontal lean is
+            // .0045 * height² * .0011 * speed² * length(1.97, .3).
+            float bend = .00001f * speed * speed;
             float flat = MathF.Sqrt(toward.X * toward.X + toward.Z * toward.Z), x = toward.X / MathF.Max(1e-4f, flat), z = toward.Z / MathF.Max(1e-4f, flat);
             float steep = toward.Y / MathF.Max(1e-4f, flat), floor = eye.Y - 3;
             foreach (var s in squares)
@@ -165,7 +195,12 @@ namespace Labyrinth.Rendering
                     if (gone >= Forest.Mid) continue;
                     float along = (root.X - centre.X) * x + (root.Z - centre.Z) * z;
                     if (along < -radius - wide[i] || (along - radius - wide[i]) * steep > root.Y + tall[i] - floor) continue;
-                    if (Meets(planes, root - new V(wide[i], 1, wide[i]), root + new V(wide[i], tall[i], wide[i])))
+                    V low = root - new V(wide[i], 1, wide[i]), high = root + new V(wide[i], tall[i], wide[i]);
+                    if (!Meets(planes, low, high)) continue;
+                    // Allow three metres for loose tips, bias and the shadow
+                    // filter, plus the sway of this crown in the current wind.
+                    var room = new V(3 + bend * tall[i] * tall[i]);
+                    if (Meets(sides, low - room, high + room))
                         lists[map == 1 ? 5 : gone < Crisp ? 3 : 4, build[i]].Add(i);
                 }
             }

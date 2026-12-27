@@ -406,6 +406,18 @@ steps and changes of shadow distance refresh every caster immediately.
 The low sun, a turn of the light and a change of quality are separate
 checks on the same roof in the presentation suite.
 
+The close trees have a fresh draw list every frame. Intersect each of
+the first two light shafts with a [shadow caster volume](https://gamedev.net/tutorials/programming/general-and-gameplay-programming/shadow-caster-volumes-for-the-culling-of-potential-shadow-casters-r2330).
+Sweep the four sides of the current view towards the sun or moon.
+Keep the sides facing the light and combine each with the opposite-facing
+sides so the new planes are parallel to the rays. A tree behind the
+camera can still shade the path. Leave 3 m for the filter, bias and
+loose tips. Add the maximum lean from `Blown` in metres, rounded up to
+0.00001 times the square of both wind speed in m/s and height in metres.
+This test leaves the colour, camera depth and far sheet alone. In
+`./lab check presentation`, rotate the light across an offscreen tree
+and check rays from the corners of the view, including grazing light.
+
 Brooks, fixed pools and stream stones use the same rolling skyline as
 their banks. The box includes the stones and 10 cm of vertical travel
 on either side of the surface. Hidden stones can still cast shadows.

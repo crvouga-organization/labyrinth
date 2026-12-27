@@ -35,7 +35,44 @@ namespace Labyrinth.Checks
             Require(!ForestPicker.SolidShadow(Timber.Palm, 2) && !ForestPicker.SolidShadow(Timber.Holm, 1) &&
                     ForestPicker.SolidShadow(Timber.Holm, 2), "A distant palm lost its fronds or close shadows lost their leaves");
             CheckCrownFit();
+            CheckShadowSides();
             Console.WriteLine($"Trees: depth and colour share {a.Length} lines that make their corners");
+        }
+
+        static void CheckShadowSides()
+        {
+            var eye = new Vector3(714, 12, -812);
+            var view = new Vector4[4];
+            var sides = new Vector4[6];
+            var lens = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 2, 1, .05f, 1000);
+            ForestPicker.Planes(Matrix4x4.CreateLookAt(eye, eye + Vector3.UnitZ, Vector3.UnitY) * lens, view);
+            bool CanShade(Vector3 tree, Vector3 light)
+            {
+                var clip = sides.AsSpan(0, ForestPicker.ShadowSides(view, light, sides));
+                return ForestPicker.Meets(clip, eye + tree - Vector3.One, eye + tree + Vector3.One);
+            }
+            // Off the right of the picture. Only the light from that side
+            // can put its shadow on the path. Behind us it misses either way.
+            var right = new Vector3(30, 4, 10);
+            Require(CanShade(right, Vector3.UnitX) && !CanShade(right, -Vector3.UnitX) &&
+                    !CanShade(new Vector3(30, 4, -10), Vector3.UnitX),
+                "Off-camera trees ignored which side the sun was on");
+            // A ray to the light from any corner of the view must survive.
+            // Include rays parallel to a face, low sun and overhead light.
+            for (int x = -1; x <= 1; x++)
+            for (int y = 0; y <= 1; y++)
+            for (int z = -1; z <= 1; z++)
+            {
+                if (x == 0 && y == 0 && z == 0) continue;
+                var light = Vector3.Normalize(new Vector3(x, y, z));
+                for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                {
+                    var path = new Vector3(10 * i, 10 * j, 10);
+                    Require(CanShade(path, light) && CanShade(path + light * 36, light),
+                        $"Tree shading {path} from {light} was lost");
+                }
+            }
         }
 
         static void CheckCrownFit()
@@ -120,12 +157,17 @@ namespace Labyrinth.Checks
             var at = trees[centre].At;
             var eye = new Vector3(at.X, forest.Heights[centre] + 1.6f, at.Z);
             var light = Vector3.Normalize(new Vector3(.3f, .8f, -.7f));
+            var view = new Vector4[4];
+            var shadow = new Vector4[6];
+            ForestPicker.Planes(Matrix4x4.CreateLookAt(eye, eye + Vector3.UnitZ, Vector3.UnitY) *
+                Matrix4x4.CreatePerspectiveFieldOfView(FrameFacts.VerticalFov, 1.6f, .05f, 1000), view);
             void Around()
             {
                 picker.Begin();
                 picker.See(eye, Array.Empty<Vector4>());
-                picker.Cast(0, eye, 15, light, eye);
-                picker.Cast(1, eye, 50, light, eye);
+                var sides = shadow.AsSpan(0, ForestPicker.ShadowSides(view, light, shadow));
+                picker.Cast(0, eye, 15, light, eye, sides, 12);
+                picker.Cast(1, eye, 50, light, eye, sides, 12);
                 picker.End();
             }
             Around(); Around();

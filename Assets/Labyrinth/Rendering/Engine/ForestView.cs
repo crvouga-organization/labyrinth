@@ -23,6 +23,7 @@ namespace Labyrinth.Rendering
         readonly int farTriangles;
         readonly MaterialPropertyBlock[] blocks = new MaterialPropertyBlock[ForestPicker.Lists];
         readonly V4[] planes = new V4[4];
+        readonly V4[] shadow = new V4[6];
         Matrix4x4[] placed = new Matrix4x4[1024];
         int bound;
 
@@ -97,7 +98,7 @@ namespace Labyrinth.Rendering
 
         // After the camera has moved. Toward points at the light that casts the
         // shadows, reach and splits are those of the shadow maps.
-        public void Show(Camera camera, Vector3 toward, float reach, float first, float second)
+        public void Show(Camera camera, Vector3 toward, float reach, float first, float second, float wind)
         {
             V eye = Read(camera.transform.position), ahead = Read(camera.transform.forward), light = Read(toward);
             picker.Begin();
@@ -107,8 +108,9 @@ namespace Labyrinth.Rendering
             float a = ForestPicker.Ball(eye, ahead, slope, camera.nearClipPlane, reach * first, out V near);
             float b = ForestPicker.Ball(eye, ahead, slope, reach * first, reach * second, out V middle);
             float c = ForestPicker.Ball(eye, ahead, slope, reach * second, reach, out _);
-            picker.Cast(0, near, a * 1.08f, light, eye);
-            picker.Cast(1, middle, b * 1.08f, light, eye);
+            var sides = shadow.AsSpan(0, ForestPicker.ShadowSides(planes, light, shadow));
+            picker.Cast(0, near, a * 1.08f, light, eye, sides, wind);
+            picker.Cast(1, middle, b * 1.08f, light, eye, sides, wind);
             int many = picker.End();
             if (placed.Length < many) placed = new Matrix4x4[Math.Max(many, placed.Length * 2)];
             for (int i = 0; i < many; i++) placed[i] = Place(picker.Placed, 8 * i);
