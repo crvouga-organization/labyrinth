@@ -15,6 +15,7 @@ namespace Labyrinth.Rendering
         static readonly int Macro = Shader.PropertyToID("_LabMacro"), Marks = Shader.PropertyToID("_LabMarks");
         static readonly int Lattice = Shader.PropertyToID("_LabLattice");
         static ScanTextures shared;
+        readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch();
         readonly IngredientLibrary library;
         readonly SurfaceArrays skins, leaves;
         Texture2D macro, marks, lattice;
@@ -40,13 +41,22 @@ namespace Labyrinth.Rendering
         public float Milliseconds => skins.Milliseconds + leaves.Milliseconds;
 
         // Materials and leaves take turns, so that both grow sharp together.
-        public void Step(double milliseconds)
+        public void Step(double milliseconds, bool hidden = false)
         {
             if (Complete) return;
-            var next = !skins.Complete && (leaves.Complete || skins.Width <= leaves.Width) ? skins : leaves;
-            if (!next.Step(milliseconds)) return;
-            Bind();
-            if (leaves.Complete) library.Forget("foliage");
+            clock.Restart();
+            bool first = !skins.Complete && (leaves.Complete || skins.Width <= leaves.Width);
+            // A pair waiting for worker messages leaves time for the other pair.
+            for (int i = 0; i < 2; i++, first = !first)
+            {
+                var next = first ? skins : leaves;
+                double left = milliseconds - clock.Elapsed.TotalMilliseconds;
+                if (left <= 0) return;
+                if (!next.Step(left, hidden)) continue;
+                Bind();
+                if (next == leaves && leaves.Complete) library.Forget("foliage");
+                if (!hidden) return;
+            }
         }
 
         // A scene may not open on empty textures. Usually there is nothing

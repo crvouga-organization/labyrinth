@@ -34,6 +34,7 @@ namespace Labyrinth.Rendering
         readonly SurfaceArrays arrays;
         readonly int count;
         readonly Stopwatch clock = new Stopwatch();
+        readonly Stopwatch round = new Stopwatch();
         int made;
         bool turn;
 
@@ -64,7 +65,7 @@ namespace Labyrinth.Rendering
 
         // Work for about this long: behind the loading page for longer, in play
         // for the little a frame can spare.
-        public void Step(double milliseconds)
+        public void Step(double milliseconds, bool hidden = false)
         {
             if (Complete) return;
             clock.Restart();
@@ -78,18 +79,25 @@ namespace Labyrinth.Rendering
                 }
                 if (clock.Elapsed.TotalMilliseconds >= milliseconds) return;
             }
-            if (!arrays.Step(milliseconds - clock.Elapsed.TotalMilliseconds)) return;
+            if (!arrays.Step(milliseconds - clock.Elapsed.TotalMilliseconds, hidden)) return;
             Shader.SetGlobalTexture(Paint, arrays.Colour);
             Shader.SetGlobalTexture(Slope, arrays.Relief);
         }
 
         // Materials and parts take turns, so that rocks need not wait until
         // every floor is sharp.
-        public void Share(ScanTextures materials, double milliseconds)
+        public void Share(ScanTextures materials, double milliseconds, bool hidden = false)
         {
+            if (Complete && materials.Complete) return;
             turn = !turn;
-            if (materials.Complete || turn && !Complete) Step(milliseconds);
-            else materials.Step(milliseconds);
+            round.Restart();
+            bool parts = materials.Complete || turn && !Complete;
+            for (int i = 0; i < 2; i++, parts = !parts)
+            {
+                double left = milliseconds - round.Elapsed.TotalMilliseconds;
+                if (left <= 0) return;
+                if (parts) Step(left, hidden); else materials.Step(left, hidden);
+            }
         }
 
         void Make(int i)

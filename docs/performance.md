@@ -289,6 +289,25 @@ the 48 slices, two maps and eleven levels require 1,056 updates.
 A quality change still builds its replacement beside the displayed pair.
 Time preparation separately from the network, shader startup and terrain.
 
+While Unity fits the island, two to four browser workers unpack the
+verified colour and relief images. Each job owns a copy of the coded
+bytes. The page and worker [transfer the buffers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects)
+and reuse the finished storage after Unity takes the mip levels.
+`SurfaceCrew` budgets 8 MiB per pair for queued inputs and results. During
+loading it can borrow more while all pairs together are under 32 MiB.
+These figures exclude worker scratch space and Unity's textures.
+
+Only Unity uploads the arrays. A pair changes together. The loading page
+returns to the browser between messages and waits for the first complete
+set. Selecting another size discards unfinished work and retains the last
+displayed pair. When the last pair finishes, the page terminates the
+workers and revokes the script URL. A refused worker, lost picture or
+timeout leaves the C# strip decoder responsible for the missing bytes.
+Compare a cold room launch with workers enabled and disabled. Check the
+number of pictures, browser elapsed time to the deck, managed heap and
+the first minute of play. The texture preparation counter measures main
+thread work, excluding the concurrent time in browser workers.
+
 The [rANS decoder](https://fgiesen.wordpress.com/2014/02/02/rans-notes/)
 in `SurfaceStream` keeps the coding tables, neighbourhood and grain
 unchanged. Its nine weighted neighbours contribute at most 40 each.

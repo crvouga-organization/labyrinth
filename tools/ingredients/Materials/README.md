@@ -32,6 +32,13 @@ gives the bit positions in two little-endian words. The workshop compares
 the result with the old bit writer's bytes, including the shared endpoint
 bits and both index orders. Where BC7 is missing the 512² level is used as it is.
 
+In the browser, `Rendering/Engine/SurfaceWeb.jslib` does the same work in
+page workers. When a picture or its encoding changes, compare the C#
+digests from `./lab check ingredients ROOT INDEX_SHA256` with
+`tools/checks/Presentation/surfaces.txt`. Check every size on both paths
+with `SURFACES=all node --test tools/checks/Presentation/surface-web.test.mjs`.
+The tests also cover damaged input, cancellation and worker failure.
+
 ## Materials
 
 Each scan is brought to one light, saturation and contrast, and broad stains

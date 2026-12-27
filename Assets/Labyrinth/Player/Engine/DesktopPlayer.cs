@@ -508,7 +508,7 @@ namespace Labyrinth.Player
                     double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
                     var materials = ScanTextures.For(assets.Library);
                     materials.Widest = SceneQuality.At(Settings.Quality).Scan;
-                    ScanMeshes.For(assets.Library).Share(materials, share * 1.5);
+                    ScanMeshes.For(assets.Library).Share(materials, share * 1.5, hidden: true);
                     TreeShelf.For(assets.Library).Step(share * .5);
                     PageMemory.Measure("textures");
                     PageMemory.Mark("textures");
@@ -618,6 +618,11 @@ namespace Labyrinth.Player
                 // First what was dropped, or the island would open on the pause
                 // that takes. From here on nothing is collected by name.
                 if (PageMemory.Due()) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                // Leave the browser free to deliver any outstanding texture
+                // jobs. The loading page advances all three arrays in Update.
+                if (!ScanTextures.For(assets.Library).Complete || !ScanMeshes.For(assets.Library).Ready) return;
+#endif
                 for (double until = Time.realtimeSinceStartupAsDouble + Share(); !opening.Step();)
                     if (Time.realtimeSinceStartupAsDouble >= until || PageMemory.Due()) return;
                 PageMemory.Hidden = false;

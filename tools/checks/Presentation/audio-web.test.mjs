@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+// The browser presentation suite also checks the page's texture workers.
+import './surface-web.test.mjs';
 
 const source = readFileSync(new URL('../../../Assets/Labyrinth/Audio/Engine/SoundWeb.jslib', import.meta.url), 'utf8');
 

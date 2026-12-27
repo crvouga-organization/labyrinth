@@ -15,10 +15,11 @@ namespace Labyrinth.Rendering
     {
         IReadOnlyList<IngredientSurface> slices;
         readonly bool blocks, resizes;
-        readonly IEnumerator<bool> work;
+        IEnumerator<bool> work;
         readonly Stopwatch clock = new Stopwatch();
-        Texture2DArray growing;
-        bool closed;
+        Texture2DArray growing, waiting;
+        SurfaceCrew crew;
+        bool closed, resting, behind;
 
         // Colour with height or coverage, then slope, roughness or light let
         // through, and open sky. Both change once, when Step says so.
@@ -26,7 +27,18 @@ namespace Labyrinth.Rendering
         public Texture2DArray Relief { get; private set; }
         // The player's quality may ask for less at any time, or for more again,
         // if this was made for it. Then the coded slices have to stay.
-        public int Widest { get => widest; set { if (resizes) widest = value; } }
+        public int Widest
+        {
+            get => widest;
+            set
+            {
+                if (!resizes || widest == value) return;
+                int prior = Goal;
+                widest = value;
+                // Keep the two displayed arrays until both replacements are ready.
+                if (prior != Goal && work != null) Cancel();
+            }
+        }
         int widest = 1024;
         int Goal => Math.Min(widest, blocks ? 1024 : 512);
         public bool Complete => closed || Width == Goal;
@@ -38,76 +50,94 @@ namespace Labyrinth.Rendering
             this.slices = slices;
             this.resizes = resizes;
             blocks = SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
-            work = Fill().GetEnumerator();
         }
 
         // Work for about this long. True when the textures changed and the
         // materials have to be bound again.
-        public bool Step(double milliseconds)
+        public bool Step(double milliseconds, bool hidden = false)
         {
             if (Complete) return false;
             clock.Restart();
+            behind = hidden;
+            work ??= Fill().GetEnumerator();
             bool changed = false;
             do
             {
+                resting = false;
                 work.MoveNext();
                 changed = work.Current;
             }
-            while (!changed && clock.Elapsed.TotalMilliseconds < milliseconds);
+            while (!changed && !resting && clock.Elapsed.TotalMilliseconds < milliseconds);
+            if (changed) Cancel();
             Milliseconds += (float)clock.Elapsed.TotalMilliseconds;
             return changed;
         }
 
         IEnumerable<bool> Fill()
         {
-            for (;;)
-            {
 #if UNITY_WEBGL && !UNITY_EDITOR
-                // The browser starts filling behind the loading page. A full
-                // array already includes every smaller mip. Building previews
-                // here decoded, block-packed and uploaded them up to three
-                // times before the first view. Keep the same strip yields.
-                int size = Goal;
+            // Every smaller mip is already part of a full array.
+            int size = Goal;
+            crew = SurfaceCrew.For(slices, size, blocks);
 #else
-                int size = Width == 0 ? 256 : Math.Min(Width * 2, Goal);
+            int size = Width == 0 ? 256 : Math.Min(Width * 2, Goal);
 #endif
-                Texture2DArray first = null;
-                var mips = new SurfaceMips(blocks);
-                for (int map = 0; map < 2; ++map)
+            SurfaceMips mips = null;
+            for (int map = 0; map < 2; ++map)
+            {
+                growing = Make(size, map == 1);
+                int levels = growing.mipmapCount;
+                for (int slice = 0; slice < slices.Count; ++slice)
                 {
-                    growing = Make(size, map == 1);
-                    int levels = growing.mipmapCount;
-                    for (int slice = 0; slice < slices.Count; ++slice)
+                    var found = SurfaceCrew.State.Lost;
+                    while (crew != null && (found = crew.Next(behind)) == SurfaceCrew.State.Waiting)
+                    {
+                        // Only another browser turn can deliver a message.
+                        resting = true;
+                        yield return false;
+                    }
+                    if (found == SurfaceCrew.State.Here)
+                    {
+                        for (int level = 0; level < levels; level++)
+                            growing.SetPixelData(crew.Bytes, level, slice, SurfaceCrew.Start(size, level, blocks));
+                        yield return false;
+                        continue;
+                    }
+                    // No worker, a failed job, or a platform without page workers.
+                    mips ??= new SurfaceMips(blocks);
+                    int remaining = levels;
+                    foreach (bool ready in mips.Run(slices[slice], map == 1, size))
+                    {
+                        if (ready)
                         {
-                        int remaining = levels;
-                        foreach (bool ready in mips.Run(slices[slice], map == 1, size))
-                        {
-                            if (ready)
-                            {
-                                if (mips.Level != --remaining) throw new InvalidOperationException("Unexpected material mip level.");
-                                growing.SetPixelData(mips.Bytes, mips.Level, slice);
-                            }
-                            yield return false;
+                            if (mips.Level != --remaining) throw new InvalidOperationException("Unexpected material mip level.");
+                            growing.SetPixelData(mips.Bytes, mips.Level, slice);
                         }
-                        if (remaining != 0) throw new InvalidOperationException("Incomplete material slice.");
-                        }
-                    // One upload to a frame. The copy in memory goes with it.
-                    growing.Apply(updateMipmaps: false, makeNoLongerReadable: true);
-                    if (map == 0) { first = growing; growing = null; waiting = first; }
-                    yield return false;
+                        yield return false;
+                    }
+                    if (remaining != 0) throw new InvalidOperationException("Incomplete material slice.");
                 }
-                Release(Colour); Release(Relief);
-                Colour = first; Relief = growing;
-                waiting = growing = null;
-                // This may rest here for good, and would hold on to it.
-                mips = null;
-                if (!resizes && size == Goal) slices = null;
-                yield return true;
+                growing.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+                if (map == 0) { waiting = growing; growing = null; }
+                resting = true;
+                yield return false;
             }
+            Release(Colour); Release(Relief);
+            Colour = waiting; Relief = growing;
+            waiting = growing = null;
+            if (!resizes && size == Goal) slices = null;
+            yield return true;
         }
 
-        // Held so that leaving halfway frees it too.
-        Texture2DArray waiting;
+        void Cancel()
+        {
+            work?.Dispose();
+            work = null;
+            crew?.Dispose();
+            crew = null;
+            Release(growing); Release(waiting);
+            growing = waiting = null;
+        }
 
         Texture2DArray Make(int size, bool linear)
         {
@@ -133,8 +163,8 @@ namespace Labyrinth.Rendering
 
         public void Dispose()
         {
-            work.Dispose();
-            Release(Colour); Release(Relief); Release(growing); Release(waiting);
+            Cancel();
+            Release(Colour); Release(Relief);
             closed = true;
         }
     }
