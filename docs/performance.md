@@ -80,6 +80,14 @@ passes stay shared. Small groups stay together to bound the extra draws.
 `LevelChecks` changes one corner, checks the winding and order in each
 range and checks a homogeneous wall and a tiny mixed patch.
 
+Only mixed batches need an extra copy of the indices. Unity requires
+[disjoint submesh ranges](https://docs.unity3d.com/2023.2/Documentation/ScriptReference/Mesh.SetSubMeshes.html).
+Their last range covers all the triangles. The [material pass switches](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Material.SetShaderPassEnabled.html)
+use the shader's LightMode tags to draw that range for depth and shadows,
+and only the smaller ranges for colour. Compare the masked and colour
+draw counts, submitted triangles and actual shadows at the same camera.
+Missing occluders and extra copies of the geometry both fail this check.
+
 The [timber scan](../tools/ingredients/Materials/README.md) has seven
 planks across two metres. The normal map contains steep slopes on each
 side of the photographed seams. Sampling across them put two broken dark

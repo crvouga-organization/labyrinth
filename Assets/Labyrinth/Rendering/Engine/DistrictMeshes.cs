@@ -143,6 +143,7 @@ namespace Labyrinth.Rendering
         public Material Foliage { get; }
         public Material Plain { get; }
         public Material[] Surfaces { get; }
+        readonly Material solid;
         const int Simple = 1 << (int)Coating.Count;
         readonly Material[][] bindings = new Material[2 * Simple][];
         Material[] Bindings(Batch batch, Material fallback) => bindings[batch.Mask | (fallback == Plain ? Simple : 0)];
@@ -187,18 +188,37 @@ namespace Labyrinth.Rendering
                     variant.EnableKeyword(keyword);
                     return variant;
                 }
-                Surfaces = new[] { material, Scan("Planks", "_PLANKS"), Scan("Iron", "_IRON"),
+                var whole = new[] { material, Scan("Planks", "_PLANKS"), Scan("Iron", "_IRON"),
                     Scan("Plaster", "_PLASTER"), Plain };
+                // Paint each finish separately, but a shadow or the depth
+                // buffer sees a single solid object. Material pass switches
+                // take LightMode tags, including the custom depth pass.
+                solid = new Material(material) { name = "Solid silhouette" };
+                solid.SetShaderPassEnabled("UniversalForwardOnly", false);
+                Surfaces = new Material[whole.Length * 2];
+                for (int i = 0; i < whole.Length; ++i)
+                {
+                    Surfaces[i] = whole[i];
+                    var paint = new Material(whole[i]) { name = whole[i].name + " colour" };
+                    paint.SetShaderPassEnabled(SceneDepth.Tag, false);
+                    paint.SetShaderPassEnabled("ShadowCaster", false);
+                    paint.SetShaderPassEnabled("DepthOnly", false);
+                    Surfaces[i + whole.Length] = paint;
+                }
                 // Bindings are shared across pieces. Changing level needs
                 // neither a material allocation nor a readback from Unity.
                 for (int mask = 1; mask < bindings.Length; ++mask)
                 {
                     int n = 0;
                     for (int i = 0; i < (int)Coating.Count; ++i) n += mask >> i & 1;
-                    var row = bindings[mask] = new Material[n];
+                    var row = bindings[mask] = new Material[n > 1 ? n + 1 : n];
+                    if (n > 1) row[n] = solid;
                     for (int i = 0, at = 0; i < (int)Coating.Count; ++i)
-                        if ((mask & (1 << i)) != 0)
-                            row[at++] = i == 0 && (mask & Simple) != 0 ? Plain : Surfaces[i];
+                    {
+                        if ((mask & (1 << i)) == 0) continue;
+                        int finish = i == 0 && (mask & Simple) != 0 ? (int)Coating.Count : i;
+                        row[at++] = Surfaces[finish + (n > 1 ? whole.Length : 0)];
+                    }
                 }
             }
             pigments = new PigmentRows(tiles);
@@ -247,7 +267,7 @@ namespace Labyrinth.Rendering
                     if (levels[k] != null && (k == 0 || levels[k] != levels[k - 1]))
                     {
                         levels[k].Mesh.name = name;
-                        Own(levels[k].Mesh);
+                        Own(levels[k]);
                     }
             }
             return pieces;
@@ -287,7 +307,7 @@ namespace Labyrinth.Rendering
         Batch Upload(string name, Shape shape)
         {
             var batch = Send(name, shape);
-            Own(batch.Mesh);
+            Own(batch);
             return batch;
         }
 
@@ -303,13 +323,16 @@ namespace Labyrinth.Rendering
             int mask = 0, sections = 0;
             for (int i = 0; i < counts.Length; ++i)
                 if (counts[i] != 0) { mask |= 1 << i; ++sections; }
-            mesh.subMeshCount = sections;
+            mesh.subMeshCount = sections > 1 ? sections + 1 : sections;
             for (int i = 0, first = 0, part = 0; i < counts.Length; ++i)
             {
                 if (counts[i] == 0) continue;
                 mesh.SetIndices(faces, first, counts[i], MeshTopology.Triangles, part++, false);
                 first += counts[i];
             }
+            // Unity requires disjoint index ranges. Reuse all vertices and
+            // the already ordered CPU array for the one extra GPU range.
+            if (sections > 1) mesh.SetIndices(faces, MeshTopology.Triangles, sections, false);
             return new Batch(Complete(mesh, extent), mask);
         }
 
@@ -406,6 +429,14 @@ namespace Labyrinth.Rendering
             if (simple) plain.Add(mesh);
             mesh.SetIndices(part.Indices, MeshTopology.Triangles, 0, false);
             return Complete(mesh, extent);
+        }
+
+        void Own(Batch batch)
+        {
+            owned.Add(batch.Mesh);
+            // Both a single finish and a split batch have all their
+            // triangles in the last range. Count the geometry only once.
+            Triangles += batch.Mesh.GetIndexCount(batch.Mesh.subMeshCount - 1) / 3;
         }
 
         // One that somebody else has filled.
@@ -614,6 +645,7 @@ namespace Labyrinth.Rendering
         {
             Finish();
             if (Foliage) Object.Destroy(Foliage);
+            if (solid) Object.Destroy(solid);
             if (Surfaces != null)
                 for (int i = 1; i < Surfaces.Length; ++i) Object.Destroy(Surfaces[i]);
             if (Stream) Object.Destroy(Stream);
