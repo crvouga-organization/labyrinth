@@ -319,6 +319,11 @@ each leg measure horizontal metres between consecutive samples, the number
 of exact repeats and their longest run in frames. They exclude gaps. Check
 the uninterrupted part of a crossing for repeated positions with steady
 callbacks. Standing still at the start and end of a leg is expected.
+For a launch lowered on davits the first few seconds are vertical.
+`through.pier.underway` starts one horizontal metre from the launch
+position and ends one metre from arrival. Divide its `repeats` by
+`perFrame.n` for the fraction of held steps while under way. The
+untrimmed timings and travel for the whole leg stay in the report.
 
 ## Find what a frame spends its time on
 

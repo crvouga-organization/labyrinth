@@ -66,6 +66,19 @@ test("a missing eye breaks a walk and rising on the swell is not forward travel"
   });
 });
 
+test("the davits lower on the spot but an actual pause at sea counts", () => {
+  const rows = [0, 0, 0, 0, .5, 1, 2, 2, 3, 3.5, 4, 4].map((z, i) =>
+    ({ eye: [7, 9 - i, z], ms: i * 16, stamp: i * 16, draws: 1 }));
+  const shots = { launch: { ms: 16 }, pier: { ms: 176 } };
+  const { pier } = legs(rows, shots);
+  assert.equal(pier.frames, 10);
+  assert.equal(pier.travel.repeats, 4);
+  assert.equal(pier.underway.perFrame.n, 3);
+  assert.equal(pier.underway.repeats, 1);
+  assert.equal(pier.underway.metres, 2);
+  assert.equal(legs(rows.map(({ eye, ...row }) => row), shots).pier.underway, null);
+});
+
 test("main callbacks and delayed timer results stay paired across disjoint periods", () => {
   let now = 10, n = 0, current, disjoint = false;
   const callbacks = [], disposed = [];

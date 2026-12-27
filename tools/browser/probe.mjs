@@ -183,6 +183,20 @@ export function travel(rows) {
     repeats: steps.filter(d => d === 0).length, longest } : null;
 }
 
+// The launch spends the first seconds lowering straight down on the
+// davits. A time trim counts some of that as a frozen camera. Only
+// score travel once the eye clears a metre at both ends. Keep every
+// interior pause and all the original samples in the frame timing.
+function underway(rows) {
+  const first = rows.find(r => r.eye), last = rows.findLast(r => r.eye);
+  if (!first || first === last) return null;
+  const clear = (a, b) => a.eye && Math.hypot(a.eye[0] - b.eye[0], a.eye[2] - b.eye[2]) >= 1;
+  const begin = rows.findIndex(r => clear(r, first));
+  const end = rows.findLastIndex(r => clear(r, last));
+  if (begin < 0 || end <= begin) return null;
+  return travel(rows.slice(begin, end + 1));
+}
+
 // 16.67 ms exceedances include phase jitter on a synchronized display.
 // Keep those alongside missed refresh slots inferred from callback timestamps.
 export function detail(rows) {
@@ -226,6 +240,7 @@ export function legs(rows, shots) {
     const { missedRefreshes, gpu, mainThread } = detail(span);
     parts[name] = { fromMs: span[0].ms, throughMs: span.at(-1).ms,
       ...summarize(span), missedRefreshes, gpu, mainThread, travel: travel(span) };
+    if (name === "pier" && shots.launch) parts[name].underway = underway(span);
     start = end;
   }
   return parts;
