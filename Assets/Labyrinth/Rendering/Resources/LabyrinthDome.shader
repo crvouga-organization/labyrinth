@@ -87,7 +87,10 @@ Shader "Labyrinth/Dome"
                 if (far >= 1) return even;
                 // All three grains repeat within the ten kilometres of the drift.
                 p.xz -= _LabDeck.xy * 10;
-                float4 broad = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .1, .31, p.z * .1), 0);
+                // Sample the base level even inside the sunward march. Asking
+                // for magnification clamps to the same texels but avoids bright
+                // stripes on WebGL when adjacent rays skip different shells.
+                float4 broad = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .1, .31, p.z * .1), -1);
                 float4 body = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .5, p.y * .55, p.z * .5), bodyMip);
                 float base = broad.r * .62 + body.r * .38;
                 float edge = 1 - cover;

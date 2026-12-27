@@ -397,7 +397,10 @@ colour, depth and shadow programs together. The check uses SwiftShader
 and does no timing.
 
 Check the same deck capture for continuity between the sky and its
-reflections. The test intercepts the dome coordinates just before the
+reflections. The test checks that the broad cloud samples on the view
+and light rays request magnification after translation. Check the
+[cloud lighting in motion](../../docs/performance.md#from-triangles-to-shaded-pixels)
+on hardware too. The test intercepts the dome coordinates just before the
 sky texture read with no cloud displacement. It compares 65,536 rays
 with the angles of the original quadratic rows, including both poles
 and rays on either side of the horizon. The helper uses

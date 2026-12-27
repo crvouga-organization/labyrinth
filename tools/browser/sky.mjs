@@ -73,6 +73,16 @@ function measure(source) {
 }
 
 const { seen } = JSON.parse(readFileSync(process.argv[2], "utf8"));
+// A literal LOD of zero in the nested light march can put bright lines
+// through the clouds on hardware even when the software renderer is clean.
+// Check that the two broad noise reads survived translation, one on each
+// path. The body still chooses a mip by distance and the curls use mip 1.
+const clouds = [...new Set(seen)].filter(s => s.includes("sampler3D _LabNoise;"));
+assert.equal(clouds.length, 1, "Expected the cloud march in the deck capture");
+const levels = [...clouds[0].matchAll(/textureLod\(_LabNoise, [^,]+, ([^)]+)\)/g)].map(m => Number(m[1]));
+assert.equal(levels.filter(l => l < 0).length, 2, "Both broad reads must request magnification");
+assert.ok(levels.includes(1) && levels.some(Number.isNaN), "Cloud curl and body filtering");
+
 // Stop at the texture lookup, before the lighting and tone curve.
 const sample = /^\s*\w+ = textureLod\(_LabDome, (.+?), 0\.0\);/m;
 const programs = [...new Set(seen)].filter(s => sample.test(s) && !s.includes("vs_TEXCOORD1"));

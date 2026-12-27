@@ -247,6 +247,22 @@ Multiply density by each shell's actual width before taking the
 exponential, following the [sampling-rate discussion in GPU Gems](https://developer.nvidia.com/gpugems/gpugems/part-vi-beyond-triangles/chapter-39-volume-rendering-techniques).
 Four midpoint samples still trace 852.5 m towards the sun.
 
+Both paths through `Mass` read the broad red field at the base of the
+64³ volume. Ask for level −1, which [clamps to the base level](https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-to-samplelevel)
+with the billow sampler. A literal zero left bright arcs in Chromium
+on Mesa AGX where adjacent rays skipped different empty shells. The
+transmission stayed smooth. Changing just the broad read towards the
+sun removed the arcs. Keep skipping empty shells.
+
+To check this on hardware, compare the same deck view and day with
+the same wind. For a reference, set densities at or below .001 to zero
+and evaluate the four light samples even at zero density. In the sky
+texture, subtract the mean of the two neighbouring rows from each
+green value, average across the cloud and compare the strongest rows
+with that reference. Check transmission separately in alpha. Inspect
+the image in motion as the map changes. The [browser sky check](../tools/browser/README.md#find-what-a-frame-spends-its-time-on)
+checks the translated lookups even on drivers that do not show the arcs.
+
 The wind moves all frequencies of the original noise field together.
 Use the first mip for fine curls. Between 4 and 8 km the step crosses
 enough curls to fade to the green channel's mean (.477, deviation .118).
