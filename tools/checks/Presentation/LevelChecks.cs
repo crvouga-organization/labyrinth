@@ -18,7 +18,38 @@ namespace Labyrinth.Checks
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             CheckBoards();
             CheckLevelRule();
-            CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline();
+            CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline(); CheckCoverBounds();
+        }
+
+        static void CheckCoverBounds()
+        {
+            // Check all eight corners independently, including boxes
+            // straddling the near plane or just touching a sloping side.
+            var planes = new[] {
+                new Vector4(1, 0, 1, 0), new Vector4(-1, 0, 1, 0),
+                new Vector4(0, 1, .5f, 0), new Vector4(0, -1, .5f, 0),
+                new Vector4(0, 0, 1, -.25f), new Vector4(0, 0, -1, 48)
+            };
+            foreach (float z in new[] { -1, 0, .25f, 1, 12, 48, 49 })
+            foreach (float x in new[] { -z, -1, 0, z, z + .5f })
+            foreach (float y in new[] { -z, -.5f, 0, z * .5f, z })
+            foreach (var half in new[] { new V(.5f), new V(2.5f, .875f, 2.5f) })
+            {
+                V centre = new V(x, y, z), low = centre - half, high = centre + half;
+                bool visible = true;
+                foreach (var plane in planes)
+                {
+                    bool inside = false;
+                    for (int k = 0; k < 8; ++k)
+                    {
+                        var corner = new Vector4((k & 1) == 0 ? low.X : high.X,
+                            (k & 2) == 0 ? low.Y : high.Y, (k & 4) == 0 ? low.Z : high.Z, 1);
+                        inside |= Vector4.Dot(plane, corner) >= 0;
+                    }
+                    visible &= inside;
+                }
+                Require(ForestPicker.Meets(planes, low, high) == visible, "Loose cover crossed a frustum plane");
+            }
         }
 
         // Hills hide what lies behind them and nothing else, also from somebody

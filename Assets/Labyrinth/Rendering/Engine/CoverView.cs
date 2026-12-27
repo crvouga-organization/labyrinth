@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 using V = System.Numerics.Vector3;
+using V4 = System.Numerics.Vector4;
 
 namespace Labyrinth.Rendering
 {
@@ -45,6 +46,7 @@ namespace Labyrinth.Rendering
         readonly Vector4[] presses = new Vector4[ContactShade.Most];
         int pressing = -1;
         readonly Plane[] frustum = new Plane[6];
+        readonly V4[] planes = new V4[6];
         readonly Func<V, V, bool> box;
         Skyline hills;
         readonly Func<V, float, bool> ball;
@@ -57,13 +59,8 @@ namespace Labyrinth.Rendering
             var survey = new CoverSurvey(island, plan);
             map = new CoverMap(survey);
             scatter = new CoverScatter(island, survey, Stones.For(island, plan));
-            box = (low, high) =>
-            {
-                var bounds = new Bounds();
-                bounds.SetMinMax(new Vector3(low.X, low.Y, low.Z), new Vector3(high.X, high.Y, high.Z));
-                return GeometryUtility.TestPlanesAABB(frustum, bounds) && !hills.Hides(low, high);
-            };
-            ball = (at, reach) => GeometryUtility.TestPlanesAABB(frustum, new Bounds(new Vector3(at.X, at.Y, at.Z), Vector3.one * (2 * reach)));
+            box = (low, high) => ForestPicker.Meets(planes, low, high) && !hills.Hides(low, high);
+            ball = (at, reach) => ForestPicker.Meets(planes, at - new V(reach), at + new V(reach));
             try
             {
                 grass = DistrictView.MakeMaterial("LabyrinthCover");
@@ -184,6 +181,11 @@ namespace Labyrinth.Rendering
             // One of the two a frame. The land underfoot comes first.
             if (whole && !changed) scatter.Follow(ground, Cells);
             GeometryUtility.CalculateFrustumPlanes(camera, frustum);
+            for (int i = 0; i < frustum.Length; ++i)
+            {
+                var normal = frustum[i].normal;
+                planes[i] = new V4(normal.x, normal.y, normal.z, frustum[i].distance);
+            }
 
             float pixel = 2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Max(1, camera.scaledPixelHeight);
             if (view.x != pixel)
@@ -218,7 +220,11 @@ namespace Labyrinth.Rendering
                 int n = 0;
                 foreach (var t in things[i])
                 {
-                    places[n++] = Matrix4x4.TRS(new Vector3(t.At.X, t.At.Y, t.At.Z), Quaternion.AngleAxis(t.Yaw * Mathf.Rad2Deg, Vector3.up), Vector3.one * t.Size);
+                    // The same upright turn as Strewn.Place, in radians.
+                    // No per-instance conversion to degrees or quaternion.
+                    var side = Strewn.Turned(V.UnitX, t.Yaw) * t.Size;
+                    places[n++] = new Matrix4x4(new Vector4(side.X, 0, side.Z, 0), new Vector4(0, t.Size, 0, 0),
+                        new Vector4(-side.Z, 0, side.X, 0), new Vector4(t.At.X, t.At.Y, t.At.Z, 1));
                     if (n == Batch) { Draw(solid, mesh, n); n = 0; }
                 }
                 if (n > 0) Draw(solid, mesh, n);

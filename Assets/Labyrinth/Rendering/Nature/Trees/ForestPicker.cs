@@ -107,7 +107,10 @@ namespace Labyrinth.Rendering
             planes[2] = new V4(up, radius - V.Dot(up, centre)); planes[3] = new V4(-up, radius + V.Dot(up, centre));
         }
 
-        static bool Meets(ReadOnlySpan<V4> planes, V low, V high)
+        // The corner furthest into each half-space. Shared with blades
+        // and loose plants so the six planes cross the engine boundary
+        // once per camera, even when thousands of plants are in range.
+        internal static bool Meets(ReadOnlySpan<V4> planes, V low, V high)
         {
             foreach (V4 p in planes)
                 if ((p.X > 0 ? high.X : low.X) * p.X + (p.Y > 0 ? high.Y : low.Y) * p.Y + (p.Z > 0 ? high.Z : low.Z) * p.Z + p.W < 0) return false;
