@@ -32,9 +32,11 @@ export async function clearDeck(guest, peer, captain) {
   } finally { await guest.keyboard.up(key); }
 }
 
-export function checkBank(before, after, reward) {
+export function checkBank(before, after, first) {
   assert.equal(after.won, true, "Tideglass was not secured");
   assert.equal(after.players.length, before.length);
+  // Both modes bank a trophy. Only the outfitter pays voyage credit.
+  const reward = first.huntMarket == null ? first.trip.reward : 0;
   for (let i = 0; i < before.length; i++) {
     assert.equal(after.players[i].credit, before[i].credit + reward, "Wrong payout to crew " + i);
     assert.equal(after.players[i].trophies, before[i].trophies + 1, "Wrong trophy count for crew " + i);
@@ -156,8 +158,8 @@ export async function bringHome(page, peer, mark) {
   await use("Stow");
   await wait("physical transfer", s => s.carrying === "Stowing" && !s.won);
   await wait("bank on board", s => s.won);
-  checkBank(before, state(), trip.reward);
+  checkBank(before, state(), peer.first);
   await mark("secured");
   // Follow-up checks after the quiet tail are part of the run.
-  return () => checkBank(before, state(), trip.reward);
+  return () => checkBank(before, state(), peer.first);
 }

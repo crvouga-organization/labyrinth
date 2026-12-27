@@ -280,8 +280,10 @@ collector itself took.
   classic route diverge. Check the actual last stage before comparing
   timings. A purchase alone cannot prove the new puzzles or the return.
   The final two observations compare every crew member's trophies and
-  credit to their balance immediately before stow. Checks include a
-  six-second quiet tail. Chart planning never moves the player.
+  credit to their balance immediately before stow. Each gets one trophy.
+  Hunt leaves outfitter credit unchanged. An outfitter voyage also pays
+  bank credit. Checks include a six-second quiet tail. Chart planning
+  never moves the player.
 - `--crew 4` starts three independent browser guests on the Linux controller.
   During a voyage, guests in the way step aside until the return from the
   launch to the cradle has space for the load and their own radius. A

@@ -179,16 +179,19 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   assert.equal(rows[3].eye, undefined);
 });
 
-test("the return requires exactly one transfer and payout to every crew member", () => {
+for (const hunt of [false, true]) test(`one trophy per sailor and the correct credit with Hunt=${hunt}`, () => {
+  const first = { huntMarket: hunt ? {} : null, trip: { reward: 3 } };
   const before = Array.from({ length: 4 }, (_, i) => ({ credit: i, trophies: 2 }));
-  const players = before.map(({ credit }) => ({ credit: credit + 4, trophies: 3 }));
+  const players = before.map(({ credit }) => ({ credit: hunt ? credit : credit + 3, trophies: 3 }));
   const after = { won: true, players };
-  checkBank(before, after, 4);
-  assert.throws(() => checkBank(before, { ...after, won: false }, 4), /secured/);
-  assert.throws(() => checkBank(before, { ...after, players: players.slice(1) }, 4));
-  players[3].credit += 4;
-  assert.throws(() => checkBank(before, after, 4), /payout/);
-  players[3].credit -= 4;
+  checkBank(before, after, first);
+  assert.throws(() => checkBank(before, { ...after, won: false }, first), /secured/);
+  assert.throws(() => checkBank(before, { ...after, players: players.slice(1) }, first));
+  players[3].credit += 3;
+  assert.throws(() => checkBank(before, after, first), /payout/);
+  players[3].credit -= 3;
   players[2].trophies--;
-  assert.throws(() => checkBank(before, after, 4), /trophy/);
+  assert.throws(() => checkBank(before, after, first), /trophy/);
+  players[2].trophies += 2;
+  assert.throws(() => checkBank(before, after, first), /trophy/);
 });
