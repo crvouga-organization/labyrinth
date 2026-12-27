@@ -103,12 +103,27 @@ float SurfacePatch(float2 p)
     return SAMPLE_TEXTURE2D_LOD(_LabLattice, sampler_LabLattice, uv, 0).r;
 }
 
-// The dome keeps most of its rows near the horizon.
+// Inverse of LabyrinthDome's quadratic rows. In the Web player asin(0)
+// misses by 4.4 rows at 2048 x 768 after the square root. Fit the final
+// coordinates at Chebyshev extrema on [0,1] (see tools/browser/sky.mjs).
 float2 DomeUV(float3 ray)
 {
-    float turn = atan2(ray.z, ray.x) * .15915494;
-    float rise = asin(clamp(ray.y, -1, 1)) * .63661977;
-    return float2(turn, .125 + .875 * sqrt(max(0, rise)) - .125 * sqrt(max(0, -rise)) * step(rise, 0));
+    // Distance in turns from the diagonal of one quadrant. Even at
+    // the pole, where longitude is arbitrary, keep the sample finite.
+    float x = abs(ray.x), z = abs(ray.z);
+    float r = (z - x) / max(x + z, 1e-15);
+    float t = r * r;
+    float fraction = r * (((((-.002136206376 * t + .009202282266) * t - .0194337551) * t
+                          + .0312307303) * t - .05301799418) * t + .1591549431);
+    float turn = ray.x < 0 ? .375 - fraction : .125 + fraction;
+
+    // Extract sqrt(y) so the horizon is exact. Fit the remaining
+    // smooth factor in sqrt(1-y) to preserve the slope near the pole.
+    float y = min(abs(ray.y), 1.0);
+    float q = sqrt(1.0 - y);
+    float rise = sqrt(y) * ((((((.0488964454 * q - .1470876296) * q + .2517779648) * q
+                            - .3040434102) * q + .398498701) * q - .4501575106) * q + 1.0);
+    return float2(ray.z < 0 ? -turn : turn, .125 + (ray.y < 0 ? -.125 : .875) * rise);
 }
 
 half3 Dome(float3 ray, float mip)

@@ -396,6 +396,19 @@ wall must stay put. Keep the wind on for leaves, flags and cords. Check the
 colour, depth and shadow programs together. The check uses SwiftShader
 and does no timing.
 
+Check the same deck capture for continuity between the sky and its
+reflections. The test intercepts the dome coordinates just before the
+sky texture read with no cloud displacement. It compares 65,536 rays
+with the angles of the original quadratic rows, including both poles
+and rays on either side of the horizon. The helper uses
+[Chebyshev interpolation](https://www.chebfun.org/docs/guide/guide04.html)
+to approximate the final coordinates. The test file gives the functions
+and nodes used to reproduce both polynomials.
+
+```sh
+./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/sky.mjs "$OUTPUT/shaders.json"
+```
+
 For the final scene copy use the same patch file on Auto with
 `--mode detail` and a non-square window. Keep the loading frames.
 The probe marks the translated shader with `sceneCopy` from its source.
