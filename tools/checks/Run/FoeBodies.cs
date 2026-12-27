@@ -165,6 +165,30 @@ namespace Labyrinth.Checks
             Console.WriteLine($"Hound stride, at least {fewest:P0} grounded, up to {most:F3} m/m, peak slip {longest:F3} m");
         }
 
+        static void CheckSumpFit()
+        {
+            const ulong seed = 17;
+            float Low(float x, float z) => .05f + .01f * z;
+            int samples = 0, pauses = 0;
+            Flesh fitted = null;
+            foreach (var pool in FoesForms.SumpSteps((x, z) => { samples++; return Low(x, z); }, seed))
+            {
+                Require(fitted == null, "An unfinished pool went to the renderer");
+                if (pool == null) pauses++;
+                else fitted = pool;
+            }
+            var whole = FoesForms.Sump(Low, seed);
+            Require(samples == 38 && pauses > 3 && fitted != null &&
+                    fitted.Corners.SequenceEqual(whole.Corners) && fitted.Indices.SequenceEqual(whole.Indices),
+                "Pausing the bank fit changed the water or its stones");
+            var high = FoesForms.Sump((x, z) => Low(x, z) + .3f, seed);
+            var water = whole.Corners.Where(p => p.Hide == Hide.Wet).ToArray();
+            float Rim(Flesh pool) => pool.Corners.Where(p => p.Hide == Hide.Rock).Average(p => p.At.Y);
+            Require(water.Length > 0 && water.SequenceEqual(high.Corners.Where(p => p.Hide == Hide.Wet)) &&
+                    MathF.Abs(Rim(high) - Rim(whole) - .3f) < .01f,
+                "Raising the bank must lift the fitted stones and leave the water alone");
+        }
+
         // Every body: that it grows the same twice, keeps to its budget and
         // stays whole in every pose; that its feet hold the ground; that a
         // wind-up can be told from a walk; and that nothing jumps between the two.
@@ -173,6 +197,7 @@ namespace Labyrinth.Checks
             CheckHoundBearing();
             CheckHoundSteps();
             CheckHoundStride();
+            CheckSumpFit();
             int whole = 0;
             double labour = 0;
             var faults = new System.Collections.Generic.List<string>();

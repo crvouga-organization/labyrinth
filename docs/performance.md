@@ -453,6 +453,22 @@ position lookup still joins corners that meet at the same place.
 the opposite side of each edge, measures the height of the resulting
 triangles and verifies the quay stayed still.
 
+### Fitting the eel pools
+
+The island supplies 38 bank heights in metres per pool. The water sheet
+stays at its original level. The rounded stones follow those heights.
+Keep the nearby shapes together for a block of field samples, then
+visit only the cells that straddle the surface to connect its faces.
+The reducer checks each neighbouring corner once in the original order
+and counts shared neighbours with the same marks.
+
+The loading loop can yield every 48 blocks of 125 samples, eight layers
+of cells and 512 fitted corners. Only the complete mesh goes to the
+renderer. Run `./lab check foes --bodies` for the continuous and stepped
+fits, a raised bank, unchanged water and the near and far creatures.
+In a browser trace, check the longest individual `foes` steps and
+compare the whole opening, including the work after the final yield.
+
 ### Grass at walking speed
 
 The compiled survey supplies ground heights, plant cover and wear. The
