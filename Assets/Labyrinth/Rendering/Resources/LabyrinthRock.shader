@@ -86,7 +86,9 @@ Shader "Labyrinth/Rock"
             AlphaToMask [_Mask]
             HLSLPROGRAM
             #pragma target 3.5
+            // PropView and CoverView both place scans with one scale and a yaw.
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma multi_compile_local _ _LEAVES
             #pragma vertex RockVertexMain
             #pragma fragment RockFragment
@@ -178,6 +180,7 @@ Shader "Labyrinth/Rock"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma multi_compile_local _ _LEAVES
             #pragma vertex RockCast
             #pragma fragment RockDepthFragment

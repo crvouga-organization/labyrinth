@@ -91,7 +91,9 @@ Shader "Labyrinth/Plant"
             AlphaToMask On
             HLSLPROGRAM
             #pragma target 3.5
+            // CoverView turns each stem upright with the same scale on every axis.
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma vertex PlantVertexMain
             #pragma fragment PlantFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
@@ -175,6 +177,7 @@ Shader "Labyrinth/Plant"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma vertex PlantCast
             #pragma fragment PlantCastFragment
             float3 _LightDirection;

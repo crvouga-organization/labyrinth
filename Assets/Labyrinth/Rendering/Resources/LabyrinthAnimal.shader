@@ -311,7 +311,9 @@ Shader "Labyrinth/Animal"
             Cull Off
             HLSLPROGRAM
             #pragma target 3.5
+            // AnimalView only fills the translation column of each copy.
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma vertex BeastVertex
             #pragma fragment BeastFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
@@ -328,6 +330,7 @@ Shader "Labyrinth/Animal"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma vertex BeastCast
             #pragma fragment BeastFlatFragment
             float3 _LightDirection;

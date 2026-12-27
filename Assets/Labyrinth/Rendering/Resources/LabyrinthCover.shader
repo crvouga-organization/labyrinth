@@ -481,7 +481,9 @@ Shader "Labyrinth/Cover"
             AlphaToMask [_Mask]
             HLSLPROGRAM
             #pragma target 3.5
+            // CoverView translates each blade tile without changing its axes.
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma multi_compile_local _ _TUFTS
             #pragma vertex CoverVertex
             #pragma fragment CoverFragment

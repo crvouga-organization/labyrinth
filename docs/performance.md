@@ -148,6 +148,25 @@ current frustum, hills and distance every frame. Run `./lab check cover
 --stream --seed 7` to check every edge of the wrapped map during a move,
 an interrupted return and two complete landfalls against fresh samples.
 
+The grass tiles and animal copies only translate. Plants and scanned
+props add a turn about the vertical and one scale shared by all axes.
+These passes use [Unity's uniform scaling option](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Graphics.RenderMeshInstanced.html)
+so each instance needs only its forward matrix. Inspect the linked
+vertex programs and buffer uploads for both the visible and shadow
+passes. Independent axis scaling would require the inverse again.
+
+### Sound between frames
+
+`BrowserMix` measures consumption in seconds on the Web Audio clock.
+Once several callbacks arrive late, a second stall can follow even after
+40 ordinary frames. Keep 160–300 ms of forecast for 800 ms after a stall
+or a repeated late callback. The regular decay takes over afterwards.
+New contacts can replace the unplayed tail beyond the first 60–80 ms.
+Pausing clears both the forecast and the queued contacts. The presentation
+checks replay measured intervals with exact and 128-sample clocks and
+compare the resulting footstep against an uninterrupted mix. Measure
+gaps in scheduled sound separately from drift in the recording clock.
+
 ## Rehearse a private player package
 
 Keep M5 Air tests offscreen and silent until the user schedules onscreen
