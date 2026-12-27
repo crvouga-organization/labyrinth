@@ -244,7 +244,12 @@ try {
   await mark("deck");
   if (berth) {
     // The first view the player gets, before the turn towards the launch.
-    // Keep the six-second tail so the whole measured minute is stationary.
+    // No input or forced collections between these marks. Include the
+    // final six-second tail in the requested number of minutes.
+    for (let i = 1; i < +minutes; ++i) {
+      await delay(60_000);
+      await mark("minute-" + i);
+    }
     await delay(54_000);
     assert.equal(peer.last.yaw, peer.first.yaw);
     assert.equal(peer.last.pitch, peer.first.pitch);

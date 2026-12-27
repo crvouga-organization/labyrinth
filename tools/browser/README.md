@@ -232,8 +232,15 @@ installed, real binaries on PATH. The paired source provides the isolated
 Worker, Linux build and Web runtime. Use the current compatible checks
 decoder on the controller.
 
+Keep the console log with the measurements. The Air runner records the
+power source, power mode, load averages, swap use and thermal warnings
+before and after Chrome runs. Check both ends when repeating a result,
+particularly across a long market watch.
+
 - `berth` records a full minute at the starting view with the mouse captured
-  and no turn or walk. `deck` records 30 seconds facing the launch after
+  and no turn or walk. Add `--minutes 12` to keep that same view through
+  dusk without forcing garbage collection or turning the camera.
+  `deck` records 30 seconds facing the launch after
   warm-up. `crossing`, `market`, `watch`,
   `sight` and `ruins` use the same stops as the local review.
 - On a fresh layered chart, `flight01` through `flight06` each follow a
