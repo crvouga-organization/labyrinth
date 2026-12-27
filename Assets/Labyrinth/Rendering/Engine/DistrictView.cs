@@ -444,6 +444,7 @@ namespace Labyrinth.Rendering
             }
             else if (!sample || !automatic || !resolution.Sample(Time.unscaledDeltaTime)) return;
             webPipeline.renderScale = fullScale * resolution.Scale;
+            nature.ScanDetail(resolution.ScanRecovery);
         }
 
         public void Quality(int level, bool adjust = false)

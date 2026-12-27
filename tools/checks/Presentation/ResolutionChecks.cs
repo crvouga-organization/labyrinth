@@ -89,8 +89,11 @@ namespace Labyrinth.Checks
             for (int i = 0; i < 90; ++i) scene.Sample(scene.Scale > .5f ? .045 : .024);
             for (int i = 0; i < 90; ++i) scene.Sample(.045);
             Require(scene.Scale == .5f, "a later slowdown undid an effective reduction");
+            float footprint = 1 - scene.ScanRecovery;
+            Require(footprint >= MathF.Sqrt(.5f) && footprint < .75f, "scan filter lost the moving edge margin");
 
             scene.Reset(1280 * 720);
+            Require(scene.ScanRecovery == 0, "a fixed-size picture kept the smaller filter");
             for (int i = 0; i < 120; i++) scene.Sample(.09 * scene.Scale * scene.Scale);
             Require(scene.Scale == .75f, "small viewport went below its floor");
             scene.Reset(800 * 450);

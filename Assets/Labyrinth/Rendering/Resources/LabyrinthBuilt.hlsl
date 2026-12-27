@@ -387,9 +387,10 @@ Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
         uv.y += 3.1 * luck;
     }
     else if (block) uv.x *= flip.x;
-    float3 rate = _LabSkinRate[(int)c.skin].xyz;
+    float4 rate = _LabSkinRate[(int)c.skin];
     float2 st = uv * (rate.x * grow);
-    float2 sx = ux * (rate.x * grow), sy = uy * (rate.x * grow);
+    float footprint = rate.x * grow * (1 - rate.w);
+    float2 sx = ux * footprint, sy = uy * footprint;
     // The same bare patch of limewash must not come round every other metre.
     // Part of the wall shows the scan turned on its side, and only the seams
     // between the two need both.

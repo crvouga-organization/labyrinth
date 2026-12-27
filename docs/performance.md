@@ -88,6 +88,15 @@ affect these intervals. This feedback cannot measure GPU cost directly.
 The portable `presentation` check varies those inputs at a fixed pixel
 count and tests the small-window floor separately.
 
+When Auto reduces the scene, the final enlargement softens textured
+surfaces. For buildings and fittings, narrow the texture gradients by
+58% of the lost linear scale. At half size the texture footprint is
+71% of the usual width, a [mip bias](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Texture-mipMapBias.html)
+just under half a level toward more detail. The original scale and all
+fixed grades keep the usual footprint. Inspect the wood on deck and
+the plaster in the shop while moving. Look for sparkling seams and
+check that the cut and the wood grain stay together.
+
 ### From triangles to shaded pixels
 
 The offline chart supplies the original faces, dyes, panel cuts and

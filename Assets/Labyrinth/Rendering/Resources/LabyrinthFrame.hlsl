@@ -27,7 +27,7 @@ float4 _LabDeck;    // cloud drift in tiles of 10 km, cover, how far the eye has
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn, halvings of its size, metres a dot covers at one metre
 float4 _LabShelterMap;   // world to shelter map: scale then offset
 float4 _LabLand;         // snow and ash lying on it, how much of that falls now, ice on still water
-float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
+float4 _LabSkinRate[32]; // tiles a metre, relief, layer, filter width reduction
 float4 _LabGlow;         // light a wall gains by facing a low sun's side of the sky, and loses by facing away, and how golden the hour is
 float4 _LabGather;       // the circle in which all of these stand: middle, reach
 float4 _LabStand[8];     // who stands near the eye: place and reach

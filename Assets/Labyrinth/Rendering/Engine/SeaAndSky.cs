@@ -168,8 +168,7 @@ namespace Labyrinth.Rendering
             yield return "ground shelter";
             Wide(SceneQuality.At(SceneQuality.Default).Sky);
             for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
-            // The scan scale and layer belong to the mounted library. Wind,
-            // daylight and the camera do not change this table.
+            // Scan scale, relief and layer belong to the mounted library.
             for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
             Shader.SetGlobalVectorArray(Skins, rates);
             Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
@@ -177,6 +176,15 @@ namespace Labyrinth.Rendering
             foreach (object _ in WaterMeshes.Open(water, root, stream, cobble, owned)) yield return "brooks";
             Fall(root, Own(DistrictView.MakeMaterial("LabyrinthFall")));
             yield return "weather";
+        }
+
+        // Only update on a change of resolution. The fourth component
+        // narrows the filter without moving or resizing the material.
+        public void ScanDetail(float recovery)
+        {
+            if (rates[0].w == recovery) return;
+            for (int i = 0; i < rates.Length; ++i) rates[i].w = recovery;
+            Shader.SetGlobalVectorArray(Skins, rates);
         }
 
         // Room for the sky, this many texels round. The next frame draws all of it.

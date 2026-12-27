@@ -13,6 +13,10 @@ namespace Labyrinth.Rendering
         int step, floor, frames, late, priorStep, unchanged;
         double elapsed, longest, stable, priorMean, blockedAt, recovery, sinceRaise;
         public float Scale => (float)step / Full;
+        // A lower resolution already blends neighbouring pixels on the
+        // way back to the display. Recover some grain, leaving headroom
+        // for moving diagonals. Stop just short of half a mip level.
+        public float ScanRecovery => .58f * (1 - Scale);
 
         public void Reset(double pixels)
         {
