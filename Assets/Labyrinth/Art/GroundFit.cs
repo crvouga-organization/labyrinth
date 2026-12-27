@@ -51,34 +51,38 @@ namespace Labyrinth.Art
         // Only new positions need a spatial lookup.
         sealed class Lookup
         {
-            const ulong Vacant = ulong.MaxValue; // two NaNs
-            ulong[] keys = Empty(1 << 16);
-            int[] values = new int[1 << 16];
-            int count;
+            // Additional points come after the original grid, so their indices
+            // are always positive. A zero slot has no point on this row.
+            const int StartBits = 12;
+            ulong[] keys = new ulong[1 << StartBits];
+            int[] values = new int[1 << StartBits];
+            int count, shift = 64 - StartBits;
+
+            public void Clear()
+            {
+                if (count == 0) return;
+                System.Array.Clear(values,0,values.Length);
+                count = 0;
+            }
 
             // Adding zero gives both signs of it one key, as Point.Equals does.
             public static ulong At(Point p) => (ulong)(uint)System.BitConverter.SingleToInt32Bits(p.X+0f) << 32 |
                                                (uint)System.BitConverter.SingleToInt32Bits(p.Z+0f);
-            static ulong[] Empty(int size)
-            {
-                var keys = new ulong[size];
-                System.Array.Fill(keys,Vacant);
-                return keys;
-            }
 
+            // Use the high bits of the product. Points at half-metre
+            // intervals in one row have many equal low bits.
             int Slot(ulong key)
             {
                 int mask = keys.Length-1;
-                int i = (int)(unchecked(key*0x9e3779b97f4a7c15UL) >> 33) & mask;
-                while (keys[i] != key && keys[i] != Vacant) i = i+1 & mask;
+                int i = (int)(unchecked(key*0x9e3779b97f4a7c15UL) >> shift);
+                while (values[i] != 0 && keys[i] != key) i = i+1 & mask;
                 return i;
             }
 
             public bool Find(ulong key, out int value)
             {
-                int i = Slot(key);
-                value = values[i];
-                return keys[i] == key;
+                value = values[Slot(key)];
+                return value != 0;
             }
 
             public void Add(ulong key, int value)
@@ -86,11 +90,12 @@ namespace Labyrinth.Art
                 if (2*++count > keys.Length)
                 {
                     var (old, held) = (keys, values);
-                    keys = Empty(2*old.Length);
+                    shift--;
+                    keys = new ulong[2*old.Length];
                     values = new int[2*old.Length];
                     for (int k = 0; k < old.Length; k++)
                     {
-                        if (old[k] == Vacant) continue;
+                        if (held[k] == 0) continue;
                         int to = Slot(old[k]);
                         keys[to] = old[k]; values[to] = held[k];
                     }
@@ -251,7 +256,12 @@ namespace Labyrinth.Art
             // Corners later placed beside one must not hang a fold on it (Folds).
             var accepted = new EdgeStack();
             var heads = new MeshPages<int>();
+            // Edge numbers keep increasing even when their storage is
+            // reused. A shared boundary can refer to the preceding row,
+            // never an earlier one. Leave the mesh and its indices intact.
+            var previous = new MeshPages<SplitEdge>();
             var decided = new MeshPages<SplitEdge>();
+            int retired = 0, offset = 0;
             int enclosing = 0;
             void TerrainFace(int a, int b, int c)
             {
@@ -290,17 +300,19 @@ namespace Labyrinth.Art
                 if (a > b) (a,b) = (b,a);
                 while (heads.Count <= b) heads.Add(0);
                 int first = heads[b];
-                for (int id = first; id != 0;)
+                for (int id = first; id > retired;)
                 {
-                    ref var edge = ref decided[id - 1];
+                    ref readonly var edge = ref (id > offset
+                        ? ref decided[id - offset - 1]
+                        : ref previous[id - retired - 1]);
                     if (edge.Other == a) return edge.Cut;
                     id = edge.Next;
                 }
                 int made = Crease(a,b,outer);
-                // Zero terminates a chain. A cut of -1 is a recorded
-                // decision to keep this edge intact on both faces.
+                // No older row can share this edge. A cut of -1 records
+                // a decision to keep it intact on both faces.
                 decided.Add(new SplitEdge(a,made,first));
-                heads[b] = decided.Count;
+                heads[b] = offset + decided.Count;
                 return made;
             }
             void Accept(int a, int b, int cut)
@@ -435,10 +447,16 @@ namespace Labyrinth.Art
                 else GroundFace(a,b,c);
             }
 
-            var added = new Lookup();
+            // A patch only introduces points inside its closed cell, including
+            // those on a bank or crease. Only the points on the northern
+            // edge can therefore occur on the following row.
+            var points = new Lookup();
+            var border = new Lookup();
+            float northEdge = 0;
             int Extra(float px, float pz)
             {
                 Point point = new Point(px,pz);
+                var added = pz == northEdge ? border : points;
                 ulong key = Lookup.At(point);
                 if (added.Find(key,out int id)) return id;
                 V up = Gradient(point);
@@ -630,6 +648,7 @@ namespace Labyrinth.Art
             yield return null;
             for (int j = 1; j+2 < z.Length; j++)
             {
+                northEdge = z[j+1];
                 int start = indices.Count;
                 for (int i = 1; i+2 < stride; i++)
                 {
@@ -651,6 +670,14 @@ namespace Labyrinth.Art
                         start = indices.Count;
                     }
                 }
+                // The next strip starts at this border. Retire links by
+                // number before reusing the older strip's pages.
+                (points,border) = (border,points);
+                border.Clear();
+                retired = offset;
+                offset += decided.Count;
+                (previous,decided) = (decided,previous);
+                decided.Clear();
                 yield return null;
             }
             hollows?.Stain();

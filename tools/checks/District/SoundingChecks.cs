@@ -139,14 +139,22 @@ namespace Labyrinth.Checks
             // A split belongs to both faces, including when the second
             // one approaches a subdivided edge from the other direction.
             var edges = new HashSet<(V from,V to)>();
+            var corners = new Dictionary<(V point,V normal),int>();
             for (int i = 0; i < mesh.Indices.Length; i += 3)
             for (int k = 0; k < 3; k++)
             {
-                var from = At(mesh.Vertices[mesh.Indices[i+k]]);
+                int index = mesh.Indices[i+k];
+                var from = At(mesh.Vertices[index]);
                 var to = At(mesh.Vertices[mesh.Indices[i+(k+1)%3]]);
                 var middle = new Point((from.X+to.X)*.5f,(from.Z+to.Z)*.5f);
                 if ((middle-crest).Squared > 8*8) continue;
                 Require(edges.Add((from,to)), "two ridge faces used the same side of an edge");
+                // A folded corner can have two normals. A smooth one must
+                // retain its original index on both sides of the row.
+                var key = (from,Normal(mesh.Vertices[index]));
+                Require(!corners.TryGetValue(key,out int prior) || prior == index,
+                        $"ridge corner at {from} was fitted twice");
+                corners[key] = index;
             }
             Require(edges.Count > 0, "no fitted ridge edges");
             foreach (var edge in edges)
@@ -161,6 +169,8 @@ namespace Labyrinth.Checks
             bank.Raised = true;
             var crest = new Workshop(bank).Landscape().First();
             CheckRidgeEdges(crest,bank.Frame.ToWorld(bank.Spur));
+            // The long terrace crosses consecutive half-metre rows.
+            CheckRidgeEdges(crest,new Point(452,0));
             var before = new CoastProbe(flat,default);
             var after = new CoastProbe(crest,default);
             int extra = (crest.Indices.Length-flat.Indices.Length)/3;

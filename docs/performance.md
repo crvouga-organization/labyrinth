@@ -393,6 +393,22 @@ normals. Time complete landfalls as well as their longest steps.
 These checks do not limit a single cell or make a new mesh visible
 before fitting ends.
 
+The fitter visits strips of the boat grid in increasing Z. Every
+extra corner lies in its own closed cell, even when a sounding cuts
+an edge. Keep the northern border for the next strip. Reuse the
+other point table there. The edge lists retain this strip and its
+predecessor, including decisions to leave an edge whole. Their numbers
+keep advancing so a link into a retired page cannot name a new cut.
+The finished mesh, stages and face ranges still cover the whole island.
+This follows the [two-slice approach to sharing mesh corners](https://valvearchive.com/Publications/Natural%20Interaction%20with%20a%20Virtual%20World/p35-rosenberg.pdf#page=5).
+
+A row of half-metre stations has many identical low bits. Use the
+high bits of the [Fibonacci hash](https://probablydance.com/2018/06/16/fibonacci-hashing-the-optimization-that-the-world-forgot-or-a-better-alternative-to-integer-modulo/)
+at each table size and compare the full pair of coordinates. Check
+shared indices across the long terrace and the tilted ridge in
+`SurveyFold`. Compare every fitted corner and index on both landfalls,
+including banks, and measure the allocations and longest loading steps.
+
 A single 64 m survey interval can contain thousands of fitted triangles
 under the old works. For a cell with more than 24 faces, the first
 bearing or paving query records the horizontal bounds of each eight
