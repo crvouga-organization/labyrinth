@@ -5,6 +5,7 @@ using Labyrinth.Contracts;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
+using V4 = System.Numerics.Vector4;
 
 namespace Labyrinth.Rendering
 {
@@ -515,16 +516,20 @@ namespace Labyrinth.Rendering
                 if (side != shadowSide) webPipeline.mainLightShadowmapResolution = shadowSide = side;
             }
             var eye = camera.transform.position;
+            var sun = new System.Numerics.Vector3(toward.x, toward.y, toward.z);
+            Span<V4> view = stackalloc V4[4], shadow = stackalloc V4[6];
+            ForestView.Sides(camera, view);
+            shadow = shadow.Slice(0, ForestPicker.ShadowSides(view, sun, shadow));
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
-            meshes.ShowLand(nature.Land, eye, toward, quality.ShadowMetres);
+            meshes.ShowLand(nature.Land, eye, sun, quality.ShadowMetres, shadow);
             meshes.ShowSprigs(eye, nature.Land);
-            forest.Show(camera, toward, quality.ShadowMetres, NearShadow, MiddleShadow, wind.Length);
+            forest.Show(camera, sun, quality.ShadowMetres, NearShadow, MiddleShadow, wind.Length, view, shadow);
             meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
                 Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
             if (Levels.Spare(Time.unscaledDeltaTime, ref waited)) meshes.MakeLevels(.001);
-            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain), camera);
+            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain), eye, view);
         }
 
         public float SillDepth(int index) => leaves[index].Depth;

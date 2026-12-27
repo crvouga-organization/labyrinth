@@ -143,6 +143,15 @@ namespace Labyrinth.Rendering
             return true;
         }
 
+        // Three metres for loose tips, bias and the shadow filter. A moving
+        // crown adds its wind allowance. Buildings can start casting a little
+        // early to avoid changing renderer state at every small camera sway.
+        internal static bool Shades(ReadOnlySpan<V4> sides, V low, V high, float extra)
+        {
+            var room = new V(3 + extra);
+            return Meets(sides, low - room, high + room);
+        }
+
         public void Begin()
         {
             foreach (var l in lists) l.Clear();
@@ -197,10 +206,7 @@ namespace Labyrinth.Rendering
                     if (along < -radius - wide[i] || (along - radius - wide[i]) * steep > root.Y + tall[i] - floor) continue;
                     V low = root - new V(wide[i], 1, wide[i]), high = root + new V(wide[i], tall[i], wide[i]);
                     if (!Meets(planes, low, high)) continue;
-                    // Allow three metres for loose tips, bias and the shadow
-                    // filter, plus the sway of this crown in the current wind.
-                    var room = new V(3 + bend * tall[i] * tall[i]);
-                    if (Meets(sides, low - room, high + room))
+                    if (Shades(sides, low, high, bend * tall[i] * tall[i]))
                         lists[map == 1 ? 5 : gone < Crisp ? 3 : 4, build[i]].Add(i);
                 }
             }

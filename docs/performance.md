@@ -414,7 +414,11 @@ sides so the new planes are parallel to the rays. A tree behind the
 camera can still shade the path. Leave 3 m for the filter, bias and
 loose tips. Add the maximum lean from `Blown` in metres, rounded up to
 0.00001 times the square of both wind speed in m/s and height in metres.
-This test leaves the colour, camera depth and far sheet alone. In
+The land and buildings use the same swept planes on each frame, even
+when their skyline checks are spread over eight frames. Start casting
+2 m early to avoid repeated state changes when the ship moves. Lantern
+selection takes the original four sides. This test leaves the colour,
+camera depth and far sheet alone. In
 `./lab check presentation`, rotate the light across an offscreen tree
 and check rays from the corners of the view, including grazing light.
 

@@ -57,6 +57,19 @@ namespace Labyrinth.Checks
             Require(CanShade(right, Vector3.UnitX) && !CanShade(right, -Vector3.UnitX) &&
                     !CanShade(new Vector3(30, 4, -10), Vector3.UnitX),
                 "Off-camera trees ignored which side the sun was on");
+            // Hold the building and the light fixed. A glance back must
+            // restore a shadow without waiting for the next skyline update.
+            var eaves = eye + new Vector3(0, 6, -20);
+            var edge = eye + new Vector3(0, 6, -4);
+            var sweep = sides.AsSpan(0, ForestPicker.ShadowSides(view, Vector3.UnitX, sides));
+            Require(!ForestPicker.Shades(sweep, eaves, eaves + Vector3.One, 2) &&
+                    !ForestPicker.Shades(sweep, edge, edge, 0) && ForestPicker.Shades(sweep, edge, edge, 2),
+                "A roof behind the camera lost the margin for a change of view");
+            ForestPicker.Planes(Matrix4x4.CreateLookAt(eye, eye - Vector3.UnitZ, Vector3.UnitY) * lens, view);
+            sweep = sides.AsSpan(0, ForestPicker.ShadowSides(view, Vector3.UnitX, sides));
+            Require(ForestPicker.Shades(sweep, eaves, eaves + Vector3.One, 0),
+                "A turn did not restore a roof shadow");
+            ForestPicker.Planes(Matrix4x4.CreateLookAt(eye, eye + Vector3.UnitZ, Vector3.UnitY) * lens, view);
             // A ray to the light from any corner of the view must survive.
             // Include rays parallel to a face, low sun and overhead light.
             for (int x = -1; x <= 1; x++)

@@ -85,7 +85,7 @@ namespace Labyrinth.Rendering
             public readonly MeshRenderer Renderer;
             public System.Numerics.Vector3 Low, High;
             readonly bool casts, turns;
-            bool measured, walled, wallsShade, sunk, misses, dull, off;
+            bool measured, walled, wallsShade, sunk, misses, away, dull, off;
             ShadowCastingMode mode;
             public Sighted(MeshRenderer renderer, bool turns = false) { Renderer = renderer; this.turns = turns; mode = renderer.shadowCastingMode; casts = mode == ShadowCastingMode.On; }
 
@@ -124,9 +124,19 @@ namespace Labyrinth.Rendering
             }
             // Whether it throws a shadow at all as the sun stands.
             public void Throws(bool any) { if (dull != any) return; dull = !any; Apply(); }
+            // The hills can be checked in turns. A look over the shoulder
+            // needs the houses on the new side to cast immediately.
+            public void Shadow(ReadOnlySpan<System.Numerics.Vector4> sides)
+            {
+                if (!casts || !measured || misses || dull) return;
+                bool outside = !ForestPicker.Shades(sides, Low, High, away ? 2 : 0);
+                if (outside == away) return;
+                away = outside;
+                Apply();
+            }
             void Apply()
             {
-                bool hidden = walled || sunk, throws = casts && !dull && !misses, shades = throws && hidden && (!walled || wallsShade);
+                bool hidden = walled || sunk, throws = casts && !dull && !misses && !away, shades = throws && hidden && (!walled || wallsShade);
                 if (off != (hidden && !shades)) Renderer.forceRenderingOff = off = !off;
                 var now = shades ? ShadowCastingMode.ShadowsOnly : throws ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (mode != now) Renderer.shadowCastingMode = mode = now;
@@ -167,7 +177,6 @@ namespace Labyrinth.Rendering
         PigmentRows pigments;
         readonly List<(Light Source, float Power, bool Moves)> lanterns = new List<(Light, float, bool)>();
         readonly List<(System.Numerics.Vector3 At, float Range)> pools = new List<(System.Numerics.Vector3, float)>();
-        readonly System.Numerics.Vector4[] sides = new System.Numerics.Vector4[4];
         readonly LampPick pick = new LampPick();
         float brightness = -1;
         public int Count => owned.Count;
@@ -389,7 +398,7 @@ namespace Labyrinth.Rendering
             return new System.Numerics.Vector3(at.x, at.y, at.z);
         }
 
-        public void LightLanterns(float amount, Camera camera)
+        public void LightLanterns(float amount, Vector3 eye, ReadOnlySpan<System.Numerics.Vector4> sides)
         {
             bool lit = amount > 0.005f;
             if (!lit && brightness == 0) return;
@@ -397,8 +406,6 @@ namespace Labyrinth.Rendering
             if (lit)
             {
                 for (int i = 0; i < lanterns.Count; i++) if (lanterns[i].Moves) pools[i] = (Place(lanterns[i].Source), pools[i].Range);
-                var eye = camera.transform.position;
-                ForestView.Sides(camera, sides);
                 pick.Choose(pools, new System.Numerics.Vector3(eye.x, eye.y, eye.z), sides, Time.deltaTime * 2);
             }
             for (int i = 0; i < lanterns.Count; i++)
@@ -593,11 +600,11 @@ namespace Labyrinth.Rendering
         // The hills hide most of an island from anywhere on it. A share of the
         // parts is asked for in every frame, and all of them after a jump.
         // toward: the sun. reach: metres from the eye that have shadows.
-        public void ShowLand(Skyline land, Vector3 eye, Vector3 toward, float reach)
+        public void ShowLand(Skyline land, Vector3 eye, System.Numerics.Vector3 sun, float reach,
+            ReadOnlySpan<System.Numerics.Vector4> shadow)
         {
             if (sighted.Count == 0) return;
             bool all = land.Look(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
-            var sun = new System.Numerics.Vector3(toward.x, toward.y, toward.z);
             all |= land.LightChanged(sun, reach);
             for (int i = all ? sighted.Count : (sighted.Count + Skyline.Round - 1) / Skyline.Round; i > 0; i--)
             {
@@ -617,6 +624,7 @@ namespace Labyrinth.Rendering
                 one.Throws(land.Drops(one.Low, one.High, sun, Skyline.Unseen(away)));
                 break;
             }
+            foreach (var one in sighted) one.Shadow(shadow);
         }
         // Metres beyond the reach of the shadows at which a piece is asked before it is needed.
         const float LandAhead = 20;
