@@ -222,6 +222,20 @@ weave on a whole garment for visible tiling. Scanned wood, individual
 board cuts and feather placement keep their own coordinates. Placement,
 wind, water and the shared land colours still evaluate the original noise.
 
+### Haze over the ground
+
+The land uses [range-based vertex fog](https://learn.microsoft.com/en-us/windows/win32/direct3d9/vertex-fog).
+Each corner samples the sky and the air along the actual ray to the eye.
+Interpolate the added light and the fraction of ground light that reaches
+the camera. Keep underwater absorption per pixel. Its red channel can
+change substantially across a single triangle.
+
+`./lab check presentation` compares the interpolated fraction with a
+direct ray in rain and low mist at both reduced levels. Also check the
+sunward ridge, a low horizon and the waterline in matched frames. The
+numerical check covers transmission alone. It cannot catch a wrong sky
+colour or a step between terrain levels.
+
 ### Preparing material arrays
 
 In a cold Chrome join, trace WebGL `texStorage3D` by internal format,

@@ -240,7 +240,7 @@ Shader "Labyrinth/Tree"
                     #else
                         color += m.albedo * i.lamps;
                     #endif
-                    color = LeafAir(color, i.air, p);
+                    color = Through(color, p, i.air);
                 }
                 else color = Through(Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo), p);
                 return half4(Develop(color), cover);

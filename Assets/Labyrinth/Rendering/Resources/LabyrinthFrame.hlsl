@@ -207,6 +207,14 @@ half3 Through(half3 color, float3 p)
     return color * air.w + air.rgb;
 }
 
+// Slowly varying haze can cross the triangle with the surveyed facts.
+// Underwater the change over one face can be large, even at arm's length.
+half3 Through(half3 color, float3 p, half4 air)
+{
+    [branch] if (_LabSwell.w > 0) return Through(color, p);
+    return color * air.w + air.rgb;
+}
+
 struct Matter
 {
     half3 albedo;

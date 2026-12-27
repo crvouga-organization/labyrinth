@@ -46,6 +46,7 @@ Shader "Labyrinth/Ground"
             half4 facts : TEXCOORD2;
             half4 more : TEXCOORD3;
             half4 bed : TEXCOORD4;      // local stone, intact fraction of the dipping seam
+            half4 air : TEXCOORD5;
         };
 
         GroundVaryings GroundVertexMain(GroundVertex v)
@@ -66,6 +67,7 @@ Shader "Labyrinth/Ground"
                 o.bed = half4(FreshStone(mark >> 4), (mark & 15u) / 15.0);
             }
             o.more = v.more;
+            o.air = Air(o.world);
             o.clip = TransformWorldToHClip(o.world);
             float deep = Paved(o.world);
             if (deep > 0)
@@ -557,7 +559,7 @@ Shader "Labyrinth/Ground"
                     if (_LabLand.w > .5 && !marine) m.normal = normalize(m.normal + float3(0, 2.2 * smoothstep(-.55, -.25, under) * (1 - path), 0));
                     color = Shine(m, eye, shade) + LampLight(p, i.clip, facing, m.albedo);
                 }
-                return half4(Develop(Through(color, p)), 1);
+                return half4(Develop(Through(color, p, i.air)), 1);
             }
             ENDHLSL
         }

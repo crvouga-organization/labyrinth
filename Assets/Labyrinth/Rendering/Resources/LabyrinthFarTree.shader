@@ -157,7 +157,7 @@ Shader "Labyrinth/FarTree"
                 half3 color;
                 [branch] if (leafy < .5) color = Shine(m, eye, shade);
                 else color = LeafLight(m, eye, shade, 1e3, i.mirror);
-                return half4(Develop(LeafAir(color, i.air, p)), cover);
+                return half4(Develop(Through(color, p, i.air)), cover);
             }
             ENDHLSL
         }

@@ -275,10 +275,41 @@ namespace Labyrinth.Checks
                         Require(ends[at] == 1 || here.Contains(at), "a seam moved, so neighbours part");
                     float far = Stray(levels[i]);
                     Require(far <= Levels.Errors[i - 1] * 1.6f, $"level {i} stands {far:F3} m from the land");
+                    if (material == 7) CheckGroundMist(levels[i], Levels.Errors[i - 1]);
                 }
             }
             Require(totals[Levels.Errors.Length] < totals[0] / 3, "far land saves too little: " + string.Join(" ", totals));
             Console.WriteLine($"Levels of {(material == 7 ? "painted" : "plain")} land: {pieces.Length} pieces, triangles {string.Join(" ", totals)}, seams still");
+        }
+
+        // The ground interpolates Air between corners. On the long faces of a
+        // reduced hillside compare it with the ray to the centre, in low mist
+        // and in rain. Heights here are relative to sea level.
+        static void CheckGroundMist(Shape patch, float error)
+        {
+            float distance = error * Levels.Focus(FrameFacts.VerticalFov, 832) / 1.25f;
+            var eye = new V(48, 2, -distance);
+            foreach (bool rain in new[] { false, true })
+            {
+                float fall = rain ? .012f : .032f, density = rain ? .00248f : .00558f;
+                float Clear(V p)
+                {
+                    float range = V.Distance(eye, p), slope = (p.Y - eye.Y) * fall / range;
+                    float run = MathF.Abs(slope) > 1e-5f ? (1 - MathF.Exp(-slope * range)) / slope : range;
+                    if (!rain) run *= range * range / (range * range + 14400);
+                    float depth = density * MathF.Exp(-eye.Y * fall) * run;
+                    return depth < .0015f ? 1 : MathF.Exp(-depth);
+                }
+                V At(int index) => patch.Corners[patch.Faces[index]].Position;
+                float worst = 0;
+                for (int i = 0; i < patch.Faces.Length; i += 3)
+                {
+                    V a = At(i), b = At(i + 1), c = At(i + 2);
+                    float sampled = (Clear(a) + Clear(b) + Clear(c)) / 3;
+                    worst = MathF.Max(worst, MathF.Abs(sampled - Clear((a + b + c) / 3)));
+                }
+                Require(worst < 1f / 255, $"ground mist changes by {worst:P3} across a reduced face");
+            }
         }
 
         // Boards are flat, so none may bend, and none here is thin enough to go.
