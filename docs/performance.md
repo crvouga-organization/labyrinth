@@ -222,6 +222,17 @@ the two maps on a cutout, before accepting a change in preparation time.
 
 ### Loading the fitted terrain
 
+For a terrace, each survey sample can only widen the range of heights
+above and below a proposed flag. Once this forces a cut or leaves too
+much bend for even the shortest piece, the remaining probes cannot
+change the decision. Always finish the survey of a piece that stays.
+Its tilt, lip and support for marks still use the measured extremes.
+Each opposite edge is filed by facing and quarter-metre band. Check
+the exact line, overlap and rise in laying order before hiding any side.
+The bands never move a joint. `./lab check run archive CHART` checks
+the drawn faces, uncovered edges and marks. `cover --charts DIRECTORY`
+checks the ground and grass beneath them.
+
 A 32 m leaf keeps dense folds separate. Four sparsely occupied siblings
 can share a draw up to 6,400 triangles for continuous ground. Buildings
 still use 2,600. Larger groups have wider bounds and can cost extra

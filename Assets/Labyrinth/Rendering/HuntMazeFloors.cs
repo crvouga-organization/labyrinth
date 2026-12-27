@@ -105,7 +105,7 @@ namespace Labyrinth.Rendering
             // edges, including the flag's own diagonal. A regular grid can
             // miss the sharpest part of even a short piece.
             readonly List<Vector3> seams = new List<Vector3>(16);
-            (float low, float high) Rock(FloorFlag flat)
+            (float low, float high) Rock(in FloorFlag flat, float stop)
             {
                 float low = 0, high = 0;
                 float a = flat.A0, b = flat.B0, wide = flat.A1 - a, deep = flat.B1 - b;
@@ -145,6 +145,7 @@ namespace Labyrinth.Rendering
                     if (u < 0 || u > 1 || v < 0 || v > 1) continue;
                     float x = a + wide * u, z = b + deep * v, over = Ground(x, z) - flat.Top(x, z);
                     low = Min(low, over); high = Max(high, over);
+                    if (high - low > stop) return (low, high);
                 }
                 // The graded bearing under a machine or the chest can also
                 // curve between facets. Keep probes on the edges and
@@ -156,6 +157,7 @@ namespace Labyrinth.Rendering
                     float x = a + wide * i / n, z = b + deep * j / n;
                     float over = Ground(x, z) - flat.Top(x, z);
                     low = Min(low, over); high = Max(high, over);
+                    if (high - low > stop) return (low, high);
                 }
                 return (low, high);
             }
@@ -167,11 +169,15 @@ namespace Labyrinth.Rendering
                 // A stair takes over where the passage climbs a metre.
                 if (sill && Max(Max(flat.H00, flat.H10), Max(flat.H11, flat.H01)) -
                     Min(Min(flat.H00, flat.H10), Min(flat.H11, flat.H01)) > 1) return;
-                var (low, high) = Rock(flat);
-                float bend = high - low, size = Max(a1 - a0, b1 - b0);
-                bool rocks = sill ? bend > .030f && size >= 2 * Small :
-                    bend > Bend && size >= 2 * Least || bend > Sharp && size >= 2 * Small || boards && bend > .030f && size >= Small;
-                if (rocks)
+                // The height range can only widen. Once it forces a split
+                // or a rejection, the rest of the samples cannot change it.
+                float size = Max(a1 - a0, b1 - b0), limit = boards ? .055f : .030f;
+                float split = !sill && size >= 2 * Least ? Bend :
+                    size >= 2 * Small ? (sill ? .030f : Sharp) :
+                    boards && !sill && size >= Small ? .030f : float.PositiveInfinity;
+                var (low, high) = Rock(flat, Min(split, limit));
+                float bend = high - low;
+                if (bend > split)
                 {
                     float at = .5f + .12f * (Rules.Unit(key, 1) - .5f);
                     bool along = a1 - a0 > b1 - b0;
@@ -182,7 +188,7 @@ namespace Labyrinth.Rendering
                 }
                 // Over a real edge in the ground no stone ever lay fast. A board
                 // is let in there, a finger into the high side.
-                if (bend > (boards ? .055f : .030f)) return;
+                if (bend > limit) return;
                 // It has to clear the ground under it, and there is this much
                 // left to its highest point.
                 float bed = high + .003f, room = Lip - .005f - bend, luck = Rules.Unit(key, 4), lip = Min(room, .003f + .012f * Rules.Unit(key, 5));
@@ -250,8 +256,38 @@ namespace Labyrinth.Rendering
                 }
             }
 
+            // Index each facing edge along the row or column it lies on.
+            // A quarter metre is about the shortest cut. The band only
+            // selects candidates, the actual joint must still match exactly.
+            const int Bands = (int)(2 * Reach * 4) + 1;
+            static int Band(int side, float cut) =>
+                side * Bands + Math.Clamp((int)((cut + Reach) * 4), 0, Bands - 1);
+
+            int[] Joints()
+            {
+                // The first four rows hold heads. What follows is one next
+                // link per edge. A zero means there is no more stone on it.
+                int[] links = new int[4 * (Bands + flags.Count)];
+                // Preserve laying order when adding short lengths of cover.
+                for (int i = flags.Count - 1; i >= 0; i--)
+                {
+                    var s = flags[i];
+                    Link(i, 0, s.A0); Link(i, 1, s.A1);
+                    Link(i, 2, s.B0); Link(i, 3, s.B1);
+                }
+                return links;
+
+                void Link(int i, int side, float cut)
+                {
+                    int band = Band(side, cut);
+                    links[4 * (Bands + i) + side] = links[band];
+                    links[band] = i + 1;
+                }
+            }
+
             public void Lay(Fittings f, Vector3 origin, List<(Point, Point)> paving, uint stone, uint? companion = null)
             {
+                var joints = Joints();
                 uint other = companion ?? (boards ? 0x5a3f2bu : Dye(stone, 0x55564e, .35f));
                 byte kind = boards ? Wood : Matte;
                 Vector3 On(float a, float b, float y) { var p = Out(a, b); return new Vector3(p.X, y, p.Z) - origin; }
@@ -277,8 +313,10 @@ namespace Labyrinth.Rendering
                         bool along = outB != 0;
                         float low = along ? a0 : b0, high = along ? a1 : b1, covered = 0;
                         float at = along ? (outB > 0 ? b1 : b0) : (outA > 0 ? a1 : a0);
-                        foreach (var h in flags)
+                        int side = along ? (outB > 0 ? 2 : 3) : (outA > 0 ? 0 : 1);
+                        for (int i = joints[Band(side, at)] - 1; i >= 0; i = joints[4 * (Bands + i) + side] - 1)
                         {
+                            var h = flags[i];
                             float otherEdge = along ? (outB > 0 ? h.B0 : h.B1) : (outA > 0 ? h.A0 : h.A1);
                             if (otherEdge != at) continue;
                             float start = Max(low, along ? h.A0 : h.B0), end = Min(high, along ? h.A1 : h.B1);

@@ -65,6 +65,9 @@ namespace Labyrinth.Rendering
 
         static byte Courses(int cut) => (byte)(DistrictPanels.Stone | (cut & 3) << 2);
 
+        static float BedLevel(IIsland island, Point p) =>
+            island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
+
         // The masses of one court, on the origin of the bed they belong to.
         sealed class Mason
         {
@@ -98,7 +101,7 @@ namespace Labyrinth.Rendering
                 Glow(at + Y * height, GlowKind.Candle);
             }
             public Vector3 Put(Point p, float y) => new Vector3(p.X, y, p.Z) - Origin;
-            public float Ground(Point p) => Island.Sample(p).Y;
+            public float Ground(Point p) => BedLevel(Island, p);
         }
 
         static readonly uint[] Plasters = { 0xb9a888, 0xa78f72, 0x9aa08c, 0xb0927a, 0xc0b498, 0x8f8a7c };
@@ -353,7 +356,7 @@ namespace Labyrinth.Rendering
         const float Stiff = .05f;
         static float Swell(IIsland island, Point near, Point far)
         {
-            float Y(float u, float v) => island.Sample(new Point(near.X + u * (far.X - near.X), near.Z + v * (far.Z - near.Z))).Y;
+            float Y(float u, float v) => BedLevel(island, new Point(near.X + u * (far.X - near.X), near.Z + v * (far.Z - near.Z)));
             float a = Y(0, 0), b = Y(1, 0), e = Y(1, 1), f = Y(0, 1), most = Y(.5f, .5f) - .5f * (a + e);
             // Most lie within one facet of the survey.
             if (Abs(a + e - b - f) < .004f && Abs(most) < .002f) return Max(0, most);
