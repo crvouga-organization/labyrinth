@@ -163,9 +163,20 @@ namespace Labyrinth.Checks
             rig.Solve(pose);
             Span<float> nearest = stackalloc float[5];
             nearest.Fill(float.PositiveInfinity);
-            foreach (var v in cut.Sleeves.Corners)
+            int shaded = 0;
+            var closed = (FigureCorner[])cut.Sleeves.Corners.Clone();
+            Dressed.GripShade(closed, rig, pose.RightArm.Hand, pose.SpearAxis);
+            for (int i = 0; i < closed.Length; ++i)
             {
+                ref readonly var v = ref cut.Sleeves.Corners[i];
                 int bone = (int)(v.Bones & 255) - (int)Joint.FingersR;
+                if (closed[i].Colour != v.Colour)
+                {
+                    Require((bone >= 0 || (v.Bones & 255) == (uint)Joint.HandR) &&
+                            (closed[i].Colour & 0xffffff) == (v.Colour & 0xffffff) &&
+                            closed[i].Colour < v.Colour, "a closed fist changed the dye or the other arm");
+                    if (bone >= 0) shaded |= 1 << (bone / 3);
+                }
                 if ((uint)bone >= 15 || bone % 3 != 2) continue;
                 Dressed.Skin(rig, v, out var at, out _);
                 var offset = at + rig.Origin - pose.RightArm.Hand;
@@ -174,6 +185,7 @@ namespace Labyrinth.Checks
                 float gap = (offset - pose.SpearAxis * along).Length() - WeaponFit.HandleRadius;
                 nearest[bone / 3] = MathF.Min(nearest[bone / 3], gap);
             }
+            Require(shaded == 31, $"crew {cut.Shape.Identity} failed to shade all five digits at the grip ({shaded})");
             float worst = 0;
             for (int digit = 0; digit < nearest.Length; digit++)
             {

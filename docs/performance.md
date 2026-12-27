@@ -336,6 +336,15 @@ updating a load, a cup in motion or a resident just coming into view.
 This decision affects drawing only. It has no bearing on the room,
 the listener or an inhabitant's own sight.
 
+The local open arm and the gripping arm share their cut and bones.
+The first time a weapon is held, skin the right palm and fingers once
+to measure their distance and facing against the 20 mm shaft radius.
+Attenuate the existing ambient channel within one radius of the handle.
+The cached grip costs a second sleeve mesh once both poses have been
+seen. Only one is submitted. Carrying, unarmed hands and other people's
+clothes keep their original shading. Check all five digits with
+`./lab check presentation` and compare the knife and maul in motion.
+
 ### Sound between frames
 
 `BrowserMix` measures consumption in seconds on the Web Audio clock.

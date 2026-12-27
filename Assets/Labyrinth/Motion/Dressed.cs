@@ -336,6 +336,33 @@ namespace Labyrinth.Motion
             return (Corners[corner].Kind >> 8 & 255) == (uint)Stuff.Hair;
         }
 
+        // The closed fist and the shaft move together. Bake the light the
+        // shaft takes out of the palm once, on the local gripping mesh.
+        // All the weapons share this radius through the grasp.
+        internal static void GripShade(FigureCorner[] corners, FigureRig rig, Vector3 hand, Vector3 axis)
+        {
+            const float radius = WeaponFit.HandleRadius;
+            Vector3 centre = hand - rig.Origin;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                ref var v = ref corners[i];
+                uint joint = v.Bones & 255;
+                if (joint != (uint)Joint.HandR && joint < (uint)Joint.FingersR) continue;
+                if ((v.Kind >> 8 & 255) != (uint)Stuff.Skin) continue;
+                Skin(rig, v, out var at, out var normal);
+                var toGrip = centre - at;
+                float along = Vector3.Dot(axis, toGrip);
+                if (MathF.Abs(along) > 3 * radius) continue;
+                toGrip -= axis * along;
+                float distance = toGrip.Length();
+                if (distance >= 2 * radius) continue;
+                float facing = Vector3.Dot(normal, toGrip) / MathF.Max(.001f, distance);
+                float cover = Rules.Ease(2 - distance / radius) * Rules.Ease(.65f + .5f * facing);
+                uint light = (uint)MathF.Round((v.Colour >> 24) * (1 - .76f * cover));
+                v.Colour = (v.Colour & 0xffffff) | light << 24;
+            }
+        }
+
         // The shader's own sum, for the offline studio, the bed and the tests.
         public static void Skin(FigureRig rig, in FigureCorner v, out Vector3 at, out Vector3 normal)
         {

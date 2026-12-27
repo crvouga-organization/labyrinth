@@ -25,10 +25,10 @@ namespace Labyrinth.Motion
         readonly float[] reach;
         Outfit cut;
         FigureRig rig;
-        Mesh sleeves;
+        Mesh sleeves, gripping;
         int level = -1;
         float waterline = -1000, soaked;
-        bool disposed, firstPerson, posed;
+        bool disposed, firstPerson, posed, wasArmed;
 
         public BodyView(Outfit outfit, Crowd crowd, Material tools, Mesh spearMesh = null)
         {
@@ -76,9 +76,10 @@ namespace Labyrinth.Motion
             return renderer;
         }
 
-        static Mesh Upload(Outfit.Cut cut, int row, string name)
+        static Mesh Upload(Outfit.Cut cut, int row, string name, FigureRig grip = null, N3 hand = default, N3 axis = default)
         {
             var corners = (FigureCorner[])cut.Corners.Clone();
+            if (grip != null) Dressed.GripShade(corners, grip, hand, axis);
             for (int i = 0; i < corners.Length; i++) corners[i].Kind |= (uint)row;
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt16 };
             mesh.SetVertexBufferParams(corners.Length, Crowd.Layout);
@@ -190,7 +191,17 @@ namespace Labyrinth.Motion
             if (sees)
             {
                 // Only the local, shadowless skin uses the camera projection.
-                if (!sleeves) armShell.sharedMesh = sleeves = Upload(cut.Sleeves, sleeveRow, "Own arms");
+                if (armed && (!wasArmed || !gripping))
+                {
+                    if (!gripping) gripping = Upload(cut.Sleeves, sleeveRow, "Own grip", rig, pose.RightArm.Hand, pose.SpearAxis);
+                    armShell.sharedMesh = gripping;
+                }
+                else if (!armed && (wasArmed || !sleeves))
+                {
+                    if (!sleeves) sleeves = Upload(cut.Sleeves, sleeveRow, "Own arms");
+                    armShell.sharedMesh = sleeves;
+                }
+                wasArmed = armed;
                 N3 lens = default, inward = default;
                 if (eye)
                 {
@@ -218,6 +229,7 @@ namespace Labyrinth.Motion
         {
             for (int i = 0; i < meshes.Length; i++) if (meshes[i]) { Object.Destroy(meshes[i]); meshes[i] = null; }
             if (sleeves) { Object.Destroy(sleeves); sleeves = null; }
+            if (gripping) { Object.Destroy(gripping); gripping = null; }
             level = -1;
             posed = false;
         }
