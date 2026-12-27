@@ -247,6 +247,15 @@ rendering. These wall times include any driver waits, exclude work outside
 the marked interval, and must not be added to GPU timer results. The
 release build omits the sampling calls.
 
+The private build also compares consecutive player updates spanning a
+[managed collection](https://docs.unity3d.com/6000.0/Documentation/Manual/webgl-memory.html)
+with the remaining updates. In the Web intervals line, each pair gives
+the result with a collection first, then without one. Stalls exceed
+50 ms, maxima are in microseconds and managed KiB is a single sample of
+occupied heap space. These intervals include browser scheduling and GPU
+waits. A long interval with a collection cannot tell us how long the
+collector itself took.
+
 - `berth` records a full minute at the starting view with the mouse captured
   and no turn or walk. Add `--minutes 12` to keep that same view through
   dusk without forcing garbage collection or turning the camera.

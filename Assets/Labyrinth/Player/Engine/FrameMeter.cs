@@ -21,8 +21,34 @@ namespace Labyrinth.Player
         static readonly double[] total = new double[1 + (int)FramePart.Camera];
         static readonly double[] peak = new double[total.Length];
         static readonly double[] current = new double[total.Length];
-        static int frame = -1, count;
-        static double last;
+        static int frame = -1, count, finished = -2;
+        static double last, started;
+        static int collection, collected, stalls, collectedStalls, slowest, collectedSlowest;
+
+        // On Web a managed collection can run after the camera callback
+        // has returned. Compare whole Update-to-Update intervals with and
+        // without a collection. A coincidence does not time the collector.
+        static void Interval(double now)
+        {
+            int serial = GC.CollectionCount(0);
+            if (finished == frame - 1)
+            {
+                int micros = (int)Math.Round((now - started) * 1e6);
+                if (serial != collection)
+                {
+                    ++collected;
+                    if (micros > 50000) ++collectedStalls;
+                    collectedSlowest = Math.Max(collectedSlowest, micros);
+                }
+                else
+                {
+                    if (micros > 50000) ++stalls;
+                    slowest = Math.Max(slowest, micros);
+                }
+            }
+            started = now;
+            collection = serial;
+        }
 #endif
 
         [System.Diagnostics.Conditional("LABYRINTH_VALIDATION")]
@@ -34,6 +60,7 @@ namespace Labyrinth.Player
             {
                 Array.Clear(current, 0, current.Length);
                 frame = Time.frameCount;
+                Interval(now);
                 last = now;
                 return;
             }
@@ -41,6 +68,7 @@ namespace Labyrinth.Player
             current[(int)part] = (now - last) * 1e6;
             last = now;
             if (part != FramePart.Camera) return;
+            finished = frame;
             frame = -1;
             for (int i = 1; i < current.Length; ++i)
             {
@@ -57,6 +85,10 @@ namespace Labyrinth.Player
             }
             count = 0;
             Debug.Log(line.ToString());
+            long managed = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1024;
+            Debug.Log($"Web intervals over 300 frames: collected {collected}, stalls {collectedStalls}/{stalls}, " +
+                $"max us {collectedSlowest}/{slowest}, managed KiB {managed}");
+            collected = stalls = collectedStalls = slowest = collectedSlowest = 0;
 #endif
         }
     }
