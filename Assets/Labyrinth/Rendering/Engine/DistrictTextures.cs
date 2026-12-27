@@ -21,20 +21,20 @@ namespace Labyrinth.Rendering
             surface.SetTexture(Feet, contacts);
         }
 
-        public void ShowContacts(Material surface, Material plain, ContactShade field)
+        Vector4 previous;
+        public void ShowContacts(Material[] surfaces, ContactShade field)
         {
-            if (!field.Occupied)
+            var map = Vector4.zero;
+            if (field.Occupied)
             {
-                surface.SetVector(FeetMap, Vector4.zero);
-                plain.SetVector(FeetMap, Vector4.zero);
-                return;
+                var low = field.Origin;
+                contacts.SetPixelData(field.Rgba, 0);
+                contacts.Apply(updateMipmaps: false);
+                map = new Vector4(low.X, low.Y, low.Z, 1 / ContactShade.Span);
             }
-            var low = field.Origin;
-            contacts.SetPixelData(field.Rgba, 0);
-            contacts.Apply(updateMipmaps: false);
-            var map = new Vector4(low.X, low.Y, low.Z, 1 / ContactShade.Span);
-            surface.SetVector(FeetMap, map);
-            plain.SetVector(FeetMap, map);
+            if (previous.Equals(map)) return;
+            foreach (var surface in surfaces) surface.SetVector(FeetMap, map);
+            previous = map;
         }
 
         public void Dispose()

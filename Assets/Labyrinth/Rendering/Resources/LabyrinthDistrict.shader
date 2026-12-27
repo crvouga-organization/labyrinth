@@ -423,6 +423,10 @@ Shader "Labyrinth/Tide and Timber"
             direct *= 1 - .63 * shade.b * cover;
         }
 
+        #if defined(_PLAIN) || defined(_PLANKS) || defined(_IRON) || defined(_PLASTER)
+            #define SIMPLE_SURFACE 1
+        #endif
+
         half4 DistrictFragment(DistrictVaryings i) : SV_Target
         {
             float3 p = i.world;
@@ -430,7 +434,15 @@ Shader "Labyrinth/Tide and Timber"
             float away = length(eye);
             eye /= max(1e-3, away);
             float3 n = normalize(i.normal);
-            uint family = i.coating & 7u;
+            #if defined(_PLANKS)
+                uint family = 1u;
+            #elif defined(_IRON)
+                uint family = 2u;
+            #elif defined(_PLASTER)
+                uint family = 0u;
+            #else
+                uint family = i.coating & 7u;
+            #endif
             half3 baseColor = i.albedo.rgb;
             half3 sheen = 0;
             Matter m;
@@ -468,9 +480,19 @@ Shader "Labyrinth/Tide and Timber"
                 half alpha = leaf.cover;
             #else
                 half alpha = 1;
-                uint kind = (i.coating >> 7u) & 15u, skin = (i.coating >> 11u) & 31u, saw = (i.coating >> 16u) & 31u;
-                uint bond = (i.coating >> 21u) & 3u;
-                #if defined(_PLAIN)
+                uint kind = (i.coating >> 7u) & 15u, saw = (i.coating >> 16u) & 31u;
+                // DistrictCorner.Coat agrees on all three vertices. Use the
+                // same Dress, contacts and light with a constant scan.
+                #if defined(_PLANKS)
+                    uint skin = SKIN_PLANKS + 1u, bond = 0u;
+                #elif defined(_IRON)
+                    uint skin = SKIN_IRON + 1u, bond = 0u;
+                #elif defined(_PLASTER)
+                    uint skin = SKIN_PLASTER + 1u, bond = 0u;
+                #else
+                    uint skin = (i.coating >> 11u) & 31u, bond = (i.coating >> 21u) & 3u;
+                #endif
+                #if defined(SIMPLE_SURFACE)
                     uint body = 0u;
                 #else
                     uint body = (i.coating >> 4u) & 7u;
@@ -481,7 +503,7 @@ Shader "Labyrinth/Tide and Timber"
                 float2 px = ddx(panel), py = ddy(panel);
                 float direct = 1;
                 half wheel = 0;
-                #if !defined(_PLAIN)
+                #if !defined(SIMPLE_SURFACE)
                 if (body != 0u)
                 {
                     m.rough = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, m.shelter);
@@ -495,6 +517,7 @@ Shader "Labyrinth/Tide and Timber"
                     return half4(Develop(Through(Pane(p, n, eye, panel, saw, 1), p)), 1);
                 else
                 #endif
+                #if !defined(_IRON)
                 if (kind == 15u && family == 2u)
                 {
                     // Open basins mirror the sky. A sharpening trough on
@@ -512,9 +535,11 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = .10 + .60 * covered;
                     if (covered > 0) sheen += LampGlint(p, i.clip, n, eye) * covered;
                 }
-                else if (skin != 0u)
+                else
+                #endif
+                if (skin != 0u)
                 {
-                    #if !defined(_PLAIN)
+                    #if !defined(SIMPLE_SURFACE)
                         if ((i.coating & 8u) != 0u) wheel = Spray(p);
                     #endif
                     Clad c;
@@ -527,9 +552,11 @@ Shader "Labyrinth/Tide and Timber"
                     c.roofed = (i.coating & (1u << 24u)) != 0u;
                     c.world = p; c.normal = n;
                     c.dye = baseColor;
-                    [branch] if (kind == 3u && family == 0u)
-                        return half4(Develop(Through(Opening(c, px, py, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
-                    Clothed o = Dress(c, half3(wheel, 0, 0));
+                    #if !defined(_PLASTER)
+                        [branch] if (kind == 3u && family == 0u)
+                            return half4(Develop(Through(Opening(c, px, py, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
+                    #endif
+                    Clothed o = Dress(c, px, py, half3(wheel, 0, 0));
                     // A coloured metal keeps its colour, where iron only mirrors the sky.
                     half most = max(o.albedo.r, max(o.albedo.g, o.albedo.b)), hue = saturate(1.6 - 1.6 * min(o.albedo.r, min(o.albedo.g, o.albedo.b)) / max(most, 1e-3) - .3);
                     m.albedo = o.albedo * (1 - .8 * o.metal * (1 - .6 * hue));
@@ -574,7 +601,7 @@ Shader "Labyrinth/Tide and Timber"
                 float edge = 1 - saturate(dot(n, eye));
                 edge *= edge * edge;
                 half3 above = AmbientLight(float3(0, 1, 0), m.shelter);
-                #if !defined(_PLAIN)
+                #if !defined(SIMPLE_SURFACE)
                 if (body == 1u)
                 {
                     // Red light travels farther through skin at the terminator.
@@ -615,7 +642,7 @@ Shader "Labyrinth/Tide and Timber"
                     half3 behind = Dome(float3(-eye.x, abs(eye.y), -eye.z), 2) * lerp(1, .8, saturate(eye.y * 25));
                     lit = lerp(behind, lit, lerp(1, .022 / (.022 + Widened(p)), open));
                 }
-                #if !defined(_PLAIN)
+                #if !defined(SIMPLE_SURFACE)
                 if (family == 5u)
                 {
                     // An open flame burns by day. A lantern waits for dusk. The
@@ -651,7 +678,7 @@ Shader "Labyrinth/Tide and Timber"
             // _PLAIN is for meshes DistrictCorner.Plain accepts throughout.
             // It draws the same picture without carrying the water, glass and
             // skin code, which costs registers even where no pixel runs it.
-            #pragma multi_compile_local _ _FOLIAGE _PLAIN
+            #pragma multi_compile_local _ _FOLIAGE _PLAIN _PLANKS _IRON _PLASTER
             #pragma multi_compile_instancing
             #pragma multi_compile _ _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP

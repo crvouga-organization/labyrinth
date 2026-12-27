@@ -48,6 +48,7 @@ Shader "Labyrinth/Plant"
             [branch] if (distance(foot, _CoverGather.xyz) < _CoverGather.w + 1)
             for (int k = 0; k < 8; k++)
             {
+                if (_CoverPress[k].w == 0) break;
                 float2 d = p.xz - _CoverPress[k].xz;
                 float near = length(d), pressed = saturate(1.2 - near / max(.01, _CoverPress[k].w)) * step(abs(foot.y - _CoverPress[k].y), 1.2);
                 push += d / max(.05, near) * pressed * .42;

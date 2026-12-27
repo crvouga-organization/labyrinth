@@ -171,6 +171,10 @@ namespace Labyrinth.Rendering
         }
     }
 
+    // Ordered like the sections of a finished mesh. An ordinary section
+    // may contain any finish, including glass, flame and moving water.
+    internal enum Coating { Ordinary, Planks, Iron, Plaster, Count }
+
     // The mesh uploads this 32-byte layout directly. Tint and material stay
     // in COLOR. TEXCOORD0 holds four normalized bytes, including exact zero
     // at the roots of fronds and at their attachments to masonry.
@@ -198,6 +202,21 @@ namespace Labyrinth.Rendering
         // LeafFlex holds the cut and lean of its grain where nothing sways.
         // On a leaf card Wheel names the scanned leaf.
         public bool Plain => Material != 5 && Material != 6 && Material != 7 && Wheel == 0 && ((Detail >> 2) & 15) != 9;
+        // Only a fixed family and scan may take the corresponding shorter
+        // shader. Keep the dye, grain, cut and shelter of each individual face.
+        public Coating Coat
+        {
+            get
+            {
+                if (Wheel != 0) return Coating.Ordinary;
+                int kind = (Detail >> 2) & 15, skin = Pigment & 31;
+                if (kind == 9) return Coating.Ordinary;
+                if (finish == 1 && skin == Finishes.Planks + 1) return Coating.Planks;
+                if (finish == 2 && skin == Finishes.Iron + 1 && kind != 15) return Coating.Iron;
+                if (finish == 0 && skin == Finishes.Plaster + 1 && kind != 3) return Coating.Plaster;
+                return Coating.Ordinary;
+            }
+        }
 
         public DistrictCorner(in Vertex v, PigmentRows dyes, byte flex, bool wheel, byte leafCorner = 0,
                               bool bark = false, bool meadow = false, byte panel = 0, byte hem = 0,

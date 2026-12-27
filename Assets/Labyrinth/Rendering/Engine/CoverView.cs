@@ -43,6 +43,7 @@ namespace Labyrinth.Rendering
         readonly MaterialPropertyBlock[] parts = new MaterialPropertyBlock[Scans.Count];
         readonly Matrix4x4[] places = new Matrix4x4[Batch];
         readonly Vector4[] presses = new Vector4[ContactShade.Most];
+        int pressing = -1;
         readonly Plane[] frustum = new Plane[6];
         readonly Func<V, V, bool> box;
         Skyline hills;
@@ -185,27 +186,13 @@ namespace Labyrinth.Rendering
             GeometryUtility.CalculateFrustumPlanes(camera, frustum);
 
             float pixel = 2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Max(1, camera.scaledPixelHeight);
-            view.x = pixel;
-            grass.SetVector(Pixel, view);
-            tuft.SetVector(Pixel, view);
-            for (int i = 0; i < presses.Length; i++)
+            if (view.x != pixel)
             {
-                var p = i < contacts.Weights ? contacts.Loads[i] : new System.Numerics.Vector4(0, -999, 0, .5f);
-                presses[i] = new Vector4(p.X, p.Y, p.Z, p.W);
+                view.x = pixel;
+                grass.SetVector(Pixel, view);
+                tuft.SetVector(Pixel, view);
             }
-            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
-            for (int i = 0; i < Mathf.Min(presses.Length, contacts.Weights); i++)
-            {
-                Vector3 reach = Vector3.one * (1.3f * presses[i].w);
-                low = Vector3.Min(low, (Vector3)presses[i] - reach); high = Vector3.Max(high, (Vector3)presses[i] + reach);
-            }
-            Vector4 gather = contacts.Weights == 0 ? new Vector4(0, -999, 0, 0) : (low + high) / 2;
-            if (contacts.Weights > 0) gather.w = (high - low).magnitude / 2 + 1.2f;
-            foreach (var material in new[] { grass, tuft, green })
-            {
-                material.SetVector(Gather, gather);
-                material.SetVectorArray(Press, presses);
-            }
+            Footprints(contacts);
             CoverBlades.Choose(eye, map, box, tiles);
             for (int l = 0; l < blades.Length; l++)
             {
@@ -235,6 +222,38 @@ namespace Labyrinth.Rendering
                     if (n == Batch) { Draw(solid, mesh, n); n = 0; }
                 }
                 if (n > 0) Draw(solid, mesh, n);
+            }
+        }
+
+        void Footprints(ContactShade contacts)
+        {
+            bool changed = pressing != contacts.Weights;
+            for (int i = 0; i < contacts.Weights; i++)
+            {
+                var p = contacts.Loads[i];
+                var load = new Vector4(p.X, p.Y, p.Z, p.W);
+                changed |= !presses[i].Equals(load);
+                presses[i] = load;
+            }
+            if (!changed) return;
+            pressing = contacts.Weights;
+            // All three shaders stop at the first unused slot.
+            if (pressing < presses.Length) presses[pressing] = Vector4.zero;
+            Vector3 low = Vector3.positiveInfinity, high = Vector3.negativeInfinity;
+            for (int i = 0; i < pressing; i++)
+            {
+                Vector3 reach = Vector3.one * (1.3f * presses[i].w);
+                low = Vector3.Min(low, (Vector3)presses[i] - reach); high = Vector3.Max(high, (Vector3)presses[i] + reach);
+            }
+            Vector4 gather = pressing == 0 ? new Vector4(0, -999, 0, 0) : (low + high) / 2;
+            if (pressing > 0) gather.w = (high - low).magnitude / 2 + 1.2f;
+            Bend(grass);
+            Bend(tuft);
+            Bend(green);
+            void Bend(Material material)
+            {
+                material.SetVector(Gather, gather);
+                material.SetVectorArray(Press, presses);
             }
         }
 

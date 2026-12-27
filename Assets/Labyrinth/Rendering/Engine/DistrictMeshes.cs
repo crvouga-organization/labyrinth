@@ -39,9 +39,19 @@ namespace Labyrinth.Rendering
         int asked, lit;
         System.Numerics.Vector3 litFrom;
 
+        // A level can lose a whole coating as its small faces disappear.
+        // Keep that information alongside the native mesh, even after the
+        // browser has returned the CPU buffers to the loading pool.
+        internal sealed class Batch
+        {
+            public readonly Mesh Mesh;
+            public readonly int Mask;
+            public Batch(Mesh mesh, int mask) { Mesh = mesh; Mask = mask; }
+        }
+
         internal sealed class Piece
         {
-            public readonly Mesh[] Levels;
+            public readonly Batch[] Levels;
             public readonly System.Numerics.Vector3 Low, High;
             public readonly Material Skin;
             public bool Changes
@@ -55,15 +65,15 @@ namespace Labyrinth.Rendering
                 }
             }
             public Model Model;     // until the far levels are made
-            public Piece(Mesh whole, Model model, Material skin)
+            public Piece(Batch whole, Model model, Material skin)
             {
-                Levels = new Mesh[model.Levels.Length];
+                Levels = new Batch[model.Levels.Length];
                 Levels[0] = whole; Low = model.Low; High = model.High; Skin = skin; Model = model;
             }
             // One whose levels were all made and sent while the island loaded.
             public Piece(Model model, Material skin)
             {
-                Levels = Array.ConvertAll(model.Carried, one => (Mesh)one);
+                Levels = Array.ConvertAll(model.Carried, one => (Batch)one);
                 Low = model.Low; High = model.High; Skin = skin;
             }
         }
@@ -132,6 +142,10 @@ namespace Labyrinth.Rendering
 
         public Material Foliage { get; }
         public Material Plain { get; }
+        public Material[] Surfaces { get; }
+        const int Simple = 1 << (int)Coating.Count;
+        readonly Material[][] bindings = new Material[2 * Simple][];
+        Material[] Bindings(Batch batch, Material fallback) => bindings[batch.Mask | (fallback == Plain ? Simple : 0)];
         // Land has a shader of its own.
         public Material Ground;
         // Water that a run lets in. Let go of with the rest.
@@ -167,6 +181,25 @@ namespace Labyrinth.Rendering
                 Foliage.SetShaderPassEnabled(SceneDepth.Tag, false);
                 Plain = new Material(material) { name = "Ground, stone and timber" };
                 Plain.EnableKeyword("_PLAIN");
+                Material Scan(string label, string keyword)
+                {
+                    var variant = new Material(material) { name = label };
+                    variant.EnableKeyword(keyword);
+                    return variant;
+                }
+                Surfaces = new[] { material, Scan("Planks", "_PLANKS"), Scan("Iron", "_IRON"),
+                    Scan("Plaster", "_PLASTER"), Plain };
+                // Bindings are shared across pieces. Changing level needs
+                // neither a material allocation nor a readback from Unity.
+                for (int mask = 1; mask < bindings.Length; ++mask)
+                {
+                    int n = 0;
+                    for (int i = 0; i < (int)Coating.Count; ++i) n += mask >> i & 1;
+                    var row = bindings[mask] = new Material[n];
+                    for (int i = 0, at = 0; i < (int)Coating.Count; ++i)
+                        if ((mask & (1 << i)) != 0)
+                            row[at++] = i == 0 && (mask & Simple) != 0 ? Plain : Surfaces[i];
+                }
             }
             pigments = new PigmentRows(tiles);
         }
@@ -211,7 +244,11 @@ namespace Labyrinth.Rendering
                 }
                 var levels = (pieces[i] = new Piece(models[i], skin)).Levels;
                 for (int k = 0; k < levels.Length; k++)
-                    if (levels[k] && (k == 0 || levels[k] != levels[k - 1])) { levels[k].name = name; Own(levels[k]); }
+                    if (levels[k] != null && (k == 0 || levels[k] != levels[k - 1]))
+                    {
+                        levels[k].Mesh.name = name;
+                        Own(levels[k].Mesh);
+                    }
             }
             return pieces;
         }
@@ -240,29 +277,40 @@ namespace Labyrinth.Rendering
                 for (int k = 1; k < levels.Length; k++)
                 {
                     piece.Levels[k] = levels[k] == levels[k - 1] ? piece.Levels[k - 1] :
-                        levels[k].Faces.Length == 0 ? null : Upload(piece.Levels[0].name, levels[k]);
+                        levels[k].Faces.Length == 0 ? null : Upload(piece.Levels[0].Mesh.name, levels[k]);
                     yield return 0;
                 }
                 piece.Model = null;
             }
         }
 
-        Mesh Upload(string name, Shape shape)
+        Batch Upload(string name, Shape shape)
         {
-            var mesh = Send(name, shape);
-            Own(mesh);
-            return mesh;
+            var batch = Send(name, shape);
+            Own(batch.Mesh);
+            return batch;
         }
 
         // Whoever asks for it has to let go of it.
-        internal static Mesh Send(string name, Shape shape)
+        internal static Batch Send(string name, Shape shape)
         {
             var mesh = Blank(name, shape.Corners.Length, shape.Faces.Length);
             var extent = new DistrictExtent();
             foreach (var corner in shape.Corners) extent.Include(corner.Position);
             mesh.SetVertexBufferData(shape.Corners, 0, 0, shape.Corners.Length);
-            mesh.SetIndices(shape.Faces, MeshTopology.Triangles, 0, false);
-            return Complete(mesh, extent);
+            Span<int> counts = stackalloc int[(int)Coating.Count];
+            var faces = shape.GroupFaces(counts);
+            int mask = 0, sections = 0;
+            for (int i = 0; i < counts.Length; ++i)
+                if (counts[i] != 0) { mask |= 1 << i; ++sections; }
+            mesh.subMeshCount = sections;
+            for (int i = 0, first = 0, part = 0; i < counts.Length; ++i)
+            {
+                if (counts[i] == 0) continue;
+                mesh.SetIndices(faces, first, counts[i], MeshTopology.Triangles, part++, false);
+                first += counts[i];
+            }
+            return new Batch(Complete(mesh, extent), mask);
         }
 
         public void PlaceLights(Chunk chunk, Transform parent, Vector3 origin)
@@ -361,7 +409,11 @@ namespace Labyrinth.Rendering
         }
 
         // One that somebody else has filled.
-        public void Own(Mesh mesh) { owned.Add(mesh); Triangles += mesh.GetIndexCount(0) / 3; }
+        public void Own(Mesh mesh)
+        {
+            owned.Add(mesh);
+            for (int i = 0; i < mesh.subMeshCount; ++i) Triangles += mesh.GetIndexCount(i) / 3;
+        }
 
         Mesh Begin(string name, int vertices, int indices)
         {
@@ -391,11 +443,14 @@ namespace Labyrinth.Rendering
             var bounds = new Bounds();
             bounds.SetMinMax(new Vector3(lo.X, lo.Y, lo.Z), new Vector3(hi.X, hi.Y, hi.Z));
             bounds.Expand(0.54f);
-            var section = mesh.GetSubMesh(0);
-            section.bounds = bounds;
-            section.firstVertex = 0;
-            section.vertexCount = mesh.vertexCount;
-            mesh.SetSubMesh(0, section, MeshUpdateFlags.DontRecalculateBounds);
+            for (int i = 0; i < mesh.subMeshCount; ++i)
+            {
+                var section = mesh.GetSubMesh(i);
+                section.bounds = bounds;
+                section.firstVertex = 0;
+                section.vertexCount = mesh.vertexCount;
+                mesh.SetSubMesh(i, section, MeshUpdateFlags.DontRecalculateBounds);
+            }
             mesh.bounds = bounds;
             mesh.UploadMeshData(true);
             return mesh;
@@ -439,7 +494,9 @@ namespace Labyrinth.Rendering
             var shift = new System.Numerics.Vector3(local.x, local.y, local.z);
             foreach (var piece in pieces)
             {
-                var one = Node(piece.Levels[0], parent, local, piece.Skin, shadows);
+                var first = piece.Levels[0];
+                var one = Node(first.Mesh, parent, local, piece.Skin, shadows);
+                if (first.Mask != 1) one.sharedMaterials = Bindings(first, piece.Skin);
                 var stands = new Standing(one, piece, shift);
                 // The browser already has every level. A mesh shared by all
                 // distances still needs sight and shadow tests, but no swaps.
@@ -481,8 +538,15 @@ namespace Labyrinth.Rendering
                 var next = one.Piece.Levels[level];
                 one.Level = level;
                 if (next == old) continue;
-                if (next) one.Filter.sharedMesh = next;
-                one.Renderer.enabled = next;
+                if (next != null)
+                {
+                    one.Filter.sharedMesh = next.Mesh;
+                    // Unity draws the last section twice if an extra
+                    // material survives from a more detailed level.
+                    if (one.Piece.Skin != Ground && (old == null || old.Mask != next.Mask))
+                        one.Renderer.sharedMaterials = Bindings(next, one.Piece.Skin);
+                }
+                one.Renderer.enabled = next != null;
             }
         }
 
@@ -550,7 +614,8 @@ namespace Labyrinth.Rendering
         {
             Finish();
             if (Foliage) Object.Destroy(Foliage);
-            if (Plain) Object.Destroy(Plain);
+            if (Surfaces != null)
+                for (int i = 1; i < Surfaces.Length; ++i) Object.Destroy(Surfaces[i]);
             if (Stream) Object.Destroy(Stream);
             if (Dust) Object.Destroy(Dust);
             DropGrowth();

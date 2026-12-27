@@ -12,6 +12,53 @@ namespace Labyrinth.Rendering
         // The corners where this surface meets its neighbours. They stay.
         public readonly bool[] Seam;
         public Shape(DistrictCorner[] corners, int[] faces, bool[] seam = null) { Corners = corners; Faces = faces; Seam = seam; }
+
+        // One lamp or pane of glass must not make a whole deck shade as if
+        // it could be either. Separate complete triangles at upload, after
+        // reduction. Keep the original topology, seams and level thresholds.
+        // Count indices, not vertices. Any disagreement keeps the entire
+        // triangle on the general path, independent of the provoking vertex.
+        public int[] GroupFaces(Span<int> counts)
+        {
+            counts.Clear();
+            if (Corners[0].Material == 7)
+            {
+                counts[0] = Faces.Length;
+                return Faces;
+            }
+            int Pass(int i)
+            {
+                var pass = Corners[Faces[i]].Coat;
+                return pass != Coating.Ordinary && pass == Corners[Faces[i + 1]].Coat &&
+                    pass == Corners[Faces[i + 2]].Coat ? (int)pass : 0;
+            }
+            for (int i = 0; i < Faces.Length; i += 3) counts[Pass(i)] += 3;
+            // A few hoops on a barrel don't warrant extra draws in every
+            // pass. Even a small number of wall panels can fill the window.
+            for (int i = 1; i < counts.Length; ++i)
+            {
+                if (counts[i] == Faces.Length) return Faces;
+                if (counts[i] >= 3 * (i == (int)Coating.Plaster ? 24 : 160)) continue;
+                counts[0] += counts[i];
+                counts[i] = 0;
+            }
+            if (counts[0] == Faces.Length) return Faces;
+            Span<int> starts = stackalloc int[(int)Coating.Count];
+            starts[0] = 0;
+            for (int i = 1; i < counts.Length; ++i) starts[i] = starts[i - 1] + counts[i - 1];
+            var ordered = new int[Faces.Length];
+            for (int i = 0; i < Faces.Length; i += 3)
+            {
+                int pass = Pass(i);
+                if (counts[pass] == 0) pass = 0;
+                int at = starts[pass];
+                ordered[at] = Faces[i];
+                ordered[at + 1] = Faces[i + 1];
+                ordered[at + 2] = Faces[i + 2];
+                starts[pass] += 3;
+            }
+            return ordered;
+        }
     }
 
     // Which level a surface shows. The game and the offline viewer ask here.

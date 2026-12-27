@@ -278,7 +278,9 @@ float4 Coils(float2 at, float h, float wall, float mid, float fine, float pixel,
     return float4(way * (sin(turn) * .62 * within * (1 - out0)) - rim, (within * (.5 - .5 * cos(turn)) + .8 * ground) * (1 - out0), out0);
 }
 
-Clothed Dress(Clad c, half3 turn)
+// Take both panel derivatives before branching on the finish. Reuse the
+// same measured spans for the grain and the wear along a board's edges.
+Clothed Dress(Clad c, float2 px, float2 py, half3 turn)
 {
     Clothed o;
     // Whatever is laid in courses stands still, and is laid in the ground's own metres.
@@ -350,6 +352,12 @@ Clothed Dress(Clad c, half3 turn)
     }
     if (painted) { uv = uv.yx; ux = ux.yx; uy = uy.yx; grow = 1.25; }
     float seam = 1, sawn = float(c.cut) * .619;
+    float2 spans = 0;
+    if (piece && !laid)
+    {
+        float gain = 1 / max(1e-9, abs(px.x * py.y - py.x * px.y));
+        spans = float2(length(c.dx * py.y - c.dy * px.y), length(c.dy * px.x - c.dx * py.x)) * gain;
+    }
     if (planks && board)
     {
         // One plank of the scan to a board, clear of its joints. A face too wide
@@ -358,9 +366,6 @@ Clothed Dress(Clad c, half3 turn)
         const float lo = .295, wide = .225;
         grow = 1.7;
         float scale = _LabSkinRate[SKIN_PLANKS].x * grow, one = wide / scale;
-        float2 px = ddx(c.panel), py = ddy(c.panel);
-        float gain = 1 / max(1e-9, abs(px.x * py.y - py.x * px.y));
-        float2 spans = float2(length(c.dx * py.y - c.dy * px.y), length(c.dy * px.x - c.dx * py.x)) * gain;
         // The grain runs the long way.
         bool tall = spans.x < spans.y;
         float broad = max(.005, round(min(spans.x, spans.y) * 200) * .005), count = max(1, ceil(broad / one - .3));
@@ -403,7 +408,8 @@ Clothed Dress(Clad c, half3 turn)
     half height = a.a;
     // A dressed face keeps little of the quarry. Pottery, wax, bone and rubbed marble keep next to nothing.
     half fired = lime && c.kind == 0u && by.area == 0u ? rubbed ? .45 : .85 : 0;
-    a.rgb = lerp(a.rgb, ScanMean(c.skin).rgb * (.86 + .28 * height), lime ? fired : by.dressed);
+    half4 mean = ScanMean(c.skin);
+    a.rgb = lerp(a.rgb, mean.rgb * (.86 + .28 * height), lime ? fired : by.dressed);
     slope *= 1 - (lime ? fired : .8 * by.dressed);
 
     // Metres to the nearest edge of the piece.
@@ -422,10 +428,6 @@ Clothed Dress(Clad c, half3 turn)
     }
     else if (piece)
     {
-        float2 px = ddx(c.panel), py = ddy(c.panel);
-        float turned = px.x * py.y - py.x * px.y;
-        float gain = 1 / max(1e-9, abs(turned));
-        float2 spans = float2(length(c.dx * py.y - c.dy * px.y), length(c.dy * px.x - c.dx * py.x)) * gain;
         float2 rim = min(c.panel, 1 - c.panel) * spans;
         edge = min(seam, min(rim.x, rim.y));
         // Too small to see: spread the joint over the pixel.
@@ -437,7 +439,6 @@ Clothed Dress(Clad c, half3 turn)
     if (rubbed) nature.y = 1;
 
     // The dye, no brighter than earth and mineral colours were.
-    half4 mean = ScanMean(c.skin);
     if (by.area != 0u && !lime) mean.a = .85;
     const half3 weigh = half3(.2126, .7152, .0722);
     half grey = max(.004, dot(c.dye, weigh)), own = dot(mean.rgb, weigh);
@@ -592,9 +593,9 @@ Clothed Dress(Clad c, half3 turn)
         // An open joint is a dark line with earth in it, broken where the
         // arris has gone.
         // Small dressed stones are set closer than quarry blocks.
-        if (!laid)
+        if (!laid && !board && !tile)
         {
-            float2 reach = 1 / max(1e-4, float2(length(float2(ddx(c.panel.x), ddy(c.panel.x))), length(float2(ddx(c.panel.y), ddy(c.panel.y)))));
+            float2 reach = 1 / max(1e-4, sqrt(px * px + py * py));
             least = min(reach.x, reach.y) * length(c.dx);
         }
         half joint = smoothstep(-.002, board ? .006 : tile ? .012 : clamp(least * .045, .006, .034) * (.6 + .8 * mid), edge);

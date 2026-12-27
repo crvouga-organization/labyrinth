@@ -167,6 +167,10 @@ namespace Labyrinth.Rendering
             yield return "ground shelter";
             Wide(SceneQuality.At(SceneQuality.Default).Sky);
             for (int i = 0; i < Surfaces.Count; i++) Scan(i, Surfaces.Metres((Skin)i), Surfaces.Relief((Skin)i), i);
+            // The scan scale and layer belong to the mounted library. Wind,
+            // daylight and the camera do not change this table.
+            for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
+            Shader.SetGlobalVectorArray(Skins, rates);
             Open(Own(DistrictView.MakeMaterial("LabyrinthSea")));
             yield return "open sea";
             foreach (object _ in WaterMeshes.Open(water, root, stream, cobble, owned)) yield return "brooks";
@@ -272,7 +276,7 @@ namespace Labyrinth.Rendering
         static Vector4 Read(System.Numerics.Vector4 v) => new Vector4(v.X, v.Y, v.Z, v.W);
 
         // How a scanned surface is laid: tiles a metre, relief, its layer.
-        public void Scan(int skin, float metres, float relief, int layer) =>
+        void Scan(int skin, float metres, float relief, int layer) =>
             Facts.Values[FrameFacts.Rates + skin] = new System.Numerics.Vector4(1 / metres, relief, layer, 0);
 
         public void Show(in Daylight light, Point wind, double seconds, Camera camera)
@@ -298,8 +302,6 @@ namespace Labyrinth.Rendering
             Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, Mathf.Log(2048f / skies[0].width, 2),
                 2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Max(1, camera.scaledPixelHeight));
             for (int i = 0; i < names.Length; i++) Shader.SetGlobalVector(names[i], Read(Facts.Values[i]));
-            for (int i = 0; i < rates.Length; i++) rates[i] = Read(Facts.Values[FrameFacts.Rates + i]);
-            Shader.SetGlobalVectorArray(Skins, rates);
             Shader.SetGlobalVector(Glow, Read(Facts.Values[FrameFacts.Glow]));
             var land = Facts.Values[FrameFacts.Land];
             falling.enabled = light.Rain > 0 || land.X * land.Z > 0 || land.Y * land.Z > 0;

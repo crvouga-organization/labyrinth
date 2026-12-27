@@ -275,6 +275,8 @@ half Beside(float3 p)
     [branch] if (distance(p, _LabGather.xyz) < _LabGather.w)
         for (int k = 0; k < 8; k++)
         {
+            // FrameFacts.Standing packs active contacts before empty ones.
+            if (_LabStand[k].y == -999) break;
             float3 d = p - _LabStand[k].xyz;
             float r = _LabStand[k].w, trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
             float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);

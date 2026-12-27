@@ -244,6 +244,7 @@ Shader "Labyrinth/Cover"
             [branch] if (distance(foot, _CoverGather.xyz) < _CoverGather.w)
                 for (int k = 0; k < 8; k++)
                 {
+                    if (_CoverPress[k].w == 0) break;
                     float2 d = root - _CoverPress[k].xz;
                     float near = length(d), push = saturate(1.25 - near / max(.01, _CoverPress[k].w)) * step(abs(foot.y - _CoverPress[k].y), 1.2);
                     lean += d / max(.05, near) * push * 1.5;
@@ -434,6 +435,7 @@ Shader "Labyrinth/Cover"
             [branch] if (distance(foot, _CoverGather.xyz) < _CoverGather.w)
                 for (int k = 0; k < 8; k++)
                 {
+                    if (_CoverPress[k].w == 0) break;
                     float2 d = root - _CoverPress[k].xz;
                     float near = length(d), push = saturate(1.25 - near / max(.01, _CoverPress[k].w)) * step(abs(foot.y - _CoverPress[k].y), 1.2);
                     lean += d / max(.05, near) * push * 1.2;

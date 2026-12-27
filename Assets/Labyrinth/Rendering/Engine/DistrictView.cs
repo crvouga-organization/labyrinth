@@ -147,6 +147,9 @@ namespace Labyrinth.Rendering
         IEnumerable<object> Build(IIsland island, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared, RunPlan plan,
                                   Func<Chunk, IEnumerable<Vector3>> repeat, MazeDrawing maze, DistrictModels models, WaterDrawing water)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            while (!BrowserShaders.Step()) yield return "shaders";
+#endif
             var tiles = new DistrictTiles(ingredients);
             SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
             textures = new DistrictTextures(SurfaceMaterial);
@@ -541,7 +544,7 @@ namespace Labyrinth.Rendering
 
         public void ShowContacts()
         {
-            textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
+            textures.ShowContacts(meshes.Surfaces, Contacts);
             nature.Standing(Contacts);
             cover.Show(camera, Contacts, nature.Land);
             props.Show(camera, parts);

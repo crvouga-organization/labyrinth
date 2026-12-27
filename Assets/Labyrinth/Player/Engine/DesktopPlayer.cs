@@ -494,6 +494,10 @@ namespace Labyrinth.Player
                 {
                     PageMemory.Mark(voyage == null ? "menu" : "between");
                     PageMemory.Due();
+#if UNITY_WEBGL && !UNITY_EDITOR
+                    if (opening == null && (Flow?.Busy == true || assembling != null))
+                        BrowserShaders.Step();
+#endif
                 }
                 if (assets != null && district == null)
                 {

@@ -218,6 +218,40 @@ namespace Labyrinth.Checks
             var wall = Whole(boards);
             var levels = Levels.Of(wall, new Reducer());
             Require(Alike(wall, levels[1]), "boards changed");
+            Span<int> counts = stackalloc int[(int)Coating.Count];
+            Require(wall.GroupFaces(counts) == wall.Faces && counts[(int)Coating.Planks] == wall.Faces.Length,
+                    "a timber wall gained a draw");
+
+            // Change just the last vertex of the first triangle to iron.
+            // A triangle sharing that corner belongs to the ordinary shader
+            // regardless of which corner supplies its flat attributes.
+            var metal = new Fittings.Vertex(wall.Corners[2].Position, V.UnitX, 0x7b5740, 2);
+            wall.Corners[2] = new DistrictCorner(metal, null);
+            var before = (int[])wall.Faces.Clone();
+            var grouped = wall.GroupFaces(counts);
+            Require(counts[0] == 6 && counts[(int)Coating.Planks] == before.Length - 6 && grouped.Length == before.Length &&
+                    wall.Faces.SequenceEqual(before), "mixed material changed the source mesh");
+            // Reverse the order of the two batches in the source. Each
+            // winding and both halves of every board have to come back.
+            var turned = new Shape(wall.Corners, before.Skip(6).Concat(before.Take(6)).ToArray());
+            Require(turned.GroupFaces(counts).SequenceEqual(before) && counts[0] == 6,
+                    "plank ordering lost a triangle or swapped its corners");
+            var tiny = new Shape(wall.Corners, before.Take(12).ToArray());
+            Require(tiny.GroupFaces(counts) == tiny.Faces && counts[0] == 12, "tiny plank patch gained a draw");
+
+            // Three panels with the same geometry, each using its own
+            // cladding. Reorder them and ensure each range is still exact.
+            var plaster = new Fittings.Vertex(V.Zero, V.UnitX, 0xddccb0, 0, DistrictPanels.Plaster);
+            var timber = wall.Corners[0];
+            var samples = new[] { new DistrictCorner(plaster, null), timber, new DistrictCorner(metal, null) };
+            Require(samples[0].Coat == Coating.Plaster && samples[1].Coat == Coating.Planks &&
+                    samples[2].Coat == Coating.Iron, "scan families and surface passes disagree");
+            var corners = Enumerable.Range(0, 9).Select(k => samples[k / 3]).ToArray();
+            var indices = Enumerable.Range(0, 9 * 160).Select(k => k % 9).ToArray();
+            grouped = new Shape(corners, indices).GroupFaces(counts);
+            Require(counts[0] == 0 && counts[1] == 480 && counts[2] == 480 && counts[3] == 480 &&
+                    grouped.Select((index, i) => index == (3 + i / 480 * 3) % 9 + i % 3).All(x => x),
+                    "a grouped panel lost identity or winding");
         }
 
         // Farther never means finer, and a level holds on at its edge.
