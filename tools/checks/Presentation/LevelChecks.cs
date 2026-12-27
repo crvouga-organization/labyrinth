@@ -19,6 +19,24 @@ namespace Labyrinth.Checks
             CheckBoards();
             CheckLevelRule();
             CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline(); CheckCoverBounds();
+            CheckPaintedCorner();
+        }
+
+        static void CheckPaintedCorner()
+        {
+            // Two copies of the same painted corner are both moving to
+            // the iron corner. The first brings its paint. The next must
+            // find that paint on the face that was just rewritten.
+            DistrictCorner Board(float x, float z, byte material = 1) =>
+                new DistrictCorner(new Fittings.Vertex(new V(x, 0, z), V.UnitY, 0x808080, material), null);
+            var corners = new[] { Board(0, 0, 2), Board(0, 1), Board(1, 1), Board(1, 0),
+                Board(.02f, .02f), Board(.02f, .02f) };
+            var faces = new[] { 0, 1, 4, 1, 2, 4, 2, 3, 5, 3, 0, 5 };
+            var fixedRing = new[] { true, true, true, true, false, false };
+            var reduced = new Reducer().Reduce(new Shape(corners, faces, fixedRing), .24f);
+            Require(reduced.Faces.SequenceEqual(new[] { 0, 1, 2, 1, 3, 2 }) && reduced.Corners.Length == 4 &&
+                reduced.Corners[2].Position == V.Zero && reduced.Corners[2].Material == 1 && reduced.Seam[2],
+                "A collapsed corner split its paint or took the metal underneath");
         }
 
         static void CheckCoverBounds()
