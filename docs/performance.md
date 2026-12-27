@@ -442,10 +442,14 @@ checks the ground and grass beneath them.
 
 The occupied height query carries the bed and water in metres through
 the same survey triangle and one-metre changes as the full sample.
-Construct a surface only where the foundations need it. The height query itself keeps
-no state between calls. Compare both levels bit for bit across
-occupied tile boundaries with `./lab check world --seed 7` and at the
-graded supports with `./lab check foundations`. Time court fitting and
+Construct a surface only where the foundations need it. Each occupied
+row of the chart holds 256 references to the same 16 m tiles used for
+writing and copying the survey. A replacement or removal changes the
+index at the same time, including when a trial road fails. The height
+query keeps no state between calls. Compare both levels bit for bit
+across occupied tile boundaries and check the four corners after an
+edit, replacement and rollback with `./lab check world --seed 7`. Check
+the same queries at the graded supports with `./lab check foundations`. Time court fitting and
 walking separately. Neither the stored chart nor its units change.
 
 When starting a court, reserve half the previous vertex and index

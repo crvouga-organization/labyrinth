@@ -301,7 +301,7 @@ namespace Labyrinth.World
                               "Water change beyond budget");
                     }
                 }
-                ground.Tiles.Add(key, tile);
+                ground.SetTile(key, tile);
             }
             return ground;
         }

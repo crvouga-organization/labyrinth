@@ -186,7 +186,7 @@ namespace Labyrinth.World
                 throw new InvalidOperationException("Changed ancient survey frame");
             var next = new Plan(Land, Region, shore, Offers, Failures) { Works = Works, Court = Court };
             foreach (var tile in Ground.Tiles)
-                next.Ground.Tiles.Add(tile.Key, (Change[])tile.Value.Clone());
+                next.Ground.SetTile(tile.Key, (Change[])tile.Value.Clone());
             next.Walls.AddRange(Walls);
             return next;
         }

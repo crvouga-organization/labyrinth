@@ -33,6 +33,32 @@ namespace Labyrinth.Checks
                 }
             }
             Match(new Point(1801, -1801));
+
+            // Four tiles meet at the origin. The diagonal takes half of
+            // each opposite corner. Replace an entire tile as when fitting
+            // water, then abandon a trial grade and check the old neighbour.
+            var grade = new Occupation();
+            grade.Edit(-1, -1).Rise = 50;
+            grade.Edit(0, 0).Rise = 150;
+            int origin = Occupation.Key(0, 0);
+            void Crossing(float rise, float waterRise)
+            {
+                float y = 0, level = 0;
+                grade.Grade(new Point(-.5f, -.5f), ref y, ref level, true, out _, out _);
+                Require(y == rise && level == waterRise, "Stale grade across a tile corner");
+                float fixedY = 0;
+                grade.Grade(new Point(-1, -1), ref fixedY, ref level, true, out _, out _);
+                Require(fixedY == .5f, "Replacing a tile moved the opposite bank");
+            }
+            Crossing(1, 0);
+            var next = new Change[Occupation.TileArea];
+            next[0] = new Change { Rise = -50, WaterRise = 100 };
+            grade.SetTile(origin, next);
+            Crossing(0, .5f);
+            grade.RemoveTile(origin);
+            Crossing(.25f, 0);
+            grade.Edit(0, 0).Rise = 50;
+            Crossing(.5f, 0);
         }
 
         // What the ground shader is told must be what the survey found: sand on

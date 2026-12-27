@@ -31,7 +31,7 @@ namespace Labyrinth.Checks
                 if (island.Road[i].Equals(plan.Port.Exit)) break;
             }
             var pads = new Occupation();
-            foreach (var tile in plan.Ground.Tiles) pads.Tiles.Add(tile.Key, (Change[])tile.Value.Clone());
+            foreach (var tile in plan.Ground.Tiles) pads.SetTile(tile.Key, (Change[])tile.Value.Clone());
             Surface Before(Point p) => pads.Apply(plan.Natural(p), p);
 
             Settlement.FitApproaches(town);
