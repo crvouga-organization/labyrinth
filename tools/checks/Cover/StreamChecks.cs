@@ -42,7 +42,12 @@ namespace Labyrinth.Checks
             CheckTiles(moved);
             Require(streamed.Follow(landing, 1500, out changed) && changed,
                 "A turn back accepted an incomplete grass map");
-            foreach (Point at in new[] { landing, moved, road, road + new Point(-.5f, 0), landing })
+            Require(streamed.Restored == 1500, "Turning back surveyed the same ground again");
+            // Visit different sites with the very same wrapping texture
+            // addresses. Only the last displaced strip still belongs here.
+            Point east = new Point(CoverMap.Metres, 0);
+            foreach (Point at in new[] { landing, moved, road, road + new Point(-.5f, 0),
+                                        landing, landing + east, landing + east * 2, landing })
             {
                 var fresh = new CoverMap(survey);
                 fresh.Fill(at);
@@ -55,7 +60,8 @@ namespace Labyrinth.Checks
                 CheckTiles(at);
                 Require(streamed.Lay.SequenceEqual(fresh.Lay) && streamed.Facts.SequenceEqual(fresh.Facts) &&
                     streamed.Sward.SequenceEqual(fresh.Sward), "A previous view left stale heights, soil or grass");
-                Require(streamed.Follow(at, 1500, out changed) && !changed, "Resting rewrote the grass map");
+                Require(streamed.Follow(at, 1500, out changed) && !changed && streamed.Restored == 0,
+                    "Resting rewrote the grass map");
             }
         }
 

@@ -342,6 +342,18 @@ namespace Labyrinth.Rendering
         public readonly byte[] Sward = new byte[4 * Side * Side];
         readonly CoverSurvey survey;
         readonly int[] owner = new int[2 * Side * Side];
+        // A half-metre step replaces a strip at the opposite edge. Keep
+        // that strip's exact bits for the walk back. The survey and stone
+        // footprints are fixed for the lifetime of this map. A different
+        // island always has a new map. One previous occupant costs 864 KiB.
+        struct Channel
+        {
+            public ushort Lay;
+            public byte Facts, Sward;
+        }
+        readonly Channel[] prior = new Channel[4 * Side * Side];
+        readonly int[] previous = new int[2 * Side * Side];
+        internal int Restored { get; private set; }
         int x0 = int.MinValue, z0, next;
 
         // Blade tiles and their four height samples wrap with the textures.
@@ -358,6 +370,7 @@ namespace Labyrinth.Rendering
         {
             this.survey = survey;
             Array.Fill(owner, int.MinValue);
+            Array.Fill(previous, int.MinValue);
         }
 
         static int Wrap(int i) => ((i % Side) + Side) % Side;
@@ -367,6 +380,7 @@ namespace Labyrinth.Rendering
         {
             int x = (int)Floor(eye.X / Texel) - Side / 2, z = (int)Floor(eye.Z / Texel) - Side / 2;
             changed = false;
+            Restored = 0;
             bool moved = x != x0 || z != z0;
             bool complete = next == Side * Side;
             if (!moved && complete) return true;
@@ -391,8 +405,7 @@ namespace Labyrinth.Rendering
                         return false;
                     }
                     if (!changed) Array.Clear(patches, 0, patches.Length);
-                    Read(i, j, at);
-                    owner[2 * at] = i; owner[2 * at + 1] = j;
+                    Replace(i, j, at);
                     changed = true;
                 }
             }
@@ -402,6 +415,29 @@ namespace Labyrinth.Rendering
 
         // The whole square at once, for offline pictures.
         public void Fill(Point eye) => Follow(eye, int.MaxValue, out _);
+
+        void Replace(int i, int j, int at)
+        {
+            int p = 2 * at;
+            bool restore = previous[p] == i && previous[p + 1] == j;
+            if (owner[p] != int.MinValue)
+            {
+                previous[p] = owner[p]; previous[p + 1] = owner[p + 1];
+                for (int k = at * 4; k < at * 4 + 4; k++)
+                {
+                    var current = new Channel { Lay = Lay[k], Facts = Facts[k], Sward = Sward[k] };
+                    if (restore)
+                    {
+                        var saved = prior[k];
+                        Lay[k] = saved.Lay; Facts[k] = saved.Facts; Sward[k] = saved.Sward;
+                    }
+                    prior[k] = current;
+                }
+            }
+            if (restore) Restored++;
+            else Read(i, j, at);
+            owner[p] = i; owner[p + 1] = j;
+        }
 
         void Read(int i, int j, int at)
         {
