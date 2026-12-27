@@ -83,6 +83,7 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
     getQueryParameter(id, param) { return param === this.QUERY_RESULT_AVAILABLE ? true : id * 2e6; }
     deleteQuery(id) { disposed.push(id); }
     viewport() {}
+    colorMask() {}
     useProgram() {}
     getUniformLocation() { return {}; }
     uniform3fv(location, values, offset, length) { assert.equal(length, 3); assert.equal(offset, 2); }
@@ -123,10 +124,12 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
         assert.equal(gl.getProgramParameter(program, 4), 1);
       }
       gl.viewport(0, 0, 512, 512);
+      gl.colorMask(false, false, false, false);
       if (stamp === 50) gl.useProgram(overlay);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.viewport(0, 0, 2560, 1440);
       gl.drawRangeElements(gl.TRIANGLES, 0, 6, 6);
+      gl.colorMask(true, true, true, false);
       gl.drawElementsInstanced(gl.TRIANGLES, 9, 0, 0, 7);
     });
     callbacks.shift()(stamp);
@@ -154,6 +157,8 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   assert.deepEqual(Array.from(rows[1].programCalls[1].lengths), [4]);
   assert.equal(rows[1].mainMs, 13);
   assert.equal(rows[1].draws, 3);
+  assert.deepEqual({ ...rows[1].maskedDraws }, { "512x512": 1, "2560x1440": 1 });
+  assert.deepEqual({ ...rows[1].colourDraws }, { "2560x1440": 1 });
   assert.equal(report.triangles.p95, 25);
   assert.equal(report.trianglesByViewport["512x512"].p50, 2);
   assert.equal(report.trianglesByViewport["2560x1440"].p50, 23);

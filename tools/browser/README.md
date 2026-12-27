@@ -304,6 +304,13 @@ the adjacent viewport triangle counts for a render pass appearing or
 disappearing, and repeat in timing mode before drawing conclusions
 about ordinary play.
 
+Each detailed frame also splits draw counts by viewport and colour mask.
+`maskedDraws` counts draws with all four channels off, such as solid
+depth. `colourDraws` counts draws with any channel enabled. Check the
+viewport too, since a depth-only target can leave colour writes enabled.
+These counts include instanced draws once, while `viewports` counts
+triangles across all instances.
+
 In a detailed trace, `eye` gives the first world camera position in metres
 used by a drawn program in that frame. The probe keeps three uniform
 values per program until a new upload or link. A held camera can be

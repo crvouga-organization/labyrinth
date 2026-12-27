@@ -8,7 +8,7 @@ export function instrumentDetail() {
   const request = window.requestAnimationFrame.bind(window);
   const getContext = HTMLCanvasElement.prototype.getContext;
   let gl, timer, active, inFrame;
-  let area = "";
+  let area = "", masked = false;
   HTMLCanvasElement.prototype.getContext = function (...args) {
     const result = getContext.apply(this, args);
     if (args[0] === "webgl2" && result && this.id === "unity-canvas" && result !== gl) {
@@ -35,6 +35,11 @@ export function instrumentDetail() {
   const eyes = new WeakMap(), positions = new WeakMap();
   let used;
   const api = WebGL2RenderingContext.prototype;
+  const mask = api.colorMask;
+  api.colorMask = function (r, g, b, a) {
+    if (this === gl) masked = !(r || g || b || a);
+    return mask.apply(this, arguments);
+  };
   const use = api.useProgram;
   api.useProgram = function (program) {
     if (this === gl) used = program;
@@ -126,12 +131,15 @@ export function instrumentDetail() {
         inFrame.triangles += triangles;
         const target = area || gl.drawingBufferWidth + "x" + gl.drawingBufferHeight;
         inFrame.viewports[target] = (inFrame.viewports[target] ?? 0) + triangles;
+        const batches = masked ? inFrame.maskedDraws : inFrame.colourDraws;
+        batches[target] = (batches[target] ?? 0) + 1;
       }
       return draw.apply(this, args);
     };
   }
   window.requestAnimationFrame = callback => request(stamp => {
-    const row = inFrame = { stamp, ms: performance.now(), draws: 0, triangles: 0, viewports: {} };
+    const row = inFrame = { stamp, ms: performance.now(), draws: 0, triangles: 0,
+      viewports: {}, maskedDraws: {}, colourDraws: {} };
     try { callback(stamp); }
     finally {
       inFrame = null;
