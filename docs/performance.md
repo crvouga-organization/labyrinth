@@ -222,6 +222,14 @@ the two maps on a cutout, before accepting a change in preparation time.
 
 ### Loading the fitted terrain
 
+Web land preparation belongs to the requested run on the loading page.
+One call to fit wildlife routes can occupy the browser for a second
+before the next yield. A five-millisecond budget around the call did
+little for the crew at the cradle. Keep the old scene interactive after
+victory or a wipe. Time the six seconds after stowing and the next
+admission separately. Time spent reading the summary no longer shortens
+the next loading screen.
+
 For a terrace, each survey sample can only widen the range of heights
 above and below a proposed flag. Once this forces a cut or leaves too
 much bend for even the shortest piece, the remaining probes cannot

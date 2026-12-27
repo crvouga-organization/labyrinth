@@ -54,9 +54,6 @@ namespace Labyrinth.Player
         PlayerAssets assets;
         Task<SceneAssets> assembling;
         CancellationTokenSource assemblyCancel;
-#if UNITY_WEBGL && !UNITY_EDITOR
-        BrowserLand land;
-#endif
         ViewFrame frame;
         string launchProblem, profile;
         bool hosted, closing, shuttingDown, focus, presented, started, settingsChanged;
@@ -290,18 +287,15 @@ namespace Labyrinth.Player
 
         async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
         {
-            if (land == null || land.Island != snapshot.Island)
-            {
-                land?.Dispose();
-                land = new BrowserLand(snapshot.Island, content.Library, Share);
-            }
-            var shaped = land;
+            // Even the first route pass can take a second without yielding.
+            // Wait for a real change of run and the loading page. The deck
+            // still needs camera, sound and input after the Tideglass banks.
+            var shaped = new BrowserLand();
             PageMemory.Mark("chart");
-            await shaped.Done;
-            token.ThrowIfCancellationRequested();
-            land = null;
             try
             {
+                await shaped.Shape(snapshot.Island, content.Library, Share, token);
+                token.ThrowIfCancellationRequested();
                 PageMemory.StartWork();
 #if LABYRINTH_VALIDATION
                 flight = AtlasFlight.Prepare(snapshot.Island, shaped.Routes, shaped.Chunks);
@@ -353,16 +347,7 @@ namespace Labyrinth.Player
                 PageMemory.Mark("places");
                 return scene;
             }
-            catch { shaped.Models.Dispose(); throw; }
-        }
-
-        // The next run is one key away once this one is over. Shape its island
-        // while the summary is read, so that starting again is quick.
-        void LookAhead()
-        {
-            var view = frame.Current;
-            if (land == null && view.Hunt != null && view.Next != null && (view.Won || view.Wipe))
-                land = new BrowserLand(view.Next, assets.Library, Share);
+            catch { shaped.Models?.Dispose(); throw; }
         }
 #endif
 
@@ -370,14 +355,8 @@ namespace Labyrinth.Player
         // moves on a loading page, so it takes nearly all of the time, and more
         // of it when frames are slow: a browser that draws in software is still
         // catching up on the last run. The one second ceiling keeps socket
-        // callbacks serviced. A lost run stands still behind its summary, but a
-        // crew that got away is still sailing.
-        double Share()
-        {
-            double last = Time.unscaledDeltaTime;
-            if (district == null) return Math.Min(1, Math.Max(0.1, last * 0.75));
-            return frame.Current.Wipe ? Math.Min(0.25, Math.Max(0.03, last * 0.5)) : 0.005;
-        }
+        // callbacks serviced.
+        static double Share() => Math.Min(1, Math.Max(0.1, Time.unscaledDeltaTime * 0.75));
 
         bool CanOpen => Flow != null && !Flow.Busy && Flow.Session == null && voyage == null &&
             previous == null && retrying == null && !closing &&
@@ -719,9 +698,6 @@ namespace Labyrinth.Player
                 return;
             }
             Draw((float)elapsed);
-#if UNITY_WEBGL && !UNITY_EDITOR
-            LookAhead();
-#endif
         }
 
         void Draw(float elapsed)
@@ -818,7 +794,6 @@ namespace Labyrinth.Player
                         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 assembling = null;
             }
-            Forget();
             opening?.Dispose();
             opening = null;
             district?.Dispose();
@@ -827,14 +802,6 @@ namespace Labyrinth.Player
             voyage = null;
             frame = default;
             Flow?.Leave(error);
-        }
-
-        void Forget()
-        {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            land?.Dispose();
-            land = null;
-#endif
         }
 
         void Failed(string message)
@@ -887,7 +854,6 @@ namespace Labyrinth.Player
             if (code != 0) exitCode = code;
             closing = true;
             assemblyCancel?.Cancel();
-            Forget();
             Flow?.Cancel();
             Release();
         }
