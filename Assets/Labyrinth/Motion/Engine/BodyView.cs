@@ -26,7 +26,7 @@ namespace Labyrinth.Motion
         Outfit cut;
         FigureRig rig;
         Mesh sleeves;
-        int level = -1, stale;
+        int level = -1;
         float waterline = -1000, soaked;
         bool disposed, firstPerson, posed;
 
@@ -137,6 +137,10 @@ namespace Labyrinth.Motion
         public bool Unseen => root.activeSelf && !Drawn;
         bool Drawn => skin.isVisible || caster.isVisible;
 
+        // Stagger the existing half-rate distant rigs by row. The person
+        // supplying this pose can use the same decision before solving it.
+        public bool BetweenPoses => posed && level == 2 && ((Time.frameCount + row) & 1) != 0;
+
         public void Show(in BodyPose pose, Vector3 viewer, Camera eye = null)
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
@@ -170,7 +174,7 @@ namespace Labyrinth.Motion
             }
             // Out of sight nothing needs to be solved. In the distance every
             // other frame is plenty.
-            bool idle = posed && (!Drawn || level == 2 && ++stale % 2 != 0);
+            bool idle = posed && (!Drawn || BetweenPoses);
             if (!idle || sees)
             {
                 posed = true;

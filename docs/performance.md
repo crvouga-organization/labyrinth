@@ -249,6 +249,14 @@ heave. A planted foot can still query the ground beyond its local tangent.
 The controls check turns on a bank, moves onto a raised floor, brings a
 moving launch underneath and changes charts at the same location.
 
+The distant rig holds each pose for two frames. Stagger those updates
+by the row of the rig. Beyond the 45 m hand-prop range a visible
+resident can reuse the same pose for those two frames, including its
+support calculation. Pass the elapsed seconds to the next pose. Keep
+updating a load, a cup in motion or a resident just coming into view.
+This decision affects drawing only. It has no bearing on the room,
+the listener or an inhabitant's own sight.
+
 ### Sound between frames
 
 `BrowserMix` measures consumption in seconds on the Web Audio clock.

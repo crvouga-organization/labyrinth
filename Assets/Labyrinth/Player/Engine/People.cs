@@ -21,7 +21,7 @@ namespace Labyrinth.Player
             public HuntBody Body;
             public Drench Drench;
             public bool Seen;
-            public float Owed;          // seconds nobody has watched
+            public ResidentPoses Poses;
 
             public Person(Outfit outfit, Crowd crowd, Material tools, Mesh spear = null)
             {
@@ -66,7 +66,6 @@ namespace Labyrinth.Player
         readonly CommonTable table;
         readonly RenderParams solid;
         readonly DayLife.Held[] held = new DayLife.Held[DayLife.Most];
-        const float Told = 45; // metres at which a mug or a broom can still be made out
         readonly HuntScene hunt;
         readonly SpearSpace space;
         readonly Camera camera;
@@ -201,16 +200,13 @@ namespace Labyrinth.Player
                     residents.Add(actor.Id, person);
                 }
                 bool carrying = current.Grip == Grip.Resident && current.Holder == actor.Id;
-                // Whoever is behind the player or a hill catches up every fourth frame.
-                if (person.View.Unseen && !carrying && (actor.Pose != DayLife.Drinking || actor.Phase == 0) &&
-                    (Time.frameCount + actor.Id) % 4 != 0)
+                bool near = ResidentPoses.ShowsTools(pose.At, frame.Eye);
+                if (!person.Poses.Due(actor, dt, Time.frameCount, carrying, near, person.View.Unseen,
+                                      person.View.BetweenPoses, out float passed))
                 {
-                    person.Owed += dt;
                     person.Seen = true;
                     continue;
                 }
-                float passed = MathF.Min(.1f, dt + person.Owed);
-                person.Owed = 0;
                 person.Feet.Resolve(current.Island, frame.Launch, frame.Ride, pose.At, pose.Bottom,
                                     pose.Yaw, out var left, out var right);
                 var input = new BodyInput(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, left, right)
@@ -240,14 +236,14 @@ namespace Labyrinth.Player
                 var shown = person.Solve(input, carrying, frame, passed);
                 person.View.Wear(person.Motion.Clothing(worn));
                 person.Draw(shown, null, frame, shade);
-                if (carrying || pose.At.Distance(frame.Eye) > Told) continue;
+                if (carrying || !near) continue;
                 table.Observe(shown, input);
                 int things = DayLife.Have(shown, input, person.Motion.Height, held);
                 for (int k = 0; k < things; k++)
                     Graphics.RenderMesh(solid, chattels[(int)held[k].What], 0, HuntScene.Convert(held[k].At));
             }
             foreach (var cup in table.Cups)
-                if (new Point(cup.At.M41, cup.At.M43).Distance(frame.Eye) <= Told)
+                if (ResidentPoses.ShowsTools(new Point(cup.At.M41, cup.At.M43), frame.Eye))
                     Graphics.RenderMesh(solid, chattels[(int)cup.What], 0, HuntScene.Convert(cup.At));
             foreach (var pair in residents)
             {

@@ -26,6 +26,32 @@ namespace Labyrinth.Checks
             public Surface Sample(Point p) => Bank == null ? throw new NotSupportedException() : Bank(p);
         }
 
+        static void CheckResidentPoseIntervals()
+        {
+            var clock = new ResidentPoses();
+            var actor = new ActorPose(1, ActorKind.Resident, default, default, default);
+            var cup = new ActorPose(1, ActorKind.Resident, default, default, default, phase: .5f, pose: DayLife.Drinking);
+            const float dt = 1f / 60;
+            float elapsed = 0;
+            int solved = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                if (clock.Due(actor, dt, i, false, false, false, (i & 1) == 0, out float seconds)) solved++;
+                elapsed += seconds;
+            }
+            Require(solved == 30 && MathF.Abs(elapsed - 1) < .00001f, "distant work lost time between poses");
+            Require(!ResidentPoses.ShowsTools(new Point(45.01f, 0), default) &&
+                ResidentPoses.ShowsTools(new Point(27, 36), default), "hand prop reach changed");
+            Require(!clock.Due(actor, dt, 0, false, false, true, false, out _) &&
+                clock.Due(actor, dt, 1, false, false, false, true, out float caught) && caught == 2 * dt,
+                "a resident returning to view missed the catch-up");
+            Require(clock.Due(actor, dt, 2, false, true, false, true, out _) &&
+                clock.Due(actor, dt, 2, true, false, true, true, out _) &&
+                clock.Due(cup, dt, 2, false, false, true, true, out _) &&
+                clock.Due(actor, .045f, 2, false, false, false, true, out _),
+                "deferred a close tool, a load, a raised cup or a slow frame");
+        }
+
         static void CheckStandingFeet()
         {
             var at = new Point(18, 21);
@@ -75,6 +101,7 @@ namespace Labyrinth.Checks
 
         static void ControlFrames()
         {
+            CheckResidentPoseIntervals();
             CheckStandingFeet();
             var preferences = new Preferences { DeckMotion = 0 };
             var island = new ControlIsland { Seed = 7 };
