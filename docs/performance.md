@@ -171,6 +171,17 @@ presentation check compares both triangles with the independent CPU
 integral at five sun elevations, dry and misty horizons, and the wrap.
 Compare actual daylight, dusk, night and reflections on the same chart.
 
+At night compare the horizon, a wall in shade, a moving figure and a
+lantern. [Jensen and colleagues](https://graphics.stanford.edu/~henrik/papers/night/)
+distinguish the light arriving at night from what a dark-adapted eye
+can see. The game keeps its stylized colour response. Below the horizon
+the existing night weight gradually raises the diffuse sky contribution
+by up to 3.5 times its original value, capped at .026 extra radiance,
+and adds up to 35% to the moon. The ground returns a share of this light.
+The grey card, lantern exposure, cloud map, time of day and gameplay
+visibility are unchanged. The calculation runs with the sky survey and
+adds no texture reads or fragment work.
+
 At a low viewing angle a pixel spans a long, thin patch of sea. The
 shorter wind waves used to disappear across the view as well as along it.
 `LabyrinthSea` measures both screen derivatives in metres. For the 10.3 m

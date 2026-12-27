@@ -33,6 +33,17 @@ namespace Labyrinth.Checks
             var light = Hour(noon);
             var dusk = Hour(midnight);
             Require(dusk.LampsContribute, "night lost its lanterns");
+            var moonShade = dusk.Values[FrameFacts.Side];
+            var sunShade = light.Values[FrameFacts.Side];
+            Require(moonShade.X < moonShade.Y && moonShade.Y < moonShade.Z &&
+                    moonShade.Y > .09f && moonShade.Y < .19f && moonShade.Y < sunShade.Y,
+                    $"night wall in shade {moonShade}, midday {sunShade}");
+            Require(dusk.Values[FrameFacts.Wet].Z == 6.2f && light.Values[FrameFacts.Wet].W == 0,
+                    "night adaptation changed lantern exposure or continued into midday");
+            var storm = Hour(midnight, 1);
+            Require(storm.Values[FrameFacts.Side].Y < moonShade.Y &&
+                    storm.Values[FrameFacts.Key].Y < dusk.Values[FrameFacts.Key].Y,
+                    "rain no longer attenuates the moon and sky");
             var key = dusk.Values[FrameFacts.Key];
             dusk.Values[FrameFacts.Wet].Z = .30f;
             Require(!dusk.LampsContribute, "lamp loop at zero exposure weight");
