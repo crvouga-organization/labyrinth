@@ -75,8 +75,14 @@ level-of-detail rules use the new pixel height to select meshes.
 `AutoResolution` normally measures unscaled frame intervals over at
 least 450 ms and eight frames. It excludes the longest interval and ignores
 gaps of 250 ms or more. Six consecutive intervals above 25 ms allow an
-earlier decision. During the first two seconds of a trial, three such
-intervals or five consistently expensive frames can reverse the increase.
+earlier decision. Also count repeated misses interleaved with good
+frames. For that decision cap each cost at two refreshes and count
+shorter frames in full. From five samples on, a deficit of 2.5 refreshes
+after excluding the worst interval can trigger a reduction. A normal
+window within 12% of budget by this measure uses the capped average,
+so a pair of unrelated long pauses cannot dominate it. During the first
+two seconds of a trial, three consecutive late intervals or five
+consistently expensive frames can reverse the increase.
 It reduces the linear scale by up to three sixteenths at once, down to half
 the initial dimensions or about 960 × 540 pixels, whichever is larger.
 On a 60 Hz screen, both 29 ms and 19 ms of work can take two refreshes.

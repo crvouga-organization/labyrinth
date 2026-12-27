@@ -19,6 +19,19 @@ namespace Labyrinth.Checks
                 Require(!scene.Sample(i == 9 ? .14 : frame + (i % 2 == 0 ? .002 : -.002)), "jitter changed scene size");
             Require(!scene.Sample(30) && scene.Scale == 1, "pausing changed scene size");
 
+            // Alternate a missed refresh with an on-time frame. There is
+            // no long consecutive run, but four refreshes were lost in
+            // eleven. Recover before the ordinary window has elapsed.
+            scene.Reset(pixels);
+            for (int i = 0; i < 7; ++i) scene.Sample(i % 2 == 0 ? frame * 2 : frame);
+            Require(scene.Scale < 1, "missed every other refresh without reducing the scene");
+
+            // Two blocking uploads can cost more wall time than the whole
+            // uneven run above. Subsequent frames are already on time.
+            scene.Reset(pixels);
+            for (int i = 0; i < 240; ++i)
+                Require(!scene.Sample(i == 4 || i == 8 ? .085 : frame), "two unrelated stalls reduced the scene");
+
             // A suddenly expensive view takes two refreshes per frame.
             // Reverse a failed attempt to increase its size in 100 ms.
             scene.Reset(pixels);

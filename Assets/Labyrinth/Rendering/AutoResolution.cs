@@ -11,7 +11,7 @@ namespace Labyrinth.Rendering
         const double Budget = 1.0 / 60;
         const double Trial = 4, Rollback = Trial + .5;
         int step, floor, frames, slow, late, priorStep, unchanged;
-        double elapsed, longest, stable, priorMean, blockedAt, recovery, sinceRaise;
+        double elapsed, limited, longest, stable, priorMean, blockedAt, recovery, sinceRaise;
         public float Scale => (float)step / Full;
         // A lower resolution already blends neighbouring pixels on the
         // way back to the display. Recover some grain, leaving headroom
@@ -34,7 +34,7 @@ namespace Labyrinth.Rendering
         void Restart()
         {
             frames = slow = late = priorStep = unchanged = 0;
-            stable = elapsed = longest = 0;
+            stable = elapsed = limited = longest = 0;
         }
 
         public bool Sample(double seconds)
@@ -48,24 +48,36 @@ namespace Labyrinth.Rendering
             sinceRaise += seconds;
             elapsed += seconds;
             longest = Math.Max(longest, seconds);
+            // Count at most one extra refresh per sample for the early
+            // decision. Even two long, isolated pauses must not look like
+            // a run of expensive frames. Short intervals still offset
+            // late ones when a browser callback slips and catches up.
+            limited += Math.Min(seconds, 2 * Budget);
+            double paced = limited - Math.Min(longest, 2 * Budget);
             slow = seconds > Budget * 1.5 ? slow + 1 : 0;
             ++frames;
+            double expected = (frames - 1) * Budget;
             if (frames < 8 || elapsed < .45)
             {
                 // A run of missed refreshes can be recognised much sooner.
                 // Be especially quick to reverse a recent increase. Even
                 // the shortest trial needs three consecutive slow frames.
                 bool trial = sinceRaise < 2;
-                if (slow < (trial ? 3 : 6) &&
-                    (!trial || frames < 5 || elapsed - longest < (frames - 1) * Budget * 1.35))
+                bool repeated = frames >= 5 && paced >= expected + 2.5 * Budget;
+                if (!repeated && slow < (trial ? 3 : 6) &&
+                    (!trial || frames < 5 || elapsed - longest < expected * 1.35))
                     return false;
             }
 
             // One slow frame (a buffer allocation, for instance) cannot
             // make the next forty frames blurry. Repeated slow frames can.
             double span = elapsed, mean = (elapsed - longest) / (frames - 1);
-            double excess = elapsed - longest - (frames - 1) * Budget;
-            elapsed = longest = frames = slow = 0;
+            // A pair of system stalls can dominate a whole window.
+            // Keep the true rate for persistent slowdowns and fixed caps.
+            double excess = elapsed - longest - expected;
+            if (frames >= 8 && paced <= expected * 1.12)
+                mean = paced / (frames - 1);
+            elapsed = limited = longest = frames = slow = 0;
             if (blockedAt > 0)
             {
                 // A browser capped at 30 Hz can give exactly the same
