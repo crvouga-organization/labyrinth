@@ -387,6 +387,8 @@ namespace Labyrinth.Checks
         static void SeeLand(Surfaces all, RunPlan plan, IIsland island, IngredientLibrary library)
         {
             var chunks = (library == null ? District.Build(island) : District.Build(island, library, wildlife: new WildlifeRoutes(island))).ToArray();
+            // The cut below releases the indices needed to fit the skyline.
+            var hills = new Skyline(GroundHeights.Fit(chunks));
             for (int i = 0; i < chunks.Length; i++)
             {
                 var chunk = chunks[i];
@@ -419,7 +421,6 @@ namespace Labyrinth.Checks
             all.See("scale", () => Fittings.Pan(false, island.Sample(works.Plate).Moisture));
 
             var water = new WaterDrawing(island, plan).Finish();
-            var hills = new Skyline(GroundHeights.Fit(chunks));
             var deck = island.Port.Harbor.Seat(0);
             var eye = new Vector3(deck.X, Harbor.Deck + 1.66f, deck.Z);
             var rise = .1f * Vector3.UnitY;
