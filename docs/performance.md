@@ -126,8 +126,11 @@ combining enlargement and local sharpening from
 Our shader moves the sample a little closer to its texel centre and
 sharpens against four neighbours. It limits undershoot to the smaller
 of 3.5% of local range and 8% of the darkest linear value per channel.
-Strength rises with the reduction up to half size. Check the same turn
-with and without this copy. Watch thin lines against the sky and dark
+At 87.5% through half size the edge gain is 0.60. Bilinear filtering
+can soften thin lines even at the first step. Below half size, draw
+samples closer to their centres and taper the edge gain to 0.45 at
+37.5%. A zero reduction leaves the bilinear reference untouched. Check
+the same turn with and without this copy. Watch thin lines against the sky and dark
 timber against the water. Count the full-size draws to catch a second
 copy or a change to the overlay. The [compiled shader check](../tools/browser/README.md)
 exercises the filter independently of the game.

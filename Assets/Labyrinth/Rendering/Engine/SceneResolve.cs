@@ -11,7 +11,7 @@ namespace Labyrinth.Rendering
     // The overlay and the browser's colour conversion still follow it.
     internal sealed class SceneResolve : ScriptableRenderPass, IDisposable
     {
-        static readonly int Strength = Shader.PropertyToID("_LabResolve");
+        static readonly int Reduction = Shader.PropertyToID("_LabResolve");
         readonly Camera camera;
         readonly Material material = DistrictView.MakeMaterial("LabyrinthResolve");
         bool active;
@@ -31,7 +31,7 @@ namespace Labyrinth.Rendering
             var properties = new MaterialPropertyBlock();
             properties.SetTexture("_BlitTexture", Texture2D.blackTexture);
             properties.SetVector("_BlitScaleBias", new Vector4(1, 1, 0, 0));
-            properties.SetFloat(Strength, 1);
+            properties.SetFloat(Reduction, 1);
             var target = RenderTexture.GetTemporary(4, 2, 0);
             try
             {
@@ -53,7 +53,9 @@ namespace Labyrinth.Rendering
         internal void Fit(float scale)
         {
             active = scale <= .875f;
-            if (active) material.SetFloat(Strength, Mathf.Min(1, 2 * (1 - scale)));
+            // One unit at half size. The two coarser steps need less
+            // high-frequency contrast as the camera moves.
+            if (active) material.SetFloat(Reduction, Mathf.Min(1.25f, 2 * (1 - scale)));
         }
 
         void Enqueue(ScriptableRenderContext context, Camera next)

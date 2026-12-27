@@ -34,7 +34,7 @@ function measure({ source, scale }) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.disable(gl.DITHER);
   const scene = new Uint8Array(width * height * 4), pixels = new Uint8Array(w * h * 4);
-  const strength = gl.getUniformLocation(program, "_LabResolve");
+  const reduction = gl.getUniformLocation(program, "_LabResolve");
   let plain = 0, sharp = 0, samples = 0, low = 255, high = 0, drift = 0;
   for (let step = 0; step < 8; step++) {
     // Sample the same ridges, high-contrast edge, flat colour and
@@ -55,15 +55,16 @@ function measure({ source, scale }) {
       }
     }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, scene);
-    for (const gain of [0, 1]) {
-      gl.uniform1f(strength, gain);
+    // Match SceneResolve.Fit, including the two steps below half size.
+    for (const amount of [0, Math.min(1.25, 2 * (1 - scale))]) {
+      gl.uniform1f(reduction, amount);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       if (gl.getError()) throw Error("Could not draw the scene copy");
       for (let y = 0, i = 0; y < h; y++) {
         for (let x = 0; x < w; x++, i += 4) {
           const error = (ridge(x, y) - pixels[i]) ** 2;
-          if (gain) { sharp += error; samples++; }
+          if (amount) { sharp += error; samples++; }
           else plain += error;
           low = Math.min(low, pixels[i + 1]);
           high = Math.max(high, pixels[i + 1]);
@@ -95,10 +96,12 @@ if (process.argv[3]) {
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 try {
   const page = await browser.newPage();
-  for (const scale of [.5, .4375, .375]) {
+  for (let step = 14; step >= 6; --step) {
+    const scale = step / 16;
     const result = await page.evaluate(measure, { source: programs[0], scale });
     console.log({ scale, ...result });
-    assert.ok(result.sharp < .9 * result.plain, "Lost the detail in the moving ridges");
+    const limit = scale >= .5 ? .67 : .8;
+    assert.ok(result.sharp < limit * result.plain, "Lost the detail in the moving ridges");
     assert.ok(result.low >= 21 && result.high <= 215, "An edge gained a halo");
     assert.ok(result.drift <= 1, "Changed a flat surface or its opacity");
   }

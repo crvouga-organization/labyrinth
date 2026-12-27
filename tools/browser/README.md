@@ -406,8 +406,8 @@ where Auto holds full resolution throughout the run.
 ./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/resolve.mjs "$OUTPUT/shaders.json" "$OUTPUT/frames.json"
 ```
 
-This compares a moving pattern at 50%, 43.75% and 37.5% of the canvas
-dimensions with the native pattern in linear light. It also checks an
+This compares a moving pattern at each sixteenth from 87.5% down to
+37.5% with the native pattern in linear light. It also checks an
 edge, a flat colour and opacity. Inspect a real Auto run at or below
 87.5% scale. Expect one copy from the small
 scene to the canvas before the overlay. Check the scene orientation and
