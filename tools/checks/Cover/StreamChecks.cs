@@ -87,6 +87,22 @@ namespace Labyrinth.Checks
             var laid = full.All.ToArray();
             full.Choose(Eye(landing),around,sorted);
             var home = Snapshot(sorted);
+            // Stop midway through a real survey, before the loose material
+            // of that bed. No partly planted patch should show through.
+            var interrupted = New();
+            int steps = 0;
+            while (interrupted.Pending <= 2)
+                Require(++steps < 800 && !interrupted.Follow(landing,48),
+                    "No survey work was spread over frames around the landing");
+            int pending = interrupted.Pending;
+            interrupted.Choose(Eye(landing),around,sorted);
+            var prior = Snapshot(sorted);
+            Require(!interrupted.Follow(landing,1) && interrupted.Pending == pending - 2,
+                "A one-cell planting slice did not set just two survey entries");
+            interrupted.Choose(Eye(landing),around,sorted);
+            Require(prior.SequenceEqual(Snapshot(sorted)), "Part of an unfinished patch was visible");
+            Require(interrupted.Follow(landing,int.MaxValue) && interrupted.Pending == 0 &&
+                    laid.SequenceEqual(interrupted.All), "Resuming changed the order or number of plants");
             full = New();
             Require(full.Follow(road,int.MaxValue),"The road did not settle in one unlimited pass");
             full.Choose(Eye(road),around,sorted);
