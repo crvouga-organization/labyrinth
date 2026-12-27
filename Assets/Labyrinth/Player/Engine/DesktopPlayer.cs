@@ -628,6 +628,9 @@ namespace Labyrinth.Player
                 PageMemory.Hidden = false;
                 district = opening;
                 opening = null;
+                // The island now has both sets of water measurements. Use the
+                // held interval without sampling the room or sending another input.
+                frame = voyage.View(Settings);
                 mountedThisFrame = true;
                 ApplySettings();
                 if (installed == null || installed.Active) Resume();
@@ -678,15 +681,15 @@ namespace Labyrinth.Player
                 ? Time.unscaledDeltaTime : 0;
             mountedThisFrame = false;
             FrameCosts.Mark(FramePart.Begin);
-            frame = voyage.Update(elapsed, Settings, ReviewOutput != null ? BeforeAdvance : null);
-            FrameCosts.Mark(FramePart.Room);
-            if (district == null || district.Island != frame.Current.Island || district.Run != frame.Current.Run)
+            voyage.Advance(elapsed, ReviewOutput != null ? BeforeAdvance : null);
+            var snapshot = voyage.Current;
+            if (district == null || district.Island != snapshot.Island || district.Run != snapshot.Run)
             {
                 Release();
                 district?.Dispose();
                 district = null;
                 ui.Waiting("Preparing the island");
-                var snapshot = frame.Current;
+                frame = default;
                 var content = assets;
                 assemblyCancel = new CancellationTokenSource();
                 var token = assemblyCancel.Token;
@@ -703,6 +706,8 @@ namespace Labyrinth.Player
 #endif
                 return;
             }
+            frame = voyage.View(Settings);
+            FrameCosts.Mark(FramePart.Room);
             Draw((float)elapsed);
         }
 

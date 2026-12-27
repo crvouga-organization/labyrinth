@@ -14,6 +14,10 @@ namespace Labyrinth.Player
         readonly List<PlayContact> contacts = new List<PlayContact>(16);
         readonly List<PlaySnapshot> history;
         PlaySnapshot previous;
+        // Keep the exact admitted interval across loading. Constructing the eye
+        // asks for the launch's ride, which needs both the sea and the brooks.
+        (PlaySnapshot Left, PlaySnapshot Right, float Alpha) interval;
+
         double ticks, remaining, passengerLag;
         Buttons slowWalk;
         bool hasContact;
@@ -28,10 +32,20 @@ namespace Labyrinth.Player
             this.session = session;
             if (session is IPacedRoom) history = new List<PlaySnapshot>(PassengerTicks);
             Accept(session.Snapshot);
+            interval = (Current, Current, 1);
         }
+
+        public ViewFrame View(Preferences preferences) =>
+            new ViewFrame(interval.Left, interval.Right, interval.Alpha, Controls, preferences);
 
         public ViewFrame Update(double elapsed, Preferences preferences,
             Func<PlaySnapshot, Command, Command> beforeAdvance = null)
+        {
+            Advance(elapsed, beforeAdvance);
+            return View(preferences);
+        }
+
+        public void Advance(double elapsed, Func<PlaySnapshot, Command, Command> beforeAdvance = null)
         {
             contacts.Clear();
             var room = session as IPacedRoom;
@@ -84,8 +98,7 @@ namespace Labyrinth.Player
                 if (room == null && start.Run == Current.Run && start.Tick == Current.Tick) previous = Current;
                 ticks = Math.Max(0, ticks - 1);
             }
-            if (room != null) return Playback(due, preferences);
-            return new ViewFrame(previous, Current, (float)ticks, Controls, preferences);
+            interval = room != null ? Playback(due) : (previous, Current, (float)ticks);
         }
 
         // Measure the unshown part of the confirmed walk in room ticks.
@@ -95,13 +108,13 @@ namespace Labyrinth.Player
         // Sample the interval containing the display time. Blending across a
         // third point instead would cut a corner, and skip a step of the gait.
         // The latest sample still owns actions, handoffs and the HUD.
-        ViewFrame Playback(double due, Preferences preferences)
+        (PlaySnapshot, PlaySnapshot, float) Playback(double due)
         {
             if (due > 8 || remaining == 0)
             {
                 history.Clear();
                 remaining = passengerLag = 0;
-                return new ViewFrame(Current, Current, 1, Controls, preferences);
+                return (Current, Current, 1);
             }
             remaining = Math.Max(0, remaining - due);
             int index = history.Count - 1;
@@ -120,7 +133,7 @@ namespace Labyrinth.Player
             remaining = Math.Min(remaining, Current.Tick - left.Tick);
             passengerLag = remaining;
             double behind = remaining - (Current.Tick - right.Tick);
-            return new ViewFrame(left, right, (float)(1 - behind / (right.Tick - left.Tick)), Controls, preferences);
+            return (left, right, (float)(1 - behind / (right.Tick - left.Tick)));
         }
 
         // Several launch updates can arrive together after a network stall.

@@ -260,7 +260,12 @@ namespace Labyrinth.Checks
             ((Sailor[])next.Crew)[0].Yaw = 0.76f;
             next.Contacts = new[] { At(0, 1) };
             session.Frames.Enqueue(next);
-            var arrival = voyage.Update(1.0 / 30, settings);
+            voyage.Advance(1.0 / 30);
+            int commands = session.Inputs.Count;
+            session.Frames.Enqueue(OnDeck(next.Island, 1, 1));
+            var arrival = voyage.View(settings);
+            Require(voyage.View(settings).Current == next && session.Inputs.Count == commands &&
+                session.Frames.Count == 1, "opening the admitted eye advanced the crew");
             Require(arrival.Previous == next && arrival.Current == next && arrival.Yaw == 0.76f && voyage.Contacts.Count == 1,
                 "next voyage reused a camera, chart or contact cursor");
         }
