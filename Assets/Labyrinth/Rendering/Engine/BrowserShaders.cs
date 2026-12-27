@@ -57,6 +57,7 @@ namespace Labyrinth.Rendering
             Add("Resolve", PassType.ScriptableRenderPipelineDefaultUnlit);
             Add("Tree", shadow, copies, "_SOLID");
             Add("Tree", shadow, copies);
+            Add("Plant", light, copies);
             Add("Plant", light, sun, lamps, copies);
             Add("Plant", shadow, copies);
             Add("Rock", light, sun, lamps, copies, "_LEAVES");

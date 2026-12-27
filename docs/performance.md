@@ -163,6 +163,17 @@ own texture derivatives. `WeatheringChecks.BoardCuts` reads the packed
 relief at 256, 512 and 1024 texels and checks both the cuts and adjacent
 joints. The fitted nails, caulking and actual contact surface stay put.
 
+For the near bushes, herbs and reeds the Web camera first lays down
+the bent cards with their cut edges. Use [the same alpha to coverage](https://docs.unity3d.com/6000.0/Documentation/Manual/SL-AlphaToMask.html)
+in both passes. This includes the gaps in bracken, the lip at the root
+of a herb and the moving edge of weed. Bind the whole colour target.
+Partial colour masks cost more on the Air in the harbour test. The
+second pass keeps the [samples at the recorded depth](https://developer.apple.com/documentation/metal/calculating-primitive-visibility-using-depth-testing)
+and shades them with the relief, sunlight and lamps. Check every
+sample in a fixed view against a single pass, also in silhouette
+against water. Compare both a thicket and an open view. The extra
+vertices cost time even where the leaves barely overlap.
+
 The WebGL depth pass reads the camera's culled additional light count.
 URP can keep its additional light keyword enabled with an empty list.
 An empty list or exposure at or below 0.30 selects the ground and

@@ -91,6 +91,14 @@ namespace Labyrinth.Rendering
             }
         }
 
+        // Only the Web camera schedules LabyrinthSolid. Elsewhere each
+        // plant still writes its own depth while drawing its leaves.
+        public void LayDepth()
+        {
+            green.SetFloat("_PlantTest", (float)CompareFunction.Equal);
+            green.SetFloat("_PlantWrite", 0);
+        }
+
         public void Pave(CourtPaving flags)
         {
             paving = new Texture2D(flags.Width, flags.Height, TextureFormat.RGBA32, false, true)

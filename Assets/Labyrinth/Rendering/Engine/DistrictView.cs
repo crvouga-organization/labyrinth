@@ -204,6 +204,7 @@ namespace Labyrinth.Rendering
                     resolve = new SceneResolve(camera);
                     FitViewport();
                     depth = new SceneDepth(camera, nature.Facts);
+                    cover.LayDepth();
                 }
             }
 
