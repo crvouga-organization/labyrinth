@@ -204,6 +204,22 @@ namespace Labyrinth.Checks
                 }
                 Require(Math.Abs(first + fit.Butt) < .003f && Math.Abs(last - fit.Tip) < .003f &&
                         tool.Indices.Count / 3 <= 1024, $"{ware} end fit or triangle count");
+                if (ware == Ware.Knife)
+                {
+                    // The two ferrules stay outside the grip even on the
+                    // prop lying on deck. Measure the actual turned profile.
+                    bool cap = false, guard = false;
+                    foreach (var v in tool.Vertices)
+                    {
+                        var p = v.Position;
+                        float r = MathF.Sqrt(p.X * p.X + p.Y * p.Y);
+                        if (p.Z < -.05f && r > WeaponFit.HandleRadius && v.Material == 2) cap = true;
+                        if (p.Z >= fit.Neck && MathF.Abs(r - fit.Radius) < .0001f) guard = true;
+                        Require(MathF.Abs(p.Z) > .05f || r <= WeaponFit.HandleRadius + .0001f,
+                                "knife fittings entered the closed hand");
+                    }
+                    Require(cap && guard && tool.Indices.Count / 3 <= 448, "knife lost a ferrule or exceeded its budget");
+                }
                 // Measure the shaft at both edges of the palm, excluding
                 // the cutlass knuckle bow outside the closed hand.
                 foreach (float z in new[] { -.04f, .04f })
