@@ -384,6 +384,13 @@ then run the original distance test in the boat frame. The water
 suite abandons a partial fit and compares lag, depth, open share and
 distance to shore at every cell of a fresh decode.
 
+The first eye position on the launch needs the fitted sea. Advance
+the presentation clock and hold the accepted pair of snapshots and
+their interpolation fraction while the browser mounts the chart.
+Construct the view from that interval only once the water is ready.
+Asking for the ride earlier runs the entire fit in the first update
+and leaves an empty water step in the loading profile.
+
 The browser prepares the sea and streams before the colonies. A displaced
 colony may need the water depth at a retained pool. During a fit the
 loading page can also run between colonies, after every eight resting
@@ -405,6 +412,9 @@ above and below a proposed flag. Once this forces a cut or leaves too
 much bend for even the shortest piece, the remaining probes cannot
 change the decision. Always finish the survey of a piece that stays.
 Its tilt, lip and support for marks still use the measured extremes.
+During this fit alone, a 256-entry table on the stack reuses samples
+at shared corners and cuts. Both world coordinates must match exactly.
+The hash can evict a previous reading but cannot move a sample.
 Each opposite edge is filed by facing and quarter-metre band. Check
 the exact line, overlap and rise in laying order before hiding any side.
 The bands never move a joint. `./lab check run archive CHART` checks
@@ -413,8 +423,8 @@ checks the ground and grass beneath them.
 
 The occupied height query carries the bed and water in metres through
 the same survey triangle and one-metre changes as the full sample.
-Construct a surface only where the foundations need it. No grid or
-height cache survives a query. Compare both levels bit for bit across
+Construct a surface only where the foundations need it. The height query itself keeps
+no state between calls. Compare both levels bit for bit across
 occupied tile boundaries with `./lab check world --seed 7` and at the
 graded supports with `./lab check foundations`. Time court fitting and
 walking separately. Neither the stored chart nor its units change.

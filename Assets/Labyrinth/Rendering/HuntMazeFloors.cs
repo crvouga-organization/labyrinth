@@ -44,10 +44,29 @@ namespace Labyrinth.Rendering
             readonly bool east, boards, sill;
 
             Point Out(float a, float b) => middle + (east ? new Point(a, b) : new Point(b, a));
-            float Ground(float a, float b)
+            float Height(Point at) =>
+                island is IIslandLevels levels ? levels.Elevation(at, out _) : island.Sample(at).Y;
+
+            // Adjacent flags, both halves of a cut and the regular probes
+            // repeat many of the same coordinates. Keep just this fitting's
+            // readings. A collision always falls back to the exact survey.
+            struct Probe
+            {
+                public Point At;
+                public float Height;
+                public bool Present;
+            }
+
+            float Read(Span<Probe> probes, float a, float b)
             {
                 var at = Out(a, b);
-                return island is IIslandLevels levels ? levels.Elevation(at, out _) : island.Sample(at).Y;
+                int index = ((int)(a * 64) * 31 + (int)(b * 64)) & 255;
+                ref var probe = ref probes[index];
+                if (probe.Present && probe.At.Equals(at)) return probe.Height;
+                probe.At = at;
+                probe.Height = Height(at);
+                probe.Present = true;
+                return probe.Height;
             }
 
             // Null where the ground itself is the floor.
@@ -62,6 +81,8 @@ namespace Labyrinth.Rendering
             // side of the stone runs in the direction of travel.
             internal Terrace(IIsland island, Point middle, Point way, ulong seed)
             {
+                Span<Probe> probes = stackalloc Probe[256];
+                probes.Clear();
                 this.island = island; this.middle = middle + way * (Maze.Pitch / 2);
                 east = way.X > 0; sill = true;
                 float at = -Reach;
@@ -70,13 +91,15 @@ namespace Labyrinth.Rendering
                     float wide = 1.05f + .75f * Rules.Unit(seed, (ulong)k);
                     float end = at + wide > Reach - .7f ? Reach : at + wide;
                     if (island.Sample(Out(0, (at + end) / 2)).Depth <= .02f)
-                        Cut(Reach - Maze.Pitch / 2, Maze.Pitch / 2 - Reach, at, end, Rules.Stream(seed, (ulong)(k + 60)));
+                        Cut(probes, Reach - Maze.Pitch / 2, Maze.Pitch / 2 - Reach, at, end, Rules.Stream(seed, (ulong)(k + 60)));
                     at = end;
                 }
             }
 
             Terrace(IIsland island, Point middle, ulong seed, int columns, float[] treads, bool boards = false)
             {
+                Span<Probe> probes = stackalloc Probe[256];
+                probes.Clear();
                 this.island = island; this.middle = middle; this.boards = boards;
                 float ew = 0, ns = 0;
                 for (float x = -4.5f; x <= 4.5f; x += 1.5f)
@@ -95,7 +118,7 @@ namespace Labyrinth.Rendering
                     float end = a + tread > Reach - (boards ? .15f : .35f) ? Reach : a + tread;
                     float Joint(int k) => k <= 0 ? -Reach : k >= columns ? Reach :
                         -Reach + width * (k + (boards ? .31f * (row * 2 % 3 - 1) : row % 2 == 0 ? .22f : -.22f) + .16f * (Rules.Unit(seed, (ulong)(row * 64 + k + 7000)) - .5f));
-                    for (int k = 0; k < columns; k++) Cut(a, end, Joint(k), Joint(k + 1), Rules.Stream(seed, (ulong)(row * 64 + k + 7700)));
+                    for (int k = 0; k < columns; k++) Cut(probes, a, end, Joint(k), Joint(k + 1), Rules.Stream(seed, (ulong)(row * 64 + k + 7700)));
                     a = end;
                 }
             }
@@ -105,7 +128,7 @@ namespace Labyrinth.Rendering
             // edges, including the flag's own diagonal. A regular grid can
             // miss the sharpest part of even a short piece.
             readonly List<Vector3> seams = new List<Vector3>(16);
-            (float low, float high) Rock(in FloorFlag flat, float stop)
+            (float low, float high) Rock(Span<Probe> probes, in FloorFlag flat, float stop)
             {
                 float low = 0, high = 0;
                 float a = flat.A0, b = flat.B0, wide = flat.A1 - a, deep = flat.B1 - b;
@@ -143,7 +166,7 @@ namespace Labyrinth.Rendering
                     if (p.Z == 0) continue;
                     float u = p.X / -p.Z, v = p.Y / -p.Z;
                     if (u < 0 || u > 1 || v < 0 || v > 1) continue;
-                    float x = a + wide * u, z = b + deep * v, over = Ground(x, z) - flat.Top(x, z);
+                    float x = a + wide * u, z = b + deep * v, over = Read(probes, x, z) - flat.Top(x, z);
                     low = Min(low, over); high = Max(high, over);
                     if (high - low > stop) return (low, high);
                 }
@@ -155,7 +178,7 @@ namespace Labyrinth.Rendering
                 for (int j = 0; j <= n; j++)
                 {
                     float x = a + wide * i / n, z = b + deep * j / n;
-                    float over = Ground(x, z) - flat.Top(x, z);
+                    float over = Read(probes, x, z) - flat.Top(x, z);
                     low = Min(low, over); high = Max(high, over);
                     if (high - low > stop) return (low, high);
                 }
@@ -163,9 +186,10 @@ namespace Labyrinth.Rendering
             }
 
             // Two stones instead of one wherever one would have to rock.
-            void Cut(float a0, float a1, float b0, float b1, ulong key)
+            void Cut(Span<Probe> probes, float a0, float a1, float b0, float b1, ulong key)
             {
-                var flat = new FloorFlag(a0, a1, b0, b1, Ground(a0, b0), Ground(a1, b0), Ground(a1, b1), Ground(a0, b1), key);
+                var flat = new FloorFlag(a0, a1, b0, b1,
+                    Read(probes, a0, b0), Read(probes, a1, b0), Read(probes, a1, b1), Read(probes, a0, b1), key);
                 // A stair takes over where the passage climbs a metre.
                 if (sill && Max(Max(flat.H00, flat.H10), Max(flat.H11, flat.H01)) -
                     Min(Min(flat.H00, flat.H10), Min(flat.H11, flat.H01)) > 1) return;
@@ -175,15 +199,15 @@ namespace Labyrinth.Rendering
                 float split = !sill && size >= 2 * Least ? Bend :
                     size >= 2 * Small ? (sill ? .030f : Sharp) :
                     boards && !sill && size >= Small ? .030f : float.PositiveInfinity;
-                var (low, high) = Rock(flat, Min(split, limit));
+                var (low, high) = Rock(probes, flat, Min(split, limit));
                 float bend = high - low;
                 if (bend > split)
                 {
                     float at = .5f + .12f * (Rules.Unit(key, 1) - .5f);
                     bool along = a1 - a0 > b1 - b0;
                     float a = along ? a0 + (a1 - a0) * at : a1, b = along ? b1 : b0 + (b1 - b0) * at;
-                    Cut(a0, a, b0, b, Rules.Stream(key, 2));
-                    if (along) Cut(a, a1, b0, b1, Rules.Stream(key, 3)); else Cut(a0, a1, b, b1, Rules.Stream(key, 3));
+                    Cut(probes, a0, a, b0, b, Rules.Stream(key, 2));
+                    if (along) Cut(probes, a, a1, b0, b1, Rules.Stream(key, 3)); else Cut(probes, a0, a1, b, b1, Rules.Stream(key, 3));
                     return;
                 }
                 // Over a real edge in the ground no stone ever lay fast. A board
@@ -205,7 +229,7 @@ namespace Labyrinth.Rendering
             float Over(float a, float b)
             {
                 foreach (var g in flags) if (g.Holds(a, b)) return g.Top(a, b);
-                return Ground(a, b);
+                return Height(Out(a, b));
             }
 
             // The top of whatever lies at a place, for marks drawn on it.
