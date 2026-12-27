@@ -15,8 +15,37 @@ namespace Labyrinth.Baking
             finally { Directory.Delete(work, true); }
         }
 
+        // Byte fixtures from the serial bit writer. Cross both words in
+        // every mode, including both choices of index order in mode 4.
+        static void BlockHeaders()
+        {
+            var packer = new SurfaceBlocks(.6f, 1, .4f, .45f);
+            var rgba = new byte[64];
+            var row = new[] { 0, 16, 32, 48 };
+            var block = new byte[18];
+            Array.Fill(block, (byte)0xA5);
+            void CheckBlock(int n, bool quiet, string expected)
+            {
+                for (int i = 0; i < 16; ++i)
+                for (int c = 0; c < 4; ++c)
+                {
+                    int v = i * (n + 1) * (c + 1) + 23 * c + ((n & 7) == c ? 67 * i : 0);
+                    rgba[4 * i + c] = (byte)(quiet ? 80 + (v & 7) : v & 255);
+                }
+                packer.Pack(rgba, row, block, 1);
+                Check(block[0] == 0xA5 && block[17] == 0xA5 &&
+                    block.AsSpan(1, 16).SequenceEqual(Convert.FromHexString(expected)));
+            }
+            CheckBlock(0, false, "30E90D6356D083AA54FF110DD1599FF5");
+            CheckBlock(2, false, "F0A00C977CA14BF29C2441226D646BFF");
+            CheckBlock(0, true, "A028950A95525D45999999996D6C6C6C");
+            CheckBlock(2, true, "60AAD40AB54A415DC9C9C9C9359E349E");
+            CheckBlock(127, false, "40C06FB1B85845A2F1F0F0F0F0F0F0F0");
+        }
+
         static object Exercise(string work)
         {
+            BlockHeaders();
             int refused = 0;
             void Reject(Action action)
             {

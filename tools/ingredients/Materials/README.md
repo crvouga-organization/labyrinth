@@ -25,8 +25,12 @@ has its own gain and lift per channel. Averaged normals widen the roughness of
 the coarser levels after Neubelt and Pettineo, *Crafting a Next-Gen Material
 Pipeline for The Order: 1886* (2013). A leaf page hides the same share of the
 background at every level, after Castaño, *Computing Alpha Mipmaps* (2010).
-`SurfaceBlocks` then packs BC7 modes 4, 5 and 6 on the player's machine. Where
-BC7 is missing the 512² level is used as it is.
+`SurfaceBlocks` then packs BC7 modes 4, 5 and 6 on the player's machine.
+Both projections use the same sixteen expanded texels. The chosen
+[BC7 mode](https://learn.microsoft.com/en-us/windows/win32/direct3d11/bc7-format-mode-reference)
+gives the bit positions in two little-endian words. The workshop compares
+the result with the old bit writer's bytes, including the shared endpoint
+bits and both index orders. Where BC7 is missing the 512² level is used as it is.
 
 ## Materials
 
