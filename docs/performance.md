@@ -155,11 +155,12 @@ Following the [GPU Gems discussion of noise lookup tables](https://developer.nvi
 `ScanTextures` prepares 256 KiB of linear R8 samples once with the material
 pages. A bilinear read at the same cubic weights supplies the four corners.
 The table covers integer coordinates −256 through 255 on each axis, then
-repeats. Individual stains outside this range change. Other sources of
-variation, including the scanned wood and individual board cuts, keep their
-own coordinates. The approximation only applies to built finishes and
-ground flecks. Placement, wind, water, and the shared land colours still
-evaluate the original noise.
+repeats. Individual stains outside this range change. Built finishes,
+ground flecks and the small-scale mottling of skin, clothes, hair and
+coats share this table. Check the wrist in front of the camera and the
+weave on a whole garment for visible tiling. Scanned wood, individual
+board cuts and feather placement keep their own coordinates. Placement,
+wind, water and the shared land colours still evaluate the original noise.
 
 ### Loading the fitted terrain
 

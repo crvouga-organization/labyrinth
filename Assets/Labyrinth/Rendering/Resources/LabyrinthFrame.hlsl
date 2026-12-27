@@ -91,6 +91,18 @@ float Hash12(float2 p)
     return frac((q.x + q.y) * q.z);
 }
 
+TEXTURE2D(_LabLattice);
+SAMPLER(sampler_LabLattice);
+
+// The same smooth interpolation as Patch, with the four corner samples
+// held in SurfaceNoise.Table. One filtered read per band of cloth, fur or weathering.
+float SurfacePatch(float2 p)
+{
+    float2 c = floor(p), f = p - c;
+    float2 uv = (c + .5 + f * f * (3 - 2 * f)) * (1.0 / 512.0);
+    return SAMPLE_TEXTURE2D_LOD(_LabLattice, sampler_LabLattice, uv, 0).r;
+}
+
 // The dome keeps most of its rows near the horizon.
 float2 DomeUV(float3 ray)
 {
