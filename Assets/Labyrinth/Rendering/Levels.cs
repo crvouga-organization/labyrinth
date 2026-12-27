@@ -74,6 +74,9 @@ namespace Labyrinth.Rendering
         // reduced alone. Four squares with few triangles are one again.
         const float Side = 32;
         const int Full = 2600;
+        // A hillside is one material. Join more of its sparse neighbours
+        // per draw, keeping the same 32 m leaves in dense, folded ground.
+        const int Ground = 6400;
         // Below this many triangles another mesh costs more than it saves.
         const int Worth = 160;
 
@@ -141,9 +144,10 @@ namespace Labyrinth.Rendering
             Vector3 low = new Vector3(float.MaxValue), high = new Vector3(float.MinValue);
             foreach (var c in corners) { low = Vector3.Min(low, c.Position); high = Vector3.Max(high, c.Position); }
             float span = MathF.Max(high.X - low.X, high.Z - low.Z);
+            int capacity = corners.Length != 0 && corners[0].Material == 7 ? Ground : Full;
             int rank = 0;
             while (rank < 9 && Side * (1 << rank) < span) rank++;
-            if (rank == 0 || faces.Length < 3 * Full) { yield return whole; yield break; }
+            if (rank == 0 || faces.Length < 3 * capacity) { yield return whole; yield break; }
             var owner = reducer.Squares(whole, low, MathF.Max(Side, span / (1 << rank)), rank);
             var counts = new int[1 << 2 * rank];
             foreach (int square in owner) counts[square] += 3;
@@ -160,7 +164,7 @@ namespace Labyrinth.Rendering
                         // A quarter that could not join up keeps its parts.
                         for (int n = part + 1; n < part + four / 4; n++) one &= counts[n] <= 0;
                     }
-                    if (!one || sum > 3 * Full) continue;
+                if (!one || sum > 3 * capacity) continue;
                     for (int n = at; n < at + four; n++) counts[n] = -at - 1;
                     counts[at] = sum;
                 }

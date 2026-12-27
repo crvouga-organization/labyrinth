@@ -16,6 +16,12 @@ namespace Labyrinth.Checks
         static void CheckLevels()
         {
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
+            // Same extent and faces. A continuous hillside can afford to
+            // keep these cells together. Houses must still cull separately.
+            var hill = Hills(49, 1, 7);
+            Require(ReferenceEquals(Levels.Cut(hill, new Reducer()).Single(), hill) &&
+                    Levels.Cut(Hills(49, 1, 0), new Reducer()).Count() > 1,
+                    "lost the separate draw budgets for ground and buildings");
             CheckBoards();
             CheckLevelRule();
             CheckLamps(); CheckSpare(); CheckTreePasses(); CheckSkyline(); CheckCoverBounds();

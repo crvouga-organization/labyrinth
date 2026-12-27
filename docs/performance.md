@@ -163,6 +163,13 @@ evaluate the original noise.
 
 ### Loading the fitted terrain
 
+A 32 m leaf keeps dense folds separate. Four sparsely occupied siblings
+can share a draw up to 6,400 triangles for continuous ground. Buildings
+still use 2,600. Larger groups have wider bounds and can cost extra
+triangles at the edge of the frame. Compare the visible and shadow
+submissions as well as the whole district in `scene --levels`. The
+nearest level must keep every face and all levels keep the shared seams.
+
 The tilted survey can put a ridge between two ground samples. The fitter
 tests each edge in a canonical direction and records the decision under
 its higher numbered vertex. A short list of neighbours in mesh pages
