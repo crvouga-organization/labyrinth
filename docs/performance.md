@@ -603,6 +603,14 @@ reachable cells in both passes. Measure cold plan construction and
 allocation separately from the first loading frame in Chromium.
 Returning to the same run can reuse the plan and conceal this cost.
 
+When a falling or rising wall forces a detour, run one
+[breadth-first search](https://algs4.cs.princeton.edu/41graph/)
+from the entrance over the remaining passages. Keep the wall only if every
+previously reachable bay still has a way home and the detour passes
+the length checks. A single walk uses the same neighbour order and
+can stop as soon as it finds the starting bay. The hut check compares
+the exact paths from all these bays before and after the walls move.
+
 Terrain edges, footpaths and people ask which twelve-metre bay owns
 a point. Round each axis to the nearest bay as before, including ties
 to even. The chart order decides the first occupant. Store those bay

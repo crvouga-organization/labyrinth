@@ -252,18 +252,35 @@ namespace Labyrinth.Contracts
             }
         }
 
+        const int StackBays = 512; // at most 4 KiB across the two search buffers
+
         // The bays walked from one to another. Fallen walls can be shut.
         public int[] Route(int from, int to, bool shortcut = true, bool fallen = false, int without = -1)
         {
             if (from < 0 || to < 0) return Array.Empty<int>();
-            var bays = Maze.Bays;
-            Span<short> back = stackalloc short[bays.Count];
+            int count = Maze.Bays.Count;
+            Span<int> back = count <= StackBays ? stackalloc int[count] : new int[count];
+            RoutesTo(back, to, from, shortcut, fallen, without);
+            if (back[from] < 0) return Array.Empty<int>();
+            int length = 1;
+            for (int i = from; i != to; i = back[i]) length++;
+            var path = new int[length];
+            path[0] = from;
+            for (int i = 1; i < length; i++) path[i] = back[path[i - 1]];
+            return path;
+        }
+
+        // Search from the destination. When checking a proposed wall,
+        // keep going until every reachable bay has a way home.
+        void RoutesTo(Span<int> back, int to, int from, bool shortcut, bool fallen, int without)
+        {
             back.Fill(-1);
-            var queue = new int[bays.Count];
+            if (to < 0) return;
+            Span<int> queue = back.Length <= StackBays ? stackalloc int[back.Length] : new int[back.Length];
             int tail = 1;
             queue[0] = to;
-            back[to] = (short)to;
-            for (int head = 0; head < tail && back[from] < 0; head++)
+            back[to] = to;
+            for (int head = 0; head < tail && (from < 0 || back[from] < 0); head++)
             {
                 int i = queue[head];
                 for (int d = 0; d < 4; d++)
@@ -271,14 +288,10 @@ namespace Labyrinth.Contracts
                     if (!Maze.Open(i, d)) continue;
                     int n = Maze.Beside(i, d);
                     if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && (Fallen(i, n, without) || Rises(i, n))) continue;
-                    back[n] = (short)i;
+                    back[n] = i;
                     queue[tail++] = n;
                 }
             }
-            if (back[from] < 0) return Array.Empty<int>();
-            var path = new List<int> { from };
-            while (path[path.Count - 1] != to) path.Add(back[path[path.Count - 1]]);
-            return path.ToArray();
         }
 
         bool Shortcut(int bay, int way) =>

@@ -36,9 +36,51 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Read the accepted walls directly. Every originally reachable
+        // court still needs a path home, including the blind returns.
+        static void CheckWaysHome(RunPlan plan, bool fallen)
+        {
+            var maze = plan.Maze;
+            var shut = new HashSet<(int, int)>();
+            if (fallen)
+            {
+                foreach (var wall in plan.Falls) shut.Add((wall.From, wall.To));
+                foreach (var wall in plan.Risers) shut.Add((wall.From, wall.To));
+            }
+            var steps = new Dictionary<int, int> { [maze.Entry] = maze.Entry };
+            var queue = new Queue<int>();
+            queue.Enqueue(maze.Entry);
+            while (queue.Count != 0)
+            {
+                int bay = queue.Dequeue();
+                for (int d = 0; d < 4; d++)
+                {
+                    if (!maze.Open(bay, d)) continue;
+                    int n = maze.Beside(bay, d);
+                    if (shut.Contains((bay, n)) || shut.Contains((n, bay))) continue;
+                    if (steps.TryAdd(n, bay)) queue.Enqueue(n);
+                }
+            }
+            for (int i = 0; i < maze.Bays.Count; i++)
+            {
+                if (maze.Bays[i].Depth < 0) continue;
+                Require(steps.ContainsKey(i), "a moving wall sealed a court");
+                var path = plan.Route(i, maze.Entry, fallen: fallen);
+                int at = i, k = 0;
+                while (at != maze.Entry)
+                {
+                    Require(k < path.Length && path[k++] == at, "the way home changed at a fork");
+                    at = steps[at];
+                }
+                Require(path.Length == k + 1 && path[k] == at, "the way home missed the entrance");
+            }
+        }
+
         static void CheckPitchSurvey(IIsland island, RunPlan plan)
         {
             CheckBayIndex(plan.Maze);
+            CheckWaysHome(plan, false);
+            CheckWaysHome(plan, true);
             // Cross an eight-metre tile corner in both directions. The
             // yard has one tree, no other obstruction near its trunk.
             foreach (int sign in new[] { -1, 1 })
