@@ -306,15 +306,14 @@ namespace Labyrinth.Player
                 shaped.Models.LetGo(shaped.Chunks);
                 PageMemory.Measure("survey");
                 var dressed = new Dressing(snapshot, content);
-                for (double until = Time.realtimeSinceStartupAsDouble + Share(); dressed.Step();)
+                while (dressed.Step())
                 {
-                    if (Time.realtimeSinceStartupAsDouble < until && !PageMemory.Due()) continue;
+                    if (Time.realtimeSinceStartupAsDouble < loadingUntil && !PageMemory.Due()) continue;
                     PageMemory.Mark("people");
                     PageMemory.Measure("people");
                     await Task.Yield();
                     PageMemory.StartWork();
                     token.ThrowIfCancellationRequested();
-                    until = Time.realtimeSinceStartupAsDouble + Share();
                 }
                 // The maze is the crew's own, so it is shaped after the land is.
                 PageMemory.Measure("people");
@@ -322,17 +321,14 @@ namespace Labyrinth.Player
                 async Task Shape(string part, IEnumerable<object> steps)
                 {
                     PageMemory.StartWork();
-                    const double share = .025;
-                    double until = Time.realtimeSinceStartupAsDouble + share;
                     foreach (var _ in steps)
                     {
-                        if (Time.realtimeSinceStartupAsDouble < until && !PageMemory.Due()) continue;
+                        if (Time.realtimeSinceStartupAsDouble < loadingUntil && !PageMemory.Due()) continue;
                         PageMemory.Mark(part);
                         PageMemory.Measure(part);
                         await Task.Yield();
                         PageMemory.StartWork();
                         token.ThrowIfCancellationRequested();
-                        until = Time.realtimeSinceStartupAsDouble + share;
                     }
                     PageMemory.Mark(part);
                     PageMemory.Measure(part);
@@ -351,10 +347,13 @@ namespace Labyrinth.Player
         }
 #endif
 
-        // Seconds per loading batch. A costly route, shader or collection
-        // should not grant the next batch a whole second of the Web thread.
 #if UNITY_WEBGL && !UNITY_EDITOR
-        static double Share() => Math.Clamp(Time.unscaledDeltaTime * .5, .040, .100);
+        // Shader links, texture uploads and the async continuation all
+        // run on one browser thread. Count them against the same frame.
+        // Leave a quarter of a 60 Hz frame to submit the loading page.
+        const double LoadingSeconds = .75 / 60;
+        double loadingUntil;
+        double Share() => Math.Max(0, loadingUntil - Time.realtimeSinceStartupAsDouble);
 #else
         static double Share() => Math.Min(1, Math.Max(0.1, Time.unscaledDeltaTime * 0.75));
 #endif
@@ -480,6 +479,9 @@ namespace Labyrinth.Player
         {
             if (closing) { FinishExit(); return; }
             if (ui == null) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (district == null) loadingUntil = Time.realtimeSinceStartupAsDouble + LoadingSeconds;
+#endif
             var reference = MenuReference;
             if (panel.referenceResolution != reference) panel.referenceResolution = reference;
             try
@@ -506,11 +508,18 @@ namespace Labyrinth.Player
                 if (assets != null && district == null)
                 {
                     PageMemory.StartWork();
-                    double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
                     var materials = ScanTextures.For(assets.Library);
                     materials.Widest = SceneQuality.At(Settings.Quality).Scan;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                    double milliseconds = Share() * 1000;
+                    if (milliseconds > 0) ScanMeshes.For(assets.Library).Share(materials, milliseconds * .75, hidden: true);
+                    double left = Share() * 1000;
+                    if (left > 0) TreeShelf.For(assets.Library).Step(left);
+#else
+                    double share = Math.Min(150, Math.Max(20, Time.unscaledDeltaTime * 150));
                     ScanMeshes.For(assets.Library).Share(materials, share * 1.5, hidden: true);
                     TreeShelf.For(assets.Library).Step(share * .5);
+#endif
                     PageMemory.Measure("textures");
                     PageMemory.Mark("textures");
                 }
