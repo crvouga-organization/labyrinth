@@ -131,7 +131,7 @@ namespace Labyrinth.Art
             // between, or its memory grows for all of it at once.
             Chunk ground = null;
             if (HasMesh)
-                foreach (var part in GroundSteps())
+                foreach (var part in GroundSteps(size))
                     if (part == null) yield return null;
                     else ground = part;
             stages = null;

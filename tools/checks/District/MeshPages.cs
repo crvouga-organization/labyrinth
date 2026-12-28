@@ -40,6 +40,27 @@ namespace Labyrinth.Checks
         static void CheckWallPages(IIsland island)
         {
             CheckLaneDistance(island);
+            var pages = new MeshPages<int>();
+            const int count = 65537;
+            for (int i = 0; i < count; i++) pages.Add(i);
+            try
+            {
+                pages.Retain(0);
+                throw new System.IO.InvalidDataException("Released a mesh while filling it.");
+            }
+            catch (InvalidOperationException) { }
+            var original = pages.Take();
+            pages.Retain(2049);
+            Require(pages.Capacity >= 2049 && pages.Capacity < count && pages.Count == 0,
+                "kept the subdivided terrain in the workshop");
+            for (int i = 0; i < count; i++) pages.Add(count - i);
+            var second = pages.Take();
+            for (int i = 0; i < count; i++)
+                Require(original[i] == i && second[i] == count - i, "an old mesh changed as pages grew back");
+            pages.Retain(0);
+            Require(pages.Capacity == 0, "a released workshop still owns its pages");
+            pages.Add(17);
+            Require(pages.Take().Single() == 17, "reuse after releasing every page");
             var shop = new Workshop(island);
             // Pairs of samples on a seam can agree in position and differ
             // in water height. Only the unused seabed should disappear.
@@ -117,7 +138,7 @@ namespace Labyrinth.Art
     {
         Chunk TakeGround()
         {
-            var parts = GroundSteps().ToArray();
+            var parts = GroundSteps(0).ToArray();
             if (parts.Length < 2 || parts.Last() == null || parts.Take(parts.Length - 1).Any(p => p != null))
                 throw new InvalidOperationException("An unfinished ground mesh escaped a loading step");
             return parts.Last();

@@ -5,7 +5,7 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
-    // The builder keeps its scratch pages for the duration of one island.
+    // A builder shares scratch pages between the batches for one island.
     // Growing a large batch never copies the earlier pages. Each completed
     // mesh owns its exact-sized arrays and remains usable after the next yield.
     internal sealed class MeshPages<T> where T : struct
@@ -44,6 +44,18 @@ namespace Labyrinth.Art
         }
 
         internal void Clear() => Count = 0;
+
+        internal int Capacity => pages.Count << Shift;
+
+        // Trim only empty scratch storage. A finished mesh owns its copy.
+        internal void Retain(int items)
+        {
+            if (Count != 0 || items < 0) throw new InvalidOperationException();
+            if (items >= Capacity) return;
+            int keep = (items + Mask) >> Shift;
+            pages.RemoveRange(keep, pages.Count - keep);
+            current = null;
+        }
     }
 
     internal sealed partial class Workshop
@@ -188,12 +200,16 @@ namespace Labyrinth.Art
             else Array.Clear(slots, 0, size);
         }
 
-        IEnumerable<Chunk> GroundSteps()
+        IEnumerable<Chunk> GroundSteps(int samples)
         {
             // Deep samples still feed the water sheet even when there are
             // no triangles. Reuse the weld table to mark the ones we draw.
             const int batch = 32768;
             int[] faces = indices.Take();
+            // Keep enough pages for one unwelded quad per grid sample
+            // (four corners and six indices). Later batches reuse those
+            // pages, but do not need all of the ground subdivision.
+            indices.Retain(6 * samples);
             yield return null;
             ClearSlots(vertices.Count);
             int used = 0;
@@ -228,6 +244,7 @@ namespace Labyrinth.Art
                     yield return null;
                 }
             vertices.Clear();
+            vertices.Retain(4 * samples);
             yield return new Chunk(0, packed, faces, castsShadow: shadeMeshes, waterline: bank);
         }
 
