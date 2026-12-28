@@ -19,6 +19,7 @@ namespace Labyrinth.Checks
             CheckReductionLimit();
             CheckJoinedCorners();
             CheckFork();
+            CheckUploadPages();
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             // Same extent and faces. A continuous hillside can afford to
             // keep these cells together. Houses must still cull separately.
@@ -167,6 +168,41 @@ namespace Labyrinth.Checks
                 first.Corners[0].Position == next.Corners[1].Position &&
                 faces.SequenceEqual(new[] { 0, 1, 4, 1, 2, 4, 2, 3, 5, 3, 0, 5 }),
                 "A packed piece lost its face order, rewrote the source or retained a previous seam");
+        }
+
+        static void CheckUploadPages()
+        {
+            // Compare the streamed versions with the independent shapes.
+            // Leave a sentinel past the end of every active page.
+            var whole = Hills(49, 1, 0);
+            var pages = Enumerable.Range(0, 1 + Levels.Errors.Length)
+                .Select(_ => new DistrictCorner[whole.CornerCount + 1]).ToArray();
+            var far = new DistrictCorner(new Fittings.Vertex(new V(900, 900, 900), V.UnitX, 0xff0000, 5), null);
+            foreach (var page in pages) Array.Fill(page, far);
+            var reducer = new Reducer();
+            var expected = Levels.Cut(whole, new Reducer()).Select(s => Levels.Of(s, new Reducer())).ToArray();
+            int index = 0, changed = 0;
+            foreach (var piece in Levels.Cut(whole, reducer, pages))
+            {
+                var levels = new Shape[pages.Length];
+                foreach (int _ in Levels.Steps(piece, reducer, levels, pages)) { }
+                for (int k = 0; k < levels.Length; k++)
+                {
+                    var a = expected[index][k];
+                    var b = levels[k];
+                    Require(a.CornerCount == b.CornerCount && a.Faces.SequenceEqual(b.Faces) &&
+                            a.Corners.SequenceEqual(b.Corners.Take(b.CornerCount)) && a.Seam.SequenceEqual(b.Seam) &&
+                            a.Extent.Min == b.Extent.Min && a.Extent.Max == b.Extent.Max &&
+                            (k == 0 || (a == expected[index][k - 1]) == (b == levels[k - 1])),
+                        $"early upload changed piece {index}, level {k}");
+                    if (k > 0 && a == expected[index][k - 1]) continue;
+                    Require(b.Corners == pages[k] && b.Corners.Last().Position == far.Position,
+                        "the active part of a borrowed page escaped its bounds");
+                    if (k > 0) changed++;
+                }
+                ++index;
+            }
+            Require(index == expected.Length && index > 1 && changed > 0, "missing reduced pieces in the upload check");
         }
 
         static void CheckFork()

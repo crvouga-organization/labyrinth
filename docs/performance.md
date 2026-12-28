@@ -274,14 +274,20 @@ Readback stalls the browser and invalidates that run for timing.
 
 Each finished `Shape` measures its local bounds in metres once. The
 spatial cut, level selection and mesh upload share that measurement.
-Measure each reduced level separately. On Web, `DistrictModels` can
-lend the same corner array to the next chunk or court once every level
-has been uploaded. Deferred levels still keep their own arrays. Use
-`CornerCount` for reduction, material selection and upload. The
-uploader also keeps one array for mixed indices. Keep one byte per active triangle while
-counting the finishes. Use that same decision to scatter indices in
-face order. Both the individual groups and the combined range must
-end within `Faces.Length`.
+Measure each reduced level separately. The uploader keeps one array
+for mixed indices and records one byte per triangle while counting the
+finishes. Use those same decisions to scatter indices in face order.
+Both individual groups and the combined range end within `Faces.Length`.
+
+On Web, `DistrictModels` owns the incoming corners for a chunk or
+court and a separate page for each level of a cut piece. Preserve the
+face order and seams of the complete surface. Finish uploading all
+levels of one piece before the next one borrows those pages. A rejected
+level aliases its predecessor. Deferred levels keep their own arrays.
+Use `CornerCount` for reduction, material selection and upload. An
+interrupted upload owns every handle it has received until the complete
+group passes to the district. In `./lab check surfaces --assets DIR PIN 7`
+interrupt a wide cut, check for leftover handles and try it again.
 
 In `./lab check presentation`, put a distant pane and three invalid
 indices beyond the end of a smaller wall. Check the cut, bounds,

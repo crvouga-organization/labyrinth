@@ -117,7 +117,8 @@ namespace Labyrinth.Rendering
         // millisecond, so that a browser can draw a frame in between.
         const int Slice = 400;
 
-        public IEnumerable<int> Steps(Shape source, float error, float keepBelow = float.PositiveInfinity)
+        public IEnumerable<int> Steps(Shape source, float error, float keepBelow = float.PositiveInfinity,
+                                      DistrictCorner[] page = null)
         {
             // Only a collapse can change the triangles or append corners.
             // The spatial cut reads the original mesh directly.
@@ -177,13 +178,14 @@ namespace Labyrinth.Rendering
             }
             var kept = new int[used];
             Array.Copy(faces, kept, used);
-            Result = Pack(corners, kept, source.Seam == null ? null : held, spot);
+            Result = Pack(corners, kept, source.Seam == null ? null : held, spot, page);
         }
 
         // The index array belongs to the new piece. Reuse it in face
         // order, copying each distinct corner only once. The adjacency
         // list is no longer needed, so it holds the inverse mapping.
-        internal Shape Pack(DistrictCorner[] source, int[] indices, bool[] seam, int[] seamIndex = null)
+        internal Shape Pack(DistrictCorner[] source, int[] indices, bool[] seam, int[] seamIndex = null,
+                            DistrictCorner[] page = null)
         {
             Room(ref packedIndex, source.Length);
             Room(ref around, indices.Length);
@@ -198,7 +200,7 @@ namespace Labyrinth.Rendering
                 }
                 indices[i] = packedIndex[vertex] - 1;
             }
-            var packed = new DistrictCorner[n];
+            var packed = page != null && page.Length >= n ? page : new DistrictCorner[n];
             var stays = seam == null ? null : new bool[n];
             for (int i = 0; i < n; i++)
             {
@@ -207,7 +209,7 @@ namespace Labyrinth.Rendering
                 if (stays != null) stays[i] = seam[seamIndex == null ? v : seamIndex[v]];
                 packedIndex[v] = 0;
             }
-            return new Shape(packed, indices, stays);
+            return new Shape(packed, n, indices, stays);
         }
 
         void Begin(Shape source)

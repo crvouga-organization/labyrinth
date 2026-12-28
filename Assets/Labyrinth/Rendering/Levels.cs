@@ -191,7 +191,8 @@ namespace Labyrinth.Rendering
             return levels;
         }
 
-        public static IEnumerable<int> Steps(Shape surface, Reducer reducer, Shape[] levels)
+        public static IEnumerable<int> Steps(Shape surface, Reducer reducer, Shape[] levels,
+                                             DistrictCorner[][] pages = null)
         {
             levels[0] = surface;
             for (int i = 1; i < levels.Length; i++)
@@ -199,8 +200,12 @@ namespace Labyrinth.Rendering
                 var last = levels[i - 1];
                 levels[i] = last;
                 if (last.Faces.Length < 3 * Worth) continue;
-                foreach (int pass in reducer.Steps(last, Errors[i - 1], last.Faces.Length * .8f)) yield return pass;
+                // The browser uploads all three levels before the next piece.
+                // A rejected level aliases its source and owns no page.
+                foreach (int pass in reducer.Steps(last, Errors[i - 1], last.Faces.Length * .8f, pages?[i]))
+                    yield return pass;
                 levels[i] = reducer.Result;
+                if (pages != null && levels[i] != last) pages[i] = levels[i].Corners;
             }
         }
 
@@ -226,7 +231,7 @@ namespace Labyrinth.Rendering
 
         // Cut a wide surface into squares. Pieces that hang together and fit
         // in a square stay whole, so that boards and stones are never cut.
-        public static IEnumerable<Shape> Cut(Shape whole, Reducer reducer)
+        public static IEnumerable<Shape> Cut(Shape whole, Reducer reducer, DistrictCorner[][] pages = null)
         {
             var corners = whole.Corners;
             var faces = whole.Faces;
@@ -272,8 +277,15 @@ namespace Labyrinth.Rendering
                 var bin = bins[owner[t]];
                 for (int k = 0; k < 3; k++) bin[counts[owner[t]]++] = faces[3 * t + k];
             }
+            // A deferred model keeps its own corners. An early upload
+            // consumes each piece before this iterator resumes.
             foreach (var bin in bins)
-                if (bin != null) yield return reducer.Pack(corners, bin, seam);
+            {
+                if (bin == null) continue;
+                var piece = reducer.Pack(corners, bin, seam, page: pages?[0]);
+                if (pages != null) pages[0] = piece.Corners;
+                yield return piece;
+            }
         }
     }
 }

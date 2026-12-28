@@ -334,8 +334,13 @@ namespace Labyrinth.Checks
         // Stands for the graphics card. What arrives is known by its indices.
         sealed class Sent : ICarrier
         {
-            public object Carry(Shape shape) => shape.Faces.Length;
-            public void Drop(object carried) { }
+            public int Live { get; private set; }
+            public object Carry(Shape shape)
+            {
+                Live++;
+                return shape.Faces.Length;
+            }
+            public void Drop(object carried) => Live--;
         }
 
         // A browser sends each court off once it is cut, before anything grows
@@ -343,7 +348,24 @@ namespace Labyrinth.Checks
         // has to grow, and all of it has to be seen from the same places.
         static void SeeSent(MazeDrawing whole, RunPlan plan, IIsland island, IngredientLibrary library)
         {
-            var cut = new DistrictModels(island, library, new Sent());
+            // Cancel after one piece has reached the card, before the
+            // remaining parts of the same surface have been cut.
+            var hill = Hills(49, 1, 0);
+            var chunk = new Chunk(0, hill.Corners.Select(c => new Vertex(c.Position, c.Normal, 0x808080, 0)).ToArray(), hill.Faces);
+            var sent = new Sent();
+            using (var upload = new DistrictModels(island, library, sent))
+            {
+                using (var steps = upload.Steps(chunk).GetEnumerator())
+                {
+                    while (sent.Live == 0 && steps.MoveNext()) { }
+                    Require(sent.Live > 0 && upload.Left == 0, "the first upload did not precede the complete surface");
+                }
+                Require(sent.Live == 0 && upload.Left == 0, "cancelling a cut left pieces on the card");
+                foreach (var _ in upload.Steps(chunk)) { }
+                Require(sent.Live > 0 && upload.Left == 1, "a cancelled upload prevented a retry");
+            }
+            Require(sent.Live == 0, "discarding the district left a carried level or released it twice");
+            using var cut = new DistrictModels(island, library, new Sent());
             var maze = new MazeDrawing(plan, island);
             string where = $"seed {island.Seed}, sent while loading: ";
             int seen = 0;
