@@ -73,7 +73,7 @@ namespace Labyrinth.Rendering
 
     // Ordered like the sections of a finished mesh. An ordinary section
     // may contain any finish, including glass, flame and moving water.
-    internal enum Coating { Ordinary, Planks, Iron, Plaster, Paint, Count }
+    internal enum Coating { Ordinary, Planks, Iron, Plaster, Paint, Cloth, Count }
 
     // The mesh uploads this 32-byte layout directly. Tint and material stay
     // in COLOR. TEXCOORD0 holds four normalized bytes, including exact zero
@@ -113,6 +113,7 @@ namespace Labyrinth.Rendering
                 if (kind == 9) return Coating.Ordinary;
                 if (finish == 1 && skin == Finishes.Planks + 1) return Coating.Planks;
                 if (finish == 1 && skin == Finishes.Paint + 1) return Coating.Paint;
+                if (finish == 3 && skin == Finishes.Cloth + 1) return Coating.Cloth;
                 if (finish == 2 && skin == Finishes.Iron + 1 && kind != 15) return Coating.Iron;
                 if (finish == 0 && skin == Finishes.Plaster + 1 && kind != 3) return Coating.Plaster;
                 return Coating.Ordinary;

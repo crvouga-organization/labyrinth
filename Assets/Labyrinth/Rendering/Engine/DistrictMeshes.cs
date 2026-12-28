@@ -209,7 +209,8 @@ namespace Labyrinth.Rendering
                     return variant;
                 }
                 var whole = new[] { material, Scan("Planks", "_PLANKS"), Scan("Iron", "_IRON"),
-                    Scan("Plaster", "_PLASTER"), Scan("Painted timber", "_PAINTED"), Plain };
+                    Scan("Plaster", "_PLASTER"), Scan("Painted timber", "_PAINTED"),
+                    Scan("Canvas and rope", "_CLOTH"), Plain };
                 // Paint each finish separately, but a shadow or the depth
                 // buffer sees a single solid object. Material pass switches
                 // take LightMode tags, including the custom depth pass.

@@ -74,7 +74,7 @@ namespace Labyrinth.Rendering
                 list.Add(new ShaderVariantCollection.ShaderVariant(material.shader, light, keys.ToArray()));
             }
             Add("District");
-            foreach (string finish in new[] { "_PLAIN", "_PLANKS", "_IRON", "_PLASTER", "_PAINTED", "_FOLIAGE" })
+            foreach (string finish in new[] { "_PLAIN", "_PLANKS", "_IRON", "_PLASTER", "_PAINTED", "_CLOTH", "_FOLIAGE" })
                 Add("District", finish);
             Add("Ground");
             return list;

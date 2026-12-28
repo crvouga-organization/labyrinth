@@ -282,8 +282,13 @@ exercises the filter independently of the game.
 The offline chart supplies the original faces, dyes, panel cuts and
 weathering facts. After reduction, `Shape.GroupFaces` groups triangles
 whose three corners agree on the scan and material family. Bare and
-painted timber, plaster and iron use the same shading equations with
-constants for the known inputs. Glass, openings, basins, the mill wheel
+painted timber, plaster, iron and cloth use the same shading equations
+with constants for the known inputs. Canvas and laid rope share a scan.
+Each face still supplies its cut, dye, shelter and rope detail.
+In a mixed mesh require at least 4,096 cloth triangles to split the draw.
+The rigging over the deck qualifies. Most scattered coils stay with their
+surroundings, including at distant levels. Check a mixed iron eye at
+that boundary in `CheckRigging`. Glass, openings, basins, the mill wheel
 and mixed triangles keep the general path. The vertex buffer, contact
 field, depth and shadow passes stay shared. Small groups stay together
 to bound the extra draws.

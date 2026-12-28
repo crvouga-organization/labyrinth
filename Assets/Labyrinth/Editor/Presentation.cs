@@ -113,7 +113,7 @@ namespace Labyrinth.Editor
                         from lighting in known.Where(name => name == "LABYRINTH_KEY_ONLY").Prepend("")
                         let usual = (lighting == "" ? lit : lit.Append(lighting)).ToArray()
                         from own in known.Where(name => name is "_CUT" or "_FOLIAGE" or "_PLAIN" or "_PLANKS" or "_IRON" or "_PLASTER"
-                            or "_LAID" or "_LEAVES" or "_SOLID" or "_TUFTS").Prepend("")
+                            or "_PAINTED" or "_CLOTH" or "_LAID" or "_LEAVES" or "_SOLID" or "_TUFTS").Prepend("")
                         orderby i
                         select (path, pass, own, usual)).ToArray();
             int done = 0;

@@ -33,6 +33,7 @@ namespace Labyrinth.Checks
             CheckPairs(Hills(65, 2, 7), 64, false);
             CheckPairs(Hills(81, .8f, 7, crowded: true), 32, true);
             CheckBoards();
+            CheckRigging();
             CheckLevelRule();
             CheckLamps(); CheckSpare(); CheckTreePasses(); CheckBearings(); CheckSkyline(); CheckCoverBounds();
             CheckPaintedCorner();
@@ -701,6 +702,29 @@ namespace Labyrinth.Checks
         }
 
         // Farther never means finer, and a level holds on at its edge.
+        static void CheckRigging()
+        {
+            var sail = new DistrictCorner(new Fittings.Vertex(V.Zero, V.UnitX, 0xeeeedd, 3), null);
+            var line = new DistrictCorner(new Fittings.Vertex(V.UnitY, V.UnitX, 0x987654, Finishes.RopeClad, Finishes.Lay), null);
+            var eye = new DistrictCorner(new Fittings.Vertex(V.UnitZ, V.UnitX, 0x776655, 2), null);
+            Require(sail.Coat == Coating.Cloth && line.Coat == sail.Coat && line.Detail != sail.Detail,
+                    "rigging lost the distinction between canvas and rope");
+            Span<int> counts = stackalloc int[(int)Coating.Count];
+            var rig = new[] { sail, line, new DistrictCorner(sail, V.UnitZ), eye };
+            var faces = Enumerable.Range(0, 4096 * 3).Select(i => i % 3).Concat(new[] { 1, 3, 0 }).ToArray();
+            var grouped = new Shape(rig, faces).GroupFaces(counts);
+            Require(counts[0] == 3 && counts[(int)Coating.Cloth] == faces.Length - 3 &&
+                    grouped.SequenceEqual(faces.Skip(faces.Length - 3).Concat(faces.Take(faces.Length - 3))),
+                    "the canvas pass took a mixed triangle or changed the winding");
+            // One iron corner takes the remaining group below the draw threshold.
+            faces[2] = 3;
+            Require(new Shape(rig, faces).GroupFaces(counts) == faces && counts[0] == faces.Length,
+                    "a small coil added a draw");
+            faces[2] = faces[faces.Length - 2] = 2;
+            Require(new Shape(rig, faces).GroupFaces(counts) == faces && counts[(int)Coating.Cloth] == faces.Length,
+                    "a single canvas surface gained an extra draw");
+        }
+
         static void CheckLevelRule()
         {
             float focus = Levels.Focus(FrameFacts.VerticalFov, 1664);

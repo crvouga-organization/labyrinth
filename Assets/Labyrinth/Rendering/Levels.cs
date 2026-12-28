@@ -104,7 +104,15 @@ namespace Labyrinth.Rendering
             for (int i = 1; i < counts.Length; ++i)
             {
                 if (counts[i] == Faces.Length) return Faces;
-                if (counts[i] >= 3 * (i == (int)Coating.Plaster ? 24 : 160)) continue;
+                // Rigging can fill the deck view. Keep small coils with their
+                // neighbours through all the distant levels of the island.
+                int minimum = (Coating)i switch
+                {
+                    Coating.Plaster => 24,
+                    Coating.Cloth => 4096,
+                    _ => 160
+                };
+                if (counts[i] >= 3 * minimum) continue;
                 counts[0] += counts[i];
                 counts[i] = 0;
             }
