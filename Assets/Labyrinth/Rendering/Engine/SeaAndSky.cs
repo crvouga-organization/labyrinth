@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Labyrinth.Art;
 using Labyrinth.Contracts;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
@@ -98,7 +97,7 @@ namespace Labyrinth.Rendering
             Facts.Moor(island.Port.Harbor);
             if (island.Port.Harbor.Davits)
                 Shader.SetGlobalTexture("_LabBilge", Map("Cutter planks", TenderWaterline.Stations,
-                    GraphicsFormat.R8G8_UNorm, TenderWaterline.Fit(art), TenderWaterline.Rows));
+                    TextureFormat.RG16, TenderWaterline.Fit(art), TenderWaterline.Rows));
             // The anchored hull stays in one place for this entire island.
             int name = Array.IndexOf(FrameFacts.Names, "_LabHold");
             for (int i = FrameFacts.Hold; i <= FrameFacts.Levels; i++)
@@ -106,8 +105,10 @@ namespace Labyrinth.Rendering
             var stream = Own(DistrictView.MakeMaterial("LabyrinthStream"));
             var cobble = Own(DistrictView.MakeMaterial("LabyrinthCobble"));
 
-            const GraphicsFormat bytes = GraphicsFormat.R8G8B8A8_UNorm;
-            var ripple = Own(new Texture2D(NatureTiles.Ripple, NatureTiles.Ripple, bytes, TextureCreationFlags.MipChain));
+            // These fields are linear data. Fill every level before binding
+            // them so the browser never has to upload a blank copy.
+            var ripple = Own(new Texture2D(NatureTiles.Ripple, NatureTiles.Ripple, TextureFormat.RGBA32,
+                                           mipChain: true, linear: true, createUninitialized: true));
             ripple.name = "Ripples";
             ripple.wrapMode = TextureWrapMode.Repeat;
             ripple.filterMode = FilterMode.Trilinear;
@@ -123,7 +124,7 @@ namespace Labyrinth.Rendering
             Shader.SetGlobalTexture(Ripple, ripple);
 
             const int n = NatureTiles.Billow;
-            var noise = Own(new Texture3D(n, n, n, bytes, TextureCreationFlags.MipChain));
+            var noise = Own(new Texture3D(n, n, n, TextureFormat.RGBA32, mipChain: true, createUninitialized: true));
             noise.name = "Billows";
             noise.wrapMode = TextureWrapMode.Repeat;
             noise.filterMode = FilterMode.Trilinear;
@@ -143,7 +144,7 @@ namespace Labyrinth.Rendering
                     field[4 * i + 2] = Mathf.FloatToHalf(share);
                     field[4 * i + 3] = Mathf.FloatToHalf(beach);
                 }
-            Shader.SetGlobalTexture(Coast, Map("Coast", Swell.Side, GraphicsFormat.R16G16B16A16_SFloat, field));
+            Shader.SetGlobalTexture(Coast, Map("Coast", Swell.Side, TextureFormat.RGBAHalf, field));
             yield return "coast";
             if (island is ILayeredIsland charted)
             {
@@ -158,7 +159,7 @@ namespace Labyrinth.Rendering
             foreach (var grown in GroundHeights.Steps(prepared)) { heights = grown; yield return "land and sea bed"; }
             var halves = new ushort[heights.Metres.Length];
             for (int i = 0; i < halves.Length; i++) halves[i] = Mathf.FloatToHalf(heights.Metres[i]);
-            Shader.SetGlobalTexture(Bed, Map("Land and sea bed", GroundHeights.Size, GraphicsFormat.R16_SFloat, halves));
+            Shader.SetGlobalTexture(Bed, Map("Land and sea bed", GroundHeights.Size, TextureFormat.RHalf, halves));
             Facts.Values[FrameFacts.Bed] = new System.Numerics.Vector4(heights.Scale.X, heights.Scale.Z, heights.Offset.X, heights.Offset.Z);
 
             yield return "land and sea bed";
@@ -166,7 +167,7 @@ namespace Labyrinth.Rendering
             yield return "hills";
             DistrictShade cover = null;
             foreach (var grown in DistrictShade.Steps(island, prepared, woods)) { cover = grown; yield return "ground shelter"; }
-            Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, GraphicsFormat.R8_UNorm, cover.Cover));
+            Shader.SetGlobalTexture(Shade, Map("Ground shelter", DistrictShade.Size, TextureFormat.R8, cover.Cover));
             Facts.Values[FrameFacts.Shelter] = new System.Numerics.Vector4(cover.Scale.X, cover.Scale.Z, cover.Offset.X, cover.Offset.Z);
 
             yield return "ground shelter";
@@ -212,9 +213,10 @@ namespace Labyrinth.Rendering
 
         T Own<T>(T made) where T : Object { owned.Add(made); return made; }
 
-        Texture2D Map<T>(string name, int side, GraphicsFormat format, T[] data, int height = 0) where T : struct
+        Texture2D Map<T>(string name, int side, TextureFormat format, T[] data, int height = 0) where T : struct
         {
-            var map = Own(new Texture2D(side, height == 0 ? side : height, format, TextureCreationFlags.None));
+            var map = Own(new Texture2D(side, height == 0 ? side : height, format,
+                                        mipChain: false, linear: true, createUninitialized: true));
             map.name = name;
             map.wrapMode = TextureWrapMode.Clamp;
             map.filterMode = FilterMode.Bilinear;

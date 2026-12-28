@@ -13,7 +13,7 @@ namespace Labyrinth.Rendering
         public static void Show(RunPlan plan, IIsland island)
         {
             if (!map)
-                map = new Texture2D(MazeStone.Side, MazeStone.Side, TextureFormat.RGBA32, false, true)
+                map = new Texture2D(MazeStone.Side, MazeStone.Side, TextureFormat.RGBA32, false, true, createUninitialized: true)
                 {
                     name = "Maze stone", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave
                 };

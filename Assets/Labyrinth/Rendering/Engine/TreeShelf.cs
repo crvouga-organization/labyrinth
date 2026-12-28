@@ -136,7 +136,8 @@ namespace Labyrinth.Rendering
         {
             int levels = 1;
             while (size >> levels >= least) levels++;
-            growing = new Texture2D(size, size, blocks ? TextureFormat.BC7 : TextureFormat.RGBA32, levels, lie)
+            growing = new Texture2D(size, size, blocks ? TextureFormat.BC7 : TextureFormat.RGBA32,
+                                    levels, lie, createUninitialized: true)
             {
                 name = from.Name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 1
             };

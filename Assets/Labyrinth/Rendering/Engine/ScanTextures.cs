@@ -66,7 +66,7 @@ namespace Labyrinth.Rendering
             if (!lattice)
             {
                 const int side = SurfaceNoise.Side;
-                lattice = new Texture2D(side, side, TextureFormat.R8, false, true)
+                lattice = new Texture2D(side, side, TextureFormat.R8, false, true, createUninitialized: true)
                 { name = "Surface noise", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
                 lattice.SetPixelData(SurfaceNoise.Table(), 0);
                 lattice.Apply(false, true);
@@ -87,7 +87,7 @@ namespace Labyrinth.Rendering
         // One tile of slow change, 512 texels, with the mips it came with.
         static Texture2D Wide(IngredientSurface from, bool second)
         {
-            var texture = new Texture2D(512, 512, TextureFormat.RGBA32, true, true)
+            var texture = new Texture2D(512, 512, TextureFormat.RGBA32, true, true, createUninitialized: true)
                 { name = "Broad variation", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
             var mips = new SurfaceMips(false);
             foreach (bool ready in mips.Run(from, second))

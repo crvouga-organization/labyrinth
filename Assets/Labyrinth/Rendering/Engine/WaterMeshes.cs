@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Labyrinth.Contracts;
 using UnityEngine;
-using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
@@ -30,7 +29,10 @@ namespace Labyrinth.Rendering
 
         static Texture3D Loop(string name, ushort[] texels)
         {
-            var loop = new Texture3D(WaterTiles.Side, WaterTiles.Side, WaterTiles.Frames, GraphicsFormat.R16G16_SFloat, TextureCreationFlags.MipChain)
+            // Every frame is supplied below. A blank upload would send the
+            // entire volume, including its mips, across WebGL twice.
+            var loop = new Texture3D(WaterTiles.Side, WaterTiles.Side, WaterTiles.Frames,
+                                     TextureFormat.RGHalf, mipChain: true, createUninitialized: true)
             {
                 name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear
             };

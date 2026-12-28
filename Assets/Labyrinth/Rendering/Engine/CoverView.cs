@@ -101,7 +101,7 @@ namespace Labyrinth.Rendering
 
         public void Pave(CourtPaving flags)
         {
-            paving = new Texture2D(flags.Width, flags.Height, TextureFormat.RGBA32, false, true)
+            paving = new Texture2D(flags.Width, flags.Height, TextureFormat.RGBA32, false, true, createUninitialized: true)
             {
                 name = "Courtyard paving", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point
             };
@@ -152,7 +152,7 @@ namespace Labyrinth.Rendering
         }
 
         static Texture2D Map(string name, TextureFormat format) =>
-            new Texture2D(CoverMap.Side, CoverMap.Side, format, mipChain: false, linear: true)
+            new Texture2D(CoverMap.Side, CoverMap.Side, format, false, true, createUninitialized: true)
             { name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
 
         void Upload()
