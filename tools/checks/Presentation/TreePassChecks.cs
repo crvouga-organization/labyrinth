@@ -188,6 +188,38 @@ namespace Labyrinth.Checks
             long bytes = MeasuredBytes(Around);
             Require(count > 0 && count == picker.Trees && bytes == 0,
                     $"Tree draw changed from {count} to {picker.Trees} or allocated {bytes} bytes after warm-up");
+
+            // Look in every direction with the sun overhead and both
+            // shafts wide enough to include every possible caster.
+            // Count straight from the trunks, including the two cutoffs.
+            var steps = new[] { -Forest.Far, -Forest.Mid, -.01f, .01f, Forest.Mid, Forest.Far };
+            for (int i = 0; i < trees.Count; i += Math.Max(1, trees.Count / 13))
+                foreach (float step in steps)
+                {
+                    var point = trees[i].At;
+                    var here = new Vector3(point.X, forest.Heights[i], point.Z + step);
+                    int visible = 0, casters = 0;
+                    for (int j = 0; j < trees.Count; j++)
+                    {
+                        var root = trees[j].At;
+                        float range = Vector3.Distance(here, new Vector3(root.X, forest.Heights[j], root.Z));
+                        if (range < Forest.Far) visible++;
+                        if (range < Forest.Mid) casters++;
+                    }
+                    picker.Begin();
+                    picker.See(here, default);
+                    picker.Cast(0, here, Forest.Far, Vector3.UnitY, here);
+                    picker.Cast(1, here, Forest.Far, Vector3.UnitY, here);
+                    picker.End();
+                    int near = 0, middle = 0;
+                    foreach (var draw in picker.Draws)
+                    {
+                        if (ForestPicker.Map(draw.List) == 0) near += draw.Count;
+                        if (ForestPicker.Map(draw.List) == 1) middle += draw.Count;
+                    }
+                    Require(picker.Trees == visible && near == casters && middle == casters,
+                            $"Tree rows at {here} gave {picker.Trees}/{visible} trees, {near} and {middle}/{casters} shadows");
+                }
         }
     }
 }

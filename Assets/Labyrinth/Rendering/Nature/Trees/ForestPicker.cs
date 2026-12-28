@@ -12,7 +12,8 @@ namespace Labyrinth.Rendering
     {
         const int Tile = 32;
         struct Square { public int From, To; public V Low, High; }
-        readonly Forest forest;
+        struct Row { public int From, To; public float Low, High; }
+        readonly Row[] rows;
         readonly Square[] squares;
         readonly int[] order;
         readonly V4[] where;                 // root and scale
@@ -46,7 +47,6 @@ namespace Labyrinth.Rendering
 
         public ForestPicker(Forest forest)
         {
-            this.forest = forest;
             var woods = forest.Woods;
             int n = woods.Count;
             where = new V4[n]; turned = new V4[n]; build = new byte[n]; tall = new float[n]; wide = new float[n];
@@ -65,6 +65,8 @@ namespace Labyrinth.Rendering
             }
             Array.Sort(keys, order);
             var all = new List<Square>();
+            var bands = new List<Row>();
+            var row = new Row { Low = float.MaxValue, High = float.MinValue };
             for (int i = 0; i < n;)
             {
                 int j = i; V low = new V(1e9f), high = new V(-1e9f);
@@ -74,8 +76,17 @@ namespace Labyrinth.Rendering
                     low = V.Min(low, p - new V(wide[t], 1, wide[t])); high = V.Max(high, p + new V(wide[t], tall[t], wide[t]));
                 }
                 all.Add(new Square { From = i, To = j, Low = low, High = high });
+                row.Low = MathF.Min(row.Low, low.Z);
+                row.High = MathF.Max(row.High, high.Z);
+                if (j == n || (keys[j] >> 40) != (keys[i] >> 40))
+                {
+                    row.To = all.Count;
+                    bands.Add(row);
+                    row = new Row { From = all.Count, Low = float.MaxValue, High = float.MinValue };
+                }
                 i = j;
             }
+            rows = bands.ToArray();
             squares = all.ToArray();
             lists = new List<int>[Lists, TreeSpecies.Count];
             for (int l = 0; l < Lists; l++) for (int b = 0; b < TreeSpecies.Count; b++) lists[l, b] = new List<int>(64);
@@ -152,6 +163,19 @@ namespace Labyrinth.Rendering
             return Meets(sides, low - room, high + room);
         }
 
+        // The squares are ordered by root, but their crowns can cross the
+        // row boundaries. Keep an unbroken run between the outermost rows
+        // in reach, even when two neighbours overlap or a row is empty.
+        ReadOnlySpan<Square> Strip(float z, float reach)
+        {
+            int first = 0, last = rows.Length - 1;
+            while (first <= last && z - rows[first].High > reach) first++;
+            while (last >= first && rows[last].Low - z > reach) last--;
+            if (last < first) return default;
+            int start = rows[first].From;
+            return squares.AsSpan(start, rows[last].To - start);
+        }
+
         public void Begin()
         {
             foreach (var l in lists) l.Clear();
@@ -160,7 +184,7 @@ namespace Labyrinth.Rendering
 
         public void See(V eye, ReadOnlySpan<V4> planes)
         {
-            foreach (var s in squares)
+            foreach (var s in Strip(eye.Z, Forest.Far))
             {
                 V near = V.Clamp(eye, s.Low, s.High);
                 if ((near - eye).LengthSquared() > Forest.Far * Forest.Far || !Meets(planes, s.Low, s.High)) continue;
@@ -189,10 +213,10 @@ namespace Labyrinth.Rendering
             float bend = .00001f * speed * speed;
             float flat = MathF.Sqrt(toward.X * toward.X + toward.Z * toward.Z), x = toward.X / MathF.Max(1e-4f, flat), z = toward.Z / MathF.Max(1e-4f, flat);
             float steep = toward.Y / MathF.Max(1e-4f, flat), floor = eye.Y - 3;
-            foreach (var s in squares)
+            foreach (var s in Strip(centre.Z, radius))
                 if (s.Low.X < centre.X + radius && s.High.X > centre.X - radius && s.Low.Z < centre.Z + radius && s.High.Z > centre.Z - radius)
                     floor = MathF.Min(floor, s.Low.Y);
-            foreach (var s in squares)
+            foreach (var s in Strip(eye.Z, Forest.Mid))
             {
                 V near = V.Clamp(eye, s.Low, s.High);
                 if ((near - eye).LengthSquared() > Forest.Mid * Forest.Mid || !Meets(planes, s.Low, s.High)) continue;

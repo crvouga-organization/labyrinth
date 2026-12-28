@@ -830,6 +830,15 @@ compares the indices with an independently sorted walk on both banks
 of seeds 0, 7 and 32, including reversed and out-of-range boxes. Check
 the shade at individual roots against the original falloff as well.
 
+For drawing, the 32 m squares run in rows across the island. Keep
+the lowest and highest Z of the fitted crowns in each row. Before
+testing squares, skip rows beyond the eye’s 84 m detail range or
+40 m shadow range. The floor of each light shaft uses its own centre
+and radius. A low sun can put that floor far from the eye. Keep the
+order of all remaining squares. With the light overhead, compare
+the visible and casting counts at both cutoffs against every trunk
+in `./lab check presentation`.
+
 The close trees have a fresh draw list every frame. Intersect each of
 the first two light shafts with a [shadow caster volume](https://gamedev.net/tutorials/programming/general-and-gameplay-programming/shadow-caster-volumes-for-the-culling-of-potential-shadow-casters-r2330).
 Sweep the four sides of the current view towards the sun or moon.
