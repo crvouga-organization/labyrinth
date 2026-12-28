@@ -174,6 +174,7 @@ namespace Labyrinth.Rendering
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
+        int[] ordered;
         PigmentRows pigments;
         readonly List<(Light Source, float Power, bool Moves)> lanterns = new List<(Light, float, bool)>();
         readonly List<(System.Numerics.Vector3 At, float Range)> pools = new List<(System.Numerics.Vector3, float)>();
@@ -298,7 +299,7 @@ namespace Labyrinth.Rendering
             if (waiting.Count == 0) return;
             work ??= Making().GetEnumerator();
             double until = Time.realtimeSinceStartupAsDouble + seconds;
-            do if (!work.MoveNext()) { waiting.Clear(); work = null; return; }
+            do if (!work.MoveNext()) { waiting.Clear(); work = null; ordered = null; return; }
             while (Time.realtimeSinceStartupAsDouble < until);
         }
 
@@ -324,20 +325,18 @@ namespace Labyrinth.Rendering
 
         Batch Upload(string name, Shape shape)
         {
-            var batch = Send(name, shape);
+            var batch = Send(name, shape, ref ordered);
             Own(batch);
             return batch;
         }
 
         // Whoever asks for it has to let go of it.
-        internal static Batch Send(string name, Shape shape)
+        internal static Batch Send(string name, Shape shape, ref int[] ordered)
         {
-            var mesh = Blank(name, shape.Corners.Length, shape.Faces.Length);
-            var extent = new DistrictExtent();
-            foreach (var corner in shape.Corners) extent.Include(corner.Position);
-            mesh.SetVertexBufferData(shape.Corners, 0, 0, shape.Corners.Length);
+            var mesh = Blank(name, shape.CornerCount, shape.Faces.Length);
+            mesh.SetVertexBufferData(shape.Corners, 0, 0, shape.CornerCount);
             Span<int> counts = stackalloc int[(int)Coating.Count];
-            var faces = shape.GroupFaces(counts);
+            var faces = shape.GroupFaces(counts, ref ordered);
             int mask = 0, sections = 0;
             for (int i = 0; i < counts.Length; ++i)
                 if (counts[i] != 0) { mask |= 1 << i; ++sections; }
@@ -350,8 +349,8 @@ namespace Labyrinth.Rendering
             }
             // Unity requires disjoint index ranges. Reuse all vertices and
             // the already ordered CPU array for the one extra GPU range.
-            if (sections > 1) mesh.SetIndices(faces, MeshTopology.Triangles, sections, false);
-            return new Batch(Complete(mesh, extent), mask);
+            if (sections > 1) mesh.SetIndices(faces, 0, shape.Faces.Length, MeshTopology.Triangles, sections, false);
+            return new Batch(Complete(mesh, shape.Extent), mask);
         }
 
         public void PlaceLights(Chunk chunk, Transform parent, Vector3 origin)
@@ -652,6 +651,7 @@ namespace Labyrinth.Rendering
             detail.Clear();
             ground.Clear();
             page = null;
+            ordered = null;
             pigments = null;
             Models = null;
         }

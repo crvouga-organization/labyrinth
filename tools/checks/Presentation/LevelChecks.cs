@@ -565,8 +565,29 @@ namespace Labyrinth.Checks
             var turned = new Shape(wall.Corners, before.Skip(6).Concat(before.Take(6)).ToArray());
             Require(turned.GroupFaces(counts).SequenceEqual(before) && counts[0] == 6,
                     "plank ordering lost a triangle or swapped its corners");
+            // A smaller upload inherits both pages. Leave a faraway pane
+            // and invalid indices just beyond the ends of the new wall.
+            var page = new DistrictCorner[wall.CornerCount + 1];
+            wall.Corners.CopyTo(page, 0);
+            page[wall.CornerCount] = new DistrictCorner(new Fittings.Vertex(new V(800, -700, 600), V.UnitY, 0, 5), null);
+            var borrowed = new Shape(page, wall.CornerCount, turned.Faces, new bool[wall.CornerCount]);
+            var original = new Model(turned);
+            var active = new Model(borrowed);
+            Require(original.Plain && !page[wall.CornerCount].Plain && active.Plain &&
+                    active.Low == original.Low && active.High == original.High &&
+                    Levels.Cut(borrowed, new Reducer()).Single() == borrowed,
+                    "a stale corner changed the surface, its extent or its cut");
+            var reduced = new Reducer().Reduce(borrowed, .24f);
+            Require(reduced.Faces.SequenceEqual(new Reducer().Reduce(turned, .24f).Faces),
+                    "a stale corner changed the far wall");
+            var scratch = Enumerable.Repeat(-1, before.Length + 3).ToArray();
+            var ordered = borrowed.GroupFaces(counts, ref scratch);
+            Require(ordered == scratch && ordered.Take(before.Length).SequenceEqual(before) &&
+                    counts[0] == 6 && counts[1] == before.Length - 6 && ordered[before.Length] == -1,
+                    "a reused index page changed the active draw ranges");
             var tiny = new Shape(wall.Corners, before.Take(12).ToArray());
-            Require(tiny.GroupFaces(counts) == tiny.Faces && counts[0] == 12, "tiny plank patch gained a draw");
+            Require(tiny.GroupFaces(counts, ref scratch) == tiny.Faces && counts[0] == 12 && scratch == ordered,
+                    "tiny plank patch gained a draw or took the shared page");
 
             // Three panels with the same geometry, each using its own
             // cladding. Reorder them and ensure each range is still exact.

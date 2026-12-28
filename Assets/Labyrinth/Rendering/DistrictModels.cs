@@ -135,6 +135,7 @@ namespace Labyrinth.Rendering
 
     // Where a finished surface goes before the island stands. A browser sends
     // it to the graphics card, so that it never lies in memory with the rest.
+    // Carry must finish reading the corners before returning.
     internal interface ICarrier
     {
         object Carry(Shape shape);
@@ -153,12 +154,9 @@ namespace Labyrinth.Rendering
         {
             Levels[0] = whole;
             Earth = whole.Corners[0].Material == 7;
-            Low = new Vector3(float.MaxValue); High = new Vector3(float.MinValue);
-            foreach (var c in whole.Corners)
-            {
-                Low = Vector3.Min(Low, c.Position); High = Vector3.Max(High, c.Position);
-                Plain &= c.Plain;
-            }
+            Low = whole.Extent.Min; High = whole.Extent.Max;
+            for (int i = 0; i < whole.CornerCount; ++i)
+                if (!whole.Corners[i].Plain) { Plain = false; break; }
         }
 
         // A piece without them shows its whole self, so this can wait until
@@ -191,6 +189,7 @@ namespace Labyrinth.Rendering
         readonly ILayeredIsland water;
         readonly Reducer reducer = new Reducer();
         readonly ICarrier carrier;
+        DistrictCorner[] page;
 
         public DistrictModels(IIsland island, IngredientLibrary library) : this(island, library, null) { }
 
@@ -209,17 +208,33 @@ namespace Labyrinth.Rendering
         static bool Still(Chunk chunk) => chunk.Group == 0 && chunk.LeafCorners.Length == 0 &&
             !chunk.Bark && !chunk.PlantDetail;
 
+        // Only a completed early upload gives its page back. A retained
+        // model owns its corners until its far levels have been made.
+        DistrictCorner[] TakeCorners(int count)
+        {
+            var next = page;
+            page = null;
+            return next != null && next.Length >= count ? next : new DistrictCorner[count];
+        }
+
+        void ReturnCorners(DistrictCorner[] corners)
+        {
+            if (carrier != null && (page == null || page.Length < corners.Length)) page = corners;
+        }
+
         public IEnumerable<object> Steps(Chunk chunk)
         {
             if (!Still(chunk) || made.ContainsKey(chunk)) yield break;
             var source = new ChunkCorners(chunk, pigments, pennants, water);
-            var corners = new DistrictCorner[source.Length];
-            for (int i = 0; i < corners.Length; i++)
+            int count = source.Length;
+            var corners = TakeCorners(count);
+            for (int i = 0; i < count; i++)
             {
                 corners[i] = source[i];
                 if ((i & 4095) == 4095) yield return null;
             }
-            foreach (var _ in Steps(chunk, new Shape(corners, chunk.Indices))) yield return null;
+            foreach (var _ in Steps(chunk, new Shape(corners, count, chunk.Indices))) yield return null;
+            ReturnCorners(corners);
         }
 
         // What is cut lies in memory twice. Let go of all that nobody asks for
@@ -246,10 +261,12 @@ namespace Labyrinth.Rendering
             foreach (var part in new[] { bed.Core, bed.Fine })
             {
                 if (part.Indices.Count == 0 || made.ContainsKey(part)) continue;
-                var corners = new DistrictCorner[part.Vertices.Count];
-                for (int i = 0; i < corners.Length; i++) corners[i] = new DistrictCorner(part.Vertices[i], pigments);
+                int count = part.Vertices.Count;
+                var corners = TakeCorners(count);
+                for (int i = 0; i < count; i++) corners[i] = new DistrictCorner(part.Vertices[i], pigments);
                 yield return null;
-                foreach (var _ in Steps(part, new Shape(corners, part.Indices.ToArray()))) yield return null;
+                foreach (var _ in Steps(part, new Shape(corners, count, part.Indices.ToArray()))) yield return null;
+                ReturnCorners(corners);
                 if (buffers == null) part.LetGo();
                 else part.LendTo(part == bed.Core ? buffers.Core : buffers.Fine);
             }
@@ -296,6 +313,7 @@ namespace Labyrinth.Rendering
                 for (int k = 0; piece.Carried != null && k < piece.Carried.Length; k++)
                     if (piece.Carried[k] != null && (k == 0 || piece.Carried[k] != piece.Carried[k - 1])) carrier.Drop(piece.Carried[k]);
             made.Clear();
+            page = null;
         }
     }
 }

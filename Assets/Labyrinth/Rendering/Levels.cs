@@ -7,11 +7,27 @@ namespace Labyrinth.Rendering
     // One surface at one level of detail.
     internal sealed class Shape
     {
+        // Early uploads can borrow a larger page. Only the first
+        // CornerCount entries belong to this surface.
         public readonly DistrictCorner[] Corners;
+        public readonly int CornerCount;
+        public readonly DistrictExtent Extent;
         public readonly int[] Faces;
         // The corners where this surface meets its neighbours. They stay.
         public readonly bool[] Seam;
-        public Shape(DistrictCorner[] corners, int[] faces, bool[] seam = null) { Corners = corners; Faces = faces; Seam = seam; }
+        public Shape(DistrictCorner[] corners, int[] faces, bool[] seam = null)
+            : this(corners, corners.Length, faces, seam) { }
+
+        public Shape(DistrictCorner[] corners, int count, int[] faces, bool[] seam = null)
+        {
+            if ((uint)count > (uint)corners.Length) throw new ArgumentOutOfRangeException(nameof(count));
+            Corners = corners; CornerCount = count; Faces = faces; Seam = seam;
+            // The cut, the choice of level and the upload all need the
+            // same box. Measure each new level once before giving it away.
+            var bounds = new DistrictExtent();
+            for (int i = 0; i < count; ++i) bounds.Include(corners[i].Position);
+            Extent = bounds;
+        }
 
         // One lamp or pane of glass must not make a whole deck shade as if
         // it could be either. Separate complete triangles at upload, after
@@ -19,6 +35,14 @@ namespace Labyrinth.Rendering
         // Count indices, not vertices. Any disagreement keeps the entire
         // triangle on the general path, independent of the provoking vertex.
         public int[] GroupFaces(Span<int> counts)
+        {
+            int[] scratch = null;
+            return GroupFaces(counts, ref scratch);
+        }
+
+        // Read exactly Faces.Length entries before grouping the next
+        // surface. A single group still uses the source indices directly.
+        public int[] GroupFaces(Span<int> counts, ref int[] scratch)
         {
             counts.Clear();
             if (Corners[0].Material == 7)
@@ -46,7 +70,9 @@ namespace Labyrinth.Rendering
             Span<int> starts = stackalloc int[(int)Coating.Count];
             starts[0] = 0;
             for (int i = 1; i < counts.Length; ++i) starts[i] = starts[i - 1] + counts[i - 1];
-            var ordered = new int[Faces.Length];
+            if (scratch == null || scratch.Length < Faces.Length || scratch == Faces)
+                scratch = new int[Faces.Length];
+            var ordered = scratch;
             for (int i = 0; i < Faces.Length; i += 3)
             {
                 int pass = Pass(i);
@@ -162,10 +188,9 @@ namespace Labyrinth.Rendering
         {
             var corners = whole.Corners;
             var faces = whole.Faces;
-            Vector3 low = new Vector3(float.MaxValue), high = new Vector3(float.MinValue);
-            foreach (var c in corners) { low = Vector3.Min(low, c.Position); high = Vector3.Max(high, c.Position); }
+            Vector3 low = whole.Extent.Min, high = whole.Extent.Max;
             float span = MathF.Max(high.X - low.X, high.Z - low.Z);
-            int capacity = corners.Length != 0 && corners[0].Material == 7 ? Ground : Full;
+            int capacity = whole.CornerCount != 0 && corners[0].Material == 7 ? Ground : Full;
             int rank = 0;
             while (rank < 9 && Side * (1 << rank) < span) rank++;
             if (rank == 0 || faces.Length < 3 * capacity) { yield return whole; yield break; }

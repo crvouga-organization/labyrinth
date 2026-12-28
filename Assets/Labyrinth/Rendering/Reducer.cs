@@ -207,7 +207,7 @@ namespace Labyrinth.Rendering
 
         void Begin(Shape source)
         {
-            count = source.Corners.Length;
+            count = source.CornerCount;
             places = 0;
             Room(ref corners, count); Room(ref spot, count); Room(ref at, count); Room(ref seat, count);
             Array.Copy(source.Corners, corners, count);

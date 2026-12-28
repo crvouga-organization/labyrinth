@@ -236,6 +236,21 @@ passes stay shared. Small groups stay together to bound the extra draws.
 `LevelChecks` changes one corner, checks the winding and order in each
 range and checks a homogeneous wall and a tiny mixed patch.
 
+Each finished `Shape` measures its local bounds in metres once. The
+spatial cut, level selection and mesh upload share that measurement.
+Measure each reduced level separately. On Web, `DistrictModels` can
+lend the same corner array to the next chunk or court once every level
+has been uploaded. Deferred levels still keep their own arrays. Use
+`CornerCount` for reduction, material selection and upload. The
+uploader also keeps one array for mixed indices. Both the individual
+groups and the combined range must end within `Faces.Length`.
+
+In `./lab check presentation`, put a distant pane and three invalid
+indices beyond the end of a smaller wall. Check the cut, bounds,
+shader choice, ordered triangles and reduced wall. Across islands,
+compare uploaded corners and active indices byte for byte. Count
+allocation traffic during loading separately from peak browser memory.
+
 The same corner goes through `Displaced` for colour, depth and shadows.
 Test the old paving cut before branching into the two wind calculations.
 Combining the tests in one expression made the generated GLSL require
