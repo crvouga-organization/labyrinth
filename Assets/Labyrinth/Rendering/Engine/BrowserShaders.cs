@@ -89,6 +89,21 @@ namespace Labyrinth.Rendering
                 list.Add(new ShaderVariantCollection.ShaderVariant(material.shader, pass, keywords));
             }
 
+            // A cold first deck frame can otherwise link all of these
+            // together, after the loading page has given up the camera.
+            // Crowd makes its own material from the shared skinning shader.
+            var people = Resources.Load<Shader>("LabyrinthPeople");
+            list.Add(new ShaderVariantCollection.ShaderVariant(people, light, sun, lamps));
+            list.Add(new ShaderVariantCollection.ShaderVariant(people, shadow));
+            Add("Animal", light, sun, lamps, copies);
+            Add("FarTree", light, sun);
+            Add("FarTree", shadow);
+            Add("Rock", light, sun, lamps, copies);
+            Add("Rock", shadow, copies);
+            Add("Spray", light, sun);
+            Add("District", shadow);
+            Add("Ground", shadow);
+
             // These are the linked programs first seen on approach or ashore.
             // In particular a tree can cast a solid or a cut-out shadow.
             Add("Cover", light, sun, lamps, copies);

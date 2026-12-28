@@ -256,6 +256,13 @@ during admission. Once the crew has its chart, warm the ground and
 district finishes for that island with and without lamps. Check the
 first lit view after sailing in both directions between climates.
 
+Include both the visible and shadow programs for people, distant
+trees, rocks and wildlife. A cold camera can ask for these alongside
+the spray and the ground and district shadows in one browser callback.
+Measure the cost of status queries on the first frame with the full
+island as well as the time to reach it. The six seconds of warm-up
+used to compare steady play omit this frame.
+
 The small shadow beside a planted foot has a different bound. The
 contact circle excludes an empty list. A vacant second slot means only
 the first load can contribute. Give the shader this bound before it
