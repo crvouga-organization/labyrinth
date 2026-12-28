@@ -126,7 +126,9 @@ Shader "Labyrinth/Plant"
             float open = dot(face, eye);
             cover *= max((weed || wax) ? 1 : 0, smoothstep(.09 * keen, .24 * keen, abs(open)));
             clip(cover - .02);
-            if (laying) return half4(0, 0, 0, cover);
+            // Preserve the soil sampler in the shared vertex program.
+            // The colour pass replaces this tint at identical coverage.
+            if (laying) return half4(i.tint.rgb, cover);
 
             half4 vein = SAMPLE_TEXTURE2D_ARRAY(_LabVein, sampler_LabVein, i.uv.xy, i.uv.z);
             if (wax) vein = half4(.5, .5, .16, 1);

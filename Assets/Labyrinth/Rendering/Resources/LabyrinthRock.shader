@@ -61,10 +61,13 @@ Shader "Labyrinth/Rock"
             if (_ScanSpan.w > .5) o.world = Swayed(o.world, v.sway, foot);
             o.clip = TransformWorldToHClip(o.world);
             o.uv = float4(v.uv, local.y, v.sway.w);
-            // The survey's moisture feeds the moss. Past its map, a middling day.
-            float moist = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, foot.xz / COVER_METRES, 0).w;
-            moist = lerp(moist, .45, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
-            o.tint = float4(.84 + .32 * Hash12(foot.xz * 3.1), smoothstep(.90, .99, moist), smoothstep(.30, .85, moist) * _RockGrain.y, v.sway.y);
+            o.tint = float4(.84 + .32 * Hash12(foot.xz * 3.1), 0, 0, v.sway.y);
+            #if !defined(_LEAVES)
+                // Only stone uses the survey's moisture for damp and moss.
+                float moist = SAMPLE_TEXTURE2D_LOD(_LabFacts, sampler_LabFacts, foot.xz / COVER_METRES, 0).w;
+                moist = lerp(moist, .45, smoothstep(40, 46, distance(foot.xz, _WorldSpaceCameraPos.xz)));
+                o.tint.yz = float2(smoothstep(.90, .99, moist), smoothstep(.30, .85, moist) * _RockGrain.y);
+            #endif
             return o;
         }
 

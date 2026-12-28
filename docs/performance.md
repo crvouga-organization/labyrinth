@@ -247,6 +247,20 @@ sample in a fixed view against a single pass, also in silhouette
 against water. Compare both a thicket and an open view. The extra
 vertices cost time even where the leaves barely overlap.
 
+Check the vertex textures in each linked program, including the depth
+and shadow passes. A sampler can disappear if its only output goes
+unused in the fragment shader. On Chromium a missing
+[uniform location](https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/getUniformLocation)
+left Unity binding unit −1 several times per frame even at rest.
+Shadows omit the canopy light lookup, distant crowns read it only for
+colour and leaf scans skip the stone moisture lookup. Near trees and
+plants need identical vertex programs for equal depth. Keep their
+lighting inputs live in the first pass. Tree colour writes are
+[masked](https://docs.unity3d.com/6000.0/Documentation/Manual/SL-ColorMask.html).
+The plant pass keeps the same alpha and the lit pass replaces its tint.
+The two-browser crossing counts invalid texture unit errors through
+reconnection. Inspect coverage at the leaf edges as well as the count.
+
 The WebGL depth pass reads the camera's culled additional light count.
 URP can keep its additional light keyword enabled with an empty list.
 An empty list or exposure at or below 0.30 selects the ground and

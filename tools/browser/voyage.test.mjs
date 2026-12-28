@@ -71,6 +71,12 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
   // browserHost verifies the network namespace and package pair first. Only
   // this headless test browser maps the site to the disposable TLS listener.
   const host = await browserHost(t);
+  // Unity can report hundreds of these per second while the WebGL
+  // context still looks healthy. Count only this fixed diagnostic.
+  let invalidUnits = 0;
+  function checkBinding(message) {
+    if (message.type() === "error" && message.text().startsWith("OpenGL Error: Invalid texture unit!")) invalidUnits++;
+  }
   // Each player gets a separate GPU process. A large scene upload in one
   // WebGL context must not starve the other player's event loop.
   const browsers = [], peers = [];
@@ -78,6 +84,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     const options = { viewport: { width: 480, height: 300 } };
     browsers.push(await launch(host, true));
     const owner = await browsers[0].newContext(options);
+    owner.on("console", checkBinding);
     const captain = await owner.newPage();
     const created = await menu(captain);
     assert.ok(Array.isArray(created.rooms));
@@ -108,6 +115,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
 
     browsers.push(await launch(host, true));
     const visitor = await browsers[1].newContext(options);
+    visitor.on("console", checkBinding);
     const guest = await visitor.newPage();
     const b = await open(guest, host, peers, invite);
     assert.equal(b.seat, 1);
@@ -176,6 +184,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(Math.hypot(e.first.x - before[0].x, e.first.z - before[0].z) < 0.05, "Lost the pier position on restart");
     await d.until("both seats restored at the pier", s => s.landed && s.captain && s.guest && s.tick >= e.first.tick);
     await host.checkPlaying();
+    assert.equal(invalidUnits, 0, "Unity tried to bind an inactive WebGL sampler during the voyage");
     console.log("After server loss both browsers recovered their seats, command progress and positions from periodic tick %d", d.first.tick);
   } finally {
     await Promise.all(browsers.map(browser => browser.close()));
