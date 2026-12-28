@@ -121,7 +121,62 @@ namespace Labyrinth.Checks
             Require(reconnect.Previous.Tick == 100 && reconnect.Current.Tick == 101 &&
                     Math.Abs(reconnect.Seconds * Rules.Hz - 100.5) < .001, "two arrivals replayed a gap");
 
+            BrowserStanding(island);
             BrowserPassenger(island, settings);
+        }
+
+        // The room keeps ticking. Only the delivery times of its answers
+        // change. The deck and wind share the displayed seconds.
+        static void BrowserStanding(ControlIsland island)
+        {
+            var settings = new Preferences();
+            foreach (int hz in new[] { 60, 144 })
+            foreach (int batch in new[] { 3, 4, 6 })
+            {
+                var room = new WalkRoom { Snapshot = OnDeck(island, 0) };
+                var player = new Player.Voyage(room);
+                player.Controls.Sample(true, Buttons.None, 0, 0, settings);
+                double old = 0, worst = 0, lag = 0;
+                int held = 0;
+                for (int i = 1; i <= 8 * hz; i++)
+                {
+                    int tick = i * Rules.Hz / hz;
+                    int delivered = i <= 5 * hz ? tick - tick % batch : tick;
+                    if (room.Snapshot.Tick < (ulong)delivered)
+                        room.Snapshot = OnDeck(island, (ulong)delivered);
+                    player.Controls.Sample(true, i == 2 * hz ? Buttons.F : Buttons.None, 1, 0, settings);
+                    var view = player.Update(1.0 / hz, settings);
+                    double now = view.Seconds * Rules.Hz;
+                    Require(view.Yaw == player.Controls.Yaw && now >= old - .00001 && now <= delivered + .00001,
+                            "standing on deck delayed look, rewound or went beyond the room");
+                    if (i > hz && i <= 5 * hz)
+                    {
+                        if (now == old) ++held;
+                        worst = Math.Max(worst, Math.Abs((now - old) * hz / Rules.Hz - 1));
+                    }
+                    lag = Math.Max(lag, delivered - now);
+                    old = now;
+                }
+                Console.WriteLine($"Deck at {hz} Hz in batches of {batch}, holds {held}, worst pace error {worst:P2}, lag {lag:F2} ticks");
+                Require(held == 0 && worst < .001 && lag <= 6.001 && room.Snapshot.Tick - old <= 2.001 &&
+                        room.Inputs.Count == 8 * Rules.Hz && room.Inputs.FindAll(c => c.Action == Verb.Call).Count == 1,
+                        "a burst stopped the deck, delayed a later walk or changed a command");
+            }
+
+            var live = new WalkRoom { Snapshot = OnDeck(island, 0) };
+            var voyage = new Player.Voyage(live);
+            voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
+            live.Snapshot = OnDeck(island, 6);
+            double at = voyage.Update(1.0 / 60, settings).Seconds * Rules.Hz;
+            Require(Math.Abs(at - .5) < .001, "the first burst jumped the deck");
+            voyage.Controls.Sample(true, Buttons.W, 1, 0, settings);
+            var waiting = voyage.Update(1.0 / 60, settings);
+            Require(waiting.Seconds * Rules.Hz <= at + 1.001 && live.Inputs.Count == 1,
+                    "pressing walk jumped the deck or waited for an update");
+            live.Snapshot = OnDeck(island, 7);
+            ((Sailor[])live.Snapshot.Crew)[0].Moving = true;
+            Require(7 - voyage.Update(1.0 / 60, settings).Seconds * Rules.Hz <= 2.001,
+                    "a confirmed step inherited the standing delay");
         }
 
         static void BrowserPassenger(ControlIsland island, Preferences settings)

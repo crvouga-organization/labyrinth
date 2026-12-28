@@ -35,6 +35,24 @@ the viewport sizes carrying geometry to distinguish internal 3D resolution
 from UI and canvas dimensions. Chrome heap figures exclude GPU memory and
 do not describe the entire WebAssembly process.
 
+### Check motion between room updates
+
+On the home ship compare successive world camera positions with the
+deck motion setting at 100%. Count repeated positions and inspect the
+elapsed seconds sent to the wind shader. At a crest two positions can
+round to the same float. A series of repeats followed by a jump in
+world time can be visible even with perfect refresh intervals.
+
+The player uses [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/).
+Deliver three to six of the room's 30 Hz updates together. When the
+sailor is still, allow up to six ticks of confirmed motion to play.
+This can keep the view up to 200 ms behind the newest update during a
+burst. With regular delivery, reduce that allowance one tick per
+sixteen back to the ordinary two. Stop on silence. Keep looking and
+sending commands every time they are due. A confirmed step uses the
+walking allowance. Check arrival in both directions separately on
+the launch, where the moving support determines the window.
+
 ### Check the scene resolution
 
 The private Web player's page memory line includes `Preparation ms` and
