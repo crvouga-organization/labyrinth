@@ -142,6 +142,13 @@ control and any adaptive results separately. None of the four fixed
 grades depends on the route, frame rate, device model or browser identity.
 Leaving the district restores the prior scale.
 
+Use two multisample points per pixel for the Web loading page.
+This matches High and Auto. Changing to four and back for a voyage
+can allocate a new set of full-screen colour and depth buffers twice.
+Ultra keeps four during play. Record the dimensions, formats and
+sample counts from WebGL at admission and at the next landfall.
+Keep canvas size, scene scale, light and crew fixed for the comparison.
+
 **Auto**, the default, starts with High. It follows the
 [WebGL recommendation to budget the back buffer](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#consider_rendering_to_a_smaller_back_buffer)
 for the scene alone. It keeps the same textures, shadow range, sample
@@ -424,6 +431,14 @@ strip count until all columns have been filled. The sun, moon, and shift
 from `CloudDrift` still follow the current frame. Check for a step in cloud
 lighting at handover, especially at dusk. Resolution, mip levels and
 weather in the room are unchanged.
+
+Advance the wind offset from the map the camera will actually see.
+The frame that draws the last strip also shows the new sky. Using
+the previous origin there advances the clouds twice for one frame
+and then pulls them back. For a new map size, draw the whole map
+with zero offset. In `./lab check presentation`, watch the first
+map, both tile wraps and a resize during a sweep at 12, 30, 47,
+60 and 120 Hz. Every column must still belong to exactly one strip.
 
 Separate the clear sky from high-frequency cloud and sun detail, as in
 [Hillaire's sky-view method](https://sebh.github.io/publications/egsr2020.pdf).
@@ -710,6 +725,27 @@ with a full scan, including a one-body buffer, in `./lab check cover`.
 Exercise the same obstacles with `./lab check life` and the crew replay.
 
 Web land preparation belongs to the requested run on the loading page.
+On Web, measure the time from the end of DEFLATE to the chart
+acknowledgement separately from the time to read the confirmed seat.
+Submit the exact expanded bytes to [Web Crypto](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest)
+for SHA-256. Keep only JavaScript storage during the wait. Copy the
+bytes and the result to the current heap together and compare the
+result to the room's offer. A failed digest rejects the transfer. A
+browser without Web Crypto computes SHA-256 in the player. Keep all
+format, bank and survey checks. Exercise growth of the WebAssembly
+heap, cancellation and bad input with
+`node --test tools/checks/Room/browser.test.mjs`.
+
+The first snapshot carries the edition after the crew offers. On a
+current edition, pause between stages of `RunPlan.Steps` at about
+8 ms of work, keeping the reader on that snapshot. Finish reading the
+plan, wildlife and contacts before committing the seat. The ordinary
+frame path and older editions use their synchronous decoder. In
+`./lab check room` cancel a confirmed welcome while the plan is
+opening. The same crew must be able to reclaim that pending seat.
+`./lab check bridge` reads the banked welcome on the way to the
+second island, with a damaged delta on either side of departure.
+
 One call to fit wildlife routes can occupy the browser for a second
 before the next yield. A five-millisecond budget around the call did
 little for the crew at the cradle. Keep the old scene interactive after
@@ -721,10 +757,14 @@ After requesting another run, find the first frame that draws only the
 loading page. A continuation posted from Update can still run before
 the same frame draws. Wait for the frame number to advance before
 fitting routes, then check the elapsed budget even on a dry island.
-Land and scene opening on Web aim for batches of 40 to 100 ms, in
-addition to ongoing texture work. These are yield points between steps.
-A single step can take longer. Measure the worst gap and the delay to
-the next controllable deck, including any wait for the room.
+The Web player starts one clock in Update. Shader preparation,
+texture uploads, fitting the island, dressing the people and opening
+the scene share 12.5 ms. Give the material and part arrays up to
+three quarters of the remaining time, then give the trees the balance.
+Aim to leave a quarter of each 60 Hz frame for the loading page.
+This is a budget between steps. A single link, upload, collection or
+fit can overrun it. Record the actual callback gaps and time to the
+next controllable deck, including the wait for the room.
 
 When the survey supplies soil, evaluate the broad patch used by
 `GroundFacts.Bare`. Only the older ground model needs the finer
@@ -738,6 +778,23 @@ same folded bank in one step and two, including water heights and
 normals. Time complete landfalls as well as their longest steps.
 These checks do not limit a single cell or make a new mesh visible
 before fitting ends.
+
+The first ground patch needs the whole canopy. `Woods.Steps` yields
+between clearings, candidate rows, plantings and shade passes. Only a
+complete stand enters the cache shared by contacts, cover and drawing.
+Check cancellation on the first island and a synchronous request during
+the second fit in `./lab check run`. An archived stand copies the chart's
+ordered trunks directly.
+
+Preserve the original 64-bit planting order. Count by the top 14 bits,
+place the trials into their ranges and use insertion sort within each
+short range, following [Princeton's radix sort notes](https://algs4.cs.princeton.edu/51radix/).
+Two identical keys need the original full sort from the original trial
+sequence, including both coordinates. Keep distances in centimetres.
+Only reject a bin if even the widest crown seen so far cannot conflict
+with the candidate. Visit each neighbouring pair once for shade and
+apply its two crown weights separately. Compare the entire ordered
+stand across a fresh survey and both landfalls of each saved edition.
 
 The fitter visits strips of the boat grid in increasing Z. Every
 extra corner lies in its own closed cell, even when a sounding cuts
@@ -754,6 +811,29 @@ at each table size and compare the full pair of coordinates. Check
 shared indices across the long terrace and the tilted ridge in
 `SurveyFold`. Compare every fitted corner and index on both landfalls,
 including banks, and measure the allocations and longest loading steps.
+
+Pack the ground in vertex order, carrying the water level of each
+used corner into its exact slot. When packing ends, use those slots
+as visit marks for the jointed rock survey. An index can lie on many
+faces but needs one shade and clearance test per rock. The sea and
+the river share the first sounding at each position. Give grid
+positions direct addresses even when a river reaches them first.
+Keep the other river positions in the original point table.
+
+Bound each eight successive legs of the main road together. Reject
+a group only when the expanded rectangle misses the query. Keep
+the original projection on every surviving segment. Exercise both
+sides of the cap and a transition between groups. In the district
+checks, compare the bank colours and signed depths, including
+coincident corners that have different water levels. A pause while
+welding houses or rocks must leave the first owner of a vertex intact.
+
+A 32 by 64 metre patch can span a cave or a foundation. In the
+fine grid, stop every four complete rows at those sites. Keep the
+shared edges and water cuts until the patch ends. Pause a long road
+after the cell that reaches 65,536 index visits. Keep its visit
+marks across pauses and tint up to 32,768 vertices at a time. Split
+the trading boat between fittings. No pause publishes part of a mesh.
 
 A single 64 m survey interval can contain thousands of fitted triangles
 under the old works. For a cell with more than 24 faces, the first
@@ -911,6 +991,14 @@ the previous mesh if at least 80% remain. Copy the indices and distinct
 corners out of scratch storage only for a level that will be drawn.
 Check the exact limit, then accept the same reduction in the same
 workspace and compare it with a fresh cut.
+
+A mesh cut can pause between passes over the original faces. Join
+components at their smallest corner index, then visit parents in that
+same order. Each earlier parent already has its final root. Keep the
+nine bits of each grid coordinate interleaved in a lookup table.
+The same Morton order still determines the pieces and the order of
+faces within each piece. Compare every uploaded level, including
+seams, face groups and bounds, when switching from one cut to another.
 
 The ground may already be divided into nine visibility sections before
 this cut. An edge at the limit of a section has no opposite face in the
