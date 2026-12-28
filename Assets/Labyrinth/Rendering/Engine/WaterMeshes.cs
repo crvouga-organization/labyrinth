@@ -8,7 +8,7 @@ using Object = UnityEngine.Object;
 namespace Labyrinth.Rendering
 {
     // Uploads a WaterDrawing: one mesh for each stretch of brook, one for the
-    // stones in it, and the wind sea as a volume of slopes over time.
+    // stones in it, and the slopes and heights of the wind sea.
     internal static class WaterMeshes
     {
         static readonly int Waves = Shader.PropertyToID("_LabWaves"), Heaves = Shader.PropertyToID("_LabHeaves");
@@ -25,7 +25,21 @@ namespace Labyrinth.Rendering
             new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
             new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.UNorm8, 4)
         };
-        static Texture3D waves, heaves;
+        static Texture2DArray waves;
+        static Texture3D heaves;
+
+        static Texture2DArray Slopes(ushort[] texels)
+        {
+            const int side = WaterTiles.Side, frames = WaterTiles.Frames;
+            var loop = new Texture2DArray(side, side, frames, TextureFormat.RGHalf,
+                                          mipChain: true, linear: true, createUninitialized: true)
+            {
+                name = "Wind sea", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear
+            };
+            for (int i = 0; i < frames; i++) loop.SetPixelData(texels, 0, i, i * side * side * 2);
+            loop.Apply(updateMipmaps: true, makeNoLongerReadable: true);
+            return loop;
+        }
 
         static Texture3D Loop(string name, ushort[] texels)
         {
@@ -49,7 +63,7 @@ namespace Labyrinth.Rendering
                 if (waves) Object.Destroy(waves);
                 if (heaves) Object.Destroy(heaves);
                 // Kept for the next island, which has the same wind.
-                waves = Loop("Wind sea", drawing.Waves);
+                waves = Slopes(drawing.Waves);
                 yield return null;
                 heaves = Loop("Wind sea heights", drawing.Heaves);
                 WaterDrawing.Kept = true;

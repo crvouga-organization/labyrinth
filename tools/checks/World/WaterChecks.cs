@@ -75,13 +75,26 @@ namespace Labyrinth.Checks
             for (int i = 0; i <= 4; i++) Require(FrameFacts.Sea(i * .25f) == Waters.Size(i * .25f), "the picture's swell has another size");
             // The wind sea on the processor is the one in the texture.
             Require(Defined("TILE_A") == WaterTiles.Tile && Defined("RISE") == WaterTiles.Rise && shader.Contains(".018 + .0072 * u,") && shader.Contains("coast.z * saturate(coast.y * .45)"), "the picture's wind sea has another size");
-            var slopes = new ushort[WaterTiles.Side * WaterTiles.Side * 2];
-            var heaves = new ushort[slopes.Length];
-            WaterTiles.Slice(17, slopes, heaves);
-            for (int i = 0; i < WaterTiles.Side * WaterTiles.Side; i += 37)
+            Require(Defined("WIND_FRAMES") == WaterTiles.Frames, "the wind loop has another length");
+            const int side = WaterTiles.Side, page = 2 * side * side, frames = WaterTiles.Frames;
+            var loop = WaterTiles.Loop();
+            var slopes = new ushort[page];
+            var heaves = new ushort[page];
+            foreach (int frame in new[] { 0, 17, frames - 1 })
             {
-                float drawn = (float)BitConverter.UInt16BitsToHalf(heaves[2 * i]) * WaterTiles.Rise * 6.667f, own = WaterTiles.Height((i % WaterTiles.Side + .5f) / WaterTiles.Side, (i / WaterTiles.Side + .5f) / WaterTiles.Side, 17.5f / WaterTiles.Frames);
-                Require(MathF.Abs(drawn - own) < .004f, $"the wind sea at texel {i} is {drawn:F3} tiles high in the texture and {own:F3} on the processor");
+                // The first and last slope layers are consecutive at the
+                // seam. Check the packing and the same phase one loop later.
+                WaterTiles.Slice(frame + frames, slopes, heaves);
+                Require(loop.Slopes.AsSpan(frame * page, page).SequenceEqual(slopes) &&
+                        loop.Heaves.AsSpan(frame * page, page).SequenceEqual(heaves),
+                        $"the wind loop lost phase or packed another slice at frame {frame}");
+                for (int i = 0; i < side * side; i += 37)
+                {
+                    float drawn = (float)BitConverter.UInt16BitsToHalf(heaves[2 * i]) * WaterTiles.Rise * 6.667f;
+                    float own = WaterTiles.Height((i % side + .5f) / side, (i / side + .5f) / side, (frame + .5f) / frames);
+                    Require(MathF.Abs(drawn - own) < .004f,
+                            $"wind frame {frame}, texel {i} is {drawn:F3} tiles high in the texture and {own:F3} on the processor");
+                }
             }
             Console.WriteLine($"{a.Length} lines of waves agree");
         }
