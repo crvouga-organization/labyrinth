@@ -123,10 +123,10 @@ namespace Labyrinth.Checks
 
             // The same short burst after an already smooth deck can occur
             // as other clients join. Recheck every size on the way back.
-            void Interruption()
+            void Interruption(int smoothSeconds = 8)
             {
                 scene.Reset(pixels);
-                for (int i = 0; i < 8 * 60; ++i) scene.Sample(frame);
+                for (int i = 0; i < smoothSeconds * 60; ++i) scene.Sample(frame);
                 for (int i = 0; i < 24; ++i) scene.Sample(.018 + .026 * scene.Scale);
                 Require(scene.Scale == .375f, "a previously light scene failed to react to load");
             }
@@ -156,6 +156,54 @@ namespace Labyrinth.Checks
             Interruption();
             scene.Sample(1);
             for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "remembered the old load across a pause");
+
+            // Other seats can load before there have been five good
+            // seconds at full size. Try the same burst then. A fall to
+            // ten sixteenths need not hit the floor to take a long time.
+            Interruption(4);
+            CheckClimb(10, 24);
+            void PartialDrop()
+            {
+                scene.Reset(pixels);
+                for (int i = 0; i < 4 * 60; ++i) scene.Sample(frame);
+                for (int i = 0; i < 120 && scene.Scale > .625f; ++i)
+                    scene.Sample(.037 * scene.Scale * scene.Scale);
+                Require(scene.Scale == .625f, $"partial drop ended at {scene.Scale}");
+            }
+            void CheckClimb(int steps, int seconds)
+            {
+                int count = 0;
+                for (int i = 0; i < seconds * 60; ++i)
+                {
+                    float before = scene.Scale;
+                    if (!scene.Sample(frame)) continue;
+                    Require(scene.Scale == before + 1f / 16, "skipped a size after a deep drop");
+                    ++count;
+                    int earliest = count <= 2 ? 4 * count : count == 3 ? 10 : 14;
+                    Require(i + 1 >= earliest * 60, "shortened a required trial");
+                }
+                Require(count == steps && scene.Scale == 1, "stayed small after an early burst");
+            }
+            PartialDrop();
+            CheckClimb(6, 21);
+            PartialDrop();
+            for (int i = 0; i < 12 * 60 && scene.Scale < 13f / 16; ++i) scene.Sample(frame);
+            Require(scene.Scale == 13f / 16, "never tried the third increase");
+            for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "failed to confirm the third increase");
+            for (int i = 0; i < 8 && scene.Scale > .75f; ++i) scene.Sample(2 * frame);
+            Require(scene.Scale == .75f, "ignored delayed work during a shorter climb");
+            for (int i = 0; i < 7 * 60; ++i) Require(!scene.Sample(frame), "retried a slow probe after a deep drop");
+
+            // One expensive allocation can be incidental. Losing a
+            // refresh on consecutive increases should end the fast climb.
+            Interruption();
+            for (int step = 7; step <= 8; ++step)
+            {
+                for (int i = 0; i < 2 * 60 && scene.Scale < step / 16f; ++i) scene.Sample(frame);
+                Require(scene.Scale == step / 16f, "one late resize cancelled recovery");
+                Require(!scene.Sample(.06), "one late resize lost pixels");
+            }
+            for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "kept resizing through repeated stalls");
 
             Burst();
             for (int i = 0; i < 20 * 60 && scene.Scale < 11f / 16; ++i) scene.Sample(frame);

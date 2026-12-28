@@ -13,7 +13,8 @@ namespace Labyrinth.Rendering
         const double RestoreWindow = 9, FirstWait = 1.6;
         bool recovering;
         int step, floor, frames, slow, late, priorStep, unchanged;
-        double elapsed, limited, longest, stable, priorMean, blockedAt, recovery, sinceRaise, restore;
+        int firstStep, costlyStep;
+        double elapsed, limited, longest, stable, priorMean, blockedAt, recovery, sinceRaise, restore, recent;
         public float Scale => (float)step / Full;
         // A lower resolution already blends neighbouring pixels on the
         // way back to the display. Recover some grain, leaving headroom
@@ -36,8 +37,9 @@ namespace Labyrinth.Rendering
         void Restart()
         {
             recovering = false;
-            frames = slow = late = priorStep = unchanged = 0;
-            stable = elapsed = limited = longest = restore = 0;
+            firstStep = Full;
+            frames = slow = late = priorStep = unchanged = costlyStep = 0;
+            stable = elapsed = limited = longest = restore = recent = 0;
         }
 
         public bool Sample(double seconds)
@@ -50,6 +52,18 @@ namespace Labyrinth.Rendering
             }
             sinceRaise += seconds;
             restore = Math.Max(0, restore - seconds);
+            recent = Math.Max(0, recent - seconds);
+            // A resize can lose a refresh without affecting the trimmed
+            // mean. If two successive increases do so, space out the rest.
+            if ((recovering || firstStep < Full) && sinceRaise < .2 && seconds > 1.5 * Budget)
+            {
+                if (costlyStep + 1 == step)
+                {
+                    recovering = false;
+                    firstStep = Full;
+                }
+                costlyStep = step;
+            }
             elapsed += seconds;
             longest = Math.Max(longest, seconds);
             // Count at most one extra refresh per sample for the early
@@ -137,6 +151,8 @@ namespace Labyrinth.Rendering
                     restore = 0;
                     recovery = Math.Min(48, recovery * 2);
                 }
+                costlyStep = 0;
+                firstStep = Full;
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
                 // four steps since geometry and CPU time stay put. Try
@@ -167,7 +183,14 @@ namespace Labyrinth.Rendering
             // recurring bursts cannot keep forcing a rapid climb.
             if (step == Full)
             {
-                if (stable >= 5 && sinceRaise >= 24 && recovery == Trial) restore = RestoreWindow;
+                if (stable >= 3 && sinceRaise >= 24 && recovery == Trial)
+                {
+                    // A few good seconds before a large drop can justify
+                    // shorter trials later. Keep the quick first step for
+                    // a longer run at full size.
+                    recent = 6 + Trial;
+                    if (stable >= 5) restore = RestoreWindow;
+                }
                 return false;
             }
             // With vsync the fastest measurable interval may be 16.67 ms.
@@ -176,13 +199,17 @@ namespace Labyrinth.Rendering
             // that size survives its trial, test the next one normally.
             bool first = double.IsInfinity(sinceRaise);
             double wait = first ? recovery : Math.Min(Rollback, recovery);
-            // Test the first step cautiously, wherever the burst ended.
+            // After two full trials, try one size sooner. Give that size
+            // a full trial before continuing the faster climb.
+            if (step == firstStep + 2 || step >= firstStep + 4) wait = Trial / 2;
             bool spare = mean < Budget * .85 || (recovering && step >= floor + 4);
             bool returning = recovering && restore > 0;
             if (stable < wait && !(spare && stable >= 1) &&
                 !(returning && stable >= (first ? FirstWait : .8))) return false;
             if (!first && sinceRaise >= wait) recovery = Math.Max(Trial, recovery / 2);
-            stable = sinceRaise = 0;
+            // A drop of six steps takes at least 24 seconds to undo at four seconds per step.
+            if (first && step <= Full - 6 && recent > 0 && recovery == Trial) firstStep = step;
+            stable = sinceRaise = recent = 0;
             ++step;
             restore = returning && step < Full ? FirstWait : 0;
             return true;
