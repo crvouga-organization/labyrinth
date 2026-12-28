@@ -9,6 +9,20 @@ loopback HTTPS listener with a temporary certificate pinned for this test.
 The network namespace has no other interfaces. No public DNS, invitations,
 persistent profiles or production credentials are needed.
 
+For camera capture on the Linux headless shell, send a
+[mouse tap](https://chromedevtools.github.io/devtools-protocol/tot/Input/#method-synthesizeTapGesture)
+through [Chromium's Aura window](https://raw.githubusercontent.com/chromium/chromium/159.0.8154.112/content/browser/renderer_host/input/synthetic_gesture_target_aura.cc).
+[Pointer lock](https://raw.githubusercontent.com/chromium/chromium/159.0.8154.112/content/browser/renderer_host/render_widget_host_view_event_handler.cc)
+uses the last unlocked cursor location to decide when to recenter.
+A click that reaches the renderer alone can leave that location at the
+edge. In shell 159 on the Apple M2 Max with Linux, a stationary locked WebGL canvas with
+only a clear per frame used 71–83% of one core on the compositor thread.
+With a window tap, the same two captures used about 2%. Count trusted
+[coalesced samples](https://developer.mozilla.org/en-US/docs/Web/API/PointerEvent/getCoalescedEvents)
+after the last deck turn. A single delivered event can hide thousands.
+This is a rehearsal check. Repeat both builds with the same driver.
+Measure macOS separately with the ordinary browser click.
+
 Use an unprivileged Linux x64 account with Node 26, the .NET 10 SDK, Python 3,
 OpenSSL, Mesa llvmpipe and the approved namespace runner. On Ubuntu install
 `libegl1`, `libegl-mesa0` and `libgl1-mesa-dri` before entering the isolated

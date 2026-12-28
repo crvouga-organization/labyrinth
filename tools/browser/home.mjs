@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { menuKey } from "./sail.mjs";
+import { captureLook, menuKey } from "./sail.mjs";
 import { walk, face } from "./market.mjs";
 
 // Keep the loaded aisle clear, even on a hull where the anchor hand
@@ -24,8 +24,7 @@ export async function clearDeck(guest, peer, captain) {
   await captain.until("crew on deck", s => s.state.players.length === 4);
   const clear = s => outsideAisle(s.state.players[seat], captain.first.trip);
   if (clear(captain.last)) return;
-  await guest.locator("#unity-canvas").click();
-  await guest.waitForFunction(() => document.pointerLockElement === document.getElementById("unity-canvas"));
+  await captureLook(guest);
   await guest.keyboard.down(key);
   try {
     await captain.until("clearing the loaded aisle", clear);

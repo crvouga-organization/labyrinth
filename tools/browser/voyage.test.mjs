@@ -29,6 +29,20 @@ async function shadowOffsets() {
   }
 }
 
+// No real device is moving in this test. The shell can deliver one
+// pointermove per frame while coalescing thousands of cursor warps.
+async function idlePointer() {
+  let samples = 0;
+  const movement = event => {
+    if (event.isTrusted && samples < 512) samples += event.getCoalescedEvents().length;
+  };
+  document.addEventListener("pointermove", movement);
+  try {
+    for (let i = 0; i < 6; ++i) await new Promise(done => requestAnimationFrame(done));
+    return samples;
+  } finally { document.removeEventListener("pointermove", movement); }
+}
+
 async function open(page, host, peers, invite) {
   const peer = observe(page, host, seed);
   peers.push(peer);
@@ -112,6 +126,8 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
       assert.ok(factor > 0 && factor < 5, "Sun inherited the pipeline's steep shadow bias");
     }
     await look(captain, a);
+    const idle = await captain.evaluate(idlePointer);
+    assert.ok(idle < 512, "Stationary pointer produced " + idle + " samples in six frames");
 
     browsers.push(await launch(host, true));
     const visitor = await browsers[1].newContext(options);
