@@ -53,6 +53,16 @@ sending commands every time they are due. A confirmed step uses the
 walking allowance. Check arrival in both directions separately on
 the launch, where the moving support determines the window.
 
+The Web room consumes the bytes of a confirmed delta immediately.
+Its private client can alternate between two byte arrays, keeping
+the last good one untouched until the next passes validation. When
+the length changes, align the prefix and suffix and clear the gap.
+The snapshots used for display own their decoded values. Ordinary
+clients, initial frames and repair packets keep their own storage.
+Run `./lab check room` to exercise changes in length, bad replies,
+backpressure, recovery and a rejoin. Compare managed memory growth
+between collections while standing still with the same crew.
+
 ### Check the scene resolution
 
 The private Web player's page memory line includes `Preparation ms` and

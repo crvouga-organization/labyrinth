@@ -89,7 +89,7 @@ namespace Labyrinth.Checks
                         "browser reordered or skipped a public frame");
                 }
 
-                var window = new RoomClient.RoomWindow(client, Send, Read, Present);
+                var window = new RoomClient.RoomWindow(client, Send, Read, Present, new RoomDelta.DecodeBuffers());
                 int issued = 0;
                 void Fill()
                 {

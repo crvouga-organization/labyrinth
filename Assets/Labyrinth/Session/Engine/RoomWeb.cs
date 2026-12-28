@@ -146,8 +146,10 @@ namespace Labyrinth.Session
 
     public sealed partial class RoomClient
     {
-        internal RoomWindow StartWindow(Action<RoomFrame> accepted) =>
-            new RoomWindow(this, socket.TrySend, socket.Poll, accepted);
+        // RemoteSession owns this client. The guest decodes each frame
+        // before publication and only the decoded snapshot escapes.
+        internal RoomWindow StartWindow(Action accepted) =>
+            new RoomWindow(this, socket.TrySend, socket.Poll, _ => accepted(), new RoomDelta.DecodeBuffers());
 
         internal void CheckConnection(bool pending) => socket.CheckConnection(pending);
     }
@@ -163,7 +165,7 @@ namespace Labyrinth.Session
         {
             this.client = client;
             this.views = views;
-            window = client.StartWindow(_ => views.Publish(views.Take(client)));
+            window = client.StartWindow(() => views.Publish(views.Take(client)));
         }
 
         public PlaySnapshot Snapshot => views.Current;

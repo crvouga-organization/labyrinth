@@ -25,6 +25,7 @@ namespace Labyrinth.Session
             readonly Func<byte[], bool> send;
             readonly Func<byte[]> poll;
             readonly Action<RoomFrame> accepted;
+            readonly RoomDelta.DecodeBuffers buffers;
             readonly Queue<Command> sent = new Queue<Command>();
             readonly Queue<byte[]> buffered = new Queue<byte[]>();
             Command? waiting;
@@ -32,12 +33,13 @@ namespace Labyrinth.Session
             bool requested, draining;
 
             internal RoomWindow(RoomClient client, Func<byte[], bool> send, Func<byte[]> poll,
-                                Action<RoomFrame> accepted)
+                                Action<RoomFrame> accepted, RoomDelta.DecodeBuffers buffers = null)
             {
                 this.client = client;
                 this.send = send;
                 this.poll = poll;
                 this.accepted = accepted;
+                this.buffers = buffers;
                 client.Begin();
             }
 
@@ -88,7 +90,7 @@ namespace Labyrinth.Session
                     {
                         byte[] packet = buffered.Count == 0 ? Read() : buffered.Dequeue();
                         if (packet == null) break;
-                        if (!RoomDelta.TryRead(packet, client.Frame, out next))
+                        if (!RoomDelta.TryRead(packet, client.Frame, out next, buffers: buffers))
                         {
                             damaged = packet;
                             continue;
