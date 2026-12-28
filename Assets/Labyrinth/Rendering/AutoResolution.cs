@@ -96,7 +96,9 @@ namespace Labyrinth.Rendering
 
             if (mean > Budget * 1.018)
             {
-                if (recovering && step > floor) restore = 0;
+                // Only a late window on the way up invalidates a return.
+                // The load can still be increasing on the way down.
+                if (recovering && !double.IsInfinity(sinceRaise)) restore = 0;
                 // An isolated pair of late frames used to erase as much
                 // as 48 s of recovery. Charge one second per extra 60 Hz
                 // refresh after excluding the longest frame. Sustained
@@ -130,7 +132,6 @@ namespace Labyrinth.Rendering
                 bool undo = sinceRaise < Rollback;
                 if (++late < 2 && mean < Budget * (undo ? 1.06 : 1.12)) return false;
                 stable = 0;
-                recovering = false;
                 if (undo)
                 {
                     restore = 0;
@@ -141,6 +142,7 @@ namespace Labyrinth.Rendering
                 // four steps since geometry and CPU time stay put. Try
                 // half size first. Only a late window at that scale can
                 // spend the last two steps on a large canvas.
+                bool noRelief = priorStep > step && mean >= priorMean * (1 - tolerance);
                 if (!flat)
                 {
                     priorMean = mean;
@@ -149,6 +151,11 @@ namespace Labyrinth.Rendering
                 int next = (int)(step * Math.Sqrt(.96 * Budget / mean));
                 int lower = step > Full / 2 ? Math.Max(floor, Full / 2) : floor;
                 step = undo ? step - 1 : Math.Max(Math.Max(lower, step - 4), next);
+                // A brief overload can end at half size. If the previous
+                // cut bought no relief and this window alone forced another
+                // cut, let a proven view try to return. At the floor wait
+                // for the separate cap check above.
+                recovering = late == 1 && noRelief && step > floor && step <= Full / 2 && restore > 0;
                 unchanged = late = 0;
                 return true;
             }
@@ -167,15 +174,14 @@ namespace Labyrinth.Rendering
             // Try one step, backing off if the extra work loses refreshes.
             // The long wait applies to retrying a size that failed. Once
             // that size survives its trial, test the next one normally.
-            double wait = double.IsInfinity(sinceRaise) ? recovery : Math.Min(Rollback, recovery);
-            // If even the smallest picture was late, test the first step
-            // cautiously. Expedite later steps only while the old evidence
-            // holds or after four successful increases.
+            bool first = double.IsInfinity(sinceRaise);
+            double wait = first ? recovery : Math.Min(Rollback, recovery);
+            // Test the first step cautiously, wherever the burst ended.
             bool spare = mean < Budget * .85 || (recovering && step >= floor + 4);
             bool returning = recovering && restore > 0;
             if (stable < wait && !(spare && stable >= 1) &&
-                !(returning && stable >= (step == floor ? FirstWait : .8))) return false;
-            if (sinceRaise >= wait && !double.IsInfinity(sinceRaise)) recovery = Math.Max(Trial, recovery / 2);
+                !(returning && stable >= (first ? FirstWait : .8))) return false;
+            if (!first && sinceRaise >= wait) recovery = Math.Max(Trial, recovery / 2);
             stable = sinceRaise = 0;
             ++step;
             restore = returning && step < Full ? FirstWait : 0;

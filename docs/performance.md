@@ -182,6 +182,15 @@ again. The portable check covers a short interruption after eight
 smooth seconds, a recurrence, sustained load and a failed first step.
 At 60 Hz the short case must return to full size within 11 seconds.
 
+The same interruption can end just as the picture reaches half width.
+Allow the same cautious return above the floor if the previous reduction
+did not improve frame time beyond the plateau tolerance and one window
+forced another reduction to half size or below. A gradual, effective
+reduction still takes the ordinary path. Test 18 consecutive 26 ms frames
+with and without an earlier stretch of smooth play. Only the proven view
+should try a larger picture in the first three seconds. Check all eight
+steps, then repeat with a slowdown on the first one.
+
 CPU stalls, background scheduling and display caps can also
 affect these intervals. This feedback cannot measure GPU cost directly.
 The portable `presentation` check varies those inputs at a fixed pixel

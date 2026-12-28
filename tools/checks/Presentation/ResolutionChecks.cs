@@ -92,6 +92,34 @@ namespace Labyrinth.Checks
             }
             Require(changes == 10 && scene.Scale == 1, "long blur after a temporary overload");
 
+            // A short burst can cost the same at several sizes and end
+            // just as we reach half width. No late frame at the floor.
+            void HalfSize(int warmup)
+            {
+                scene.Reset(pixels);
+                for (int i = 0; i < warmup * 60; ++i) scene.Sample(frame);
+                for (int i = 0; i < 18; ++i) scene.Sample(.026);
+                Require(scene.Scale == .5f, "a short flat slowdown did not reach half size");
+            }
+            HalfSize(0);
+            for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "probed an unproven full size early");
+            HalfSize(8);
+            changes = 0;
+            for (int i = 0; i < 10 * 60; ++i)
+            {
+                float before = scene.Scale;
+                if (!scene.Sample(frame)) continue;
+                Require(i >= 90 && scene.Scale == before + 1f / 16, "rushed the return from half size");
+                ++changes;
+            }
+            Require(changes == 8 && scene.Scale == 1, "a short flat slowdown left the deck blurry");
+            HalfSize(8);
+            for (int i = 0; i < 2 * 60; ++i) scene.Sample(frame);
+            Require(scene.Scale == 9f / 16, "no cautious first step from half size");
+            for (int i = 0; i < 3; ++i) scene.Sample(2 * frame);
+            Require(scene.Scale == .5f, "a rejected increase left the view slow");
+            for (int i = 0; i < 7 * 60; ++i) Require(!scene.Sample(frame), "retried a rejected increase from half size");
+
             // The same short burst after an already smooth deck can occur
             // as other clients join. Recheck every size on the way back.
             void Interruption()
