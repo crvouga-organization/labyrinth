@@ -35,6 +35,24 @@ the viewport sizes carrying geometry to distinguish internal 3D resolution
 from UI and canvas dimensions. Chrome heap figures exclude GPU memory and
 do not describe the entire WebAssembly process.
 
+On a tiled GPU an elapsed query can include the wait for the next
+submission. On deck the first draw usually updates the cloud map well
+before the world camera starts. Skipping it can move the beginning of
+the query by several milliseconds. When attributing work to clouds,
+keep that draw in every version. Close its query straight after the draw
+and measure the remaining passes separately.
+
+The Web launcher requests premultiplied alpha while retaining the
+loader's high performance GPU preference and disposable drawing buffer.
+[Chromium's drawing buffer](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/platform/graphics/gpu/drawing_buffer.cc)
+can require a staging texture and a conversion on presentation when the
+compositor supports scanout and the canvas asks for straight alpha. The
+final game image is opaque. After changing the overlay or scene copy,
+read the default framebuffer at the end of the drawing callback and
+check that every pixel still has alpha 255. Include settings, the deck,
+both boats, the market and dialogue. Keep these readbacks out of frame
+measurements. Offscreen timing alone cannot establish a scanout saving.
+
 ### Check motion between room updates
 
 On the home ship compare successive world camera positions with the

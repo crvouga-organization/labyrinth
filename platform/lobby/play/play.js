@@ -40,6 +40,10 @@ async function play() {
     frameworkUrl: prefix + ".framework.js" + extension,
     codeUrl: prefix + ".wasm" + extension,
     streamingAssetsUrl: base + "/StreamingAssets",
+    // The scene and HUD reach the page as one opaque image. Match the
+    // compositor's alpha format so an overlay can use it directly. This
+    // replaces the loader's whole options object, including its GPU choice.
+    webglContextAttributes: { preserveDrawingBuffer: false, powerPreference: 2, premultipliedAlpha: true },
     // Keep the player's selected quality and controls when this tab reloads.
     autoSyncPersistentDataPath: true,
     companyName: "Labyrinth", productName: "Labyrinth", productVersion: version,

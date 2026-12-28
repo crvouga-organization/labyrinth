@@ -185,6 +185,9 @@ test("the web player joins the room in the address and keeps Tab on the canvas",
   await import(pathToFileURL(join(dir, "play.js")));
   assert.deepEqual(started.arguments, ["--join", id]);
   assert.equal(started.autoSyncPersistentDataPath, true);
+  assert.deepEqual(started.webglContextAttributes, {
+    preserveDrawingBuffer: false, powerPreference: 2, premultipliedAlpha: true,
+  });
   assert.deepEqual(requests, []);
   const canvas = field("unity-canvas");
   const paste = canvas.labyrinthInvitation;
