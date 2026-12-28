@@ -19,7 +19,7 @@ Shader "Labyrinth/Dome"
             TEXTURE3D(_LabNoise);
             SAMPLER(sampler_LabNoise);
 
-            float4 _LabAirGrid; // first column, rows, reciprocal grid dimensions
+            float4 _LabAirGrid; // first column, corners per column, reciprocal grid dimensions
 
             #define GROUND 6360.0
             #define TOP 6440.0
@@ -130,11 +130,8 @@ Shader "Labyrinth/Dome"
 
             DomeVaryings DomeVertex(uint id : SV_VertexID)
             {
-                uint cell = id / 6u, corner = id % 6u;
-                uint rows = (uint)_LabAirGrid.y;
-                float2 p = float2(_LabAirGrid.x + cell / rows, cell % rows);
-                if (corner == 1u || corner >= 4u) p.x += 1;
-                if (corner == 2u || corner == 3u || corner == 5u) p.y += 1;
+                uint stride = (uint)_LabAirGrid.y;
+                float2 p = float2(_LabAirGrid.x + id / stride, id % stride);
                 DomeVaryings o;
                 o.uv = p * _LabAirGrid.zw;
                 o.clip = float4(o.uv * 2 - 1, 0, 1);

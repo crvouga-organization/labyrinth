@@ -421,6 +421,17 @@ presentation check compares both triangles with the independent CPU
 integral at five sun elevations, dry and misty horizons, and the wrap.
 Compare actual daylight, dusk, night and reflections on the same chart.
 
+Keep the two triangles in each cell and share their corners with an
+[index buffer](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/GraphicsBuffer.Target.Index.html).
+`SeaAndSky` owns the buffer for the life of the island. A full map has
+129,024 indices and 21,809 different corners. Each later strip uses only
+the prefix for its width. Its first column still comes from the scissor
+edge. In `./lab check presentation`, compare every index with the two
+original triangles and check strip edges at both resolutions. In the
+browser, time the sky draw separately. For a colour check, read the
+same strip of the half-float target after each draw with the same light,
+noise and wind. Exclude those readbacks from frame timing.
+
 For the [volumetric clouds](https://www.guerrilla-games.com/read/the-real-time-volumetric-cloudscapes-of-horizon-zero-dawn),
 use one set of sampling distances across the dome. Jittering each
 ray separately made lit edges sparkle. Starting each ray half a step

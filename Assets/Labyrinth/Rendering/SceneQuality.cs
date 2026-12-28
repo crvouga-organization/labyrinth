@@ -20,7 +20,27 @@ namespace Labyrinth.Rendering
         // cell, so draw its two original triangles on both sides.
         public const int AirColumns = 192, AirRows = 112;
 
-        public static int AirVertices(int width, int left, int right, out int first)
+        // A strip starts at its own first column and uses a prefix of
+        // these triangles. Share the costly air integral at each corner.
+        public static ushort[] AirGrid()
+        {
+            var indices = new ushort[6 * AirColumns * AirRows];
+            int at = 0;
+            for (int x = 0; x < AirColumns; x++)
+            for (int y = 0; y < AirRows; y++)
+            {
+                int left = x * (AirRows + 1) + y, right = left + AirRows + 1;
+                indices[at++] = (ushort)left;
+                indices[at++] = (ushort)right;
+                indices[at++] = (ushort)(left + 1);
+                indices[at++] = (ushort)(left + 1);
+                indices[at++] = (ushort)right;
+                indices[at++] = (ushort)(right + 1);
+            }
+            return indices;
+        }
+
+        public static int AirIndices(int width, int left, int right, out int first)
         {
             first = left * AirColumns / width;
             int end = (right * AirColumns + width - 1) / width;

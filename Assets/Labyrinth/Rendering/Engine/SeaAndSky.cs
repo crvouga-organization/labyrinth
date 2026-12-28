@@ -29,6 +29,7 @@ namespace Labyrinth.Rendering
         readonly Vector4[] rates = new Vector4[FrameFacts.Scans];
         readonly Vector4[] stands = new Vector4[ContactShade.Most];
         readonly CommandBuffer paint = new CommandBuffer { name = "Sky" };
+        readonly GraphicsBuffer air;
         readonly Material dome;
         Material sea;
         Mesh open;
@@ -81,6 +82,9 @@ namespace Labyrinth.Rendering
                 dome = Own(DistrictView.MakeMaterial("LabyrinthDome"));
                 Sky = Own(DistrictView.MakeMaterial("LabyrinthSky"));
                 Ground = Own(DistrictView.MakeMaterial("LabyrinthGround"));
+                var grid = SkyRefresh.AirGrid();
+                air = new GraphicsBuffer(GraphicsBuffer.Target.Index, grid.Length, sizeof(ushort));
+                air.SetData(grid);
             }
             catch
             {
@@ -354,10 +358,10 @@ namespace Labyrinth.Rendering
                 // the two would stand in the sky as a seam.
                 for (int i = 0; i < Lit.Length; i++) paint.SetGlobalVector(names[Lit[i]], held[i]);
             }
-            int count = SkyRefresh.AirVertices(target.width, left, right, out int column);
-            paint.SetGlobalVector(AirGrid, new Vector4(column, SkyRefresh.AirRows,
+            int count = SkyRefresh.AirIndices(target.width, left, right, out int column);
+            paint.SetGlobalVector(AirGrid, new Vector4(column, SkyRefresh.AirRows + 1,
                 1f / SkyRefresh.AirColumns, 1f / SkyRefresh.AirRows));
-            paint.DrawProcedural(Matrix4x4.identity, dome, 0, MeshTopology.Triangles, count);
+            paint.DrawProcedural(air, Matrix4x4.identity, dome, 0, MeshTopology.Triangles, count, 1);
             if (!first)
             {
                 paint.DisableScissorRect();
@@ -376,6 +380,7 @@ namespace Labyrinth.Rendering
         public void Dispose()
         {
             paint.Release();
+            air?.Dispose();
             foreach (var item in owned)
             {
                 if (!item) continue;

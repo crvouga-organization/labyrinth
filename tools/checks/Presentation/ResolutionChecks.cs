@@ -292,15 +292,27 @@ namespace Labyrinth.Checks
         static void CheckSkyGrid()
         {
             const int columns = SkyRefresh.AirColumns, rows = SkyRefresh.AirRows;
+            // Compare every indexed corner with the old independent triangles.
+            // Keep both sides of the wrap, the diagonal and the winding.
+            var grid = SkyRefresh.AirGrid();
+            Require(grid.Length == columns * rows * 6, "incomplete atmosphere grid");
+            for (int i = 0; i < grid.Length; i++)
+            {
+                int cell = i / 6, corner = i % 6;
+                int x = cell / rows + (corner == 1 || corner >= 4 ? 1 : 0);
+                int y = cell % rows + (corner == 2 || corner == 3 || corner == 5 ? 1 : 0);
+                Require(grid[i] / (rows + 1) == x && grid[i] % (rows + 1) == y &&
+                    grid[i] != ushort.MaxValue, "changed a sky corner or used a primitive restart");
+            }
             foreach (int width in new[] { 1024, 2048 })
             for (int count = 1; count <= 96; count++)
             for (int i = 0; i < count; i++)
             {
                 int left = SkyRefresh.Edge(width, i, count);
                 int right = SkyRefresh.Edge(width, i + 1, count);
-                int vertices = SkyRefresh.AirVertices(width, left, right, out int first);
-                int end = first + vertices / (6 * rows);
-                Require(vertices % (6 * rows) == 0 && first >= 0 && first < end && end <= columns &&
+                int indices = SkyRefresh.AirIndices(width, left, right, out int first);
+                int end = first + indices / (6 * rows);
+                Require(indices <= grid.Length && indices % (6 * rows) == 0 && first >= 0 && first < end && end <= columns &&
                     first * width <= left * columns && (first + 1) * width > left * columns &&
                     end * width >= right * columns && (end - 1) * width < right * columns,
                     "clear-air grid missed a strip edge or overdrew a full column");
