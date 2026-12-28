@@ -596,6 +596,24 @@ reachable cells in both passes. Measure cold plan construction and
 allocation separately from the first loading frame in Chromium.
 Returning to the same run can reuse the plan and conceal this cost.
 
+Terrain edges, footpaths and people ask which twelve-metre bay owns
+a point. Round each axis to the nearest bay as before, including ties
+to even. The chart order decides the first occupant. Store those bay
+numbers in a rectangle only when it costs at most four integers per
+occupied bay. Sparse or empty charts keep their dictionary. Check both
+sides of every edge, the edge itself and the shared corners.
+
+For the four-metre building tiles, village obstructions and eight-metre
+stone tiles, spread the row numbers before combining them with columns.
+This avoids long chains on diagonals when the two halves of a 64-bit key
+are folded together. The odd multiplier keeps row numbers distinct.
+Retain a one-tile border around rock bodies. An absent tile rules out
+the entire contact search. An empty border tile still needs the ordinary
+nine tiles in their original order. A new body can fill it while the
+stones are being placed. Compare contacts on both sides of the circle
+with a full scan, including a one-body buffer, in `./lab check cover`.
+Exercise the same obstacles with `./lab check life` and the crew replay.
+
 Web land preparation belongs to the requested run on the loading page.
 One call to fit wildlife routes can occupy the browser for a second
 before the next yield. A five-millisecond budget around the call did

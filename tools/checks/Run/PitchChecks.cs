@@ -1,12 +1,44 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckBayIndex(Maze maze)
+        {
+            // Read the original bay numbers independently of the grid.
+            // A point exactly halfway between bays rounds to the even
+            // coordinate, including on the negative side of the island.
+            var bays = new Dictionary<(int, int), int>();
+            for (int i = 0; i < maze.Bays.Count; i++)
+            {
+                var p = maze.Bays[i].At;
+                bays.Add(((int)(p.X / Maze.Pitch), (int)(p.Z / Maze.Pitch)), i);
+            }
+            void Check(Point p)
+            {
+                var cell = ((int)MathF.Round(p.X / Maze.Pitch), (int)MathF.Round(p.Z / Maze.Pitch));
+                bool inside = bays.TryGetValue(cell, out int bay);
+                Require(maze.Find(p) == (inside ? bay : -1) && maze.Contains(p) == inside,
+                    "the bay index changed a court or filled an empty square");
+            }
+            foreach (var bay in maze.Bays)
+            {
+                Check(bay.At);
+                foreach (var way in Maze.Ways)
+                {
+                    var edge = bay.At + way * (Maze.Pitch / 2);
+                    Check(edge); Check(edge - way * .001f); Check(edge + way * .001f);
+                    Check(edge + way.Right * (Maze.Pitch / 2));
+                }
+            }
+        }
+
         static void CheckPitchSurvey(IIsland island, RunPlan plan)
         {
+            CheckBayIndex(plan.Maze);
             // Cross an eight-metre tile corner in both directions. The
             // yard has one tree, no other obstruction near its trunk.
             foreach (int sign in new[] { -1, 1 })

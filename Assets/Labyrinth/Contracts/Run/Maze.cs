@@ -38,7 +38,9 @@ namespace Labyrinth.Contracts
         public static readonly Point[] Ways = { new Point(1, 0), new Point(0, 1), new Point(-1, 0), new Point(0, -1) };
         static readonly ConditionalWeakTable<IIsland, Maze> charts = new ConditionalWeakTable<IIsland, Maze>();
         static readonly ConditionalWeakTable<IIsland, Maze>.CreateValueCallback mount = island => new Maze(island);
-        readonly Dictionary<long, int> index = new Dictionary<long, int>();
+        readonly Dictionary<(int X, int Z), int> sparse;
+        readonly int[] cells;
+        readonly int west, south, columns, rows;
         readonly MazeBay[] bays;
 
         public IReadOnlyList<MazeBay> Bays { get; }
@@ -49,8 +51,16 @@ namespace Labyrinth.Contracts
         public static bool Raised(IIsland island) => island is ILayeredIsland { Atlas: { Ancients: { } } };
         public static Maze For(IIsland island) => Raised(island) ? charts.GetValue(island, mount) : null;
 
-        static long Key(Point p) => ((long)(int)MathF.Round(p.X / Pitch) << 32) ^ (uint)(int)MathF.Round(p.Z / Pitch);
-        public int Find(Point p) => index.TryGetValue(Key(p), out int i) ? i : -1;
+        static (int X, int Z) Cell(Point p) => ((int)MathF.Round(p.X / Pitch), (int)MathF.Round(p.Z / Pitch));
+
+        public int Find(Point p)
+        {
+            var at = Cell(p);
+            if (cells == null) return sparse.TryGetValue(at, out int i) ? i : -1;
+            int x = at.X - west, z = at.Z - south;
+            return (uint)x < columns && (uint)z < rows ? cells[z * columns + x] - 1 : -1;
+        }
+
         public int Beside(int bay, int way) => Find(bays[bay].At + Ways[way] * Pitch);
         public bool Open(int bay, int way) => (bays[bay].Links & 1 << way) != 0;
         public bool Contains(Point p) => Find(p) >= 0;
@@ -59,17 +69,36 @@ namespace Labyrinth.Contracts
         {
             var layered = (ILayeredIsland)island;
             var places = new List<(Point At, Ring Ring)>();
+            var index = new Dictionary<(int X, int Z), int>();
+            west = south = int.MaxValue;
+            int east = int.MinValue, north = int.MinValue;
             foreach (var site in layered.Atlas.Ancients.Sites)
             {
                 if (site.Kind != Feature.Court && site.Kind != Feature.Gallery && site.Kind != Feature.Terrace) continue;
                 if (site.Subtype < 1 || site.Subtype > 3) continue;
                 Point p = layered.Frame.ToWorld(site.At);
                 p = new Point(MathF.Round(p.X / Pitch), MathF.Round(p.Z / Pitch)) * Pitch;
-                if (index.ContainsKey(Key(p))) continue;
-                index.Add(Key(p), places.Count);
+                var cell = Cell(p);
+                if (!index.TryAdd(cell, places.Count)) continue;
+                west = Math.Min(west, cell.X); east = Math.Max(east, cell.X);
+                south = Math.Min(south, cell.Z); north = Math.Max(north, cell.Z);
                 places.Add((p, (Ring)site.Subtype));
             }
             int n = places.Count;
+            // Terrain fitting and movement ask for the same bays many
+            // times. Store their original numbers plus one, leaving
+            // unoccupied cells zero. Bound the grid to four cells per bay
+            // even on a chart with distant, disconnected pieces.
+            long width = (long)east - west + 1, height = (long)north - south + 1;
+            if (n > 0 && width <= Math.Min(4L * n, int.MaxValue) / height)
+            {
+                columns = (int)width;
+                rows = (int)height;
+                cells = new int[columns * rows];
+                foreach (var pair in index)
+                    cells[(pair.Key.Z - south) * columns + (pair.Key.X - west)] = pair.Value + 1;
+            }
+            else sparse = index;
             var links = new byte[n];
             var gates = new byte[n];
             var gaps = new byte[n];
@@ -78,7 +107,6 @@ namespace Labyrinth.Contracts
             Landing = island.EntranceLanding();
             var works = island.Works;
             var doors = new[] { works.Entrance, works.Lock, works.Shortcut, works.Sluice };
-            var walls = new Dictionary<long, bool>();
             foreach (var wall in island.Walls)
                 for (int i = 0; i < n; i++)
                 for (int d = 0; d < 4; d++)

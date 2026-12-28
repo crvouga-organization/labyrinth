@@ -230,12 +230,52 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckStoneContacts(IIsland island, RunPlan plan, Stones stones)
+        {
+            var found = new StoneBody[stones.Bodies.Count];
+            var first = new StoneBody[1];
+            var expected = new HashSet<Point>();
+            float[] offsets = { -.01f, .01f };
+            const float reach = 1.5f;
+            foreach (var rock in stones.Bodies)
+            foreach (var way in Maze.Ways)
+            foreach (float offset in offsets)
+            {
+                // Approach from either side of the contact circle. A
+                // tile without a rock can still reach the one next door.
+                var p = rock.At + way * (rock.Radius + reach + offset);
+                float feet = rock.Top - Stones.Knee;
+                bool blocked = false;
+                expected.Clear();
+                foreach (var body in stones.Bodies)
+                {
+                    if (body.Top <= feet + Stones.Knee * .5f) continue;
+                    float radius = body.Radius + reach;
+                    float distance = (p - body.At).Squared;
+                    if (distance > radius * radius) continue;
+                    blocked |= distance < radius * radius;
+                    if (feet + 1.7f >= body.Y) expected.Add(body.At);
+                }
+                int n = stones.Around(p, feet, reach, found);
+                Require(blocked == stones.Blocked(p, feet, reach) && n == expected.Count,
+                    "a rock disappeared at the edge of its tile");
+                for (int i = 0; i < n; i++)
+                    Require(expected.Remove(found[i].At), "a stone contact was duplicated or misplaced");
+                Require(stones.Around(p, feet, reach, first) == Math.Min(1, n) && (n == 0 || first[0].At.Equals(found[0].At)),
+                    "a smaller contact buffer changed the first obstacle");
+            }
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 128; i++) Require(Stones.For(island, plan) == stones, "the cached rocks changed");
+            Require(GC.GetAllocatedBytesForCurrentThread() == bytes, "looking up the fitted rocks allocated");
+        }
+
         static void CheckCover(IIsland island, int page, bool stream)
         {
             var plan = RunPlan.For(island, 0);
             CheckApiary(island, plan);
             var stones = Stones.For(island, plan);
             Require(stones == Stones.For(island, plan), "a run laid its rocks twice");
+            CheckStoneContacts(island, plan, stones);
             foreach (var body in stones.Bodies)
             {
                 Require(body.Radius > .1f && body.Radius < 3.5f && body.Top > body.Y, "a rock without a size");

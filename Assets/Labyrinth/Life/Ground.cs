@@ -110,7 +110,9 @@ namespace Labyrinth.Life
         }
 
         static int Index(float n) => (int)MathF.Floor(n / Cell);
-        static long Key(int x, int z) => ((long)x << 32) | (uint)z;
+        // Avoid long chains of diagonal neighbours when the dictionary
+        // folds the two halves of the key together.
+        static long Key(int x, int z) => ((long)x << 32) | unchecked((uint)z * 397u);
 
         void Add(Solid item, Point p, Point radius)
         {

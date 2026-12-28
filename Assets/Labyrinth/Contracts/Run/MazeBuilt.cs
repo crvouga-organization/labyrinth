@@ -91,7 +91,9 @@ namespace Labyrinth.Contracts
         public Buildings() => All = all.AsReadOnly();
 
         static int Cell(float n) => (int)MathF.Floor(n / Tile);
-        static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+        // Spread neighbouring rows across the table. The odd multiplier
+        // preserves every bit pattern of the signed tile coordinate.
+        static long Key(int x, int z) => ((long)x << 32) | unchecked((uint)z * 397u);
 
         internal int Add(in Built b)
         {

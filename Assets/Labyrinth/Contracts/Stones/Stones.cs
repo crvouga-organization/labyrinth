@@ -57,10 +57,13 @@ namespace Labyrinth.Contracts
         public static Stones For(IIsland island, RunPlan plan)
         {
             if (plan == null || plan.Edition < 2 || !(island is ILayeredIsland { Atlas: { Land: { } } }) || Scans.Of(ScanKind.Boulder).Count == 0) return None;
-            return laid.GetValue(plan, p => new Stones(island, p));
+            return laid.TryGetValue(plan, out var stones) ? stones : LayOnce(island, plan);
         }
 
-        static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+        // Keep the closure over the island out of every walking contact.
+        static Stones LayOnce(IIsland island, RunPlan plan) => laid.GetValue(plan, p => new Stones(island, p));
+
+        static long Key(int x, int z) => ((long)x << 32) | unchecked((uint)z * 397u);
 
         Stones(IIsland island, RunPlan plan) : this()
         {
@@ -207,7 +210,17 @@ namespace Labyrinth.Contracts
             for (int x = (int)Floor((at.X - reach) / Tile); x <= (int)Floor((at.X + reach) / Tile); x++)
             for (int z = (int)Floor((at.Z - reach) / Tile); z <= (int)Floor((at.Z + reach) / Tile); z++)
             {
-                if (!tiles.TryGetValue(Key(x, z), out var list)) tiles.Add(Key(x, z), list = new List<int>());
+                long key = Key(x, z);
+                if (!tiles.TryGetValue(key, out var list) || list == null)
+                {
+                    tiles[key] = list = new List<int>();
+                    // A missing key rules out all nine tiles. A null list
+                    // means this tile is empty but a neighbour has a rock.
+                    // Another body may later fill the empty tile.
+                    for (int j = z - 1; j <= z + 1; j++)
+                    for (int i = x - 1; i <= x + 1; i++)
+                        tiles.TryAdd(Key(i, j), null);
+                }
                 list.Add(index);
             }
         }
@@ -219,12 +232,14 @@ namespace Labyrinth.Contracts
         {
             readonly Stones all;
             readonly int x, z;
+            readonly List<int> centre;
             int tile, at;
             List<int> list;
             public Neighbours(Stones all, Point p)
             {
                 this.all = all; x = (int)Floor(p.X / Tile); z = (int)Floor(p.Z / Tile);
-                tile = -1; at = 0; list = null;
+                tile = all.tiles.TryGetValue(Key(x, z), out centre) ? -1 : 9;
+                at = 0; list = null;
             }
             public Neighbours GetEnumerator() => this;
             public int Current => list[at - 1];
@@ -233,7 +248,8 @@ namespace Labyrinth.Contracts
                 while (list == null || at >= list.Count)
                 {
                     if (++tile >= 9) return false;
-                    all.tiles.TryGetValue(Key(x + tile % 3 - 1, z + tile / 3 - 1), out list);
+                    if (tile == 4) list = centre;
+                    else all.tiles.TryGetValue(Key(x + tile % 3 - 1, z + tile / 3 - 1), out list);
                     at = 0;
                 }
                 at++;
