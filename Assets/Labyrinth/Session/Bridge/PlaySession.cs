@@ -160,7 +160,8 @@ namespace Labyrinth.Session
             var seat = new BrowserSeat();
             var guest = new RoomGuest(Verify, views.Read, profile: "web",
                 loadTicket: seat.Load, saveTicket: seat.Save,
-                contentId: installed.Content, verifyAuthority: installed.VerifyAuthority);
+                contentId: installed.Content, verifyAuthority: installed.VerifyAuthority)
+                { ReadWelcome = views.ReadWelcome };
             string existing = BrowserSeat.Existing(uri);
             if (existing != null) guest.UseReturnTicket(request.Room, existing);
 #else

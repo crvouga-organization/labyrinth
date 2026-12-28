@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Session
@@ -13,6 +14,9 @@ namespace Labyrinth.Session
         readonly Action<ulong, byte[]> verify;
         readonly Action<RoomFrame> read;
         internal readonly Action<PlayBuild> VerifyAuthority;
+        // Only the Web guest needs to fit a saved plan over several
+        // frames. Finish the same checks before committing that seat.
+        internal Func<RoomFrame, CancellationToken, Task> ReadWelcome { get; set; }
         readonly Func<string, byte[]> loadTicket;
         readonly Action<string, byte[]> saveTicket;
         readonly string cache, profile;

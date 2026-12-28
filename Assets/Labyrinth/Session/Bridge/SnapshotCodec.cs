@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Contracts;
 using Labyrinth.Life;
 using Labyrinth.Simulation;
@@ -68,8 +71,38 @@ namespace Labyrinth.Session
                                           ActorMotion motion = null)
         {
             using var r = RoomWire.Reader(frame.Bytes);
+            var view = ReadPeople(r, frame, charts, offers, motion, out uint format, out byte edition);
+            return Finish(r, view, format, edition);
+        }
+
+        // The saved edition follows the last crew offer. Pause only at
+        // admission, with the reader still on that same confirmed frame.
+        // Existing editions keep their original synchronous mount.
+        internal static async Task<PlaySnapshot> ReadWelcome(RoomFrame frame, RoomCharts charts,
+            PlayOffer[][] offers, ActorMotion motion, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            using var r = RoomWire.Reader(frame.Bytes);
+            long until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 125;
+            var view = ReadPeople(r, frame, charts, offers, motion, out uint format, out byte edition);
+            if (edition == RunPlan.Latest)
+            {
+                foreach (var _ in RunPlan.Steps(view.Island, view.Run))
+                {
+                    if (Stopwatch.GetTimestamp() < until) continue;
+                    await Task.Yield();
+                    token.ThrowIfCancellationRequested();
+                    until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 125;
+                }
+            }
+            return Finish(r, view, format, edition);
+        }
+
+        static PlaySnapshot ReadPeople(BinaryReader r, RoomFrame frame, RoomCharts charts,
+            PlayOffer[][] offers, ActorMotion motion, out uint format, out byte edition)
+        {
             var island = charts.Island(frame.Run);
-            uint format = r.ReadUInt32();
+            format = r.ReadUInt32();
             Check((format == Format || format == EncounterFormat || format == HuntFormat) && r.ReadUInt32() == frame.Run &&
                   r.ReadUInt64() == frame.Tick && r.ReadUInt64() == island.Seed);
             var view = new PlaySnapshot
@@ -151,12 +184,18 @@ namespace Labyrinth.Session
                 _ => view.Holder == -1
             });
 
+            edition = format == HuntFormat ? r.ReadByte() : (byte)0;
+            if (format == HuntFormat) Check(edition >= RunPlan.First && edition <= RunPlan.Latest);
+            return view;
+        }
+
+        static PlaySnapshot Finish(BinaryReader r, PlaySnapshot view, uint format, byte edition)
+        {
+            var island = view.Island;
             bool wild = format == EncounterFormat;
             if (format == HuntFormat)
             {
-                byte edition = r.ReadByte();
-                Check(edition >= RunPlan.First && edition <= RunPlan.Latest);
-                view.HuntPlan = RunPlan.For(island, frame.Run, edition);
+                view.HuntPlan = RunPlan.For(island, view.Run, edition);
                 Check(view.HuntPlan != null);
                 view.Hunt = RunState.Load(r, view.HuntPlan);
                 wild = Flag(r);

@@ -30,6 +30,12 @@ namespace Labyrinth.Checks
                 screen.Read, profile: "crew0", loadTicket: key => Tickets.Load(crew, key),
                 saveTicket: (_, _) => throw new InvalidDataException("replaced returning passenger"),
                 contentId: runtime.Content, verifyAuthority: runtime.VerifyAuthority);
+            int welcomed = 0;
+            guest.ReadWelcome = async (frame, token) =>
+            {
+                await screen.ReadWelcome(frame, token);
+                welcomed++;
+            };
             void Pump(Func<bool> done)
             {
                 while (!done())
@@ -42,6 +48,7 @@ namespace Labyrinth.Checks
             var joining = RoomClient.ConnectAsync($"ws://{server.Endpoint}/room", guest, timeout.Token);
             Pump(() => joining.IsCompleted);
             using var client = joining.GetAwaiter().GetResult();
+            Require(welcomed == 1, "the returning Web guest did not finish the welcome frame");
             screen.Publish(screen.Take(client));
             using var session = new RemoteSession(client, screen);
             var start = session.Snapshot;
