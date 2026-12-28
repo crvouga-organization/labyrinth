@@ -150,9 +150,34 @@ namespace Labyrinth.Art
         }
 
         static float Cycle(float t) => t - Floor(t);
-        static M Hinge(V pivot, float pitch, float yaw = 0, float roll = 0) =>
-            M.CreateTranslation(-pivot) * M.CreateRotationZ(roll) * M.CreateRotationX(pitch) *
-            M.CreateRotationY(yaw) * M.CreateTranslation(pivot);
+
+        // Roll, pitch, then yaw around the joint. Rotate the offset to the
+        // pivot with the first turn and carry it through any remaining turns.
+        internal static M Hinge(V pivot, float pitch, float yaw = 0, float roll = 0)
+        {
+            M m;
+            if (roll != 0)
+            {
+                m = M.CreateRotationZ(roll);
+                m.Translation = V.TransformNormal(-pivot, m);
+                if (pitch != 0) m *= M.CreateRotationX(pitch);
+                if (yaw != 0) m *= M.CreateRotationY(yaw);
+            }
+            else if (pitch != 0)
+            {
+                m = M.CreateRotationX(pitch);
+                m.Translation = V.TransformNormal(-pivot, m);
+                if (yaw != 0) m *= M.CreateRotationY(yaw);
+            }
+            else
+            {
+                if (yaw == 0) return M.Identity;
+                m = M.CreateRotationY(yaw);
+                m.Translation = V.TransformNormal(-pivot, m);
+            }
+            m.Translation += pivot;
+            return m;
+        }
 
         static Section Belt(int joint, V p, float w, float h, int pigment, int underside = -1,
                             int second = 0, float weight = 0) =>

@@ -906,6 +906,15 @@ even if the bodies did not change. Run `./lab check presentation` for
 the boundary, largest shoal, unchanged pose and small colony. Compare
 actual WebGL array uploads and drawn index counts during a crossing.
 
+The wildlife rig turns each joint around its own pivot, in adult
+body lengths. Rotate the negative pivot by the first active turn,
+carry it through the remaining turns and add the pivot back. Keep
+roll, pitch and yaw in that order, even for a single fin or ear.
+The species length still converts the final position to metres.
+The presentation checks try all eight combinations of active axes
+against a [quaternion](https://learn.microsoft.com/dotnet/api/system.numerics.quaternion.createfromyawpitchroll).
+The pivot must stay fixed while the offset and normal turn together.
+
 ### Where people stand
 
 The two support planes follow the exact sole position in metres, bearing
@@ -923,6 +932,15 @@ trigonometric calls per correction of the eyes, neck, hips and wrists.
 At and beyond either float representation of a half turn keep the
 previous sine, cosine and atan2 calculation. Check both sides of the
 wrap and the final small steps of a gaze in the presentation suite.
+
+Each dressed rig owns its resting arm and leg directions and lengths.
+The live solve still fits them to the current shoulders, wrists,
+knees and soles. Form the three axes of each joint together from
+its quaternion. The [System.Numerics convention](https://learn.microsoft.com/dotnet/api/system.numerics.matrix4x4)
+places those axes in rows. The skin texture reads them in columns.
+Compare each axis to a rotated unit vector, then check the resulting
+poses, faces, hands and first-person sleeves with `./lab check presentation`.
+Allow for float rounding when comparing the skinned corners in metres.
 
 The distant rig holds each pose for two frames. Stagger those updates
 by the row of the rig. Beyond the 45 m hand-prop range a visible

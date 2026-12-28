@@ -25,10 +25,34 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckRigAxes()
+        {
+            // A skin row reads one component of each rotated axis. Include
+            // single-axis half turns and compound rotations in both directions.
+            for (int i = -32; i <= 32; i++)
+            {
+                float turn = MathF.PI * i / 32;
+                Check(Quaternion.CreateFromAxisAngle(Vector3.UnitX, turn));
+                Check(Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn));
+                Check(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, turn));
+                Check(Quaternion.CreateFromYawPitchRoll(turn, turn * .67f, turn * -.35f));
+            }
+
+            static void Check(Quaternion q)
+            {
+                FigureRig.Axes(q, out var x, out var y, out var z);
+                Require(Vector3.Distance(x, Vector3.Transform(Vector3.UnitX, q)) < 1e-6f &&
+                        Vector3.Distance(y, Vector3.Transform(Vector3.UnitY, q)) < 1e-6f &&
+                        Vector3.Distance(z, Vector3.Transform(Vector3.UnitZ, q)) < 1e-6f,
+                        $"skin axes disagree with joint rotation {q}");
+            }
+        }
+
         // The bodies everybody is drawn with, dressed for every trade and
         // both ends of the height and age ranges.
         static void CheckPeople()
         {
+            CheckRigAxes();
             CheckFigureFile();
             var most = new int[Figure.Levels];
             var total = new long[Figure.Levels];

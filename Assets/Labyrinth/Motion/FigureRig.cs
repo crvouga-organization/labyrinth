@@ -18,7 +18,7 @@ namespace Labyrinth.Motion
         public readonly float[] Bones = new float[Figure.Bones * Stride];
         public Vector3 Origin { get; private set; }
 
-        readonly Quaternion[] turn = new Quaternion[Figure.Bones];
+        Vector3 chestRight;
         readonly Curled leftFist = new Curled(Held), rightFist = new Curled(Held), hook = new Curled(0);
         Curled lineFist;
         readonly Curled toolFist = new Curled(WeaponFit.HandleRadius);
@@ -32,9 +32,9 @@ namespace Labyrinth.Motion
         {
             public readonly Vector3 Handle;
             public readonly int Clav, Arm, Fore, Twist, Hand, Thigh, Shin, Foot, Toe, Fingers, Tip;
-            public readonly float Upper, Lower, Sole;
+            public readonly float Upper, Lower, Sole, ThighLength, ShinLength;
             public readonly Quaternion ArmFrame, ForeFrame, HandFrame, ThighFrame, ShinFrame;
-            public readonly Vector3 Grip, Curl, ForeAxis, Out, Palm;
+            public readonly Vector3 Grip, Curl, ArmAxis, ForeAxis, ThighAxis, ShinAxis, Out, Palm;
             public readonly float Little;
 
             public Side(Vector3[] p, bool right, float h, Figure figure, float sole)
@@ -48,12 +48,11 @@ namespace Labyrinth.Motion
                 Tip = figure.Mark(right ? "tip1.R" : "tip1.L");
                 Upper = Vector3.Distance(p[Arm], p[Fore]);
                 Lower = Vector3.Distance(p[Fore], p[Hand]);
-                var up = Vector3.Normalize(p[Arm] - p[Fore]);
-                var along = Vector3.Normalize(p[Fore] - p[Hand]);
-                var forward = Vector3.Normalize(Vector3.Cross(Vector3.UnitX, up));
-                ArmFrame = Frame(forward, up);
-                ForeFrame = Frame(Forearm.Transport(up, along, forward), along);
-                ForeAxis = along;
+                ArmAxis = Vector3.Normalize(p[Arm] - p[Fore]);
+                ForeAxis = Vector3.Normalize(p[Fore] - p[Hand]);
+                var forward = Vector3.Normalize(Vector3.Cross(Vector3.UnitX, ArmAxis));
+                ArmFrame = Frame(forward, ArmAxis);
+                ForeFrame = Frame(Forearm.Transport(ArmAxis, ForeAxis, forward), ForeAxis);
                 Vector3 index = p[Fingers + 3], little = p[Fingers + 12], middle = (p[Fingers + 6] + p[Fingers + 9]) * .5f;
                 var knuckles = Vector3.Normalize(index - little);
                 var wrist = p[Hand] - middle;
@@ -71,8 +70,14 @@ namespace Labyrinth.Motion
                 // Fingers close about the line of the knuckles.
                 Curl = right ? -knuckles : knuckles;
                 Curl = Vector3.Dot(Vector3.Cross(Curl, -wrist), palm) > 0 ? Curl : -Curl;
-                ThighFrame = Frame(Vector3.Cross(Vector3.UnitX, p[Thigh] - p[Shin]), p[Thigh] - p[Shin]);
-                ShinFrame = Frame(Vector3.Cross(Vector3.UnitX, p[Shin] - p[Foot]), p[Shin] - p[Foot]);
+                var thigh = p[Thigh] - p[Shin];
+                var shin = p[Shin] - p[Foot];
+                ThighLength = thigh.Length();
+                ShinLength = shin.Length();
+                ThighAxis = thigh / ThighLength;
+                ShinAxis = shin / ShinLength;
+                ThighFrame = Frame(Vector3.Cross(Vector3.UnitX, thigh), thigh);
+                ShinFrame = Frame(Vector3.Cross(Vector3.UnitX, shin), shin);
             }
         }
 
@@ -119,14 +124,24 @@ namespace Labyrinth.Motion
         void Put(int bone, Quaternion rotation, Vector3 pivot, Vector3 at) =>
             Put(bone, rotation, pivot, at, Vector3.UnitY, 1);
 
+        // Build the rotated axes together. They are the three rows of
+        // the System.Numerics rotation and the columns of a skin matrix.
+        internal static void Axes(Quaternion rotation, out Vector3 x, out Vector3 y, out Vector3 z)
+        {
+            float x2 = rotation.X + rotation.X, y2 = rotation.Y + rotation.Y, z2 = rotation.Z + rotation.Z;
+            float xx = rotation.X * x2, yy = rotation.Y * y2, zz = rotation.Z * z2;
+            float xy = rotation.X * y2, xz = rotation.X * z2, yz = rotation.Y * z2;
+            float wx = rotation.W * x2, wy = rotation.W * y2, wz = rotation.W * z2;
+            x = new Vector3(1 - yy - zz, xy + wz, xz - wy);
+            y = new Vector3(xy - wz, 1 - xx - zz, yz + wx);
+            z = new Vector3(xz + wy, yz - wx, 1 - xx - yy);
+        }
+
         // Rotates the figure about a resting pivot, lands the pivot on `at`
         // and stretches along one resting direction.
         void Put(int bone, Quaternion rotation, Vector3 pivot, Vector3 at, Vector3 axis, float stretch)
         {
-            turn[bone] = rotation;
-            var x = Vector3.Transform(Vector3.UnitX, rotation);
-            var y = Vector3.Transform(Vector3.UnitY, rotation);
-            var z = Vector3.Transform(Vector3.UnitZ, rotation);
+            Axes(rotation, out var x, out var y, out var z);
             if (stretch != 1)
             {
                 var along = Vector3.Transform(axis, rotation) * (stretch - 1);
@@ -139,38 +154,33 @@ namespace Labyrinth.Motion
             Bones[i + 8] = x.Z; Bones[i + 9] = y.Z; Bones[i + 10] = z.Z; Bones[i + 11] = move.Z;
         }
 
-        void Same(int bone, int as_)
-        {
-            turn[bone] = turn[as_];
-            Array.Copy(Bones, as_ * Stride, Bones, bone * Stride, Stride);
-        }
-
         // One bone after another, both 3 by 4 matrices by rows.
         static void Compose(float[] a, int i, float[] b, int j, float[] into, int k)
         {
             for (int row = 0; row < 3; row++, i += 4, k += 4)
             {
                 float x = a[i], y = a[i + 1], z = a[i + 2];
-                for (int c = 0; c < 4; c++) into[k + c] = x * b[j + c] + y * b[j + 4 + c] + z * b[j + 8 + c];
-                into[k + 3] += a[i + 3];
+                into[k] = x * b[j] + y * b[j + 4] + z * b[j + 8];
+                into[k + 1] = x * b[j + 1] + y * b[j + 5] + z * b[j + 9];
+                into[k + 2] = x * b[j + 2] + y * b[j + 6] + z * b[j + 10];
+                into[k + 3] = x * b[j + 3] + y * b[j + 7] + z * b[j + 11] + a[i + 3];
             }
         }
 
         internal Vector3 Resting(int mark) => rest[mark];
 
         // World position of a resting point carried by a bone.
-        internal Vector3 Carry(int bone, Vector3 p)
-        {
-            Move(bone, p, default, out var at, out _);
-            return at + Origin;
-        }
+        internal Vector3 Carry(int bone, Vector3 p) => Position(Bones, bone * Stride, p) + Origin;
+
+        static Vector3 Position(float[] a, int i, Vector3 p) =>
+            new Vector3(a[i] * p.X + a[i + 1] * p.Y + a[i + 2] * p.Z + a[i + 3],
+                        a[i + 4] * p.X + a[i + 5] * p.Y + a[i + 6] * p.Z + a[i + 7],
+                        a[i + 8] * p.X + a[i + 9] * p.Y + a[i + 10] * p.Z + a[i + 11]);
 
         internal void Move(int bone, Vector3 p, Vector3 n, out Vector3 at, out Vector3 normal)
         {
             int i = bone * Stride;
-            at = new Vector3(Bones[i] * p.X + Bones[i + 1] * p.Y + Bones[i + 2] * p.Z + Bones[i + 3],
-                             Bones[i + 4] * p.X + Bones[i + 5] * p.Y + Bones[i + 6] * p.Z + Bones[i + 7],
-                             Bones[i + 8] * p.X + Bones[i + 9] * p.Y + Bones[i + 10] * p.Z + Bones[i + 11]);
+            at = Position(Bones, i, p);
             normal = new Vector3(Bones[i] * n.X + Bones[i + 1] * n.Y + Bones[i + 2] * n.Z,
                                  Bones[i + 4] * n.X + Bones[i + 5] * n.Y + Bones[i + 6] * n.Z,
                                  Bones[i + 8] * n.X + Bones[i + 9] * n.Y + Bones[i + 10] * n.Z);
@@ -202,6 +212,7 @@ namespace Labyrinth.Motion
             Face(pose, head, far);
             Cloth(pose, torso, head);
 
+            chestRight = Vector3.Transform(Vector3.UnitX, torso);
             Arm(left, pose, false, torso, far);
             Arm(right, pose, true, torso, far);
             var across = Vector3.Transform(Vector3.UnitX, basin);
@@ -215,7 +226,7 @@ namespace Labyrinth.Motion
         {
             float angle = axis.Length();
             var q = About(axis / angle, angle);
-            Vector3 x = Vector3.Transform(Vector3.UnitX, q), y = Vector3.Transform(Vector3.UnitY, q), z = Vector3.Transform(Vector3.UnitZ, q);
+            Axes(q, out var x, out var y, out var z);
             var move = about - Vector3.Transform(about, q);
             whole[0] = x.X; whole[1] = y.X; whole[2] = z.X; whole[3] = move.X;
             whole[4] = x.Y; whole[5] = y.Y; whole[6] = z.Y; whole[7] = move.Y;
@@ -246,12 +257,14 @@ namespace Labyrinth.Motion
             // At rest it covers the top of the iris. Only fright shows the whole of it.
             float lid = .09f - .55f * up + (.53f + .55f * up) * pose.Blink;
             lid += .17f * pose.Face.Heavy * (1 - pose.Blink);
+            var gaze = Then(Then(About(Vector3.UnitX, -up), About(Vector3.UnitY, aside)), head);
+            var blink = Then(About(Vector3.UnitX, lid), head);
             for (int k = 0; k < 2; k++)
             {
                 int eye = (int)Joint.EyeL + k, cover = (int)Joint.LidL + k;
                 var at = Carry((int)Joint.Head, rest[eye]);
-                Put(eye, Then(Then(About(Vector3.UnitX, -up), About(Vector3.UnitY, aside)), head), rest[eye], at);
-                Put(cover, Then(About(Vector3.UnitX, lid), head), rest[eye], at);
+                Put(eye, gaze, rest[eye], at);
+                Put(cover, blink, rest[eye], at);
                 float side = Math.Sign(rest[eye].X), smile = pose.Face.Smile, wide = Math.Max(0, smile);
                 Shift((int)Joint.BrowL + k, new Vector3(-.0016f * side * pose.Face.Knit, .0055f * pose.Face.Brow - .0026f * pose.Face.Knit, 0), side * .26f * pose.Face.Knit);
                 Shift((int)Joint.LipL + k, new Vector3(.0036f * side * wide, (smile > 0 ? .0036f : .0034f) * smile + .0006f * pose.Mouth, -.0030f * wide), 0);
@@ -340,12 +353,10 @@ namespace Labyrinth.Motion
             var elbow = shoulder + axis * t + Vector3.Normalize(pole) * Sqrt(Math.Max(0, a * a - t * t));
 
             var up = Vector3.Normalize(shoulder - elbow);
-            var side_ = Vector3.Transform(Vector3.UnitX, torso);
-            var forward = Vector3.Cross(side_, up);
+            var forward = Vector3.Cross(chestRight, up);
             forward = forward.LengthSquared() < 1e-4f ? wrist.UpperForward : Vector3.Normalize(forward);
             var along = Vector3.Normalize(elbow - knuckle);
-            var bone = Vector3.Normalize(rest[side.Arm] - rest[side.Fore]);
-            Put(side.Arm, From(side.ArmFrame, Frame(forward, up)), rest[side.Arm], shoulder, bone, stretch);
+            Put(side.Arm, From(side.ArmFrame, Frame(forward, up)), rest[side.Arm], shoulder, side.ArmAxis, stretch);
             var fore = From(side.ForeFrame, Frame(Forearm.Transport(up, along, forward), along));
             // Half the turn of the wrist happens below the elbow.
             var turned = Quaternion.Conjugate(fore) * hand;
@@ -430,13 +441,7 @@ namespace Labyrinth.Motion
                 return pressing ? pads : whole;
             }
 
-            Vector3 At(int bone, Vector3 p)
-            {
-                int i = bone * Stride;
-                return new Vector3(Bones[i] * p.X + Bones[i + 1] * p.Y + Bones[i + 2] * p.Z + Bones[i + 3],
-                                   Bones[i + 4] * p.X + Bones[i + 5] * p.Y + Bones[i + 6] * p.Z + Bones[i + 7],
-                                   Bones[i + 8] * p.X + Bones[i + 9] * p.Y + Bones[i + 10] * p.Z + Bones[i + 11]);
-            }
+            Vector3 At(int bone, Vector3 p) => Position(Bones, bone * Stride, p);
 
             // Lay each part of a finger along the round thing in the palm.
             void Fit(in Side side, Vector3[] rest, float h)
@@ -547,7 +552,7 @@ namespace Labyrinth.Motion
                             float apart = Atan2(Vector3.Dot(finger, Vector3.Cross(side.Palm, side.Out)), Vector3.Dot(finger, side.Out));
                             q = Then(About(side.Palm, (f == 0 ? -.50f * (1 - hold) : -1.04f) * apart * (1 - .6f * open)), q);
                         }
-                        Vector3 x = Vector3.Transform(Vector3.UnitX, q), y = Vector3.Transform(Vector3.UnitY, q), z = Vector3.Transform(Vector3.UnitZ, q);
+                        Axes(q, out var x, out var y, out var z);
                         var move = pivot - (x * pivot.X + y * pivot.Y + z * pivot.Z);
                         bone[0] = x.X; bone[1] = y.X; bone[2] = z.X; bone[3] = move.X;
                         bone[4] = x.Y; bone[5] = y.Y; bone[6] = z.Y; bone[7] = move.Y;
@@ -569,10 +574,10 @@ namespace Labyrinth.Motion
             {
                 var seam = inward == default ? shoulder : Seam(shoulder, elbow, eye, inward, cap);
                 var axis = seam - elbow;
-                var forward = Vector3.Cross(Vector3.Transform(Vector3.UnitX, turn[(int)Joint.Chest]), axis);
+                var forward = Vector3.Cross(chestRight, axis);
                 int at = side.Arm * Stride;
                 Put(side.Arm, From(side.ArmFrame, Frame(forward, axis)), rest[side.Arm], seam,
-                    Vector3.Normalize(rest[side.Arm] - rest[side.Fore]), axis.Length() / side.Upper);
+                    side.ArmAxis, axis.Length() / side.Upper);
                 for (int i = 0; i < Stride; i++) (into[at + i], Bones[at + i]) = (Bones[at + i], into[at + i]);
             }
         }
@@ -603,14 +608,12 @@ namespace Labyrinth.Motion
             // Bent legs settle where the pose put the knee. Straight ones never lock.
             var thigh = hip - foot.Knee;
             var shin = foot.Knee - foot.Ankle;
-            var a = rest[side.Thigh] - rest[side.Shin];
-            var b = rest[side.Shin] - rest[side.Foot];
             Put(side.Thigh, From(side.ThighFrame, Frame(Vector3.Cross(across, thigh), thigh)), rest[side.Thigh], hip,
-                Vector3.Normalize(a), thigh.Length() / a.Length());
+                side.ThighAxis, thigh.Length() / side.ThighLength);
             var toes = Vector3.Cross(Vector3.Cross(foot.Normal, foot.Forward), shin);
             var ahead = Vector3.Lerp(Vector3.Normalize(Vector3.Cross(across, shin)), toes, .4f);
             Put(side.Shin, From(side.ShinFrame, Frame(ahead, shin)), rest[side.Shin], foot.Knee,
-                Vector3.Normalize(b), shin.Length() / b.Length());
+                side.ShinAxis, shin.Length() / side.ShinLength);
             var sole = Frame(foot.Forward, foot.Normal);
             // Whatever the build or the boot, its sole meets the ground.
             var ankle = rest[side.Foot];
