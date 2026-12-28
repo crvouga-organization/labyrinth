@@ -175,7 +175,7 @@ namespace Labyrinth.Rendering
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
-        int[] ordered;
+        FaceOrder ordered;
         PigmentRows pigments;
         readonly List<(Light Source, float Power, bool Moves)> lanterns = new List<(Light, float, bool)>();
         readonly List<(System.Numerics.Vector3 At, float Range)> pools = new List<(System.Numerics.Vector3, float)>();
@@ -323,7 +323,7 @@ namespace Labyrinth.Rendering
             if (waiting.Count == 0) return;
             work ??= Making().GetEnumerator();
             double until = Time.realtimeSinceStartupAsDouble + seconds;
-            do if (!work.MoveNext()) { waiting.Clear(); work = null; ordered = null; return; }
+            do if (!work.MoveNext()) { waiting.Clear(); work = null; ordered = default; return; }
             while (Time.realtimeSinceStartupAsDouble < until);
         }
 
@@ -355,7 +355,7 @@ namespace Labyrinth.Rendering
         }
 
         // Whoever asks for it has to let go of it.
-        internal static Batch Send(string name, Shape shape, ref int[] ordered)
+        internal static Batch Send(string name, Shape shape, ref FaceOrder ordered)
         {
             var mesh = Blank(name, shape.CornerCount, shape.Faces.Length);
             mesh.SetVertexBufferData(shape.Corners, 0, 0, shape.CornerCount);
@@ -677,7 +677,7 @@ namespace Labyrinth.Rendering
             detail.Clear();
             ground.Clear();
             page = null;
-            ordered = null;
+            ordered = default;
             pigments = null;
             Models = null;
         }

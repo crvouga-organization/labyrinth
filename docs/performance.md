@@ -278,8 +278,10 @@ Measure each reduced level separately. On Web, `DistrictModels` can
 lend the same corner array to the next chunk or court once every level
 has been uploaded. Deferred levels still keep their own arrays. Use
 `CornerCount` for reduction, material selection and upload. The
-uploader also keeps one array for mixed indices. Both the individual
-groups and the combined range must end within `Faces.Length`.
+uploader also keeps one array for mixed indices. Keep one byte per active triangle while
+counting the finishes. Use that same decision to scatter indices in
+face order. Both the individual groups and the combined range must
+end within `Faces.Length`.
 
 In `./lab check presentation`, put a distant pane and three invalid
 indices beyond the end of a smaller wall. Check the cut, bounds,

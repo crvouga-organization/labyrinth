@@ -4,6 +4,13 @@ using System.Numerics;
 
 namespace Labyrinth.Rendering
 {
+    // Only the active prefix belongs to the current upload.
+    internal struct FaceOrder
+    {
+        public int[] Indices;
+        public byte[] Passes;
+    }
+
     // One surface at one level of detail.
     internal sealed class Shape
     {
@@ -60,13 +67,13 @@ namespace Labyrinth.Rendering
         // triangle on the general path, independent of the provoking vertex.
         public int[] GroupFaces(Span<int> counts)
         {
-            int[] scratch = null;
+            FaceOrder scratch = default;
             return GroupFaces(counts, ref scratch);
         }
 
         // Read exactly Faces.Length entries before grouping the next
         // surface. A single group still uses the source indices directly.
-        public int[] GroupFaces(Span<int> counts, ref int[] scratch)
+        public int[] GroupFaces(Span<int> counts, ref FaceOrder scratch)
         {
             counts.Clear();
             if (Corners[0].Material == 7)
@@ -80,7 +87,18 @@ namespace Labyrinth.Rendering
                 return pass != Coating.Ordinary && pass == Corners[Faces[i + 1]].Coat &&
                     pass == Corners[Faces[i + 2]].Coat ? (int)pass : 0;
             }
-            for (int i = 0; i < Faces.Length; i += 3) counts[Pass(i)] += 3;
+            // The second pass only needs a byte per triangle. Avoid
+            // looking up the same three materials again when scattering.
+            int triangles = Faces.Length / 3;
+            if (scratch.Passes == null || scratch.Passes.Length < triangles)
+                scratch.Passes = new byte[triangles];
+            var passes = scratch.Passes;
+            for (int i = 0, face = 0; i < Faces.Length; i += 3, ++face)
+            {
+                int pass = Pass(i);
+                counts[pass] += 3;
+                passes[face] = (byte)pass;
+            }
             // A few hoops on a barrel don't warrant extra draws in every
             // pass. Even a small number of wall panels can fill the window.
             for (int i = 1; i < counts.Length; ++i)
@@ -94,12 +112,12 @@ namespace Labyrinth.Rendering
             Span<int> starts = stackalloc int[(int)Coating.Count];
             starts[0] = 0;
             for (int i = 1; i < counts.Length; ++i) starts[i] = starts[i - 1] + counts[i - 1];
-            if (scratch == null || scratch.Length < Faces.Length || scratch == Faces)
-                scratch = new int[Faces.Length];
-            var ordered = scratch;
-            for (int i = 0; i < Faces.Length; i += 3)
+            var ordered = scratch.Indices;
+            if (ordered == null || ordered.Length < Faces.Length || ordered == Faces)
+                ordered = scratch.Indices = new int[Faces.Length];
+            for (int i = 0, face = 0; i < Faces.Length; i += 3, ++face)
             {
-                int pass = Pass(i);
+                int pass = passes[face];
                 if (counts[pass] == 0) pass = 0;
                 int at = starts[pass];
                 ordered[at] = Faces[i];

@@ -610,13 +610,16 @@ namespace Labyrinth.Checks
             var reduced = new Reducer().Reduce(borrowed, .24f);
             Require(reduced.Faces.SequenceEqual(new Reducer().Reduce(turned, .24f).Faces),
                     "a stale corner changed the far wall");
-            var scratch = Enumerable.Repeat(-1, before.Length + 3).ToArray();
+            var passes = Enumerable.Repeat(byte.MaxValue, before.Length / 3 + 1).ToArray();
+            var scratch = new FaceOrder { Indices = Enumerable.Repeat(-1, before.Length + 3).ToArray(), Passes = passes };
             var ordered = borrowed.GroupFaces(counts, ref scratch);
-            Require(ordered == scratch && ordered.Take(before.Length).SequenceEqual(before) &&
+            Require(ordered == scratch.Indices && ordered.Take(before.Length).SequenceEqual(before) &&
+                    passes == scratch.Passes && passes[before.Length / 3] == byte.MaxValue &&
                     counts[0] == 6 && counts[1] == before.Length - 6 && ordered[before.Length] == -1,
                     "a reused index page changed the active draw ranges");
             var tiny = new Shape(wall.Corners, before.Take(12).ToArray());
-            Require(tiny.GroupFaces(counts, ref scratch) == tiny.Faces && counts[0] == 12 && scratch == ordered,
+            Require(tiny.GroupFaces(counts, ref scratch) == tiny.Faces && counts[0] == 12 &&
+                    scratch.Indices == ordered && scratch.Passes == passes,
                     "tiny plank patch gained a draw or took the shared page");
 
             // Four panels with the same geometry, each using its own

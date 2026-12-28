@@ -9,7 +9,7 @@ namespace Labyrinth.Rendering
     // engine, which is the only one a browser has.
     public sealed class EarlyMeshes : ICarrier
     {
-        int[] ordered;
+        FaceOrder ordered;
         EarlyMeshes() { }
 
         public static DistrictModels Cut(IIsland island, IngredientLibrary library) => new DistrictModels(island, library, new EarlyMeshes());
