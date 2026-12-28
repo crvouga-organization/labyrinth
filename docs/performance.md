@@ -62,14 +62,23 @@ round to the same float. A series of repeats followed by a jump in
 world time can be visible even with perfect refresh intervals.
 
 The player uses [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/).
-Deliver three to six of the room's 30 Hz updates together. When the
-sailor is still, allow up to six ticks of confirmed motion to play.
-This can keep the view up to 200 ms behind the newest update during a
-burst. With regular delivery, reduce that allowance one tick per
-sixteen back to the ordinary two. Stop on silence. Keep looking and
-sending commands every time they are due. A confirmed step uses the
-walking allowance. Check arrival in both directions separately on
-the launch, where the moving support determines the window.
+During a browser poll, pass each accepted snapshot to the display in
+order. A pair of replies can contain a turn. Drawing a straight line
+between the endpoints would take the camera across the inside of that
+corner. Keep the existing limit of eight replies per poll. The newest
+snapshot owns input and actions, and each contact sounds once.
+
+Deliver three to six of the room's 30 Hz updates together. While still
+or continuing a walk within 45 degrees of the held direction, allow up
+to six ticks of confirmed motion to play. This can keep the view up to
+200 ms behind the newest update during a burst. With regular delivery,
+reduce that allowance one tick per sixteen back to the ordinary two.
+Keep the first step on the short clock. Spend extra steps after a stop
+or turn at up to twice the usual pace when replies pause. Stop on silence.
+Looking and sending commands remain independent of playback.
+Run `./lab check controls` for a stop, reversal, mouse turn, obstruction,
+and launch arrivals in both directions. Use `./lab check room` to confirm
+that consecutive replies still yield consecutive poses after a freeze.
 
 The Web room consumes the bytes of a confirmed delta immediately.
 Its private client can alternate between two byte arrays, keeping

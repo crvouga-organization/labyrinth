@@ -26,6 +26,14 @@ namespace Labyrinth.Player
         public byte Slot { get; private set; }
         internal Buttons Movement { get; private set; }
 
+        // Keep a buffered stride only while the held direction still
+        // agrees with the confirmed displacement to within 45 degrees.
+        internal bool WalkingAlong(Point travel)
+        {
+            float along = walk.Dot(travel);
+            return along > 0 && 2 * along * along >= walk.Squared * travel.Squared;
+        }
+
         public void Orient(Sailor sailor)
         {
             Release();

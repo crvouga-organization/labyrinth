@@ -171,15 +171,15 @@ namespace Labyrinth.Session
         public PlaySnapshot Snapshot => views.Current;
         public bool CanAdvance => window.CanAdvance;
         public void Advance(Command input) => Exchange(input);
-        public void PollFrame() => Exchange(null);
+        public void PollFrame(Action afterReply) => Exchange(null, afterReply);
 
-        void Exchange(Command? input)
+        void Exchange(Command? input, Action afterReply = null)
         {
             if (closed) throw new ObjectDisposedException(nameof(RemoteSession));
             try
             {
                 if (input.HasValue) window.Submit(input.Value);
-                else window.Pump();
+                else window.Pump(afterReply);
                 client.CheckConnection(window.Pending);
             }
             catch (Exception)

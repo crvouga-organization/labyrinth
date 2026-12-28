@@ -7,11 +7,11 @@ namespace Labyrinth.Session
 {
     // Single-threaded rooms poll once per display frame. The input producer
     // must check credit before numbering a command or consuming a button edge.
-    // Keep the last three distinct ticks immutable. Two intervals of confirmed
-    // motion can still be on screen when the next input is due.
+    // After each accepted reply, let the display retain its immutable
+    // snapshot before another reply replaces it in the same poll.
     public interface IPacedRoom : IPlaySession
     {
-        void PollFrame();
+        void PollFrame(Action afterReply);
         bool CanAdvance { get; }
     }
 
@@ -78,7 +78,7 @@ namespace Labyrinth.Session
                 return packet;
             }
 
-            internal void Pump()
+            internal void Pump(Action afterReply = null)
             {
                 // Keep expensive snapshot decoding bounded on a single
                 // display frame, including the first frame after a freeze.
@@ -119,6 +119,7 @@ namespace Labyrinth.Session
                         requested = false;
                     }
                     accepted(client.Accept(next, sent.Dequeue()));
+                    afterReply?.Invoke();
                     // Once full, let the backlog fall before producing fresh
                     // movement. One reply per tick otherwise keeps it full.
                     if (sent.Count <= RoomDelta.InFlight / 2) draining = false;

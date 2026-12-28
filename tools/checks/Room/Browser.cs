@@ -133,7 +133,7 @@ namespace Labyrinth.Checks
                 internal RoomClient.RoomWindow Window;
                 public PlaySnapshot Snapshot { get; set; }
                 public bool CanAdvance => Window.CanAdvance;
-                public void PollFrame() => Window.Pump();
+                public void PollFrame(Action afterReply) => Window.Pump(afterReply);
                 public void Advance(Command input) => Window.Submit(input);
                 public void Dispose() { }
             }
@@ -194,8 +194,12 @@ namespace Labyrinth.Checks
                     reads = replies;
                     int before = received;
                     voyage.Controls.Sample(true, held, 0, 0, settings);
-                    voyage.Update(elapsed, settings);
+                    var frame = voyage.Update(elapsed, settings);
                     Require(received - before <= RoomDelta.InFlight / 2, "unbounded display decode");
+                    // This host answers every tick. A line of replies in one
+                    // frame must still play each bend in the confirmed path.
+                    Require(frame.Current.Tick - frame.Previous.Tick <= 1,
+                        $"display skipped confirmed positions from {frame.Previous.Tick} to {frame.Current.Tick}");
                 }
 
                 // Fill the window, then keep rendering with no replies for

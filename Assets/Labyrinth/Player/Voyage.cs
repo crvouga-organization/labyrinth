@@ -9,16 +9,17 @@ namespace Labyrinth.Player
     // clock may interpolate confirmed travel, never advance the room.
     public sealed class Voyage
     {
-        const int WalkTicks = 2, RestTicks = 6;
+        const int WalkTicks = 2, BurstTicks = 6;
         readonly IPlaySession session;
         readonly List<PlayContact> contacts = new List<PlayContact>(16);
         readonly List<PlaySnapshot> history;
+        readonly Action afterReply;
         PlaySnapshot previous;
         // Keep the exact admitted interval across loading. Constructing the eye
         // asks for the launch's ride, which needs both the sea and the brooks.
         (PlaySnapshot Left, PlaySnapshot Right, float Alpha) interval;
 
-        double ticks, remaining, shownLag, standingWindow;
+        double ticks, remaining, shownLag, burstWindow;
         Buttons slowWalk;
         bool hasContact;
         ulong lastTick, lastSequence;
@@ -30,7 +31,11 @@ namespace Labyrinth.Player
         public Voyage(IPlaySession session)
         {
             this.session = session;
-            if (session is IPacedRoom) history = new List<PlaySnapshot>(RestTicks);
+            if (session is IPacedRoom)
+            {
+                history = new List<PlaySnapshot>(BurstTicks);
+                afterReply = () => Accept(session.Snapshot);
+            }
             Accept(session.Snapshot);
             interval = (Current, Current, 1);
         }
@@ -55,7 +60,7 @@ namespace Labyrinth.Player
             {
                 // A reply may arrive between command ticks. Observe it on this
                 // frame, including offers and contacts while waiting for credit.
-                room.PollFrame();
+                room.PollFrame(afterReply);
                 Accept(room.Snapshot);
 
                 // Keep one half-window for replies. A single long gap cannot
@@ -113,14 +118,14 @@ namespace Labyrinth.Player
             if (due > 8 || remaining == 0)
             {
                 history.Clear();
-                remaining = shownLag = standingWindow = 0;
+                remaining = shownLag = burstWindow = 0;
                 return (Current, Current, 1);
             }
             // The difference is the number of confirmed ticks received
             // since the previous frame. A burst can move the sea and the
             // camera even when the sailor has stood still the whole time.
-            if (remaining - shownLag > WalkTicks + .5) standingWindow = RestTicks;
-            else standingWindow = Math.Max(WalkTicks, standingWindow - due / 16);
+            if (remaining - shownLag > WalkTicks + .5) burstWindow = BurstTicks;
+            else burstWindow = Math.Max(WalkTicks, burstWindow - due / 16);
             remaining = Math.Max(0, remaining - due);
             int index = history.Count - 1;
             PlaySnapshot right = Current, left = history[index];
@@ -141,30 +146,40 @@ namespace Labyrinth.Player
             return (left, right, (float)(1 - behind / (right.Tick - left.Tick)));
         }
 
-        // Play the confirmed movement at its original pace while standing.
-        // Once delivery steadies, return one tick of slack per sixteen.
-        // Actual travel on foot always keeps the short walking window.
+        // Play confirmed motion at its original pace while standing or
+        // continuing a stride. Return one tick of slack per sixteen.
         double Window(PlaySnapshot last, double due)
         {
+            double CatchUp() => Math.Max(WalkTicks, Math.Min(shownLag, remaining - due));
+
             var harbor = Current.Island.Port.Harbor;
             int seat = ViewFrame.Watching(Current);
             var sailor = Current.Crew[seat];
             bool riding = last.Phase != Current.Phase && ViewFrame.OnLaunch(harbor, sailor, Current.Phase);
             if (!riding)
             {
-                var before = last.Crew[seat];
+                // Use both ends of the buffered path. A bundle can
+                // contain the first step out of a standing pause.
+                var before = history[0].Crew[seat];
+                if (seat == Current.Seat && before.Moving)
+                {
+                    if (sailor.Moving && Controls.WalkingAlong(sailor.Position - before.Position)) return burstWindow;
+                    // Spend any extra steps on a stop or turn without
+                    // jumping straight to the last one.
+                    if (shownLag > WalkTicks) return CatchUp();
+                }
                 if (sailor.Moving || before.Moving || !sailor.Position.Equals(before.Position) || sailor.Y != before.Y)
                     return WalkTicks;
-                if (Controls.Movement == Buttons.None) return standingWindow;
+                if (Controls.Movement == Buttons.None) return burstWindow;
             }
             // Spend an existing surplus while waiting for the first step.
             // Pressing a movement key must not cause a four-tick jump.
             if (Controls.Movement != Buttons.None || sailor.Moving)
-                return Math.Max(WalkTicks, Math.Min(shownLag, remaining - due));
+                return CatchUp();
             // Let a passenger watch the whole crossing. Meet the quay
             // within the walking budget in either direction.
             int phase = Current.Phase % harbor.Crossing;
-            return phase == 0 ? WalkTicks : Math.Min(RestTicks, WalkTicks + (harbor.Crossing - phase) * .1);
+            return phase == 0 ? WalkTicks : Math.Min(BurstTicks, WalkTicks + (harbor.Crossing - phase) * .1);
         }
 
         void Accept(PlaySnapshot next)
@@ -192,7 +207,7 @@ namespace Labyrinth.Player
                 hasContact = false;
                 previous = next;
                 history?.Clear();
-                remaining = shownLag = standingWindow = 0;
+                remaining = shownLag = burstWindow = 0;
             }
             else if (!sameTick)
             {
@@ -202,13 +217,13 @@ namespace Labyrinth.Player
                 {
                     history.Clear();
                     previous = next;
-                    remaining = shownLag = standingWindow = 0;
+                    remaining = shownLag = burstWindow = 0;
                 }
                 else
                 {
                     if (history != null)
                     {
-                        if (history.Count == RestTicks) history.RemoveAt(0);
+                        if (history.Count == BurstTicks) history.RemoveAt(0);
                         history.Add(Current);
                         remaining += next.Tick - Current.Tick;
                     }

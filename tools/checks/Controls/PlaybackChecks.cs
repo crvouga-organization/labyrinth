@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 using Labyrinth.Player;
 using Labyrinth.Session;
@@ -10,7 +11,15 @@ namespace Labyrinth.Checks
         sealed class WalkRoom : RecordedPlay, IPacedRoom
         {
             public bool CanAdvance { get; set; } = true;
-            public void PollFrame() { }
+            public readonly Queue<PlaySnapshot> Replies = new Queue<PlaySnapshot>();
+            public void PollFrame(Action afterReply)
+            {
+                while (Replies.Count > 0)
+                {
+                    Snapshot = Replies.Dequeue();
+                    afterReply();
+                }
+            }
         }
 
         // A straight walk at 3 m/s. Only delivery changes. The room publishes
@@ -90,6 +99,23 @@ namespace Labyrinth.Checks
             still.SailorAt(0, out Point speed);
             Require(still.Eye.Equals(corner.Crew[0].Position) && speed.Length == 0 &&
                 live.Inputs.Count == 1 && live.Inputs[0].Action == Verb.Call, "stale travel or lost edge");
+            // The same turn and bell in one browser poll. The second reply
+            // also carries the last sound from the first.
+            var pair = new WalkRoom { Snapshot = Step(1) };
+            var bend = new Player.Voyage(pair);
+            var first = Step(2);
+            first.Contacts = new[] { new PlayContact(2, 1, ContactKind.Bell, 0, island.Port.Harbor.Ship, 0, .4f) };
+            var second = Step(3);
+            ((Sailor[])second.Crew)[0] = corner.Crew[0];
+            second.Contacts = first.Contacts;
+            pair.Replies.Enqueue(first);
+            pair.Replies.Enqueue(second);
+            Require(bend.Update(1d / 60, settings).Eye.Distance(new Point(.15f, 0)) < .00001f &&
+                    bend.Current == second && bend.Contacts.Count == 1 &&
+                    bend.Update(1d / 60, settings).Eye.Distance(new Point(.2f, 0)) < .00001f &&
+                    bend.Contacts.Count == 0 &&
+                    bend.Update(1d / 60, settings).Eye.Distance(new Point(.2f, .05f)) < .00001f,
+                    "one poll cut the corner, lost a reply or repeated a contact");
             var offer = Step(3);
             ((Sailor[])offer.Crew)[0] = corner.Crew[0];
             offer.Holder = 0;
@@ -122,7 +148,88 @@ namespace Labyrinth.Checks
                     Math.Abs(reconnect.Seconds * Rules.Hz - 100.5) < .001, "two arrivals replayed a gap");
 
             BrowserStanding(island);
+            BrowserStride(island, settings);
             BrowserPassenger(island, settings);
+        }
+
+        static void BrowserStride(ControlIsland island, Preferences settings)
+        {
+            PlaySnapshot Walk(int tick)
+            {
+                var view = OnDeck(island, (ulong)tick);
+                ref var sailor = ref ((Sailor[])view.Crew)[0];
+                sailor.Position = new Point(0, tick * .125f);
+                sailor.Yaw = 0;
+                sailor.Moving = tick > 0;
+                view.Clock = tick;
+                return view;
+            }
+            foreach (int hz in new[] { 60, 144 })
+            foreach (int batch in new[] { 3, 4, 6 })
+            {
+                var room = new WalkRoom { Snapshot = Walk(0) };
+                var voyage = new Player.Voyage(room);
+                voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
+                double old = 0, worst = 0, lag = 0;
+                int sent = 0, held = 0;
+                for (int i = 1; i <= 6 * hz; i++)
+                {
+                    int tick = i * Rules.Hz / hz;
+                    while (sent < tick - tick % batch) room.Replies.Enqueue(Walk(++sent));
+                    voyage.Controls.Sample(true, Buttons.W | (i == 3 * hz ? Buttons.F : 0), .1f, 0, settings);
+                    var view = voyage.Update(1d / hz, settings);
+                    double at = view.Eye.Z * 8;
+                    Require(at <= sent + .0001 && at >= old && view.Yaw == voyage.Controls.Yaw,
+                        "held walk delayed look, rewound or led the room");
+                    if (i > hz)
+                    {
+                        if (at == old) held++;
+                        worst = Math.Max(worst, Math.Abs((at - old) * hz / Rules.Hz - 1));
+                    }
+                    lag = Math.Max(lag, sent - at);
+                    old = at;
+                }
+                Console.WriteLine($"Walking at {hz} Hz in batches of {batch}, holds {held}, worst pace error {worst:P2}, lag {lag:F2} ticks");
+                Require(held == 0 && worst < .001 && lag <= 6.001 && room.Inputs.Count == 6 * Rules.Hz &&
+                    room.Inputs.FindAll(c => c.Action == Verb.Call).Count == 1, "a bundle interrupted a continuing walk");
+            }
+
+            // Release, reverse, turn with the mouse or meet an obstacle
+            // just after six replies. Drain the old stride at up to twice
+            // its pace. No extra commands and no motion past the last step.
+            Change(Buttons.None);
+            Change(Buttons.S);
+            Change(Buttons.W, dx: 660);
+            Change(Buttons.W, stopped: true);
+            void Change(Buttons keys, float dx = 0, bool stopped = false)
+            {
+                var room = new WalkRoom { Snapshot = Walk(12) };
+                var voyage = new Player.Voyage(room);
+                voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
+                voyage.Controls.Sample(true, Buttons.W, 0, 0, settings);
+                for (int i = 13; i <= 18; i++) room.Replies.Enqueue(Walk(i));
+                float at = voyage.Update(1d / 60, settings).Eye.Z * 8;
+                Require(at == 12.5f, "an established walk skipped the first confirmed step");
+                if (stopped)
+                {
+                    var stop = Walk(19);
+                    ref var sailor = ref ((Sailor[])stop.Crew)[0];
+                    sailor.Moving = false;
+                    sailor.Position = room.Snapshot.Crew[0].Position;
+                    room.Replies.Enqueue(stop);
+                }
+                for (int i = 1; i <= 12; i++)
+                {
+                    voyage.Controls.Sample(true, keys, i == 1 ? dx : 0, 0, settings);
+                    var view = voyage.Update(1d / 60, settings);
+                    float now = view.Eye.Z * 8;
+                    Require(now >= at && now <= at + 1 && now <= 18 && view.Yaw == voyage.Controls.Yaw,
+                        $"changed stride jumped from {at} to {now}");
+                    if (i == 5) Require(room.Snapshot.Tick - view.Seconds * Rules.Hz <= 2.001, "late change of stride");
+                    at = now;
+                }
+                Require(at == 18 && room.Inputs.Count == 6, "stale stride or held command after stopping");
+            }
         }
 
         // The room keeps ticking. Only the delivery times of its answers
