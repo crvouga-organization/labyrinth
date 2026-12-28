@@ -146,6 +146,16 @@ fixed grades keep the usual footprint. Inspect the wood on deck and
 the plaster in the shop while moving. Look for sparkling seams and
 check that the cut and the wood grain stay together.
 
+Measure projected detail with the height of the 3D target. Unity's
+[camera height](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Camera-scaledPixelHeight.html)
+accounts for dynamic resolution. The separate URP render scale still
+applies. The pipeline truncates the product to whole pixels. Use one
+focal length for terrain detail, the minimum width of rigging and the
+width of blades and flower stems. For a 5K canvas drawing 3200 × 1800,
+check that the world span of a pixel at one metre is the same as at
+native 3200 × 1800. Check thin lines moving against the sky and watch
+the cost of the extra grass coverage on a bank.
+
 At 87.5% of the canvas dimensions or below, Auto replaces the last
 [URP scene copy](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/customizing-urp/render-graph/blit).
 The interface still goes on afterwards. The filter borrows the idea of

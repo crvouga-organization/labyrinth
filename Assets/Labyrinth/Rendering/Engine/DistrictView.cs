@@ -26,7 +26,7 @@ namespace Labyrinth.Rendering
         readonly AutoResolution resolution = new AutoResolution();
         bool automatic;
         int grade = -1;
-        float fullScale;
+        float fullScale, metresPerPixel;
         SceneDepth depth;
         SceneResolve resolve;
         int sceneWidth, sceneHeight, shadowSide, waited;
@@ -479,7 +479,12 @@ namespace Labyrinth.Rendering
             if (webPipeline) FitViewport(true);
             var light = new Daylight(clock, north, climate, rain);
             if (!forest.Settle(3)) parts.Share(scans, 3);
-            nature.Show(light, wind, seconds, camera);
+            // Camera.scaledPixelHeight does not include the pipeline's
+            // render scale. Keep thin geometry on the same grid as the land.
+            float focus = Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad, camera.pixelHeight,
+                webPipeline ? webPipeline.renderScale : 1);
+            metresPerPixel = 1 / focus;
+            nature.Show(light, wind, seconds, camera, metresPerPixel);
             var craft = launch ?? (harbor.Davits ? harbor.Passage(0) : new BoatPose(boat,Harbor.Deck));
             TenderRig hull = default;
             if (harbor.Davits)
@@ -529,8 +534,7 @@ namespace Labyrinth.Rendering
             meshes.ShowLand(nature.Land, eye, sun, quality.ShadowMetres, shadow);
             meshes.ShowSprigs(eye, nature.Land);
             forest.Show(camera, sun, quality.ShadowMetres, NearShadow, MiddleShadow, wind.Length, view, shadow);
-            meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
-                Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
+            meshes.ShowLevels(eye, focus);
             if (Levels.Spare(Time.unscaledDeltaTime, ref waited)) meshes.MakeLevels(.001);
             meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain), eye, view);
         }
@@ -570,7 +574,7 @@ namespace Labyrinth.Rendering
         {
             textures.ShowContacts(meshes.Surfaces, Contacts);
             nature.Standing(Contacts);
-            cover.Show(camera, Contacts, nature.Land);
+            cover.Show(camera, Contacts, nature.Land, metresPerPixel);
             props.Show(camera, parts);
         }
 

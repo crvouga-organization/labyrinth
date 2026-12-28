@@ -289,7 +289,7 @@ namespace Labyrinth.Rendering
         void Scan(int skin, float metres, float relief, int layer) =>
             Facts.Values[FrameFacts.Rates + skin] = new System.Numerics.Vector4(1 / metres, relief, layer, 0);
 
-        public void Show(in Daylight light, Point wind, double seconds, Camera camera)
+        public void Show(in Daylight light, Point wind, double seconds, Camera camera, float metresPerPixel)
         {
             Float(camera);
             // Ground drinks a shower in about a minute and dries in several.
@@ -310,7 +310,7 @@ namespace Labyrinth.Rendering
             // Between two drawings of the sky its clouds are slid along.
             Point moved = FrameFacts.Travel(painted, drift);
             Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, Mathf.Log(2048f / skies[0].width, 2),
-                2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Max(1, camera.scaledPixelHeight));
+                metresPerPixel);
             for (int i = 0; i < names.Length; i++) Shader.SetGlobalVector(names[i], Read(Facts.Values[i]));
             Shader.SetGlobalVector(Glow, Read(Facts.Values[FrameFacts.Glow]));
             var land = Facts.Values[FrameFacts.Land];

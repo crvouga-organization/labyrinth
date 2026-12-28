@@ -176,7 +176,7 @@ namespace Labyrinth.Rendering
 
         // Call once a frame, after everybody has set down their feet and the
         // hills have been looked at from here.
-        public void Show(Camera camera, ContactShade contacts, Skyline land)
+        public void Show(Camera camera, ContactShade contacts, Skyline land, float pixel)
         {
             hills = land;
             var at = camera.transform.position;
@@ -193,7 +193,6 @@ namespace Labyrinth.Rendering
                 planes[i] = new V4(normal.x, normal.y, normal.z, frustum[i].distance);
             }
 
-            float pixel = 2 * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad / 2) / Mathf.Max(1, camera.scaledPixelHeight);
             if (view.x != pixel)
             {
                 view.x = pixel;

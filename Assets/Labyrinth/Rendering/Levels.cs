@@ -80,9 +80,10 @@ namespace Labyrinth.Rendering
         // Below this many triangles another mesh costs more than it saves.
         const int Worth = 160;
 
-        // The metres at which one metre fills one pixel.
-        public static float Focus(float verticalFov, int pixelsHigh) =>
-            pixelsHigh / (2 * MathF.Tan(verticalFov * .5f));
+        // The metres at which one metre fills one scene pixel. URP
+        // truncates the scaled height before allocating the target.
+        public static float Focus(float verticalFov, int pixelsHigh, float scale = 1) =>
+            Math.Max(1, (int)(pixelsHigh * scale)) / (2 * MathF.Tan(verticalFov * .5f));
 
         public static float Metres(Vector3 eye, Vector3 low, Vector3 high) =>
             Vector3.Distance(eye, Vector3.Clamp(eye, low, high));

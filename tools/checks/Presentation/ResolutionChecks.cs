@@ -9,6 +9,19 @@ namespace Labyrinth.Checks
         static void CheckResolution()
         {
             CheckSkyRefresh();
+            // A 5K canvas and a native 3200 x 1800 scene should give
+            // the same rope width and land detail at the same distance.
+            float fov = FrameFacts.VerticalFov;
+            float dense = SceneResolution.Scale(5120, 2880);
+            Require(Levels.Focus(fov, 2880, dense) == Levels.Focus(fov, 1800) &&
+                    Levels.Focus(fov, 1664, .375f) == Levels.Focus(fov, 624) &&
+                    Levels.Focus(fov, 1001, .875f) == Levels.Focus(fov, 875) &&
+                    Levels.Focus(fov, 0, .5f) == Levels.Focus(fov, 1),
+                    "surface detail used the canvas or rounded the scene height up");
+            float width = 2 * MathF.Tan(fov * .5f);
+            Require(MathF.Abs(1664 / Levels.Focus(fov, 1664) - width) < .00001f &&
+                    MathF.Abs(832 / Levels.Focus(fov, 1664, .5f) - width) < .00001f,
+                    "scaling the scene changed the field of view");
             const int pixels = 2560 * 1664;
             var scene = new AutoResolution();
             scene.Reset(pixels);
