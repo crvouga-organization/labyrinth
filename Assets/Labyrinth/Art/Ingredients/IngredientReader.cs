@@ -8,7 +8,7 @@ namespace Labyrinth.Art
 {
     internal static class IngredientReader
     {
-        internal static IngredientFamily Read(BinaryReader input)
+        internal static IEnumerable<IngredientFamily> Read(BinaryReader input)
         {
             int meshes = input.ReadByte(), images = input.ReadByte(), clips = input.ReadByte(), slices = input.ReadByte();
             int parts = meshes + images + clips + slices;
@@ -26,7 +26,11 @@ namespace Labyrinth.Art
             // Only the final geometry leaves the reader. Reuse its unpacked
             // columns for the next model, image channels and sound samples.
             var column = new int[11][];
-            for (int i = 0; i < meshes; i++) models[i] = Model(input, Key(), column);
+            for (int i = 0; i < meshes; i++)
+            {
+                models[i] = Model(input, Key(), column);
+                yield return null;
+            }
             for (int i = 0; i < images; i++)
             {
                 string name = Key();
@@ -57,6 +61,7 @@ namespace Labyrinth.Art
                     rgba = stream.Texels;
                 }
                 tiles[i] = new IngredientTile(name, w, h, (flags & 1) == 1, rgba);
+                yield return null;
             }
             for (int i = 0; i < clips; i++)
             {
@@ -74,6 +79,7 @@ namespace Labyrinth.Art
                 }
                 Check(peak > 0);
                 sounds[i] = new IngredientSound(name, rate, pcm);
+                yield return null;
             }
             var surfaces = new IngredientSurface[slices];
             for (int i = 0; i < slices; i++)
@@ -92,7 +98,7 @@ namespace Labyrinth.Art
             var pack = Exact(input, scans);
             int runs = input.ReadInt32();
             Check(runs == 0 ? parts > 0 || scans > 0 : runs > 0 && scans == 0 && runs <= RunLimit);
-            return new IngredientFamily(models, tiles, sounds, surfaces, pack, Exact(input, runs));
+            yield return new IngredientFamily(models, tiles, sounds, surfaces, pack, Exact(input, runs));
         }
 
         const int SurfaceLimit = 2 << 20, RunLimit = 2 << 20;

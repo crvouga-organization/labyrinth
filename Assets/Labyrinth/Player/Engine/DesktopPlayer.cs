@@ -243,11 +243,12 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
         // Web StreamingAssets are served over HTTPS. Read only the entries in
         // the pinned index. IngredientLibrary also verifies each payload digest.
-        static async Task<PlayerAssets> BrowserAssets(string root, string digest, byte[] figure, CancellationToken token)
+        async Task<PlayerAssets> BrowserAssets(string root, string digest, byte[] figure, CancellationToken token)
         {
             var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             IngredientLibrary library = null;
             int busy = -1;
+            bool unpacking = false;
             async Task Fetch(string relative, int bound, string family)
             {
                 token.ThrowIfCancellationRequested();
@@ -263,26 +264,53 @@ namespace Labyrinth.Player
                 if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success ||
                     request.downloadedBytes == 0 || request.downloadedBytes > (ulong)bound)
                     throw new InvalidDataException();
-                // One family to a frame. Memory comes back only between frames,
-                // and unpacking them all takes twice what is kept of them.
-                while (busy == Time.frameCount) { await Task.Yield(); token.ThrowIfCancellationRequested(); }
+                // Downloads can finish together. Give the time budget and
+                // scratch space to just one reader across its frame breaks.
+                while (unpacking || busy == Time.frameCount)
+                {
+                    await Task.Yield();
+                    token.ThrowIfCancellationRequested();
+                }
                 busy = Time.frameCount;
                 PageMemory.StartWork();
                 files.Add(relative, request.downloadHandler.data);
                 if (family == null) return;
-                library.Load(family);
-                files.Remove(relative);
-                PageMemory.Measure("ingredients");
+                unpacking = true;
+                try { await Shape("ingredients", library.LoadSteps(family), token); }
+                finally
+                {
+                    files.Remove(relative);
+                    busy = Time.frameCount;
+                    unpacking = false;
+                }
             }
             await Fetch(IngredientLibrary.IndexPath, IngredientLibrary.IndexLimit, null);
             library = IngredientLibrary.Open(path => files[path], digest);
             var loads = new List<Task>();
             foreach (var entry in library.Entries) loads.Add(Fetch(entry.Path, entry.Bytes, entry.Family));
             await Task.WhenAll(loads);
+            return await Shape("preload", PlayerAssets.Steps(library, figure, token), token);
+        }
+
+        // Some preparations produce a value on the last step. Intermediate
+        // steps only mark a safe place to let the browser paint and poll.
+        async Task<T> Shape<T>(string part, IEnumerable<T> steps, CancellationToken token)
+        {
+            T result = default;
             PageMemory.StartWork();
-            var ready = PlayerAssets.Preload(library, figure, token);
-            PageMemory.Measure("preload");
-            return ready;
+            foreach (var step in steps)
+            {
+                result = step;
+                if (Time.realtimeSinceStartupAsDouble < loadingUntil && !PageMemory.Due()) continue;
+                PageMemory.Mark(part);
+                PageMemory.Measure(part);
+                await Task.Yield();
+                PageMemory.StartWork();
+                token.ThrowIfCancellationRequested();
+            }
+            PageMemory.Mark(part);
+            PageMemory.Measure(part);
+            return result;
         }
 
         async Task<SceneAssets> BrowserScene(PlaySnapshot snapshot, PlayerAssets content, CancellationToken token)
@@ -318,30 +346,16 @@ namespace Labyrinth.Player
                 // The maze is the crew's own, so it is shaped after the land is.
                 PageMemory.Measure("people");
                 MazeDrawing maze = null;
-                async Task Shape(string part, IEnumerable<object> steps)
+                if (snapshot.HuntPlan != null)
                 {
-                    PageMemory.StartWork();
-                    foreach (var _ in steps)
-                    {
-                        if (Time.realtimeSinceStartupAsDouble < loadingUntil && !PageMemory.Due()) continue;
-                        PageMemory.Mark(part);
-                        PageMemory.Measure(part);
-                        await Task.Yield();
-                        PageMemory.StartWork();
-                        token.ThrowIfCancellationRequested();
-                    }
-                    PageMemory.Mark(part);
-                    PageMemory.Measure(part);
+                    maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island);
+                    await Shape("maze", maze.Steps(shaped.Models), token);
                 }
-                if (snapshot.HuntPlan != null) await Shape("maze", (maze = new MazeDrawing(snapshot.HuntPlan, snapshot.Island)).Steps(shaped.Models));
                 var water = new WaterDrawing(snapshot.Island, snapshot.HuntPlan);
-                await Shape("brooks", water.Steps());
-                await Shape("animal bodies", AnimalSheet.Prepare());
-                PageMemory.StartWork();
-                var scene = new SceneAssets(snapshot, content, shaped.Chunks, token, shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water);
-                PageMemory.Measure("places");
-                PageMemory.Mark("places");
-                return scene;
+                await Shape("brooks", water.Steps(), token);
+                await Shape("animal bodies", AnimalSheet.Prepare(), token);
+                return await Shape("places", SceneAssets.Steps(snapshot, content, shaped.Chunks, token,
+                    shaped.Routes, shaped.Supports, maze, shaped.Models, dressed, water), token);
             }
             catch { shaped.Models?.Dispose(); throw; }
         }
@@ -710,7 +724,7 @@ namespace Labyrinth.Player
                 {
                     var routes = WildlifeRoutes.For(snapshot.Island, token);
                     var supports = new WildSupports();
-                    return new SceneAssets(snapshot, content,
+                    return SceneAssets.Load(snapshot, content,
                         District.Build(snapshot.Island, content.Library, wildlife: routes, supports: supports), token, routes, supports);
                 }, token);
 #endif
