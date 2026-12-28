@@ -68,11 +68,21 @@ between the endpoints would take the camera across the inside of that
 corner. Keep the existing limit of eight replies per poll. The newest
 snapshot owns input and actions, and each contact sounds once.
 
-Deliver three to six of the room's 30 Hz updates together. While still
-or continuing a walk within 45 degrees of the held direction, allow up
-to six ticks of confirmed motion to play. This can keep the view up to
-200 ms behind the newest update during a burst. With regular delivery,
-reduce that allowance one tick per sixteen back to the ordinary two.
+Deliver three to eight of the room's 30 Hz updates together. Also try
+a burst followed by singles every half second. A 200 ms interruption can
+end with seven replies in one poll. Dropping the first interval makes the
+camera jump on arrival and stop before the next burst, even at 60 FPS.
+While still or continuing a walk within 45 degrees of the held direction,
+retain up to a full poll (eight ticks, 267 ms) of confirmed motion.
+After half a second without a burst, reduce that allowance by one tick
+per twelve back to the ordinary two. Count the fraction of the room tick
+between replies when measuring the delay. This lets recovery continue
+between updates at 60 and 144 Hz. Test 59 and 61 Hz as well. A batch
+can arrive partway through the command tick. On the first frame of a
+new batch after a pause, use the fraction since that boundary, with
+at least a quarter of a frame of motion. Check the peak speed during
+recovery and the delay after three seconds of regular delivery.
+
 When walking starts, drop any queued pause at the same fixed position
 and height. Keep actual steps in order, including the first one. After
 a stop or turn spend extra steps at up to twice the usual pace, even

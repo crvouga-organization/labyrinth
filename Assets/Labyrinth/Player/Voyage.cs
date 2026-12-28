@@ -9,7 +9,10 @@ namespace Labyrinth.Player
     // clock may interpolate confirmed travel, never advance the room.
     public sealed class Voyage
     {
-        const int WalkTicks = 2, BurstTicks = 6;
+        const int WalkTicks = 2, PassengerTicks = 6;
+        // RoomWindow.Pump can deliver a full half-window in one frame.
+        const int PollTicks = RoomLimits.CommandsInFlight / 2;
+        const int RecoveryTicks = 12;
         readonly IPlaySession session;
         readonly List<PlayContact> contacts = new List<PlayContact>(16);
         readonly List<PlaySnapshot> history;
@@ -19,7 +22,7 @@ namespace Labyrinth.Player
         // asks for the launch's ride, which needs both the sea and the brooks.
         (PlaySnapshot Left, PlaySnapshot Right, float Alpha) interval;
 
-        double ticks, remaining, shownLag, burstWindow;
+        double ticks, remaining, shownLag, burstTime, replyPhase;
         Buttons slowWalk;
         bool hasContact;
         ulong lastTick, lastSequence;
@@ -33,7 +36,7 @@ namespace Labyrinth.Player
             this.session = session;
             if (session is IPacedRoom)
             {
-                history = new List<PlaySnapshot>(BurstTicks);
+                history = new List<PlaySnapshot>(PollTicks);
                 afterReply = () => Accept(session.Snapshot);
             }
             Accept(session.Snapshot);
@@ -66,11 +69,10 @@ namespace Labyrinth.Player
                 // Keep one half-window for replies. A single long gap cannot
                 // establish how long a new key has been down. Consecutive slow
                 // frames with the same walk can sample the bounded batch again.
-                const int budget = RoomLimits.CommandsInFlight / 2;
-                var held = due >= budget && elapsed < 2 ? Controls.Movement : Buttons.None;
+                var held = due >= PollTicks && elapsed < 2 ? Controls.Movement : Buttons.None;
                 bool continuing = held != Buttons.None && held == slowWalk;
                 slowWalk = held;
-                ticks += due > RoomLimits.CommandsInFlight && !continuing ? 1 : Math.Min(due, budget);
+                ticks += due > RoomLimits.CommandsInFlight && !continuing ? 1 : Math.Min(due, PollTicks);
             }
             while (ticks >= 1 - 1e-9)
             {
@@ -118,18 +120,31 @@ namespace Labyrinth.Player
             if (due > 8 || remaining == 0)
             {
                 history.Clear();
-                remaining = shownLag = burstWindow = 0;
+                remaining = shownLag = burstTime = replyPhase = 0;
                 return (Current, Current, 1);
             }
-            // The difference is the number of confirmed ticks received
-            // since the previous frame. A burst can move the sea and the
-            // camera even when the sailor has stood still the whole time.
-            if (remaining - shownLag > WalkTicks + .5) burstWindow = BurstTicks;
-            else burstWindow = Math.Max(WalkTicks, burstWindow - due / 16);
-            remaining = Math.Max(0, remaining - due);
+            double received = remaining - shownLag;
+            // Compare the delay at the start of each tick. Keep the
+            // fraction since the last update across display frames.
+            replyPhase = Math.Min(1, Math.Max(0, replyPhase + due - received));
+            double step = due;
+            if (received > WalkTicks + .5)
+            {
+                // Give recurrent bursts half a second of ordinary replies
+                // before reducing the allowance by one tick per twelve.
+                burstTime = Rules.Hz * .5 + (PollTicks - WalkTicks) * RecoveryTicks;
+                // If the first batch straddled a command boundary, start
+                // with that fraction of a step. Keep at least a quarter
+                // frame visible. At 59 Hz a full frame here can leave
+                // a short step several batches later.
+                if (shownLag == 0 && due < 1 && ticks > 1e-9 && Current.Phase == history[0].Phase)
+                    step = Math.Min(due, Math.Max(ticks, due * .25));
+            }
+            else burstTime = Math.Max(0, burstTime - due);
+            remaining = Math.Max(0, remaining - step);
             int index = history.Count - 1;
             PlaySnapshot right = Current, left = history[index];
-            if (remaining > WalkTicks) remaining = Math.Min(remaining, Window(left, due));
+            if (remaining + replyPhase > WalkTicks) remaining = Math.Min(remaining, Window(left, due));
             while (index > 0 && remaining > Current.Tick - left.Tick)
             {
                 int seat = ViewFrame.Watching(right);
@@ -147,9 +162,12 @@ namespace Labyrinth.Player
         }
 
         // Play confirmed motion at its original pace while standing or
-        // continuing a stride. Return one tick of slack per sixteen.
+        // continuing a stride. A new pair of replies can cross the falling
+        // limit. Bound the pace of that frame as well as the total delay.
         double Window(PlaySnapshot last, double due)
         {
+            double Steady() => Math.Min(PollTicks, Math.Max(WalkTicks + burstTime / RecoveryTicks - replyPhase,
+                remaining - due / RecoveryTicks));
             double CatchUp() => Math.Max(WalkTicks, Math.Min(shownLag, remaining - due));
 
             var harbor = Current.Island.Port.Harbor;
@@ -163,14 +181,14 @@ namespace Labyrinth.Player
                 var before = history[0].Crew[seat];
                 if (seat == Current.Seat)
                 {
-                    if (sailor.Moving && Controls.WalkingAlong(sailor.Position - before.Position)) return burstWindow;
+                    if (sailor.Moving && Controls.WalkingAlong(sailor.Position - before.Position)) return Steady();
                     // A stop or turn can precede a whole batch of old
                     // steps. Spend those at up to twice their usual pace.
-                    if (before.Moving) return Math.Max(WalkTicks, Math.Min(BurstTicks, remaining - due));
+                    if (before.Moving) return Math.Max(WalkTicks, Math.Min(PollTicks, remaining - due));
                 }
                 if (sailor.Moving || before.Moving || !sailor.Position.Equals(before.Position) || sailor.Y != before.Y)
                     return WalkTicks;
-                if (Controls.Movement == Buttons.None) return burstWindow;
+                if (Controls.Movement == Buttons.None) return Steady();
             }
             // Spend an existing surplus while waiting for the first step.
             // Pressing a movement key must not cause a four-tick jump.
@@ -179,7 +197,7 @@ namespace Labyrinth.Player
             // Let a passenger watch the whole crossing. Meet the quay
             // within the walking budget in either direction.
             int phase = Current.Phase % harbor.Crossing;
-            return phase == 0 ? WalkTicks : Math.Min(BurstTicks, WalkTicks + (harbor.Crossing - phase) * .1);
+            return phase == 0 ? WalkTicks : Math.Min(PassengerTicks, WalkTicks + (harbor.Crossing - phase) * .1);
         }
 
         // Discard only time spent standing at the same spot. A first
@@ -225,7 +243,7 @@ namespace Labyrinth.Player
                 hasContact = false;
                 previous = next;
                 history?.Clear();
-                remaining = shownLag = burstWindow = 0;
+                remaining = shownLag = burstTime = replyPhase = 0;
             }
             else if (!sameTick)
             {
@@ -235,7 +253,7 @@ namespace Labyrinth.Player
                 {
                     history.Clear();
                     previous = next;
-                    remaining = shownLag = burstWindow = 0;
+                    remaining = shownLag = burstTime = replyPhase = 0;
                 }
                 else
                 {
@@ -244,9 +262,9 @@ namespace Labyrinth.Player
                         if (LeavingRest(next))
                         {
                             history.Clear();
-                            remaining = shownLag = 0;
+                            remaining = shownLag = replyPhase = 0;
                         }
-                        if (history.Count == BurstTicks) history.RemoveAt(0);
+                        if (history.Count == PollTicks) history.RemoveAt(0);
                         history.Add(Current);
                         remaining += next.Tick - Current.Tick;
                     }

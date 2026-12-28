@@ -166,14 +166,15 @@ namespace Labyrinth.Checks
             }
 
             // The previous command was still at rest. The first moving
-            // reply can be anywhere in the next six. Show it immediately.
-            for (int rest = 0; rest < 6; rest++)
+            // reply can be anywhere in a full poll. Show it immediately.
+            const int poll = RoomLimits.CommandsInFlight / 2;
+            for (int rest = 0; rest < poll; rest++)
             {
                 var room = new WalkRoom { Snapshot = Walk(0) };
                 var voyage = new Player.Voyage(room);
                 voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
                 voyage.Controls.Sample(true, Buttons.W, 0, 0, settings);
-                for (int i = 1; i <= 6; i++)
+                for (int i = 1; i <= poll; i++)
                 {
                     var step = Walk(Math.Max(0, i - rest));
                     step.Tick = (ulong)i;
@@ -181,46 +182,58 @@ namespace Labyrinth.Checks
                     room.Replies.Enqueue(step);
                 }
                 var first = voyage.Update(1d / 60, settings);
-                Require(first.Eye.Z == .0625f && voyage.Current.Tick == 6,
+                Require(first.Eye.Z == .0625f && voyage.Current.Tick == poll,
                         $"a bundle with {rest} idle replies delayed or skipped the first step");
             }
-            foreach (int hz in new[] { 60, 144 })
-            foreach (int batch in new[] { 3, 4, 6 })
+            foreach (int hz in new[] { 59, 60, 61, 144 })
+            foreach (int batch in new[] { 3, 4, 6, 7, 8 })
+            foreach (bool mixed in new[] { false, true })
             {
                 var room = new WalkRoom { Snapshot = Walk(0) };
                 var voyage = new Player.Voyage(room);
                 voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
-                double old = 0, worst = 0, lag = 0;
+                double old = 0, worst = 0, lag = 0, fastest = 0;
                 int sent = 0, held = 0;
-                for (int i = 1; i <= 6 * hz; i++)
+                for (int i = 1; i <= 8 * hz; i++)
                 {
                     int tick = i * Rules.Hz / hz;
-                    while (sent < tick - tick % batch) room.Replies.Enqueue(Walk(++sent));
+                    // Once per half second hold the first few replies, then
+                    // deliver the rest separately. End with three clear seconds.
+                    int phase = tick % (Rules.Hz / 2);
+                    int pending = mixed ? (phase < batch ? phase : 0) : tick % batch;
+                    int delivered = i <= 5 * hz ? tick - pending : tick;
+                    while (sent < delivered) room.Replies.Enqueue(Walk(++sent));
                     voyage.Controls.Sample(true, Buttons.W | (i == 3 * hz ? Buttons.F : 0), .1f, 0, settings);
                     var view = voyage.Update(1d / hz, settings);
                     double at = view.Eye.Z * 8;
                     Require(at <= sent + .0001 && at >= old && view.Yaw == voyage.Controls.Yaw,
                         "held walk delayed look, rewound or led the room");
-                    if (i > hz)
+                    double pace = (at - old) * hz / Rules.Hz;
+                    if (i > hz && i <= 5 * hz)
                     {
                         if (at == old) held++;
-                        worst = Math.Max(worst, Math.Abs((at - old) * hz / Rules.Hz - 1));
+                        worst = Math.Max(worst, Math.Abs(pace - 1));
                     }
+                    if (i > 5 * hz) fastest = Math.Max(fastest, pace);
                     lag = Math.Max(lag, sent - at);
                     old = at;
                 }
-                Console.WriteLine($"Walking at {hz} Hz in batches of {batch}, holds {held}, worst pace error {worst:P2}, lag {lag:F2} ticks");
-                Require(held == 0 && worst < .001 && lag <= 6.001 && room.Inputs.Count == 6 * Rules.Hz &&
+                Console.WriteLine($"Walking at {hz} Hz in batches of {batch}, mixed {mixed}, holds {held}, worst pace error {worst:P2}, lag {lag:F2} ticks, recovery {fastest:F3}");
+                Require(held == 0 && worst < .001 && lag <= batch + .001 && fastest < 1.085 &&
+                    sent - old <= 2.001 && room.Inputs.Count == 8 * Rules.Hz &&
                     room.Inputs.FindAll(c => c.Action == Verb.Call).Count == 1, "a bundle interrupted a continuing walk");
             }
 
             // Release, reverse, turn with the mouse or meet an obstacle
-            // just after six replies. Drain the old stride at up to twice
+            // just after a burst. Drain the old stride at up to twice
             // its pace. No extra commands and no motion past the last step.
-            Change(Buttons.None);
-            Change(Buttons.S);
-            Change(Buttons.W, dx: 660);
-            Change(Buttons.W, stopped: true);
+            foreach (int batch in new[] { 6, poll })
+            {
+                Change(batch, Buttons.None);
+                Change(batch, Buttons.S);
+                Change(batch, Buttons.W, dx: 660);
+                Change(batch, Buttons.W, stopped: true);
+            }
             // The button can come up just before the moving replies
             // arrive. They still belong to the walk, in the same order.
             var late = new WalkRoom { Snapshot = Walk(12) };
@@ -228,18 +241,19 @@ namespace Labyrinth.Checks
             for (int i = 13; i <= 18; i++) late.Replies.Enqueue(Walk(i));
             Require(released.Update(1d / 60, settings).Eye.Z == 13 * .125f, "release skipped a late stride");
 
-            void Change(Buttons keys, float dx = 0, bool stopped = false)
+            void Change(int batch, Buttons keys, float dx = 0, bool stopped = false)
             {
                 var room = new WalkRoom { Snapshot = Walk(12) };
                 var voyage = new Player.Voyage(room);
                 voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
                 voyage.Controls.Sample(true, Buttons.W, 0, 0, settings);
-                for (int i = 13; i <= 18; i++) room.Replies.Enqueue(Walk(i));
+                int end = 12 + batch;
+                for (int i = 13; i <= end; i++) room.Replies.Enqueue(Walk(i));
                 float at = voyage.Update(1d / 60, settings).Eye.Z * 8;
                 Require(at == 12.5f, "an established walk skipped the first confirmed step");
                 if (stopped)
                 {
-                    var stop = Walk(19);
+                    var stop = Walk(end + 1);
                     ref var sailor = ref ((Sailor[])stop.Crew)[0];
                     sailor.Moving = false;
                     sailor.Position = room.Snapshot.Crew[0].Position;
@@ -250,12 +264,12 @@ namespace Labyrinth.Checks
                     voyage.Controls.Sample(true, keys, i == 1 ? dx : 0, 0, settings);
                     var view = voyage.Update(1d / 60, settings);
                     float now = view.Eye.Z * 8;
-                    Require(now >= at && now <= at + 1 && now <= 18 && view.Yaw == voyage.Controls.Yaw,
+                    Require(now >= at && now <= at + 1 && now <= end && view.Yaw == voyage.Controls.Yaw,
                         $"changed stride jumped from {at} to {now}");
-                    if (i == 5) Require(room.Snapshot.Tick - view.Seconds * Rules.Hz <= 2.001, "late change of stride");
+                    if (i == batch - 1) Require(room.Snapshot.Tick - view.Seconds * Rules.Hz <= 2.001, "late change of stride");
                     at = now;
                 }
-                Require(at == 18 && room.Inputs.Count == 6, "stale stride or held command after stopping");
+                Require(at == end && room.Inputs.Count == 6, "stale stride or held command after stopping");
             }
         }
 
@@ -264,8 +278,8 @@ namespace Labyrinth.Checks
         static void BrowserStanding(ControlIsland island)
         {
             var settings = new Preferences();
-            foreach (int hz in new[] { 60, 144 })
-            foreach (int batch in new[] { 3, 4, 6 })
+            foreach (int hz in new[] { 59, 60, 61, 144 })
+            foreach (int batch in new[] { 3, 4, 6, 7, 8 })
             {
                 var room = new WalkRoom { Snapshot = OnDeck(island, 0) };
                 var player = new Player.Voyage(room);
@@ -292,7 +306,7 @@ namespace Labyrinth.Checks
                     old = now;
                 }
                 Console.WriteLine($"Deck at {hz} Hz in batches of {batch}, holds {held}, worst pace error {worst:P2}, lag {lag:F2} ticks");
-                Require(held == 0 && worst < .001 && lag <= 6.001 && room.Snapshot.Tick - old <= 2.001 &&
+                Require(held == 0 && worst < .001 && lag <= batch + .001 && room.Snapshot.Tick - old <= 2.001 &&
                         room.Inputs.Count == 8 * Rules.Hz && room.Inputs.FindAll(c => c.Action == Verb.Call).Count == 1,
                         "a burst stopped the deck, delayed a later walk or changed a command");
             }

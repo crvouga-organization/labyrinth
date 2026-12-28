@@ -58,7 +58,7 @@ The title screen shows launcher status and offers retry and previous-build recov
 | Source | Live owner and consumers | Changed-cause check |
 | --- | --- | --- |
 | [Input System](https://docs.unity3d.com/Packages/com.unity.inputsystem@6.7/manual/index.html) pixels, held keys, press edges | Controls uses 0.0024 radians per pixel at 100%, a ±1.48 radian pitch limit and the shared world-walk transform. Voyage submits one sequenced command at 30 Hz. | Vary display rate from 15 to 240 Hz. Keep the command count, final look and one-shot actions fixed. Lose focus and verify neutral input. |
-| Confirmed room ticks | Voyage keeps up to three observations and selects the adjacent pair at the display time. The camera, motion, sound and district share world metres, boat drift, wind in m/s and rain fraction. Eye height is 1.60 m standing and 0.56 m down. | Move the boat under a passenger. Relative velocity stays zero. Change the carrier and the cargo takes the new confirmed pose without interpolating through another grip. |
+| Confirmed room ticks | Voyage keeps the current observation and up to one browser poll of earlier observations. It selects the adjacent pair at display time. The camera, motion, sound and district share world metres, boat drift, wind in m/s and rain fraction. Eye height is 1.60 m standing and 0.56 m down. | Move the boat under a passenger. Relative velocity stays zero. Change the carrier and the cargo takes the new confirmed pose without interpolating through another grip. |
 | Resting on a seat or fitted bed | People solves the crew once before the lens, listener, hands and district are drawn. BodyMotion eases the standing view to the midpoint of the dressed eye joints by halfway through settling. The same solved head already follows the boat or pillow. Looking around retains the player's yaw, pitch and horizon. | `./lab check presentation sleep day` compares the lens to both skinned eye joints. Change a passenger to a returning carrier, wake in each tier, and reload asleep. Check breast hook, overhead clearance, standing recovery and a fall separately. |
 | Crew travel relative to the deck or ground | The authority computes a step length in metres from height, resolved speed, load, rain and grade. Each half-cycle emits one foot contact. The public sample uses 127 subdivisions per foot, with zero reserved for no walking phase. The body transfers weight on the same crossing. The grade under the hips shapes the stride. On surveyed ground the knees and pelvis share the height measured under each chosen foot. Built surfaces supply their own planes. Residents supply their own travel phase. | Walk the same distance on dry and wet decks at 30, 60 and 120 Hz. Rain shortens steps. Go both ways over a rise with and without the Tideglass. Check sole positions at every strike and repeat a late sample during each swing. |
 | Offers, seat condition and ordered contacts | The session supplies admitted choices and status. The HUD formats these, including price, stock, passing and rescue. Crew and resident footfalls and birdsong come from confirmed contacts. The district wheel supplies the same angle and entry used by the sound observer. | Withhold an offer or repeat a packet. No replacement prompt or duplicate sound appears. Grip alone never reports banking. |
@@ -69,7 +69,13 @@ The title screen shows launcher status and offers retry and previous-build recov
 The browser may get two replies together and none on the next frame.
 Following [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/),
 `Voyage` advances the display at room speed while it has confirmed travel
-left. The walking window is two ticks (67 ms in addition to network delay).
+left. Regular delivery allows two ticks (67 ms in addition to network delay).
+While standing or holding the same course on foot, a burst can leave up
+to a full poll of eight confirmed ticks (267 ms) to show. The first
+confirmed step skips a queued pause at the same position. After a release
+or turn, old steps play at up to double speed. See the
+[recovery check](../../../docs/performance.md#check-motion-between-room-updates).
+
 A stationary passenger on a moving launch can keep up to six ticks (200 ms)
 of a late batch. There is no wait to fill this window. It shrinks on
 approach to the berth or when the passenger walks. The launch can travel
