@@ -42,12 +42,21 @@ namespace Labyrinth.Rendering
             foreach (var _ in FoesForms.Prepare(plan)) yield return null;
             if (grown) yield break;
             var openings = new List<FaceOpening>();
-            if (plan.Edition >= 2)
-                foreach (int _ in Fittings.Courts(plan, island, Beds, Glows, openings, Paving)) yield return null;
             Sight = new MantleSight(plan, island);
             yield return null;
-            foreach (int _ in Sight.Stand(Beds)) yield return null;
-            if (cut != null) foreach (var _ in cut.Steps(this)) yield return null;
+            if (plan.Edition >= 2)
+            {
+                var buffers = cut == null ? null : new Fittings.Bed();
+                foreach (var bed in Fittings.Courts(plan, island, buffers, Glows, openings, Paving))
+                {
+                    yield return null;
+                    if (bed == null) continue;
+                    Beds.Add(bed);
+                    Sight.Stand(bed);
+                    yield return null;
+                    if (cut != null) foreach (var _ in cut.Steps(bed, buffers)) yield return null;
+                }
+            }
             foreach (int _ in MantleGrowth.Grow(plan, island, Beds, openings)) yield return null;
             foreach (int _ in Sight.Learn(Beds)) yield return null;
             if (plan.Edition >= 2) Live = new MazePieces(plan, island);

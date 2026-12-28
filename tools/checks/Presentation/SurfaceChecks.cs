@@ -345,12 +345,28 @@ namespace Labyrinth.Checks
         {
             var cut = new DistrictModels(island, library, new Sent());
             var maze = new MazeDrawing(plan, island);
-            foreach (var _ in maze.Steps(cut)) { }
             string where = $"seed {island.Seed}, sent while loading: ";
+            int seen = 0;
+            foreach (var _ in maze.Steps(cut))
+            {
+                while (seen + 1 < maze.Beds.Count)
+                {
+                    var bed = maze.Beds[seen];
+                    Require(bed.Core.Vertices.Capacity + bed.Core.Indices.Capacity +
+                            bed.Fine.Vertices.Capacity + bed.Fine.Indices.Capacity == 0,
+                            $"{where}court {seen} still holds its vertices when the next court arrives");
+                    seen++;
+                }
+            }
             Require(maze.Beds.Count == whole.Beds.Count, $"{where}{maze.Beds.Count} beds instead of {whole.Beds.Count}");
+            Require(maze.Glows.SequenceEqual(whole.Glows), $"{where}lamps changed order or position");
+            Require(whole.Paving == null ? maze.Paving == null : maze.Paving != null && maze.Paving.SequenceEqual(whole.Paving),
+                    $"{where}paving changed");
+            Require(maze.Sight.Count == whole.Sight.Count, $"{where}sight lost a court");
             for (int i = 0; i < maze.Beds.Count; i++)
             {
                 Fittings.Bed a = whole.Beds[i], b = maze.Beds[i];
+                Require(a.At.Equals(b.At) && a.Y == b.Y, $"{where}court {i} moved");
                 foreach (var (name, all, left) in new[] { ("court", a.Core, b.Core), ("detail", a.Fine, b.Fine) })
                 {
                     int came = cut.Take(left)?.Sum(piece => (int)piece.Carried[0]) ?? 0;

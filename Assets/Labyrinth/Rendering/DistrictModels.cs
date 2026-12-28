@@ -238,6 +238,11 @@ namespace Labyrinth.Rendering
         public IEnumerable<object> Steps(MazeDrawing maze)
         {
             foreach (var bed in maze.Beds)
+                foreach (var _ in Steps(bed, null)) yield return null;
+        }
+
+        internal IEnumerable<object> Steps(Fittings.Bed bed, Fittings.Bed buffers)
+        {
             foreach (var part in new[] { bed.Core, bed.Fine })
             {
                 if (part.Indices.Count == 0 || made.ContainsKey(part)) continue;
@@ -245,7 +250,8 @@ namespace Labyrinth.Rendering
                 for (int i = 0; i < corners.Length; i++) corners[i] = new DistrictCorner(part.Vertices[i], pigments);
                 yield return null;
                 foreach (var _ in Steps(part, new Shape(corners, part.Indices.ToArray()))) yield return null;
-                part.LetGo();
+                if (buffers == null) part.LetGo();
+                else part.LendTo(part == bed.Core ? buffers.Core : buffers.Fine);
             }
         }
 

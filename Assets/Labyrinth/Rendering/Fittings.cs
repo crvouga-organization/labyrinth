@@ -54,8 +54,29 @@ namespace Labyrinth.Rendering
         const byte Matte = 0, Wood = 1, Metal = 2, Glass = 5;
         static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
         static readonly int[] Sides = { -1, 1 };
-        public readonly List<Vertex> Vertices = new List<Vertex>();
-        public readonly List<int> Indices = new List<int>();
+        public List<Vertex> Vertices { get; private set; } = new List<Vertex>();
+        public List<int> Indices { get; private set; } = new List<int>();
+
+        // Keep the identity of the fitted part. Only its empty work space
+        // moves to the next court after the models have their own data.
+        internal void LendTo(Fittings next)
+        {
+            if (next.Vertices.Count != 0 || next.Indices.Count != 0)
+                throw new InvalidOperationException("Court buffers are still in use");
+            // Two unfinished blocks can overlap. In that case retain only
+            // the larger pair of buffers, and leave this part empty.
+            if (Vertices.Capacity > next.Vertices.Capacity)
+            {
+                Vertices.Clear();
+                (Vertices, next.Vertices) = (next.Vertices, Vertices);
+            }
+            if (Indices.Capacity > next.Indices.Capacity)
+            {
+                Indices.Clear();
+                (Indices, next.Indices) = (next.Indices, Indices);
+            }
+            LetGo();
+        }
 
         // Once something else holds its shape. The memory goes with it.
         internal void LetGo()

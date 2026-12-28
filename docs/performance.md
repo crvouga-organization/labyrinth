@@ -608,16 +608,24 @@ the exact intersection. Check both a fitted island and a yard that only
 implements the full surface query. Compare the packed corners and indices
 in order before timing the fit.
 
-When starting a court, reserve half the previous vertex and index
-capacities for the same kind of area and mesh, capped at 16,384 entries
-each. The estimate belongs to this build alone. Lists can still grow.
-Measure total allocations and retained capacity separately. The latter
-can increase when a small court follows a large one. Compare the bytes
-of the vertices, indices and paving marks before accepting a change.
-Empty sections give their reserves back after the last fittings. Mesh
-upload skips them. Use `./lab check surfaces --assets STREAMING_ASSETS
-INGREDIENT_DIGEST 7` to check that all the indices arrive and that no
-court buffers are left behind, including those with no faces.
+Each maze block has a first and last bay. Group the hazards, stakes and
+lofts by that same block before starting the masonry. At the last bay
+fit those pieces in plan order, keeping the blocks in first-bay order.
+Measure sight and shadow bounds while the vertices still exist. The Web
+loader can then upload the pieces immediately and lend the emptied
+vertex and index lists to the next block. Core and detail have separate
+lists. When unfinished blocks overlap, keep the larger available buffers
+until the end of this build. Empty sections release their reserves too.
+The workshop keeps its geometry for inspection, reserving up to 16,384
+entries per list from half the previous capacity for that kind of area.
+
+Compare both paths with `./lab check surfaces --assets STREAMING_ASSETS
+INGREDIENT_DIGEST 7`. Check every index count, court origin, lamp,
+paving mark, growth count and sightline from the bays. A completed
+block must give up its buffers before the next completed block arrives.
+On 38 generated islands the same offline upload probe allocated 79–157 MB
+less per island with reuse. The ordered mesh data and sightline results
+matched. This measures allocation traffic, not the Web heap high-water mark.
 
 A 32 m leaf keeps dense folds separate. Four sparse siblings can share a
 draw up to 8,000 triangles for continuous ground or 3,400 for buildings.

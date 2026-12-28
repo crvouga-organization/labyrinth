@@ -23,10 +23,11 @@ namespace Labyrinth.Rendering
         sealed class Block { public Vector3 Low, High; public Vector3[] Looks; }
 
         // What grows there, and what was built there.
-        Block[] blocks = Array.Empty<Block>(), courts = Array.Empty<Block>();
+        Block[] blocks = Array.Empty<Block>();
+        readonly List<Block> courts = new List<Block>();
         // Blocks with something that stands higher than a wall round its court.
         // Its shadow comes over the wall where it is out of sight itself.
-        bool[] tall = Array.Empty<bool>();
+        readonly List<bool> tall = new List<bool>();
         // The closed walls: how high they stand on the far side of each court
         // along X and along Z. Nothing where light gets through.
         readonly float[] east, north;
@@ -75,16 +76,19 @@ namespace Labyrinth.Rendering
 
         // What there is to see, one block at a time, so that a browser can
         // breathe in between. First what was built, while it is still there.
+        public void Stand(Fittings.Bed bed)
+        {
+            courts.Add(Measure(bed.Origin, Corners(bed.Core, bed.Fine)));
+            foreach (var v in bed.Core.Vertices)
+                if (Over(bed.Origin + v.Position)) { tall.Add(true); return; }
+            tall.Add(false);
+        }
+
         public IEnumerable<int> Stand(IReadOnlyList<Fittings.Bed> beds)
         {
-            int before = courts.Length;
-            Array.Resize(ref courts, beds.Count);
-            Array.Resize(ref tall, beds.Count);
-            for (int i = before; i < courts.Length; i++)
+            for (int i = courts.Count; i < beds.Count; i++)
             {
-                var bed = beds[i];
-                courts[i] = Measure(bed.Origin, Corners(bed.Core, bed.Fine));
-                foreach (var v in bed.Core.Vertices) if (Over(bed.Origin + v.Position)) { tall[i] = true; break; }
+                Stand(beds[i]);
                 yield return i;
             }
         }
