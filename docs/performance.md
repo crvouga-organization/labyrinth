@@ -675,6 +675,14 @@ the height change across each step still matters, so test each edge
 separately there. The hut check closes a wall and moves a single
 opening through every row, checking the floor from both sides.
 
+The 169 water corners in a flooded court read one list of fittings
+in construction order. Foam extends 1.2 m from a fitting, beyond the
+one-metre guarantee of the contact tiles. Keep the full court. Sample
+bed height directly at the original metre stations. In `./lab check run`
+compare the bed and flow with the full survey, check the winding of
+both triangles per square and check foam against the complete building
+list on two crossing lines.
+
 Terrain edges, footpaths and people ask which twelve-metre bay owns
 a point. Round each axis to the nearest bay as before, including ties
 to even. The chart order decides the first occupant. Store those bay

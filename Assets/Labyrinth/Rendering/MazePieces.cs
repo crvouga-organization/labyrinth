@@ -752,7 +752,7 @@ namespace Labyrinth.Rendering
         // take that bearing at court centre, before ice or moving loads.
         internal static Point SurgeWay(IIsland island, Point p, int index)
         {
-            float Fall(Point axis) => island.Sample(p - axis).Y - island.Sample(p + axis).Y;
+            float Fall(Point axis) => BedLevel(island, p - axis) - BedLevel(island, p + axis);
             Point down = new Point(Fall(Maze.Ways[0]), Fall(Maze.Ways[1]));
             return down.Squared < .002f ? Maze.Ways[index & 3] : down.Unit;
         }
@@ -774,28 +774,39 @@ namespace Labyrinth.Rendering
                     break;
                 }
             float bend = Atan2(way.Dot(reach.Right), way.Dot(reach));
-            var corners = new List<BrookCorner>();
-            var faces = new List<ushort>();
+            // Foam reaches 1.2 m from a fitting in this court. The contact
+            // tiles promise only one metre, so keep the whole court here.
+            var fittings = new List<Built>();
+            foreach (var b in plan.Built.All) if (b.Bay == index) fittings.Add(b);
+            var corners = new BrookCorner[(n + 1) * (n + 1)];
+            var faces = new ushort[n * n * 6];
+            int next = 0;
             for (int z = 0; z <= n; z++)
             for (int x = 0; x <= n; x++)
             {
                 Point off = new Point(x - n / 2, z - n / 2), p = bay.At + off;
-                float near = 1.2f, y = island.Sample(p).Y, wild = Rules.Unit(plan.Seed ^ 0x746f7272656e74, (ulong)((int)Round(p.X) * 4096 + (int)Round(p.Z) + (1 << 24)));
-                foreach (var b in plan.Built.All) if (b.Bay == index && b.Top > y + RunRules.SurgeDeep) near = Min(near, b.Gap(p));
+                float near = 1.2f, y = BedLevel(island, p), wild = Rules.Unit(plan.Seed ^ 0x746f7272656e74, (ulong)((int)Round(p.X) * 4096 + (int)Round(p.Z) + (1 << 24)));
+                foreach (var b in fittings) if (b.Top > y + RunRules.SurgeDeep) near = Min(near, b.Gap(p));
                 float rim = Max(Abs(off.X), Abs(off.Z));
                 float angle = bend * Rules.Ease((n / 2 - rim) / 4);
                 Point flow = reach * Cos(angle) + reach.Right * Sin(angle);
                 float travel = bay.At.Dot(reach) + off.Dot(flow);
                 float across = bay.At.Dot(reach.Right) + off.Dot(flow.Right);
-                corners.Add(new BrookCorner
+                int here = z * (n + 1) + x;
+                corners[here] = new BrookCorner
                 {
                     Position = new Vector3(off.X, y - bay.Y, off.Z), Travel = travel / pace, Across = across, Deep = RunRules.SurgeDeep, Speed = pace * (.7f + .6f * wild),
                     WayX = Tone(flow.X), WayZ = Tone(flow.Z), White = (byte)(255 * Rules.Clamp(.12f + .38f * wild * wild + .5f * (1.2f - Max(0, near)) / 1.2f + (rim > 5.4f ? .2f : 0), 0, 1)),
                     Share = 255, Pitch = 4, Bank = (byte)(40 * rim), Middle = (byte)(255 * pace / 4), Valley = 12
-                });
+                };
                 if (x == 0 || z == 0) continue;
-                int here = corners.Count - 1, over = here - n - 1;
-                foreach (int k in new[] { over - 1, here - 1, over, over, here - 1, here }) faces.Add((ushort)k);
+                int over = here - n - 1;
+                faces[next++] = (ushort)(over - 1);
+                faces[next++] = (ushort)(here - 1);
+                faces[next++] = (ushort)over;
+                faces[next++] = (ushort)over;
+                faces[next++] = (ushort)(here - 1);
+                faces[next++] = (ushort)here;
             }
             return WaterBrook.Finish(corners, faces);
 
