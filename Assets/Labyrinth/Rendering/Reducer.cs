@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Labyrinth.Rendering
 {
@@ -374,6 +375,7 @@ namespace Labyrinth.Rendering
                     // material meets another and, near by, one colour.
                     if (other >= 0)
                     {
+                        if (faces[f + k] == faces[other]) continue;
                         ref readonly var mine = ref corners[faces[f + k]];
                         ref readonly var theirs = ref corners[faces[other]];
                         if (paint ? Same(mine, theirs) : mine.Material == theirs.Material) continue;
@@ -412,6 +414,12 @@ namespace Labyrinth.Rendering
                     // The face across brings the other half.
                     if (a > b || held[a] && held[b] || calm[a] && calm[b]) continue;
                     double ab = held[a] ? double.MaxValue : Cost(a, b, limit), ba = held[b] ? double.MaxValue : Cost(b, a, limit);
+                    if (ab > limit && ba > limit) continue;
+                    // Among equals, take the short edges first. Add the same
+                    // distance to each cost before comparing, even on a tie.
+                    double penalty = 1e-9 * Vector3.DistanceSquared(at[a], at[b]);
+                    ab += penalty;
+                    ba += penalty;
                     double cost = Math.Min(ab, ba);
                     if (cost > limit) continue;
                     if (order.Length == edges.Count) Array.Resize(ref order, Math.Max(128, 2 * edges.Count));
@@ -448,6 +456,7 @@ namespace Labyrinth.Rendering
             }
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         double Cost(int from, int to, double limit)
         {
             Vector3 p = at[to];
@@ -459,8 +468,7 @@ namespace Labyrinth.Rendering
                 if (faded[to] < 0) faded[to] = Faded(to, to);
                 cost += dear * Math.Max(Faded(from, to), faded[to]);
             }
-            // Among equals, take the short ones first.
-            return cost + 1e-9 * Vector3.DistanceSquared(at[from], p);
+            return cost;
         }
 
         // Mean squared step between the paint there was around one place and
@@ -597,29 +605,44 @@ namespace Labyrinth.Rendering
             {
                 int corner = faces[around[n]];
                 if (spot[corner] != from) continue;
-                int match = Match(corner, to);
+                int match = Match(corner, to, n == first[from]);
                 for (int m = n; m < first[from + 1]; m++)
                     if (faces[around[m]] == corner) faces[around[m]] = match;
             }
         }
 
-        int Match(int corner, int to)
+        int Match(int corner, int to, bool initial)
         {
             var mine = corners[corner];
             int best = -1;
             float closest = Land(mine) ? -2 : .8f;
-            for (int n = first[to]; n < first[to + 1]; n++)
+            if (initial)
             {
-                // Earlier colours of this same collapse may already have
-                // moved onto the destination. Include those new neighbours
-                // in face order, even though the index predates the move.
-                int f = around[n] / 3 * 3;
-                for (int k = 0; k < 3; k++)
+                // Neither endpoint has moved this pass. The index lists
+                // precisely the destination corners in face order.
+                for (int n = first[to]; n < first[to + 1]; n++)
                 {
-                    int other = faces[f + k];
-                    if (spot[other] != to || !Same(mine, corners[other])) continue;
+                    int other = faces[around[n]];
+                    if (!Same(mine, corners[other])) continue;
                     float alike = Vector3.Dot(mine.Normal, corners[other].Normal);
                     if (alike > closest) { closest = alike; best = other; }
+                }
+            }
+            else
+            {
+                for (int n = first[to]; n < first[to + 1]; n++)
+                {
+                    // Earlier colours of this same collapse may already have
+                    // moved onto the destination. Include those new neighbours
+                    // in face order, even though the index predates the move.
+                    int f = around[n] / 3 * 3;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int other = faces[f + k];
+                        if (spot[other] != to || !Same(mine, corners[other])) continue;
+                        float alike = Vector3.Dot(mine.Normal, corners[other].Normal);
+                        if (alike > closest) { closest = alike; best = other; }
+                    }
                 }
             }
             if (best >= 0) return best;

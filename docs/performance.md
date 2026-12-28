@@ -670,6 +670,16 @@ used for the position lookup. Keep their original order, followed by the
 normal, so a tie between edges still resolves the same way. The flat grid
 check switches between full, sparse and empty paint, then adds one sharp
 spot that must survive reduction.
+
+Two faces which still name the exact same corner already agree on its
+paint. The two directions of a candidate edge also share one distance.
+Add its penalty to both errors before comparing them so rounding keeps
+the original direction on a tie. Neither endpoint has moved this pass
+when the first corner arrives. Look through the destination's indexed
+corners then. For the next colour, include the corners that just moved
+there by walking the faces again. Check both a matching timber surface
+and timber over iron on the same fixed rim.
+
 The level checks compare repeated costs with the full two-key sort and
 verify painted ground, seams, walls and disappearing small pieces.
 

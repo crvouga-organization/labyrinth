@@ -102,6 +102,15 @@ namespace Labyrinth.Checks
                 reduced.Corners[2].Position == V.Zero && reduced.Corners[2].Material == 1 && reduced.Seam[2],
                 "A collapsed corner split its paint or took the metal underneath");
 
+            // With compatible timber already at the destination, the first
+            // corner should find its tilted normal in the incident list.
+            var timber = (DistrictCorner[])corners.Clone();
+            timber[0] = new DistrictCorner(V.Normalize(new V(.1f, 1, 0)), Board(0, 0));
+            var joined = reducer.Reduce(new Shape(timber, faces, fixedRing), .24f);
+            Require(joined.Faces.SequenceEqual(reduced.Faces) && joined.Corners.Length == 4 &&
+                joined.Corners[2].Normal == timber[0].Normal && joined.Seam.SequenceEqual(reduced.Seam),
+                "The first corner ignored the matching normal at a fixed destination");
+
             // Two pieces name the same four original corners in different
             // orders. Neither may inherit the other's mapping or seam.
             var first = reducer.Pack(corners, new[] { 4, 2, 1, 1, 0, 4 }, fixedRing);
