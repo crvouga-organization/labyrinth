@@ -631,6 +631,12 @@ works, alongside `scene --levels`. The presentation checks use a broad
 hill and a slope with denser faces on one side. The nearest level must
 keep every face in order within its group and all levels keep the seams.
 
+Once the final collapse pass has counted the surviving indices, reuse
+the previous mesh if at least 80% remain. Copy the indices and distinct
+corners out of scratch storage only for a level that will be drawn.
+Check the exact limit, then accept the same reduction in the same
+workspace and compare it with a fresh cut.
+
 The ground may already be divided into nine visibility sections before
 this cut. An edge at the limit of a section has no opposite face in the
 local mesh. Both ends must stay fixed even if its neighbour uses a

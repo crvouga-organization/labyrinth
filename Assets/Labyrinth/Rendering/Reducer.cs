@@ -117,7 +117,7 @@ namespace Labyrinth.Rendering
         // millisecond, so that a browser can draw a frame in between.
         const int Slice = 400;
 
-        public IEnumerable<int> Steps(Shape source, float error)
+        public IEnumerable<int> Steps(Shape source, float error, float keepBelow = float.PositiveInfinity)
         {
             Begin(source);
             yield return 0;
@@ -162,6 +162,13 @@ namespace Labyrinth.Rendering
                 for (int i = 0; i < edges.Count; i += Slice) { Collapse(i, Math.Min(i + Slice, edges.Count)); yield return pass; }
                 Tidy();
                 if (used > before * .97f) break;
+            }
+            // The count is final before any indices or corners leave
+            // scratch storage. A rejected level reuses its source mesh.
+            if (used >= keepBelow)
+            {
+                Result = source;
+                yield break;
             }
             var kept = new int[used];
             Array.Copy(faces, kept, used);

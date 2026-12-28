@@ -16,6 +16,7 @@ namespace Labyrinth.Checks
         static void CheckLevels()
         {
             CheckCollapseOrder();
+            CheckReductionLimit();
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             // Same extent and faces. A continuous hillside can afford to
             // keep these cells together. Houses must still cull separately.
@@ -58,6 +59,20 @@ namespace Labyrinth.Checks
                 }
                 Require(next == piece.Faces.Length, "a paired draw repeated a face");
             }
+        }
+
+        static void CheckReductionLimit()
+        {
+            var hill = Hills(23, 1, 7);
+            var reducer = new Reducer();
+            float error = Levels.Errors[1];
+            var reduced = new Reducer().Reduce(hill, error);
+            int count = reduced.Faces.Length;
+            Require(count > 0 && count < hill.Faces.Length, "missing reduction fixture");
+            foreach (var _ in reducer.Steps(hill, error, count)) { }
+            Require(ReferenceEquals(reducer.Result, hill), "packed a level at the rejection limit");
+            foreach (var _ in reducer.Steps(hill, error, count + 1)) { }
+            Require(Alike(reducer.Result, reduced), "rejected mesh affected the next cut");
         }
 
         // Equal-cost edges must keep the order in which the surface

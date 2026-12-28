@@ -131,8 +131,8 @@ namespace Labyrinth.Rendering
                 var last = levels[i - 1];
                 levels[i] = last;
                 if (last.Faces.Length < 3 * Worth) continue;
-                foreach (int pass in reducer.Steps(last, Errors[i - 1])) yield return pass;
-                if (reducer.Result.Faces.Length < last.Faces.Length * .8f) levels[i] = reducer.Result;
+                foreach (int pass in reducer.Steps(last, Errors[i - 1], last.Faces.Length * .8f)) yield return pass;
+                levels[i] = reducer.Result;
             }
         }
 
