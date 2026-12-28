@@ -111,7 +111,9 @@ namespace Labyrinth.Art
             return k < 0 ? ~k-1 : k;
         }
 
-        float Level(Point p) => island is IIslandLevels levels ? levels.Elevation(p,out _) : island.Sample(p).Y;
+        // The island's query interface is fixed for the whole fit. Heights
+        // still come from the exact sample point, including graded banks.
+        float Level(Point p) => levels != null ? levels.Elevation(p,out _) : island.Sample(p).Y;
 
         V Gradient(Point p) => GroundFacts.Gradient(island,p);
 

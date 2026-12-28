@@ -584,6 +584,13 @@ edit, replacement and rollback with `./lab check world --seed 7`. Check
 the same queries at the graded supports with `./lab check foundations`. Time court fitting and
 walking separately. Neither the stored chart nor its units change.
 
+In Web builds IL2CPP tests for the optional height interface at run time.
+Resolve it once for the workshop and once for the four readings of a
+standalone gradient. The ground fit still samples each proposed cut at
+the exact intersection. Check both a fitted island and a yard that only
+implements the full surface query. Compare the packed corners and indices
+in order before timing the fit.
+
 When starting a court, reserve half the previous vertex and index
 capacities for the same kind of area and mesh, capped at 16,384 entries
 each. The estimate belongs to this build alone. Lists can still grow.
