@@ -24,7 +24,9 @@ namespace Labyrinth.Art
             roots = grid;
             foreach (var slab in IslandRelief.For(island).Masonry)
                 if (slab.Kind == Feature.Bridge) spans.Add(slab);
-            PlantFaces(atlasRock,Rooting.Rock);
+            // Face anchors serve PlantBed. The renderer that supplies its
+            // own cover asks WildGround for stems and animal homes alone.
+            if (Undergrowth) PlantFaces(atlasRock,Rooting.Rock);
         }
 
         internal void PlantWalls(Chunk walls)

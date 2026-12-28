@@ -32,11 +32,13 @@ namespace Labyrinth.Art
             current = pages[page];
         }
 
-        internal T[] Take()
+        internal T[] Take() => Take(Count);
+
+        internal T[] Take(int count)
         {
-            T[] array = new T[Count];
-            for (int i = 0; i < Count; i += Size)
-                Array.Copy(pages[i >> Shift], 0, array, i, Math.Min(Size, Count - i));
+            T[] array = new T[count];
+            for (int i = 0; i < count; i += Size)
+                Array.Copy(pages[i >> Shift], 0, array, i, Math.Min(Size, count - i));
             Clear();
             return array;
         }
@@ -50,8 +52,7 @@ namespace Labyrinth.Art
         readonly MeshPages<int> indices = new MeshPages<int>();
         readonly MeshPages<byte> flex = new MeshPages<byte>();
         readonly MeshPages<byte> leafCorners = new MeshPages<byte>();
-        const int BucketBits = 17;
-        readonly int[] corners = new int[1 << BucketBits];
+        int[] slots = Array.Empty<int>();
 
         static int Bits(float value) => BitConverter.SingleToInt32Bits(value);
 
@@ -60,8 +61,9 @@ namespace Labyrinth.Art
             unchecked
             {
                 uint key = (uint)Bits(v.X)*73856093u ^ (uint)Bits(v.Y)*19349663u ^
-                           (uint)Bits(v.Z)*83492791u ^ (uint)Bits(v.NX)*2654435761u;
-                return (int)(key >> (32 - BucketBits));
+                           (uint)Bits(v.Z)*83492791u ^ (uint)Bits(v.NX)*2654435761u ^
+                           (uint)Bits(v.NY)*2016143423u ^ (uint)Bits(v.NZ)*3266489917u;
+                return (int)(key ^ (key >> 16));
             }
         }
 
@@ -103,34 +105,82 @@ namespace Labyrinth.Art
         Chunk TakeCards(bool castsShadow) =>
             new Chunk(0,vertices.Take(),indices.Take(),flex.Take(),castsShadow,leafCorners.Take());
 
-        internal Chunk Take(byte group = 0)
+        // Keep the first complete corner, including hard edges, wind
+        // response, tint and signed zeroes. Leave at least half the slots
+        // free even for a wall with very few repeated corners.
+        int[] PrepareWeld(out bool weighted, out int mask)
         {
-            // The water lattice shares all corners at construction.
-            if (group == 2) return new Chunk(group, vertices.Take(), indices.Take(), castsShadow: false);
-            int[] faces = indices.Take();
-            Array.Clear(corners, 0, corners.Length);
-            int used = 0;
-            bool weighted = flex.Count != 0;
+            var faces = indices.Take();
+            weighted = flex.Count != 0;
             if (weighted) while (flex.Count < vertices.Count) flex.Add(0);
-            // Reuse the scratch index pages as collision chains. A negative
-            // entry refers to the first identical corner. The complete key
-            // preserves hard edges, colour boundaries and material changes.
-            for (int i = 0; i < vertices.Count; i++)
+            int size = 256;
+            while (size / 2 < vertices.Count) size = checked(size * 2);
+            if (slots.Length < size) slots = new int[size];
+            else Array.Clear(slots, 0, size);
+            mask = size - 1;
+            return faces;
+        }
+
+        int Weld(int first, int end, int used, int mask, bool weighted)
+        {
+            for (int i = first; i < end; i++)
             {
-                ref Vertex vertex = ref vertices[i];
-                int slot = Bucket(vertex);
-                int link = corners[slot];
-                while (link != 0 && (!Same(vertices[link-1],vertex) ||
-                       weighted && flex[link-1] != flex[i])) link = indices[link-1];
-                if (link != 0) indices.Add(-link);
-                else
+                ref readonly var v = ref vertices[i];
+                int bucket = Bucket(v) & mask;
+                while (true)
                 {
-                    indices.Add(corners[slot]);
-                    corners[slot] = i + 1;
-                    used++;
+                    int other = slots[bucket] - 1;
+                    if (other < 0)
+                    {
+                        if (used != i)
+                        {
+                            vertices[used] = v;
+                            if (weighted) flex[used] = flex[i];
+                        }
+                        indices.Add(used);
+                        slots[bucket] = ++used;
+                        break;
+                    }
+                    if (Same(vertices[other], v) && (!weighted || flex[other] == flex[i]))
+                    {
+                        indices.Add(other);
+                        break;
+                    }
+                    bucket = (bucket + 1) & mask;
                 }
             }
-            return Pack(group, faces, used);
+            return used;
+        }
+
+        Chunk FinishWeld(byte group, int[] faces, int used, bool weighted)
+        {
+            if (used != vertices.Count)
+                for (int i = 0; i < faces.Length; i++) faces[i] = indices[faces[i]];
+            indices.Clear();
+            return new Chunk(group, vertices.Take(used), faces, weighted ? flex.Take(used) : null, shadeMeshes);
+        }
+
+        internal Chunk Take(byte group = 0)
+        {
+            if (group == 2) return new Chunk(group, vertices.Take(), indices.Take(), castsShadow: false);
+            int[] faces = PrepareWeld(out bool weighted, out int mask);
+            int used = Weld(0, vertices.Count, 0, mask, weighted);
+            return FinishWeld(group, faces, used, weighted);
+        }
+
+        // A whole district of masonry shares this index. Interruption must
+        // leave the same first owner even across a page or a frame boundary.
+        internal IEnumerable<Chunk> WeldWalls()
+        {
+            int[] faces = PrepareWeld(out bool weighted, out int mask);
+            int used = 0;
+            const int batch = 16384;
+            for (int i = 0; i < vertices.Count; i += batch)
+            {
+                used = Weld(i, Math.Min(vertices.Count, i + batch), used, mask, weighted);
+                yield return null;
+            }
+            yield return FinishWeld(0, faces, used, weighted);
         }
 
         Chunk TakeGround()
@@ -138,7 +188,7 @@ namespace Labyrinth.Art
             // Deep seabed cells have no triangles. Their samples still feed
             // the shoreline and river, but the renderer needs no vertex there.
             int[] faces = indices.Take();
-            for (int i = 0; i < vertices.Count; i++) indices.Add(int.MinValue);
+            for (int i = 0; i < vertices.Count; i++) indices.Add(-1);
             int used = 0;
             foreach (int i in faces)
             {
@@ -146,55 +196,33 @@ namespace Labyrinth.Art
                 indices[i] = 0;
                 used++;
             }
-            // The fit still holds the occupied stage for each ground
-            // corner. Carry it through compaction without a second survey.
-            byte[] bank = null;
-            if (stages != null && island is ILayeredIsland { Atlas: { JointedRock: true } })
-            {
-                bank = new byte[used];
-                int next = 0;
-                for (int i = 0; i < vertices.Count; ++i)
-                {
-                    if (indices[i] == int.MinValue) continue;
-                    if (vertices[i].Material == Earth)
-                    {
-                        float level = i < stages.Count && stages[i] != float.MinValue ? stages[i] :
-                            System.MathF.Max(Harbor.Sea,island.Sample(new Point(vertices[i].X,vertices[i].Z)).Water);
-                        bank[next] = WaterFlow.Sounding(level-vertices[i].Y);
-                    }
-                    ++next;
-                }
-            }
-            return Pack(0, faces, used, bank);
-        }
-
-        Chunk Pack(byte group, int[] faces, int used, byte[] bank = null)
-        {
-            if (used == vertices.Count)
-            {
-                indices.Clear();
-                return new Chunk(group, vertices.Take(), faces, flex.Count == 0 ? null : flex.Take(), shadeMeshes, waterline: bank);
-            }
+            // Only the ground references these corners. Every used sample
+            // is distinct, even on opposite sides of a material seam.
             var packed = new Vertex[used];
-            var weights = flex.Count == 0 ? null : new byte[used];
+            byte[] bank = stages != null && island is ILayeredIsland { Atlas: { JointedRock: true } }
+                ? new byte[used] : null;
+            // Keep the original corner order. Read the water stage before
+            // renumbering so duplicated banks still use their own sample.
             int next = 0;
             for (int i = 0; i < vertices.Count; i++)
             {
-                int link = indices[i];
-                if (link == int.MinValue) continue;
-                if (link < 0) indices[i] = indices[~link];
-                else
+                if (indices[i] < 0) continue;
+                ref readonly var v = ref vertices[i];
+                packed[next] = v;
+                indices[i] = next;
+                if (bank != null && v.Material == Earth)
                 {
-                    packed[next] = vertices[i];
-                    if (weights != null) weights[next] = flex[i];
-                    indices[i] = next++;
+                    float level = i < stages.Count && stages[i] != float.MinValue ? stages[i] :
+                        System.MathF.Max(Harbor.Sea,island.Sample(new Point(v.X,v.Z)).Water);
+                    bank[next] = WaterFlow.Sounding(level-v.Y);
                 }
+                next++;
             }
-            for (int i = 0; i < faces.Length; i++) faces[i] = indices[faces[i]];
+            if (used != vertices.Count)
+                for (int i = 0; i < faces.Length; i++) faces[i] = indices[faces[i]];
             vertices.Clear();
             indices.Clear();
-            flex.Clear();
-            return new Chunk(group, packed, faces, weights, shadeMeshes, waterline: bank);
+            return new Chunk(0, packed, faces, castsShadow: shadeMeshes, waterline: bank);
         }
     }
 }

@@ -221,9 +221,19 @@ namespace Labyrinth.Art
             if (art.HasMesh)
             {
                 yield return null;
-                var stone = art.Take();
+                Chunk stone = null;
+                foreach (var part in art.WeldWalls())
+                {
+                    if (part == null) yield return null;
+                    else stone = part;
+                }
                 stone.Flagstones = art.Flagstones;
-                art.PlantWalls(stone);
+                yield return null;
+                if (art.Undergrowth)
+                {
+                    art.PlantWalls(stone);
+                    yield return null;
+                }
                 // The walls of an issued chart are modelled stone by stone.
                 if (island is ILayeredIsland { Atlas: { } }) stone.Quarry = Workshop.OneQuarry(stone);
                 yield return null;

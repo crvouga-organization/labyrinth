@@ -799,9 +799,23 @@ first complete result for that island object. The presentation checks
 interrupt a fit and compare contact and visitor order over a day.
 
 The wall builder can yield after a fitted arm, building or surviving
-course and around the operations on the combined stone mesh. No partial
-mesh leaves the workshop. Compare the ordered vertex and index bytes
-with an uninterrupted build and check the height at a supported return.
+course and every 16,384 corners while joining the courses. Keep the
+first complete corner in the same scratch pages. Use
+[linear probing](https://algs4.cs.princeton.edu/34hash/) with at most
+half the table occupied. Check all the bits of the position, normal,
+tint and material and the wind weight before sharing an index. Only
+publish the finished mesh. In the workshop checks, cross both a page
+and a loading break, then fit a smaller wall and compare the ordered
+bytes with uninterrupted work. Compare peak memory as well as time.
+
+The fitted ground already shares its corners. Omit unused seabed
+samples in order, keeping the original water stage at each bank.
+A road paints each corner at most once even where several triangles
+share it. The strongest road still wins. `CheckRoadCorners` passes
+255 sites before crossing the same corner again. Where the renderer
+grows its own ground cover, skip the rock and masonry attachment sites
+used only by `PlantBed`. Keep the stems, roots and animal shelters
+from `WildGround` and check them against a full survey.
 
 For a terrace, each survey sample can only widen the range of heights
 above and below a proposed flag. Once this forces a cut or leaves too

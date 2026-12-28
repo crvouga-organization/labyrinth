@@ -144,9 +144,18 @@ namespace Labyrinth.Art
             internal void RoadBed(IslandAtlas atlas, Geography frame)
             {
                 var weight = new byte[ground.Vertices.Length];
+                // The same fitted corner belongs to several triangles, often
+                // in neighbouring cells. Project it onto each road just once.
+                var seen = new byte[weight.Length];
+                int road = 0;
                 foreach (var s in atlas.Ruins.Sites)
                 {
                     if (s.Kind is not (Feature.Road or Feature.Causeway or Feature.Stair)) continue;
+                    if (++road > byte.MaxValue)
+                    {
+                        System.Array.Clear(seen, 0, seen.Length);
+                        road = 1;
+                    }
                     Point center = frame.ToWorld(s.At);
                     Point d = (frame.North.Right * s.Direction.X + frame.North * s.Direction.Z).Unit;
                     float width = s.Kind == Feature.Road ? 1.6f : 2.25f;
@@ -162,6 +171,8 @@ namespace Labyrinth.Art
                         for (int k = cells[cell]; k < cells[cell + 1]; ++k)
                         {
                             int v = ground.Indices[k];
+                            if (seen[v] == road) continue;
+                            seen[v] = (byte)road;
                             ref readonly var corner = ref ground.Vertices[v];
                             Point delta = new Point(corner.X, corner.Z) - center;
                             delta -= d * Rules.Clamp(delta.Dot(d), -s.Radius, s.Radius);
