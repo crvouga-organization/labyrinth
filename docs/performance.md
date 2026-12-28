@@ -905,6 +905,13 @@ corners then. For the next colour, include the corners that just moved
 there by walking the faces again. Check both a matching timber surface
 and timber over iron on the same fixed rim.
 
+Only the first pass measures material boundaries. Record the incoming
+edges then. Later passes rebuild just the incident corners, in face
+order, and offer the same three directed edges in winding order. Keep
+the cached paint error only on painted ground. Test by alternating
+ground with boards and fittings in one reducer. Compare every level,
+including its seam flags and whether it reuses the previous mesh.
+
 The level checks compare repeated costs with the full two-key sort and
 verify painted ground, seams, walls and disappearing small pieces.
 

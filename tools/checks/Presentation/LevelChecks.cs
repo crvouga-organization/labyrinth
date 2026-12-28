@@ -98,6 +98,11 @@ namespace Labyrinth.Checks
             Require(ReferenceEquals(reducer.Result, hill), "packed a level at the rejection limit");
             foreach (var _ in reducer.Steps(hill, error, count + 1)) { }
             Require(Alike(reducer.Result, reduced), "rejected mesh affected the next cut");
+            // Buildings use no ground paint. Reuse the same pages for a
+            // larger unpainted surface and then for the original hill.
+            var wall = Hills(33, 1, 0);
+            Require(Alike(reducer.Reduce(wall, error), new Reducer().Reduce(wall, error)) &&
+                    Alike(reducer.Reduce(hill, error), reduced), "ground paint leaked between surfaces");
         }
 
         // Equal-cost edges must keep the order in which the surface

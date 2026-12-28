@@ -147,7 +147,7 @@ namespace Labyrinth.Rendering
             for (int pass = 0; pass < 12; pass++)
             {
                 int before = used;
-                if (pass != 0) Around(); // Prepare already indexed the original faces.
+                if (pass != 0) Around(false); // Prepare already indexed the original faces.
                 edges.Clear();
                 yield return pass;
                 for (int f = 0; f < used; f += 3 * Slice) { Gather(f, Math.Min(f + 3 * Slice, used), limit); yield return pass; }
@@ -284,7 +284,7 @@ namespace Labyrinth.Rendering
         }
 
         // The faces around every place.
-        void Around()
+        void Around(bool measure)
         {
             Room(ref first, places + 1);
             Room(ref around, used);
@@ -292,15 +292,19 @@ namespace Labyrinth.Rendering
             Room(ref mark, used);
             for (int i = 0; i < used; i++) first[(mark[i] = spot[faces[i]]) + 1]++;
             for (int i = 0; i < places; i++) first[i + 1] += first[i];
-            // Keep each corner with its predecessor. Neighbour can
-            // scan one short run without going back to all the faces.
-            Room(ref incoming, used);
-            for (int f = 0; f < used; f += 3)
+            if (measure)
             {
-                int a = first[mark[f]]++, b = first[mark[f + 1]]++, c = first[mark[f + 2]]++;
-                around[a] = f; around[b] = f + 1; around[c] = f + 2;
-                incoming[a] = mark[f + 2]; incoming[b] = mark[f]; incoming[c] = mark[f + 1];
+                // Only the original faces need predecessors. Neighbour
+                // uses them to find material boundaries in Measure.
+                Room(ref incoming, used);
+                for (int f = 0; f < used; f += 3)
+                {
+                    int a = first[mark[f]]++, b = first[mark[f + 1]]++, c = first[mark[f + 2]]++;
+                    around[a] = f; around[b] = f + 1; around[c] = f + 2;
+                    incoming[a] = mark[f + 2]; incoming[b] = mark[f]; incoming[c] = mark[f + 1];
+                }
             }
+            else for (int i = 0; i < used; i++) around[first[mark[i]]++] = i;
             for (int i = places; i > 0; i--) first[i] = first[i - 1];
             first[0] = 0;
         }
@@ -309,8 +313,8 @@ namespace Labyrinth.Rendering
         {
             // Only a single face running from b to a can be a smooth
             // neighbour. Repeated corners and forks are boundaries.
-            int found = -1;
-            for (int n = first[a]; n < first[a + 1]; n++)
+            int found = -1, end = first[a + 1];
+            for (int n = first[a]; n < end; n++)
             {
                 if (incoming[n] != b) continue;
                 int i = around[n];
@@ -323,18 +327,20 @@ namespace Labyrinth.Rendering
         void Prepare(bool[] seam)
         {
             Room(ref errors, places); Room(ref held, places); Room(ref busy, places);
-            Room(ref stands, places); Room(ref faded, places); Room(ref calm, places);
+            Room(ref stands, places); Room(ref calm, places);
             Array.Clear(errors, 0, places); Array.Clear(held, 0, places); Array.Clear(calm, 0, places);
-            for (int i = 0; i < places; i++) stands[i] = faded[i] = -1;
+            Array.Fill(stands, -1, 0, places);
             if (land)
             {
+                Room(ref faded, places);
+                Array.Fill(faded, -1, 0, places);
                 Room(ref paints, places); Room(ref runs, places * Paints); Room(ref dyes, count * Paints);
                 Array.Clear(paints, 0, places); Array.Clear(runs, 0, places * Paints);
             }
             if (seam != null) for (int i = 0; i < seam.Length; i++) held[spot[i]] |= seam[i];
-            Around();
+            Around(true);
             // A blade or a leaf has no width to give away.
-            for (int i = 0; i < used; i++) held[mark[i]] |= corners[faces[i]].Material == 4;
+            for (int i = 0; i < used; i++) if (corners[faces[i]].Material == 4) held[mark[i]] = true;
         }
 
         // The normal counts as paint: it lights land and parts rock from turf.
@@ -419,29 +425,37 @@ namespace Labyrinth.Rendering
         void Gather(int start, int end, double limit)
         {
             for (int f = start; f < end; f += 3)
-                for (int k = 0; k < 3; k++)
-                {
-                    int a = mark[f + k], b = mark[k == 2 ? f : f + k + 1];
-                    // The face across brings the other half.
-                    if (a > b || held[a] && held[b] || calm[a] && calm[b]) continue;
-                    double ab = held[a] ? double.MaxValue : Cost(a, b, limit), ba = held[b] ? double.MaxValue : Cost(b, a, limit);
-                    if (ab > limit && ba > limit) continue;
-                    // Among equals, take the short edges first. Add the same
-                    // distance to each cost before comparing, even on a tie.
-                    double penalty = 1e-9 * Vector3.DistanceSquared(at[a], at[b]);
-                    ab += penalty;
-                    ba += penalty;
-                    double cost = Math.Min(ab, ba);
-                    if (cost > limit) continue;
-                    if (order.Length == edges.Count) Array.Resize(ref order, Math.Max(128, 2 * edges.Count));
-                    order[edges.Count] = (ulong)(uint)BitConverter.SingleToInt32Bits((float)cost) << 32 | (uint)edges.Count;
-                    edges.Add(ab <= ba ? (a, b) : (b, a));
-                }
+            {
+                // The face across brings the other half. Keep the
+                // original winding for the tie break in OrderByte.
+                int a = mark[f], b = mark[f + 1], c = mark[f + 2];
+                if (a <= b) Offer(a, b, limit);
+                if (b <= c) Offer(b, c, limit);
+                if (c <= a) Offer(c, a, limit);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        void Offer(int a, int b, double limit)
+        {
+            if (held[a] && held[b] || calm[a] && calm[b]) return;
+            double ab = held[a] ? double.MaxValue : Cost(a, b, limit), ba = held[b] ? double.MaxValue : Cost(b, a, limit);
+            if (ab > limit && ba > limit) return;
+            // Among equals, take the short edges first. Add the same
+            // distance to each cost before comparing, even on a tie.
+            double penalty = 1e-9 * Vector3.DistanceSquared(at[a], at[b]);
+            ab += penalty;
+            ba += penalty;
+            double cost = Math.Min(ab, ba);
+            if (cost > limit) return;
+            if (order.Length == edges.Count) Array.Resize(ref order, Math.Max(128, 2 * edges.Count));
+            order[edges.Count] = (ulong)(uint)BitConverter.SingleToInt32Bits((float)cost) << 32 | (uint)edges.Count;
+            edges.Add(ab <= ba ? (a, b) : (b, a));
         }
 
         void Settle()
         {
-            for (int i = 0; i < places; i++) calm[i] = true;
+            Array.Fill(calm, true, 0, places);
             foreach (var (from, to) in edges) calm[from] = calm[to] = false;
             Array.Clear(busy, 0, places);
         }
@@ -549,10 +563,11 @@ namespace Labyrinth.Rendering
                 var (from, to) = edges[(int)(uint)order[i]];
                 if (busy[from] || busy[to] || !Clean(from, to)) continue;
                 errors[to].Add(errors[from]);
-                stands[to] = faded[to] = -1;
+                stands[to] = -1;
                 calm[to] = false;
                 if (land)
                 {
+                    faded[to] = -1;
                     paints[to].Add(paints[from]);
                     for (int k = 0; k < Paints; k++)
                     {
@@ -582,8 +597,8 @@ namespace Labyrinth.Rendering
         bool Clean(int from, int to)
         {
             Vector3 p = at[to];
-            int shared = 0;
-            for (int n = first[from]; n < first[from + 1]; n++)
+            int shared = 0, end = first[from + 1];
+            for (int n = first[from]; n < end; n++)
             {
                 int f = around[n] / 3 * 3;
                 int a = spot[faces[f]], b = spot[faces[f + 1]], c = spot[faces[f + 2]];
@@ -602,22 +617,23 @@ namespace Labyrinth.Rendering
         // the place it goes to, or carries its own paint there.
         void Follow(int from, int to)
         {
+            int start = first[from], end = first[from + 1];
             // If every corner occupies a different place, there is just
             // one possible match. This stays true until Match adds one.
             if (count == places && Same(corners[from], corners[to]) &&
                 Vector3.Dot(corners[from].Normal, corners[to].Normal) > (Land(corners[from]) ? -2 : .8f))
             {
-                for (int i = first[from]; i < first[from + 1]; i++) faces[around[i]] = to;
+                for (int i = start; i < end; i++) faces[around[i]] = to;
                 return;
             }
             // Busy places cannot collapse twice in one pass. Every
             // occurrence of this corner is still in the original list.
-            for (int n = first[from]; n < first[from + 1]; n++)
+            for (int n = start; n < end; n++)
             {
                 int corner = faces[around[n]];
                 if (spot[corner] != from) continue;
-                int match = Match(corner, to, n == first[from]);
-                for (int m = n; m < first[from + 1]; m++)
+                int match = Match(corner, to, n == start);
+                for (int m = n; m < end; m++)
                     if (faces[around[m]] == corner) faces[around[m]] = match;
             }
         }
@@ -625,13 +641,13 @@ namespace Labyrinth.Rendering
         int Match(int corner, int to, bool initial)
         {
             var mine = corners[corner];
-            int best = -1;
+            int best = -1, end = first[to + 1];
             float closest = Land(mine) ? -2 : .8f;
             if (initial)
             {
                 // Neither endpoint has moved this pass. The index lists
                 // precisely the destination corners in face order.
-                for (int n = first[to]; n < first[to + 1]; n++)
+                for (int n = first[to]; n < end; n++)
                 {
                     int other = faces[around[n]];
                     if (!Same(mine, corners[other])) continue;
@@ -641,7 +657,7 @@ namespace Labyrinth.Rendering
             }
             else
             {
-                for (int n = first[to]; n < first[to + 1]; n++)
+                for (int n = first[to]; n < end; n++)
                 {
                     // Earlier colours of this same collapse may already have
                     // moved onto the destination. Include those new neighbours
