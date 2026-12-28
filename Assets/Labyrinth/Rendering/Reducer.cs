@@ -133,7 +133,9 @@ namespace Labyrinth.Rendering
             // on surfaces where a whole piece may disappear.
             if (used > 0 && corners[faces[0]].Material != 7)
             {
-                Join(faces);
+                BeginJoin();
+                Connect(faces, 0, used);
+                Enclose();
                 yield return 0;
                 DropSmall(error);
                 yield return 0;
@@ -248,24 +250,36 @@ namespace Labyrinth.Rendering
             return i;
         }
 
-        // Which places hang together, and the box of each such piece.
-        void Join(int[] faces)
+        // Every parent is the earliest of the joined places. A scan in
+        // the same order then finds the final root in one hop per parent.
+        void BeginJoin()
         {
             Room(ref up, places);
             for (int i = 0; i < places; i++) up[i] = i;
-            for (int i = 0; i < used; i += 3)
+        }
+
+        void Connect(int[] faces, int from, int to)
+        {
+            for (int i = from; i < to; i += 3)
             {
                 int a = Root(spot[faces[i]]);
-                up[Root(spot[faces[i + 1]])] = a;
-                up[Root(spot[faces[i + 2]])] = a;
+                int b = Root(spot[faces[i + 1]]);
+                int c = Root(spot[faces[i + 2]]);
+                up[a] = up[b] = up[c] = Math.Min(a, Math.Min(b, c));
             }
+        }
+
+        void Enclose()
+        {
             Room(ref least, places); Room(ref most, places);
-            for (int i = 0; i < places; i++) { least[i] = new Vector3(float.MaxValue); most[i] = new Vector3(float.MinValue); }
             for (int i = 0; i < places; i++)
             {
-                // All unions are finished. Keep the final root at every
-                // place so both size tests can look it up in one step.
-                int r = up[i] = Root(i);
+                int r = up[i] = up[up[i]];
+                if (r == i)
+                {
+                    least[r] = most[r] = at[i];
+                    continue;
+                }
                 least[r] = Vector3.Min(least[r], at[i]);
                 most[r] = Vector3.Max(most[r], at[i]);
             }
@@ -685,48 +699,86 @@ namespace Labyrinth.Rendering
             return count++;
         }
 
+        // Interleave nine bits of column with nine bits of row once per
+        // coordinate, instead of bit by bit on every triangle.
+        internal const int MaxRank = 9;
+        static readonly int[] column = Spread();
+
+        static int[] Spread()
+        {
+            var values = new int[1 << MaxRank];
+            for (int i = 1; i < values.Length; i++) values[i] = (values[i >> 1] << 2) | (i & 1);
+            return values;
+        }
+
         // The square each face belongs to, its column and row laced together
         // bit by bit. Whole pieces go by their middle.
-        public int[] Squares(Shape whole, Vector3 low, float side, int rank)
+        const int Batch = 16384;
+        public IEnumerable<int> Squares(Shape whole, Vector3 low, float side, int rank, int[] owner)
         {
             Begin(whole);
             var corners = whole.Corners;
             var faces = whole.Faces;
-            Seat(corners, 0, count);
-            Join(faces);
-            Vector3 origin = count > 0 ? corners[0].Position : default;
-            var owner = new int[used / 3];
+            for (int i = 0; i < count; i += Batch)
+            {
+                Seat(corners, i, Math.Min(i + Batch, count));
+                yield return 0;
+            }
+            BeginJoin();
+            for (int f = 0; f < used; f += 3 * Batch)
+            {
+                Connect(faces, f, Math.Min(f + 3 * Batch, used));
+                yield return 0;
+            }
+            Enclose();
+            yield return 0;
+            for (int f = 0; f < used; f += 3 * Batch)
+            {
+                Assign(corners, faces, low, side, rank, owner, f, Math.Min(f + 3 * Batch, used));
+                yield return 0;
+            }
+        }
+
+        void Assign(DistrictCorner[] corners, int[] faces, Vector3 low, float side, int rank, int[] owner,
+                    int from, int to)
+        {
+            Vector3 offset = corners[0].Position - low;
             int last = (1 << rank) - 1;
-            for (int f = 0; f < used; f += 3)
+            for (int f = from; f < to; f += 3)
             {
                 int r = up[spot[faces[f]]];
                 Vector3 size = most[r] - least[r];
                 Vector3 middle = size.X <= side && size.Z <= side ? (most[r] + least[r]) * .5f
                     : (at[spot[faces[f]]] + at[spot[faces[f + 1]]] + at[spot[faces[f + 2]]]) / 3;
-                middle += origin - low;
-                int x = Math.Clamp((int)(middle.X / side), 0, last), z = Math.Clamp((int)(middle.Z / side), 0, last), square = 0;
-                for (int bit = 0; bit < rank; bit++) square |= (x >> bit & 1) << 2 * bit | (z >> bit & 1) << 2 * bit + 1;
-                owner[f / 3] = square;
+                middle += offset;
+                int x = Math.Clamp((int)(middle.X / side), 0, last), z = Math.Clamp((int)(middle.Z / side), 0, last);
+                owner[f / 3] = column[x] | column[z] << 1;
             }
-            return owner;
         }
 
         // Corners at places that faces of more than one square share. Asked
         // straight after Squares, of the same surface.
-        public bool[] Seams(int[] faces, int[] owner)
+        public IEnumerable<int> Seams(int[] faces, int[] owner, bool[] seam)
         {
             // The piece boxes are finished. Reuse their parent links for
             // the first square (one-based), or -1 once a second touches.
             Array.Clear(up, 0, places);
-            for (int i = 0; i < used; i++)
+            for (int from = 0; from < owner.Length; from += Batch)
             {
-                int p = spot[faces[i]], square = owner[i / 3] + 1;
-                if (up[p] == 0) up[p] = square;
-                else if (up[p] != square) up[p] = -1;
+                int to = Math.Min(from + Batch, owner.Length);
+                for (int t = from; t < to; t++)
+                {
+                    int square = owner[t] + 1;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int p = spot[faces[3 * t + k]];
+                        if (up[p] == 0) up[p] = square;
+                        else if (up[p] != square) up[p] = -1;
+                    }
+                }
+                yield return 0;
             }
-            var seam = new bool[count];
             for (int i = 0; i < seam.Length; i++) seam[i] = up[spot[i]] < 0;
-            return seam;
         }
     }
 }

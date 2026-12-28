@@ -233,15 +233,25 @@ namespace Labyrinth.Rendering
         // in a square stay whole, so that boards and stones are never cut.
         public static IEnumerable<Shape> Cut(Shape whole, Reducer reducer, DistrictCorner[][] pages = null)
         {
+            foreach (var piece in CutSteps(whole, reducer, pages))
+                if (piece != null) yield return piece;
+        }
+
+        // Null gives control back to the loading page while a wide
+        // island is still being divided, before the first upload.
+        public static IEnumerable<Shape> CutSteps(Shape whole, Reducer reducer, DistrictCorner[][] pages)
+        {
             var corners = whole.Corners;
             var faces = whole.Faces;
             Vector3 low = whole.Extent.Min, high = whole.Extent.Max;
             float span = MathF.Max(high.X - low.X, high.Z - low.Z);
             int capacity = whole.CornerCount != 0 && corners[0].Material == 7 ? Ground : Full;
             int rank = 0;
-            while (rank < 9 && Side * (1 << rank) < span) rank++;
+            while (rank < Reducer.MaxRank && Side * (1 << rank) < span) rank++;
             if (rank == 0 || faces.Length < 3 * capacity) { yield return whole; yield break; }
-            var owner = reducer.Squares(whole, low, MathF.Max(Side, span / (1 << rank)), rank);
+            var owner = new int[faces.Length / 3];
+            foreach (int _ in reducer.Squares(whole, low, MathF.Max(Side, span / (1 << rank)), rank, owner))
+                yield return null;
             var counts = new int[1 << 2 * rank];
             foreach (int square in owner) counts[square] += 3;
             // Neighbouring fours differ only in the last bits.
@@ -268,14 +278,21 @@ namespace Labyrinth.Rendering
                 }
             for (int t = 0; t < owner.Length; t++)
                 if (counts[owner[t]] < 0) owner[t] = -counts[owner[t]] - 1;
-            var seam = reducer.Seams(faces, owner);
+            yield return null;
+            var seam = new bool[whole.CornerCount];
+            foreach (int _ in reducer.Seams(faces, owner, seam)) yield return null;
             var bins = new int[counts.Length][];
             for (int i = 0; i < bins.Length; i++) { if (counts[i] > 0) bins[i] = new int[counts[i]]; counts[i] = 0; }
             // Faces keep their order. Panels are read from pairs of them.
             for (int t = 0; t < owner.Length; t++)
             {
-                var bin = bins[owner[t]];
-                for (int k = 0; k < 3; k++) bin[counts[owner[t]]++] = faces[3 * t + k];
+                if (t % 32768 == 0) yield return null;
+                int square = owner[t], at = counts[square];
+                var bin = bins[square];
+                bin[at] = faces[3 * t];
+                bin[at + 1] = faces[3 * t + 1];
+                bin[at + 2] = faces[3 * t + 2];
+                counts[square] = at + 3;
             }
             // A deferred model keeps its own corners. An early upload
             // consumes each piece before this iterator resumes.

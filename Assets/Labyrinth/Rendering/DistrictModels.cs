@@ -279,8 +279,9 @@ namespace Labyrinth.Rendering
             var pieces = new List<Model>();
             try
             {
-                foreach (var shape in Levels.Cut(whole, reducer, pages))
+                foreach (var shape in Levels.CutSteps(whole, reducer, pages))
                 {
+                    if (shape == null) { yield return null; continue; }
                     var piece = new Model(shape);
                     pieces.Add(piece);
                     yield return null;

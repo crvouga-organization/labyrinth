@@ -50,16 +50,22 @@ namespace Labyrinth.Checks
             var faces = new[] { 0, 1, 2, 3, 0, 4, 5, 3, 6, 7, 5, 8, 9, 7, 10 };
             var strip = new Shape(corners, faces, Enumerable.Repeat(true, corners.Length).ToArray());
             var reducer = new Reducer();
-            var owner = reducer.Squares(strip, V.Zero, 32, 1);
-            Require(owner.All(square => square == 1) && !reducer.Seams(faces, owner).Any(shared => shared),
+            var owner = new int[faces.Length / 3];
+            var seam = new bool[corners.Length];
+            void Fit(float side, int rank)
+            {
+                foreach (var _ in reducer.Squares(strip, V.Zero, side, rank, owner)) { }
+                foreach (var _ in reducer.Seams(faces, owner, seam)) { }
+            }
+            Fit(32, 1);
+            Require(owner.All(square => square == 1) && !seam.Any(shared => shared),
                 "a connected strip split at a square boundary");
             Require(reducer.Reduce(strip, .24f).Faces.Length == 0 &&
                 reducer.Reduce(strip, .07f).Faces.Length == faces.Length,
                 "the ends of a connected strip disagreed on its size");
             // Narrow the squares. The corner shared by the first two
             // faces now belongs to a seam. The two free ends do not.
-            owner = reducer.Squares(strip, V.Zero, .125f, 9);
-            var seam = reducer.Seams(faces, owner);
+            Fit(.125f, 9);
             Require(seam[0] && !seam[1] && !seam[2] && !seam[10], "the next cut retained the previous square owners");
         }
 
