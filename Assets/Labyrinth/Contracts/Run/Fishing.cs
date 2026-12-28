@@ -137,7 +137,9 @@ namespace Labyrinth.Contracts
             Point start = spot.At + spot.Facing * (spot.Solid + .7f);
             float best = float.MaxValue;
             Fishery result = null;
-            const int rays = 96;
+            const int rays = 96, banks = 6;
+            int searches = 0;
+            var paths = new (bool Tried, Point At, Point[] Walk)[banks];
             for (int i = 0; i < rays; i++)
             {
                 // A dry bank can cost all 125 depth samples on every
@@ -155,8 +157,10 @@ namespace Labyrinth.Contracts
                     if (metres - dry > 5 || depth > .88f) break;
                     if (metres < 5 || depth < Radius * 2 || !Rest(island, wet, outwards, out float bed, out float water) ||
                         PlantSupport.OnTimber(island.Port.Harbor, wet, 1.2f) || !land.Free(wet, .55f)) continue;
-                    for (float back = .5f; back <= 3 && metres - dry + back <= 5.5f; back += .5f)
+                    for (int slot = 0; slot < banks; slot++)
                     {
+                        float back = (slot + 1) * .5f;
+                        if (metres - dry + back > 5.5f) break;
                         Point bank = spot.At + outwards * (dry - back);
                         if (bank.Distance(wet) > 5.501f || dry - back < 4.5f || !land.Clear(bank, .38f, false)) continue;
                         float foot = land.Level(bank, out float surface);
@@ -174,7 +178,15 @@ namespace Labyrinth.Contracts
                             clear = y < (foot + .63f) * (1 - t) + (water + .05f) * t;
                         }
                         if (!clear) continue;
-                        var route = Approach(plan, land, start, bank, spot);
+                        // Several depths can reach the same bank. Test the
+                        // line to the basket each time, but the walk from
+                        // the bench and its obstructions have not changed.
+                        if (!paths[slot].Tried || !paths[slot].At.Equals(bank))
+                        {
+                            if (++searches % 2 == 0) yield return null;
+                            paths[slot] = (true, bank, Approach(plan, land, start, bank, spot));
+                        }
+                        var route = paths[slot].Walk;
                         if (route == null) continue;
                         float price = bound - start.Distance(bank);
                         for (int j = 1; j < route.Length; j++) price += route[j - 1].Distance(route[j]);

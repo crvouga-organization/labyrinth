@@ -264,10 +264,13 @@ namespace Labyrinth.Contracts
             Hut?.Frame(Built);
             if (Edition >= 3)
             {
+                yield return null;
                 FitAlleys(land);
                 SetHearths();
                 Carts = FitCarts(land);
+                yield return null;
                 Supply = Scavenger.Fit(island, this, land);
+                yield return null;
                 Dens = FitDens(land);
             }
         }

@@ -638,7 +638,8 @@ coast, a stranding must start within 120 m of the road. Project all
 the bends into the north-up survey and extend their bounds by that
 distance plus a grid cell for rounding. Keep the same row and bearing
 order, measuring the true distance and testing the wave approach as
-before. Pause every sixteen possible approaches.
+before. Pause every three approaches with at least 16 m of open
+water. Each can test four different stranding positions.
 `./lab check run salvage 7 8` also checks the excluded banks against
 the road in world coordinates.
 
@@ -647,8 +648,16 @@ bearings. Pause every eight bearings with the best price so far.
 Depth uses the same bed and water levels as the full surface. A
 possible basket still needs the flow, channel and stones. The browser
 fits the reaches one at a time before testing the banks. The water
-renderer reuses them when the new deck comes into view. Compare every
-sample, the route, the bank and the work done there with
+renderer reuses them when the new deck comes into view.
+
+For each of the six setbacks from the water (0.5 to 3 m), remember
+the last bank position and the walk from the bench, including a
+failed search. Several depths on the same bearing can use that bank.
+The path is independent of depth and the obstacles stay fixed during
+this search. Check the cord again for each basket position. Pause
+every two new walks since each can try ten bends after a direct
+approach fails. Compare every sample, the route, the bank and the
+work done there with
 `./lab check run fishing 7 8`. Include a dry bench and a working pair.
 
 When a falling or rising wall forces a detour, run one

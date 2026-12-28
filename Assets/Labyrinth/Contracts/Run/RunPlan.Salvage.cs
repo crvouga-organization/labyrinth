@@ -145,7 +145,6 @@ namespace Labyrinth.Contracts
                     if ((sea.Form & Landform.Sea) == 0) continue;
                     if (distance < 0) distance = Nearest(shore).Distance(shore);
                     if (distance > ShoreReach) break;
-                    if (++approaches % 16 == 0) yield return null;
                     Point outward = new Point(x, z).Unit;
                     Point dir = (frame.North.Right * -x + frame.North * -z).Unit;
                     // A creek or a pool is not an approach from the sea.
@@ -158,6 +157,9 @@ namespace Labyrinth.Contracts
                         fetch += SurveyGrid.Step;
                     }
                     if (fetch < 16) continue;
+                    // Each possible approach can try four laden walks
+                    // from the road, with up to eleven routes apiece.
+                    if (++approaches % 3 == 0) yield return null;
                     for (int k = 0; k < 4; k++)
                     {
                         Point p = shore + dir * (k * 1.4f);
