@@ -164,6 +164,26 @@ namespace Labyrinth.Checks
                 view.Clock = tick;
                 return view;
             }
+
+            // The previous command was still at rest. The first moving
+            // reply can be anywhere in the next six. Show it immediately.
+            for (int rest = 0; rest < 6; rest++)
+            {
+                var room = new WalkRoom { Snapshot = Walk(0) };
+                var voyage = new Player.Voyage(room);
+                voyage.Controls.Sample(true, Buttons.None, 0, 0, settings);
+                voyage.Controls.Sample(true, Buttons.W, 0, 0, settings);
+                for (int i = 1; i <= 6; i++)
+                {
+                    var step = Walk(Math.Max(0, i - rest));
+                    step.Tick = (ulong)i;
+                    step.Clock = i;
+                    room.Replies.Enqueue(step);
+                }
+                var first = voyage.Update(1d / 60, settings);
+                Require(first.Eye.Z == .0625f && voyage.Current.Tick == 6,
+                        $"a bundle with {rest} idle replies delayed or skipped the first step");
+            }
             foreach (int hz in new[] { 60, 144 })
             foreach (int batch in new[] { 3, 4, 6 })
             {
@@ -201,6 +221,13 @@ namespace Labyrinth.Checks
             Change(Buttons.S);
             Change(Buttons.W, dx: 660);
             Change(Buttons.W, stopped: true);
+            // The button can come up just before the moving replies
+            // arrive. They still belong to the walk, in the same order.
+            var late = new WalkRoom { Snapshot = Walk(12) };
+            var released = new Player.Voyage(late);
+            for (int i = 13; i <= 18; i++) late.Replies.Enqueue(Walk(i));
+            Require(released.Update(1d / 60, settings).Eye.Z == 13 * .125f, "release skipped a late stride");
+
             void Change(Buttons keys, float dx = 0, bool stopped = false)
             {
                 var room = new WalkRoom { Snapshot = Walk(12) };

@@ -161,12 +161,12 @@ namespace Labyrinth.Player
                 // Use both ends of the buffered path. A bundle can
                 // contain the first step out of a standing pause.
                 var before = history[0].Crew[seat];
-                if (seat == Current.Seat && before.Moving)
+                if (seat == Current.Seat)
                 {
                     if (sailor.Moving && Controls.WalkingAlong(sailor.Position - before.Position)) return burstWindow;
-                    // Spend any extra steps on a stop or turn without
-                    // jumping straight to the last one.
-                    if (shownLag > WalkTicks) return CatchUp();
+                    // A stop or turn can precede a whole batch of old
+                    // steps. Spend those at up to twice their usual pace.
+                    if (before.Moving) return Math.Max(WalkTicks, Math.Min(BurstTicks, remaining - due));
                 }
                 if (sailor.Moving || before.Moving || !sailor.Position.Equals(before.Position) || sailor.Y != before.Y)
                     return WalkTicks;
@@ -180,6 +180,24 @@ namespace Labyrinth.Player
             // within the walking budget in either direction.
             int phase = Current.Phase % harbor.Crossing;
             return phase == 0 ? WalkTicks : Math.Min(BurstTicks, WalkTicks + (harbor.Crossing - phase) * .1);
+        }
+
+        // Discard only time spent standing at the same spot. A first
+        // confirmed step can then start on the frame it arrives, even
+        // with a queue of idle replies ahead of it.
+        bool LeavingRest(PlaySnapshot next)
+        {
+            if (remaining == 0 || Controls.Movement == Buttons.None || Current.Phase != next.Phase) return false;
+            int seat = Current.Seat;
+            var rest = Current.Crew[seat];
+            if (rest.Moving || !rest.Active || !next.Crew[seat].Moving) return false;
+            foreach (var frame in history)
+            {
+                var prior = frame.Crew[seat];
+                if (frame.Phase != Current.Phase || prior.Moving || !prior.Active ||
+                    !prior.Position.Equals(rest.Position) || prior.Y != rest.Y) return false;
+            }
+            return true;
         }
 
         void Accept(PlaySnapshot next)
@@ -223,6 +241,11 @@ namespace Labyrinth.Player
                 {
                     if (history != null)
                     {
+                        if (LeavingRest(next))
+                        {
+                            history.Clear();
+                            remaining = shownLag = 0;
+                        }
                         if (history.Count == BurstTicks) history.RemoveAt(0);
                         history.Add(Current);
                         remaining += next.Tick - Current.Tick;

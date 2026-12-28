@@ -73,8 +73,11 @@ or continuing a walk within 45 degrees of the held direction, allow up
 to six ticks of confirmed motion to play. This can keep the view up to
 200 ms behind the newest update during a burst. With regular delivery,
 reduce that allowance one tick per sixteen back to the ordinary two.
-Keep the first step on the short clock. Spend extra steps after a stop
-or turn at up to twice the usual pace when replies pause. Stop on silence.
+When walking starts, drop any queued pause at the same fixed position
+and height. Keep actual steps in order, including the first one. After
+a stop or turn spend extra steps at up to twice the usual pace, even
+when the replies arrive after the key came up. Once the last confirmed
+position is reached, wait for the room.
 Looking and sending commands remain independent of playback.
 Run `./lab check controls` for a stop, reversal, mouse turn, obstruction,
 and launch arrivals in both directions. Use `./lab check room` to confirm
