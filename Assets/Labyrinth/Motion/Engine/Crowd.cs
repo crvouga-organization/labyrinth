@@ -15,7 +15,9 @@ namespace Labyrinth.Motion
     {
         // Three texels a bone, one for the clothes and one for the
         // origin in metres. Individual renderers already place their root.
-        const int Wide = Figure.Bones * 3 + 2, First = 64, Most = 256;
+        // Apply uploads every row, including empty ones. Start with 97 KiB
+        // and grow only when another body or pair of sleeves needs a row.
+        const int Wide = Figure.Bones * 3 + 2, First = 32, Most = 256;
         static readonly int Bones = Shader.PropertyToID("_Bones");
 
         internal static readonly VertexAttributeDescriptor[] Layout =

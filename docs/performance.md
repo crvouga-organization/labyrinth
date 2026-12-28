@@ -1029,6 +1029,15 @@ Compare each axis to a rotated unit vector, then check the resulting
 poses, faces, hands and first-person sleeves with `./lab check presentation`.
 Allow for float rounding when comparing the skinned corners in metres.
 
+The Web player uploads the complete bone texture when a pose changes.
+Each row has 194 RGBA float texels, or 3,104 bytes. A four-person
+departure on seed 7 changed up to row 26 counting from one. Start with
+32 rows (97 KiB) and keep doubling on demand up to 256. Each crew member
+also owns a row for their sleeves. Check the dimensions of the float
+uploads on deck and in the browser crowd study. At a growth boundary,
+check that existing rows keep their numbers, bone transforms, clothing
+and world origins. The vertex shader still fetches by integer coordinates.
+
 The distant rig holds each pose for two frames. Stagger those updates
 by the row of the rig. Beyond the 45 m hand-prop range a visible
 resident can reuse the same pose for those two frames, including its
