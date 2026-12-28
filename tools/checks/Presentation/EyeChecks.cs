@@ -50,6 +50,43 @@ namespace Labyrinth.Checks
             dusk.Values[FrameFacts.Wet].Z = .30001f;
             Require(dusk.LampsContribute && dusk.Values[FrameFacts.Key] == key,
                     "lamp exposure threshold changed the moon or missed the start of the fade");
+
+            var surfaces = Hour(noon);
+            var sun = surfaces.Values[FrameFacts.Key];
+            Require(!surfaces.SnowOrAsh, "an unoccupied survey starts with deposits");
+            foreach (var theme in new[] { Theme.Frozen, Theme.Ashen, Theme.Flooded, Theme.Frozen, Theme.Plague })
+            {
+                var card = Themes.Card(theme);
+                surfaces.Settle(card);
+                bool covered = theme == Theme.Frozen || theme == Theme.Ashen;
+                foreach (float rain in new[] { 0f, 1f })
+                {
+                    surfaces.Pass(rain, -1);
+                    var land = surfaces.Values[FrameFacts.Land];
+                    Require(surfaces.SnowOrAsh == covered && covered == (land.X + land.Y > 0) &&
+                            land.X == card.Snow && land.Y == card.Ash && land.Z == rain &&
+                            surfaces.Values[FrameFacts.Key] == sun,
+                            $"a front changed the surface program or the sun on {theme}");
+                }
+            }
+
+            // Beside uses the second slot to bound the loop for a lone
+            // traveller. Test stale slots after a crowd leaves as well.
+            var contacts = new ContactShade();
+            foreach (int people in new[] { 1, ContactShade.Most, 2, 1, 0 })
+            {
+                contacts.Begin(eye);
+                for (int i = 0; i < people; i++)
+                    contacts.Foot(new Vector3(i - 3.5f, 0, 0), Vector3.UnitZ, Vector3.UnitY, 1);
+                surfaces.Standing(contacts);
+                Require((surfaces.Values[FrameFacts.Gather].W > 0) == (people > 0), "empty contact circle");
+                for (int i = 0; i < ContactShade.Most; i++)
+                {
+                    var load = surfaces.Values[FrameFacts.Stand + i];
+                    Require(i < people ? load == contacts.Loads[i] && load.Y != -999 : load.Y == -999,
+                            $"contact {i} lost or left behind with {people} people");
+                }
+            }
             Require(light.Values[FrameFacts.Deck].W == 1, "an eye nobody has asked about is not the plain one");
             float Gain(Block[] walls, FrameFacts facts) => new EyeLight(walls).Adapt(eye, facts, 0);
             Require(Gain(Array.Empty<Block>(), light) == 1 && Gain(Court(5, 1.2f), light) == 1, "open ground opened the eye");

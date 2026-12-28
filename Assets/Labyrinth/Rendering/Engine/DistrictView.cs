@@ -154,7 +154,7 @@ namespace Labyrinth.Rendering
                                   Func<Chunk, IEnumerable<Vector3>> repeat, MazeDrawing maze, DistrictModels models, WaterDrawing water)
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            while (!BrowserShaders.Step()) yield return "shaders";
+            while (!BrowserShaders.Step(plan)) yield return "shaders";
 #endif
             var tiles = new DistrictTiles(ingredients);
             SurfaceMaterial = MakeMaterial("LabyrinthDistrict");

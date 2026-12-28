@@ -19,15 +19,17 @@ namespace Labyrinth.Rendering
     {
         internal const string Tag = "LabyrinthSolid";
         internal const string KeyOnly = "LABYRINTH_KEY_ONLY";
+        internal const string NoDeposits = "LABYRINTH_NO_DEPOSITS";
         static readonly ShaderTagId Solid = new ShaderTagId(Tag);
         static readonly GlobalKeyword Only = GlobalKeyword.Create(KeyOnly);
+        static readonly GlobalKeyword Bare = GlobalKeyword.Create(NoDeposits);
         readonly Camera camera;
         readonly FrameFacts light;
 
         sealed class Work
         {
             internal RendererListHandle List;
-            internal bool NoLamps;
+            internal bool NoLamps, NoDeposits;
         }
 
         internal SceneDepth(Camera camera, FrameFacts light)
@@ -59,6 +61,7 @@ namespace Labyrinth.Rendering
             // lights. Use this camera's actual cull, including a torch or a
             // brazier by day. Decide before drawing any of the colour passes.
             work.NoLamps = lights.additionalLightsCount == 0 || !light.LampsContribute;
+            work.NoDeposits = !light.SnowOrAsh;
             builder.AllowGlobalStateModification(true);
             // Keep the colour target bound too. A change of target would make
             // a tile-based GPU store the depth and read it back.
@@ -67,6 +70,7 @@ namespace Labyrinth.Rendering
             builder.SetRenderFunc(static (Work work, RasterGraphContext context) =>
             {
                 context.cmd.SetKeyword(Only, work.NoLamps);
+                context.cmd.SetKeyword(Bare, work.NoDeposits);
                 context.cmd.DrawRendererList(work.List);
             });
         }
@@ -75,6 +79,7 @@ namespace Labyrinth.Rendering
         {
             RenderPipelineManager.beginCameraRendering -= Enqueue;
             Shader.SetKeyword(Only, false);
+            Shader.SetKeyword(Bare, false);
         }
     }
 }

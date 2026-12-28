@@ -218,6 +218,22 @@ the same [specialization principle](https://developer.apple.com/documentation/Me
 as the material groups. Check a torch entering and leaving the view as
 well as daylight and lantern light. The sun, moon and shadows stay active.
 
+The island's theme fixes the amount of snow or ash lying on a surface.
+Weather can stop the flakes while the snow stays on the roof. Select the
+[shader variant](https://docs.unity3d.com/6000.0/Documentation/Manual/shader-keywords.html)
+without deposits only when both amounts are zero. Keep rain, wet wood,
+roof shade and the light from the sky on either path. Start the
+[shared programs](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/ShaderVariantCollection.WarmUpProgressively.html)
+during admission. Once the crew has its chart, warm the ground and
+district finishes for that island with and without lamps. Check the
+first lit view after sailing in both directions between climates.
+
+The small shadow beside a planted foot has a different bound. The
+contact circle excludes an empty list. A vacant second slot means only
+the first load can contribute. Give the shader this bound before it
+enters the loop. Check a second person arriving, a full set of eight
+loads, a lone sailor left on deck and the last person moving away.
+
 A WebGL driver can also block the first draw of an unseen program.
 The final exposure and AgX film curve in `LabyrinthFrame.hlsl` apply to
 water, land, people and the sky. Evaluate the same polynomial in Horner

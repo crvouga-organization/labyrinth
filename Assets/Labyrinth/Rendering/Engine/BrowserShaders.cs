@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Labyrinth.Contracts;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -8,17 +10,36 @@ namespace Labyrinth.Rendering
     // prepare these passes during room admission, one per loading frame.
     public static class BrowserShaders
     {
-        static ShaderVariantCollection programs;
+        static ShaderVariantCollection common, bare, covered;
         static readonly int MainShadows = Shader.PropertyToID("_MainLightShadowmapTexture");
+        const PassType light = PassType.ScriptableRenderPipeline, shadow = PassType.ShadowCaster;
+        const string sun = "_MAIN_LIGHT_SHADOWS_CASCADE", lamps = "_ADDITIONAL_LIGHTS", copies = "INSTANCING_ON";
 
+        // We can start these before the room tells us which island it owns.
         public static bool Step()
         {
-            if (!programs)
+            if (!common)
             {
-                programs = Make();
+                common = Make();
                 SceneResolve.WarmUp();
                 return false;
             }
+            return Warm(common);
+        }
+
+        // Keep both collections across voyages, but only link the finishes
+        // used by this island. A change of weather cannot change that set.
+        public static bool Step(RunPlan plan)
+        {
+            if (!Step()) return false;
+            bool deposits = plan != null && FrameFacts.Deposits(Themes.Card(plan.Theme));
+            ref var surfaces = ref (deposits ? ref covered : ref bare);
+            if (!surfaces) surfaces = Surfaces(deposits);
+            return Warm(surfaces);
+        }
+
+        static bool Warm(ShaderVariantCollection programs)
+        {
             if (programs.isWarmedUp) return true;
 
             // The district has no shadow atlas during admission. A white
@@ -37,11 +58,31 @@ namespace Labyrinth.Rendering
             }
         }
 
+        static ShaderVariantCollection Surfaces(bool deposits)
+        {
+            var list = new ShaderVariantCollection { name = deposits ? "Snow or ash" : "Uncovered surfaces" };
+            void Add(string name, string finish = null)
+            {
+                var material = Resources.Load<Material>("Labyrinth/Labyrinth" + name);
+                var keys = new List<string> { sun, lamps };
+                if (finish != null) keys.Add(finish);
+                if (!deposits) keys.Add(SceneDepth.NoDeposits);
+                // A single torch entering or leaving the frustum can change
+                // the program for every wall. Prepare both sides of that change.
+                list.Add(new ShaderVariantCollection.ShaderVariant(material.shader, light, keys.ToArray()));
+                keys.Add(SceneDepth.KeyOnly);
+                list.Add(new ShaderVariantCollection.ShaderVariant(material.shader, light, keys.ToArray()));
+            }
+            Add("District");
+            foreach (string finish in new[] { "_PLAIN", "_PLANKS", "_IRON", "_PLASTER", "_FOLIAGE" })
+                Add("District", finish);
+            Add("Ground");
+            return list;
+        }
+
         static ShaderVariantCollection Make()
         {
             var list = new ShaderVariantCollection { name = "District daylight and shadows" };
-            const PassType light = PassType.ScriptableRenderPipeline, shadow = PassType.ShadowCaster;
-            const string sun = "_MAIN_LIGHT_SHADOWS_CASCADE", lamps = "_ADDITIONAL_LIGHTS", copies = "INSTANCING_ON";
             void Add(string name, PassType pass, params string[] keywords)
             {
                 var material = Resources.Load<Material>("Labyrinth/Labyrinth" + name);
@@ -68,18 +109,7 @@ namespace Labyrinth.Rendering
             // camera still sees only water and the fronts of the houses.
             Add("Animal", shadow, copies);
 
-            // A single torch entering or leaving the frustum can change
-            // the program for every wall. Prepare both sides of that change.
-            Add("District", light, sun, lamps);
-            Add("District", light, sun, lamps, SceneDepth.KeyOnly);
-            foreach (string finish in new[] { "_PLAIN", "_PLANKS", "_IRON", "_PLASTER", "_FOLIAGE" })
-            {
-                Add("District", light, sun, lamps, finish);
-                Add("District", light, sun, lamps, SceneDepth.KeyOnly, finish);
-            }
             Add("District", shadow, "_FOLIAGE");
-            Add("Ground", light, sun, lamps);
-            Add("Ground", light, sun, lamps, SceneDepth.KeyOnly);
             Add("Sea", light, sun, lamps);
             // A returning crew may first see the brook while turning
             // alongside the ship. Its stones cast before they come into view.

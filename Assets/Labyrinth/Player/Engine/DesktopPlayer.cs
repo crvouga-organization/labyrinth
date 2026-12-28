@@ -497,7 +497,8 @@ namespace Labyrinth.Player
                     if (opening == null && (Flow?.Busy == true || assembling != null))
                     {
                         PageMemory.StartWork();
-                        BrowserShaders.Step();
+                        if (assembling != null) BrowserShaders.Step(voyage.Current.HuntPlan);
+                        else BrowserShaders.Step();
                         PageMemory.Measure("shaders");
                     }
 #endif

@@ -314,7 +314,11 @@ half Beside(float3 p)
 {
     half open = 1;
     [branch] if (distance(p, _LabGather.xyz) < _LabGather.w)
-        for (int k = 0; k < 8; k++)
+    {
+        // A lone person is common. Give the loop a uniform upper bound
+        // of one before it starts sampling the array at variable indices.
+        int count = _LabStand[1].y == -999 ? 1 : 8;
+        for (int k = 0; k < count; k++)
         {
             // FrameFacts.Standing packs active contacts before empty ones.
             if (_LabStand[k].y == -999) break;
@@ -325,6 +329,7 @@ half Beside(float3 p)
             half held = (.54 - .20 * trail) * exp(-.85 * near) + .28 * exp(-5 * near);
             open *= 1 - held * saturate(d.y > 0 ? 1.3 - 2.2 * d.y : 1.1 + .75 * d.y);
         }
+    }
     return open;
 }
 
@@ -353,7 +358,9 @@ Matter Settled(Matter m)
 
 half3 Shine(Matter m, float3 eye, half shade)
 {
+#if !defined(LABYRINTH_NO_DEPOSITS)
     [branch] if (_LabLand.x + _LabLand.y > 0) m = Settled(m);
+#endif
     float3 n = m.normal, l = _LabSun.xyz;
     float nl = dot(n, l), nv = max(.02, dot(n, eye));
     float3 h = normalize(l + eye);
@@ -449,7 +456,9 @@ half ShadowEdge(float3 at, half cascade)
 half KeyShade(float3 p, float3 n, half past)
 {
     _Roofed = UnderDeck(p + n * .044) ? 1 : RoofOver(p, n);
+#if !defined(LABYRINTH_NO_DEPOSITS)
     [branch] if (_LabLand.x + _LabLand.y > 0) _Dry = Dry(_Roofed, p.xz);
+#endif
     half facing = dot(n, _LabSun.xyz);
     [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;
     half fade = GetMainLightShadowFade(p);

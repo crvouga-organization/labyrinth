@@ -145,6 +145,11 @@ namespace Labyrinth.Rendering
         // the exposure. Fire and the luminous parts of a lamp stay visible.
         public bool LampsContribute => Values[Wet].Z > .30f;
 
+        // What lies on surfaces stays with the island. A passing front
+        // changes how much falls, even when the snow underfoot remains.
+        public bool SnowOrAsh { get; private set; }
+        internal static bool Deposits(in ThemeCard card) => card.Snow + card.Ash > 0;
+
         // The sun is drawn a little larger and dimmer than it is.
         const float SunPower = 20, MoonPower = .052f, Tipped = .38f;
         static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);
@@ -156,6 +161,7 @@ namespace Labyrinth.Rendering
         // The rules read the same card.
         public void Settle(in ThemeCard card)
         {
+            SnowOrAsh = Deposits(card);
             Values[Land] = new Vector4(card.Snow, card.Ash, 1, card.Cold ? 1 : 0);
             murk = card.Mist;
             litMist = -1;
