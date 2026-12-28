@@ -589,19 +589,27 @@ namespace Labyrinth.Checks
             Require(tiny.GroupFaces(counts, ref scratch) == tiny.Faces && counts[0] == 12 && scratch == ordered,
                     "tiny plank patch gained a draw or took the shared page");
 
-            // Three panels with the same geometry, each using its own
+            // Four panels with the same geometry, each using its own
             // cladding. Reorder them and ensure each range is still exact.
+            var shutter = new Fittings.Vertex(V.Zero, V.UnitX, 0x425769, 1);
             var plaster = new Fittings.Vertex(V.Zero, V.UnitX, 0xddccb0, 0, DistrictPanels.Plaster);
             var timber = wall.Corners[0];
-            var samples = new[] { new DistrictCorner(plaster, null), timber, new DistrictCorner(metal, null) };
-            Require(samples[0].Coat == Coating.Plaster && samples[1].Coat == Coating.Planks &&
-                    samples[2].Coat == Coating.Iron, "scan families and surface passes disagree");
-            var corners = Enumerable.Range(0, 9).Select(k => samples[k / 3]).ToArray();
-            var indices = Enumerable.Range(0, 9 * 160).Select(k => k % 9).ToArray();
+            var painted = new DistrictCorner(shutter, null);
+            var samples = new[] { painted, timber, new DistrictCorner(metal, null), new DistrictCorner(plaster, null) };
+            Require(painted.Coat == Coating.Paint &&
+                    samples[1].Coat == Coating.Planks && samples[2].Coat == Coating.Iron &&
+                    samples[3].Coat == Coating.Plaster, "scan families and surface passes disagree");
+            var corners = Enumerable.Range(0, 12).Select(k => samples[k / 3]).ToArray();
+            var indices = Enumerable.Range(0, 12 * 160).Select(k => k % 12).ToArray();
             grouped = new Shape(corners, indices).GroupFaces(counts);
             Require(counts[0] == 0 && counts[1] == 480 && counts[2] == 480 && counts[3] == 480 &&
-                    grouped.Select((index, i) => index == (3 + i / 480 * 3) % 9 + i % 3).All(x => x),
+                    counts[(int)Coating.Paint] == 480 &&
+                    grouped.Select((index, i) => index == (3 + i / 480 * 3) % 12 + i % 3).All(x => x),
                     "a grouped panel lost identity or winding");
+            corners[1] = timber;
+            new Shape(corners, indices).GroupFaces(counts);
+            Require(counts[0] == 480 && counts[(int)painted.Coat] == 0 && counts[(int)Coating.Planks] == 480,
+                    "a bare corner on a painted shutter changed the adjacent timber pass");
         }
 
         // Farther never means finer, and a level holds on at its edge.
@@ -660,8 +668,7 @@ namespace Labyrinth.Checks
             return Whole(f);
         }
 
-        static Shape Whole(Fittings part) =>
-            new Shape(part.Vertices.Select(v => new DistrictCorner(v, null)).ToArray(), part.Indices.ToArray());
+        static Shape Whole(Fittings part) => Shape.Fitted(part, null, null);
 
         static HashSet<V> Places(Shape shape) => new HashSet<V>(shape.Faces.Select(i => shape.Corners[i].Position));
 

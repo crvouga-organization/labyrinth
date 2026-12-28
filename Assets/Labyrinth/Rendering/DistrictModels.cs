@@ -147,7 +147,7 @@ namespace Labyrinth.Rendering
     {
         public readonly Shape[] Levels = new Shape[1 + Rendering.Levels.Errors.Length];
         public readonly Vector3 Low, High;
-        public readonly bool Plain = true, Earth;
+        public readonly bool Plain, Earth;
         // The same levels once somebody carried them off. No shapes are left then.
         public object[] Carried { get; private set; }
         public Model(Shape whole)
@@ -155,8 +155,7 @@ namespace Labyrinth.Rendering
             Levels[0] = whole;
             Earth = whole.Corners[0].Material == 7;
             Low = whole.Extent.Min; High = whole.Extent.Max;
-            for (int i = 0; i < whole.CornerCount; ++i)
-                if (!whole.Corners[i].Plain) { Plain = false; break; }
+            Plain = whole.Plain;
         }
 
         // A piece without them shows its whole self, so this can wait until
@@ -262,8 +261,7 @@ namespace Labyrinth.Rendering
             {
                 if (part.Indices.Count == 0 || made.ContainsKey(part)) continue;
                 int count = part.Vertices.Count;
-                var corners = TakeCorners(count);
-                for (int i = 0; i < count; i++) corners[i] = new DistrictCorner(part.Vertices[i], pigments);
+                var corners = Shape.FitCorners(part, pigments, TakeCorners(count));
                 yield return null;
                 foreach (var _ in Steps(part, new Shape(corners, count, part.Indices.ToArray()))) yield return null;
                 ReturnCorners(corners);

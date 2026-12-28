@@ -237,13 +237,23 @@ exercises the filter independently of the game.
 
 The offline chart supplies the original faces, dyes, panel cuts and
 weathering facts. After reduction, `Shape.GroupFaces` groups triangles
-whose three corners agree on the scan and material family. Timber,
-plaster and iron use the same shading equations with constants for the
-known inputs. Glass, openings, basins, the mill wheel and mixed triangles
-keep the general path. The vertex buffer, contact field, depth and shadow
-passes stay shared. Small groups stay together to bound the extra draws.
+whose three corners agree on the scan and material family. Bare and
+painted timber, plaster and iron use the same shading equations with
+constants for the known inputs. Glass, openings, basins, the mill wheel
+and mixed triangles keep the general path. The vertex buffer, contact
+field, depth and shadow passes stay shared. Small groups stay together
+to bound the extra draws.
 `LevelChecks` changes one corner, checks the winding and order in each
 range and checks a homogeneous wall and a tiny mixed patch.
+
+Use the same grouping for the woodland shop and launch hull. Keep the
+original local coordinates and one transform each. The lamp still needs
+the general pass. The shutters beside it can cover most of the view.
+Check the lamp, boards and hinges with `CounterChecks`. Compare frame
+intervals and GPU time while boarding and facing the shop window on
+foot. At the same resolution, check for changes to colour, lighting,
+depth and shadows. Count pixels by finish in a separate diagnostic run.
+Readback stalls the browser and invalidates that run for timing.
 
 Each finished `Shape` measures its local bounds in metres once. The
 spatial cut, level selection and mesh upload share that measurement.

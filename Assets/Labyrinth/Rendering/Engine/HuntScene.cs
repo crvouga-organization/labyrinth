@@ -108,7 +108,7 @@ namespace Labyrinth.Rendering
                     case SpotKind.Chime: Put(Shape(kind, Fittings.Chime)); break;
                     case SpotKind.Hut when plan.Hut != null:
                         var room = Fittings.Prop(spot.Kind, 0, plan);
-                        Put(Shape(kind, () => room));
+                        Put(meshes.Building("Woodland shop", room));
                         meshes.PlaceLight(room.WorkLight(), root, default);
                         break;
                     case SpotKind.Hearth:

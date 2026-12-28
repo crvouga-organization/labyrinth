@@ -430,7 +430,7 @@ Shader "Labyrinth/Tide and Timber"
             direct *= 1 - .63 * shade.b * cover;
         }
 
-        #if defined(_PLAIN) || defined(_PLANKS) || defined(_IRON) || defined(_PLASTER)
+        #if defined(_PLAIN) || defined(_PLANKS) || defined(_PAINTED) || defined(_IRON) || defined(_PLASTER)
             #define SIMPLE_SURFACE 1
         #endif
 
@@ -441,7 +441,7 @@ Shader "Labyrinth/Tide and Timber"
             float away = length(eye);
             eye /= max(1e-3, away);
             float3 n = normalize(i.normal);
-            #if defined(_PLANKS)
+            #if defined(_PLANKS) || defined(_PAINTED)
                 uint family = 1u;
             #elif defined(_IRON)
                 uint family = 2u;
@@ -492,6 +492,8 @@ Shader "Labyrinth/Tide and Timber"
                 // same Dress, contacts and light with a constant scan.
                 #if defined(_PLANKS)
                     uint skin = SKIN_PLANKS + 1u, bond = 0u;
+                #elif defined(_PAINTED)
+                    uint skin = SKIN_PAINT + 1u, bond = 0u;
                 #elif defined(_IRON)
                     uint skin = SKIN_IRON + 1u, bond = 0u;
                 #elif defined(_PLASTER)
@@ -699,7 +701,7 @@ Shader "Labyrinth/Tide and Timber"
             // _PLAIN is for meshes DistrictCorner.Plain accepts throughout.
             // It draws the same picture without carrying the water, glass and
             // skin code, which costs registers even where no pixel runs it.
-            #pragma multi_compile_local _ _FOLIAGE _PLAIN _PLANKS _IRON _PLASTER
+            #pragma multi_compile_local _ _FOLIAGE _PLAIN _PLANKS _IRON _PLASTER _PAINTED
             #pragma multi_compile_fragment _ LABYRINTH_KEY_ONLY
             #pragma multi_compile_fragment _ LABYRINTH_NO_DEPOSITS
             #pragma multi_compile_instancing

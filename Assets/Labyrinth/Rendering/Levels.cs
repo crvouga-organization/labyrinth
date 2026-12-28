@@ -29,6 +29,30 @@ namespace Labyrinth.Rendering
             Extent = bounds;
         }
 
+        // A building can have its own local frame. The room and its
+        // fittings must stay together when placed, even when their
+        // finishes are drawn separately.
+        public static DistrictCorner[] FitCorners(Fittings part, PigmentRows pigments, DistrictCorner[] page)
+        {
+            int count = part.Vertices.Count;
+            var corners = page != null && page.Length >= count ? page : new DistrictCorner[count];
+            for (int i = 0; i < count; ++i) corners[i] = new DistrictCorner(part.Vertices[i], pigments);
+            return corners;
+        }
+
+        public static Shape Fitted(Fittings part, PigmentRows pigments, DistrictCorner[] page) =>
+            new Shape(FitCorners(part, pigments, page), part.Vertices.Count, part.Indices.ToArray());
+
+        public bool Plain
+        {
+            get
+            {
+                for (int i = 0; i < CornerCount; ++i)
+                    if (!Corners[i].Plain) return false;
+                return true;
+            }
+        }
+
         // One lamp or pane of glass must not make a whole deck shade as if
         // it could be either. Separate complete triangles at upload, after
         // reduction. Keep the original topology, seams and level thresholds.

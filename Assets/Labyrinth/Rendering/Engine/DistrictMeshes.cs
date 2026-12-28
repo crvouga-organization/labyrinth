@@ -27,6 +27,7 @@ namespace Labyrinth.Rendering
         readonly ILayeredIsland water;
         readonly HashSet<Mesh> cutouts = new HashSet<Mesh>();
         readonly HashSet<Mesh> plain = new HashSet<Mesh>();
+        readonly Dictionary<Mesh, Material[]> grouped = new Dictionary<Mesh, Material[]>();
         readonly HashSet<Mesh> detail = new HashSet<Mesh>();
         readonly List<(MeshRenderer Renderer, Vector3 Center, Vector3 Half, bool Visible)> meadow =
             new List<(MeshRenderer, Vector3, Vector3, bool)>();
@@ -208,7 +209,7 @@ namespace Labyrinth.Rendering
                     return variant;
                 }
                 var whole = new[] { material, Scan("Planks", "_PLANKS"), Scan("Iron", "_IRON"),
-                    Scan("Plaster", "_PLASTER"), Plain };
+                    Scan("Plaster", "_PLASTER"), Scan("Painted timber", "_PAINTED"), Plain };
                 // Paint each finish separately, but a shadow or the depth
                 // buffer sees a single solid object. Material pass switches
                 // take LightMode tags, including the custom depth pass.
@@ -246,6 +247,16 @@ namespace Labyrinth.Rendering
         public Mesh Upload(Chunk chunk, Transform parent, Vector3 origin)
         {
             var source = new ChunkCorners(chunk, pigments, pennants, water);
+            // The hull can fill the screen when boarding. The small
+            // moving parts of the davit don't warrant more draws.
+            if (chunk.Davit == TenderPart.Cutter && chunk.LeafCorners.Length == 0 && !chunk.PlantDetail &&
+                chunk.Vertices[0].Material != 7)
+            {
+                var corners = source.Length <= page.Length ? page : new DistrictCorner[source.Length];
+                for (int i = 0; i < source.Length; ++i) corners[i] = source[i];
+                PlaceLights(chunk, parent, origin);
+                return Group("District " + Count, new Shape(corners, source.Length, chunk.Indices));
+            }
             var mesh = Begin("District " + Count, source.Length, chunk.Indices.Length);
             if (chunk.LeafCorners.Length != 0) cutouts.Add(mesh);
             if (chunk.PlantDetail) detail.Add(mesh);
@@ -267,6 +278,19 @@ namespace Labyrinth.Rendering
             if (simple) plain.Add(mesh);
             mesh.SetIndices(chunk.Indices, MeshTopology.Triangles, 0, false);
             return Complete(mesh, extent);
+        }
+
+        public Mesh Building(string name, Fittings room) => Group(name, Shape.Fitted(room, pigments, page));
+
+        // A single renderer, with no spatial cut or distance swaps. The
+        // last range still covers the exact silhouette for depth and sun.
+        Mesh Group(string name, Shape whole)
+        {
+            var batch = Upload(name, whole);
+            bool simple = whole.Plain;
+            if (batch.Mask != 1) grouped.Add(batch.Mesh, Bindings(batch, simple ? Plain : material));
+            else if (simple) plain.Add(batch.Mesh);
+            return batch.Mesh;
         }
 
         // The same surface in pieces, each whole until its far levels are made.
@@ -507,6 +531,7 @@ namespace Labyrinth.Rendering
             bool leaves = cutouts.Contains(mesh);
             var renderer = Node(mesh, parent, local, Ground && ground.Contains(mesh) ? Ground :
                 leaves ? Foliage : plain.Contains(mesh) ? Plain : material, shadows);
+            if (grouped.TryGetValue(mesh, out var finishes)) renderer.sharedMaterials = finishes;
             // During assembly the district root is still inactive. The
             // meadow never moves after it is placed.
             if (detail.Contains(mesh))
@@ -648,6 +673,7 @@ namespace Labyrinth.Rendering
         {
             cutouts.Clear();
             plain.Clear();
+            grouped.Clear();
             detail.Clear();
             ground.Clear();
             page = null;
