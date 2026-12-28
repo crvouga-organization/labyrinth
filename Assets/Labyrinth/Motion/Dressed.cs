@@ -35,7 +35,9 @@ namespace Labyrinth.Motion
         internal readonly float Girth;
         public readonly float Height;
 
-        public Dressed(Figure figure, BodyShape shape, Look look)
+        public Dressed(Figure figure, BodyShape shape, Look look) : this(figure, shape, look, true) { }
+
+        internal Dressed(Figure figure, BodyShape shape, Look look, bool sleeves)
         {
             Height = shape.Height;
             Marks = figure.Marks(look.Build);
@@ -52,7 +54,7 @@ namespace Labyrinth.Motion
             if (corners > ushort.MaxValue) throw new InvalidOperationException("Too many clothes.");
             Corners = new FigureCorner[corners];
             for (int l = 0; l < faces.Length; l++) Faces[l] = new ushort[faces[l]];
-            var arms = new List<ushort>();
+            var arms = sleeves ? new List<ushort>() : null;
             var next = new int[Figure.Levels];
             int first = 0, sling = -1, apron = -1;
             float age = look.Build[figure.Morph("old")];
@@ -85,13 +87,16 @@ namespace Labyrinth.Motion
                         for (int k = 0; k < 3; k++) Faces[l][next[l]++] = (ushort)(first + from[i + k]);
                     }
                 }
-                var near = piece.Faces[0];
-                for (int i = 0; i < near.Length; i += 3)
-                    if (OnArm(piece, near[i]) && OnArm(piece, near[i + 1]) && OnArm(piece, near[i + 2]))
-                        for (int k = 0; k < 3; k++) arms.Add((ushort)(first + near[i + k]));
+                if (arms != null)
+                {
+                    var near = piece.Faces[0];
+                    for (int i = 0; i < near.Length; i += 3)
+                        if (OnArm(piece, near[i]) && OnArm(piece, near[i + 1]) && OnArm(piece, near[i + 2]))
+                            for (int k = 0; k < 3; k++) arms.Add((ushort)(first + near[i + k]));
+                }
                 first += piece.Count;
             }
-            Arms = arms.ToArray();
+            Arms = arms?.ToArray() ?? Array.Empty<ushort>();
             for (int l = 0; l < faces.Length; l++) Array.Resize(ref Faces[l], next[l]);
             float hips = Marks[(int)Joint.ThighL].Y;
             foreach (ref readonly var v in Corners.AsSpan())

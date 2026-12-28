@@ -888,6 +888,16 @@ movement, departure and a change to night clothes with
 `./lab check presentation people`. Compare the number of draws and
 triangles for the eye and sun on both sides of a walk through town.
 
+Fit a resident's whole body at every distance, but only collect a
+separate first-person sleeve mesh for crew. Each outfit uses one
+temporary index per source corner. Assign indices in triangle order
+and copy each referenced corner once per level, clearing its index
+for the next level. The fixed joint lists determine the three remaps
+for distance and the left and right sleeves. The person's dimensions
+still determine the shoulder axes and the cut at the underarm.
+Check the corner order, weights and surfaces against the dressed body
+for both day and night clothes in the same people check.
+
 The local open arm and the gripping arm share their cut and bones.
 The first time a weapon is held, skin the right palm and fingers once
 to measure their distance and facing against the 20 mm shaft radius.

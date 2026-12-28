@@ -26,18 +26,24 @@ namespace Labyrinth.Motion
             public readonly FigureCorner[] Corners;
             public readonly ushort[] Faces;
 
-            internal Cut(FigureCorner[] from, ushort[] faces)
+            internal Cut(FigureCorner[] from, ushort[] faces, ushort[] place)
             {
-                var place = new ushort[from.Length];
                 int count = 0;
-                foreach (ushort f in faces) if (place[f] == 0) place[f] = (ushort)++count;
-                Corners = new FigureCorner[count];
                 Faces = new ushort[faces.Length];
                 for (int i = 0; i < faces.Length; i++)
                 {
-                    int at = place[faces[i]] - 1;
-                    Corners[at] = from[faces[i]];
-                    Faces[i] = (ushort)at;
+                    ref ushort slot = ref place[faces[i]];
+                    if (slot == 0) slot = (ushort)++count;
+                    Faces[i] = (ushort)(slot - 1);
+                }
+                // Preserve first-use order, copy each shared corner once and
+                // leave the table empty for the next cut of this same body.
+                Corners = new FigureCorner[count];
+                for (int i = 0; i < place.Length; i++)
+                {
+                    if (place[i] == 0) continue;
+                    Corners[place[i] - 1] = from[i];
+                    place[i] = 0;
                 }
             }
         }
@@ -83,23 +89,26 @@ namespace Labyrinth.Motion
             IsCrew = crew;
             Hide = look.Hide;
             Night = this;
-            Body = new Dressed(figure, shape, look);
-            for (int l = 0; l < Levels.Length; l++) Levels[l] = new Cut(Body.Corners, Body.Faces[l]);
+            Body = new Dressed(figure, shape, look, crew);
+            var place = new ushort[Body.Corners.Length];
+            for (int l = 0; l < Levels.Length; l++) Levels[l] = new Cut(Body.Corners, Body.Faces[l], place);
             // Nobody sees fingers or eyes move from there. Their bones rest.
             var far = Levels[Levels.Length - 1].Corners;
-            for (int i = 0; i < far.Length; i++) far[i].Bones = Joined(far[i].Bones, Mitten);
+            for (int i = 0; i < far.Length; i++) far[i].Bones = Joined(far[i].Bones, Distant);
             // Fit the back, hands and heels to a real mattress before
             // the packed outfit can discard its high-resolution corners.
             Bedding = new SleepFit(this);
             if (!crew) return;
-            Sleeves = new Cut(Body.Corners, Body.Arms);
+            Sleeves = new Cut(Body.Corners, Body.Arms, place);
             var arms = Sleeves.Corners;
             var open = Rim(Sleeves.Faces, arms.Length);
+            var leftAxis = Vector3.Normalize(Body.Marks[(int)Joint.ArmL] - Body.Marks[(int)Joint.ForeL]);
+            var rightAxis = Vector3.Normalize(Body.Marks[(int)Joint.ArmR] - Body.Marks[(int)Joint.ForeR]);
             for (int i = 0; i < arms.Length; i++)
             {
                 bool right = arms[i].At.X > 0;
                 var shoulder = Body.Marks[(int)(right ? Joint.ArmR : Joint.ArmL)];
-                var axis = Vector3.Normalize(shoulder - Body.Marks[(int)(right ? Joint.ForeR : Joint.ForeL)]);
+                var axis = right ? rightAxis : leftAxis;
                 var from = arms[i].At - shoulder;
                 // The underarm seam sits below the joint. Finish the cut
                 // level with it, or the hollow end shows in the picture.
@@ -111,8 +120,7 @@ namespace Labyrinth.Motion
                     along = 0;
                 }
                 if (along >= 0) Cap = MathF.Max(Cap, from.Length());
-                uint upper = (uint)(right ? Joint.ArmR : Joint.ArmL);
-                arms[i].Bones = Joined(arms[i].Bones, bone => Dressed.Limb(bone) ? bone : upper);
+                arms[i].Bones = Joined(arms[i].Bones, right ? RightSleeve : LeftSleeve);
             }
         }
 
@@ -128,7 +136,8 @@ namespace Labyrinth.Motion
         // Corners on an edge with a triangle on one side only.
         internal static bool[] Rim(ushort[] faces, int corners)
         {
-            var sides = new Dictionary<int, int>();
+            // Most edges occur in two triangles.
+            var sides = new Dictionary<int, int>(faces.Length / 2 + corners / 8);
             for (int i = 0; i < faces.Length; i++)
             {
                 int a = faces[i], b = faces[i % 3 == 2 ? i - 2 : i + 1], key = Math.Min(a, b) << 16 | Math.Max(a, b);
@@ -148,7 +157,19 @@ namespace Labyrinth.Motion
             bone >= (uint)Joint.FingersR ? (uint)Joint.HandR : bone >= (uint)Joint.FingersL ? (uint)Joint.HandL :
             bone >= (uint)Joint.Jaw && bone <= (uint)Joint.LipR ? (uint)Joint.Head : bone;
 
-        static uint Joined(uint bones, Func<uint, uint> to) =>
-            to(bones & 255) | to((bones >> 8) & 255) << 8 | to((bones >> 16) & 255) << 16 | to(bones >> 24) << 24;
+        // Joint names and the cuts they belong to are common to every rig.
+        static readonly uint[] Distant = Map(Mitten);
+        static readonly uint[] LeftSleeve = Map(b => Dressed.Limb(b) ? b : (uint)Joint.ArmL);
+        static readonly uint[] RightSleeve = Map(b => Dressed.Limb(b) ? b : (uint)Joint.ArmR);
+
+        static uint[] Map(Func<uint, uint> to)
+        {
+            var joints = new uint[Figure.Bones];
+            for (uint i = 0; i < joints.Length; i++) joints[i] = to(i);
+            return joints;
+        }
+
+        static uint Joined(uint bones, uint[] to) =>
+            to[bones & 255] | to[(bones >> 8) & 255] << 8 | to[(bones >> 16) & 255] << 16 | to[bones >> 24] << 24;
     }
 }

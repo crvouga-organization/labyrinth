@@ -50,6 +50,8 @@ namespace Labyrinth.Checks
                 outlines.Add(Outline(cut, 0, 1));
                 faces.Add(Outline(cut, .87f, .96f));
                 CheckCorners(cut, who);
+                CheckCuts(cut);
+                if (cut.Night != cut) CheckCuts(cut.Night);
                 float strain = CheckStrain(cut, ref skirt, out string at);
                 if (strain > stretch) { stretch = strain; worst = who + " " + at; }
             }
@@ -227,6 +229,37 @@ namespace Labyrinth.Checks
                 n++;
             }
             return sum / Math.Max(1, n);
+        }
+
+        static void CheckCuts(Outfit outfit)
+        {
+            var body = outfit.Body;
+            Require((body.Arms.Length > 0) == outfit.IsCrew && (outfit.Sleeves != null) == outfit.IsCrew,
+                "only a sailor needs the first-person cut");
+            for (int l = 0; l < outfit.Levels.Length; l++) Check(outfit.Levels[l], body.Faces[l]);
+            if (outfit.IsCrew) Check(outfit.Sleeves, body.Arms);
+
+            void Check(Outfit.Cut cut, ushort[] source)
+            {
+                var order = new Dictionary<ushort, int>();
+                Require(cut.Faces.Length == source.Length, "cut lost triangles");
+                for (int i = 0; i < source.Length; i++)
+                {
+                    ushort corner = source[i];
+                    if (!order.TryGetValue(corner, out int index))
+                    {
+                        index = order.Count;
+                        order.Add(corner, index);
+                        var a = body.Corners[corner];
+                        var b = cut.Corners[index];
+                        Require(a.Weights == b.Weights && a.Kind == b.Kind && a.Normal == b.Normal &&
+                            a.Colour == b.Colour && a.Weave == b.Weave && (cut == outfit.Sleeves || a.At == b.At),
+                            "cut borrowed a corner from a different level");
+                    }
+                    Require(cut.Faces[i] == index, "corner order changed");
+                }
+                Require(cut.Corners.Length == order.Count, "cut kept unused corners");
+            }
         }
 
         static void CheckCorners(Outfit cut, string who)
