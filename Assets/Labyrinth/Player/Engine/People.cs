@@ -204,6 +204,7 @@ namespace Labyrinth.Player
                 if (!person.Poses.Due(actor, dt, Time.frameCount, carrying, near, person.View.Unseen,
                                       person.View.BetweenPoses, out float passed))
                 {
+                    if (person.Poses.Follow(pose, out var pelvis)) person.View.PlacePelvis(pelvis);
                     person.Seen = true;
                     continue;
                 }
@@ -234,6 +235,7 @@ namespace Labyrinth.Player
                                                who.Height, guest.Pose, current.Island);
                     }
                 var shown = person.Solve(input, carrying, frame, passed);
+                person.Poses.Anchor(pose, shown.Pelvis);
                 person.View.Wear(person.Motion.Clothing(worn));
                 person.Draw(shown, null, frame, shade);
                 if (carrying || !near) continue;

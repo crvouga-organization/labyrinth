@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Player;
 
@@ -40,6 +41,24 @@ namespace Labyrinth.Checks
                 elapsed += seconds;
             }
             Require(solved == 30 && MathF.Abs(elapsed - 1) < .00001f, "distant work lost time between poses");
+
+            // A distant walker climbs a bank. The rig can hold the pose
+            // between samples but the person must keep travelling.
+            var walker = new ResidentPoses();
+            var hips = new Vector3(.03125f, .875f, -.015625f);
+            for (int i = 0; i < 30; i++)
+            {
+                var here = new PropPose(new Point(100, i / 16f), i / 64f);
+                var next = new PropPose(new Point(100, (i + 1) / 16f), (i + 1) / 64f);
+                var half = ViewFrame.Interpolate(here, next, .5f);
+                Require(walker.Due(actor, dt, 2 * i, false, false, false, false, out _), "missed a full pose");
+                var pelvis = new Vector3(100, here.Bottom, here.At.Z) + hips;
+                walker.Anchor(here, pelvis);
+                Require(!walker.Due(actor, dt, 2 * i + 1, false, false, false, true, out _) &&
+                        walker.Follow(half, out var between) && between == pelvis + new Vector3(0, 1f / 128, 1f / 32) &&
+                        !walker.Follow(half, out _), "distant walker held position or moved twice");
+                hips.X = -hips.X;
+            }
             Require(!ResidentPoses.ShowsTools(new Point(45.01f, 0), default) &&
                 ResidentPoses.ShowsTools(new Point(27, 36), default), "hand prop reach changed");
             Require(!clock.Due(actor, dt, 0, false, false, true, false, out _) &&

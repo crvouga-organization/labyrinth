@@ -853,7 +853,13 @@ wrap and the final small steps of a gaze in the presentation suite.
 The distant rig holds each pose for two frames. Stagger those updates
 by the row of the rig. Beyond the 45 m hand-prop range a visible
 resident can reuse the same pose for those two frames, including its
-support calculation. Pass the elapsed seconds to the next pose. Keep
+support calculation. Keep the pelvis offset from the last solve in
+metres. Apply it to the interpolated position and floor height even
+on a frame that holds the limbs. Update the mesh bounds and bone
+texture together. In a fixed deck view, track the last texel of each
+moving resident's bone row. Look for repeated origins followed by a
+double step. The controls check climbs a bank at 60 Hz with 30 poses
+per second. Pass the elapsed seconds to the next pose. Keep
 updating a load, a cup in motion or a resident just coming into view.
 This decision affects drawing only. It has no bearing on the room,
 the listener or an inhabitant's own sight.

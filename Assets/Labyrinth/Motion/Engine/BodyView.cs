@@ -144,6 +144,19 @@ namespace Labyrinth.Motion
         // supplying this pose can use the same decision before solving it.
         public bool BetweenPoses => posed && level == 2 && ((Time.frameCount + row) & 1) != 0;
 
+        // A held pose can still travel. Keep the group's bounds and the
+        // origin in the bone texture together on every step of that travel.
+        public void PlacePelvis(N3 pelvis)
+        {
+            if (group == null) { root.transform.position = V(pelvis); return; }
+            if (!group.Figures.Move(row, pelvis))
+            {
+                group.Figures.Remove(row);
+                group = crowd.Join(cut, row, pelvis);
+            }
+            crowd.Origin(row, pelvis);
+        }
+
         public void Show(in BodyPose pose, Vector3 viewer, Camera eye = null)
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
@@ -173,16 +186,7 @@ namespace Labyrinth.Motion
                 }
                 posed = false;
             }
-            if (group == null) root.transform.position = at;
-            else
-            {
-                if (!group.Figures.Move(row, pose.Pelvis))
-                {
-                    group.Figures.Remove(row);
-                    group = crowd.Join(cut, row, pose.Pelvis);
-                }
-                crowd.Origin(row, pose.Pelvis);
-            }
+            PlacePelvis(pose.Pelvis);
             bool sees = Outfit.OwnArms(firstPerson, pose.Life), armed = pose.SpearAxis.LengthSquared() > .5f;
             if (arms && arms.activeSelf != sees) arms.SetActive(sees);
             if (spear)
