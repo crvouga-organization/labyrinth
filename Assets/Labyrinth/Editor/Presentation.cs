@@ -40,7 +40,9 @@ namespace Labyrinth.Editor
             pipeline.useSRPBatcher = true;
             pipeline.renderScale = 1f;
             // Leaves are cut out by coverage, which needs the samples.
-            pipeline.msaaSampleCount = 4;
+            // Match the Web player's default scene on the loading page.
+            // Otherwise each voyage replaces every multisampled target twice.
+            pipeline.msaaSampleCount = web ? 2 : 4;
             // Every surface develops its own colour for the screen.
             pipeline.supportsHDR = false;
             pipeline.mainLightShadowmapResolution = 4096;
