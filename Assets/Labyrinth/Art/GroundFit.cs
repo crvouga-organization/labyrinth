@@ -517,7 +517,7 @@ namespace Labyrinth.Art
             }
 
             bool OnBed(float px, float pz) => beds.Contains(((int)Floor(px*.5f),(int)Floor(pz*.5f)));
-            void Patch(int a, int b, int c, int d, bool contact)
+            int Patch(int a, int b, int c, int d, bool contact, int firstRow = 0)
             {
                 float x0 = vertices[a].X, z0 = vertices[a].Z;
                 float w = vertices[c].X-x0, h = vertices[c].Z-z0;
@@ -533,7 +533,11 @@ namespace Labyrinth.Art
                 }
                 if (contact ? OnBed(x0,z0) : fine[a])
                 {
-                    for (int row = 0; row < nz; row++)
+                    // Each two-metre station can reach a finer bed or
+                    // the mouth of a cave. Stop only between complete
+                    // rows. The next row reuses the same bank and cuts.
+                    int end = contact || !(near[a] || opening) ? nz : System.Math.Min(nz,firstRow+4);
+                    for (int row = firstRow; row < end; row++)
                     for (int col = 0; col < nx; col++)
                     {
                         int lo = AtGrid(col,row), hi = AtGrid(col+1,row+1);
@@ -548,7 +552,7 @@ namespace Labyrinth.Art
                             TerrainFace(lo,nw,hi); TerrainFace(lo,hi,se);
                         }
                     }
-                    return;
+                    return end == nz ? 0 : end;
                 }
                 if (graded && !contact && wide[a])
                 {
@@ -556,7 +560,7 @@ namespace Labyrinth.Art
                     for (int j = 0; j < nz; j += 2)
                     for (int i = 0; i < nx; i += 2)
                         Square(AtGrid(i,j),AtGrid(i,j+2),AtGrid(i+2,j+2),AtGrid(i+2,j),i,j);
-                    return;
+                    return 0;
                 }
                 // Stitch the four-metre face to adjacent two-metre
                 // profiles before testing both sides for a change of grade.
@@ -596,9 +600,9 @@ namespace Labyrinth.Art
                 uint north = EdgeCuts(b,c,nx,b,false,x0,vertices[c].Z);
                 if ((left | right | south | north) == 0)
                 {
-                    if (!contact && !measured && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return;
+                    if (!contact && !measured && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return 0;
                     TerrainFace(a,b,c); TerrainFace(a,c,d);
-                    return;
+                    return 0;
                 }
                 // A new bank edge must also split the water on both sides.
                 if (graded && !contact && rivers != null) catchment = a;
@@ -625,7 +629,7 @@ namespace Labyrinth.Art
                             hi = next;
                         }
                     }
-                    return;
+                    return 0;
                 }
                 int center = Extra(x0+w*.5f,z0+h*.5f);
                 int previous = a;
@@ -646,6 +650,7 @@ namespace Labyrinth.Art
                 for (int k = nx-1; k > 0; k--)
                     if ((south & (1u << k)) != 0) Edge(AtGrid(k,0));
                 Edge(a);
+                return 0;
             }
             yield return null;
             for (int j = 1; j+2 < z.Length; j++)
@@ -663,7 +668,12 @@ namespace Labyrinth.Art
                                 fine[a-1] || fine[a+1] || fine[a-stride] || fine[b]) ? a : -1;
                     opening = hollows != null && hollows.Select(a);
                     measured = survey != null && survey.Present(a);
-                    Patch(a,b,b+1,a+1,false);
+                    int row = 0;
+                    while ((row = Patch(a,b,b+1,a+1,false,row)) != 0)
+                    {
+                        yield return null;
+                        start = indices.Count;
+                    }
                     if (cells != null) cells[a+1] = indices.Count;
                     // A single row can cross many tightly fitted banks.
                     if (indices.Count-start >= 3*2048)

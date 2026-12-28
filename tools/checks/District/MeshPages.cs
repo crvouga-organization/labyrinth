@@ -9,8 +9,37 @@ namespace Labyrinth.Checks
 {
     internal static partial class DistrictChecks
     {
+        static void CheckLaneDistance(IIsland island)
+        {
+            var road = island.Road;
+            var bed = RoadBed.For(island);
+            Require(road.Count > 9, "road fixture needs more than one group of bends");
+            // Include group boundaries, the ends and points just inside
+            // and outside both a close verge and a long terrain query.
+            foreach (float limit in new[] { 3f, 29f, 141f })
+            for (int i = 1; i < road.Count; i++)
+            {
+                Point leg = road[i]-road[i-1];
+                if (leg.Squared == 0) continue;
+                foreach (float offset in new[] { -limit-.01f, -limit, 0, limit-.01f, limit+.01f })
+                {
+                    Point p = road[i]+leg.Unit.Right*offset;
+                    float best = limit*limit;
+                    for (int j = 1; j < road.Count; j++)
+                    {
+                        var span = road[j]-road[j-1];
+                        var rel = p-road[j-1];
+                        var d = rel-span*Rules.Clamp(rel.Dot(span)/MathF.Max(.00001f,span.Squared),0,1);
+                        best = MathF.Min(best,d.Squared);
+                    }
+                    Require(bed.Distance(p,limit) == MathF.Sqrt(best), "road grouping missed a nearer leg");
+                }
+            }
+        }
+
         static void CheckWallPages(IIsland island)
         {
+            CheckLaneDistance(island);
             var shop = new Workshop(island);
             // Pairs of samples on a seam can agree in position and differ
             // in water height. Only the unused seabed should disappear.
@@ -38,7 +67,7 @@ namespace Labyrinth.Checks
                 var indices = Enumerable.Repeat(faces, repeats).SelectMany(f => f).ToArray();
                 var expected = new Chunk(0, corners, indices, weights);
                 shop.IndependentCorners(expected);
-                var steps = shop.WeldWalls().ToArray();
+                var steps = shop.WeldSteps().ToArray();
                 Require(steps.Length > 1 && steps.Take(steps.Length - 1).All(c => c == null) &&
                         Same(expected, steps.Last()), "interrupted masonry changed a corner, seam or wind weight");
                 shop.IndependentCorners(expected);
@@ -62,7 +91,9 @@ namespace Labyrinth.Checks
                 var axis = new float[] { -5,-4,4,5 };
                 var edges = new int[16];
                 edges[6] = 6;
-                new Workshop.GroundGrid(mesh, axis, axis, edges, null, null).RoadBed(atlas, frame);
+                var grid = new Workshop.GroundGrid(mesh, axis, axis, edges, null, null);
+                foreach (var step in grid.RoadSteps(atlas, frame))
+                    Require(step == null, "a road exposed a partial ground mesh");
                 return mesh;
             }
             var faint = road;
@@ -84,6 +115,14 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
+        Chunk TakeGround()
+        {
+            var parts = GroundSteps().ToArray();
+            if (parts.Length < 2 || parts.Last() == null || parts.Take(parts.Length - 1).Any(p => p != null))
+                throw new InvalidOperationException("An unfinished ground mesh escaped a loading step");
+            return parts.Last();
+        }
+
         internal Chunk Seam(Vertex[] points, int[] triangles)
         {
             stages = new MeshPages<float>();

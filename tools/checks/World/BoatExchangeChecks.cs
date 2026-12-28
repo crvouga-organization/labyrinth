@@ -69,7 +69,13 @@ namespace Labyrinth.Checks
             Chunk Mesh(IIsland chart, TradeStand fit)
             {
                 var art = new Workshop(chart);
-                art.BoatExchange(fit);
+                int pauses = 0;
+                foreach (var part in art.ExchangeSteps(fit))
+                {
+                    Check(part == null, "partial trading berth escaped before the village was ready");
+                    pauses++;
+                }
+                Check(pauses >= 1, "trading berth did not yield");
                 Chunk body = art.Take();
                 Check(body.Indices.Length / 3 <= 6000 && body.Group == 0 &&
                       body.Vertices.Any(v => new Point(v.X,v.Z).Distance(fit.Slot) < .09f &&

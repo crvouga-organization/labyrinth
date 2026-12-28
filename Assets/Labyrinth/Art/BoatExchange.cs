@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
@@ -8,7 +9,7 @@ namespace Labyrinth.Art
     {
         // An empty berth after a delivery. The same painted rail, banded
         // fender and tarred line travel with the chest up the bank.
-        internal void BoatExchange(TradeStand stand)
+        internal IEnumerable<Chunk> ExchangeSteps(TradeStand stand)
         {
             V n = At(stand.Forward,0), u = V.Cross(Y,n);
             V basePoint = At(stand.Center,stand.Level(island));
@@ -40,8 +41,10 @@ namespace Labyrinth.Art
             Cord(sill+Y*.206f+outboard*.08f,coil+Y*.104f,0,.016f,Hemp,2);
             Spar(coil+Y*.083f,coil+Y*.226f,.028f,.031f,Red,Cloth,6);
 
+            yield return null;
             if (!stand.Outboard) UnloadingCloth(stand);
-            if (!stand.Present) return;
+            if (!stand.Present) yield break;
+            yield return null;
 
             foreach (int end in Sides)
             {
@@ -66,7 +69,9 @@ namespace Labyrinth.Art
                 Spar(bolt,bolt+n*.015f,.027f,.026f,Brass,Metal,6);
             }
             SailCover(stand,basePoint,n,u);
+            yield return null;
             SeaChest(basePoint,n,u);
+            yield return null;
             V mouth = At(stand.Slot,stand.SlotY(island));
             JobBox(mouth,n,u);
             BiscuitTray(basePoint+Y*.89f-u*(.193f*stand.MailSide)+n*.052f,n,u);

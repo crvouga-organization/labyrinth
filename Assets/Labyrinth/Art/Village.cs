@@ -45,8 +45,9 @@ namespace Labyrinth.Art
                         {
                             int address = order[next++];
                             House(plots[address],address);
+                            yield return null;
                         }
-                        yield return Take();
+                        foreach (var step in WeldSteps()) yield return step;
                         Climbers();
                     }
                 }
@@ -54,6 +55,7 @@ namespace Labyrinth.Art
             else
                 for (int i = 0; i < plots.Count; i++) House(plots[i],i);
             FitFarm();
+            yield return null;
             townGrid = null;
             var port = island.Port;
             Bridge(port.Bridge);
@@ -94,8 +96,9 @@ namespace Labyrinth.Art
                 if (stand.Present && !stand.Exchange) StreetStand(stand, atlas);
             }
             else Stall(Ground(port.Market),At(face,0),!port.Abandoned);
-            if (stand.Exchange) BoatExchange(stand);
-            yield return Take();
+            if (stand.Exchange)
+                foreach (var step in ExchangeSteps(stand)) yield return step;
+            foreach (var step in WeldSteps()) yield return step;
             Climbers();
         }
 

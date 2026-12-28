@@ -33,21 +33,7 @@ namespace Labyrinth.Art
         // Distance in world metres, capped to avoid sampling distant lanes.
         // The finer contact fans, the open country and the verge all use the
         // surveyed centreline even where no coarse grid sample hits it.
-        float LaneDistance(Point p, float limit)
-        {
-            float nearest = limit*limit;
-            var road = island.Road;
-            for (int i = 1; i < road.Count; i++)
-            {
-                Point a = road[i-1], b = road[i];
-                if (p.X < Min(a.X,b.X)-limit || p.X > Max(a.X,b.X)+limit ||
-                    p.Z < Min(a.Z,b.Z)-limit || p.Z > Max(a.Z,b.Z)+limit) continue;
-                Point ab = b-a, rel = p-a;
-                var offset = rel-ab*Rules.Clamp(rel.Dot(ab)/Max(.00001f,ab.Squared),0,1);
-                nearest = Min(nearest,offset.Squared);
-            }
-            return Sqrt(nearest);
-        }
+        float LaneDistance(Point p, float limit) => (roadBed ??= RoadBed.For(island)).Distance(p,limit);
 
         RoadBed roadBed;
         float Compacted(Point p, in Surface s, bool scatter = false)
@@ -96,7 +82,7 @@ namespace Labyrinth.Art
         // Surveyed communities claim their fitted supports once. Archived
         // charts without a succession layer retain the historical verge.
         partial void FitCommunities(GroundGrid grid, ref bool fitted);
-        partial void SetStoneGrid(GroundGrid grid);
+        partial void SetStoneGrid(GroundGrid grid, ref IEnumerable<Chunk> steps);
         Chunk atlasRock, bedRock;
         MeshPages<float> stages;
 
@@ -143,7 +129,11 @@ namespace Labyrinth.Art
             var rivers = this.rivers;
             // Each of these makes and drops much. A browser clears it away in
             // between, or its memory grows for all of it at once.
-            var ground = HasMesh ? TakeGround() : null;
+            Chunk ground = null;
+            if (HasMesh)
+                foreach (var part in GroundSteps())
+                    if (part == null) yield return null;
+                    else ground = part;
             stages = null;
             yield return null;
             var grid = new GroundGrid(ground,x,z,cells,samples,wet,rivers);
@@ -151,8 +141,20 @@ namespace Labyrinth.Art
             Dictionary<Point,JointBlock> rocks = null;
             if (ground != null && cells != null && island is ILayeredIsland { Atlas: { } atlas })
             {
-                SetStoneGrid(grid);
-                if (atlas.JointedRock) rocks = grid.RockContacts(island,IslandRelief.For(island).Rocks);
+                IEnumerable<Chunk> beds = null;
+                SetStoneGrid(grid,ref beds);
+                if (beds != null)
+                    foreach (var step in beds) yield return step;
+                if (atlas.JointedRock)
+                {
+                    // Ground packing has finished with the corner numbers.
+                    // Mark each distinct contact in those slots instead.
+                    ClearSlots(ground.Vertices.Length);
+                    rocks = new Dictionary<Point,JointBlock>();
+                    foreach (var step in grid.RockContacts(island, IslandRelief.For(island).Rocks, slots, rocks))
+                        yield return step;
+                    if (rocks.Count == 0) rocks = null;
+                }
                 yield return null;
             }
             if (ground != null && parts != null)
@@ -162,10 +164,12 @@ namespace Labyrinth.Art
             }
             if (ground != null) yield return ground;
 
-            WaterSheet(grid,x,z,samples,wet,depth,rivers,rocks);
+            foreach (var step in WaterSheet(grid,x,z,samples,wet,depth,rivers,rocks))
+                yield return step;
             if (HasMesh) yield return Take(2);
             bool communities = false;
-            if (geology != null && ground != null) FitRock(grid);
+            if (geology != null && ground != null)
+                foreach (var step in RockSteps(grid)) yield return step;
             yield return null;
             if (parts != null && ground != null)
             {
@@ -241,17 +245,27 @@ namespace Labyrinth.Art
             if (parts != null && ground != null && !communities && geology == null) SurveyVerge(grid);
         }
 
-        void WaterSheet(GroundGrid grid, float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth,
+        IEnumerable<Chunk> WaterSheet(GroundGrid grid, float[] x, float[] z, Surface[] samples, bool[] wet, float[] depth,
                         RiverBed rivers, Dictionary<Point,JointBlock> rocks)
         {
             int stride = x.Length;
             // One connected water sheet for the sea and the mouth. Never stretch
             // a missing river sample up a dry bank. End the last patch under soil.
             var waterIndex = new int[samples.Length];
+            // Survey corners already have a direct address. A river
+            // triangle can claim one before the sea arrives, or introduce
+            // a new point between them. Share the first sounding either way.
+            static Dictionary<float,int> AxisIndex(float[] axis)
+            {
+                var map = new Dictionary<float,int>(axis.Length);
+                for (int i = 0; i < axis.Length; i++) map.Add(axis[i],i);
+                return map;
+            }
+            var columns = rivers == null ? null : AxisIndex(x);
+            var rows = rivers == null ? null : AxisIndex(z);
             var corners = rivers == null ? null : new Dictionary<Point,int>();
             int AtLevel(Point p, float stage, float sounding)
             {
-                if (corners != null && corners.TryGetValue(p,out int id)) return id;
                 float shoal = 1/(1+Max(0,sounding)*.73f);
                 int c = Mix(0x155566,0x63bca0,shoal);
                 if (stage > Harbor.Sea+.025f)
@@ -261,9 +275,7 @@ namespace Labyrinth.Art
                 // The two end colours lie on one line, so green also
                 // determines red. Use that byte for the signed sounding.
                 if (rivers != null) c = (WaterFlow.Sounding(sounding)<<16) | (c&0xffff);
-                int v = Add(At(p,stage),Y,c,Water);
-                corners?.Add(p,v);
-                return v;
+                return Add(At(p,stage),Y,c,Water);
             }
             int WaterVertex(int id)
             {
@@ -273,8 +285,20 @@ namespace Labyrinth.Art
                 waterIndex[id] = v+1;
                 return v;
             }
-            int RiverVertex(RiverBed.Sounding at) =>
-                AtLevel(new Point(at.Surface.X,at.Surface.Z),at.Surface.Y,at.Depth);
+            int RiverVertex(RiverBed.Sounding at)
+            {
+                var p = new Point(at.Surface.X,at.Surface.Z);
+                if (columns.TryGetValue(p.X,out int col) && rows.TryGetValue(p.Z,out int row))
+                {
+                    int id = row*stride+col;
+                    if (waterIndex[id] == 0) waterIndex[id] = AtLevel(p,at.Surface.Y,at.Depth)+1;
+                    return waterIndex[id]-1;
+                }
+                if (corners.TryGetValue(p,out int v)) return v;
+                v = AtLevel(p,at.Surface.Y,at.Depth);
+                corners.Add(p,v);
+                return v;
+            }
             System.Func<RiverBed.Sounding,int> riverVertex = RiverVertex;
 
             // Preserve all banks, shoals and the full launch channel. On
@@ -300,6 +324,7 @@ namespace Labyrinth.Art
             for (int row = 0; row+1 < z.Length; row += width)
             for (int col = 0; col+1 < stride; col += width)
             {
+                if (col == 0) yield return null;
                 if (OpenSea(col,row))
                 {
                     int sw = row*stride+col, nw = sw+stride*width, ne = nw+width, se = sw+width;

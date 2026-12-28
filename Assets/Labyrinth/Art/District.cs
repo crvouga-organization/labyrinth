@@ -222,7 +222,7 @@ namespace Labyrinth.Art
             {
                 yield return null;
                 Chunk stone = null;
-                foreach (var part in art.WeldWalls())
+                foreach (var part in art.WeldSteps())
                 {
                     if (part == null) yield return null;
                     else stone = part;

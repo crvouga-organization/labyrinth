@@ -115,8 +115,7 @@ namespace Labyrinth.Art
             if (weighted) while (flex.Count < vertices.Count) flex.Add(0);
             int size = 256;
             while (size / 2 < vertices.Count) size = checked(size * 2);
-            if (slots.Length < size) slots = new int[size];
-            else Array.Clear(slots, 0, size);
+            ClearSlots(size);
             mask = size - 1;
             return faces;
         }
@@ -168,9 +167,9 @@ namespace Labyrinth.Art
             return FinishWeld(group, faces, used, weighted);
         }
 
-        // A whole district of masonry shares this index. Interruption must
+        // A whole workshop batch shares this index. Interruption must
         // leave the same first owner even across a page or a frame boundary.
-        internal IEnumerable<Chunk> WeldWalls()
+        internal IEnumerable<Chunk> WeldSteps()
         {
             int[] faces = PrepareWeld(out bool weighted, out int mask);
             int used = 0;
@@ -183,33 +182,63 @@ namespace Labyrinth.Art
             yield return FinishWeld(0, faces, used, weighted);
         }
 
-        Chunk TakeGround()
+        void ClearSlots(int size)
         {
-            // Deep seabed cells have no triangles. Their samples still feed
-            // the shoreline and river, but the renderer needs no vertex there.
+            if (slots.Length < size) slots = new int[size];
+            else Array.Clear(slots, 0, size);
+        }
+
+        IEnumerable<Chunk> GroundSteps()
+        {
+            // Deep samples still feed the water sheet even when there are
+            // no triangles. Reuse the weld table to mark the ones we draw.
+            const int batch = 32768;
             int[] faces = indices.Take();
-            for (int i = 0; i < vertices.Count; i++) indices.Add(-1);
+            yield return null;
+            ClearSlots(vertices.Count);
             int used = 0;
-            foreach (int i in faces)
+            for (int from = 0; from < faces.Length; from += 3 * batch)
             {
-                if (indices[i] >= 0) continue;
-                indices[i] = 0;
-                used++;
+                int end = Math.Min(from + 3 * batch, faces.Length);
+                for (int f = from; f < end; f++)
+                {
+                    int i = faces[f];
+                    if (slots[i] != 0) continue;
+                    slots[i] = 1;
+                    used++;
+                }
+                yield return null;
             }
-            // Only the ground references these corners. Every used sample
-            // is distinct, even on opposite sides of a material seam.
+            // Keep the original corner order. Read the water stage before
+            // renumbering so duplicated banks still use their own sample.
             var packed = new Vertex[used];
             byte[] bank = stages != null && island is ILayeredIsland { Atlas: { JointedRock: true } }
                 ? new byte[used] : null;
-            // Keep the original corner order. Read the water stage before
-            // renumbering so duplicated banks still use their own sample.
             int next = 0;
-            for (int i = 0; i < vertices.Count; i++)
+            for (int from = 0; from < vertices.Count; from += batch)
             {
-                if (indices[i] < 0) continue;
+                next = PackGround(packed, bank, from, Math.Min(from + batch, vertices.Count), next);
+                yield return null;
+            }
+            if (used != vertices.Count)
+                for (int from = 0; from < faces.Length; from += 3 * batch)
+                {
+                    int end = Math.Min(from + 3 * batch, faces.Length);
+                    for (int i = from; i < end; i++) faces[i] = slots[faces[i]];
+                    yield return null;
+                }
+            vertices.Clear();
+            yield return new Chunk(0, packed, faces, castsShadow: shadeMeshes, waterline: bank);
+        }
+
+        int PackGround(Vertex[] packed, byte[] bank, int first, int end, int next)
+        {
+            for (int i = first; i < end; i++)
+            {
+                if (slots[i] == 0) continue;
                 ref readonly var v = ref vertices[i];
                 packed[next] = v;
-                indices[i] = next;
+                slots[i] = next;
                 if (bank != null && v.Material == Earth)
                 {
                     float level = i < stages.Count && stages[i] != float.MinValue ? stages[i] :
@@ -218,11 +247,7 @@ namespace Labyrinth.Art
                 }
                 next++;
             }
-            if (used != vertices.Count)
-                for (int i = 0; i < faces.Length; i++) faces[i] = indices[faces[i]];
-            vertices.Clear();
-            indices.Clear();
-            return new Chunk(0, packed, faces, castsShadow: shadeMeshes, waterline: bank);
+            return next;
         }
     }
 }

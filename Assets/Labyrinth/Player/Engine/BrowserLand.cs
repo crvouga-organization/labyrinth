@@ -56,12 +56,19 @@ namespace Labyrinth.Player
             Routes = WildlifeRoutes.For(island, token);
             PageMemory.Measure("routes");
             if (Spent()) await Rest();
+            foreach (var _ in Woods.Steps(island))
+                if (Spent()) { PageMemory.Measure("woods"); await Rest(); }
+            PageMemory.Measure("woods");
+            if (Spent()) await Rest();
+
             Models = EarlyMeshes.Cut(island, library);
             foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
             {
                 if (batch != null)
-                    foreach (var chunk in District.VisibleSections(batch))
+                    foreach (var chunk in District.VisibleSteps(batch))
                     {
+                        if (Spent()) { PageMemory.Measure("district"); await Rest(); }
+                        if (chunk == null) continue;
                         Chunks.Add(chunk);
                         PageMemory.Measure("district");
                         foreach (var _ in Models.Steps(chunk))
