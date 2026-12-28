@@ -375,7 +375,7 @@ namespace Labyrinth.Rendering
                 plane.Add(n, a, twice);
                 for (int k = 0; k < 3; k++)
                 {
-                    int from = mark[f + k], to = mark[f + (k + 1) % 3];
+                    int from = mark[f + k], to = mark[k == 2 ? f : f + k + 1];
                     errors[from].Add(plane);
                     int other = Neighbour(from, to);
                     // Keep the edge of an open piece, the line where one
@@ -417,7 +417,7 @@ namespace Labyrinth.Rendering
             for (int f = start; f < end; f += 3)
                 for (int k = 0; k < 3; k++)
                 {
-                    int a = mark[f + k], b = mark[f + (k + 1) % 3];
+                    int a = mark[f + k], b = mark[k == 2 ? f : f + k + 1];
                     // The face across brings the other half.
                     if (a > b || held[a] && held[b] || calm[a] && calm[b]) continue;
                     double ab = held[a] ? double.MaxValue : Cost(a, b, limit), ba = held[b] ? double.MaxValue : Cost(b, a, limit);
