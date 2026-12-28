@@ -5,12 +5,15 @@ namespace Labyrinth.Contracts
 {
     public sealed partial class RunPlan
     {
+        readonly Point[] roadLine;
+        readonly float roadLength;
+
         Point Nearest(Point p)
         {
-            var road = island.Road;
+            var road = roadLine;
             Point best = road[0];
             float gap = best.Distance(p);
-            for (int i = 1; i < road.Count; i++)
+            for (int i = 1; i < road.Length; i++)
             {
                 Point a = road[i - 1], edge = road[i] - a;
                 Point q = a + edge * Rules.Clamp((p - a).Dot(edge) / MathF.Max(.0001f, edge.Squared), 0, 1);
@@ -23,14 +26,12 @@ namespace Labyrinth.Contracts
         // Along the road from the harbour to the maze, 0 to 1.
         Point Along(float t, out Point ahead)
         {
-            var road = island.Road;
-            float length = 0;
-            for (int i = 1; i < road.Count; i++) length += road[i].Distance(road[i - 1]);
-            float left = t * length;
-            for (int i = 1; i < road.Count; i++)
+            var road = roadLine;
+            float left = t * roadLength;
+            for (int i = 1; i < road.Length; i++)
             {
                 float edge = road[i].Distance(road[i - 1]);
-                if (left <= edge || i == road.Count - 1)
+                if (left <= edge || i == road.Length - 1)
                 {
                     ahead = (road[i] - road[i - 1]).Unit;
                     return road[i - 1] + ahead * MathF.Min(left, edge);
@@ -38,7 +39,7 @@ namespace Labyrinth.Contracts
                 left -= edge;
             }
             ahead = new Point(0, 1);
-            return road[road.Count - 1];
+            return road[road.Length - 1];
         }
 
         void SettleIsland(Pitches land, Dice dice)
@@ -157,7 +158,9 @@ namespace Labyrinth.Contracts
                 {
                     Point p = want + new Point(x, z) * 1.5f;
                     float cost = p.Distance(want);
-                    if (cost >= best || !land.Clear(p, solid + .2f) || !land.Walk(Nearest(p), p + (Nearest(p) - p).Unit * (solid + .4f), .4f)) continue;
+                    if (cost >= best || !land.Clear(p, solid + .2f)) continue;
+                    Point near = Nearest(p);
+                    if (!land.Walk(near, p + (near - p).Unit * (solid + .4f), .4f)) continue;
                     best = cost; at = p;
                 }
                 if (best == float.MaxValue) return;
@@ -226,7 +229,7 @@ namespace Labyrinth.Contracts
                 if (Edition < 3) return score;
                 var home = WoodlandHut.Fit(island, land, p, road, out _);
                 return home == null ? float.NegativeInfinity :
-                    score - 4 * (home.Deck - home.Base) - home.Steps * .45f + home.Front.Dot(Face(p));
+                    score - 4 * (home.Deck - home.Base) - home.Steps * .45f + home.Front.Dot((road - p).Unit);
             }
             if (Take(p => Clearing(p.At, p.Stems), out var hut))
             {

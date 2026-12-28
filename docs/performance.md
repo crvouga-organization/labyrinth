@@ -595,6 +595,12 @@ also takes a radius of 0.78 m on the same survey. Check connectivity
 independently for each radius. A traveller with empty hands may
 enter a part the loaded party cannot reach.
 
+Share the ordered road points between the pitch survey and the search
+for footpaths to the road. Measure the total length in metres once.
+The first equally close bend still wins. The hut's foundation and steps
+only need bed and water heights. Compare them against full surface
+samples across the timber plate.
+
 Use `./lab check run hut 7` for repeated road queries, a new
 reservation and both clearances at the entrance, gate and heart.
 When changing the fit, replay the same charts and saved editions.

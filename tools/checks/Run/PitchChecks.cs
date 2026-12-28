@@ -96,6 +96,17 @@ namespace Labyrinth.Checks
 
             var land = new Pitches(island);
             var road = island.Road;
+            Require(land.Road.Length == road.Count, "road changed length when mounted");
+            for (int i = 0; i < road.Count; i++) Require(land.Road[i].Equals(road[i]), "road changed its bends");
+            for (int x = -5; x <= 5; x++)
+            for (int z = -5; z <= 5; z++)
+            {
+                var p = plan.Hut.At(.6f * x, .53f * z);
+                var surface = island.Sample(p);
+                Require(land.Level(p, out float water) == surface.Y && water == surface.Water,
+                    "hut foundation disagrees with the surveyed ground or water");
+            }
+
             int TestRoad()
             {
                 int clear = 0;

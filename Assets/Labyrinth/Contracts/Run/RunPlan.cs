@@ -209,6 +209,10 @@ namespace Labyrinth.Contracts
             }
 
             var land = new Pitches(island);
+            // A plan tries thousands of approaches to this one road.
+            // Keep its survey order, including ties at hairpin bends.
+            roadLine = land.Road;
+            for (int i = 1; i < roadLine.Length; i++) roadLength += roadLine[i].Distance(roadLine[i - 1]);
             SettleMaze(land, new Dice(Seed, 0x4d415a));
             SettleIsland(land, new Dice(Seed, 0x4c414e));
             if (edition < 2) return;

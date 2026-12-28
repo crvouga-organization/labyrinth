@@ -14,7 +14,7 @@ namespace Labyrinth.Contracts
         readonly IIslandLevels levels;
         readonly (Point Center, float Radius)[] boulders;
         readonly Plot[] plots;
-        readonly Point[] road;
+        internal readonly Point[] Road;
         readonly HistoricalSlab[] masonry;
         readonly LogCrossing[] logs;
         readonly Cavern[] caves;
@@ -31,7 +31,7 @@ namespace Labyrinth.Contracts
             // Trail fitting may visit the same road and its surroundings
             // tens of thousands of times. Read each immutable list once.
             plots = Copy(island.Plots);
-            road = Copy(island.Road);
+            Road = Copy(island.Road);
             masonry = Copy(relief.Masonry);
             boulders = new (Point, float)[relief.Rocks.Count];
             for (int i = 0; i < boulders.Length; i++)
@@ -120,7 +120,7 @@ namespace Labyrinth.Contracts
             return !Solid(p, radius, .55f);
         }
 
-        float Level(Point point, out float water)
+        internal float Level(Point point, out float water)
         {
             if (levels != null) return levels.Elevation(point, out water);
             var at = island.Sample(point);
@@ -149,9 +149,9 @@ namespace Labyrinth.Contracts
         internal float RoadGap(Point p)
         {
             float best = float.MaxValue;
-            for (int i = 1; i < road.Length; i++)
+            for (int i = 1; i < Road.Length; i++)
             {
-                Point edge = road[i] - road[i - 1], d = p - road[i - 1];
+                Point edge = Road[i] - Road[i - 1], d = p - Road[i - 1];
                 float u = Rules.Clamp(d.Dot(edge) / MathF.Max(.0001f, edge.Squared), 0, 1);
                 best = MathF.Min(best, (d - edge * u).Squared);
             }
