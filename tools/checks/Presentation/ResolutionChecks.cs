@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Labyrinth.Contracts;
 using Labyrinth.Rendering;
 
 namespace Labyrinth.Checks
@@ -276,6 +277,7 @@ namespace Labyrinth.Checks
                     Require(Math.Abs(count - 1.5 * hz) <= .5, "sky got ahead of its light");
                 foreach (int width in new[] { 1024, 2048 })
                 {
+                    CheckSkyMotion(width, hz);
                     int x = 0;
                     for (int i = 0; i < count; ++i)
                     {
@@ -287,6 +289,35 @@ namespace Labyrinth.Checks
                     Require(x == width, "sky did not wrap");
                 }
             }
+        }
+
+        static void CheckSkyMotion(int width, int hz)
+        {
+            var refresh = new SkyRefresh();
+            Point painting = default, visible = default;
+            int x = 0, swaps = 0;
+            for (int i = 0; i < 500; i++)
+            {
+                // Change quality mid-sweep and cross both wind tile edges.
+                if (i == 257) { refresh.Reset(); x = 0; width = 3072 - width; }
+                double t = (double)i / hz;
+                var drift = new Point((float)((.998 + .001 * t) % 1), (float)((.999 + .001 * t) % 1));
+                Point shift = refresh.Advance(width, drift, t);
+                Require(refresh.Left == x && refresh.Right > x && refresh.Right <= width, "missing sky columns");
+                if (x == 0) painting = drift;
+                Require(refresh.Whole == (i == 0 || i == 257) &&
+                    refresh.Whole == (x == 0 && refresh.Right == width), "incomplete sky at admission or resize");
+                if (refresh.Right == width)
+                {
+                    visible = painting;
+                    x = 0;
+                    swaps++;
+                }
+                else x = refresh.Right;
+                Require(refresh.Complete == (x == 0) && shift.Equals(FrameFacts.Travel(visible, drift)) &&
+                    shift.Length < .12f, "wind offset and visible sky came from different frames");
+            }
+            Require(swaps >= 6, "sky stopped refreshing");
         }
 
         static void CheckSkyGrid()

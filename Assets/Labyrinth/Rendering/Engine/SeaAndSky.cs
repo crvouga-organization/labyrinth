@@ -40,12 +40,11 @@ namespace Labyrinth.Rendering
         readonly Climate climate;
         Renderer falling;
         readonly ulong seed;
-        Point painted, painting;
+        readonly SkyRefresh refresh = new SkyRefresh();
         // What the drawing of the sky reads, as it was when the drawing began.
         static readonly int[] Lit = { FrameFacts.Sun, FrameFacts.Key, FrameFacts.Up, FrameFacts.Side, FrameFacts.Down, FrameFacts.Wet, FrameFacts.Deck };
         readonly Vector4[] held = new Vector4[Lit.Length];
-        int strip = -1, strips, shown;
-        double started;
+        int shown;
         float soaked = -1;
         double last;
 
@@ -208,7 +207,7 @@ namespace Labyrinth.Rendering
                 map.filterMode = FilterMode.Trilinear;
                 if (!map.Create()) throw new InvalidOperationException("The browser cannot draw to half float textures.");
             }
-            strip = -1;
+            refresh.Reset();
         }
 
         T Own<T>(T made) where T : Object { owned.Add(made); return made; }
@@ -312,14 +311,14 @@ namespace Labyrinth.Rendering
             Facts.Values[FrameFacts.Swell] = new System.Numerics.Vector4(swell.Heading.X, swell.Heading.Z, FrameFacts.Sea(light.Rain),
                 Facts.Under(waters, new System.Numerics.Vector3(eye.x, eye.y, eye.z), (float)seconds, light.Rain));
             // Between two drawings of the sky its clouds are slid along.
-            Point moved = FrameFacts.Travel(painted, drift);
+            Point moved = refresh.Advance(skies[0].width, drift, seconds);
             Facts.Values[FrameFacts.Slide] = new System.Numerics.Vector4(moved.X, moved.Z, Mathf.Log(2048f / skies[0].width, 2),
                 metresPerPixel);
             for (int i = 0; i < names.Length; i++) Shader.SetGlobalVector(names[i], Read(Facts.Values[i]));
             Shader.SetGlobalVector(Glow, Read(Facts.Values[FrameFacts.Glow]));
             var land = Facts.Values[FrameFacts.Land];
             falling.enabled = light.Rain > 0 || land.X * land.Z > 0 || land.Y * land.Z > 0;
-            Paint(drift, seconds);
+            Paint();
         }
 
         // After everybody has taken their place for this frame.
@@ -333,25 +332,16 @@ namespace Labyrinth.Rendering
 
         // The sky costs too much for one frame. Draw it a strip at a time
         // behind the one on show, then change over.
-        void Paint(Point drift, double seconds)
+        void Paint()
         {
-            bool first = strip < 0;
-            if (first) { strip = 0; strips = 0; }
-            if (strip == 0)
-            {
-                if (!first) strips = SkyRefresh.Strips(strips, seconds - started);
-                started = seconds;
-                painting = drift;
+            int left = refresh.Left, right = refresh.Right;
+            if (left == 0 && !refresh.Whole)
                 for (int i = 0; i < Lit.Length; i++) held[i] = Read(Facts.Values[Lit[i]]);
-            }
             var target = skies[1 - shown];
             paint.Clear();
             paint.SetRenderTarget(target);
-            int left = 0, right = target.width;
-            if (!first)
+            if (!refresh.Whole)
             {
-                left = SkyRefresh.Edge(target.width, strip, strips);
-                right = SkyRefresh.Edge(target.width, strip + 1, strips);
                 paint.EnableScissorRect(new Rect(left, 0, right - left, target.height));
                 // Every strip belongs to the same moment of the clouds and of the
                 // light. The last one meets the first again, and a change between
@@ -362,18 +352,15 @@ namespace Labyrinth.Rendering
             paint.SetGlobalVector(AirGrid, new Vector4(column, SkyRefresh.AirRows + 1,
                 1f / SkyRefresh.AirColumns, 1f / SkyRefresh.AirRows));
             paint.DrawProcedural(air, Matrix4x4.identity, dome, 0, MeshTopology.Triangles, count, 1);
-            if (!first)
+            if (!refresh.Whole)
             {
                 paint.DisableScissorRect();
                 foreach (int fact in Lit) paint.SetGlobalVector(names[fact], Read(Facts.Values[fact]));
             }
             Graphics.ExecuteCommandBuffer(paint);
-            strip = first ? 0 : strip + 1;
-            if (!first && strip < strips) return;
-            strip = 0;
+            if (!refresh.Complete) return;
             target.GenerateMips();
             shown = 1 - shown;
-            painted = painting;
             Shader.SetGlobalTexture(DomeMap, target);
         }
 
