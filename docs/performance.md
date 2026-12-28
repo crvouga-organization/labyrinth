@@ -770,6 +770,15 @@ works, alongside `scene --levels`. The presentation checks use a broad
 hill and a slope with denser faces on one side. The nearest level must
 keep every face in order within its group and all levels keep the seams.
 
+The spatial cut reads the original corners and indices. Only reduction
+needs writable copies. Once the last triangles join, resolve the final
+root of every position while measuring its component box. Both the
+32 m cut and the small-piece test read those roots. A parent partway up
+a chain can have an empty box. After the cut, reuse the links to record
+which positions touch more than one square. Test a connected strip
+across a boundary, shrink the squares and check its new seam after
+reusing the same workspace for two reductions.
+
 Once the final collapse pass has counted the surviving indices, reuse
 the previous mesh if at least 80% remain. Copy the indices and distinct
 corners out of scratch storage only for a level that will be drawn.

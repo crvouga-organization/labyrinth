@@ -245,7 +245,7 @@ namespace Labyrinth.Rendering
                 }
             for (int t = 0; t < owner.Length; t++)
                 if (counts[owner[t]] < 0) owner[t] = -counts[owner[t]] - 1;
-            var seam = reducer.Seams(owner);
+            var seam = reducer.Seams(faces, owner);
             var bins = new int[counts.Length][];
             for (int i = 0; i < bins.Length; i++) { if (counts[i] > 0) bins[i] = new int[counts[i]]; counts[i] = 0; }
             // Faces keep their order. Panels are read from pairs of them.

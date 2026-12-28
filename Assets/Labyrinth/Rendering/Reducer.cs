@@ -119,15 +119,20 @@ namespace Labyrinth.Rendering
 
         public IEnumerable<int> Steps(Shape source, float error, float keepBelow = float.PositiveInfinity)
         {
+            // Only a collapse can change the triangles or append corners.
+            // The spatial cut reads the original mesh directly.
             Begin(source);
+            Room(ref corners, count); Room(ref faces, used);
+            Array.Copy(source.Corners, corners, count);
+            Array.Copy(source.Faces, faces, used);
             yield return 0;
-            for (int i = 0; i < count; i += 4 * Slice) { Seat(i, Math.Min(i + 4 * Slice, count)); yield return 0; }
+            for (int i = 0; i < count; i += 4 * Slice) { Seat(corners, i, Math.Min(i + 4 * Slice, count)); yield return 0; }
             // Even a tiny patch of ground can continue in the next
             // visibility section. Only measure separate pieces for removal
             // on surfaces where a whole piece may disappear.
             if (used > 0 && corners[faces[0]].Material != 7)
             {
-                Join();
+                Join(faces);
                 yield return 0;
                 DropSmall(error);
                 yield return 0;
@@ -208,12 +213,9 @@ namespace Labyrinth.Rendering
         void Begin(Shape source)
         {
             count = source.CornerCount;
-            places = 0;
-            Room(ref corners, count); Room(ref spot, count); Room(ref at, count); Room(ref seat, count);
-            Array.Copy(source.Corners, corners, count);
             used = source.Faces.Length;
-            Room(ref faces, used);
-            Array.Copy(source.Faces, faces, used);
+            places = 0;
+            Room(ref spot, count); Room(ref at, count); Room(ref seat, count);
             int size = 16;
             while (size < count * 2) size *= 2;
             Room(ref table, size);
@@ -222,7 +224,7 @@ namespace Labyrinth.Rendering
         }
 
         // Corners at one point are one place, whatever their normals say.
-        void Seat(int from, int to)
+        void Seat(DistrictCorner[] corners, int from, int to)
         {
             Vector3 origin = corners[0].Position;
             for (int i = from; i < to; i++)
@@ -245,7 +247,7 @@ namespace Labyrinth.Rendering
         }
 
         // Which places hang together, and the box of each such piece.
-        void Join()
+        void Join(int[] faces)
         {
             Room(ref up, places);
             for (int i = 0; i < places; i++) up[i] = i;
@@ -259,7 +261,9 @@ namespace Labyrinth.Rendering
             for (int i = 0; i < places; i++) { least[i] = new Vector3(float.MaxValue); most[i] = new Vector3(float.MinValue); }
             for (int i = 0; i < places; i++)
             {
-                int r = Root(i);
+                // All unions are finished. Keep the final root at every
+                // place so both size tests can look it up in one step.
+                int r = up[i] = Root(i);
                 least[r] = Vector3.Min(least[r], at[i]);
                 most[r] = Vector3.Max(most[r], at[i]);
             }
@@ -272,7 +276,7 @@ namespace Labyrinth.Rendering
             int left = 0;
             for (int i = 0; i < used; i += 3)
             {
-                int r = Root(spot[faces[i]]);
+                int r = up[spot[faces[i]]];
                 if (Vector3.Distance(least[r], most[r]) < error * (corners[faces[i]].Material == 4 ? .4f : 1.5f)) continue;
                 for (int k = 0; k < 3; k++) faces[left++] = faces[i + k];
             }
@@ -665,14 +669,16 @@ namespace Labyrinth.Rendering
         public int[] Squares(Shape whole, Vector3 low, float side, int rank)
         {
             Begin(whole);
-            Seat(0, count);
-            Join();
+            var corners = whole.Corners;
+            var faces = whole.Faces;
+            Seat(corners, 0, count);
+            Join(faces);
             Vector3 origin = count > 0 ? corners[0].Position : default;
             var owner = new int[used / 3];
             int last = (1 << rank) - 1;
             for (int f = 0; f < used; f += 3)
             {
-                int r = Root(spot[faces[f]]);
+                int r = up[spot[faces[f]]];
                 Vector3 size = most[r] - least[r];
                 Vector3 middle = size.X <= side && size.Z <= side ? (most[r] + least[r]) * .5f
                     : (at[spot[faces[f]]] + at[spot[faces[f + 1]]] + at[spot[faces[f + 2]]]) / 3;
@@ -686,18 +692,19 @@ namespace Labyrinth.Rendering
 
         // Corners at places that faces of more than one square share. Asked
         // straight after Squares, of the same surface.
-        public bool[] Seams(int[] owner)
+        public bool[] Seams(int[] faces, int[] owner)
         {
-            var mine = new int[places];
-            var shared = new bool[places];
+            // The piece boxes are finished. Reuse their parent links for
+            // the first square (one-based), or -1 once a second touches.
+            Array.Clear(up, 0, places);
             for (int i = 0; i < used; i++)
             {
                 int p = spot[faces[i]], square = owner[i / 3] + 1;
-                shared[p] |= mine[p] != 0 && mine[p] != square;
-                mine[p] = square;
+                if (up[p] == 0) up[p] = square;
+                else if (up[p] != square) up[p] = -1;
             }
             var seam = new bool[count];
-            for (int i = 0; i < seam.Length; i++) seam[i] = shared[spot[i]];
+            for (int i = 0; i < seam.Length; i++) seam[i] = up[spot[i]] < 0;
             return seam;
         }
     }

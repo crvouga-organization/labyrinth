@@ -17,6 +17,7 @@ namespace Labyrinth.Checks
         {
             CheckCollapseOrder();
             CheckReductionLimit();
+            CheckJoinedCorners();
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             // Same extent and faces. A continuous hillside can afford to
             // keep these cells together. Houses must still cull separately.
@@ -34,6 +35,30 @@ namespace Labyrinth.Checks
             CheckLamps(); CheckSpare(); CheckTreePasses(); CheckBearings(); CheckSkyline(); CheckCoverBounds();
             CheckPaintedCorner();
             CheckGroundPaint();
+        }
+
+        static void CheckJoinedCorners()
+        {
+            // The leftmost triangle is joined to four successive pieces.
+            // Its immediate parent need not own the finished bounding box.
+            DistrictCorner Tip(float x, float z = 0) =>
+                new DistrictCorner(new Fittings.Vertex(new V(32 + x, 0, z), V.UnitY, 0x808080, 1), null);
+            var corners = new[] { Tip(-.04f), Tip(-.08f), Tip(-.04f, .02f), Tip(.03f), Tip(.03f, .02f),
+                Tip(.06f), Tip(.06f, .02f), Tip(.1f), Tip(.1f, .02f), Tip(.14f), Tip(.14f, .02f) };
+            var faces = new[] { 0, 1, 2, 3, 0, 4, 5, 3, 6, 7, 5, 8, 9, 7, 10 };
+            var strip = new Shape(corners, faces, Enumerable.Repeat(true, corners.Length).ToArray());
+            var reducer = new Reducer();
+            var owner = reducer.Squares(strip, V.Zero, 32, 1);
+            Require(owner.All(square => square == 1) && !reducer.Seams(faces, owner).Any(shared => shared),
+                "a connected strip split at a square boundary");
+            Require(reducer.Reduce(strip, .24f).Faces.Length == 0 &&
+                reducer.Reduce(strip, .07f).Faces.Length == faces.Length,
+                "the ends of a connected strip disagreed on its size");
+            // Narrow the squares. The corner shared by the first two
+            // faces now belongs to a seam. The two free ends do not.
+            owner = reducer.Squares(strip, V.Zero, .125f, 9);
+            var seam = reducer.Seams(faces, owner);
+            Require(seam[0] && !seam[1] && !seam[2] && !seam[10], "the next cut retained the previous square owners");
         }
 
         static void CheckPairs(Shape land, float split, bool columns)
