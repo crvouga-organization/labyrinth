@@ -187,8 +187,9 @@ frames. A plateau ends as soon as frame times meet the budget,
 including a change from 55 to 60 Hz.
 
 If frames remain late even at a floor below half size, a temporary
-overload can leave the view soft long after it clears. At 60 Hz allow
-the first four increases their usual four seconds each. After those
+overload can leave the view soft long after it clears. Without a recent
+smooth view, allow the first four increases their usual four seconds
+each at 60 Hz. After those
 four steps, a second of good frames can buy the next step even at
 vsync. A reduction, a pause or a fixed cap cancels this faster return.
 It cannot shorten the wait to retry a failed size. In the portable
@@ -205,6 +206,25 @@ an increase, require 24 seconds at full size before remembering it
 again. The portable check covers a short interruption after eight
 smooth seconds, a recurrence, sustained load and a failed first step.
 At 60 Hz the short case must return to full size within 11 seconds.
+
+A shorter run at full size can end as more seats join. Three good
+seconds let Auto remember that size for six seconds of disruption plus
+the four seconds of a normal trial. After a fall of at least six steps,
+starting the return within this window earns a shorter wait on the
+third increase. Allow four seconds each before the first two increases,
+two before the third and four to confirm it. Then two good seconds can
+buy each remaining step. The existing faster returns still apply.
+A cut, a pause or a cap ends this climb. No failed trial earns it.
+
+A single costly allocation can disappear from the mean. Watch the
+first 200 ms of each increase. If two consecutive increases each
+coincide with an interval over 25 ms, cancel the faster return.
+Keep the current size until the ordinary timing rules change it.
+Test the same overload after four and eight seconds on deck, a fall
+to ten sixteenths, delayed load at the third increase and a pair
+of expensive resizes. Cover both the first half minute of admission
+and steady play. Recording only after the last guest joins can miss
+most of the time spent below half size.
 
 The same interruption can end just as the picture reaches half width.
 Allow the same cautious return above the floor if the previous reduction
@@ -527,6 +547,25 @@ The 47 m band, swell, waterline and boat motion keep their own sampling.
 Compare the same morning from deck and launch, with the same shadow map,
 checking for sparkling edges in motion and the depth of the hull at rest.
 
+A mip of a volume averages time as well as space. At level three
+the 128 × 128 wind tile has only eight of its 64 instants left. A
+crest that moves far during the exposure disappears. Give each instant
+its own [array layer](https://docs.gl/es3/glGenerateMipmap). Each
+[upload offset](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Texture2DArray.SetPixelData.html)
+counts 16-bit components, two per texel. Keep the original slopes and
+phase centres. Blend the two layers either side of the requested time,
+including the last and first at the turn. Leave the height and fold
+volume alone. Streams and frozen water use the same slope sampler.
+
+Increase the spatial blur from zero at level zero to 0.9 of a level
+at 2.45 and above. In a matched Chromium study of the water beside
+the ship on seed 8, this retained more horizontal ripple detail than
+the volume without the sparkle of the sharpest layers. Keep the
+lighting, camera and wind fixed between comparisons. Measure spatial
+differences and changes between adjacent frames in the same water
+patch. Look again while turning. Run `./lab check water twin` for the
+loop seam, upload order and height at frames 0, 17 and 63.
+
 Surface weathering used four evaluations of `Hash12` per smooth noise band.
 Following the [GPU Gems discussion of noise lookup tables](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-26-implementing-improved-perlin-noise),
 `ScanTextures` prepares 256 KiB of linear R8 samples once with the material
@@ -554,6 +593,16 @@ numerical check covers transmission alone. It cannot catch a wrong sky
 colour or a step between terrain levels.
 
 ### Preparing material arrays
+
+Use [uninitialised textures](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Texture2D-ctor.html)
+only where the uploader fills the entire base level and supplies or
+generates every mip before first use. This includes the leaf pages,
+the weather volume, the wind sea, maps of the hull, land and coast,
+ground cover, paving, stone and the material lookup tables. Keep
+linear samples linear and compare internal formats as well as sizes.
+During a cold launch count calls and bytes for the first and second
+writes to the same level. Include compressed images and array layers.
+On a second crossing distinguish shared textures from new island maps.
 
 In a cold Chrome join, trace WebGL `texStorage3D` by internal format,
 width and slice count, from the loading page through the first minute on
@@ -602,6 +651,23 @@ Uncoded bands skip coefficient reads, retaining their grain. For BC7,
 `SurfaceBlocks` accumulates covariance products on the first read of
 each 4 × 4 block. Compare every emitted mip byte in both formats, including
 the two maps on a cutout, before accepting a change in preparation time.
+
+### Reading the ship and crew
+
+For the Web player the family downloads overlap. One reader at a time
+takes the bytes, checks the digest, and can return to the page after
+each model, image or sound. Keep the column buffers within that family.
+Read only the requested number of samples, even after a larger model
+or a long sound. A completed model keeps its own indices and vertices.
+Only the final, length-checked result enters the library. Abandon the
+ship after its first model and load it again in the ingredient checks.
+
+The browser checks its 12.5 ms loading budget between outfits, then
+between the preparations for the residents and wildlife. An individual
+step can take longer. On the same island, compare the first loading
+frame, time to control, longest callback and bytes allocated per family.
+Check a missing outfit and cancellation before the last step. The
+ordinary player checks run the same steps to completion.
 
 ### Loading the fitted terrain
 
@@ -736,6 +802,25 @@ format, bank and survey checks. Exercise growth of the WebAssembly
 heap, cancellation and bad input with
 `node --test tools/checks/Room/browser.test.mjs`.
 
+On a current survey, `ChartCodec` reads the little-endian banks directly
+from the verified array. Every read must fit inside its own bank. Keep
+the array until both island proofs finish. The Web reader checks an
+8 ms budget between banks, within the atlas and every 512 KiB during
+[managed SHA-256](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.hashalgorithm.transformblock?view=netstandard-2.1).
+For the whole file and any bank at least 1 MiB long the Web player can
+submit the range to [Web Crypto](https://www.w3.org/TR/webcrypto-2/#SubtleCrypto-method-digest).
+The call copies its input before returning. The next poll reads the
+digest into the current [WebAssembly heap](https://docs.unity3d.com/6000.0/Documentation/Manual/web-interacting-browser-js-to-unity.html).
+Only the absence of this API selects the managed fallback for a large
+range. A failed operation rejects the chart. The ordinary reader stays
+synchronous. Publish and acknowledge only after the checks finish.
+
+Run `node --test tools/checks/World/digest.test.mjs` for view offsets,
+heap growth, cancellation and failure. `./lab check world --seed 7` tries
+a shortened bank with both digests renewed, then checks a valid
+round trip after clearing the input bytes. `./lab check room` rejects a
+failure after a pause and checks that the crew cannot reuse that chart.
+
 The first snapshot carries the edition after the crew offers. On a
 current edition, pause between stages of `RunPlan.Steps` at about
 8 ms of work, keeping the reader on that snapshot. Finish reading the
@@ -752,6 +837,21 @@ little for the crew at the cradle. Keep the old scene interactive after
 victory or a wipe. Time the six seconds after stowing and the next
 admission separately. Time spent reading the summary no longer shortens
 the next loading screen.
+
+An island can also cost time after it goes out of sight. On the Linux
+Studio, thousands of WebGL buffer deletions in one frame preceded a
+739 ms wait in the GPU service during a later buffer upload. One
+possible cause is [deferred eviction in the Asahi buffer cache](https://fossies.org/linux/mesa/src/asahi/lib/agx_bo.c).
+The trace cannot establish that cause or predict the macOS driver.
+Compare the same crossing with four browser processes and keep the
+latency of the other three seats in the measurement.
+
+Once the old root is hidden, release meshes over 8,192 vertices
+immediately. For smaller meshes schedule [destruction](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Object.Destroy.html)
+over up to four seconds of game time. Unity owns the timers even if
+admission is cancelled. A slow loading frame can group several of
+these releases. Check the peak retained memory, last delete, longest
+upload and time to draw the next island.
 
 After requesting another run, find the first frame that draws only the
 loading page. A continuation posted from Update can still run before
@@ -893,6 +993,17 @@ group has room. Cancellation abandons the private fit. A synchronous
 consumer can still finish a fit while the browser is paused. Keep the
 first complete result for that island object. The presentation checks
 interrupt a fit and compare contact and visitor order over a day.
+
+The ground uses more scratch pages than later work on the same
+island. After handing off the last ground batch, keep room for up to
+one unshared quad per survey sample, rounded to pages. Four vertices
+and six indices cover the usual later batches. A larger batch can
+grow the lists again. This is a storage estimate and leaves the
+subdivision, welding and mesh order intact. In the mesh page checks,
+retain a partial page range, grow past the old capacity, release all
+the pages and reuse the builder. Compare every uploaded vertex and
+index on the same islands, then check memory with several landscapes
+kept alive.
 
 The wall builder can yield after a fitted arm, building or surviving
 course and every 16,384 corners while joining the courses. Keep the
