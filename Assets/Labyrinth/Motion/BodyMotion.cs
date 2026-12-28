@@ -71,7 +71,11 @@ namespace Labyrinth.Motion
 
         public BodyMotion Copy() => (BodyMotion)MemberwiseClone();
         internal static Vector3 XYZ(Point p, float y = 0) => new Vector3(p.X, y, p.Z);
-        internal static float Delta(float angle) => MathF.Atan2(MathF.Sin(angle), MathF.Cos(angle));
+        // Most joints turn by less than half a turn. Keep that displacement
+        // exactly, including tiny corrections as the gaze comes to rest.
+        // At either rounded value of pi keep the original choice of side.
+        internal static float Delta(float angle) =>
+            MathF.Abs(angle) < MathF.PI ? angle : MathF.Atan2(MathF.Sin(angle), MathF.Cos(angle));
         static float Follow(float rate, float dt) => 1 - MathF.Exp(-rate * dt);
         static float Turn(float current, float target, float rate, float dt) =>
             Delta(current + Delta(target - current) * Follow(rate, dt));

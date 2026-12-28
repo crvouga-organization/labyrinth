@@ -843,6 +843,13 @@ heave. A planted foot can still query the ground beyond its local tangent.
 The controls check turns on a bank, moves onto a raised floor, brings a
 moving launch underneath and changes charts at the same location.
 
+For a joint already turning less than half a turn, keep the signed
+angle in radians. Converting it to a direction and back took three
+trigonometric calls per correction of the eyes, neck, hips and wrists.
+At and beyond either float representation of a half turn keep the
+previous sine, cosine and atan2 calculation. Check both sides of the
+wrap and the final small steps of a gaze in the presentation suite.
+
 The distant rig holds each pose for two frames. Stagger those updates
 by the row of the rig. Beyond the 45 m hand-prop range a visible
 resident can reuse the same pose for those two frames, including its
