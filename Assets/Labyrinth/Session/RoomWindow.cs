@@ -26,25 +26,32 @@ namespace Labyrinth.Session
             readonly Func<byte[]> poll;
             readonly Action<RoomFrame> accepted;
             readonly RoomDelta.DecodeBuffers buffers;
+            readonly Func<RoomFrame, bool> prepareRun;
             readonly Queue<Command> sent = new Queue<Command>();
             readonly Queue<byte[]> buffered = new Queue<byte[]>();
             Command? waiting;
+            RoomFrame? preparing;
             byte[] damaged;
             bool requested, draining;
 
             internal RoomWindow(RoomClient client, Func<byte[], bool> send, Func<byte[]> poll,
-                                Action<RoomFrame> accepted, RoomDelta.DecodeBuffers buffers = null)
+                                Action<RoomFrame> accepted, RoomDelta.DecodeBuffers buffers = null,
+                                Func<RoomFrame, bool> prepareRun = null)
             {
                 this.client = client;
                 this.send = send;
                 this.poll = poll;
                 this.accepted = accepted;
                 this.buffers = buffers;
+                this.prepareRun = prepareRun;
                 client.Begin();
             }
 
             internal bool Pending => waiting.HasValue || sent.Count != 0;
-            internal bool CanAdvance => !draining && !waiting.HasValue && damaged == null;
+            // The socket has already answered while the browser is
+            // fitting this reply. Only charge silence while waiting on it.
+            internal bool WaitingForSocket => Pending && !preparing.HasValue;
+            internal bool CanAdvance => !draining && !waiting.HasValue && damaged == null && !preparing.HasValue;
 
             internal void Submit(Command input)
             {
@@ -86,7 +93,8 @@ namespace Labyrinth.Session
                 while (sent.Count > 0 && budget-- > 0)
                 {
                     RoomFrame next;
-                    if (damaged == null)
+                    if (preparing.HasValue) next = preparing.Value;
+                    else if (damaged == null)
                     {
                         byte[] packet = buffered.Count == 0 ? Read() : buffered.Dequeue();
                         if (packet == null) break;
@@ -117,6 +125,19 @@ namespace Labyrinth.Session
                         next = client.Restore(damaged, full);
                         damaged = null;
                         requested = false;
+                    }
+                    if (next.Run != client.Frame.Run && prepareRun != null)
+                    {
+                        // Hold both the command and the decoded bytes until
+                        // the new island fits. Reading another delta would
+                        // reuse their buffer and the wrong base snapshot.
+                        if (!preparing.HasValue) CheckOrder(client.Frame, next, sent.Peek());
+                        if (!prepareRun(next))
+                        {
+                            preparing = next;
+                            return;
+                        }
+                        preparing = null;
                     }
                     accepted(client.Accept(next, sent.Dequeue()));
                     afterReply?.Invoke();

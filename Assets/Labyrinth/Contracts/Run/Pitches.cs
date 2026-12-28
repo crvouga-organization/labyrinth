@@ -128,6 +128,12 @@ namespace Labyrinth.Contracts
             return at.Y;
         }
 
+        internal float Depth(Point point)
+        {
+            float bed = Level(point, out float water);
+            return MathF.Max(0, water - bed);
+        }
+
         // Level, dry and empty over a disc.
         internal bool Clear(Point p, float radius, bool road = true)
         {

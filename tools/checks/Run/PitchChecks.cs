@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Checks
@@ -105,8 +106,49 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckPlanSteps(IIsland island)
+        {
+            var plan = RunPlan.For(island);
+            using (var abandoned = RunPlan.Steps(island, 2).GetEnumerator())
+                Require(abandoned.MoveNext() && abandoned.MoveNext(), "no pause in a new plan");
+            Require(RunPlan.For(island) == plan, "an abandoned survey replaced the previous plan");
+
+            // Mount a save between steps. Finishing the older request
+            // must not replace the plan chosen by the returning crew.
+            RunPlan saved;
+            using (var late = RunPlan.Steps(island, 2).GetEnumerator())
+            {
+                Require(late.MoveNext(), "a cancelled plan was retained");
+                saved = RunPlan.For(island, 0, RunPlan.First);
+                while (late.MoveNext()) { }
+            }
+            Require(RunPlan.For(island, 0, RunPlan.First) == saved, "a late fit displaced a save");
+            int steps = 0;
+            foreach (var _ in RunPlan.Steps(island, 0))
+            {
+                steps++;
+                Require(RunPlan.For(island, 0, RunPlan.First) == saved, "an unfinished plan became visible");
+            }
+            Require(steps > 1 && !RunPlan.Steps(island, 0).Any(), "completed survey did not stay mounted");
+            var fitted = RunPlan.For(island);
+            var a = plan.Creel;
+            var b = fitted.Creel;
+            Require(a == null ? b == null : b != null && a.Index == b.Index && a.Bank.Equals(b.Bank) &&
+                    a.Wet.Equals(b.Wet) && a.Out.Equals(b.Out) && a.Foot == b.Foot && a.Bed == b.Bed &&
+                    a.Water == b.Water && a.Pair == b.Pair && a.Walk.SequenceEqual(b.Walk),
+                    "pausing changed the fishing site");
+            Require(fitted.Seed == plan.Seed && fitted.Edition == plan.Edition &&
+                    fitted.SalvageTrail == plan.SalvageTrail && fitted.WreckGrade.Equals(plan.WreckGrade) &&
+                    fitted.Spots.SequenceEqual(plan.Spots) && fitted.Lairs.SequenceEqual(plan.Lairs) &&
+                    fitted.Dens.SequenceEqual(plan.Dens) && fitted.Way.SequenceEqual(plan.Way) &&
+                    fitted.Trails.Count == plan.Trails.Count, "pausing changed the next voyage");
+            for (int i = 0; i < fitted.Trails.Count; i++)
+                Require(fitted.Trails[i].SequenceEqual(plan.Trails[i]), "a trail moved between steps");
+        }
+
         static void CheckPitchSurvey(IIsland island, RunPlan plan)
         {
+            CheckPlanSteps(island);
             CheckBayIndex(plan.Maze);
             CheckWaysHome(plan, false);
             CheckWaysHome(plan, true);

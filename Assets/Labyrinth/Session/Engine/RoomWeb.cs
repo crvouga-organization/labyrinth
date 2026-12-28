@@ -1,5 +1,6 @@
 #if UNITY_WEBGL && !UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -148,8 +149,8 @@ namespace Labyrinth.Session
     {
         // RemoteSession owns this client. The guest decodes each frame
         // before publication and only the decoded snapshot escapes.
-        internal RoomWindow StartWindow(Action accepted) =>
-            new RoomWindow(this, socket.TrySend, socket.Poll, _ => accepted(), new RoomDelta.DecodeBuffers());
+        internal RoomWindow StartWindow(Action accepted, Func<RoomFrame, bool> prepareRun) =>
+            new RoomWindow(this, socket.TrySend, socket.Poll, _ => accepted(), new RoomDelta.DecodeBuffers(), prepareRun);
 
         internal void CheckConnection(bool pending) => socket.CheckConnection(pending);
     }
@@ -159,13 +160,29 @@ namespace Labyrinth.Session
         readonly RoomClient client;
         readonly RoomClient.RoomWindow window;
         readonly SessionViews views;
+        IEnumerator<object> mounting;
         bool closed;
 
         internal RemoteSession(RoomClient client, SessionViews views)
         {
             this.client = client;
             this.views = views;
-            window = client.StartWindow(() => views.Publish(views.Take(client)));
+            window = client.StartWindow(() => views.Publish(views.Take(client)), PrepareRun);
+        }
+
+        // The authority has advanced to another run. Use about half a
+        // display interval at 60 Hz, leaving time to draw the last view.
+        // The decoder still checks the actual edition in the new snapshot.
+        bool PrepareRun(RoomFrame next)
+        {
+            if (Snapshot.HuntPlan == null) return true;
+            long until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 125;
+            mounting ??= RunPlan.Steps(views.Charts.Island(next.Run), next.Run).GetEnumerator();
+            while (mounting.MoveNext())
+                if (Stopwatch.GetTimestamp() >= until) return false;
+            mounting.Dispose();
+            mounting = null;
+            return true;
         }
 
         public PlaySnapshot Snapshot => views.Current;
@@ -180,7 +197,7 @@ namespace Labyrinth.Session
             {
                 if (input.HasValue) window.Submit(input.Value);
                 else window.Pump(afterReply);
-                client.CheckConnection(window.Pending);
+                client.CheckConnection(window.WaitingForSocket);
             }
             catch (Exception)
             {
@@ -193,6 +210,7 @@ namespace Labyrinth.Session
         {
             if (closed) return;
             closed = true;
+            mounting?.Dispose();
             client.Dispose();
         }
     }

@@ -96,7 +96,7 @@ namespace Labyrinth.Contracts
         public AreaKind AreaOf(int bay) => (uint)bay < (uint)areaOf.Length ? (AreaKind)areaOf[bay] : AreaKind.None;
         public AreaKind AreaAt(Point p) => areaOf.Length == 0 ? AreaKind.None : AreaOf(Maze.Find(p));
 
-        partial void GrowMaze(Pitches land, Dice dice)
+        IEnumerable<object> GrowMaze(Pitches land, Dice dice)
         {
             Divide(dice);
             var free = FreeCourts();
@@ -105,10 +105,14 @@ namespace Labyrinth.Contracts
             PlanRisers(dice);
             if (Edition < 3) InstallRisers();
             SettleFolk(land, dice, free);
+            yield return null;
             GrowPuzzles(land, new Dice(Seed, 0x50555a32));
+            yield return null;
             LayDials(land, dice);
             RaiseStoreys(land, new Dice(Seed, 0x53544f52)); // its own, so that the other areas keep what they had
-            FillCourts(land, dice);
+            yield return null;
+            foreach (var _ in FillCourts(land, dice)) yield return null;
+            yield return null;
             if (Edition >= 3)
             {
                 ProtectReturn();

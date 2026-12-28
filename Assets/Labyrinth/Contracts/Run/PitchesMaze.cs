@@ -70,14 +70,8 @@ namespace Labyrinth.Contracts
                 }
                 for (int x = -1; x <= 1; x++)
                 for (int z = -1; z <= 1; z++)
-                    if (Depth(at + new Point(x * half.X, z * half.Z)) > .02f) return false;
+                    if (land.Depth(at + new Point(x * half.X, z * half.Z)) > .02f) return false;
                 return true;
-            }
-
-            float Depth(Point point)
-            {
-                float bed = land.Level(point, out float water);
-                return MathF.Max(0, water - bed);
             }
 
             // Whether the survey left something here that stops a walker.

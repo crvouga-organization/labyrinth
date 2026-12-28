@@ -21,12 +21,19 @@ namespace Labyrinth.Contracts
         public static float SalvageRadius(Wreckage kind) =>
             kind == Wreckage.Hull ? 1.66f : kind == Wreckage.Cart ? 1.45f : 1.16f;
 
+        void Wreck(Wreckage kind, Point at, Point face)
+        {
+            Put(SpotKind.Wreck, Ring.None, at, face, Edition >= 3 ? SalvageRadius(kind) : 1.5f,
+                (int)kind, -1, 6, new Lot(Ware.Jerkin), new Lot(Ware.Salt), new Lot(Ware.Bandage));
+            for (int i = 0; i < 3; i++)
+                lairs.Add(new FoeDen(FoeKind.Rat, at + face * (2.2f + .5f * i) + face.Right * (i - 1), -1));
+        }
+
         // Compare evidence of a fall from the road with evidence of a
         // stranding. Both need room for the load, burrows and a dry landing.
         // Keep a porter's lost packs if neither accident fits this island.
-        Wreckage Salvage(Pitches land, List<Point> chosen, ref Point at, ref Point inward)
+        IEnumerable<object> Salvage(Pitches land, List<Point> chosen, Point bestAt, Point face)
         {
-            Point bestAt = at, face = inward;
             Point[] path = trails[trails.Count - 1];
             trails.RemoveAt(trails.Count - 1);
             float best = 0;
@@ -37,7 +44,7 @@ namespace Labyrinth.Contracts
                 if (merit <= best || !land.Clear(p, 1.75f) || !Apart(p, 2.5f)) return;
                 for (int i = 0; i + 1 < chosen.Count; i++)
                     if (p.Distance(chosen[i]) < 14) return;
-                if (!Lodged(land, p, dir, island.Sample(p).Y)) return;
+                if (!Lodged(land, p, dir, land.Level(p, out _))) return;
                 Point foot = p + dir * 2.1f;
                 Point[] route = land.Trail(Nearest(foot), foot);
                 if (route == null || !ClearSalvage(route, p)) return;
@@ -49,30 +56,29 @@ namespace Labyrinth.Contracts
             }
 
             Spills(land, Consider);
-            Strand(Consider);
-            chosen[chosen.Count - 1] = at = bestAt;
-            inward = face;
+            yield return null;
+            foreach (var _ in Strand(land, Consider)) yield return null;
+            chosen[chosen.Count - 1] = bestAt;
             SalvageTrail = trails.Count;
             trails.Add(path);
             float Rise(Point span) => (island.Sample(bestAt + span).Y - island.Sample(bestAt - span).Y) / (2 * span.Length);
             WreckGrade = new Point(Rise(face.Right * .74f), Rise(face * 1.22f));
-            land.Keep(at, 2.25f);
-            return result;
+            land.Keep(bestAt, 2.25f);
+            Wreck(result, bestAt, face);
         }
 
         // Read both directions of travel. A run downhill into a turn
         // favours a broken axle on the outside, below a worn shoulder.
         void Spills(Pitches land, Action<Wreckage, float, Point, Point> consider)
         {
-            float length = 0;
-            for (int i = 1; i < island.Road.Count; i++) length += island.Road[i].Distance(island.Road[i - 1]);
+            float length = roadLength;
             for (float d = 10; d + 10 < length; d += 5)
             {
                 Point a = Along((d - 8) / length, out _), p = Along(d / length, out _);
                 Point b = Along((d + 8) / length, out _);
                 if (p.Distance(island.Port.Center) < 36 || a.Distance(b) < 8) continue;
                 var lane = island.Sample(p);
-                float descent = MathF.Max(island.Sample(a).Y, island.Sample(b).Y) - lane.Y;
+                float descent = MathF.Max(land.Level(a, out _), land.Level(b, out _)) - lane.Y;
                 for (int side = -1; side <= 1; side += 2)
                 {
                     Point outwards = (b - a).Unit.Right * side;
@@ -80,7 +86,7 @@ namespace Labyrinth.Contracts
                     if (bend < -.05f || descent < .35f && bend < .18f) continue;
                     Point q = p + outwards * 6;
                     if (Maze.Contains(q) || land.RoadGap(q) < 4.5f) continue;
-                    float fall = lane.Y - island.Sample(q).Y;
+                    float fall = lane.Y - land.Level(q, out _);
                     if (fall < -.06f || !land.Walk(p, q, .85f)) continue;
                     float risk = .24f * Rules.Clamp(descent / 1.7f, 0, 1) + .30f * Rules.Clamp(bend, 0, 1) +
                         .28f * Rules.Clamp(fall / .9f, 0, 1) + .18f * lane.Wear;
@@ -89,22 +95,46 @@ namespace Labyrinth.Contracts
             }
         }
 
+        const int ShoreReach = 120;
+
+        // A stranding must be within 120 m of the road. In survey
+        // coordinates every segment lies between its endpoints.
+        // Keep a spare cell for rotation and rounding at the limit.
+        internal (int Left, int Right, int First, int Last) ShoreBounds(Geography frame)
+        {
+            const int n = SurveyGrid.Side, margin = ShoreReach / SurveyGrid.Step + 1;
+            int left = n, right = 0, first = n, last = 0;
+            foreach (Point bend in roadLine)
+            {
+                Point p = frame.ToGeographic(bend);
+                int x = SurveyGrid.Half + (int)MathF.Round(p.X / SurveyGrid.Step);
+                int z = SurveyGrid.Half + (int)MathF.Round(p.Z / SurveyGrid.Step);
+                left = Math.Min(left, x - margin);
+                right = Math.Max(right, x + margin);
+                first = Math.Min(first, z - margin);
+                last = Math.Max(last, z + margin);
+            }
+            return (Math.Max(1, left), Math.Min(n - 2, right), Math.Max(1, first), Math.Min(n - 2, last));
+        }
+
         // Start on the unoccupied coast. Find the run of sea a fragment
         // could have crossed before asking if a crew can reach it on foot.
-        void Strand(Action<Wreckage, float, Point, Point> consider)
+        IEnumerable<object> Strand(Pitches land, Action<Wreckage, float, Point, Point> consider)
         {
-            if (island is not ILayeredIsland layer || layer.Atlas == null) return;
+            if (island is not ILayeredIsland layer || layer.Atlas == null) yield break;
             var map = layer.Atlas.Land;
             var frame = layer.Frame;
             const int n = SurveyGrid.Side;
+            var (left, right, first, last) = ShoreBounds(frame);
             // Eight bearings across an actual land/sea boundary, with
             // room to check the shallows and the wave approach beyond.
-            for (int cell = n + 1; cell < SurveyGrid.Count - n - 1; cell++)
+            int approaches = 0;
+            for (int row = first; row <= last; row++)
+            for (int cell = row * n + left; cell <= row * n + right; cell++)
             {
                 LandCell bank = map[cell];
                 if ((bank.Form & (Landform.Sea | Landform.Channel | Landform.Lake | Landform.Cliff)) != 0 ||
-                    bank.BedCm < Harbor.Sea * 100 || bank.BedCm > (Harbor.Sea + 1.85f) * 100 ||
-                    cell % n == 0 || cell % n == n - 1) continue;
+                    bank.BedCm < Harbor.Sea * 100 || bank.BedCm > (Harbor.Sea + 1.85f) * 100) continue;
                 Point shore = frame.ToWorld(SurveyGrid.At(cell));
                 if (shore.Distance(island.Port.Landing) < 15 || Maze.Contains(shore)) continue;
                 float distance = -1;
@@ -114,7 +144,8 @@ namespace Labyrinth.Contracts
                     LandCell sea = map[cell + x + n * z];
                     if ((sea.Form & Landform.Sea) == 0) continue;
                     if (distance < 0) distance = Nearest(shore).Distance(shore);
-                    if (distance > 120) break;
+                    if (distance > ShoreReach) break;
+                    if (++approaches % 16 == 0) yield return null;
                     Point outward = new Point(x, z).Unit;
                     Point dir = (frame.North.Right * -x + frame.North * -z).Unit;
                     // A creek or a pool is not an approach from the sea.
@@ -130,37 +161,37 @@ namespace Labyrinth.Contracts
                     for (int k = 0; k < 4; k++)
                     {
                         Point p = shore + dir * (k * 1.4f);
-                        var ground = island.Sample(p);
-                        float height = ground.Y - Harbor.Sea;
-                        if (height < .35f || height > 1.65f || ground.Depth > 0) continue;
-                        if (!SeaRun(p, dir, out float shoal)) continue;
+                        float bed = land.Level(p, out float water);
+                        float height = bed - Harbor.Sea;
+                        if (height < .35f || height > 1.65f || water > bed) continue;
+                        if (!SeaRun(land, p, bed, dir, out float shoal)) continue;
                         float risk = .22f * fetch / (15 * SurveyGrid.Step) + .16f * bank.Salt / 255 +
                             .16f * bank.Wind / 255 + .22f * shoal + .14f * (1 - MathF.Abs(height - .72f)) +
-                            .10f * (1 - distance / 120);
+                            .10f * (1 - distance / ShoreReach);
                         consider(Wreckage.Hull, risk, p, dir);
                     }
                 }
             }
         }
 
-        bool SeaRun(Point at, Point inland, out float shoal)
+        bool SeaRun(Pitches land, Point at, float last, Point inland, out float shoal)
         {
             // Sample the finished bank as well. A shallow bar can catch
             // a keel. Dry ground, a jetty or a second shore stop the run.
             shoal = 0;
-            float last = island.Sample(at).Y;
             bool wet = false;
             for (int i = 1; i <= 15; i++)
             {
                 Point p = at - inland * i;
-                var next = island.Sample(p);
-                if ((!wet && next.Y > last + .18f) || next.Water > Harbor.Sea + .05f ||
+                float bed = land.Level(p, out float water);
+                if ((!wet && bed > last + .18f) || water > Harbor.Sea + .05f ||
                     PlantSupport.OnTimber(island.Port.Harbor, p, .9f)) return false;
-                last = next.Y;
-                if (next.Depth > .12f)
+                last = bed;
+                float depth = water - bed;
+                if (depth > .12f)
                 {
                     wet = true;
-                    if (i >= 8) shoal += MathF.Max(0, 1 - next.Depth / 2) / 8;
+                    if (i >= 8) shoal += MathF.Max(0, 1 - depth / 2) / 8;
                 }
                 else if (wet || i >= 10) return false;
             }
@@ -176,7 +207,7 @@ namespace Labyrinth.Contracts
                 for (int side = -1; side <= 1; side++)
                 {
                     Point edge = p + dir * (i * 1.22f) + dir.Right * (side * .74f);
-                    if (MathF.Abs(island.Sample(edge).Y - y) > .2f) return false;
+                    if (MathF.Abs(land.Level(edge, out _) - y) > .2f) return false;
                 }
                 Point burrow = p + dir * (2.7f + .5f * i) + dir.Right * i;
                 if (!land.Clear(burrow, .46f, false) || !land.Walk(p + dir * 2.1f, burrow, .35f)) return false;

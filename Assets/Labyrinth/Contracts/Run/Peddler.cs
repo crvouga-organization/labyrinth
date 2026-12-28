@@ -98,7 +98,7 @@ namespace Labyrinth.Contracts
 
     public sealed partial class RunPlan
     {
-        public Peddler[] Carts { get; } = Array.Empty<Peddler>();
+        public Peddler[] Carts { get; private set; } = Array.Empty<Peddler>();
 
         Peddler[] FitCarts(Pitches land)
         {

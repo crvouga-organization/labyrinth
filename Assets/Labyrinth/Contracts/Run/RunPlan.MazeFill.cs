@@ -93,11 +93,12 @@ namespace Labyrinth.Contracts
             return plots;
         }
 
-        void FillCourts(Pitches land, Dice dice)
+        IEnumerable<object> FillCourts(Pitches land, Dice dice)
         {
             var bays = Maze.Bays;
             for (int i = 0; i < bays.Count; i++)
             {
+                if (i != 0 && i % 8 == 0) yield return null;
                 var kind = AreaOf(i);
                 if (kind == AreaKind.None || kind == AreaKind.Heart || lofty.Contains(i) || dials.Contains(i) || Puzzling(i)) continue;
                 var n = new Nook(this, land, i);

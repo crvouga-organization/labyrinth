@@ -113,10 +113,42 @@ namespace Labyrinth.Contracts
                 uint round = run >> 1;
                 if (mounted.Plan == null || mounted.Round != round || mounted.Plan.Edition != edition)
                 {
-                    mounted.Plan = new RunPlan(island, round, edition, mounted);
+                    var plan = new RunPlan(island, round, edition, mounted, out var land);
+                    foreach (var _ in plan.Fit(land)) { }
+                    mounted.Plan = plan;
                     mounted.Round = round;
                 }
                 return mounted.Plan;
+            }
+        }
+
+        // New voyages use the current edition. Keep the previous plan
+        // available until the whole survey fits. Another visitor can mount
+        // a saved edition or a different round while this one is paused.
+        public static IEnumerable<object> Steps(IIsland island, uint run)
+        {
+            if (!Maze.Raised(island)) yield break;
+            var mounted = charts.GetOrCreateValue(island);
+            uint round = run >> 1;
+            RunPlan previous, plan;
+            Pitches land;
+            lock (mounted)
+            {
+                previous = mounted.Plan;
+                if (previous?.Edition == Latest && mounted.Round == round) yield break;
+                plan = new RunPlan(island, round, Latest, mounted, out land);
+            }
+            yield return null;
+            // The browser needs these reaches for the water anyway.
+            // A single possible freshwater basket could otherwise make
+            // the very first call to Rest fit the entire river at once.
+            foreach (var _ in Brook.Steps(island)) yield return null;
+            foreach (var _ in plan.Fit(land)) yield return null;
+            lock (mounted)
+            {
+                if (mounted.Plan != previous) yield break;
+                mounted.Plan = plan;
+                mounted.Round = round;
             }
         }
 
@@ -130,7 +162,7 @@ namespace Labyrinth.Contracts
 
         public byte Edition { get; }
         public Maze Maze { get; }
-        public IReadOnlyList<VaultRib> Vaults { get; } = Array.Empty<VaultRib>();
+        public IReadOnlyList<VaultRib> Vaults { get; private set; } = Array.Empty<VaultRib>();
         public Theme Theme { get; }
         public Curse Curse { get; }
         public byte Weakness { get; }
@@ -166,7 +198,7 @@ namespace Labyrinth.Contracts
             return false;
         }
 
-        RunPlan(IIsland island, uint round, byte edition, Mounted mounted)
+        RunPlan(IIsland island, uint round, byte edition, Mounted mounted, out Pitches land)
         {
             Edition = edition;
             this.island = island;
@@ -208,17 +240,25 @@ namespace Labyrinth.Contracts
                             bay.At.Distance(island.Works.Chest) > MathF.Max(3, Arena.Distance(island.Works.Chest))) Arena = bay.At;
             }
 
-            var land = new Pitches(island);
+            land = new Pitches(island);
             // A plan tries thousands of approaches to this one road.
             // Keep its survey order, including ties at hairpin bends.
             roadLine = land.Road;
             for (int i = 1; i < roadLine.Length; i++) roadLength += roadLine[i].Distance(roadLine[i - 1]);
+        }
+
+        IEnumerable<object> Fit(Pitches land)
+        {
             SettleMaze(land, new Dice(Seed, 0x4d415a));
-            SettleIsland(land, new Dice(Seed, 0x4c414e));
-            if (edition < 2) return;
-            GrowMaze(land, new Dice(Seed, 0x4d415a32)); // and the puzzles, while its courts are bare
+            yield return null;
+            foreach (var _ in SettleIsland(land, new Dice(Seed, 0x4c414e))) yield return null;
+            if (Edition < 2) yield break;
+            yield return null;
+            foreach (var _ in GrowMaze(land, new Dice(Seed, 0x4d415a32))) yield return null;
             GrowFoes(land, new Dice(Seed, 0x464f4532));
-            GrowIsland(land, new Dice(Seed, 0x4c414e32));
+            yield return null;
+            foreach (var _ in GrowIsland(land, new Dice(Seed, 0x4c414e32))) yield return null;
+            yield return null;
             FitLadders();
             Vaults = VaultRib.Fit(island, this, island.FittedWalls());
             Hut?.Frame(Built);
@@ -234,7 +274,6 @@ namespace Labyrinth.Contracts
 
         // What the second edition adds, each part in its own file and from
         // its own dice, so a change to one leaves the others where they were.
-        partial void GrowMaze(Pitches land, Dice dice);
         partial void GrowPuzzles(Pitches land, Dice dice);
         partial void GrowFoes(Pitches land, Dice dice);
 

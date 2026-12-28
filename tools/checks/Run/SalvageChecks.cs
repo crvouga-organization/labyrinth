@@ -12,6 +12,25 @@ namespace Labyrinth.Checks
     {
         static void CheckSalvage(IIsland island, RunPlan plan)
         {
+            // Scan every bank the fit skipped. Measure the actual distance
+            // in the boat's frame, independently of the survey bounds.
+            if (island is ILayeredIsland chart && chart.Atlas?.Land != null)
+            {
+                var land = new Pitches(island);
+                var (left, right, first, last) = plan.ShoreBounds(chart.Frame);
+                const int n = SurveyGrid.Side;
+                for (int row = 1; row < n - 1; row++)
+                for (int x = 1; x < n - 1; x++)
+                {
+                    if (row >= first && row <= last && x >= left && x <= right) continue;
+                    int cell = row * n + x;
+                    var bank = chart.Atlas.Land[cell];
+                    if ((bank.Form & Landform.Sea) != 0 || bank.BedCm < Harbor.Sea * 100 ||
+                        bank.BedCm > (Harbor.Sea + 1.85f) * 100) continue;
+                    Require(land.RoadGap(chart.Frame.ToWorld(SurveyGrid.At(cell))) > 120,
+                        "stranding missed a bank within 120 m of the road");
+                }
+            }
             var lost = plan.Spots.Single(s => s.Kind == SpotKind.Wreck);
             var kind = (Wreckage)lost.Arg;
             string why = $"seed {island.Seed} {kind}";

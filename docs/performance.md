@@ -609,6 +609,48 @@ reachable cells in both passes. Measure cold plan construction and
 allocation separately from the first loading frame in Chromium.
 Returning to the same run can reuse the plan and conceal this cost.
 
+Unity runs [Web player C# on one thread](https://docs.unity3d.com/6000.0/Documentation/Manual/webgl-performance.html).
+When the authority starts another hunt, the browser keeps the first
+reply and its command together until the new plan is complete. It
+can pause between pairs of road samples and groups of eight courts.
+It checks the clock at each pause and returns to the display after
+about 8 ms of work. An individual step can take longer. The previous
+view stays available throughout. No more commands are sampled and no
+other reply can overwrite the delta buffer. The socket remains open
+and checked. Fitting a reply already in memory does not count toward
+the network silence timeout. Normal decoding still
+checks the transmitted edition. An initial join, including a restored
+save, uses that edition directly.
+
+Use `./lab check room` to damage the first reply of a new voyage and
+hold its repair over three display frames. Check command credit, the
+acknowledgement, the later replies and the returning seat. In `run hut`,
+interrupt a fit and mount a saved edition while another fit is in
+progress. Compare the finished trails, people, dens and way home.
+In the Web player, time the last view of the old deck through the first
+view of the new one. Include both the longest interval and the total
+wait. A pause spread across frames can still make a voyage take longer.
+
+The woodland hut has first choice of the walkable clearings. Score
+each site when checking its route, before reserving any land. Draw
+the random part of the score in the original selection order. On the
+coast, a stranding must start within 120 m of the road. Project all
+the bends into the north-up survey and extend their bounds by that
+distance plus a grid cell for rounding. Keep the same row and bearing
+order, measuring the true distance and testing the wave approach as
+before. Pause every sixteen possible approaches.
+`./lab check run salvage 7 8` also checks the excluded banks against
+the road in world coordinates.
+
+The search for a fishing site can sample 125 depths on each of 96
+bearings. Pause every eight bearings with the best price so far.
+Depth uses the same bed and water levels as the full surface. A
+possible basket still needs the flow, channel and stones. The browser
+fits the reaches one at a time before testing the banks. The water
+renderer reuses them when the new deck comes into view. Compare every
+sample, the route, the bank and the work done there with
+`./lab check run fishing 7 8`. Include a dry bench and a working pair.
+
 When a falling or rising wall forces a detour, run one
 [breadth-first search](https://algs4.cs.princeton.edu/41graph/)
 from the entrance over the remaining passages. Keep the wall only if every
