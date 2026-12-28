@@ -54,6 +54,7 @@ test("missing counters stay unmeasured, and missed refreshes are distinct from c
   assert.equal(report.missedRefreshes, 3);
   assert.equal(report.animationIntervals.n, 4);
   assert.equal(report.gpu, null);
+  assert.equal(report.rgbaBytes, null);
   assert.deepEqual(report.trianglesByViewport, {});
 });
 
@@ -88,6 +89,12 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   let now = 10, n = 0, current, disjoint = false;
   const callbacks = [], disposed = [];
   class Context {
+    TEXTURE_2D = 3553;
+    RGBA = 6408;
+    FLOAT = 5126;
+    HALF_FLOAT = 5131;
+    UNSIGNED_BYTE = 5121;
+    texSubImage2D(...args) { return args.at(-1); }
     TRIANGLES = 4;
     TRIANGLE_STRIP = 5;
     TRIANGLE_FAN = 6;
@@ -128,8 +135,23 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   const eye = gl.getUniformLocation(scene, "_WorldSpaceCameraPos");
   const other = gl.getUniformLocation(scene, "_SomeLight");
   const heap = new Float32Array([0, 0, 4, 2, 6, 0]);
+  const memory = new ArrayBuffer(512 * 1024);
+  const bones = new Float32Array(memory);
+  const contact = new Uint8Array(memory);
+  const terrain = new Uint16Array(memory);
   function frame(stamp) {
     window.requestAnimationFrame(() => {
+      if (stamp === 0) {
+        assert.equal(gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 194, 32, gl.RGBA, gl.FLOAT, bones, 32), 32);
+        // Different context, other format, and a pixel buffer offset.
+        new Context().texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.FLOAT, bones);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, 6407, gl.FLOAT, bones);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.FLOAT, 0);
+      } else if (stamp === 16.67) {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 192, 192, gl.RGBA, gl.HALF_FLOAT, terrain);
+        for (let i = 0; i < 2; ++i)
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 17, 192, 1, gl.RGBA, gl.UNSIGNED_BYTE, contact);
+      }
       gl.useProgram(scene);
       gl.uniform3f(other, 0, 0, 0);
       if (stamp === 0) gl.uniform3fv(eye, heap, 2, 3);
@@ -171,6 +193,11 @@ test("main callbacks and delayed timer results stay paired across disjoint perio
   assert.equal(rows[0].mainMs, 4);
   assert.deepEqual(disposed, [1, 2]);
   const report = detail(rows);
+  assert.deepEqual({ ...rows[0].rgbaUpdates }, { "194x32x16": 1 });
+  assert.deepEqual({ ...rows[1].rgbaUpdates }, { "192x192x8": 1, "192x1x4": 2 });
+  assert.equal(rows[2].rgbaBytes, 0);
+  assert.equal(report.rgbaBytes.p50, 97 * 1024);
+  assert.equal(report.rgbaBytes.max, 192 * 192 * 8 + 192 * 4 * 2);
   assert.equal(report.beforeDraw.max, 9);
   assert.equal(report.programs.n, 2);
   assert.equal(report.programs.max, 6);

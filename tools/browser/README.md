@@ -332,6 +332,13 @@ viewport too, since a depth-only target can leave colour writes enabled.
 These counts include instanced draws once, while `viewports` counts
 triangles across all instances.
 
+Use `rgbaUpdates` to check the rectangles uploaded by animation, contacts
+and ground cover. Keys give width, height and bytes per texel. Values
+count calls. `rgbaBytes` sums those payloads per frame, including zero on
+frames without an update. This covers typed array `texSubImage2D` calls
+to 2D RGBA textures with byte, half or float channels. It excludes initial
+allocations, buffer offsets without a typed array and driver overhead.
+
 In a detailed trace, `eye` gives the first world camera position in metres
 used by a drawn program in that frame. The probe keeps three uniform
 values per program until a new upload or link. A held camera can be

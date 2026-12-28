@@ -35,6 +35,21 @@ export function instrumentDetail() {
   const eyes = new WeakMap(), positions = new WeakMap();
   let used;
   const api = WebGL2RenderingContext.prototype;
+  // Count the rectangles issued from the heap. The source view often
+  // spans all of WebAssembly memory, even for a one-row update.
+  const update = api.texSubImage2D;
+  api.texSubImage2D = function (target, level, x, y, w, h, format, type, data) {
+    if (inFrame && this === gl && target === gl.TEXTURE_2D && format === gl.RGBA && ArrayBuffer.isView(data)) {
+      const bytes = type === gl.FLOAT ? 16 : type === gl.HALF_FLOAT ? 8 : type === gl.UNSIGNED_BYTE ? 4 : 0;
+      if (bytes) {
+        const key = w + "x" + h + "x" + bytes;
+        const sizes = inFrame.rgbaUpdates ??= {};
+        sizes[key] = (sizes[key] ?? 0) + 1;
+        inFrame.rgbaBytes += w * h * bytes;
+      }
+    }
+    return update.apply(this, arguments);
+  };
   const mask = api.colorMask;
   api.colorMask = function (r, g, b, a) {
     if (this === gl) masked = !(r || g || b || a);
@@ -144,7 +159,7 @@ export function instrumentDetail() {
     };
   }
   window.requestAnimationFrame = callback => request(stamp => {
-    const row = inFrame = { stamp, ms: performance.now(), draws: 0, triangles: 0,
+    const row = inFrame = { stamp, ms: performance.now(), draws: 0, triangles: 0, rgbaBytes: 0,
       viewports: {}, maskedDraws: {}, colourDraws: {} };
     try { callback(stamp); }
     finally {
@@ -220,6 +235,7 @@ export function detail(rows) {
   return {
     mainThread: distribution(rows.map(r => r.mainMs)),
     beforeDraw: distribution(rows.map(r => r.firstMs - r.ms)),
+    rgbaBytes: distribution(rows.map(r => r.rgbaBytes)),
     programs: distribution(rows.flatMap(r => (r.programCalls ?? []).map(call => call.ms))),
     gpu: distribution(rows.map(r => r.gpuMs)),
     triangles: distribution(rows.map(r => r.triangles)),
