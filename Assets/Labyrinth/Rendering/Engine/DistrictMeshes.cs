@@ -698,7 +698,19 @@ namespace Labyrinth.Rendering
             lands.Clear();
             waiting.Clear();
             work = null;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // The root is already hidden. Give back the large uploads now,
+            // then about 500 small vertex/index pairs per second. A whole
+            // island's deletes in one frame can stall a later WebGL upload
+            // for every tab sharing the GPU. The engine owns the timers,
+            // even if loading the next chart is cancelled.
+            float interval = 4f / Math.Max(2048, owned.Count);
+            int small = 0;
+            foreach (var mesh in owned)
+                if (mesh) Object.Destroy(mesh, mesh.vertexCount > 8192 ? 0 : small++ * interval);
+#else
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
+#endif
             owned.Clear();
             lanterns.Clear(); pools.Clear();
         }
