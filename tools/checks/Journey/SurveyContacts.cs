@@ -628,6 +628,15 @@ namespace Labyrinth.Checks.Journey
             return velocity;
         }
 
+        // An absent passenger rides by the exact displacement in Crew.Sail.
+        // Converting that displacement to a velocity and back can put an
+        // idle connected passenger on the other side of a rounding boundary.
+        internal static Point RiderTravel(in BoatPose from, in BoatPose to, Point at, Point velocity)
+        {
+            Point drift = from.DriftTo(to, at);
+            return velocity.Equals(drift * Rules.Hz) ? drift : velocity * Rules.Seconds;
+        }
+
         public void Solve(MotionFrame motion, ContactReport report)
         {
             deferred.Retry(motion);
@@ -644,7 +653,8 @@ namespace Labyrinth.Checks.Journey
                 if (!b.Active || d.Fixed) continue;
                 bool loose = id == BodyId.Tideglass || id == BodyId.Barrel;
                 Point drive = loose ? AlongQuay(d, Slide(motion, d)) : d.Velocity;
-                Point q = b.Position + drive * Rules.Seconds;
+                Point q = b.Position + (i < Rules.Crew && b.On(Support.Boat)
+                    ? RiderTravel(motion.Launch, craft, b.Position, drive) : drive * Rules.Seconds);
                 float vertical = d.Vertical - Mechanics.Gravity * Rules.Seconds;
                 float y = b.Y + vertical * Rules.Seconds;
                 if (id == BodyId.Ballast) q = stone;

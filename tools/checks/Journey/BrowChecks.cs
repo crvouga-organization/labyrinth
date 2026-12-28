@@ -1,4 +1,5 @@
 using System;
+using Labyrinth.Checks.Journey;
 using Labyrinth.Contracts;
 using Labyrinth.Simulation;
 
@@ -8,6 +9,15 @@ namespace Labyrinth.Checks
     {
         static void CheckMoorings(Harbor harbor)
         {
+            // Five centimetres in one tick does not round-trip through m/s.
+            var start = new BoatPose(default, Harbor.Deck);
+            var end = new BoatPose(new Point(0, .05f), Harbor.Deck);
+            Point drift = end.Center - start.Center;
+            Point riding = drift * Rules.Hz, walking = riding + new Point(1, 0);
+            Require(SurveyContacts.RiderTravel(start, end, start.Center, riding).Equals(drift) &&
+                    SurveyContacts.RiderTravel(start, end, start.Center, walking).Equals(walking * Rules.Seconds),
+                    "The survey changed an idle rider's drift or suppressed a step across the boat");
+
             int moving = 0;
             for (int tick = 0; tick < 2 * harbor.Crossing; tick++)
             {
