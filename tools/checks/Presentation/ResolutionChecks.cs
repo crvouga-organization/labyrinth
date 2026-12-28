@@ -92,6 +92,42 @@ namespace Labyrinth.Checks
             }
             Require(changes == 10 && scene.Scale == 1, "long blur after a temporary overload");
 
+            // The same short burst after an already smooth deck can occur
+            // as other clients join. Recheck every size on the way back.
+            void Interruption()
+            {
+                scene.Reset(pixels);
+                for (int i = 0; i < 8 * 60; ++i) scene.Sample(frame);
+                for (int i = 0; i < 24; ++i) scene.Sample(.018 + .026 * scene.Scale);
+                Require(scene.Scale == .375f, "a previously light scene failed to react to load");
+            }
+            Interruption();
+            changes = 0;
+            for (int i = 0; i < 11 * 60; ++i)
+            {
+                float before = scene.Scale;
+                if (!scene.Sample(frame)) continue;
+                Require(scene.Scale == before + 1f / 16, "skipped an intermediate size after a short delay");
+                ++changes;
+            }
+            Require(changes == 10 && scene.Scale == 1, "a short interruption left a proven size blurry");
+            for (int i = 0; i < 6 * 60; ++i) scene.Sample(frame);
+            for (int i = 0; i < 24; ++i) scene.Sample(.018 + .026 * scene.Scale);
+            Require(scene.Scale == .375f, "a recurring slowdown did not reach the floor");
+            for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "rushed a recurring slowdown");
+            Interruption();
+            for (int i = 0; i < 360; ++i) scene.Sample(.018 + .026 * scene.Scale);
+            for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "remembered an obsolete full size");
+            Interruption();
+            for (int i = 0; i < 2 * 60 && scene.Scale == .375f; ++i) scene.Sample(frame);
+            Require(scene.Scale == .4375f, "slow first step back to a previously smooth size");
+            for (int i = 0; i < 3; ++i) scene.Sample(2 * frame);
+            Require(scene.Scale == .375f, "a previously smooth size ignored new load");
+            for (int i = 0; i < 7 * 60; ++i) Require(!scene.Sample(frame), "retried a rejected recovery");
+            Interruption();
+            scene.Sample(1);
+            for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "remembered the old load across a pause");
+
             Burst();
             for (int i = 0; i < 20 * 60 && scene.Scale < 11f / 16; ++i) scene.Sample(frame);
             Require(scene.Scale == 11f / 16, "the fifth increase never came");

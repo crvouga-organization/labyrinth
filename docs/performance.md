@@ -159,6 +159,17 @@ It cannot shorten the wait to retry a failed size. In the portable
 burst check a 2560 × 1664 scene returns from 960 × 624 in ten steps
 within 26 seconds. Repeat with a slowdown at the fifth increase.
 
+When a full-size view has held for five good seconds, remember it
+for nine seconds through a burst. If even the smallest size ran late
+and then met the budget again, try one step after 1.6 good seconds,
+then one every 0.8 good seconds. Check every step. A late window on
+the way up, a pause or a gap of 1.6 seconds between increases ends
+this quicker return. A failed trial still doubles the wait. After
+an increase, require 24 seconds at full size before remembering it
+again. The portable check covers a short interruption after eight
+smooth seconds, a recurrence, sustained load and a failed first step.
+At 60 Hz the short case must return to full size within 11 seconds.
+
 CPU stalls, background scheduling and display caps can also
 affect these intervals. This feedback cannot measure GPU cost directly.
 The portable `presentation` check varies those inputs at a fixed pixel

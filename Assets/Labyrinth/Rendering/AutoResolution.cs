@@ -10,9 +10,10 @@ namespace Labyrinth.Rendering
         const int Full = 16;
         const double Budget = 1.0 / 60;
         const double Trial = 4, Rollback = Trial + .5;
+        const double RestoreWindow = 9, FirstWait = 1.6;
         bool recovering;
         int step, floor, frames, slow, late, priorStep, unchanged;
-        double elapsed, limited, longest, stable, priorMean, blockedAt, recovery, sinceRaise;
+        double elapsed, limited, longest, stable, priorMean, blockedAt, recovery, sinceRaise, restore;
         public float Scale => (float)step / Full;
         // A lower resolution already blends neighbouring pixels on the
         // way back to the display. Recover some grain, leaving headroom
@@ -36,7 +37,7 @@ namespace Labyrinth.Rendering
         {
             recovering = false;
             frames = slow = late = priorStep = unchanged = 0;
-            stable = elapsed = limited = longest = 0;
+            stable = elapsed = limited = longest = restore = 0;
         }
 
         public bool Sample(double seconds)
@@ -48,6 +49,7 @@ namespace Labyrinth.Rendering
                 return false;
             }
             sinceRaise += seconds;
+            restore = Math.Max(0, restore - seconds);
             elapsed += seconds;
             longest = Math.Max(longest, seconds);
             // Count at most one extra refresh per sample for the early
@@ -94,6 +96,7 @@ namespace Labyrinth.Rendering
 
             if (mean > Budget * 1.018)
             {
+                if (recovering && step > floor) restore = 0;
                 // An isolated pair of late frames used to erase as much
                 // as 48 s of recovery. Charge one second per extra 60 Hz
                 // refresh after excluding the longest frame. Sustained
@@ -128,7 +131,11 @@ namespace Labyrinth.Rendering
                 if (++late < 2 && mean < Budget * (undo ? 1.06 : 1.12)) return false;
                 stable = 0;
                 recovering = false;
-                if (undo) recovery = Math.Min(48, recovery * 2);
+                if (undo)
+                {
+                    restore = 0;
+                    recovery = Math.Min(48, recovery * 2);
+                }
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
                 // four steps since geometry and CPU time stay put. Try
@@ -147,21 +154,31 @@ namespace Labyrinth.Rendering
             }
 
             late = priorStep = unchanged = 0;
-            if (step == Full) return false;
             stable += span;
+            // Remember a smooth full-size view across a short interruption.
+            // After climbing back, require a longer spell at full size so
+            // recurring bursts cannot keep forcing a rapid climb.
+            if (step == Full)
+            {
+                if (stable >= 5 && sinceRaise >= 24 && recovery == Trial) restore = RestoreWindow;
+                return false;
+            }
             // With vsync the fastest measurable interval may be 16.67 ms.
             // Try one step, backing off if the extra work loses refreshes.
             // The long wait applies to retrying a size that failed. Once
             // that size survives its trial, test the next one normally.
             double wait = double.IsInfinity(sinceRaise) ? recovery : Math.Min(Rollback, recovery);
-            // A temporary overload can outlast even the smallest picture.
-            // Require four ordinary increases before treating the rebound
-            // like spare time under vsync. Any reversal ends it.
+            // If even the smallest picture was late, test the first step
+            // cautiously. Expedite later steps only while the old evidence
+            // holds or after four successful increases.
             bool spare = mean < Budget * .85 || (recovering && step >= floor + 4);
-            if (stable < wait && !(spare && stable >= 1)) return false;
+            bool returning = recovering && restore > 0;
+            if (stable < wait && !(spare && stable >= 1) &&
+                !(returning && stable >= (step == floor ? FirstWait : .8))) return false;
             if (sinceRaise >= wait && !double.IsInfinity(sinceRaise)) recovery = Math.Max(Trial, recovery / 2);
             stable = sinceRaise = 0;
             ++step;
+            restore = returning && step < Full ? FirstWait : 0;
             return true;
         }
     }
