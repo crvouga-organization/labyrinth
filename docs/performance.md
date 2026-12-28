@@ -1027,7 +1027,11 @@ there by walking the faces again. Check both a matching timber surface
 and timber over iron on the same fixed rim.
 
 Only the first pass measures material boundaries. Record the incoming
-edges then. Later passes rebuild just the incident corners, in face
+edges then. Count the faces running back along each edge and add the
+matching slots. Read the sum only for a unique match. A gap or a fork
+on the ground keeps both endpoints in place. Check the same flat fan
+closed, opened, with one face repeated and closed again. Later passes
+rebuild just the incident corners, in face
 order, and offer the same three directed edges in winding order. Keep
 the cached paint error only on painted ground. Test by alternating
 ground with boards and fittings in one reducer. Compare every level,

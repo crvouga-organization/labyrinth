@@ -313,15 +313,18 @@ namespace Labyrinth.Rendering
         {
             // Only a single face running from b to a can be a smooth
             // neighbour. Repeated corners and forks are boundaries.
-            int found = -1, end = first[a + 1];
+            // Count the reverse edges before reading any of their corners.
+            // Only one match can be used. In that case its slot is the sum.
+            int hits = 0, slot = 0, end = first[a + 1];
             for (int n = first[a]; n < end; n++)
             {
-                if (incoming[n] != b) continue;
-                int i = around[n];
-                if (found >= 0 || mark[i % 3 == 2 ? i - 2 : i + 1] == a) return -1;
-                found = i;
+                int match = incoming[n] == b ? 1 : 0;
+                hits += match;
+                slot = unchecked(slot + match * n);
             }
-            return found;
+            if (hits != 1) return -1;
+            int i = around[slot];
+            return mark[i % 3 == 2 ? i - 2 : i + 1] == a ? -1 : i;
         }
 
         void Prepare(bool[] seam)

@@ -18,6 +18,7 @@ namespace Labyrinth.Checks
             CheckCollapseOrder();
             CheckReductionLimit();
             CheckJoinedCorners();
+            CheckFork();
             foreach (byte material in new byte[] { 0, 7 }) CheckLand(material);
             // Same extent and faces. A continuous hillside can afford to
             // keep these cells together. Houses must still cull separately.
@@ -166,6 +167,18 @@ namespace Labyrinth.Checks
                 first.Corners[0].Position == next.Corners[1].Position &&
                 faces.SequenceEqual(new[] { 0, 1, 4, 1, 2, 4, 2, 3, 5, 3, 0, 5 }),
                 "A packed piece lost its face order, rewrote the source or retained a previous seam");
+        }
+
+        static void CheckFork()
+        {
+            DistrictCorner Corner(float x, float z) =>
+                new DistrictCorner(new Fittings.Vertex(new V(x, 0, z), V.UnitY, 0x808080, 7), null);
+            var corners = new[] { Corner(0, 0), Corner(0, 1), Corner(1, 1), Corner(1, 0), Corner(.1f, .1f) };
+            var fan = new[] { 0,1,4, 1,2,4, 2,3,4, 3,0,4 };
+            var reducer = new Reducer();
+            bool Holds(int[] faces) => Places(reducer.Reduce(new Shape(corners, faces), .24f)).Contains(corners[4].Position);
+            Require(!Holds(fan) && Holds(fan.Skip(3).ToArray()) && Holds(fan.Concat(fan.Take(3)).ToArray()) && !Holds(fan),
+                "the ground must keep the centre of an open or forked fan and release it when closed");
         }
 
         static void CheckGroundPaint()
