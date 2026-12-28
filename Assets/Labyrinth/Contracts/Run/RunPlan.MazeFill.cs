@@ -343,12 +343,19 @@ namespace Labyrinth.Contracts
                     if (pass == 0) Array.Fill(level, float.NaN);
                     for (int i = 0; i < stone.Length; i++)
                     {
+                        // The narrower traveller also fits anywhere the
+                        // wider one could stand on this same survey.
+                        if (pass == 1 && !wide[i]) { stone[i] = false; continue; }
                         Point p = Cell(i), d = p - n.At;
                         // The surveyed walls along the blind sides.
-                        bool solid = MathF.Abs(d.X) > 5.35f - pad && MathF.Abs(d.Z) > 5.35f - pad;
-                        for (int k = 0; k < 4 && !solid; k++) solid = !n.Through(k) && d.Dot(Maze.Ways[k]) > 5.35f - pad;
+                        float edge = 5.35f - pad;
+                        bool solid = MathF.Abs(d.X) > edge
+                            ? MathF.Abs(d.Z) > edge || !n.Through(d.X > 0 ? 0 : 2)
+                            : MathF.Abs(d.Z) > edge && !n.Through(d.Z > 0 ? 1 : 3);
                         for (int k = 0; k < beside.Count && !solid; k++) solid = beside[k].Solid > 0 && beside[k].At.Distance(p) < beside[k].Solid + pad;
-                        stone[i] = solid || n.Court.Taken(p, pad);
+                        // Reuse the ground read for depth when testing
+                        // the heights of the furnishings and gate apron.
+                        stone[i] = solid || n.Court.Taken(p, pad, out level[i]);
                     }
                     Spread(stone, before);
                 }
@@ -388,7 +395,8 @@ namespace Labyrinth.Contracts
                     for (int i = 0; i < stone.Length; i++)
                     {
                         if (!before[i] || Cell(i).Distance(s.At) > (wider == 0 ? s.Solid + 1.2f : 2.4f) || wider == 0 && (Cell(i) - s.At).Dot(Front(s)) < -.1f) continue;
-                        was = true; still |= reach[i];
+                        was = true;
+                        if (reach[i]) { still = true; break; }
                     }
                     if (was && !still) { where = s.At; return true; }
                 }
@@ -397,8 +405,9 @@ namespace Labyrinth.Contracts
                 int lost = 0;
                 for (int i = 0; i < stone.Length; i++)
                 {
+                    if (!before[i] || shut[i] || reach[i]) continue;
                     Point d = Cell(i) - n.At;
-                    if (MathF.Abs(d.X) > n.Lane || MathF.Abs(d.Z) > n.Lane || !before[i] || shut[i] || reach[i] || ++lost < 4) continue;
+                    if (MathF.Abs(d.X) > n.Lane || MathF.Abs(d.Z) > n.Lane || ++lost < 4) continue;
                     where = Cell(i);
                     return true;
                 }
@@ -414,14 +423,21 @@ namespace Labyrinth.Contracts
             void Spread(bool[] walls, bool[] seen)
             {
                 Array.Clear(seen, 0, seen.Length);
-                int start = -1;
-                float best = float.MaxValue;
-                for (int i = 0; i < walls.Length; i++)
+                // A clear centre wins immediately. Otherwise keep the
+                // original row order for cells at equal distances.
+                int start = Cells * Cells / 2;
+                if (walls[start] || !Cell(start).Equals(n.At))
                 {
-                    float gap = Cell(i).Distance(n.At);
-                    if (!walls[i] && gap < best) { best = gap; start = i; }
+                    start = -1;
+                    float best = float.MaxValue;
+                    for (int i = 0; i < walls.Length; i++)
+                    {
+                        if (walls[i]) continue;
+                        float gap = Cell(i).Distance(n.At);
+                        if (gap < best) { best = gap; start = i; }
+                    }
+                    if (start < 0) return;
                 }
-                if (start < 0) return;
                 int tail = 1;
                 line[0] = start; seen[start] = true;
                 for (int head = 0; head < tail; head++)

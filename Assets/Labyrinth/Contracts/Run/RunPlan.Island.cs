@@ -7,12 +7,15 @@ namespace Labyrinth.Contracts
     {
         Point Nearest(Point p)
         {
-            Point best = island.Road[0];
-            for (int i = 1; i < island.Road.Count; i++)
+            var road = island.Road;
+            Point best = road[0];
+            float gap = best.Distance(p);
+            for (int i = 1; i < road.Count; i++)
             {
-                Point a = island.Road[i - 1], edge = island.Road[i] - a;
+                Point a = road[i - 1], edge = road[i] - a;
                 Point q = a + edge * Rules.Clamp((p - a).Dot(edge) / MathF.Max(.0001f, edge.Squared), 0, 1);
-                if (q.Distance(p) < best.Distance(p)) best = q;
+                float next = q.Distance(p);
+                if (next < gap) { best = q; gap = next; }
             }
             return best;
         }
@@ -182,7 +185,8 @@ namespace Labyrinth.Contracts
                     Point p = road + ahead.Right * (side * far);
                     p = new Point(MathF.Round(p.X), MathF.Round(p.Z));
                     if (Maze.Contains(p) || p.Distance(island.Port.Center) < 30 || !land.Clear(p, 2.6f)) continue;
-                    var trail = land.Trail(Nearest(p), p + (Nearest(p) - p).Unit * 2);
+                    Point near = Nearest(p);
+                    var trail = land.Trail(near, p + (near - p).Unit * 2);
                     if (trail == null) continue;
                     places.Add((p, trail, land.Stems(p, 13), t));
                 }

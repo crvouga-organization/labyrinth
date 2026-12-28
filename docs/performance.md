@@ -564,6 +564,27 @@ the two maps on a cutout, before accepting a change in preparation time.
 
 ### Loading the fitted terrain
 
+The first hunt snapshot names the island, run and saved edition. The
+room and the browser fit the same plan from that survey. During the
+fit, `Pitches` keeps the fixed road, footprints and obstructions in
+arrays. Only reservations change. Check a neighbouring eight-metre
+tree tile only when the clearance reaches its edge, then test the
+actual distance to each trunk. Where the survey offers
+`IIslandLevels`, read the bed and water in metres without calculating
+the rest of the surface. In a court, the same bed height serves the
+depth, step and headroom tests. A cell clear for a radius of 0.98 m
+also takes a radius of 0.78 m on the same survey. Check connectivity
+independently for each radius. A traveller with empty hands may
+enter a part the loaded party cannot reach.
+
+Use `./lab check run hut 7` for repeated road queries, a new
+reservation and both clearances at the entrance, gate and heart.
+When changing the fit, replay the same charts and saved editions.
+Compare the ordered trail bends, spot and den placements and the
+reachable cells in both passes. Measure cold plan construction and
+allocation separately from the first loading frame in Chromium.
+Returning to the same run can reuse the plan and conceal this cost.
+
 Web land preparation belongs to the requested run on the loading page.
 One call to fit wildlife routes can occupy the browser for a second
 before the next yield. A five-millisecond budget around the call did
