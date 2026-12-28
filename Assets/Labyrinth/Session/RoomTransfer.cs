@@ -73,8 +73,7 @@ namespace Labyrinth.Session
                         progress?.Report(new PlayProgress("Receiving the room chart", 0.20f + 0.45f * (at + take) / size));
                 }
 #if UNITY_WEBGL && !UNITY_EDITOR
-                byte[] expanded = await socket.Expand(data, length, token);
-                chart = RoomChart.Received(seed, expanded, digest);
+                chart = await RoomChart.Receive(socket, seed, data, length, digest, token);
 #else
                 chart = Expand(data, seed, digest, length);
 #endif

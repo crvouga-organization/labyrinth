@@ -26,7 +26,7 @@ namespace Labyrinth.Session
         [DllImport("__Internal")] static extern int LabyrinthRoomPoll(int id, [Out] byte[] bytes, int limit);
         [DllImport("__Internal")] static extern int LabyrinthRoomSend(int id, byte[] bytes, int length, int budget);
         [DllImport("__Internal")] static extern int LabyrinthRoomInflate(int id, byte[] bytes, int size, int length);
-        [DllImport("__Internal")] static extern int LabyrinthRoomExpanded(int id, [Out] byte[] bytes, int length);
+        [DllImport("__Internal")] static extern int LabyrinthRoomExpanded(int id, [Out] byte[] bytes, int length, [Out] byte[] digest);
         [DllImport("__Internal")] static extern void LabyrinthRoomClose(int id);
 
         internal string Interruption { private get; set; } = "The room did not send its details.";
@@ -114,19 +114,21 @@ namespace Labyrinth.Session
             }
         }
 
-        internal async Task<byte[]> Expand(byte[] data, int length, CancellationToken token)
+        internal async Task<(byte[] bytes, byte[] digest)> Expand(byte[] data, int length, CancellationToken token)
         {
             if (length < 1 || length > Rules.ChartLimit || LabyrinthRoomInflate(id, data, data.Length, length) != 1)
                 throw new InvalidDataException("Browser cannot expand this room chart.");
             var bytes = new byte[length];
+            var digest = new byte[32];
             long since = Stopwatch.GetTimestamp();
             while (true)
             {
                 token.ThrowIfCancellationRequested();
-                int ready = LabyrinthRoomExpanded(id, bytes, length);
+                int ready = LabyrinthRoomExpanded(id, bytes, length, digest);
                 if (ready < 0)
                     throw new PlayException("The chart could not open. Try again to reload it from the same room.");
-                if (ready == 1) return bytes;
+                if (ready == 1) return (bytes, digest);
+                if (ready == 2) return (bytes, null);
                 CheckTime(since, 20);
                 await Task.Yield();
             }

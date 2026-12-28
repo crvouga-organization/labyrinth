@@ -1,6 +1,7 @@
 // Exercise the actual WebGL imports with a replaceable WASM heap. No
 // browser, network listener, origin storage or generated loader is used.
 import assert from 'node:assert/strict';
+import { createHash, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -117,7 +118,7 @@ function fixture(origin = 'https://' + host) {
   }
   const api = {};
   const vm = {
-    location: new URL(origin), WebSocket: Socket, Blob, DecompressionStream, Uint8Array, ArrayBuffer,
+    location: new URL(origin), WebSocket: Socket, Blob, DecompressionStream, Uint8Array, ArrayBuffer, crypto: webcrypto,
     HEAPU8: new Uint8Array(131072), UTF8ToString: value => value,
     LibraryManager: { library: api }, mergeInto: Object.assign,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }
@@ -273,7 +274,7 @@ test('bounded raw DEFLATE survives heap growth, rejects malformed charts and can
       const deadline = performance.now() + 5000;
       while (performance.now() < deadline) {
         await delay(1);
-        const result = api.LabyrinthRoomExpanded(id, 256, expected);
+        const result = api.LabyrinthRoomExpanded(id, 256, expected, 128);
         if (result !== 0) return result;
       }
       assert.fail('No DEFLATE result');
@@ -281,11 +282,58 @@ test('bounded raw DEFLATE survives heap growth, rejects malformed charts and can
   }
   assert.equal(await decode(encoded, bytes.length), 1);
   assert.deepEqual(Buffer.from(vm.HEAPU8.slice(256, 256 + bytes.length)), bytes);
+  assert.deepEqual(Buffer.from(vm.HEAPU8.slice(128, 160)), createHash('sha256').update(bytes).digest());
   assert.equal(await decode(encoded, bytes.length - 1), -1);
   assert.equal(await decode(encoded, bytes.length + 1), -1);
   assert.equal(await decode(encoded.subarray(0, -1), bytes.length), -1);
   assert.equal(await decode(Buffer.concat([encoded, Buffer.of(1)]), bytes.length), -1);
   assert.equal(await decode(encoded, bytes.length, true), -1);
+  vm.crypto = undefined;
+  assert.equal(await decode(encoded, bytes.length), 2);
+  assert.deepEqual(Buffer.from(vm.HEAPU8.slice(256, 256 + bytes.length)), bytes);
+  vm.crypto = { subtle: { digest: async () => { throw new Error('digest unavailable'); } } };
+  assert.equal(await decode(encoded, bytes.length), -1);
+  vm.crypto = { subtle: { digest: async () => new ArrayBuffer(31) } };
+  assert.equal(await decode(encoded, bytes.length), -1);
+});
+
+test('chart bytes and digest arrive together in the current heap, or neither after cancellation', async () => {
+  for (const cancel of [false, true]) {
+    const { api, vm, open } = fixture();
+    const id = open(), source = Buffer.from('harbor soundings'), encoded = deflateRawSync(source);
+    let release;
+    const wait = new Promise(resolve => { release = resolve; });
+    let started;
+    const received = new Promise(resolve => { started = resolve; });
+    vm.crypto = { subtle: { async digest(name, input) {
+      started();
+      await wait;
+      return webcrypto.subtle.digest(name, input);
+    } } };
+    vm.HEAPU8.set(encoded, 64);
+    assert.equal(api.LabyrinthRoomInflate(id, 64, encoded.length, source.length), 1);
+    await received;
+    assert.equal(api.LabyrinthRoomExpanded(id, 256, source.length, 128), 0);
+    const before = vm.HEAPU8;
+    before.fill(0);
+    vm.HEAPU8 = new Uint8Array(2048);
+    if (cancel) api.LabyrinthRoomClose(id);
+    release();
+    const until = performance.now() + 5000;
+    let status;
+    do {
+      await delay(1);
+      status = api.LabyrinthRoomExpanded(id, 256, source.length, 128);
+    } while (!status && performance.now() < until);
+    assert.equal(status, cancel ? -1 : 1);
+    assert.ok(!before.some(Boolean));
+    if (cancel) assert.ok(!vm.HEAPU8.some(Boolean));
+    else {
+      assert.deepEqual(Buffer.from(vm.HEAPU8.slice(256, 256 + source.length)), source);
+      assert.deepEqual(Buffer.from(vm.HEAPU8.slice(128, 160)), createHash('sha256').update(source).digest());
+      api.LabyrinthRoomClose(id);
+    }
+  }
 });
 
 test('a proposed browser seat cannot overwrite another tab or escape storage errors', () => {
