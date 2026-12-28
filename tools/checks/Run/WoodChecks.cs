@@ -40,6 +40,45 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Compare a moving box against a plain list, including its order.
+        // The first bole met and the product of overlapping shade both
+        // depend on visiting the same stems in the same order.
+        static void CheckTreeRows(Woods woods)
+        {
+            static int Bin(float x) => (int)MathF.Floor(x / 8);
+            var order = Enumerable.Range(0, woods.Count)
+                .OrderBy(i => Bin(woods[i].At.Z)).ThenBy(i => Bin(woods[i].At.X)).ToArray();
+
+            void Box(Point a, Point b, float reach)
+            {
+                int west = Bin(MathF.Min(a.X, b.X) - reach), east = Bin(MathF.Max(a.X, b.X) + reach);
+                int south = Bin(MathF.Min(a.Z, b.Z) - reach), north = Bin(MathF.Max(a.Z, b.Z) + reach);
+                var walk = woods.Along(a, b, reach);
+                float open = 1;
+                foreach (int i in order)
+                {
+                    ref readonly var tree = ref woods[i];
+                    int x = Bin(tree.At.X), z = Bin(tree.At.Z);
+                    if (x < west || x > east || z < south || z > north) continue;
+                    Require(walk.MoveNext() && walk.Current == i, "A row lost or reordered a trunk");
+                    float r = tree.Crown * 1.12f, far = (tree.At - a).Squared / (r * r);
+                    if (far < 1) open *= 1 - woods.Interception(tree) * (1 - far * far);
+                }
+                Require(!walk.MoveNext(), "A tree outside the requested bins appeared");
+                if (reach == Woods.Widest) Require(woods.Canopy(a) == 1 - open, "Canopy interception changed");
+            }
+
+            Box(new Point(2100, 2100), new Point(-2100, -2100), 0);
+            Box(new Point(-2100, -8), new Point(-2080, 8), 1);
+            Box(new Point(-8, -8), new Point(8, 0), 0);
+            for (int i = 0; i < woods.Count; i += Math.Max(1, woods.Count / 16))
+            {
+                Point at = woods[i].At;
+                Box(at, at, Woods.Widest);
+                Box(at + new Point(33, -7), at - new Point(8, 11), Woods.Stoutest);
+            }
+        }
+
         // The return voyage may find different clearings. It must recognise
         // the same species and the same bole in every surviving crown.
         static void CheckClimate(Chart chart)
@@ -48,6 +87,7 @@ namespace Labyrinth.Checks
             {
                 var atlas = ((ILayeredIsland)island).Atlas;
                 CheckCrownSpacing(Woods.For(island));
+                CheckTreeRows(Woods.For(island));
                 var whole = Woods.For(island).Trunks.ToDictionary(t => (t.At.X, t.At.Z));
                 // Consecutive landfalls on this same bank. A tropical
                 // island need never draw a wintry theme.

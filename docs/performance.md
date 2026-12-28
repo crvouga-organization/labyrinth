@@ -820,6 +820,16 @@ steps and changes of shadow distance refresh every caster immediately.
 The low sun, a turn of the light and a change of quality are separate
 checks on the same roof in the presentation suite.
 
+Tree roots are listed by 8 m square, then by survey order within
+each square. A query across a row reads one contiguous span between
+the first and last requested bin boundaries. Empty bins add no entries.
+Keep the original order when sweeping a body or multiplying crown
+interception. A ground sample outside a crown's projected radius
+(1.12 times its measured radius) skips the division. `./lab check run`
+compares the indices with an independently sorted walk on both banks
+of seeds 0, 7 and 32, including reversed and out-of-range boxes. Check
+the shade at individual roots against the original falloff as well.
+
 The close trees have a fresh draw list every frame. Intersect each of
 the first two light shafts with a [shadow caster volume](https://gamedev.net/tutorials/programming/general-and-gameplay-programming/shadow-caster-volumes-for-the-culling-of-potential-shadow-casters-r2330).
 Sweep the four sides of the current view towards the sun or moon.

@@ -93,7 +93,7 @@ namespace Labyrinth.Contracts
         {
             readonly Woods woods;
             readonly int x0, x1, z1;
-            int x, z, at, end;
+            int z, at, end;
             internal Walk(Woods woods, Point a, Point b, float reach)
             {
                 this.woods = woods;
@@ -101,19 +101,26 @@ namespace Labyrinth.Contracts
                 x1 = Math.Min(woods.wide - 1, Square(MathF.Max(a.X, b.X) + reach) - woods.left);
                 z = Math.Max(0, Square(MathF.Min(a.Z, b.Z) - reach) - woods.low);
                 z1 = Math.Min(woods.deep - 1, Square(MathF.Max(a.Z, b.Z) + reach) - woods.low);
-                x = x0 - 1; at = end = 0;
+                at = end = 0;
                 if (x0 > x1) z = z1 + 1;
             }
+
+            // Neighbouring bins occupy one uninterrupted slice of listed,
+            // even where a clearing leaves several squares empty.
+            internal bool Row(out int start, out int limit)
+            {
+                if (z > z1) { start = limit = 0; return false; }
+                int row = z++ * woods.wide;
+                start = woods.first[row + x0];
+                limit = woods.first[row + x1 + 1];
+                return true;
+            }
+
             public int Current => woods.listed[at - 1];
             public bool MoveNext()
             {
                 while (at >= end)
-                {
-                    if (z > z1) return false;
-                    if (++x > x1) { x = x0 - 1; z++; continue; }
-                    int slot = z * woods.wide + x;
-                    at = woods.first[slot]; end = woods.first[slot + 1];
-                }
+                    if (!Row(out at, out end)) return false;
                 at++;
                 return true;
             }
@@ -152,11 +159,15 @@ namespace Labyrinth.Contracts
         public float Canopy(Point p)
         {
             float open = 1;
-            foreach (int i in Around(p, Widest))
+            var walk = Around(p, Widest);
+            while (walk.Row(out int at, out int limit))
+            for (int j = at; j < limit; j++)
             {
-                ref readonly var t = ref trunks[i];
-                float r = t.Crown * 1.12f, far = (t.At - p).Squared / (r * r);
-                if (far < 1) open *= 1 - Interception(t) * (1 - far * far);
+                ref readonly var t = ref trunks[listed[j]];
+                float r = t.Crown * 1.12f, d = (t.At - p).Squared;
+                if (!(d < r * r)) continue;
+                float far = d / (r * r);
+                open *= 1 - Interception(t) * (1 - far * far);
             }
             return 1 - open;
         }
