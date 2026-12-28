@@ -40,7 +40,7 @@ namespace Labyrinth.Contracts
         static short[] Pasture(IslandAtlas atlas, IReadOnlyList<int> way, int sea)
         {
             var land = atlas.Land;
-            var close = new Relief(12, i => Math.Max((int)land[i].BedCm, sea), i => true);
+            var groundLevel = new Relief(i => Math.Max((int)land[i].BedCm, sea));
             if (atlas.RegionalFlora)
             {
                 var browse = new short[SurveyGrid.Count];
@@ -49,17 +49,16 @@ namespace Labyrinth.Contracts
                 {
                     var ground = land[i];
                     if (ground.BedCm <= sea || ground.WaterCm > ground.BedCm) continue;
-                    browse[i] = (short)Pressure(ground, atlas.Regrowth[i], wildlife[i], atlas.Town[i], close[i]);
+                    browse[i] = (short)Pressure(ground, atlas.Regrowth[i], wildlife[i], atlas.Town[i], groundLevel[i, 12]);
                 }
                 return browse;
             }
-            var broad = new Relief(24, i => Math.Max((int)land[i].BedCm, sea), i => true);
             // The old way inland, and how high each part of it lies above the
             // rest of it nearby. A fresh wind is worth a metre of height.
             var trodden = new bool[SurveyGrid.Count];
             foreach (int i in way) trodden[i] = true;
-            var crest = new Relief(24, i => land[i].BedCm, i => trodden[i]);
-            int Airy(int i) => crest[i] + broad[i] * 3 / 5 + (land[i].Wind - 150) * 2;
+            var crest = new Relief(i => land[i].BedCm, trodden);
+            int Airy(int i) => crest[i, 24] + groundLevel[i, 24] * 3 / 5 + (land[i].Wind - 150) * 2;
             // There were only so many mouths. They took the airiest parts first.
             var airs = new List<int>(way.Count);
             foreach (int i in way) airs.Add(Airy(i));
@@ -97,7 +96,7 @@ namespace Labyrinth.Contracts
                     // a dip a metre below the way, and the scrub that thrives
                     // where a third of the wind is gone.
                     int rough = 100 + land[j].Grade / 3 + Math.Max(0, Windy - land[j].Wind) * 3 / 2
-                        + Math.Max(0, -crest[j]) + Math.Max(0, land[j].Moisture - Boggy);
+                        + Math.Max(0, -crest[j, 24]) + Math.Max(0, land[j].Moisture - Boggy);
                     int step = effort[i] + (u == x || v == z ? 40 : 57) * rough / 100;
                     if (step >= effort[j] || step / 10 >= open.Length) continue;
                     effort[j] = step;
@@ -112,9 +111,9 @@ namespace Labyrinth.Contracts
                 if (c.WaterCm > c.BedCm) continue;
                 int grazed = effort[i] == int.MaxValue ? 0 : (Reach - effort[i]) * 100 / Edge;
                 // A knoll in the wind sheds its soil and prunes what grows there.
-                int worn = Math.Max(0, grazed) + Bare(c, close[i]);
+                int worn = Math.Max(0, grazed) + Bare(c, groundLevel[i, 12]);
                 // Out of the wind, where soil and water gather, the roof closes.
-                kept[i] = (short)(worn > 0 ? Math.Min(255, worn) : -Math.Min(Dale, Math.Max(0, -crest[i]) / 3));
+                kept[i] = (short)(worn > 0 ? Math.Min(255, worn) : -Math.Min(Dale, Math.Max(0, -crest[i, 24]) / 3));
             }
             return kept;
         }
@@ -124,24 +123,26 @@ namespace Labyrinth.Contracts
         {
             readonly Func<int, int> height;
             readonly long[] sums, counts;
-            readonly int reach;
-            public Relief(int reach, Func<int, int> height, Func<int, bool> counted)
+            // Both distances sample the same heights. Only the path
+            // excludes cells, so only it needs a separate count.
+            public Relief(Func<int, int> height, bool[] counted = null)
             {
-                this.reach = reach; this.height = height;
-                sums = new long[(Side + 1) * (Side + 1)]; counts = new long[sums.Length];
+                this.height = height;
+                sums = new long[(Side + 1) * (Side + 1)];
+                if (counted != null) counts = new long[sums.Length];
                 for (int z = 0; z < Side; z++)
                 {
                     long row = 0, some = 0;
                     for (int x = 0; x < Side; x++)
                     {
                         int i = z * Side + x, at = (z + 1) * (Side + 1) + x + 1;
-                        if (counted(i)) { row += height(i); some++; }
+                        if (counted == null || counted[i]) { row += height(i); some++; }
                         sums[at] = sums[at - Side - 1] + row;
-                        counts[at] = counts[at - Side - 1] + some;
+                        if (counts != null) counts[at] = counts[at - Side - 1] + some;
                     }
                 }
             }
-            public int this[int i]
+            public int this[int i, int reach]
             {
                 get
                 {
@@ -149,7 +150,8 @@ namespace Labyrinth.Contracts
                     int x0 = Math.Max(0, x - reach), x1 = Math.Min(Side, x + reach + 1);
                     int z0 = Math.Max(0, z - reach) * (Side + 1), z1 = Math.Min(Side, z + reach + 1) * (Side + 1);
                     long Box(long[] all) => all[z1 + x1] - all[z0 + x1] - all[z1 + x0] + all[z0 + x0];
-                    return height(i) - (int)(Box(sums) / Math.Max(1, Box(counts)));
+                    long n = counts == null ? (x1 - x0) * ((z1 - z0) / (Side + 1)) : Math.Max(1, Box(counts));
+                    return height(i) - (int)(Box(sums) / n);
                 }
             }
         }

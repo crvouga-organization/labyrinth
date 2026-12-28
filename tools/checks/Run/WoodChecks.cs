@@ -79,10 +79,36 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckTreeSteps(Chart chart)
+        {
+            var copy = Surveyor.Islands(chart.Encode(), chart.First.Seed);
+
+            // Cancel after the clearings, then try the same island again.
+            using (var abandoned = Woods.Steps(copy.First).GetEnumerator())
+                for (int i = 0; i < 12; i++)
+                    Require(abandoned.MoveNext(), "no pause during the first forest survey");
+            int steps = Woods.Steps(copy.First).Count();
+            Require(steps > 12 && !Woods.Steps(copy.First).Any(), "a partial stand was retained or a complete one lost");
+
+            // A contact query can require the answer while drawing is paused.
+            // The late completion must leave that same stand mounted.
+            using (var late = Woods.Steps(copy.Second).GetEnumerator())
+            {
+                Require(late.MoveNext(), "no pause on the second landfall");
+                var ready = Woods.For(copy.Second);
+                while (late.MoveNext()) { }
+                Require(Woods.For(copy.Second) == ready, "a late forest replaced the mounted trees");
+            }
+            Require(Woods.For(copy.First).Trunks.SequenceEqual(Woods.For(chart.First).Trunks) &&
+                    Woods.For(copy.Second).Trunks.SequenceEqual(Woods.For(chart.Second).Trunks),
+                    "pausing changed a tree, its shade or its place in the stand");
+        }
+
         // The return voyage may find different clearings. It must recognise
         // the same species and the same bole in every surviving crown.
         static void CheckClimate(Chart chart)
         {
+            CheckTreeSteps(chart);
             foreach (var island in new[] { chart.First, chart.Second })
             {
                 var atlas = ((ILayeredIsland)island).Atlas;

@@ -159,9 +159,8 @@ namespace Labyrinth.Contracts
 
         public const byte ClearingThreshold = 24;
 
-        static Open Clearings(IIsland island, IslandAtlas atlas)
+        static IEnumerable<object> Clearings(IIsland island, IslandAtlas atlas, Open open)
         {
-            var open = new Open(island.Frame);
             var road = island.Road;
             for (int i = 1; i < road.Count; i++) open.Keep(road[i - 1], road[i], 2.7f);
             foreach (var plot in island.Plots)
@@ -173,8 +172,10 @@ namespace Labyrinth.Contracts
             // The fallen apron predates the growth survey. The chart's
             // continuous bank owns it. An individual surviving upper
             // course cannot scatter fresh rubble at mount time.
+            int walls = 0;
             foreach (var wall in island.Walls)
             {
+                if (++walls % 64 == 0) yield return null;
                 bool house = false;
                 foreach (var plot in island.Plots) house |= plot.Walls.Center.Equals(wall.Center);
                 // Stone that came down lies half as far again as the wall stood high,
@@ -184,6 +185,7 @@ namespace Labyrinth.Contracts
                     : RubbleReach(wall.Top, atlas.Land[Cell(x, z)].BedCm);
                 open.Keep(wall, 3.4f + rubble);
             }
+            yield return null;
             var port = island.Port;
             var harbor = port.Harbor;
             open.Keep(port.Landing, port.Center, 13);
@@ -220,38 +222,142 @@ namespace Labyrinth.Contracts
             if (trails != null)
                 for (int i = 1; i < trails.Count; i++)
                 {
+                    if (i % 1024 == 0) yield return null;
                     var a = trails[i - 1];
                     var b = trails[i];
                     if (b.Kind != Feature.Trail || a.Kind != Feature.Trail || a.Parent != b.Parent) continue;
                     open.Keep(island.Frame.ToWorld(a.At), island.Frame.ToWorld(b.At), .5f + b.Radius);
                 }
-            return open;
         }
 
         // A neighbour contributes its squared crown radius, weighted
         // down to zero over thirteen metres. Distances on the survey are
         // centimetres. Keep the earlier charts' compressed separations.
         const int CrownReachCm = 1300;
-        internal static int NeighbourCover(int dxCm, int dzCm, int crownCm, bool standHistory)
+        const long ReachSquared = CrownReachCm * CrownReachCm;
+        static long Weight(int dxCm, int dzCm, bool standHistory)
         {
             if (!standHistory) { dxCm /= 10; dzCm /= 10; }
-            const long reach2 = CrownReachCm * CrownReachCm;
-            long gap = (long)dxCm * dxCm + (long)dzCm * dzCm;
-            if (gap >= reach2) return 0;
-            return (int)((long)crownCm * crownCm / 1000 * (reach2 - gap) / reach2);
+            return ReachSquared - (long)dxCm * dxCm - (long)dzCm * dzCm;
         }
 
-        static Trunk[] Grow(IIsland island)
+        static int Cover(int crownCm, long weight) =>
+            (int)((long)crownCm * crownCm / 1000 * weight / ReachSquared);
+
+        internal static int NeighbourCover(int dxCm, int dzCm, int crownCm, bool standHistory) =>
+            Cover(crownCm, Math.Max(0, Weight(dxCm, dzCm, standHistory)));
+
+        // The order in which roots can claim a gap is part of the
+        // survey. Each cell has six trials. Keep their six yes/no answers,
+        // count by the high bits of the priority and fill one exact array.
+        sealed class RootOrder
         {
-            var grown = new List<Trunk>(8192);
+            const int Bits = 14;
+            readonly ulong key;
+            readonly int[] end = new int[1 << Bits];
+            readonly byte[] kept = new byte[SurveyGrid.Count];
+
+            public RootOrder(ulong key) { this.key = key; }
+            public (ulong Key, int X, int Z)[] Roots { get; private set; }
+
+            (ulong Key, int X, int Z) Trial(int i, int k)
+            {
+                ulong dart = Rules.Stream(key, (ulong)i * 8 + (uint)k);
+                int x = i % Side * SurveyGrid.Step * 100 - 200 + (int)(dart % 400);
+                int z = i / Side * SurveyGrid.Step * 100 - 200 + (int)((dart >> 16) % 400);
+                return (dart & ~0x3ffffUL | (uint)i, x, z);
+            }
+
+            public void Sow(int i, Open open, bool regional)
+            {
+                for (int k = 0; k < 6; k++)
+                {
+                    var (mark, x, z) = Trial(i, k);
+                    if ((uint)x >= Span * 200 || (uint)z >= Span * 200 || open.Shut(x, z)) continue;
+                    if (regional && (x == i % Side * SurveyGrid.Step * 100 - 200 ||
+                                     z == i / Side * SurveyGrid.Step * 100 - 200)) continue;
+                    kept[i] |= (byte)(1 << k);
+                    end[mark >> (64 - Bits)]++;
+                }
+            }
+
+            public IEnumerable<object> Sort()
+            {
+                int count = 0;
+                for (int b = 0; b < end.Length; b++)
+                {
+                    int n = end[b];
+                    end[b] = count;
+                    count += n;
+                }
+                var roots = new (ulong Key, int X, int Z)[count];
+                Roots = roots;
+                for (int i = 0; i < kept.Length; i++)
+                {
+                    if (i % 8192 == 0) yield return null;
+                    if (kept[i] == 0) continue;
+                    for (int k = 0; k < 6; k++)
+                    {
+                        if ((kept[i] & 1 << k) == 0) continue;
+                        var trial = Trial(i, k);
+                        roots[end[trial.Key >> (64 - Bits)]++] = trial;
+                    }
+                }
+
+                // The short runs now only need insertion sort. A tie
+                // within one cell must see the original full sort, with
+                // the exact input and tie breaking of the issued chart.
+                for (int b = 0, first = 0; b < end.Length; b++)
+                {
+                    if (b % 1024 == 0) yield return null;
+                    for (int j = first + 1; j < end[b]; j++)
+                    {
+                        var trial = roots[j];
+                        int n = j;
+                        while (n > first && roots[n - 1].Key > trial.Key)
+                        {
+                            roots[n] = roots[n - 1];
+                            n--;
+                        }
+                        if (n > first && roots[n - 1].Key == trial.Key)
+                        {
+                            Original();
+                            yield break;
+                        }
+                        roots[n] = trial;
+                    }
+                    first = end[b];
+                }
+            }
+
+            void Original()
+            {
+                var original = new List<(ulong Key, int X, int Z)>(Roots.Length);
+                for (int i = 0; i < kept.Length; i++)
+                for (int k = 0; k < 6; k++)
+                    if ((kept[i] & 1 << k) != 0) original.Add(Trial(i, k));
+                original.Sort((a, b) => a.Key.CompareTo(b.Key));
+                original.CopyTo(Roots);
+            }
+        }
+
+        static IEnumerable<Woods> Grow(IIsland island)
+        {
             var atlas = (island as ILayeredIsland)?.Atlas;
             if (atlas?.Regrowth == null || atlas.Land == null)
             {
-                foreach (var stem in island.Trees) grown.Add(Standing(stem, default, 0));
-                return grown.ToArray();
+                // The original inventory supplies every trunk.
+                var stems = island.Trees;
+                var trees = new Trunk[stems.Count];
+                for (int i = 0; i < trees.Length; i++) trees[i] = Standing(stems[i], default, 0);
+                yield return new Woods(trees, atlas?.RegionalFlora == true, atlas?.StandHistory == true);
+                yield break;
             }
+            var grown = new List<Trunk>(8192);
             var land = atlas.Land;
-            var open = Clearings(island, atlas);
+            var open = new Open(island.Frame);
+            foreach (var _ in Clearings(island, atlas, open)) yield return null;
+            yield return null;
             ulong key = Rules.Stream(island.Seed, 0x574f4f4453UL);
 
             // Roots and crowns by eight metre square, as chains.
@@ -259,10 +365,13 @@ namespace Labyrinth.Contracts
             var head = new int[bins * bins];
             var next = new List<int>(8192);
             var at = new List<(int X, int Z, int Crown)>(8192);
+            int widest = 0;
             void Stand(Trunk t, int x, int z)
             {
                 grown.Add(t);
-                at.Add((x, z, (int)Math.Round((double)t.Crown * 100)));
+                int crown = (int)Math.Round((double)t.Crown * 100);
+                widest = Math.Max(widest, crown);
+                at.Add((x, z, crown));
                 int bin = z / (Bin * 100) * bins + x / (Bin * 100);
                 next.Add(head[bin]);
                 head[bin] = grown.Count;
@@ -271,9 +380,18 @@ namespace Labyrinth.Contracts
             // percentage of touching, and never closer than the least gap.
             bool Room(int x, int z, int crown, int share, int least)
             {
-                int bx = x / (Bin * 100), bz = z / (Bin * 100);
-                for (int j = Math.Max(0, bz - 2); j <= Math.Min(bins - 1, bz + 2); j++)
-                for (int i = Math.Max(0, bx - 2); i <= Math.Min(bins - 1, bx + 2); i++)
+                // A sapling often only needs to check its own square and
+                // the edges nearest it. Keep the original two-bin horizon.
+                const int width = Bin * 100;
+                int bx = x / width, bz = z / width;
+                // Touching is allowed. Only whole centimetres strictly inside can block.
+                int reach = Math.Max(least, (widest + crown) * share / 100) - 1;
+                int x0 = Math.Max(bx - 2, Math.Max(0, x - reach) / width);
+                int z0 = Math.Max(bz - 2, Math.Max(0, z - reach) / width);
+                int x1 = Math.Min(Math.Min(bins - 1, bx + 2), (x + reach) / width);
+                int z1 = Math.Min(Math.Min(bins - 1, bz + 2), (z + reach) / width);
+                for (int j = z0; j <= z1; j++)
+                for (int i = x0; i <= x1; i++)
                     for (int k = head[j * bins + i]; k > 0; k = next[k - 1])
                     {
                         var o = at[k - 1];
@@ -305,6 +423,7 @@ namespace Labyrinth.Contracts
                 }
             }
             var pasture = Pasture(atlas, way, sea);
+            yield return null;
             var nursery = atlas.RegionalFlora ? new Nursery(atlas) : null;
             foreach (var stem in island.Trees)
             {
@@ -313,18 +432,20 @@ namespace Labyrinth.Contracts
                 Stand(nursery != null ? nursery.Retained(stem) :
                     Standing(stem, land[Cell(x, z)], pasture[Cell(x, z)]), x, z);
                 nursery?.Scatter(x, z, stem);
+                if (grown.Count % 512 == 0) yield return null;
             }
 
             // What would grow in each square, and how gladly.
             var species = new byte[SurveyGrid.Count];
             var hard = new byte[SurveyGrid.Count];
             var rain = nursery == null ? null : new byte[SurveyGrid.Count];
-            var order = new List<(ulong Key, int X, int Z)>(65536);
+            var roots = new RootOrder(key);
             var unsuitable = Landform.Sea | Landform.Channel | Landform.Lake | Landform.Pond | Landform.Cliff;
             if (!atlas.StandHistory) unsuitable |= Landform.Beach;
             int lowest = atlas.StandHistory ? PlantHabitat.CrestCm + 1 : 130;
             for (int i = 0; i < SurveyGrid.Count; i++)
             {
+                if (i % 4096 == 0) yield return null;
                 var c = land[i];
                 int above = c.BedCm - sea;
                 hard[i] = 255;
@@ -359,17 +480,10 @@ namespace Labyrinth.Contracts
                         best = lean; species[i] = (byte)s; hard[i] = (byte)cost;
                     }
                 }
-                if (species[i] == 0) continue;
-                for (ulong k = 0; k < 6; k++)
-                {
-                    ulong dart = Rules.Stream(key, (ulong)i * 8 + k);
-                    int x = px - 200 + (int)(dart % 400), z = pz - 200 + (int)((dart >> 16) % 400);
-                    if ((uint)x >= Span * 200 || (uint)z >= Span * 200 || open.Shut(x, z)) continue;
-                    if (nursery != null && (x == px - 200 || z == pz - 200)) continue;
-                    order.Add((dart & ~0x3ffffUL | (uint)i, x, z));
-                }
+                if (species[i] != 0) roots.Sow(i, open, nursery != null);
             }
-            order.Sort((a, b) => a.Key.CompareTo(b.Key));
+            foreach (var _ in roots.Sort()) yield return null;
+            var order = roots.Roots;
 
             // A 4 m sounding can be dry even when its far corner meets
             // a brook or a trodden terrace. Seat the actual root before
@@ -388,8 +502,10 @@ namespace Labyrinth.Contracts
             }
 
             for (int pass = 0; pass < 2; pass++)
-            foreach (var (dart, x, z) in order)
+            for (int n = 0; n < order.Length; n++)
             {
+                if (n % 4096 == 0) yield return null;
+                var (dart, x, z) = order[n];
                 int i = (int)(dart & 0x3ffff);
                 var c = land[i];
                 var habit = Habits[species[i]];
@@ -404,7 +520,7 @@ namespace Labyrinth.Contracts
                 // Hollows are out of the wind and hold the deep soil.
                 int lee = nursery != null ? Nursery.Vigour(c.Wind, hard[i], pasture[i]) :
                     Lee(c) - hard[i] * 2 - (pasture[i] > 0 ? pasture[i] : Math.Max(-40, (int)pasture[i]) * 3);
-                ref readonly var size = ref Niches[species[i]];
+                var size = Niches[species[i]];
                 bool young = pass != 0;
                 int height, crown, share, least;
                 if (atlas.StandHistory)
@@ -474,22 +590,31 @@ namespace Labyrinth.Contracts
 
             // How closely the neighbours stand, for shade inside the crown.
             const int rings = (CrownReachCm - 1) / (Bin * 100) + 1;
+            // Visit each pair once. Earlier rows, earlier columns on
+            // this row and earlier links in our chain exhaust one half
+            // of the pairs. Each crown casts its own share at that distance.
             var all = grown.ToArray();
+            var shade = new int[all.Length];
             for (int n = 0; n < all.Length; n++)
             {
-                var (x, z, _) = at[n];
-                int bx = x / (Bin * 100), bz = z / (Bin * 100), cover = 0;
-                for (int j = Math.Max(0, bz - rings); j <= Math.Min(bins - 1, bz + rings); j++)
-                for (int i = Math.Max(0, bx - rings); i <= Math.Min(bins - 1, bx + rings); i++)
-                    for (int k = head[j * bins + i]; k > 0; k = next[k - 1])
+                if (n % 1024 == 0) yield return null;
+                var (x, z, crown) = at[n];
+                int bx = x / (Bin * 100), bz = z / (Bin * 100);
+                for (int j = Math.Max(0, bz - rings); j <= bz; j++)
+                for (int i = Math.Max(0, bx - rings); i <= (j == bz ? bx : Math.Min(bins - 1, bx + rings)); i++)
+                    for (int k = head[j * bins + i]; k > 0 && k - 1 != n; k = next[k - 1])
                     {
-                        if (k - 1 == n) continue;
                         var o = at[k - 1];
-                        cover += NeighbourCover(o.X - x, o.Z - z, o.Crown, atlas.StandHistory);
+                        long weight = Weight(o.X - x, o.Z - z, atlas.StandHistory);
+                        if (weight <= 0) continue;
+                        shade[n] += Cover(o.Crown, weight);
+                        shade[k - 1] += Cover(crown, weight);
                     }
-                all[n] = all[n].Among((byte)Math.Min(255, cover * 255 / 700));
             }
-            return nursery == null ? AtHome(island, all, false) : all;
+            for (int n = 0; n < all.Length; n++)
+                all[n] = all[n].Among((byte)Math.Min(255, shade[n] * 255 / 700));
+            yield return null;
+            yield return new Woods(nursery == null ? AtHome(island, all, false) : all, atlas.RegionalFlora, atlas.StandHistory);
         }
 
         // The share of its height that the wind lets a tree reach, in thousandths.

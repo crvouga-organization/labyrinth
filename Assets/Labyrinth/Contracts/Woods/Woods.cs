@@ -37,10 +37,26 @@ namespace Labyrinth.Contracts
         static readonly ConditionalWeakTable<IIsland, Woods> charts = new ConditionalWeakTable<IIsland, Woods>();
         static readonly ConditionalWeakTable<IIsland, Woods>.CreateValueCallback mount = island =>
         {
-            var atlas = (island as ILayeredIsland)?.Atlas;
-            return new Woods(Grow(island), atlas?.RegionalFlora == true, atlas?.StandHistory == true);
+            foreach (var woods in Grow(island))
+                if (woods != null) return woods;
+            throw new InvalidOperationException("Incomplete stand");
         };
         public static Woods For(IIsland island) => charts.GetValue(island, mount);
+
+        // The first patch of terrain needs the full canopy. Let a browser
+        // fit it in parts. A cancelled survey leaves no partial stand behind,
+        // and a synchronous visitor can finish its own survey in the meantime.
+        public static IEnumerable<object> Steps(IIsland island)
+        {
+            if (charts.TryGetValue(island, out _)) yield break;
+            foreach (var woods in Grow(island))
+            {
+                if (woods == null) yield return null;
+                else Publish(island, woods);
+            }
+        }
+
+        static void Publish(IIsland island, Woods woods) => charts.GetValue(island, _ => woods);
 
         // Only the stems the chart lists, as runs of the first edition had them.
         public static Woods Old(IIsland island) => For(island).Without(t => !t.Surveyed);
