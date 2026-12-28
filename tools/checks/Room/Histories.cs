@@ -121,6 +121,21 @@ namespace Labyrinth.Checks
                 var c = new Command(ulong.MaxValue, new Point(0.6f, 0.8f), -2, 1.5f, Verb.ResetWeight, 3, 255);
                 byte[] valid = RoomWire.Input(c);
                 Require(RoomWire.ReadInput(valid).Equals(c), "command lost precision");
+                // Preserve every bit of the original little-endian writer,
+                // even where comparing float values would hide a difference.
+                var edge = new Command(0x0807060504030201UL, new Point(-0f, float.Epsilon), 10000, -1.55f, Verb.Lamp, 2, 199);
+                foreach (var input in new[] { default, c, edge })
+                {
+                    byte[] expected = RoomWire.Packet(w =>
+                    {
+                        w.Write(input.Sequence);
+                        w.Write(input.Walk.X); w.Write(input.Walk.Z);
+                        w.Write(input.Yaw); w.Write(input.Pitch);
+                        w.Write((uint)input.Action); w.Write(input.Slot); w.Write(input.Loud);
+                    });
+                    Require(RoomWire.Input(input).AsSpan().SequenceEqual(expected), "changed room input bytes");
+                }
+                Require(RoomWire.ReadInput(valid).Equals(c), "later input overwrote a pending command");
                 Reject(() => RoomWire.ReadInput(valid[..^1]), "truncated input");
                 Reject(() => RoomWire.ReadInput(valid.Concat(new byte[1]).ToArray()), "input trailer");
                 valid[25] = 1;

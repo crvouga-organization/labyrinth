@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using Labyrinth.Contracts;
+using static System.Buffers.Binary.BinaryPrimitives;
 
 namespace Labyrinth.Session
 {
@@ -156,17 +157,18 @@ namespace Labyrinth.Session
         internal static byte[] Input(Command c)
         {
             if (!c.Valid) throw new ArgumentException("Invalid player input.");
-            return Packet(w =>
-            {
-                w.Write(c.Sequence);
-                w.Write(c.Walk.X);
-                w.Write(c.Walk.Z);
-                w.Write(c.Yaw);
-                w.Write(c.Pitch);
-                w.Write((uint)c.Action);
-                w.Write(c.Slot);
-                w.Write(c.Loud);
-            });
+            // One packet per local tick. The socket may keep it, so give it
+            // its own bytes without a temporary stream, writer or copy.
+            var packet = new byte[30];
+            WriteUInt64LittleEndian(packet, c.Sequence);
+            WriteInt32LittleEndian(packet.AsSpan(8), BitConverter.SingleToInt32Bits(c.Walk.X));
+            WriteInt32LittleEndian(packet.AsSpan(12), BitConverter.SingleToInt32Bits(c.Walk.Z));
+            WriteInt32LittleEndian(packet.AsSpan(16), BitConverter.SingleToInt32Bits(c.Yaw));
+            WriteInt32LittleEndian(packet.AsSpan(20), BitConverter.SingleToInt32Bits(c.Pitch));
+            WriteUInt32LittleEndian(packet.AsSpan(24), (uint)c.Action);
+            packet[28] = c.Slot;
+            packet[29] = c.Loud;
+            return packet;
         }
 
         internal static Command ReadInput(byte[] bytes)

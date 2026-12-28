@@ -55,6 +55,13 @@ measurements. Offscreen timing alone cannot establish a scanout saving.
 
 ### Check motion between room updates
 
+At 30 Hz the browser keeps sending commands even at rest. Each send owns
+one 30-byte packet. Keep the four floats at their original precision and
+the action at four bytes. Compare every byte with the original stream
+writer in `./lab check room`, including signed zero and a pending send.
+When measuring allocations, count the sender separately from the room
+reply. Earlier decoded snapshots can still be on screen.
+
 On the home ship compare successive world camera positions with the
 deck motion setting at 100%. Count repeated positions and inspect the
 elapsed seconds sent to the wind shader. At a crest two positions can
