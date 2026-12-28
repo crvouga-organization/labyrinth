@@ -222,6 +222,17 @@ namespace Labyrinth.World
                 async Task<byte[]> Digest(int at, int count)
                 {
                     if (!page.HasValue) return sha.ComputeHash(bytes, at, count);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                    if (count >= 1024 * 1024)
+                    {
+                        byte[] result = await BrowserDigest(bytes, at, count, token);
+                        if (result != null)
+                        {
+                            await Share();
+                            return result;
+                        }
+                    }
+#endif
                     // Let the page paint even during the whole-file check.
                     // Finish with an empty block to avoid copying a payload.
                     int stop = at + count;
