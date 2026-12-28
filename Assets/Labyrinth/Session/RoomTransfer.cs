@@ -78,7 +78,10 @@ namespace Labyrinth.Session
                 chart = Expand(data, seed, digest, length);
 #endif
             }
-            guest.Verify(chart);
+            var check = guest.ReadChart;
+            if (check == null) guest.Verify(chart);
+            else await check(chart.Seed, chart.ForReader(), token).ConfigureAwait(RoomSocket.CaptureContext);
+            token.ThrowIfCancellationRequested();
             if (miss) guest.Cache(chart);
 #if UNITY_WEBGL && !UNITY_EDITOR
             chart.LetGo();

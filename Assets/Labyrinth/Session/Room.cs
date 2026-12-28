@@ -107,13 +107,15 @@ namespace Labyrinth.Session
             return this;
         }
 
-        internal void Verify(Action<ulong, byte[]> verify)
+        internal void Verify(Action<ulong, byte[]> verify) => verify(Seed, ForReader());
+
+        internal byte[] ForReader()
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            verify(Seed, Data); // a browser publishes nothing, and has no room for a second copy
+            return Data; // a browser publishes nothing, and has no room for a second copy
 #else
             // Do not let a decoder retain a writable alias to the published bytes.
-            verify(Seed, Bytes.ToArray());
+            return Bytes.ToArray();
 #endif
         }
 

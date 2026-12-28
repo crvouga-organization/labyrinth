@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.World
@@ -27,6 +28,11 @@ namespace Labyrinth.World
         // copy of the file, which weighs as much as an unpacked island.
         public static (IIsland First, IIsland Second) Islands(byte[] bytes, ulong expectedSeed) =>
             ChartCodec.Islands(bytes, expectedSeed);
+
+        // As with Islands, the caller owns the input until reading finishes.
+        public static async Task<(IIsland First, IIsland Second)> IslandsAsync(
+            byte[] bytes, ulong expectedSeed, CancellationToken token) =>
+            await ChartCodec.Unpack(bytes, expectedSeed, token);
 
         static void Report(string phase, Action<string> progress, CancellationToken token)
         {

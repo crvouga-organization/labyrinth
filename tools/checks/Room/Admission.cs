@@ -202,6 +202,20 @@ namespace Labyrinth.Checks
                 Reject(() => Drive(room, RoomClient.ConnectAsync(Address(server), wrongWorld)), "semantic chart error");
                 Released();
 
+                var unverified = new Profile(source);
+                bool checkedChart = false;
+                unverified.Guest.ReadChart = async (seed, bytes, token) =>
+                {
+                    await Task.Yield();
+                    token.ThrowIfCancellationRequested();
+                    source.Verify(seed, bytes);
+                    checkedChart = true;
+                    throw new InvalidDataException("late bank failure");
+                };
+                Reject(() => Join(room, server, unverified), "failure after yielding inside a chart");
+                Released();
+                Require(checkedChart && unverified.Files.Count == 0, "asked for a ticket before finishing the chart");
+
                 var interrupted = new Profile(source) { BeforeWrite = _ => throw new IOException("private profile full") };
                 Throws<IOException>(() => Join(room, server, interrupted), "unwritable private ticket");
                 Released();

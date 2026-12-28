@@ -14,8 +14,9 @@ namespace Labyrinth.Session
         readonly Action<ulong, byte[]> verify;
         readonly Action<RoomFrame> read;
         internal readonly Action<PlayBuild> VerifyAuthority;
-        // Only the Web guest needs to fit a saved plan over several
-        // frames. Finish the same checks before committing that seat.
+        // The browser checks the chart and fits the first plan over several
+        // frames. Finish before asking for a seat or committing a ticket.
+        internal Func<ulong, byte[], CancellationToken, Task> ReadChart { get; set; }
         internal Func<RoomFrame, CancellationToken, Task> ReadWelcome { get; set; }
         readonly Func<string, byte[]> loadTicket;
         readonly Action<string, byte[]> saveTicket;

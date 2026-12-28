@@ -1,9 +1,12 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.World
@@ -122,6 +125,46 @@ namespace Labyrinth.World
             return stream.ToArray();
         }
 
+        // Read straight from a verified bank. Its end excludes the digest
+        // and the following banks, including when a value straddles the end.
+        sealed class BankReader
+        {
+            readonly byte[] bytes;
+            readonly int end;
+            int at;
+
+            public BankReader(byte[] bytes, int at, int length)
+            {
+                this.bytes = bytes;
+                this.at = at;
+                end = at + length;
+            }
+
+            public bool Finished => at == end;
+            public byte ReadByte()
+            {
+                if (at >= end) throw new EndOfStreamException();
+                return bytes[at++];
+            }
+
+            ReadOnlySpan<byte> Take(int size)
+            {
+                if ((uint)size > (uint)(end - at)) throw new EndOfStreamException();
+                int first = at;
+                at += size;
+                return new ReadOnlySpan<byte>(bytes, first, size);
+            }
+
+            public byte[] ReadBytes(int size) => Take(size).ToArray();
+            public sbyte ReadSByte() => unchecked((sbyte)ReadByte());
+            public short ReadInt16() => BinaryPrimitives.ReadInt16LittleEndian(Take(2));
+            public ushort ReadUInt16() => BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
+            public int ReadInt32() => BinaryPrimitives.ReadInt32LittleEndian(Take(4));
+            public uint ReadUInt32() => BinaryPrimitives.ReadUInt32LittleEndian(Take(4));
+            public ulong ReadUInt64() => BinaryPrimitives.ReadUInt64LittleEndian(Take(8));
+            public float ReadSingle() => BitConverter.Int32BitsToSingle(ReadInt32());
+        }
+
         static bool Equal(byte[] source, int offset, byte[] expected)
         {
             for (int i = 0; i < expected.Length; i++)
@@ -147,14 +190,54 @@ namespace Labyrinth.World
 
         // The islands alone keep nothing of the file: every bank is unpacked
         // into arrays of its own. The caller leaves the bytes alone meanwhile.
-        internal static (SurveyedIsland First, SurveyedIsland Second) Islands(byte[] bytes, ulong? expectedSeed)
+        internal static (SurveyedIsland First, SurveyedIsland Second) Islands(byte[] bytes, ulong? expectedSeed) =>
+            Unpack(bytes, expectedSeed, null).GetAwaiter().GetResult();
+
+        // A null token means the synchronous reader. Only the browser reader
+        // needs to pump the page during verification. Both readers consume the
+        // same banks in order, including proofs and the exact trailing length.
+        internal static async Task<(SurveyedIsland First, SurveyedIsland Second)> Unpack(
+            byte[] bytes, ulong? expectedSeed, CancellationToken? page)
         {
             Bounded(bytes);
+            var token = page.GetValueOrDefault();
+            token.ThrowIfCancellationRequested();
+            long budget = Stopwatch.Frequency / 125;
+            long until = page.HasValue ? Stopwatch.GetTimestamp() + budget : long.MaxValue;
+
+            async Task Share()
+            {
+                if (!page.HasValue) return;
+                token.ThrowIfCancellationRequested();
+                if (Stopwatch.GetTimestamp() < until) return;
+                await Task.Yield();
+                token.ThrowIfCancellationRequested();
+                until = Stopwatch.GetTimestamp() + budget;
+            }
+
             try
             {
                 int end = bytes.Length - HashSize;
                 using var sha = SHA256.Create();
-                Check(Equal(bytes, end, sha.ComputeHash(bytes, 0, end)), "Whole-chart digest mismatch");
+                async Task<byte[]> Digest(int at, int count)
+                {
+                    if (!page.HasValue) return sha.ComputeHash(bytes, at, count);
+                    // Let the page paint even during the whole-file check.
+                    // Finish with an empty block to avoid copying a payload.
+                    int stop = at + count;
+                    while (at < stop)
+                    {
+                        int take = Math.Min(stop - at, 512 * 1024);
+                        sha.TransformBlock(bytes, at, take, null, 0);
+                        at += take;
+                        await Share();
+                    }
+                    sha.TransformFinalBlock(bytes, stop, 0);
+                    byte[] digest = sha.Hash;
+                    sha.Initialize();
+                    return digest;
+                }
+                Check(Equal(bytes, end, await Digest(0, end)), "Whole-chart digest mismatch");
                 using var stream = new MemoryStream(bytes, 0, end, false);
                 using var reader = new BinaryReader(stream, Text);
                 Check(reader.ReadUInt64() == Magic && reader.ReadUInt16() == Rules.Schema &&
@@ -178,39 +261,40 @@ namespace Labyrinth.World
                 Check(checkArea || Equal(bytes, (int)stream.Position, StoneCourts), "Different survey rules");
                 stream.Position += HashSize;
 
-                T Bank<T>(uint kind, ulong id, int budget, Func<BinaryReader, T> decode)
+                async Task<T> Bank<T>(uint kind, ulong id, int budget, Func<BankReader, Task<T>> decode)
                 {
                     Check(reader.ReadUInt32() == kind && reader.ReadUInt64() == id, "Wrong bank or island");
                     int count = reader.ReadInt32(), at = (int)stream.Position;
                     Check(count > 0 && count <= budget && count <= end - at - HashSize, "Invalid bank length");
-                    Check(Equal(bytes, at + count, sha.ComputeHash(bytes, at, count)), "Bank digest mismatch");
-                    using var slice = new MemoryStream(bytes, at, count, false);
-                    using var part = new BinaryReader(slice, Text);
-                    T result = decode(part);
-                    Check(slice.Position == slice.Length, "Trailing bank data");
+                    Check(Equal(bytes, at + count, await Digest(at, count)), "Bank digest mismatch");
+                    var part = new BankReader(bytes, at, count);
+                    T result = await decode(part);
+                    Check(part.Finished, "Trailing bank data");
                     stream.Position = at + count + HashSize;
+                    await Share();
                     return result;
                 }
 
-                SurveyedIsland Mount(ulong id)
+                async Task<SurveyedIsland> Mount(ulong id)
                 {
-                    Terrain land = Bank(Bare, id, NaturalBytes, r => ReadNatural(r, id, layered, davits));
-                    Occupation use = Bank(Use, id, UseBytes, r => ReadOccupation(r, layered));
-                    var plan = Bank(Town, id, DistrictBytes, r => ReadDistrict(r, land, use, ports, wharves, davits));
-                    if (layered) plan.Atlas = Bank(Epochs, id, AtlasBytes,
-                        r => ReadAtlas(r, land, jointed, channels, bedded, ports, davits));
+                    Terrain land = await Bank(Bare, id, NaturalBytes, r => Task.FromResult(ReadNatural(r, id, layered, davits)));
+                    Occupation use = await Bank(Use, id, UseBytes, r => Task.FromResult(ReadOccupation(r, layered)));
+                    var plan = await Bank(Town, id, DistrictBytes, r => Task.FromResult(ReadDistrict(r, land, use, ports, wharves, davits)));
+                    if (layered) plan.Atlas = await Bank(Epochs, id, AtlasBytes,
+                        r => ReadAtlas(r, land, jointed, channels, bedded, ports, davits, Share));
                     // The receiver graph selects the bank triangles. Wait for it
                     // before checking any clearance above the mounted surface.
                     foreach (var wall in plan.Walls)
                         Check(wall.Top > plan.Sample(wall.Center).Y + 3, "Invalid stone height");
                     SurveyedIsland island = households
-                        ? Bank(Homes, id, HouseholdBytes, r => ReadHouseholds(r, plan))
+                        ? await Bank(Homes, id, HouseholdBytes, r => Task.FromResult(ReadHouseholds(r, plan)))
                         : new SurveyedIsland(plan);
-                    Proof.Verify(island, CancellationToken.None, checkArea);
+                    Proof.Verify(island, token, checkArea);
+                    await Share();
                     return island;
                 }
-                var a = Mount(first);
-                var b = Mount(second);
+                var a = await Mount(first);
+                var b = await Mount(second);
                 Check(stream.Position == end, "Unexpected banks");
                 return (a, b);
             }
@@ -235,7 +319,7 @@ namespace Labyrinth.World
             }
         }
 
-        static Terrain ReadNatural(BinaryReader r, ulong seed, bool layered, bool headwaters)
+        static Terrain ReadNatural(BankReader r, ulong seed, bool layered, bool headwaters)
         {
             int scale = r.ReadByte();
             Climate climate = new Climate(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
@@ -278,7 +362,7 @@ namespace Labyrinth.World
             }
         }
 
-        static Occupation ReadOccupation(BinaryReader r, bool layered)
+        static Occupation ReadOccupation(BankReader r, bool layered)
         {
             var ground = new Occupation();
             int tiles = Count(r, 1, MaxTiles), previous = -1;

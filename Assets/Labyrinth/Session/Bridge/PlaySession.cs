@@ -146,22 +146,35 @@ namespace Labyrinth.Session
             var uri = RoomClient.Resolve(request.Room);
             if (!installed.AllowLoopback && uri.Scheme != "wss") throw new PlayException("Use a hosted invitation.");
             var views = new SessionViews();
-            void Verify(ulong seed, byte[] bytes)
+            void Checking()
             {
                 token.ThrowIfCancellationRequested();
                 progress?.Report(new PlayProgress("Checking the room chart", 0.7f));
-                views.Charts = RoomCharts.Read(seed, bytes, indexSha256: installed.IndexSha256);
+            }
+            void Checked(RoomCharts pair)
+            {
                 token.ThrowIfCancellationRequested();
+                views.Charts = pair;
                 progress?.Report(new PlayProgress("Joining the crew", 0.9f));
+            }
+            void Verify(ulong seed, byte[] bytes)
+            {
+                Checking();
+                Checked(RoomCharts.Read(seed, bytes, indexSha256: installed.IndexSha256));
             }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (uri.Scheme != "wss" || request.Ticket != null) throw new PlayException("Use a public room invitation.");
+            async Task CheckChart(ulong seed, byte[] bytes, CancellationToken cancel)
+            {
+                Checking();
+                Checked(await RoomCharts.ReadAsync(seed, bytes, installed.IndexSha256, cancel));
+            }
             var seat = new BrowserSeat();
             var guest = new RoomGuest(Verify, views.Read, profile: "web",
                 loadTicket: seat.Load, saveTicket: seat.Save,
                 contentId: installed.Content, verifyAuthority: installed.VerifyAuthority)
-                { ReadWelcome = views.ReadWelcome };
+                { ReadChart = CheckChart, ReadWelcome = views.ReadWelcome };
             string existing = BrowserSeat.Existing(uri);
             if (existing != null) guest.UseReturnTicket(request.Room, existing);
 #else
