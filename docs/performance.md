@@ -617,6 +617,13 @@ the length checks. A single walk uses the same neighbour order and
 can stop as soon as it finds the starting bay. The hut check compares
 the exact paths from all these bays before and after the walls move.
 
+On the 0.4 m court grid, walking reaches every consecutive open
+cell in a row once it reaches any of them. Queue the run once, then
+look for connections immediately above and below. At a sloping gate
+the height change across each step still matters, so test each edge
+separately there. The hut check closes a wall and moves a single
+opening through every row, checking the floor from both sides.
+
 Terrain edges, footpaths and people ask which twelve-metre bay owns
 a point. Round each axis to the nearest bay as before, including ties
 to even. The chart order decides the first occupant. Store those bay

@@ -317,7 +317,7 @@ namespace Labyrinth.Contracts
             foreach (var b in n.Pending) Built.Add(b);
         }
 
-        const int Cells = 31;
+        internal const int Cells = 31;
         readonly bool[] wide = new bool[Cells * Cells], slim = new bool[Cells * Cells], shut = new bool[Cells * Cells], reach = new bool[Cells * Cells],
             wideBefore = new bool[Cells * Cells], slimBefore = new bool[Cells * Cells];
         readonly float[] level = new float[Cells * Cells];
@@ -438,6 +438,7 @@ namespace Labyrinth.Contracts
                     }
                     if (start < 0) return;
                 }
+                if (!apron) { SpreadRows(walls, seen, start, line); return; }
                 int tail = 1;
                 line[0] = start; seen[start] = true;
                 for (int head = 0; head < tail; head++)
@@ -451,17 +452,42 @@ namespace Labyrinth.Contracts
                 void Step(int from, int i)
                 {
                     if (walls[i] || seen[i]) return;
-                    if (apron)
-                    {
-                        if (float.IsNaN(level[from])) level[from] = island.Sample(Cell(from)).Y;
-                        if (float.IsNaN(level[i])) level[i] = island.Sample(Cell(i)).Y;
-                        if (MathF.Abs(level[from] - level[i]) > step * Maze.LaneGrade) return;
-                    }
+                    if (float.IsNaN(level[from])) level[from] = island.Sample(Cell(from)).Y;
+                    if (float.IsNaN(level[i])) level[i] = island.Sample(Cell(i)).Y;
+                    if (MathF.Abs(level[from] - level[i]) > step * Maze.LaneGrade) return;
                     seen[i] = true;
                     line[tail++] = i;
                 }
             }
         }
+
+        // Away from the sloping gates, a whole open run across a row
+        // connects at once. Queue its first cell and try the rows to
+        // either side. Each run enters the queue at most once.
+        internal static void SpreadRows(bool[] walls, bool[] seen, int start, int[] line)
+        {
+            int tail = 0;
+            Add(start);
+            for (int head = 0; head < tail; head++)
+            {
+                int i = line[head], end = i - i % Cells + Cells;
+                for (; i < end && !walls[i]; i++)
+                {
+                    if (i >= Cells && !walls[i - Cells] && !seen[i - Cells]) Add(i - Cells);
+                    if (i + Cells < walls.Length && !walls[i + Cells] && !seen[i + Cells]) Add(i + Cells);
+                }
+            }
+
+            void Add(int i)
+            {
+                int row = i - i % Cells, first = i;
+                while (first > row && !walls[first - 1]) first--;
+                while (i + 1 < row + Cells && !walls[i + 1]) i++;
+                Array.Fill(seen, true, first, i - first + 1);
+                line[tail++] = first;
+            }
+        }
+
         readonly List<Spot> beside = new List<Spot>();   // of the court being built on
     }
 }

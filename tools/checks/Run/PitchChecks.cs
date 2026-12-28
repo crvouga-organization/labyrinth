@@ -76,11 +76,41 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckCourtRows()
+        {
+            const int side = RunPlan.Cells;
+            var walls = new bool[side * side];
+            var seen = new bool[walls.Length];
+            var line = new int[walls.Length];
+            int middle = side / 2;
+            for (int row = 0; row < side; row++) walls[row * side + middle] = true;
+
+            // A continuous wall must not let a walk wrap around a row.
+            // A single opening at either end connects both halves.
+            for (int gap = -1; gap < side; gap++)
+            {
+                if (gap >= 0) walls[gap * side + middle] = false;
+                foreach (int start in new[] { 0, walls.Length - 1 })
+                {
+                    Array.Clear(seen, 0, seen.Length);
+                    RunPlan.SpreadRows(walls, seen, start, line);
+                    for (int i = 0; i < seen.Length; i++)
+                    {
+                        bool sameSide = (i % side < middle) == (start % side < middle);
+                        Require(seen[i] == (!walls[i] && (gap >= 0 || sameSide)),
+                            "a court row missed a doorway or crossed a wall");
+                    }
+                }
+                if (gap >= 0) walls[gap * side + middle] = true;
+            }
+        }
+
         static void CheckPitchSurvey(IIsland island, RunPlan plan)
         {
             CheckBayIndex(plan.Maze);
             CheckWaysHome(plan, false);
             CheckWaysHome(plan, true);
+            CheckCourtRows();
             // Cross an eight-metre tile corner in both directions. The
             // yard has one tree, no other obstruction near its trunk.
             foreach (int sign in new[] { -1, 1 })
