@@ -133,6 +133,12 @@ namespace Labyrinth.Rendering
             noise.Apply(true, true);
             dome.SetTexture(Noise, noise);
             yield return "clouds";
+#if UNITY_WEBGL && !UNITY_EDITOR
+            WarmSky(clouds: true);
+            yield return "shaders";
+            WarmSky(clouds: false);
+            yield return "shaders";
+#endif
 
             var field = new ushort[Swell.Side * Swell.Side * 4];
             if (swell.Charted)
@@ -182,6 +188,44 @@ namespace Labyrinth.Rendering
             Fall(root, Own(DistrictView.MakeMaterial("LabyrinthFall")));
             yield return "weather";
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // Both untagged passes first link when drawn. Use one grid cell
+        // with the real cloud volume, then a triangle with the skybox's
+        // position input. Neither draw advances the sky or sets globals.
+        void WarmSky(bool clouds)
+        {
+            Mesh triangle = null;
+            var properties = new MaterialPropertyBlock();
+            var target = RenderTexture.GetTemporary(4, 2, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear);
+            try
+            {
+                paint.Clear();
+                paint.SetRenderTarget(target);
+                if (clouds)
+                {
+                    properties.SetVector(AirGrid, new Vector4(0, SkyRefresh.AirRows + 1, 1, 1));
+                    properties.SetVector(names[FrameFacts.Sun], new Vector4(0, 1, 0, 1));
+                    paint.DrawProcedural(air, Matrix4x4.identity, dome, 0, MeshTopology.Triangles, 6, 1, properties);
+                }
+                else
+                {
+                    triangle = new Mesh();
+                    triangle.vertices = new[] { new Vector3(-1, -1, 1), new Vector3(3, -1, 1), new Vector3(-1, 3, 1) };
+                    triangle.triangles = new[] { 0, 1, 2 };
+                    properties.SetTexture(DomeMap, Texture2D.blackTexture);
+                    paint.DrawMesh(triangle, Matrix4x4.identity, Sky, 0, 0, properties);
+                }
+                Graphics.ExecuteCommandBuffer(paint);
+            }
+            finally
+            {
+                paint.Clear();
+                if (triangle) Object.Destroy(triangle);
+                RenderTexture.ReleaseTemporary(target);
+            }
+        }
+#endif
 
         // Only update on a change of resolution. The fourth component
         // narrows the filter without moving or resizing the material.

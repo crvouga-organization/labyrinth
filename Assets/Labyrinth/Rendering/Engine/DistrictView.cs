@@ -128,6 +128,7 @@ namespace Labyrinth.Rendering
             {
                 foreach (object _ in Steps()) { }
                 Open();
+                Show(0, 0, 0, default, 0);
                 return this;
             }
             catch
@@ -137,7 +138,8 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // Into sight, once every step is done.
+        // Follow with Show in the same frame. Play supplies the held room
+        // sample so even the first full sky and exposure use its weather.
         public void Open()
         {
             camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
@@ -146,7 +148,6 @@ namespace Labyrinth.Rendering
             camera.clearFlags = CameraClearFlags.Skybox;
             RenderSettings.skybox = nature.Sky;
             RenderSettings.sun = key;
-            Show(0, 0, 0, default, 0);
             root.SetActive(true);
         }
 

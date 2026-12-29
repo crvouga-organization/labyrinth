@@ -527,6 +527,22 @@ the stream and stones themselves on the approach to the ship. Trace
 any remaining late status calls in the browser. Warming a variant does
 not guarantee that every driver has finished all of its work.
 
+On the first deck frame, Chrome also linked the cloud map and visible
+sky together. After uploading the cloud volume, issue two private
+[draws](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Rendering.CommandBuffer.DrawProcedural.html)
+in separate loading steps. One uses six indices from the actual air
+grid and the other uses the skybox's position input. Discard the 4 × 2
+target after each draw. Check the links for `_LabAirGrid` and `_LabDome`
+before the first shadow atlas and include their cost in admission.
+Compare time to first input as well as the first two camera intervals.
+
+Opening the live district used to paint a full dry sky at clock zero,
+then start a strip of the real sky before displaying either. Now the
+first camera sample uses the room's clock, rain, wind and eye position
+after applying the chosen quality. Only a standalone `Finish()` needs
+the default view. Check the very first picture on a night or wet
+checkpoint against the first completed sweep, including reflections.
+
 The sky used to draw a thirty-second of the environment map every frame.
 The same map supplies the sky, water reflections and distant haze. A new
 sweep uses the duration of the last complete sweep in island seconds to
