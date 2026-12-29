@@ -19,7 +19,7 @@ namespace Labyrinth.Motion
         readonly MeshFilter shell, held, outline;
         readonly MeshRenderer skin, caster;
         readonly Mesh[] meshes = new Mesh[Figure.Levels];
-        readonly int row, sleeveRow = -1;
+        readonly int row, sleeveRow;
         readonly GameObject arms;
         readonly MeshFilter armShell;
         readonly float[] reach;
@@ -34,17 +34,17 @@ namespace Labyrinth.Motion
         public BodyView(Outfit outfit, Crowd crowd, Material tools, Mesh spearMesh = null)
         {
             cut = outfit ?? throw new ArgumentNullException(nameof(outfit));
-            this.crowd = crowd ?? throw new ArgumentNullException(nameof(crowd));
+            if (crowd == null) throw new ArgumentNullException(nameof(crowd));
             rig = new FigureRig(cut.Figure, cut.Body);
-            row = crowd.Take();
+            this.crowd = crowd.Take(cut.IsCrew, out row, out sleeveRow);
             root = new GameObject("Islander " + cut.Shape.Identity);
             root.SetActive(false);
             shell = root.AddComponent<MeshFilter>();
-            skin = Renderer(root, crowd.Material, cut.Shape.DrawSize);
+            skin = Renderer(root, this.crowd.Material, cut.Shape.DrawSize);
             shade = new GameObject("Shadow");
             shade.transform.SetParent(root.transform, false);
             outline = shade.AddComponent<MeshFilter>();
-            caster = Renderer(shade, crowd.Material, cut.Shape.DrawSize);
+            caster = Renderer(shade, this.crowd.Material, cut.Shape.DrawSize);
             caster.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             if (spearMesh)
             {
@@ -57,12 +57,11 @@ namespace Labyrinth.Motion
             }
             if (cut.IsCrew)
             {
-                sleeveRow = crowd.Take();
                 reach = new float[rig.Bones.Length];
                 arms = new GameObject("Own arms");
                 arms.transform.SetParent(root.transform, false);
                 armShell = arms.AddComponent<MeshFilter>();
-                Renderer(arms, crowd.Material, cut.Shape.DrawSize).shadowCastingMode = ShadowCastingMode.Off;
+                Renderer(arms, this.crowd.Material, cut.Shape.DrawSize).shadowCastingMode = ShadowCastingMode.Off;
                 arms.SetActive(false);
             }
         }

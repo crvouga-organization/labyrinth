@@ -1492,6 +1492,15 @@ uploads on deck and in the browser crowd study. At a growth boundary,
 check that existing rows keep their numbers, bone transforms, clothing
 and world origins. The vertex shader still fetches by integer coordinates.
 
+A vertex addresses its row with one byte. On seed 17 the private
+tenfold crowd repeats 38 residents. A single 256-row texture ran out
+during admission. Keep the body and its optional sleeve row together.
+If a sheet cannot hold both, use another sheet with its own material
+and groups. Returned rows belong to the same sheet. Check `flight06`
+with `--crowd` on seeds 7 and 17, then repeat without the extra cast.
+Verify that the ordinary crew can still turn on deck and that all
+sheets release on departure.
+
 The distant rig holds each pose for two frames. Stagger those updates
 by the row of the rig. Beyond the 45 m hand-prop range a visible
 resident can reuse the same pose for those two frames, including its

@@ -7,7 +7,7 @@ using Object = UnityEngine.Object;
 
 namespace Labyrinth.Motion
 {
-    // Everybody shares one material and one small texture of bones, a row
+    // Each sheet shares one material and one small texture of bones, a row
     // each. The vertex shader does the skinning. On a single browser thread
     // forty people would cost milliseconds to skin, and this one upload a
     // frame does not. Texel fetches in a vertex shader are core WebGL 2.
@@ -37,6 +37,7 @@ namespace Labyrinth.Motion
         FigureCorner[] corners = Array.Empty<FigureCorner>();
         ushort[] indices = Array.Empty<ushort>();
         Texture2D sheet;
+        Crowd overflow;
         int rows, next;
         bool written;
 
@@ -68,7 +69,21 @@ namespace Labyrinth.Motion
             Material.SetTexture(Bones, sheet);
         }
 
-        internal int Take()
+        // The row number is a byte in every dressed corner. The private
+        // tenfold town can fill a whole texture. Keep both the body and
+        // sleeves on one sheet, with its own material and distant groups.
+        internal Crowd Take(bool sleeves, out int body, out int arms)
+        {
+            Crowd page = this;
+            int need = sleeves ? 2 : 1;
+            while (Most - page.next + page.free.Count < need)
+                page = page.overflow ??= new Crowd();
+            body = page.Take();
+            arms = sleeves ? page.Take() : -1;
+            return page;
+        }
+
+        int Take()
         {
             if (free.Count > 0) return free.Pop();
             if (next == Most) throw new InvalidOperationException("Too many people to draw.");
@@ -119,6 +134,7 @@ namespace Labyrinth.Motion
         // Once a frame, after everybody has moved.
         public void Upload()
         {
+            overflow?.Upload();
             foreach (var group in groups) group.Upload(ref corners, ref indices);
             if (!written) return;
             written = false;
@@ -127,6 +143,8 @@ namespace Labyrinth.Motion
 
         public void Dispose()
         {
+            overflow?.Dispose();
+            overflow = null;
             foreach (var group in groups) group.Dispose();
             groups.Clear();
             if (sheet) Object.Destroy(sheet);
