@@ -105,7 +105,7 @@ namespace Labyrinth.Player
         int next, count;
         float due;
 
-        public bool Shown { get; private set; }
+        bool shown;
 
         public FrameMeter(VisualElement root)
         {
@@ -119,11 +119,11 @@ namespace Labyrinth.Player
 
         public void Toggle()
         {
-            Shown = !Shown;
-            label.style.display = Shown ? DisplayStyle.Flex : DisplayStyle.None;
+            shown = !shown;
+            label.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
             next = count = 0;
             due = 0;
-            if (!Shown) { Dispose(); return; }
+            if (!shown) { Dispose(); return; }
             draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
             passes = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
             triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
@@ -131,15 +131,24 @@ namespace Labyrinth.Player
             graphics = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Gfx Used Memory");
         }
 
-        public void Show(float seconds, in SceneCount scene)
+        // Record every displayed frame, but only walk the scene when
+        // the label is about to use the result.
+        public bool Sample()
         {
-            if (!Shown || seconds <= 0) return;
+            if (!shown) return false;
+            float seconds = Time.unscaledDeltaTime;
+            if (seconds <= 0) return false;
             frames[next] = seconds * 1000;
             next = (next + 1) % Window;
             count = Math.Min(count + 1, Window);
             due -= seconds;
-            if (due > 0) return;
+            if (due > 0) return false;
             due = .5f;
+            return true;
+        }
+
+        public void Show(in SceneCount scene)
+        {
             float sum = 0;
             for (int i = 0; i < count; ++i) sum += ranked[i] = frames[i];
             Array.Sort(ranked, 0, count);

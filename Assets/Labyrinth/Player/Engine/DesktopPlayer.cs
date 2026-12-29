@@ -754,7 +754,7 @@ namespace Labyrinth.Player
             if (Journal.Dirty) DesktopInput.WriteJournal(Journal, options.DataRoot);
             ui.Show(voyage.Current, voyage.Controls.Slot);
             if (Keyboard.current?.f3Key.wasPressedThisFrame == true) ui.Meter.Toggle();
-            if (ui.Meter.Shown) ui.Meter.Show(Time.unscaledDeltaTime, district.Count(view));
+            if (ui.Meter.Sample()) ui.Meter.Show(district.Count(view));
             FrameCosts.Mark(FramePart.Panel);
         }
 

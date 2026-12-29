@@ -130,6 +130,13 @@ time after the panel and before the camera begins is separate from
 nine-part samples include that gap in `Camera`. These are elapsed spans
 on one thread and include waits. Use the GPU query for graphics time.
 
+F3 measures each presented interval but refreshes its text twice a
+second. Count renderers and test their visibility only for that refresh.
+Toggle the panel while standing on deck, walk off the ship, then close
+and reopen it. The worst interval and p95 should still include the
+frames between counts. Compare the `Panel` span in alternating windows
+with and without the label. Keep it closed for ordinary measurements.
+
 Select **High** on both builds for a fixed comparison. The Web player
 sets the [Universal Render Pipeline render scale](https://docs.unity.com/en-us/engine/6000.0/manual/render-pipelines/universal-render-pipeline/urp-reference/universalrp-asset)
 when the camera dimensions change. Through 5.76 million pixels High uses
