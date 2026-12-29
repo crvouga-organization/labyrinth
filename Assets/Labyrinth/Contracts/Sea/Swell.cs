@@ -148,7 +148,9 @@ namespace Labyrinth.Contracts
         IEnumerable<object> Travel(bool[] wet)
         {
             int count = wet.Length;
-            var when = new float[count];
+            // Exposure writes the whole grid after the march, before
+            // any wave can be sampled. Borrow it for arrival times.
+            var when = open;
             var done = new bool[count];
             // The advancing front starts at the perimeter. Leave room
             // for two passes along each edge and grow on demand.
@@ -200,7 +202,7 @@ namespace Labyrinth.Contracts
                 if ((uint)cx >= Side || (uint)cz >= Side) continue;
                 int j = cz * Side + cx;
                 if (float.IsInfinity(when[j])) continue;
-                sum += when[j] - Plane(j);
+                sum += late[j];
                 n++;
             }
             return n == 0 ? 0 : sum / n;

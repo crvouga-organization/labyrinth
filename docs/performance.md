@@ -1400,6 +1400,39 @@ winding, materials and malformed columns. Compare cold `maze` time,
 heap size and download bytes on the same island. Include a second island
 to measure the cost of loading any newly required kinds.
 
+### Fitting water and animal trails at landfall
+
+The browser and authority start with the same chart. `Swell` finishes
+the wave march before computing exposure. Until every exposure is
+written, that grid can hold arrival times. Fill missing coastal delays
+from the already computed delays of reachable neighbours. Keep the
+reachability test on the arrival grid so a filled cell cannot extend
+the wave inland. Publish only the finished field.
+
+A stream's rounded spline intervals determine the first station count.
+Include the receiving water, then sort and compact the additional stops
+at falls with the same 35 mm spacing. Allocate the final station array
+once. Both bank surveys start on the same measured bed. Reuse lateral
+offsets for levels only after the whole centre line has been placed.
+The [collection capacity documentation](https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.list-1.capacity)
+describes the backing array copies avoided by counting first.
+
+The wildlife fitter reads port geometry and the elevation provider
+once per survey. Test the walk to a bed against timber and occupied
+sleeping places as each step is accepted, including any existing path
+up to the fork. Ordinary trips keep their ability to turn around a
+blocked step. Compare departing visitors in time order. Skip only a
+continuous prefix of expired intervals, resetting if the interval moves
+backwards. A visitor whose return already misses the waking period
+cannot gain time by waiting.
+
+Use `./lab check water` for abandoned and completed surveys, crest
+exposure and station spacing. Use `./lab check presentation` for
+shared banks, crowded returns and entire walks to neighbouring beds.
+Compare the same chart bytes, including wet and dry cells, stream
+stations and stones, every fitted route, bed and departure, and both
+island saves. Separate preparation from playing frame intervals.
+
 ### Fitting the eel pools
 
 The island supplies 38 bank heights in metres per pool. The water sheet

@@ -251,14 +251,28 @@ namespace Labyrinth.Contracts
 
                     void Delay(Span[] a, Span[] b, float when)
                     {
+                        // Compare two journeys in time order. Skip only
+                        // a continuous prefix that has already ended.
+                        // Recheck from the start if either end goes back.
+                        int first = 0;
+                        float lastFrom = float.NegativeInfinity, lastTo = float.NegativeInfinity;
                         foreach (ref readonly var x in a.AsSpan())
                         {
                             float offset = start - when;
-                            if (x.To + offset < b[0].From - .04f || x.From + offset > b[b.Length - 1].To + .04f) continue;
-                            foreach (ref readonly var y in b.AsSpan())
+                            float from = x.From + offset, to = x.To + offset;
+                            if (to < b[0].From - .04f || from > b[b.Length - 1].To + .04f) continue;
+                            if (from < lastFrom || to < lastTo) first = 0;
+                            lastFrom = from;
+                            lastTo = to;
+                            for (int i = first; i < b.Length; ++i)
                             {
-                                if (x.To + offset < y.From - .04f) break;
-                                if (x.From + offset > y.To + .04f) continue;
+                                ref readonly var y = ref b[i];
+                                if (to < y.From - .04f) break;
+                                if (from > y.To + .04f)
+                                {
+                                    if (first == i) first++;
+                                    continue;
+                                }
                                 if (x.Meets(y, out float low, out float high) && start >= when + low)
                                     start = Max(start, when + high);
                             }
@@ -347,14 +361,15 @@ namespace Labyrinth.Contracts
                         if (prior.Count > 0) t = Max(t, prior[prior.Count - 1]);
                         int slot = n % r.streams;
                         int member = r.Visitor(slot, n / r.streams);
-                        float previous;
-                        do
+                        // Waiting can only delay the visitor. Stop as
+                        // soon as the return no longer fits in the day.
+                        while (t + Line.Duration <= r.wake + r.span)
                         {
-                            previous = t;
+                            float previous = t;
                             foreach (var c in Line.Avoid) t = c.Wait(t);
                             if (t == previous) t = Line.Wait(t, member);
+                            if (t == previous) break;
                         }
-                        while (t > previous && t + Line.Duration <= r.wake + r.span);
                         if (t + Line.Duration <= r.wake + r.span) Line.Record(t, member);
                         else t = r.wake + r.span;
                         t -= r.wake;

@@ -86,6 +86,8 @@ namespace Labyrinth.Contracts
         sealed partial class Fitting
         {
             readonly IIsland island;
+            readonly IIslandLevels levels;
+            readonly Port port;
             readonly GateShelter shelter;
             public readonly WildRange.Departures Departures = new WildRange.Departures();
             readonly Geography frame;
@@ -120,6 +122,8 @@ namespace Labyrinth.Contracts
             public Fitting(IIsland island, IslandAtlas atlas, IReadOnlyList<Colony> colonies)
             {
                 this.island = island;
+                levels = island as IIslandLevels;
+                port = island.Port;
                 shelter = island.EntranceShelter();
                 frame = island.Frame;
                 this.atlas = atlas;
@@ -127,15 +131,15 @@ namespace Labyrinth.Contracts
                 foreach (var b in island.FittedWalls()) Index(b);
                 foreach (var p in island.Plots) Index(p.Walls);
                 foreach (var part in MillShaft.Contacts(island)) Index(part.Box, underside: part.Bottom);
-                Landing(island.Port.Landing);
-                var harbor = island.Port.Harbor;
+                Landing(port.Landing);
+                var harbor = port.Harbor;
                 for (int i = 0; i < harbor.Wharf.Count; i++)
                     Index(harbor.Wharf.House(harbor, i).Floor, underside: Harbor.Deck - .17f);
                 foreach (var part in Wharf.Parts(harbor)) Index(part.Box, underside: part.Bottom);
                 well = new Wellhead(island);
                 tower = QuayFitting.Light(island);
-                cask = QuayFitting.Cask(island.Port.Landing);
-                moorings = new QuayFitting[island.Port.Harbor.PierParts];
+                cask = QuayFitting.Cask(port.Landing);
+                moorings = new QuayFitting[port.Harbor.PierParts];
                 for (int i = 0; i < moorings.Length; ++i) moorings[i] = QuayFitting.Timber(island, i);
                 stand = TradeStand.Fit(island);
                 if (stand.Present)
@@ -177,7 +181,7 @@ namespace Labyrinth.Contracts
             void Landing(Point at)
             {
                 const float half = Harbor.PierHalfWidth;
-                float run = island.Port.Harbor.PierLength * .5f;
+                float run = port.Harbor.PierLength * .5f;
                 const float depth = PlantSupport.ApronDepth;
                 Index(new Block(at - new Point(0, run), new Point(half, run), Harbor.Deck),
                       underside: Harbor.Deck - .171f);
@@ -230,7 +234,7 @@ namespace Labyrinth.Contracts
                 if (well.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (tower.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2) ||
                     cask.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
-                if (QuayFitting.NearPier(island.Port.Harbor, a, b, pad))
+                if (QuayFitting.NearPier(port.Harbor, a, b, pad))
                     foreach (var part in moorings)
                         if (part.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;
@@ -283,7 +287,7 @@ namespace Labyrinth.Contracts
 
             float Level(Point at, out float water)
             {
-                if (island is IIslandLevels levels) return levels.Elevation(at, out water);
+                if (levels != null) return levels.Elevation(at, out water);
                 var surface = island.Sample(at);
                 water = surface.Water;
                 return surface.Y;
@@ -679,7 +683,7 @@ namespace Labyrinth.Contracts
             }
 
             TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head,
-                          Point outward, float throat, Point root, int cell, bool steer, out bool retry)
+                          Point outward, float throat, Point root, int cell, bool steer, out bool retry, bool toBed = false)
             {
                 retry = false;
                 float length = species.Length;
@@ -690,8 +694,11 @@ namespace Labyrinth.Contracts
                 if (span < .001f) return TrailEnd.Resource;
                 var home = steps[0];
                 Point target = corners[corners.Count - 1];
-                float floor = Level(target, out float surface);
-                if (!bloom) head = Max(floor, surface);
+                if (fly && !bloom)
+                {
+                    float floor = Level(target, out float surface);
+                    head = Max(floor, surface);
+                }
                 float travel = 0;
                 // A commuting bird clears a standing adult between
                 // landing and departure. Smaller insects stay nearer
@@ -876,6 +883,11 @@ namespace Labyrinth.Contracts
                     }
                     float along = prev.Along + Sqrt(run * run + dy * dy);
                     if (along == prev.Along) return true;
+                    if (toBed && !BedStep(prev.At, next.At))
+                    {
+                        stop = TrailEnd.Obstacle;
+                        return false;
+                    }
                     prev = next.Travel(along);
                     steps.Add(prev);
                     return true;

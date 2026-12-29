@@ -30,6 +30,17 @@ namespace Labyrinth.Contracts
                 }
             }
 
+            // A branch has to clear every earlier step to its fork and
+            // every newly surveyed step beyond it. Reject at the first
+            // blocked step, while the remaining slope is still unmeasured.
+            bool BedStep(Point from, Point to)
+            {
+                if (relief.OnTimber(to, out _)) return false;
+                foreach (var n in neighbours)
+                    if (new Run(from, to, n.clearance).Through(n.p)) return false;
+                return true;
+            }
+
             readonly List<Run> busy = new List<Run>();
             readonly List<(Point p, float clearance)> neighbours = new List<(Point, float)>();
 
@@ -173,7 +184,7 @@ namespace Labyrinth.Contracts
                     // Keep historic slot numbers for saved encounters.
                     float bound = (cat ? 1.08f : .64f) * length;
                     if (atlas.RegionalFlora &&
-                        (p.Distance(island.Port.Counter) < 1.12f + bound ||
+                        (p.Distance(port.Counter) < 1.12f + bound ||
                          stand.Exchange && p.Distance(stand.Slot) < 1.12f + bound ||
                          p.Distance(well.Center) < Wellhead.Apron + bound)) return false;
                     var soil = island.Sample(p);
@@ -248,6 +259,9 @@ namespace Labyrinth.Contracts
                 bool Find(Point p, Point? mid = null, WildTrail pathway = null, int cut = 0)
                 {
                     steps.Clear();
+                    if (pathway != null)
+                        for (int i = 1; i <= cut; i++)
+                            if (!BedStep(pathway[i - 1].At, pathway[i].At)) return false;
                     var first = pathway == null ? origin : pathway[cut];
                     steps.Add(first);
                     corners.Clear();
@@ -256,18 +270,11 @@ namespace Labyrinth.Contracts
                     corners.Add(p);
                     surveyed.Clear();
                     surveyed.AddRange(corners);
-                    if (Walk(s, false, false, 0, default, 0, default, cell, false, out _) !=
+                    if (Walk(s, false, false, 0, default, 0, default, cell, false, out _, toBed: true) !=
                         TrailEnd.Resource) return false;
                     if (steps.Count < 2 || steps[steps.Count - 1].Along > outer * 1.21f) return false;
                     if (pathway != null)
                         for (int i = cut - 1; i >= 0; --i) steps.Insert(0, pathway[i]);
-                    for (int i = 1; i < steps.Count; ++i)
-                    {
-                        var step = steps[i];
-                        if (relief.OnTimber(step.At, out _)) return false;
-                        foreach (var n in neighbours)
-                            if (new Run(steps[i - 1].At, step.At, n.clearance).Through(n.p)) return false;
-                    }
                     return true;
                 }
             }

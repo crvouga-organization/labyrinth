@@ -114,6 +114,8 @@ namespace Labyrinth.Checks
             {
                 a.Copy(i, out float lag, out float depth, out float share, out float beach);
                 b.Copy(i, out float time, out float deep, out float open, out float shore);
+                Require(float.IsFinite(lag) && share >= 0 && share <= 1.00001f,
+                        "arrival times leaked into the final swell exposure");
                 Require(time == lag && depth == deep && share == open && beach == shore,
                         "coast, shelter or crest changed between batches");
             }
@@ -262,6 +264,7 @@ namespace Labyrinth.Checks
                 for (int i = 1; i < line.Length; i++)
                 {
                     var a = line[i - 1]; var b = line[i];
+                    Require(b.Along - a.Along >= .035f, $"seed {island.Seed}: duplicate brook station at {b.At}");
                     Require(b.Level <= a.Level && (b.Travel > a.Travel || a.At.Equals(b.At)),
                             $"seed {island.Seed}: stalled or uphill current at {b.At}");
                     if (b.White > 0) Require(island.Sample(b.At).Depth > 0, $"dry fall at {b.At}");

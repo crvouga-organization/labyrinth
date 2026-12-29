@@ -101,7 +101,19 @@ namespace Labyrinth.Checks
                 Require(path[0].At.Equals(home) && path.Length > herd.Species.Length &&
                         herd.Observe(Rules.Day - 1, i, out bodies[i]), "missing bed or approach");
                 for (int j = 0; j < i; ++j)
-                    Require(End(herd.Bed(j)).Distance(End(path)) > herd.Species.Length, "overlapping beds");
+                {
+                    Point asleep = End(herd.Bed(j));
+                    Require(asleep.Distance(End(path)) > herd.Species.Length, "overlapping beds");
+                    // Walk the entire approach, including any shared stem to
+                    // the fork. Give an earlier sleeper its resting room.
+                    for (int k = 1; k < path.Count; k++)
+                    {
+                        Point a = path[k - 1].At, d = path[k].At - a;
+                        float t = d.Squared == 0 ? 0 : Rules.Clamp((asleep - a).Dot(d) / d.Squared, 0, 1);
+                        Require(asleep.Distance(a + d * t) >= .98f * herd.Species.Length - .0001f,
+                                "approach to a later bed crossed a sleeping deer");
+                    }
+                }
             }
             var old = (WildPose[])bodies.Clone();
             bool pivoted = false, drank = false;
