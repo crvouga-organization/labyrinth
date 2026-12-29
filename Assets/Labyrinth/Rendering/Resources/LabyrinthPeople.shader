@@ -98,8 +98,6 @@ Shader "Labyrinth/People"
             float line_ = saturate((state.x - o.world.y) * 9);
             o.weave = float4(v.weave, line_ * state.y, 1 / max(.5, state.w));
             o.kind = floor(v.kind.y * 255 + .5);
-            // Skin has no cloth to measure. Where it is on the body will do.
-            if (o.kind < .5) o.weave.xy = v.position.xy + v.position.z * float2(.71, .43);
             half3 hide = half3(fmod(state.z, 256), fmod(floor(state.z / 256), 256), floor(state.z / 65536)) / 255;
             o.scalp = half4(hide * (hide * (hide * .305306 + .682171) + .012523), v.kind.z);
             o.clip = TransformWorldToHClip(o.world);

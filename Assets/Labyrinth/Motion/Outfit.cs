@@ -94,7 +94,7 @@ namespace Labyrinth.Motion
             for (int l = 0; l < Levels.Length; l++) Levels[l] = new Cut(Body.Corners, Body.Faces[l], place);
             // Nobody sees fingers or eyes move from there. Their bones rest.
             var far = Levels[Levels.Length - 1].Corners;
-            for (int i = 0; i < far.Length; i++) far[i].Bones = Joined(far[i].Bones, Distant);
+            for (int i = 0; i < far.Length; i++) Join(ref far[i], Distant);
             // Fit the back, hands and heels to a real mattress before
             // the packed outfit can discard its high-resolution corners.
             Bedding = new SleepFit(this);
@@ -117,10 +117,11 @@ namespace Labyrinth.Motion
                 {
                     from -= axis * along;
                     arms[i].At = shoulder + from;
+                    arms[i].MapSkin();
                     along = 0;
                 }
                 if (along >= 0) Cap = MathF.Max(Cap, from.Length());
-                arms[i].Bones = Joined(arms[i].Bones, right ? RightSleeve : LeftSleeve);
+                Join(ref arms[i], right ? RightSleeve : LeftSleeve);
             }
         }
 
@@ -169,7 +170,31 @@ namespace Labyrinth.Motion
             return joints;
         }
 
-        static uint Joined(uint bones, uint[] to) =>
-            to[bones & 255] | to[(bones >> 8) & 255] << 8 | to[(bones >> 16) & 255] << 16 | to[bones >> 24] << 24;
+        // A remapped finger and its palm can now use the same joint.
+        // Add their exact byte shares once so the shader only needs one
+        // matrix. Keep first-use order, including the leading joint.
+        static void Join(ref FigureCorner v, uint[] to)
+        {
+            uint bones = 0, weights = 0;
+            int end = 0;
+            for (int i = 0; i < 32; i += 8)
+            {
+                uint w = v.Weights >> i & 255;
+                if (w == 0) continue;
+                uint joint = to[v.Bones >> i & 255];
+                int at = 0;
+                while (at < end && (bones >> at & 255) != joint) at += 8;
+                if (at == end)
+                {
+                    bones |= joint << at;
+                    end += 8;
+                }
+                weights += w << at; // all four shares sum to 255
+            }
+            // Even the empty slots on a sleeve must name a limb.
+            for (int i = end; i < 32; i += 8) bones |= (bones & 255) << i;
+            v.Bones = bones;
+            v.Weights = weights;
+        }
     }
 }

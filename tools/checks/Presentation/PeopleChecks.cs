@@ -276,14 +276,47 @@ namespace Labyrinth.Checks
                         order.Add(corner, index);
                         var a = body.Corners[corner];
                         var b = cut.Corners[index];
-                        Require(a.Weights == b.Weights && a.Kind == b.Kind && a.Normal == b.Normal &&
-                            a.Colour == b.Colour && a.Weave == b.Weave && (cut == outfit.Sleeves || a.At == b.At),
+                        if (cut == outfit.Sleeves || cut == outfit.Levels[^1]) CheckJoints(a, b, cut == outfit.Sleeves);
+                        else Require(a.Weights == b.Weights && a.Bones == b.Bones, "changed an articulated corner");
+                        var weave = (a.Kind >> 8 & 255) == (uint)Stuff.Skin
+                            ? new Vector2(b.At.X, b.At.Y) + b.At.Z * new Vector2(.71f, .43f) : a.Weave;
+                        Require(a.Kind == b.Kind && a.Normal == b.Normal &&
+                            a.Colour == b.Colour && weave == b.Weave && (cut == outfit.Sleeves || a.At == b.At),
                             "cut borrowed a corner from a different level");
                     }
                     Require(cut.Faces[i] == index, "corner order changed");
                 }
                 Require(cut.Corners.Length == order.Count, "cut kept unused corners");
             }
+        }
+
+        static void CheckJoints(in FigureCorner a, in FigureCorner b, bool sleeve)
+        {
+            Span<int> share = stackalloc int[Figure.Bones];
+            share.Clear();
+            for (int i = 0; i < 32; i += 8)
+            {
+                var joint = (Joint)(a.Bones >> i & 255);
+                if (sleeve)
+                {
+                    if (!Dressed.Limb((uint)joint)) joint = a.At.X > 0 ? Joint.ArmR : Joint.ArmL;
+                }
+                else if (joint is >= Joint.FingersR) joint = Joint.HandR;
+                else if (joint is >= Joint.FingersL) joint = Joint.HandL;
+                else if (joint is >= Joint.Jaw and <= Joint.LipR) joint = Joint.Head;
+                share[(int)joint] += (int)(a.Weights >> i & 255);
+            }
+            int total = 0;
+            for (int i = 0; i < 32; i += 8)
+            {
+                int amount = (int)(b.Weights >> i & 255);
+                if (amount == 0) break;
+                int joint = (int)(b.Bones >> i & 255);
+                Require(share[joint] == amount, "a remapped joint lost or repeated a skin weight");
+                share[joint] = 0;
+                total += amount;
+            }
+            Require(total == 255, "a remapped corner lost part of its pose");
         }
 
         static void CheckCorners(Outfit cut, string who)

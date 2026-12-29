@@ -17,6 +17,7 @@ namespace Labyrinth.Motion
         // figure to metres round the pelvis.
         public readonly float[] Bones = new float[Figure.Bones * Stride];
         public Vector3 Origin { get; private set; }
+        internal bool ClosedGrip { get; private set; }
 
         Vector3 chestRight;
         readonly Curled leftFist = new Curled(Held), rightFist = new Curled(Held), hook = new Curled(0);
@@ -382,10 +383,12 @@ namespace Labyrinth.Motion
             Put(side.Hand, hand, rest[side.Hand], knuckle);
             if (isRight) { rightElbow = elbow; rightShoulder = shoulder; }
             else { leftElbow = elbow; leftShoulder = shoulder; }
+            if (isRight) ClosedGrip = false;
             if (far) return;
             if (cord && lineFist == null) lineFist = new Curled(LiftNet.Cord);
             var fist = shaft ? toolFist : isRight ? rightFist : cord ? lineFist : lamp ? hook : leftFist;
             fist.Close(side, rest, h, hold, open);
+            if (armed) ClosedGrip = fist.Closed && pose.Tumble == default && !pose.Line.Active && pose.Tool.Cloth <= 0;
             for (int i = 0; i < 15; i++)
                 Compose(Bones, side.Hand * Stride, fist.Bones, i * Stride, Bones, (side.Fingers + i) * Stride);
         }
@@ -400,6 +403,7 @@ namespace Labyrinth.Motion
             readonly float[] bone = new float[Stride], closed = new float[15];
             readonly float thick;       // of what they close on, or nothing for a ring that hangs from them
             float hold = -1, open;
+            public bool Closed => hold == 1 && open == 0;
             Vector3 thumb, crook, pads, whole;
             bool fitted;
 

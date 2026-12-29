@@ -1613,17 +1613,28 @@ and copy each referenced corner once per level, clearing its index
 for the next level. The fixed joint lists determine the three remaps
 for distance and the left and right sleeves. The person's dimensions
 still determine the shoulder axes and the cut at the underarm.
-Check the corner order, weights and surfaces against the dressed body
-for both day and night clothes in the same people check.
+Where two slots now name one joint, sum their byte weights in first-use
+order. The full corner sums to 255. Each positive slot costs three
+bone texture reads in the skinning program. In the people check,
+reconstruct the share due to every joint from the original corner.
+Check surfaces and draw order for both day and night clothes.
 
-The local open arm and the gripping arm share their cut and bones.
-The first time a weapon is held, skin the right palm and fingers once
-to measure their distance and facing against the 20 mm shaft radius.
-Attenuate the existing ambient channel within one radius of the handle.
-The cached grip costs a second sleeve mesh once both poses have been
-seen. Only one is submitted. Carrying, unarmed hands and other people's
-clothes keep their original shading. Check all five digits with
-`./lab check presentation` and compare the knife and maul in motion.
+The local open arm and the gripping arm share their triangles. Fit
+skin coordinates in the resting pose before closing the hand, including
+the fitted shoulder seam. When the rig first closes all five digits
+on a weapon, use the posed skin to measure distance and facing against
+the 20 mm shaft radius. Attenuate the existing ambient channel within
+one radius of the handle. Bind corners moved only by those curled
+joints and the palm in the local frame of the palm. A contribution from
+the forearm keeps all the original weights. The cache adds one sleeve
+mesh once both poses have been seen. Only one is submitted.
+
+Use the ordinary sleeves on release, when reaching, handling a line
+or cloth, or tumbling. Other people and the full body keep moving
+their own hands. In `./lab check presentation hands`, hold the cached
+grip through a swing and thrust. Against a freshly posed arm check
+position to 0.01 mm, normals, skin coordinates and clearance at each
+pad. Compare the knife and maul in motion.
 
 ### Sound between frames
 

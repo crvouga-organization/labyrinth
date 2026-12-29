@@ -156,7 +156,7 @@ namespace Labyrinth.Checks
                 $"{1000 * worst:F3} mm, closest level guard {minEdge:P1} of half width from centre.");
         }
 
-        static float CheckToolGrip(Outfit cut, FigureRig rig, in BodyPose pose)
+        static float CheckToolGrip(Outfit cut, FigureRig rig, in BodyPose pose, ref FigureCorner[] closed)
         {
             // The rigid shaft and the skinned distal pads have independent
             // transforms. Measure the posed vertices at the player's eye.
@@ -164,12 +164,27 @@ namespace Labyrinth.Checks
             Span<float> nearest = stackalloc float[5];
             nearest.Fill(float.PositiveInfinity);
             int shaded = 0;
-            var closed = (FigureCorner[])cut.Sleeves.Corners.Clone();
-            Dressed.GripShade(closed, rig, pose.RightArm.Hand, pose.SpearAxis);
+            Require(rig.ClosedGrip, "an armed hand failed to close");
+            if (closed == null)
+            {
+                closed = (FigureCorner[])cut.Sleeves.Corners.Clone();
+                Dressed.CloseGrip(closed, rig, pose.RightArm.Hand, pose.SpearAxis);
+            }
+            int saved = 0;
             for (int i = 0; i < closed.Length; ++i)
             {
                 ref readonly var v = ref cut.Sleeves.Corners[i];
                 int bone = (int)(v.Bones & 255) - (int)Joint.FingersR;
+                Dressed.Skin(rig, closed[i], out var at, out var normal);
+                Dressed.Skin(rig, v, out var expected, out var surface);
+                Require(Vector3.Distance(at, expected) < .00001f && Vector3.Dot(normal, surface) > .9999f &&
+                        v.Weave == closed[i].Weave && v.Kind == closed[i].Kind, "a cached grip slipped or changed surface");
+                if (v.Weights != closed[i].Weights)
+                {
+                    Require(closed[i].Weights == 255 && closed[i].Bones == (uint)Joint.HandR,
+                            "a grip lost a joint outside the palm");
+                    for (int k = 8; k < 32; k += 8) if ((v.Weights >> k & 255) != 0) saved++;
+                }
                 if (closed[i].Colour != v.Colour)
                 {
                     Require((bone >= 0 || (v.Bones & 255) == (uint)Joint.HandR) &&
@@ -178,13 +193,13 @@ namespace Labyrinth.Checks
                     if (bone >= 0) shaded |= 1 << (bone / 3);
                 }
                 if ((uint)bone >= 15 || bone % 3 != 2) continue;
-                Dressed.Skin(rig, v, out var at, out _);
                 var offset = at + rig.Origin - pose.RightArm.Hand;
                 float along = Vector3.Dot(offset, pose.SpearAxis);
                 if (MathF.Abs(along) > .06f) continue;
                 float gap = (offset - pose.SpearAxis * along).Length() - WeaponFit.HandleRadius;
                 nearest[bone / 3] = MathF.Min(nearest[bone / 3], gap);
             }
+            Require(saved > 0, "a curled hand still reads every joint");
             Require(shaded == 31, $"crew {cut.Shape.Identity} failed to shade all five digits at the grip ({shaded})");
             float worst = 0;
             for (int digit = 0; digit < nearest.Length; digit++)
@@ -280,10 +295,11 @@ namespace Labyrinth.Checks
                 var input = new BodyInput(default, 0, 0, default, support, support)
                     { Spear = SpearMotion.Swing(0, 0) };
                 var pose = motion.Step(input, 0);
+                FigureCorner[] closed = null;
                 for (int i = 0; i < 120; ++i)
                 {
                     pose = motion.Step(input, 1f / 60);
-                    if (i % 30 == 0) gap = MathF.Max(gap, CheckToolGrip(cut, rig, pose));
+                    if (i % 30 == 0) gap = MathF.Max(gap, CheckToolGrip(cut, rig, pose, ref closed));
                     var grip = pose.RightArm.Hand - Vector3.UnitY * 1.6f;
                     var wrist = new Forearm(pose, true);
                     var right = Vector3.Cross(wrist.PalmUp, wrist.PalmForward);
@@ -302,6 +318,23 @@ namespace Labyrinth.Checks
                         closest = Math.Min(closest, edge);
                     }
                 }
+
+                // Reuse the same fitted mesh through a swing and a thrust.
+                foreach (var attack in new[] { SpearMotion.Swing(1, 0), SpearMotion.Swing(0, 1), new SpearMotion(true, 1) })
+                {
+                    input.Spear = attack;
+                    for (int i = 0; i < 15; i++)
+                        gap = MathF.Max(gap, CheckToolGrip(cut, rig, motion.Step(input, 1f / 60), ref closed));
+                }
+                rig.Solve(pose, far: true);
+                Require(!rig.ClosedGrip, "a distant rig reused a stale grip");
+                pose.Grip = .4f;
+                pose.RailForward = Point.Forward(0);
+                rig.Solve(pose);
+                Require(!rig.ClosedGrip, "a hand opening for a rail stayed closed");
+                pose.SpearAxis = default;
+                rig.Solve(pose);
+                Require(!rig.ClosedGrip, "an empty hand stayed closed");
             }
             Console.WriteLine($"{tools} tools resting on both ends. At level, lowest fist {lowest:P1} down, " +
                               $"closest edge {closest:P1} of half width from centre, fingertip gap at most {gap * 1000:F2} mm.");

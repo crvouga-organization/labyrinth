@@ -29,7 +29,7 @@ namespace Labyrinth.Motion
         Mesh sleeves, gripping;
         int level = -1;
         float waterline = -1000, soaked;
-        bool disposed, firstPerson, posed, wasArmed;
+        bool disposed, firstPerson, posed, wasGripping;
 
         public BodyView(Outfit outfit, Crowd crowd, Material tools, Mesh spearMesh = null)
         {
@@ -79,7 +79,7 @@ namespace Labyrinth.Motion
         static Mesh Upload(Outfit.Cut cut, int row, string name, FigureRig grip = null, N3 hand = default, N3 axis = default)
         {
             var corners = (FigureCorner[])cut.Corners.Clone();
-            if (grip != null) Dressed.GripShade(corners, grip, hand, axis);
+            if (grip != null) Dressed.CloseGrip(corners, grip, hand, axis);
             for (int i = 0; i < corners.Length; i++) corners[i].Kind |= (uint)row;
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt16 };
             mesh.SetVertexBufferParams(corners.Length, Crowd.Layout);
@@ -215,17 +215,17 @@ namespace Labyrinth.Motion
             if (sees)
             {
                 // Only the local, shadowless skin uses the camera projection.
-                if (armed && (!wasArmed || !gripping))
+                if (rig.ClosedGrip && (!wasGripping || !gripping))
                 {
                     if (!gripping) gripping = Upload(cut.Sleeves, sleeveRow, "Own grip", rig, pose.RightArm.Hand, pose.SpearAxis);
                     armShell.sharedMesh = gripping;
                 }
-                else if (!armed && (wasArmed || !sleeves))
+                else if (!rig.ClosedGrip && (wasGripping || !sleeves))
                 {
                     if (!sleeves) sleeves = Upload(cut.Sleeves, sleeveRow, "Own arms");
                     armShell.sharedMesh = sleeves;
                 }
-                wasArmed = armed;
+                wasGripping = rig.ClosedGrip;
                 N3 lens = default, inward = default;
                 if (eye)
                 {

@@ -13,9 +13,17 @@ namespace Labyrinth.Motion
         public Vector3 At;          // metres, standing
         public uint Normal;         // three signed bytes
         public uint Colour;         // red first, alpha is ambient light
-        public Vector2 Weave;       // metres of cloth
+        public Vector2 Weave;       // material coordinates in the resting pose
         public uint Bones, Weights; // four of each
         public uint Kind;           // row of the bone sheet, Stuff, blood, free
+
+        // The skin pattern belongs to the open hand, even when the
+        // sleeve mesh is bound in its closed pose.
+        internal void MapSkin()
+        {
+            if ((Kind >> 8 & 255) == (uint)Stuff.Skin)
+                Weave = new Vector2(At.X + .71f * At.Z, At.Y + .43f * At.Z);
+        }
     }
 
     // A person's own copy of the figure: built and dressed once, on loading.
@@ -99,8 +107,9 @@ namespace Labyrinth.Motion
             Arms = arms?.ToArray() ?? Array.Empty<ushort>();
             for (int l = 0; l < faces.Length; l++) Array.Resize(ref Faces[l], next[l]);
             float hips = Marks[(int)Joint.ThighL].Y;
-            foreach (ref readonly var v in Corners.AsSpan())
+            foreach (ref var v in Corners.AsSpan())
             {
+                v.MapSkin();
                 var bone = (Joint)(v.Bones & 255);
                 if (bone is Joint.Pelvis or Joint.Waist && v.At.Y > hips && v.At.Y < hips + .06f * Height) Girth = Math.Max(Girth, Math.Abs(v.At.X));
                 if (bone == Joint.FootL || bone == Joint.ToeL) LeftSole = Math.Min(LeftSole, v.At.Y);
@@ -344,10 +353,15 @@ namespace Labyrinth.Motion
         // The closed fist and the shaft move together. Bake the light the
         // shaft takes out of the palm once, on the local gripping mesh.
         // All the weapons share this radius through the grasp.
-        internal static void GripShade(FigureCorner[] corners, FigureRig rig, Vector3 hand, Vector3 axis)
+        internal static void CloseGrip(FigureCorner[] corners, FigureRig rig, Vector3 hand, Vector3 axis)
         {
             const float radius = WeaponFit.HandleRadius;
             Vector3 centre = hand - rig.Origin;
+            const int palm = (int)Joint.HandR;
+            rig.Move(palm, default, Vector3.UnitX, out var origin, out var x);
+            rig.Move(palm, default, Vector3.UnitY, out _, out var y);
+            rig.Move(palm, default, Vector3.UnitZ, out _, out var z);
+            Vector3 Local(Vector3 d) => new Vector3(Vector3.Dot(x, d), Vector3.Dot(y, d), Vector3.Dot(z, d));
             for (int i = 0; i < corners.Length; i++)
             {
                 ref var v = ref corners[i];
@@ -355,6 +369,18 @@ namespace Labyrinth.Motion
                 if (joint != (uint)Joint.HandR && joint < (uint)Joint.FingersR) continue;
                 if ((v.Kind >> 8 & 255) != (uint)Stuff.Skin) continue;
                 Skin(rig, v, out var at, out var normal);
+
+                // All fifteen curled joints move rigidly with this palm.
+                // Bind these corners to it once. Where the forearm also
+                // has a share, keep the original wrist twist.
+                if (OnPalm(v))
+                {
+                    v.At = Local(at - origin);
+                    v.Normal = Pack(Local(normal));
+                    v.Bones = (uint)Joint.HandR;
+                    v.Weights = 255;
+                }
+
                 var toGrip = centre - at;
                 float along = Vector3.Dot(axis, toGrip);
                 if (MathF.Abs(along) > 3 * radius) continue;
@@ -366,6 +392,17 @@ namespace Labyrinth.Motion
                 uint light = (uint)MathF.Round((v.Colour >> 24) * (1 - .76f * cover));
                 v.Colour = (v.Colour & 0xffffff) | light << 24;
             }
+        }
+
+        static bool OnPalm(in FigureCorner v)
+        {
+            for (int k = 8; k < 32; k += 8)
+            {
+                if ((v.Weights >> k & 255) == 0) continue;
+                uint joint = v.Bones >> k & 255;
+                if (joint != (uint)Joint.HandR && joint < (uint)Joint.FingersR) return false;
+            }
+            return true;
         }
 
         // The shader's own sum, for the offline studio, the bed and the tests.
