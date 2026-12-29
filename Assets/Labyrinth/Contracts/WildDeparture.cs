@@ -142,6 +142,7 @@ namespace Labyrinth.Contracts
                 public readonly List<Conflict> Avoid = new List<Conflict>();
                 public readonly WildRange Range;
                 public readonly bool Drinking;
+                readonly bool ascending;
                 public readonly List<float> Traffic = new List<float>();
                 public readonly Point Low, High;
 
@@ -181,6 +182,19 @@ namespace Labyrinth.Contracts
                             Path(bed, Duration - r.lead, duration, false);
                             Approaches[i] = output;
                         }
+                    }
+
+                    // A return can start on a rounded station time. Check
+                    // both ends before skipping ahead on this visitor's path.
+                    ascending = InOrder(Footprint);
+                    if (Approaches != null)
+                        foreach (var path in Approaches) ascending &= InOrder(path);
+
+                    static bool InOrder(Span[] path)
+                    {
+                        for (int i = 1; i < path.Length; i++)
+                            if (path[i].From < path[i - 1].From || path[i].To < path[i - 1].To) return false;
+                        return true;
                     }
 
                     void Path(WildTrail line, float offset, float duration, bool back)
@@ -251,19 +265,36 @@ namespace Labyrinth.Contracts
 
                     void Delay(Span[] a, Span[] b, float when)
                     {
-                        // Compare two journeys in time order. Skip only
-                        // a continuous prefix that has already ended.
-                        // Recheck from the start if either end goes back.
+                        if (b.Length == 0) return;
                         int first = 0;
                         float lastFrom = float.NegativeInfinity, lastTo = float.NegativeInfinity;
-                        foreach (ref readonly var x in a.AsSpan())
+                        for (int j = 0; j < a.Length; ++j)
                         {
+                            ref readonly var x = ref a[j];
                             float offset = start - when;
                             float from = x.From + offset, to = x.To + offset;
-                            if (to < b[0].From - .04f || from > b[b.Length - 1].To + .04f) continue;
-                            if (from < lastFrom || to < lastTo) first = 0;
-                            lastFrom = from;
-                            lastTo = to;
+                            if (ascending)
+                            {
+                                if (first == b.Length || from > b[b.Length - 1].To + .04f) break;
+                                // A delay only increases the offset. While
+                                // the fourth station ends before the other
+                                // visitor arrives, all four can be skipped.
+                                float next = b[first].From - .04f;
+                                if (to < next)
+                                {
+                                    while (j + 4 < a.Length && a[j + 4].To + offset < next) j += 4;
+                                    continue;
+                                }
+                            }
+                            else
+                            {
+                                if (to < b[0].From - .04f || from > b[b.Length - 1].To + .04f) continue;
+                                // Keep the original walk if the visit folds
+                                // back in time. Only discard an expired prefix.
+                                if (from < lastFrom || to < lastTo) first = 0;
+                                lastFrom = from;
+                                lastTo = to;
+                            }
                             for (int i = first; i < b.Length; ++i)
                             {
                                 ref readonly var y = ref b[i];

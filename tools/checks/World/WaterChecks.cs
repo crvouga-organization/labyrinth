@@ -30,7 +30,7 @@ namespace Labyrinth.Checks
             Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || islands.Contains(only)),
                     "Use check water [twin|ice|marks|adrift|sight|7|12|40|brook SEED]");
             bool Asked(string part) => only == null || only == part;
-            if (Asked("twin")) CheckTwin();
+            if (Asked("twin")) { CheckTwin(); CheckCrestOrder(); }
             if (Asked("marks")) CheckMarks();
             if (Asked("ice")) CheckIce();
             if (Asked("sight")) CheckSight();
@@ -99,6 +99,67 @@ namespace Labyrinth.Checks
             Console.WriteLine($"{a.Length} lines of waves agree");
         }
 
+        static void CheckCrestOrder()
+        {
+            // The offshore plane reaches some cells before time zero.
+            // Mix entries from both sides of the origin, tied arrivals
+            // and revisions to a cell while the heap is still growing.
+            var queue = new Swell.Heap(2);
+            float[] seconds = { -431.2f, -17, -16.999f, -.01f, -0f, 0, .001f, 4, 210.6f };
+            var offered = Enumerable.Range(0, 1409)
+                .Select(i => (Cell: (i * 337) % 673, Time: seconds[(i * 7) % seconds.Length])).ToArray();
+            foreach (var entry in offered) queue.Push(entry.Cell, entry.Time);
+            foreach (var entry in offered.OrderBy(x => x.Time).ThenBy(x => x.Cell))
+                Require(queue.Pop(out int next) && next == entry.Cell, "swell changed arrival order");
+            Require(!queue.Pop(out _), "left an extra crest on the front");
+        }
+
+        // Trace the seven full rays directly in the chart. Check every
+        // fourth station outside the sheltered landing, where the pier
+        // cannot change the measured share of offshore swell.
+        static void CheckOpenSea(IIsland island, Swell field)
+        {
+            var survey = (ILayeredIsland)island;
+            var frame = survey.Frame;
+            var harbor = island.Port.Harbor;
+            float clear = harbor.PierLength + 2 * Harbor.BoatHalfLength + PierHouse.Depth + Harbor.PierHalfWidth + 10;
+            Point wind = frame.ToGeographic(field.Heading) - frame.ToGeographic(default);
+            int seen = 0;
+            for (int z = 0; z < Swell.Side; z += 4)
+            for (int x = 0; x < Swell.Side; x += 4)
+            {
+                int cell = z * Swell.Side + x;
+                if (frame.ToWorld(SurveyGrid.At(cell)).Distance(harbor.Landing) < clear) continue;
+                float all = 0, share = 0;
+                for (int k = -3; k <= 3; ++k)
+                {
+                    float angle = k * .27f, weight = MathF.Cos(angle);
+                    Point way = (wind * weight + wind.Right * MathF.Sin(angle)) * -1;
+                    int wet = 0;
+                    all += weight;
+                    for (int step = 1; step < 60; ++step)
+                    {
+                        int u = (int)MathF.Round(x + way.X * 3 * step);
+                        int v = (int)MathF.Round(z + way.Z * 3 * step);
+                        if ((uint)u >= Swell.Side || (uint)v >= Swell.Side) break;
+                        var point = survey.Atlas.Land[v * Swell.Side + u];
+                        if (point.Height < Harbor.Sea && (point.Form & (Landform.Lake | Landform.Pond | Landform.Marsh)) == 0)
+                            ++wet;
+                        else if (step > 4)
+                        {
+                            weight = weight * .35f * wet / (step + 8);
+                            break;
+                        }
+                    }
+                    share += weight;
+                }
+                field.Copy(cell, out _, out _, out float open, out _);
+                Require(open == .10f + .90f * (share / all), "wave exposure disagrees with the surveyed rays");
+                ++seen;
+            }
+            Require(seen > 0, "missing open sea");
+        }
+
         static void CheckSwellSteps(IIsland direct, IIsland guest)
         {
             // Abandon the first shore survey. A new fit must still run
@@ -110,6 +171,7 @@ namespace Labyrinth.Checks
             Require(!Swell.Steps(guest).Any() && ReferenceEquals(b, Swell.For(guest)), "refit the waves");
             var a = Waters.For(direct).Swell;
             Require(a.Heading.Equals(b.Heading), "yield changed the offshore heading");
+            CheckOpenSea(direct, a);
             for (int i = 0; i < SurveyGrid.Count; ++i)
             {
                 a.Copy(i, out float lag, out float depth, out float share, out float beach);

@@ -170,21 +170,25 @@ namespace Labyrinth.Contracts
                 if (done[cell]) continue;
                 done[cell] = true;
                 int cx = cell % Side, cz = cell / Side;
-                for (int k = 0; k < 4; k++)
-                {
-                    int x = cx + (k == 0 ? 1 : k == 1 ? -1 : 0), z = cz + (k == 2 ? 1 : k == 3 ? -1 : 0);
-                    if ((uint)x >= Side || (uint)z >= Side) continue;
-                    int i = z * Side + x;
-                    if (done[i] || shore[i] < -Inland) continue;
-                    float slow = SurveyGrid.Step / Speed(depth[i]);
-                    float a = MathF.Min(x > 0 ? when[i - 1] : float.PositiveInfinity, x + 1 < Side ? when[i + 1] : float.PositiveInfinity);
-                    float b = MathF.Min(z > 0 ? when[i - Side] : float.PositiveInfinity, z + 1 < Side ? when[i + Side] : float.PositiveInfinity);
-                    if (a > b) (a, b) = (b, a);
-                    float t = b - a >= slow ? a + slow : (a + b + MathF.Sqrt(MathF.Max(0, 2 * slow * slow - (a - b) * (a - b)))) * .5f;
-                    if (t >= when[i]) continue;
-                    when[i] = t;
-                    heap.Push(i, t);
-                }
+                if (cx + 1 < Side) Visit(cell + 1, cx + 1, cz);
+                if (cx > 0) Visit(cell - 1, cx - 1, cz);
+                if (cz + 1 < Side) Visit(cell + Side, cx, cz + 1);
+                if (cz > 0) Visit(cell - Side, cx, cz - 1);
+            }
+
+            // Keep east, west, north, south order and the same four
+            // trial arrivals, including neighbours still on the front.
+            void Visit(int i, int x, int z)
+            {
+                if (done[i] || shore[i] < -Inland) return;
+                float slow = SurveyGrid.Step / Speed(depth[i]);
+                float a = MathF.Min(x > 0 ? when[i - 1] : float.PositiveInfinity, x + 1 < Side ? when[i + 1] : float.PositiveInfinity);
+                float b = MathF.Min(z > 0 ? when[i - Side] : float.PositiveInfinity, z + 1 < Side ? when[i + Side] : float.PositiveInfinity);
+                if (a > b) (a, b) = (b, a);
+                float t = b - a >= slow ? a + slow : (a + b + MathF.Sqrt(MathF.Max(0, 2 * slow * slow - (a - b) * (a - b)))) * .5f;
+                if (t >= when[i]) return;
+                when[i] = t;
+                heap.Push(i, t);
             }
             for (int i = 0; i < count; i++) late[i] = float.IsInfinity(when[i]) ? 0 : when[i] - Plane(i);
             // Dry ground past the reach of the sea repeats its neighbours, so
@@ -227,36 +231,54 @@ namespace Labyrinth.Contracts
                 Point way = (ahead * weight + ahead.Right * MathF.Sin(turn)) * -1f;
                 all += weight;
                 for (int i = 0; i < side; ++i)
-                for (int s = 1; s < samples; ++s)
                 {
                     float origin = i * coarse;
-                    column[i * samples + s] = (int)MathF.Round(origin + way.X * 3 * s);
-                    row[i * samples + s] = (int)MathF.Round(origin + way.Z * 3 * s);
+                    int cols = samples, rows = samples;
+                    for (int s = 1; s < samples; ++s)
+                    {
+                        int x = (int)MathF.Round(origin + way.X * 3 * s);
+                        int z = (int)MathF.Round(origin + way.Z * 3 * s);
+                        if ((uint)x >= Side && cols == samples) cols = s;
+                        if ((uint)z >= Side && rows == samples) rows = s;
+                        column[i * samples + s] = x;
+                        row[i * samples + s] = z * Side;
+                    }
+                    // Sample zero is the origin. Store each axis's first
+                    // missing sample there, outside the walk from 1 to end.
+                    column[i * samples] = cols;
+                    row[i * samples] = rows;
                 }
                 for (int z = 0; z < side; z++) for (int x = 0; x < side; x++)
                 {
-                    int sea = 0, steps = 0;
-                    bool blocked = false;
-                    for (int s = 1; s < samples && !blocked; s++)
+                    int left = x * samples, top = z * samples;
+                    int end = Math.Min(column[left], row[top]);
+                    float reach = weight;
+                    int sea = 0;
+                    for (int s = 1; s < end; s++)
                     {
-                        int cx = column[x * samples + s], cz = row[z * samples + s];
-                        if ((uint)cx >= Side || (uint)cz >= Side) break;
-                        steps++;
-                        // Water starts a few steps away from a beach.
-                        if (wet[cz * Side + cx]) sea++;
-                        else blocked = s > 4;
+                        if (wet[row[top + s] + column[left + s]]) sea++;
+                        // The first few samples may still be on the beach.
+                        else if (s > 4)
+                        {
+                            reach = weight * .35f * sea / (s + 8);
+                            break;
+                        }
                     }
-                    rough[z * side + x] += blocked ? weight * .35f * sea / MathF.Max(1, steps + 8) : weight;
+                    rough[z * side + x] += reach;
                 }
             }
             for (int i = 0; i < rough.Length; i++) rough[i] /= all;
-            for (int i = 0; i < share.Length; i++)
+            for (int z = 0; z < Side; ++z)
             {
-                float x = i % Side / (float)coarse, z = i / Side / (float)coarse;
-                int a = Math.Min((int)x, side - 2), b = Math.Min((int)z, side - 2);
-                float u = x - a, v = z - b;
-                share[i] = .10f + .90f * ((rough[b * side + a] * (1 - u) + rough[b * side + a + 1] * u) * (1 - v) +
-                                          (rough[(b + 1) * side + a] * (1 - u) + rough[(b + 1) * side + a + 1] * u) * v);
+                int b = Math.Min(z / coarse, side - 2), top = b * side;
+                float v = z / (float)coarse - b;
+                for (int x = 0; x < Side; ++x)
+                {
+                    int a = Math.Min(x / coarse, side - 2), i = top + a;
+                    float u = x / (float)coarse - a;
+                    share[z * Side + x] = .10f + .90f * ((rough[i] * (1 - u) + rough[i + 1] * u) * (1 - v) +
+                                                         (rough[i + side] * (1 - u) + rough[i + side + 1] * u) * v);
+                }
             }
         }
 
@@ -415,46 +437,50 @@ namespace Labyrinth.Contracts
         }
         // </twin>
 
-        sealed class Heap
+        // The arrival time and survey cell form a single signed key.
+        // Resolve simultaneous fronts by the lower cell on every host.
+        internal sealed class Heap
         {
-            int[] cells;
-            float[] keys;
+            long[] ranks;
             int count;
-            internal Heap(int size) { cells = new int[size]; keys = new float[size]; }
+            internal Heap(int size) { ranks = new long[size]; }
 
             internal void Push(int cell, float key)
             {
-                if (count == cells.Length) { Array.Resize(ref cells, count * 2); Array.Resize(ref keys, count * 2); }
+                if (count == ranks.Length) Array.Resize(ref ranks, count * 2);
+                // The finite times can start before zero. Reverse the
+                // magnitude bits of negatives and give both zeros one rank.
+                int bits = key == 0 ? 0 : BitConverter.SingleToInt32Bits(key);
+                int order = bits ^ ((bits >> 31) & int.MaxValue);
+                long entry = ((long)order << 32) | (uint)cell;
                 int i = count++;
                 while (i > 0)
                 {
                     int up = (i - 1) >> 1;
-                    // Ties go to the lower cell, so every host walks the same way.
-                    if (keys[up] < key || keys[up] == key && cells[up] <= cell) break;
-                    cells[i] = cells[up]; keys[i] = keys[up];
+                    if (ranks[up] <= entry) break;
+                    ranks[i] = ranks[up];
                     i = up;
                 }
-                cells[i] = cell; keys[i] = key;
+                ranks[i] = entry;
             }
 
             internal bool Pop(out int cell)
             {
                 cell = -1;
                 if (count == 0) return false;
-                cell = cells[0];
-                int last = cells[--count];
-                float key = keys[count];
+                cell = unchecked((int)ranks[0]);
+                long last = ranks[--count];
                 int i = 0;
                 for (;;)
                 {
                     int next = 2 * i + 1;
                     if (next >= count) break;
-                    if (next + 1 < count && (keys[next + 1] < keys[next] || keys[next + 1] == keys[next] && cells[next + 1] < cells[next])) next++;
-                    if (key < keys[next] || key == keys[next] && last <= cells[next]) break;
-                    cells[i] = cells[next]; keys[i] = keys[next];
+                    if (next + 1 < count && ranks[next + 1] < ranks[next]) ++next;
+                    if (last <= ranks[next]) break;
+                    ranks[i] = ranks[next];
                     i = next;
                 }
-                cells[i] = last; keys[i] = key;
+                ranks[i] = last;
                 return true;
             }
         }

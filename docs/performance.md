@@ -1410,6 +1410,16 @@ reachability test on the arrival grid so a filled cell cannot extend
 the wave inland. Publish only the finished field.
 
 A stream's rounded spline intervals determine the first station count.
+The [marching front](https://math.berkeley.edu/~sethian/2006/Explanations/fast_marching_explain.html)
+compares a single signed key. Order the finite arrival times by the
+[sortable float rule](https://github.com/apache/lucene/blob/main/lucene/core/src/java/org/apache/lucene/util/NumericUtils.java),
+giving both signs of zero the same value. The low 32 bits hold the survey
+cell, so simultaneous arrivals still advance in cell order. Keep the same
+4096 visits between yields. Each of the seven exposure bearings shares
+the rounded columns and row offsets. Store the first step off the chart
+on each axis at index zero, before the ray starts. Check these against
+full independent rays outside the shelter of the pier.
+
 Include the receiving water, then sort and compact the additional stops
 at falls with the same 35 mm spacing. Allocate the final station array
 once. Both bank surveys start on the same measured bed. Reuse lateral
@@ -1423,7 +1433,11 @@ sleeping places as each step is accepted, including any existing path
 up to the fork. Ordinary trips keep their ability to turn around a
 blocked step. Compare departing visitors in time order. Skip only a
 continuous prefix of expired intervals, resetting if the interval moves
-backwards. A visitor whose return already misses the waking period
+backwards. Where both ends of every station interval advance in time,
+the next four stations can be skipped together if even the last ends
+too soon for the other visitor. Use the actual delayed start for that
+comparison and the same 40 ms clearance on the other interval.
+A visitor whose return already misses the waking period
 cannot gain time by waiting.
 
 Use `./lab check water` for abandoned and completed surveys, crest
