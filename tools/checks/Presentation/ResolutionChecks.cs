@@ -33,6 +33,41 @@ namespace Labyrinth.Checks
                 Require(!scene.Sample(i == 9 ? .14 : frame + (i % 2 == 0 ? .002 : -.002)), "jitter changed scene size");
             Require(!scene.Sample(30) && scene.Scale == 1, "pausing changed scene size");
 
+            // Frame times either side of a quarter second used to
+            // restart the average forever, even on a focused canvas.
+            for (int i = 0; i < 80; ++i)
+                Require(!scene.Sample(.31, false) && scene.Scale == 1, "a hidden page reduced the scene");
+            for (int i = 0; i < 120; ++i)
+                Require(!scene.Sample(i % 40 < 3 ? .31 : frame), "isolated long frames reduced the scene");
+            for (int i = 0; i < 60; ++i)
+                Require(!scene.Sample(20), "suspension reduced the scene");
+            scene.Reset(pixels);
+            for (int i = 0; i < 18; ++i)
+                Require(!scene.Sample(3, false), "a background pause reduced the scene");
+            // A software renderer can take seconds at full size and
+            // resume normal display cadence after the overload ends.
+            foreach (double d in new[] { 2.73, .009, 2.56, 1.65, 2.74 }) scene.Sample(d);
+            Require(scene.Scale == .375f, "a multi-second overload kept the full scene");
+            for (int i = 0; i < 3; ++i) scene.Sample(3);
+            for (int i = 0; i < 12 * 60; ++i) scene.Sample(frame);
+            Require(scene.Scale == 1, "repeated gaps exhausted the return to full size");
+            scene.Reset(pixels);
+            Require(!scene.Sample(.31), "one interruption reduced the scene");
+            for (int i = 0; i < 3; ++i)
+                Require(!scene.Sample(.027), "a few late callbacks after a pause reduced the scene");
+            scene.Reset(pixels);
+            for (int i = 0; i < 4; ++i) scene.Sample(.31);
+            Require(scene.Scale < 1, "a persistent sub-four Hz view never reduced the scene");
+            for (int i = 0; i < 80; ++i) scene.Sample(.31);
+            Require(scene.Scale == 1, "a size-independent delay left a blurry view");
+            scene.Reset(pixels);
+            for (int i = 0; i < 24; ++i)
+                scene.Sample((i % 2 == 0 ? .19 : .33) * scene.Scale * scene.Scale);
+            Require(scene.Scale == .375f, "long mixed intervals failed to reduce the scene");
+            for (int i = 0; i < 12 * 60; ++i) scene.Sample(frame);
+            Require(scene.Scale == 1, "a severe interruption kept a smaller scene after relief");
+            scene.Reset(pixels);
+
             // Alternate a missed refresh with an on-time frame. There is
             // no long consecutive run, but four refreshes were lost in
             // eleven. Recover before the ordinary window has elapsed.

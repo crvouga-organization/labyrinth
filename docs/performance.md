@@ -162,9 +162,28 @@ for the scene alone. It keeps the same textures, shadow range, sample
 count, projection, interaction and full-resolution interface. The usual
 level-of-detail rules use the new pixel height to select meshes.
 `AutoResolution` normally measures unscaled frame intervals over at
-least 450 ms and eight frames. It excludes the longest interval and ignores
-gaps of 250 ms or more. Six consecutive intervals above 25 ms allow an
-earlier decision. Also count repeated misses interleaved with good
+least 450 ms and eight frames. It excludes the longest interval.
+A gap of at least twenty seconds, or a quarter second away from the
+focused window, restarts the measurement. Ignore the first gap of
+250 ms or more in play as well. Count subsequent gaps if less than
+450 ms of ordinary frames have elapsed since the last one. Otherwise
+a renderer running below four frames per second could stay at full
+resolution forever.
+
+The room's silence limit is twenty seconds. A foreground canvas can
+stay below one frame per second without losing the room. After a gap,
+allow two extra samples for a short burst followed by good frames.
+Three consecutive intervals over 25 ms can trigger a
+reduction if the trimmed average exceeds 100 ms. At 500 ms or
+more go straight to the smallest permitted size. At 2560 × 1664
+even perfect scaling with pixel count would still cost 70 ms there.
+Use ordinary frames to time a prompt return to full detail once
+the scene sustains 60 Hz. A failed increase still backs off.
+Check a steady 310 ms clock with and without pixel cost,
+alternating 190 and 330 ms at full size, consecutive delays of
+several seconds on a focused canvas and isolated pauses. The
+usual early decision takes six consecutive intervals over 25 ms.
+Also count repeated misses interleaved with good
 frames. For that decision cap each cost at two refreshes and count
 shorter frames in full. From five samples on, a deficit of 2.5 refreshes
 after excluding the worst interval can trigger a reduction. A normal

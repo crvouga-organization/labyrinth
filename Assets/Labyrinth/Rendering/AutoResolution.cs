@@ -11,10 +11,12 @@ namespace Labyrinth.Rendering
         const double Budget = 1.0 / 60;
         const double Trial = 4, Rollback = Trial + .5;
         const double RestoreWindow = 9, FirstWait = 1.6;
+        const double Gap = .25;
         bool recovering;
         int step, floor, frames, slow, late, priorStep, unchanged;
         int firstStep, costlyStep;
         double elapsed, limited, longest, stable, priorMean, blockedAt, recovery, sinceRaise, restore, recent;
+        double gapWindow;
         public float Scale => (float)step / Full;
         // A lower resolution already blends neighbouring pixels on the
         // way back to the display. Recover some grain, leaving headroom
@@ -28,7 +30,7 @@ namespace Labyrinth.Rendering
             // leave small windows alone at roughly 960 x 540 pixels.
             floor = (int)Math.Ceiling(Full * Math.Clamp(Math.Sqrt(960 * 540 / Math.Max(1, pixels)), .375, 1));
             step = Full;
-            blockedAt = 0;
+            blockedAt = gapWindow = 0;
             recovery = Trial;
             sinceRaise = double.PositiveInfinity;
             Restart();
@@ -42,16 +44,34 @@ namespace Labyrinth.Rendering
             stable = elapsed = limited = longest = restore = recent = 0;
         }
 
-        public bool Sample(double seconds)
+        public bool Sample(double seconds, bool focused = true)
         {
             if (floor == Full) return false;
-            if (!(seconds > 0 && seconds < .25))
+            // Even a focused canvas can take several seconds to draw.
+            // Discard suspensions as long as the room silence timeout.
+            if (!(seconds > 0 && seconds < 20) || seconds >= Gap && !focused)
             {
+                gapWindow = 0;
                 Restart();
                 return false;
             }
+            // A quarter-second gap can be a tab switch. Ignore the first
+            // one, then measure the cost when it keeps happening in play.
+            // Count ordinary frame time between gaps, not the gaps themselves.
+            if (seconds >= Gap)
+            {
+                bool firstGap = gapWindow <= 0;
+                gapWindow = .45;
+                if (firstGap)
+                {
+                    Restart();
+                    return false;
+                }
+            }
+            else if (gapWindow > 0) gapWindow -= seconds;
             sinceRaise += seconds;
-            restore = Math.Max(0, restore - seconds);
+            // Only ordinary frames can test a return to a sharper view.
+            if (seconds < Gap) restore = Math.Max(0, restore - seconds);
             recent = Math.Max(0, recent - seconds);
             // A resize can lose a refresh without affecting the trimmed
             // mean. If two successive increases do so, space out the rest.
@@ -75,13 +95,16 @@ namespace Labyrinth.Rendering
             slow = seconds > Budget * 1.5 ? slow + 1 : 0;
             ++frames;
             double expected = (frames - 1) * Budget;
-            if (frames < 8 || elapsed < .45)
+            // After a gap let two more good frames outweigh a short
+            // burst. Consecutive misses still trigger the early test.
+            if (frames < (gapWindow > 0 ? 10 : 8) || elapsed < .45)
             {
                 // A run of missed refreshes can be recognised much sooner.
                 // Be especially quick to reverse a recent increase. Even
                 // the shortest trial needs three consecutive slow frames.
                 bool trial = sinceRaise < 2;
-                bool repeated = frames >= 5 && paced >= expected + 2.5 * Budget;
+                bool repeated = frames >= 5 && paced >= expected + 2.5 * Budget ||
+                                gapWindow > 0 && slow >= 3 && elapsed - longest > expected * 6;
                 if (!repeated && slow < (trial ? 3 : 6) &&
                     (!trial || frames < 5 || elapsed - longest < expected * 1.35))
                     return false;
@@ -166,12 +189,25 @@ namespace Labyrinth.Rendering
                 }
                 int next = (int)(step * Math.Sqrt(.96 * Budget / mean));
                 int lower = step > Full / 2 ? Math.Max(floor, Full / 2) : floor;
-                step = undo ? step - 1 : Math.Max(Math.Max(lower, step - 4), next);
+                // At two frames per second even a perfect saving on every
+                // pixel cannot bring the smallest scene within budget.
+                // Avoid spending seconds testing intermediate sizes.
+                if (undo) --step;
+                else if (mean >= .5) step = floor;
+                else step = Math.Max(Math.Max(lower, step - 4), next);
                 // A brief overload can end at half size. If the previous
                 // cut bought no relief and this window alone forced another
                 // cut, let a proven view try to return. At the floor wait
                 // for the separate cap check above.
                 recovering = late == 1 && noRelief && step > floor && step <= Full / 2 && restore > 0;
+                // A renderer that took a quarter second per frame cannot
+                // reach 60 Hz on pixel savings alone. Once it can hold 60,
+                // try restoring detail promptly, subject to the usual rollback.
+                if (gapWindow > 0 && !undo && recovery == Trial)
+                {
+                    recovering = true;
+                    restore = RestoreWindow;
+                }
                 unchanged = late = 0;
                 return true;
             }

@@ -448,7 +448,7 @@ namespace Labyrinth.Rendering
                 fullScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height, quality.Pixels));
                 resolution.Reset((double)width * height * fullScale * fullScale);
             }
-            else if (!sample || !automatic || !resolution.Sample(Time.unscaledDeltaTime)) return;
+            else if (!sample || !automatic || !resolution.Sample(Time.unscaledDeltaTime, Application.isFocused)) return;
             webPipeline.renderScale = fullScale * resolution.Scale;
             resolve.Fit(automatic ? webPipeline.renderScale : 1);
             nature.ScanDetail(resolution.ScanRecovery);
