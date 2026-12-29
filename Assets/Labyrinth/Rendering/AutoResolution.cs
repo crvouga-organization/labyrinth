@@ -10,7 +10,7 @@ namespace Labyrinth.Rendering
         const int Full = 16;
         const double Budget = 1.0 / 60;
         const double Trial = 4, Rollback = Trial + .5;
-        const double RestoreWindow = 9, FirstWait = 1.6;
+        const double RestoreWindow = 9, FirstWait = 1.6, Proven = 24;
         const double Gap = .25;
         bool recovering;
         int step, floor, frames, slow, late, priorStep, unchanged;
@@ -219,7 +219,11 @@ namespace Labyrinth.Rendering
             // recurring bursts cannot keep forcing a rapid climb.
             if (step == Full)
             {
-                if (stable >= 3 && sinceRaise >= 24 && recovery == Trial)
+                // Lower steps retire their penalty on the next increase.
+                // Full size has no next step. Once it has held, an old
+                // failed probe must not delay a later, unrelated return.
+                if (stable >= Proven) recovery = Trial;
+                if (stable >= 3 && sinceRaise >= Proven && recovery == Trial)
                 {
                     // A few good seconds before a large drop can justify
                     // shorter trials later. Keep the quick first step for

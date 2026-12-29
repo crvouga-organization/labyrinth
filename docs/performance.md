@@ -229,7 +229,14 @@ then one every 0.8 good seconds. Check every step. A late window on
 the way up, a pause or a gap of 1.6 seconds between increases ends
 this quicker return. A failed trial still doubles the wait. After
 an increase, require 24 seconds at full size before remembering it
-again. The portable check covers a short interruption after eight
+again. Once full size holds for 24 good seconds, retire the penalty
+for earlier failed trials there. At smaller sizes the next successful
+increase can do this. At full size there is no next increase. Check
+a two-minute load that misses budget only at full size. Remove it,
+wait for the next trial, then interrupt after six or thirty good
+seconds. Only the second case should earn a quick return.
+
+The portable check covers a short interruption after eight
 smooth seconds, a recurrence, sustained load and a failed first step.
 At 60 Hz the short case must return to full size within 11 seconds.
 

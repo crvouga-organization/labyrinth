@@ -303,6 +303,26 @@ namespace Labyrinth.Checks
                 if (scene.Sample(i % 360 < 2 ? 2 * frame : frame)) ++changes;
             Require(scene.Scale == 1 && changes <= 10, $"isolated delays trapped Auto at {scene.Scale} after {changes} changes");
 
+            // Full size fails several times. A brief success must still
+            // respect the backoff. After a long, smooth spell the same
+            // interruption should recover like the proven deck above.
+            void LastStep(int seconds)
+            {
+                scene.Reset(pixels);
+                for (int i = 0; i < 120 * 60; ++i) scene.Sample(scene.Scale == 1 ? .018 : frame);
+                Require(scene.Scale == 15f / 16, "missed a persistent limit at full size");
+                for (int i = 0; i < 60 * 60 && scene.Scale < 1; ++i) scene.Sample(frame);
+                Require(scene.Scale == 1, "never tried full size again");
+                for (int i = 0; i < seconds * 60; ++i) scene.Sample(frame);
+                for (int i = 0; i < 24; ++i) scene.Sample(.018 + .026 * scene.Scale);
+                Require(scene.Scale == .375f, "a past limit prevented a fresh reduction");
+            }
+            LastStep(6);
+            for (int i = 0; i < 7 * 60; ++i) Require(!scene.Sample(frame), "forgot a recent failed probe");
+            LastStep(30);
+            for (int i = 0; i < 11 * 60; ++i) scene.Sample(frame);
+            Require(scene.Scale == 1, "a past limit delayed recovery after sustained full size");
+
             // A 55 Hz plateau at the smaller sizes can end at 60 Hz.
             // That is less than a 14% change, but the budget is met.
             scene.Reset(pixels);
