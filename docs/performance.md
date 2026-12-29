@@ -483,6 +483,18 @@ presentation check compares both triangles with the independent CPU
 integral at five sun elevations, dry and misty horizons, and the wrap.
 Compare actual daylight, dusk, night and reflections on the same chart.
 
+Sweep the camera past the join in the sky. At the
+negative X axis, adjacent rays can have longitudes almost one turn
+apart. In Chrome 159 on Mesa AGX, sampling the dome with literal level
+zero left a dashed line two pixels wide through both cloud and clear
+air. Rotating the sky mesh left the line in place. Flat colour and
+manual bilinear sampling of the base level both cleared it. Use an
+[explicit negative level](https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf#page=107)
+to select the [base image](https://registry.khronos.org/OpenGL/specs/es/3.0/es_spec_3.0.pdf#page=173)
+with linear filtering. The sea and other reflections still choose
+their level by roughness. Check the opposite bearing for a displaced
+line and the horizon for a change in cloud detail.
+
 Keep the two triangles in each cell and share their corners with an
 [index buffer](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/GraphicsBuffer.Target.Index.html).
 `SeaAndSky` owns the buffer for the life of the island. A full map has

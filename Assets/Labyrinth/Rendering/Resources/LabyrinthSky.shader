@@ -32,7 +32,10 @@ Shader "Labyrinth/High Water Sky"
                 float lift = max(.05, ray.y);
                 float3 slid = normalize(float3(ray.xz * (1.4 / lift) - _LabSlide.xy, 1.4).xzy);
                 slid = lerp(ray, slid, step(.05, ray.y));
-                half4 seen = SAMPLE_TEXTURE2D_LOD(_LabDome, sampler_LabDome, DomeUV(slid), 0);
+                // Longitude wraps by a whole turn. On WebGL over AGX a
+                // literal zero can blur pairs of pixels across that jump.
+                // A negative level clamps to the same finest mip.
+                half4 seen = SAMPLE_TEXTURE2D_LOD(_LabDome, sampler_LabDome, DomeUV(slid), -1);
                 half3 color = seen.rgb;
                 half open = seen.a * seen.a;
                 float apart = length(ray - _LabSun.xyz);
