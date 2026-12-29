@@ -4,8 +4,38 @@ using V = System.Numerics.Vector3;
 
 namespace Labyrinth.Art
 {
+    // The pasture also leaves a mark on fallow ground. Include a metre
+    // around each station for the .66 m bite and rounding at the edge.
+    // The chart supplies the same stations for soil and standing grass.
+    public readonly struct GrazingArea
+    {
+        readonly IIsland island;
+        readonly float west, east, south, north;
+
+        public GrazingArea(IIsland island)
+        {
+            this.island = island;
+            west = south = float.PositiveInfinity;
+            east = north = float.NegativeInfinity;
+            if (!(island is ISettlement town)) return;
+            foreach (var p in town.Grazing)
+            {
+                west = Min(west, p.X - 1);
+                east = Max(east, p.X + 1);
+                south = Min(south, p.Z - 1);
+                north = Max(north, p.Z + 1);
+            }
+        }
+
+        public bool Browsed(Point p) =>
+            p.X >= west && p.X <= east && p.Z >= south && p.Z <= north &&
+            Farmstead.Browsed(island, p, 0);
+    }
+
     internal sealed partial class Workshop
     {
+        GrazingArea grazing;
+
         void FitFarmBeds(System.Action<Point,Point> bed)
         {
             Farm f = island.Farm;

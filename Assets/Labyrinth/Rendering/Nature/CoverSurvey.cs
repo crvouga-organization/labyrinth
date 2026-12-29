@@ -84,6 +84,7 @@ namespace Labyrinth.Rendering
         public ulong Seed => island.Seed;
         readonly float shoulder;
         readonly FieldMargin field;
+        readonly GrazingArea grazing;
         readonly Maze maze;
         readonly RunPlan plan;
         internal Apiary Hives => Apiary.For(island, plan);
@@ -99,6 +100,7 @@ namespace Labyrinth.Rendering
             layered = island as ILayeredIsland;
             maze = Maze.For(island);
             field = new Farmstead(island).Field;
+            grazing = new GrazingArea(island);
             space = GroundSpace.For(island, plan);
             if (layered?.Atlas?.RegionalFlora == true)
             {
@@ -217,7 +219,7 @@ namespace Labyrinth.Rendering
             if (inside > 0 && GroundFacts.GrainGrowth(island, field, p, s, out float growth))
                 spot.Grain = Rules.Ease(inside * 3) * growth;
             if (room > 0 && space.Built(p)) room = 0;
-            bool browsed = Farmstead.Browsed(island, p, 0);
+            bool browsed = grazing.Browsed(p);
             if (browsed) room *= .5f;
             bool ruin = maze != null && maze.Contains(p);
             // In the old works weeds push up between the flags and low grass

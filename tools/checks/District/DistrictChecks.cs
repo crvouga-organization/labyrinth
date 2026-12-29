@@ -52,6 +52,35 @@ namespace Labyrinth.Checks
             Require(water > 0 && !land.MoveNext(), "expected just the water sheet to go");
         }
 
+        // Read the tint the renderer receives. Ask the chart directly
+        // on both sides of a bite. Beyond the pasture the old roads
+        // also paint the blue channel.
+        static void CheckPasture(IIsland island, Chunk ground)
+        {
+            var pasture = new GrazingArea(island);
+            int grazed = 0, open = 0;
+            foreach (var v in ground.Vertices)
+            {
+                var p = new Point(v.X,v.Z);
+                bool browsed = Farmstead.Browsed(island,p,0);
+                Require(pasture.Browsed(p) == browsed, "grass and ground disagree at a grazing station");
+                if (Farmstead.Cultivated(island.Farm,p,.48f)) continue;
+                if (!Farmstead.Browsed(island,p,.5f)) continue;
+                if (browsed)
+                {
+                    float patch = .35f*(1-island.Sample(p).Wear);
+                    Require(v.B == (int)(255*patch+.5f)/255f, "lost a grazed corner");
+                    if (v.B > 0) ++grazed;
+                }
+                else
+                {
+                    Require(v.B == 0, "pasture spread beyond the stations");
+                    ++open;
+                }
+            }
+            Require(grazed > 0 && open > 0, "need grazed and open ground");
+        }
+
         static void CheckMesh(Chunk chunk)
         {
             var vertices = chunk.Vertices;
@@ -292,6 +321,7 @@ namespace Labyrinth.Checks
             CheckSetting(island);
             CheckHouseCover(island,library);
             CheckGroundFolds(chunks);
+            CheckPasture(island,chunks.First(c => c.Waterline.Length > 0));
             Planted(island,chunks[3],library,p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);
             CheckWaterSheet(island,library);

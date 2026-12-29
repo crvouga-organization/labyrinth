@@ -998,6 +998,14 @@ the river share the first sounding at each position. Give grid
 positions direct addresses even when a river reaches them first.
 Keep the other river positions in the original point table.
 
+The workshop and the moving grass map each take one bound around
+the chart’s grazing stations. The metre around each station includes
+the 0.66 m bite and a margin for rounding. Keep the fallow footprints.
+Inside the bounds, test the same stations and wear as before. Compare
+the pasture test with a full scan at every ground vertex. Read the
+blue channel on either side of a bite. Other parts of the ground can
+pick up a tint from an old road.
+
 Bound each eight successive legs of the main road together. Reject
 a group only when the expanded rectangle misses the query. Keep
 the original projection on every surviving segment. Exercise both
