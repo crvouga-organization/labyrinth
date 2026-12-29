@@ -1474,6 +1474,15 @@ Compare each axis to a rotated unit vector, then check the resulting
 poses, faces, hands and first-person sleeves with `./lab check presentation`.
 Allow for float rounding when comparing the skinned corners in metres.
 
+When the resident tries a bed during fitting, take each hard contact
+once. The middle level supplies the contacts except for extra sleeve
+ridges in the fine mesh. A corner that yields to the bedding will
+yield at either level. Keep its index in the original 16 bits. In
+each of the three fits, apply just the positions with the same bone
+order, weights and origin as the dressed mesh. The sleep check in
+`./lab check presentation` compares those positions before measuring
+the mat and pillow.
+
 The Web player uploads the complete bone texture when a pose changes.
 Each row has 194 RGBA float texels, or 3,104 bytes. A four-person
 departure on seed 7 changed up to row 26 counting from one. Start with

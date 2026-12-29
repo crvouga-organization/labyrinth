@@ -52,6 +52,7 @@ namespace Labyrinth.Checks
                     if (joint >= Joint.FingersR) joint = Joint.HandR; else if (joint >= Joint.FingersL) joint = Joint.HandL;
                     else if (joint >= Joint.Jaw && joint <= Joint.LipR) joint = Joint.Head;
                     Dressed.Skin(rig, v, out var world, out _);
+                    Require(rig.Position(v) == world, "contact point disagrees with the dressed mesh");
                     world += rig.Origin;
                     var offset = new Point(world.X, world.Z) - bed.Bed;
                     float along = offset.Dot(bed.Headward);

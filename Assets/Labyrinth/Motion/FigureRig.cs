@@ -172,6 +172,21 @@ namespace Labyrinth.Motion
         // World position of a resting point carried by a bone.
         internal Vector3 Carry(int bone, Vector3 p) => Position(Bones, bone * Stride, p) + Origin;
 
+        // Mat contacts use the same packed weights as the visible figure.
+        // Stay relative to the pelvis until after the last contribution.
+        internal Vector3 Position(in FigureCorner corner)
+        {
+            var at = Vector3.Zero;
+            uint bones = corner.Bones;
+            for (uint weights = corner.Weights; weights != 0; weights >>= 8, bones >>= 8)
+            {
+                uint amount = weights & 255;
+                if (amount != 0)
+                    at += Position(Bones, (int)(bones & 255) * Stride, corner.At) * (amount / 255f);
+            }
+            return at;
+        }
+
         static Vector3 Position(float[] a, int i, Vector3 p) =>
             new Vector3(a[i] * p.X + a[i + 1] * p.Y + a[i + 2] * p.Z + a[i + 3],
                         a[i + 4] * p.X + a[i + 5] * p.Y + a[i + 6] * p.Z + a[i + 7],

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using static Labyrinth.Contracts.Rules;
@@ -81,27 +80,30 @@ namespace Labyrinth.Motion
             var input = new BodyInput(default, 0, 0, default, default, default) { Bed = bed };
             var rig = new FigureRig(cut.Figure, cut.Body);
             var corners = cut.Body.Corners;
-            var lies = new List<int>();
+            var lies = new ushort[corners.Length];
+            int count = 0;
             var known = new bool[corners.Length];
-            // The middle level is enough for a back or a seat. A rolled sleeve is a ridge that it may leave out.
+            // Start with the middle mesh. Only rolled sleeves need extra
+            // points from the fine mesh. A soft corner passes through the
+            // bedding at either level, so ask once even if several faces use it.
             for (int level = 1; level >= 0; level--)
                 foreach (ushort f in cut.Body.Faces[level])
                 {
-                    var on = (Joint)(corners[f].Bones & 255);
-                    if (known[f] || cut.Body.Yields(f) || level == 0 && !(on is Joint.ForeL or Joint.TwistL or Joint.ForeR or Joint.TwistR)) continue;
+                    if (known[f]) continue;
                     known[f] = true;
-                    lies.Add(f);
+                    var on = (Joint)(corners[f].Bones & 255);
+                    if (level == 0 && !(on is Joint.ForeL or Joint.TwistL or Joint.ForeR or Joint.TwistR)) continue;
+                    if (!cut.Body.Yields(f)) lies[count++] = f;
                 }
             for (int pass = 0; pass < 3; pass++)
             {
                 var pose = new BodyMotion(cut.Shape, fit).Step(input, 0);
                 rig.Solve(pose);
                 float skull = 1, bolster = 1, collar = 1, back = 1, seat = 1, elbow = 1, palm = 1, heel = 1;
-                foreach (int i in lies)
+                for (int j = 0; j < count; j++)
                 {
-                    ref readonly var v = ref corners[i];
-                    Dressed.Skin(rig, v, out var at, out _);
-                    at += rig.Origin;
+                    ref readonly var v = ref corners[lies[j]];
+                    var at = rig.Position(v) + rig.Origin;
                     float y = at.Y;
                     var joint = (Joint)(v.Bones & 255);
                     if (joint >= Joint.FingersL) joint = Joint.HandL;
