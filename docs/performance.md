@@ -191,7 +191,14 @@ window within 12% of budget by this measure uses the capped average,
 so a pair of unrelated long pauses cannot dominate it. During the first
 two seconds of a trial, three consecutive late intervals or five
 consistently expensive frames can reverse the increase.
-It reduces the linear scale by up to four sixteenths at once. On a dense
+
+A sudden drop to 10 Hz can cross two measurement windows. Outside
+the pause check, count runs of three frames that each take at least
+2.5 refreshes (41.7 ms). Use the shortest of the three to estimate
+the required reduction. Two isolated stalls cannot trigger this rule.
+If even that estimate needs half size or less, go directly to half size
+on a dense display. This holds during an increase too. In ordinary
+conditions reduce by at most four sixteenths at once. On a dense
 display it tries half size before going lower. If frames are still too
 slow, it can use seven or six sixteenths of each dimension. A 2560 × 1664
 canvas can reach 960 × 624. Always preserve at least the area of 960 × 540
@@ -203,8 +210,10 @@ Allow 3% variation when comparing costs, or 5.5% below half size where
 a small speedup costs more visible detail. When a cap changes, compare
 again using the next complete window.
 Recovery tries one step at a time. If the new size starts missing
-refreshes within 4.5 seconds, drop one step and double the wait before
-the next attempt, up to 48 seconds. A mildly late window costs a second
+refreshes within 4.5 seconds, normally drop one step and double the
+wait before the next attempt. On a failed quick return, include any
+time left in the four-second trial. Cap the total at 48 seconds.
+A mildly late window costs a second
 of recovery per extra refresh after the longest interval is excluded.
 This lets occasional pairs of slow frames interrupt recovery without
 erasing it. An actual reduction clears the accumulated time. Once the
@@ -223,9 +232,15 @@ burst check a 2560 × 1664 scene returns from 960 × 624 in ten steps
 within 26 seconds. Repeat with a slowdown at the fifth increase.
 
 When a full-size view has held for five good seconds, remember it
-for nine seconds through a burst. If even the smallest size ran late
-and then met the budget again, try one step after 1.6 good seconds,
-then one every 0.8 good seconds. Check every step. A late window on
+for nine seconds through a burst. When a cut reaches the floor below
+half size and frames meet the budget again, try one step after 1.6 good
+seconds, then one every 0.8 good seconds. The burst can end during the
+cut itself. Test each of the first ten frames after the cut. A longer
+burst can give the same frame rate at two sizes. Hold the sharper
+picture while that rate lasts. At half size or below, the nine seconds
+still run down during this wait. Try a quick return only if the rate
+changes in time for the first trial. Compare two seconds at 30 Hz with
+ten seconds under the same cap. A late window on
 the way up, a pause or a gap of 1.6 seconds between increases ends
 this quicker return. A failed trial still doubles the wait. After
 an increase, require 24 seconds at full size before remembering it

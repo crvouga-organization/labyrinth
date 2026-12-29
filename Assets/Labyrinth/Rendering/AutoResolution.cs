@@ -13,10 +13,10 @@ namespace Labyrinth.Rendering
         const double RestoreWindow = 9, FirstWait = 1.6, Proven = 24;
         const double Gap = .25;
         bool recovering;
-        int step, floor, frames, slow, late, priorStep, unchanged;
+        int step, floor, frames, slow, heavy, late, priorStep, unchanged;
         int firstStep, costlyStep;
         double elapsed, limited, longest, stable, priorMean, blockedAt, recovery, sinceRaise, restore, recent;
-        double gapWindow;
+        double gapWindow, quickest;
         public float Scale => (float)step / Full;
         // A lower resolution already blends neighbouring pixels on the
         // way back to the display. Recover some grain, leaving headroom
@@ -36,12 +36,13 @@ namespace Labyrinth.Rendering
             Restart();
         }
 
-        void Restart()
+        void Restart(double provenFor = 0)
         {
             recovering = false;
             firstStep = Full;
-            frames = slow = late = priorStep = unchanged = costlyStep = 0;
-            stable = elapsed = limited = longest = restore = recent = 0;
+            frames = slow = heavy = late = priorStep = unchanged = costlyStep = 0;
+            stable = elapsed = limited = longest = recent = 0;
+            restore = provenFor;
         }
 
         public bool Sample(double seconds, bool focused = true)
@@ -93,11 +94,21 @@ namespace Labyrinth.Rendering
             limited += Math.Min(seconds, 2 * Budget);
             double paced = limited - Math.Min(longest, 2 * Budget);
             slow = seconds > Budget * 1.5 ? slow + 1 : 0;
+            // A sudden 10 Hz view can lose half a second before the
+            // ordinary window closes. Count consecutive slow intervals
+            // across that boundary while the scene size stays the same.
+            if (gapWindow <= 0 && seconds >= 2.5 * Budget)
+            {
+                quickest = heavy == 0 ? seconds : Math.Min(quickest, seconds);
+                ++heavy;
+            }
+            else heavy = 0;
             ++frames;
             double expected = (frames - 1) * Budget;
             // After a gap let two more good frames outweigh a short
             // burst. Consecutive misses still trigger the early test.
-            if (frames < (gapWindow > 0 ? 10 : 8) || elapsed < .45)
+            bool severe = heavy >= 3;
+            if (!severe && (frames < (gapWindow > 0 ? 10 : 8) || elapsed < .45))
             {
                 // A run of missed refreshes can be recognised much sooner.
                 // Be especially quick to reverse a recent increase. Even
@@ -112,12 +123,16 @@ namespace Labyrinth.Rendering
 
             // One slow frame (a buffer allocation, for instance) cannot
             // make the next forty frames blurry. Repeated slow frames can.
-            double span = elapsed, mean = (elapsed - longest) / (frames - 1);
+            // In the severe case take the best of all three samples.
+            // Only the last one may belong to this window.
+            double span = elapsed;
+            double mean = severe ? quickest : (elapsed - longest) / (frames - 1);
             // A pair of system stalls can dominate a whole window.
             // Keep the true rate for persistent slowdowns and fixed caps.
             double excess = elapsed - longest - expected;
-            if (frames >= 8 && paced <= expected * 1.12)
+            if (!severe && frames >= 8 && paced <= expected * 1.12)
                 mean = paced / (frames - 1);
+            if (severe) heavy = 0;
             elapsed = limited = longest = frames = slow = 0;
             if (blockedAt > 0)
             {
@@ -126,6 +141,7 @@ namespace Labyrinth.Rendering
                 // until frame times change materially.
                 if (mean > Budget * 1.018 && Math.Abs(mean - blockedAt) < blockedAt * .14) return false;
                 blockedAt = 0;
+                recovering = restore >= FirstWait;
                 // The interval that ended a plateau can straddle two
                 // frame rates. Start the comparison with a full window.
                 return false;
@@ -151,7 +167,10 @@ namespace Labyrinth.Rendering
                     if (++unchanged < 2) return false;
                     step = priorStep;
                     blockedAt = priorMean;
-                    Restart();
+                    // A short interruption can also give the same rate
+                    // at two sizes. Keep the time left from full size
+                    // counting down while the cap holds.
+                    Restart(step <= Full / 2 ? restore : 0);
                     return true;
                 }
                 if (step == floor)
@@ -164,17 +183,18 @@ namespace Labyrinth.Rendering
                 }
                 // A new target can take a few seconds to show its cost.
                 // A fall just before the next probe is still a failed
-                // increase. Undo only the pixels we just added and leave
-                // more time before trying that size again.
+                // increase. Charge a failed quick return the unspent
+                // part of its trial before trying that size again.
                 bool undo = sinceRaise < Rollback;
                 if (++late < 2 && mean < Budget * (undo ? 1.06 : 1.12)) return false;
                 stable = 0;
                 if (undo)
                 {
                     restore = 0;
-                    recovery = Math.Min(48, recovery * 2);
+                    double unspent = recovering ? Math.Max(0, Trial - sinceRaise) : 0;
+                    recovery = Math.Min(48, recovery * 2 + unspent);
                 }
-                costlyStep = 0;
+                heavy = costlyStep = 0;
                 firstStep = Full;
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
@@ -192,14 +212,20 @@ namespace Labyrinth.Rendering
                 // At two frames per second even a perfect saving on every
                 // pixel cannot bring the smallest scene within budget.
                 // Avoid spending seconds testing intermediate sizes.
-                if (undo) --step;
+                // Normally undo one increase. When all three frames
+                // took over two refreshes, respond to the measured
+                // cost even during a trial. Test half size before going
+                // below it, as on an ordinary reduction.
+                if (undo && !severe) --step;
                 else if (mean >= .5) step = floor;
+                else if (severe && next <= lower) step = lower;
                 else step = Math.Max(Math.Max(lower, step - 4), next);
-                // A brief overload can end at half size. If the previous
-                // cut bought no relief and this window alone forced another
-                // cut, let a proven view try to return. At the floor wait
-                // for the separate cap check above.
-                recovering = late == 1 && noRelief && step > floor && step <= Full / 2 && restore > 0;
+                // A temporary load can stop on the very frame that
+                // reached the floor. Let a proven view test its return
+                // without requiring yet another late window there. A
+                // sustained cap still goes through the checks above.
+                recovering = late == 1 && restore > 0 &&
+                             (step == floor ? floor < Full / 2 : noRelief && step <= Full / 2);
                 // A renderer that took a quarter second per frame cannot
                 // reach 60 Hz on pixel savings alone. Once it can hold 60,
                 // try restoring detail promptly, subject to the usual rollback.
@@ -250,6 +276,7 @@ namespace Labyrinth.Rendering
             // A drop of six steps takes at least 24 seconds to undo at four seconds per step.
             if (first && step <= Full - 6 && recent > 0 && recovery == Trial) firstStep = step;
             stable = sinceRaise = recent = 0;
+            heavy = 0;
             ++step;
             restore = returning && step < Full ? FirstWait : 0;
             return true;

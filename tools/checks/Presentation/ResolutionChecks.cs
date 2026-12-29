@@ -81,6 +81,27 @@ namespace Labyrinth.Checks
             for (int i = 0; i < 240; ++i)
                 Require(!scene.Sample(i == 4 || i == 8 ? .085 : frame), "two unrelated stalls reduced the scene");
 
+            // A run of 100 ms frames may straddle a window. Check every
+            // phase of a quiet window and compare with an isolated pair.
+            for (int lead = 0; lead < 28; ++lead)
+            {
+                scene.Reset(pixels);
+                for (int i = 0; i < lead; ++i) scene.Sample(frame);
+                Require(!scene.Sample(.10) && !scene.Sample(.10), "two stalls reduced the scene");
+                for (int i = 0; i < 36; ++i)
+                    Require(!scene.Sample(frame), "two stalls spoiled the next window");
+
+                scene.Reset(pixels);
+                for (int i = 0; i < lead; ++i) scene.Sample(frame);
+                for (int i = 0; i < 3; ++i) scene.Sample(.10);
+                Require(scene.Scale == .5f, $"missed the 10 Hz view after {lead} ordinary frames");
+            }
+            scene.Reset(pixels);
+            scene.Sample(.05);
+            scene.Sample(.10);
+            scene.Sample(.10);
+            Require(scene.Scale == .75f, "ignored the quickest of three expensive frames");
+
             // A suddenly expensive view takes two refreshes per frame.
             // Reverse a failed attempt to increase its size in 100 ms.
             scene.Reset(pixels);
@@ -156,6 +177,34 @@ namespace Labyrinth.Checks
             Require(scene.Scale == .5f, "a rejected increase left the view slow");
             for (int i = 0; i < 7 * 60; ++i) Require(!scene.Sample(frame), "retried a rejected increase from half size");
 
+            // A burst can end on either side of the last resize. A
+            // partial window at the floor must not cost twenty extra
+            // seconds of reduced detail on a previously smooth deck.
+            foreach (int tail in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 60, 300 })
+            {
+                scene.Reset(pixels);
+                for (int i = 0; i < 8 * 60; ++i) scene.Sample(frame);
+                for (int i = 0; i < 60 && scene.Scale > .375f; ++i)
+                    scene.Sample(scene.Scale >= .625f ? 3 * frame : 2 * frame);
+                for (int i = 0; i < tail; ++i) scene.Sample(2 * frame);
+                // After two equal rate samples the cap test holds
+                // the sharper of the two sizes until the rate changes.
+                Require(scene.Scale == (tail < 10 ? .375f : .5f), "lost the sharpest capped size");
+                if (tail == 300)
+                {
+                    for (int i = 0; i < 3 * 60; ++i)
+                        Require(!scene.Sample(frame), "remembered full size beyond the cap");
+                    continue;
+                }
+                for (int i = 0; i < 11 * 60; ++i)
+                {
+                    float before = scene.Scale;
+                    if (scene.Sample(frame))
+                        Require(i >= 90 && scene.Scale == before + 1f / 16, "skipped a trial from the floor");
+                }
+                Require(scene.Scale == 1, $"late return after {tail} slow frames after reaching the floor");
+            }
+
             // The same short burst after an already smooth deck can occur
             // as other clients join. Recheck every size on the way back.
             void Interruption(int smoothSeconds = 8)
@@ -175,6 +224,10 @@ namespace Labyrinth.Checks
                 ++changes;
             }
             Require(changes == 10 && scene.Scale == 1, "a short interruption left a proven size blurry");
+            for (int i = 0; i < 3; ++i) scene.Sample(.10);
+            Require(scene.Scale == .5f, "rolled back only the last increase when the whole view slowed");
+            Interruption();
+            for (int i = 0; i < 11 * 60; ++i) scene.Sample(frame);
             for (int i = 0; i < 6 * 60; ++i) scene.Sample(frame);
             for (int i = 0; i < 24; ++i) scene.Sample(.018 + .026 * scene.Scale);
             Require(scene.Scale == .375f, "a recurring slowdown did not reach the floor");
@@ -187,7 +240,7 @@ namespace Labyrinth.Checks
             Require(scene.Scale == .4375f, "slow first step back to a previously smooth size");
             for (int i = 0; i < 3; ++i) scene.Sample(2 * frame);
             Require(scene.Scale == .375f, "a previously smooth size ignored new load");
-            for (int i = 0; i < 7 * 60; ++i) Require(!scene.Sample(frame), "retried a rejected recovery");
+            for (int i = 0; i < 10 * 60; ++i) Require(!scene.Sample(frame), "retried a rejected recovery");
             Interruption();
             scene.Sample(1);
             for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "remembered the old load across a pause");
