@@ -338,6 +338,37 @@ reload mid-question. It also checks the silent nod against stillness at
 
 After a failed search, remember the least excluded sum of straight-line metres to a cell and on to the destination across all attempted spacings. With the same start, goal, reach, loaded radius and bystanders, a larger walking allowance only merits another search when it can admit that cell. If every candidate was already affordable, a longer wait alone cannot help. A changed obstruction still triggers a fresh search. This bound lives only in planning scratch and costs no checkpoint bytes.
 
+A crowd can block the only entrance to a market court. Searching the open bank outside can cost a whole authority tick.
+Before a costly search through a crowd on a walk of at most 18 m, try a
+[reverse search](https://networkx.org/documentation/stable/reference/algorithms/shortest_paths.html)
+on the same grid. Use [multiple starting cells](https://www.redblobgames.com/pathfinding/distance-to-any/)
+for every stance that can make the final step, with the same reach of up
+to 1 m. Test each incoming step in the direction the walker would take it.
+A person already shoulder to shoulder with a neighbour can move apart.
+No cost or time limit excludes a cell from this test. Reaching the walker
+or a limit of 640 cells leaves the usual weighted search in charge.
+Only exhausting the approaches can rule out this grid spacing.
+A finer spacing can still find a gap.
+
+Keep a stationary obstruction with the walker who encountered it. Several
+households can wait at the same counter. `ClosedCourt` in `./lab check life`
+approaches from both sides of the 6 m planning threshold. It counts terrain
+samples, lets the second walker try, moves the basket and checks that the
+route reopens. A separate elbow requires a first step away from a bystander.
+The reproduced market queue is on island 0 during
+`./lab check journey --seed 0 --crew 4 --actions --room --replay --overnight`.
+Check the decisions and bends along with the saved state.
+
+An estimate for a delivery can precede departure by just one tick.
+Keep up to 512 measured turns beside the 128 recent empty-street distances.
+Require the same mounted ground, endpoints, reach and loaded radius.
+Copy the bends into the walker's own path before any local passing
+manoeuvre. A new queue still gets its own clearance test. Direct walks
+and routes too long for the remaining space use the usual planner.
+When the distance table fills, discard its turns with it. The elbow in
+`ClosedCourt` checks the estimate, a changed first bend in a private
+copy and the arrival of a bystander.
+
 A fallen trunk can support the far end of a planning edge while its side still blocks a shoulder at ground level. Near the surveyed stem, test the first step from rest (2.6 mm at 30 Hz) and a 35 mm walking step even on dry ground. The longer stride used to judge shallow water cannot override a timber collision on the actual step. `life --families` checks those sweeps for workers and kin, including the extra basket clearance.
 
 For a late shipment on a layered chart, budget a loaded route to the customer and an empty one home. Keep the same allowance for turns, wet slopes and queues when the measured route takes a detour. Once loaded, the carrier delivers even if the appointment slips into night. The missed appointment and delay survive a restart.
