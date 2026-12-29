@@ -86,6 +86,7 @@ namespace Labyrinth.Player
                     // Keep the fractional display phase and unsampled edges.
                     ticks = Math.Max(0, ticks - Math.Floor(ticks + 1e-9));
                     slowWalk = Buttons.None;
+                    Controls.DiscardTap();
                     break;
                 }
                 var local = Current.Crew[Current.Seat];

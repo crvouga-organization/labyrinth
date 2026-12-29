@@ -38,6 +38,71 @@ namespace Labyrinth.Checks
                 return view;
             }
 
+            // Change the phase of a single-frame tap relative to the
+            // 30 Hz commands. Turn on release. Only the original direction
+            // should reach the room, once, alongside the button edge.
+            foreach (int hz in new[] { 60, 90, 120, 144, 240 })
+            for (int offset = 0; offset < hz / 2; ++offset)
+            {
+                var room = new WalkRoom { Snapshot = Step(0) };
+                var run = new Player.Voyage(room);
+                var keys = run.Controls;
+                keys.Sample(true, Buttons.None, 0, 0, settings);
+                var forward = Point.Forward(keys.Yaw);
+                for (int i = 0; i < hz; ++i)
+                {
+                    keys.Sample(true, i == offset ? Buttons.W | Buttons.F : Buttons.None,
+                        i == offset + 1 ? 120 : 0, 0, settings);
+                    run.Advance(1.0 / hz);
+                }
+                int calls = 0;
+                foreach (var input in room.Inputs)
+                {
+                    if (input.Action == Verb.Call) ++calls;
+                    var expected = input.Action == Verb.Call ? forward : default;
+                    Require(input.Walk.Distance(expected) < .00001f, $"lost or repeated tap at {hz} Hz, frame {offset}");
+                }
+                Require(calls == 1 && room.Inputs.Count == Rules.Hz, "tap changed command or action count");
+            }
+
+            {
+                var room = new WalkRoom { Snapshot = Step(0) };
+                var run = new Player.Voyage(room);
+                var keys = run.Controls;
+                void Read(Buttons held, Buttons taps = Buttons.None)
+                    => keys.Sample(true, held, 0, 0, settings, null, taps);
+                Read(Buttons.None);
+                Read(Buttons.None, Buttons.A);
+                run.Advance(4.0 / Rules.Hz);
+                Require(room.Inputs.Count == 4 && room.Inputs[0].Walk.Dot(Point.Forward(keys.Yaw).Right) < -.99f &&
+                    room.Inputs.TrueForAll(q => q.Sequence == room.Inputs[0].Sequence || q.Walk.Squared == 0),
+                    "tap within a display frame was lost or stretched over a batch");
+                Read(Buttons.W);
+                Require(keys.Next(0).Walk.Squared > 0, "held key did not move");
+                Read(Buttons.W);
+                Read(Buttons.None);
+                Require(keys.Next(0).Walk.Squared == 0, "extra step after releasing a hold");
+                Read(Buttons.A);
+                keys.Next(0);
+                Read(Buttons.D);
+                Read(Buttons.None);
+                Require(keys.Next(0).Walk.Dot(Point.Forward(keys.Yaw).Right) > .99f && keys.Next(0).Walk.Squared == 0,
+                    "a new direction tapped at the end of a hold did not get one step");
+                Read(Buttons.S);
+                Read(Buttons.W | Buttons.S);
+                Read(Buttons.None);
+                Require(keys.Next(0).Walk.Squared == 0, "opposing keys left a pending step");
+                Read(Buttons.W);
+                Read(Buttons.None);
+                Read(Buttons.D, Buttons.S);
+                Require(keys.Next(0).Walk.Dot(Point.Forward(keys.Yaw).Right) > .99f, "old tap overrode a held turn");
+                Read(Buttons.None);
+                Read(Buttons.A);
+                keys.Release();
+                Read(Buttons.None);
+                Require(keys.Next(0).Walk.Squared == 0, "tap crossed focus loss");
+            }
+
             foreach (int hz in new[] { 60, 120, 144 })
             foreach (bool jitter in new[] { false, true })
             {
@@ -79,7 +144,8 @@ namespace Labyrinth.Checks
             var live = new WalkRoom { Snapshot = Step(0), CanAdvance = false };
             var player = new Player.Voyage(live);
             player.Controls.Sample(true, Buttons.None, 0, 0, settings);
-            player.Controls.Sample(true, Buttons.F, 0, 0, settings);
+            player.Controls.Sample(true, Buttons.F | Buttons.W, 0, 0, settings);
+            player.Controls.Sample(true, Buttons.None, 0, 0, settings);
             live.Snapshot = Step(2);
             var corner = Step(3);
             ((Sailor[])corner.Crew)[0].Position = new Point(.2f, .1f);
@@ -98,7 +164,8 @@ namespace Labyrinth.Checks
             var still = Half();
             still.SailorAt(0, out Point speed);
             Require(still.Eye.Equals(corner.Crew[0].Position) && speed.Length == 0 &&
-                live.Inputs.Count == 1 && live.Inputs[0].Action == Verb.Call, "stale travel or lost edge");
+                live.Inputs.Count == 1 && live.Inputs[0].Walk.Squared == 0 &&
+                live.Inputs[0].Action == Verb.Call, "stale travel or lost edge");
             // The same turn and bell in one browser poll. The second reply
             // also carries the last sound from the first.
             var pair = new WalkRoom { Snapshot = Step(1) };

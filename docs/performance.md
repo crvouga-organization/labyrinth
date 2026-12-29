@@ -62,6 +62,21 @@ writer in `./lab check room`, including signed zero and a pending send.
 When measuring allocations, count the sender separately from the room
 reply. Earlier decoded snapshots can still be on screen.
 
+A tap can begin and end between two commands. The keyboard reader
+checks [press edges](https://docs.unity3d.com/Packages/com.unity.inputsystem@6.7/api/UnityEngine.InputSystem.Controls.ButtonControl.html#UnityEngine_InputSystem_Controls_ButtonControl_wasPressedThisFrame)
+as well as held directions. `Controls` remembers one unsent step using
+the heading at the time of the input. Current movement takes priority.
+Once a hold has sent a command, releasing it stops the next step. Focus
+loss, a change of seat or a missed command for lack of room credit
+clears the unsent movement. Button actions keep their existing order.
+
+In `./lab check controls`, move a one-frame tap across the command
+boundary at 60 to 240 Hz. Turn on release and check the command count,
+direction and action. In Chrome compare the arrival of physical key
+events with the walk vectors sent on the socket, then confirm movement
+on the next replies. Include a tap shorter than a display frame, the
+end of a held walk and replies arriving together.
+
 On the home ship compare successive world camera positions with the
 deck motion setting at 100%. Count repeated positions and inspect the
 elapsed seconds sent to the wind shader. At a crest two positions can
