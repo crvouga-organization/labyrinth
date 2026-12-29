@@ -322,11 +322,15 @@ namespace Labyrinth.Player
             PageMemory.Mark("chart");
             try
             {
-                await shaped.Shape(snapshot.Island, content.Library, Share, token);
+                int chapter = 0;
+#if LABYRINTH_VALIDATION
+                chapter = AtlasFlight.RequestedChapter();
+#endif
+                await shaped.Shape(snapshot.Island, content.Library, Share, token, waterSheet: chapter != 0);
                 token.ThrowIfCancellationRequested();
                 PageMemory.StartWork();
 #if LABYRINTH_VALIDATION
-                flight = AtlasFlight.Prepare(snapshot.Island, shaped.Routes, shaped.Chunks);
+                flight = AtlasFlight.Prepare(chapter, snapshot.Island, shaped.Routes, shaped.Chunks);
                 crowd = CrowdStudy.Prepare();
                 if (crowd != null) snapshot = crowd.Fill(snapshot);
                 if (crowd == null) // it asks for the size of every house

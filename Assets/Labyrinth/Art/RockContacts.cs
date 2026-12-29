@@ -70,7 +70,7 @@ namespace Labyrinth.Art
                     var rock = rocks[r];
                     JointBlock joint = rock.Joints;
                     if (joint == null) continue;
-                    bool flowing = BreaksSurface(island,joint);
+                    bool flowing = wet != null && BreaksSurface(island,joint);
                     Point center = rock.Center;
                     float span = rock.Radius+.48f;
                     int west = Math.Max(1,Cell(x,center.X-span)), east = Math.Min(x.Length-3,Cell(x,center.X+span));

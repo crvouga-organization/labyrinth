@@ -34,9 +34,14 @@ namespace Labyrinth.Art
 
         internal T[] Take() => Take(Count);
 
-        internal T[] Take(int count)
+        internal T[] Take(int count) => Take(new T[count]);
+
+        // Give the first array.Length items to the next owner. Reuse
+        // an exact-size buffer when its previous work is finished.
+        internal T[] Take(T[] array)
         {
-            T[] array = new T[count];
+            int count = array.Length;
+            if (count > Count) throw new ArgumentOutOfRangeException(nameof(array));
             for (int i = 0; i < count; i += Size)
                 Array.Copy(pages[i >> Shift], 0, array, i, Math.Min(Size, count - i));
             Clear();

@@ -32,6 +32,26 @@ namespace Labyrinth.Checks
             a.Indices.AsSpan().SequenceEqual(b.Indices) && a.LeafFlex.AsSpan().SequenceEqual(b.LeafFlex) &&
             MemoryMarshal.AsBytes(a.Vertices.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.Vertices.AsSpan()));
 
+        // Only one input changes. Compare the browser batches on both
+        // sides of the water, including the bed and the later village.
+        static void CheckWaterSheet(IIsland island, IngredientLibrary library)
+        {
+            var routes = new WildlifeRoutes(island);
+            IEnumerable<Chunk> Batches(bool sheet) => District.Finished(District.Steps(island, library,
+                groupByStreet: true, wildlife: routes, supports: new WildSupports(),
+                undergrowth: false, waterSheet: sheet));
+            using var land = Batches(false).GetEnumerator();
+            int water = 0;
+            foreach (var full in Batches(true))
+            {
+                if (full.Group == 2) { ++water; continue; }
+                Require(land.MoveNext() && Same(full,land.Current) &&
+                        full.Waterline.AsSpan().SequenceEqual(land.Current.Waterline),
+                        "leaving the water sheet out changed the district");
+            }
+            Require(water > 0 && !land.MoveNext(), "expected just the water sheet to go");
+        }
+
         static void CheckMesh(Chunk chunk)
         {
             var vertices = chunk.Vertices;
@@ -274,6 +294,7 @@ namespace Labyrinth.Checks
             CheckGroundFolds(chunks);
             Planted(island,chunks[3],library,p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);
+            CheckWaterSheet(island,library);
             CheckPetals(library);
             CheckPollination(island);
             CheckSections(chunks,island,library);

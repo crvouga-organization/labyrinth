@@ -86,6 +86,8 @@ namespace Labyrinth.Art
         Chunk atlasRock, bedRock;
         MeshPages<float> stages;
 
+        internal bool WaterSheetNeeded = true;
+
         internal IEnumerable<Chunk> Landscape() => District.Finished(LandscapeSteps());
 
         internal IEnumerable<Chunk> LandscapeSteps()
@@ -97,32 +99,41 @@ namespace Labyrinth.Art
             float[] x = Axis(center.X,Abs(harbor.Landing.X-center.X)+Harbor.PierHalfWidth+.5f);
             float[] z = Axis(center.Z);
             int stride = x.Length, size = x.Length*z.Length;
-            var samples = new Surface[size];
+            // When the renderer supplies both the verge and the water,
+            // retain the three rows used by the central differences. The
+            // fitted banks already record the water level at each point.
+            bool rolling = geology != null && !Undergrowth && !WaterSheetNeeded;
+            int Row(int j) => (rolling ? j % 3 : j) * stride;
+            var samples = new Surface[rolling ? 3 * stride : size];
             var wet = new bool[size];
             var depth = new float[size];
-            for (int j = 0; j < z.Length; j++)
-            for (int k = 0; k < stride; k++)
+            for (int row = 0; row <= z.Length; row++)
             {
-                if (k == 0) yield return null;
-                int id = j*stride+k;
-                var p = new Point(x[k],z[j]);
-                Surface s = samples[id] = island.Sample(p);
-                depth[id] = Max(Harbor.Sea,s.Water)-s.Y;
-                wet[id] = depth[id] > .001f;
-            }
-            for (int j = 0; j < z.Length; j++)
-            for (int k = 0; k < stride; k++)
-            {
-                if (k == 0) yield return null;
-                int id = j*stride+k;
-                var p = new Point(x[k],z[j]);
-                int l = k > 0 ? k-1 : k, r = k+1 < stride ? k+1 : k;
-                int b = j > 0 ? j-1 : j, t = j+1 < z.Length ? j+1 : j;
-                V up = V.Normalize(new V((samples[j*stride+l].Y-samples[j*stride+r].Y)/(x[r]-x[l]),1,
-                                         (samples[b*stride+k].Y-samples[t*stride+k].Y)/(z[t]-z[b])));
-                Surface s = samples[id];
-                if (Max(x[r]-x[l],z[t]-z[b]) > 4 && depth[id] < 3) up = Gradient(p);
-                GroundCorner(s,p,up);
+                if (row < z.Length)
+                {
+                    yield return null;
+                    int next = Row(row);
+                    for (int k = 0; k < stride; k++)
+                    {
+                        int id = row*stride+k;
+                        Surface s = samples[next+k] = island.Sample(new Point(x[k],z[row]));
+                        depth[id] = Max(Harbor.Sea,s.Water)-s.Y;
+                        wet[id] = depth[id] > .001f;
+                    }
+                }
+                if (row == 0) continue;
+                yield return null;
+                int j = row-1, b = j > 0 ? j-1 : j, t = row < z.Length ? row : j;
+                int at = Row(j), below = Row(b), above = Row(t);
+                for (int k = 0; k < stride; k++)
+                {
+                    var p = new Point(x[k],z[j]);
+                    int l = k > 0 ? k-1 : k, r = k+1 < stride ? k+1 : k;
+                    V up = V.Normalize(new V((samples[at+l].Y-samples[at+r].Y)/(x[r]-x[l]),1,
+                                              (samples[below+k].Y-samples[above+k].Y)/(z[t]-z[b])));
+                    if (Max(x[r]-x[l],z[t]-z[b]) > 4 && depth[j*stride+k] < 3) up = Gradient(p);
+                    GroundCorner(samples[at+k],p,up);
+                }
             }
             var cells = parts == null && geology == null ? null : new int[size];
             foreach (var rest in FitGround(x,z,depth,cells)) yield return rest;
@@ -134,9 +145,13 @@ namespace Labyrinth.Art
                 foreach (var part in GroundSteps(size))
                     if (part == null) yield return null;
                     else ground = part;
+            // FitGround has finished reading the original depths. When
+            // there is no water sheet, put the corner water levels in
+            // that same array for the remaining contact tests.
+            float[] surveyedStages = rolling ? stages.Take(depth) : null;
             stages = null;
             yield return null;
-            var grid = new GroundGrid(ground,x,z,cells,samples,wet,rivers);
+            var grid = new GroundGrid(ground,x,z,cells,samples,wet,rivers,surveyedStages);
             yield return null;
             Dictionary<Point,JointBlock> rocks = null;
             if (ground != null && cells != null && island is ILayeredIsland { Atlas: { } atlas })
@@ -150,10 +165,10 @@ namespace Labyrinth.Art
                     // Ground packing has finished with the corner numbers.
                     // Mark each distinct contact in those slots instead.
                     ClearSlots(ground.Vertices.Length);
-                    rocks = new Dictionary<Point,JointBlock>();
+                    if (WaterSheetNeeded) rocks = new Dictionary<Point,JointBlock>();
                     foreach (var step in grid.RockContacts(island, IslandRelief.For(island).Rocks, slots, rocks))
                         yield return step;
-                    if (rocks.Count == 0) rocks = null;
+                    if (rocks != null && rocks.Count == 0) rocks = null;
                 }
                 yield return null;
             }
@@ -164,9 +179,12 @@ namespace Labyrinth.Art
             }
             if (ground != null) yield return ground;
 
-            foreach (var step in WaterSheet(grid,x,z,samples,wet,depth,rivers,rocks))
-                yield return step;
-            if (HasMesh) yield return Take(2);
+            if (WaterSheetNeeded)
+            {
+                foreach (var step in WaterSheet(grid,x,z,samples,wet,depth,rivers,rocks))
+                    yield return step;
+                if (HasMesh) yield return Take(2);
+            }
             bool communities = false;
             if (geology != null && ground != null)
                 foreach (var step in RockSteps(grid)) yield return step;

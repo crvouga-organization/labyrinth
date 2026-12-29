@@ -120,7 +120,7 @@ namespace Studio { internal static partial class Shot {
     RunPlan plan = null; m.Run("run plan", () => plan = RunPlan.For(island));
     WildlifeRoutes routes = null; m.Run("wildlife routes", () => routes = WildlifeRoutes.For(island, default)); m.Steps("brooks", Brook.Steps(island));
     var away = new Away(); var models = new DistrictModels(island, library, away); var chunks = new List<Chunk>(); var supports = new WildSupports();
-    IEnumerable<object> Land() { foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: supports, undergrowth: false)) { if (batch != null) foreach (var chunk in District.VisibleSections(batch)) { chunks.Add(chunk); foreach (var s in models.Steps(chunk)) yield return s; } yield return null; } }
+    IEnumerable<object> Land() { foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: supports, undergrowth: false, waterSheet: false)) { if (batch != null) foreach (var chunk in District.VisibleSections(batch)) { chunks.Add(chunk); foreach (var s in models.Steps(chunk)) yield return s; } yield return null; } }
     m.Steps("land, cut in pieces", Land());
     if (!quiet) foreach (var kind in chunks.GroupBy(c => (Kind(c), c.CastsShadow))) Console.WriteLine($"    {kind.Key.Item1}{(kind.Key.CastsShadow ? "" : ", no shadow")} {kind.Sum(c => 40L * c.Vertices.Length + 4L * c.Indices.Length) / 1e6:F1}");
     m.Run("cut land let go", () => models.LetGo(chunks));

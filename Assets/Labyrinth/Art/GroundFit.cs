@@ -714,6 +714,7 @@ namespace Labyrinth.Art
             readonly int[] cells;
 
             readonly Surface[] samples;
+            readonly float[] surveyedStages;
             readonly bool[] wet;
             readonly RiverBed rivers;
 
@@ -811,13 +812,13 @@ namespace Labyrinth.Art
             }
 
             public GroundGrid(Chunk ground, float[] x, float[] z, int[] cells, Surface[] samples, bool[] wet,
-                              RiverBed rivers = null)
+                              RiverBed rivers = null, float[] surveyedStages = null)
             {
                 this.ground = ground;
                 this.x = x;
                 this.z = z;
                 this.cells = cells;
-                this.samples = samples; this.wet = wet;
+                this.samples = samples; this.wet = wet; this.surveyedStages = surveyedStages;
                 this.rivers = rivers;
                 groups = new Dictionary<int, FaceBounds[]>();
             }
@@ -846,6 +847,7 @@ namespace Labyrinth.Art
 
             internal float WaterStage(int id)
             {
+                if (surveyedStages != null) return surveyedStages[id];
                 var s = samples[id];
                 if (rivers != null || wet[id]) return Max(Harbor.Sea,s.Water);
                 float highest = Harbor.Sea;

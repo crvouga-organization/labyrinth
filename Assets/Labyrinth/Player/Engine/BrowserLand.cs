@@ -19,7 +19,7 @@ namespace Labyrinth.Player
         public WildlifeRoutes Routes { get; private set; }
         public DistrictModels Models { get; private set; }
 
-        public async Task Shape(IIsland island, IngredientLibrary library, Func<double> share, CancellationToken token)
+        public async Task Shape(IIsland island, IngredientLibrary library, Func<double> share, CancellationToken token, bool waterSheet)
         {
             // Starting in Update, the first continuation can still run
             // before this frame draws. Present the loading page first.
@@ -62,7 +62,8 @@ namespace Labyrinth.Player
             if (Spent()) await Rest();
 
             Models = EarlyMeshes.Cut(island, library);
-            foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
+            foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: Routes,
+                supports: Supports, undergrowth: false, waterSheet: waterSheet))
             {
                 if (batch != null)
                     foreach (var chunk in District.VisibleSteps(batch))

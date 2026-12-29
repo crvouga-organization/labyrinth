@@ -20,7 +20,7 @@ namespace Studio { internal static partial class Shot {
     WildlifeRoutes routes = null; Run("wildlife routes", () => routes = WildlifeRoutes.For(island, default));
     var chunks = new List<Chunk>(); double from = Worked(), held = 0, longest = 0;
     // The time up to a chunk belongs to what the chunk is.
-    foreach (var chunk in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: new WildSupports(), undergrowth: false)) {
+    foreach (var chunk in District.Steps(island, library, groupByStreet: true, wildlife: routes, supports: new WildSupports(), undergrowth: false, waterSheet: false)) {
       double took = Worked() - from; held += took; longest = Math.Max(longest, took);
       if (chunk != null) { var s = At(Kind(chunk)); s.Sum += held; s.Worst = Math.Max(s.Worst, longest); s.Steps++; held = longest = 0; Run("sections", () => chunks.AddRange(District.VisibleSections(chunk))); }
       from = Worked();

@@ -132,13 +132,18 @@ namespace Labyrinth.Art
 
         // The same island for a host with one thread. Fitting the ground takes
         // seconds in a browser, so a null marks each place to rest inside it.
-        // A host that draws its own grass, ferns and bushes asks for no undergrowth.
+        // Skip the undergrowth or water sheet when the host draws its own.
+        // Keep the fitted bed, water levels and contact shade in both cases.
         public static IEnumerable<Chunk> Steps(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
-                                               WildlifeRoutes wildlife = null, WildSupports supports = null, bool undergrowth = true)
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null, bool undergrowth = true,
+                                               bool waterSheet = true)
         {
             if (island == null) throw new System.ArgumentNullException(nameof(island));
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
-            var art = new Workshop(island, new DistrictParts(ingredients)) { Undergrowth = undergrowth };
+            var art = new Workshop(island, new DistrictParts(ingredients))
+            {
+                Undergrowth = undergrowth, WaterSheetNeeded = waterSheet
+            };
             art.SurveyRefuges(wildlife, supports);
             foreach (var chunk in ingredients.Fleet(island.Port.Harbor)) yield return chunk;
             foreach (var chunk in Shore(island, art, ingredients, groupByStreet)) yield return chunk;

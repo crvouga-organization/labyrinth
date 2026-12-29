@@ -1024,6 +1024,25 @@ to keep the interval merges and waiting times unchanged. The shared
 bank check moves one herd's water and compares the other herd's
 stations on both legs.
 
+The browser draws open water with `SeaGrid` and the waterways with
+`WaterDrawing`. Omit the workshop's separate group 2 sheet during
+normal play. An overhead review flight uses its triangles to measure
+clearance and still requests them. Rock shade, wet cells, water levels
+at the surveyed corners and the signed depth on every bank vertex
+belong to the fitted ground. Only the sheet needs the list of rocks
+breaking through the water.
+
+Where the renderer supplies both water and low plants on surveyed
+land, keep just three rows of surface samples for the ground normals.
+Fit each row once its northern neighbour is available. Once the
+bank triangles are fitted, reuse the old depth array for the water
+levels recorded at survey points before subdivision. Stone and animal
+supports can still check the water at a contact. Older charts
+and workshop plantings retain the complete
+survey. The district check toggles only the sheet. Compare the exact
+vertices, indices, plant attachments and waterline bytes of every
+remaining batch, including those built after the shore.
+
 The browser mounts the same wave fields as the authority in batches.
 Keep the [fast marching update and arrival order](https://cs.lbl.gov/assets/timeline/docs/1996-Fast-Marching-Level-Set-Methods.pdf)
 when pausing the wave front. Size the initial queue for the perimeter
