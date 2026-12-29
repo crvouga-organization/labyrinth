@@ -196,6 +196,11 @@ A sudden drop to 10 Hz can cross two measurement windows. Outside
 the pause check, count runs of three frames that each take at least
 2.5 refreshes (41.7 ms). Use the shortest of the three to estimate
 the required reduction. Two isolated stalls cannot trigger this rule.
+After a reduction, check for three more consecutive intervals of at
+least 1.75 refreshes (29.2 ms). This catches a view still taking two
+refreshes despite a few milliseconds of variation in callback times.
+Two late frames followed by smooth play leave the new size alone.
+At the lowest size keep the ordinary windows for checking a cap.
 If even that estimate needs half size or less, go directly to half size
 on a dense display. This holds during an increase too. In ordinary
 conditions reduce by at most four sixteenths at once. On a dense
@@ -262,7 +267,19 @@ starting the return within this window earns a shorter wait on the
 third increase. Allow four seconds each before the first two increases,
 two before the third and four to confirm it. Then two good seconds can
 buy each remaining step. The existing faster returns still apply.
-A cut, a pause or a cap ends this climb. No failed trial earns it.
+A pause, a cap or another cut ends this climb. One exception matters
+after a brief overload on a previously smooth deck. A quick first
+increase can fail while the load is still high. If that takes the
+view back to the same starting size, pay the entire retry delay and
+give the rejected size a full trial. Once it holds, allow the shorter
+wait before the third increase. A second failure cancels the climb.
+
+In `./lab check presentation`, reject the first increase from 960
+to 1120 pixels wide on a 2560 × 1664 canvas. Check the first ten
+seconds for early retries and the return to full width within 38
+seconds of rejection. In a browser, compare a temporary increase in
+pixel cost with one that recurs as the image gets sharper. Record
+missed refreshes as well as time below full size.
 
 A single costly allocation can disappear from the mean. Watch the
 first 200 ms of each increase. If two consecutive increases each

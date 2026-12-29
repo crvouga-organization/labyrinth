@@ -97,7 +97,11 @@ namespace Labyrinth.Rendering
             // A sudden 10 Hz view can lose half a second before the
             // ordinary window closes. Count consecutive slow intervals
             // across that boundary while the scene size stays the same.
-            if (gapWindow <= 0 && seconds >= 2.5 * Budget)
+            // Once a smaller view has already been tried, three more
+            // intervals near two refreshes justify the next cut. Still
+            // give the lowest size two full windows to detect a cap.
+            double urgent = priorStep > step && step > floor ? 1.75 : 2.5;
+            if (gapWindow <= 0 && seconds >= urgent * Budget)
             {
                 quickest = heavy == 0 ? seconds : Math.Min(quickest, seconds);
                 ++heavy;
@@ -195,7 +199,6 @@ namespace Labyrinth.Rendering
                     recovery = Math.Min(48, recovery * 2 + unspent);
                 }
                 heavy = costlyStep = 0;
-                firstStep = Full;
                 sinceRaise = double.PositiveInfinity;
                 // Pixel cost roughly follows area. Limit the jump to
                 // four steps since geometry and CPU time stay put. Try
@@ -220,6 +223,11 @@ namespace Labyrinth.Rendering
                 else if (mean >= .5) step = floor;
                 else if (severe && next <= lower) step = lower;
                 else step = Math.Max(Math.Max(lower, step - 4), next);
+                // A failed first probe still pays the full retry delay.
+                // If the retry then holds for its whole trial, the third
+                // increase can use the shorter wait. A second rejection
+                // or a larger cut cancels the shorter trials.
+                if (!undo || !recovering || step != firstStep) firstStep = Full;
                 // A temporary load can stop on the very frame that
                 // reached the floor. Let a proven view test its return
                 // without requiring yet another late window there. A

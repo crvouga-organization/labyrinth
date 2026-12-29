@@ -102,6 +102,18 @@ namespace Labyrinth.Checks
             scene.Sample(.10);
             Require(scene.Scale == .75f, "ignored the quickest of three expensive frames");
 
+            // Two missed refreshes after a cut can come from resizing.
+            // Three consecutive misses justify trying half width.
+            for (int count = 2; count <= 3; ++count)
+            {
+                scene.Reset(pixels);
+                for (int i = 0; i < 6 && scene.Scale == 1; ++i) scene.Sample(2 * frame);
+                Require(scene.Scale == .75f, "skipped the first cut at 30 Hz");
+                for (int i = 0; i < count; ++i) scene.Sample(2 * frame);
+                for (int i = 0; i < 60; ++i) scene.Sample(frame);
+                Require(scene.Scale == (count == 2 ? .75f : .5f), "missed the change in cadence after a cut");
+            }
+
             // A suddenly expensive view takes two refreshes per frame.
             // Reverse a failed attempt to increase its size in 100 ms.
             scene.Reset(pixels);
@@ -241,6 +253,18 @@ namespace Labyrinth.Checks
             for (int i = 0; i < 3; ++i) scene.Sample(2 * frame);
             Require(scene.Scale == .375f, "a previously smooth size ignored new load");
             for (int i = 0; i < 10 * 60; ++i) Require(!scene.Sample(frame), "retried a rejected recovery");
+            // After the full retry delay, give the failed size a full trial.
+            // A success lets the rest of a deep climb speed up again.
+            int retry = -1;
+            for (int i = 0; i < 28 * 60; ++i)
+            {
+                float before = scene.Scale;
+                if (!scene.Sample(frame)) continue;
+                Require(scene.Scale == before + 1f / 16, "skipped a size after a rejected recovery");
+                if (retry < 0) retry = i;
+                else Require(i - retry >= 4 * 60, "short trial after a rejected recovery");
+            }
+            Require(scene.Scale == 1, "a failed first increase delayed every later increase");
             Interruption();
             scene.Sample(1);
             for (int i = 0; i < 3 * 60; ++i) Require(!scene.Sample(frame), "remembered the old load across a pause");
