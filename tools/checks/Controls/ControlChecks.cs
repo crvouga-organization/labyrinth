@@ -10,6 +10,33 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckLoadingBudget()
+        {
+            var page = new LoadingBudget();
+            const double ordinary = .75 / 60;
+            for (int i = 0; i < 120; ++i)
+                Require(page.Seconds(i % 4 == 0 ? .27 : 1.0 / 30) == ordinary && !page.Sparse,
+                    "intermittent delays extended the loading budget");
+            for (int i = 0; i < 6; ++i)
+                Require(page.Seconds(.22) == ordinary && !page.Sparse, "one burst lengthened the loading frame");
+            double extra = page.Seconds(.22);
+            Require(page.Sparse && extra > 2 * ordinary && extra < 1.0 / 30, "wrong slow loading budget");
+            for (int i = 1; i <= 80; ++i)
+                Require(page.Seconds(i % 4 == 0 ? .19 : .017) == (i % 4 == 0 ? extra : ordinary) && page.Sparse,
+                    "updates between redraws hid a sustained delay");
+            for (int i = 0; i < 8; ++i) Require(page.Seconds(.017) == ordinary, "slow recovery");
+            Require(!page.Sparse, "a recovered page withheld redraws");
+            for (int i = 0; i < 12; ++i) page.Seconds(.18);
+            Require(!page.Sparse && page.Seconds(.18) == extra, "slow updates withheld the loading display");
+            foreach (double reset in new[] { 0.0, 2.0, double.NaN })
+            {
+                page.Seconds(0);
+                for (int i = 0; i < 7; ++i) page.Seconds(.18);
+                Require(page.Sparse && page.Seconds(reset) == ordinary && !page.Sparse &&
+                        page.Seconds(.22) == ordinary, "leaving the loading page retained extra time");
+            }
+        }
+
         public static void ControlChecks(string[] args)
         {
             if (Array.IndexOf(args, "--flight") >= 0) { FlightChecks(args); return; }
@@ -27,6 +54,7 @@ namespace Labyrinth.Checks
                 DelayedReply();
                 BrowserWalk();
                 CameraChecks();
+                CheckLoadingBudget();
                 OfferChecks();
                 new PrintChecks().Check(args);
                 Console.WriteLine("Controls passed: exact seeds, isolated profiles, invites, cancellation, " +

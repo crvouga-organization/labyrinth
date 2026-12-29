@@ -705,7 +705,7 @@ or a long sound. A completed model keeps its own indices and vertices.
 Only the final, length-checked result enters the library. Abandon the
 ship after its first model and load it again in the ingredient checks.
 
-The browser checks its 12.5 ms loading budget between outfits, then
+The browser checks its loading budget between outfits, then
 between the preparations for the residents and wildlife. An individual
 step can take longer. On the same island, compare the first loading
 frame, time to control, longest callback and bytes allocated per family.
@@ -902,9 +902,26 @@ the same frame draws. Wait for the frame number to advance before
 fitting routes, then check the elapsed budget even on a dry island.
 The Web player starts one clock in Update. Shader preparation,
 texture uploads, fitting the island, dressing the people and opening
-the scene share 12.5 ms. Give the material and part arrays up to
+the scene normally share 12.5 ms. Give the material and part arrays up to
 three quarters of the remaining time, then give the trees the balance.
 Aim to leave a quarter of each 60 Hz frame for the loading page.
+
+A loading page running below 10 Hz can take minutes just to yield
+between slices. Count one for each delay over 100 ms and subtract two
+for an ordinary interval. At seven, use Unity's
+[on-demand rendering](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Rendering.OnDemandRendering.html)
+to draw the loading page once every four updates. Input and preparation
+keep running. On a delayed update the allowance rises to 29.2 ms.
+An ordinary update still gets 12.5 ms. If even the updates without
+a redraw all take over 100 ms, show every update until a quicker one
+arrives. Leave this mode after eight ordinary updates, a suspension of
+two seconds or more, on leaving the loading page or when disabling
+the player. Restore the previous draw interval in each case.
+`./lab check controls` checks brief delays, sustained load and recovery.
+Compare draw intervals with time to first input in a foreground
+browser on both an accelerated and a software renderer. Check cancelling
+and reopening a room as well as boarding the ship.
+
 This is a budget between steps. A single link, upload, collection or
 fit can overrun it. Record the actual callback gaps and time to the
 next controllable deck, including the wait for the room.

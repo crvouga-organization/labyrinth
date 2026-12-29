@@ -364,9 +364,28 @@ namespace Labyrinth.Player
 #if UNITY_WEBGL && !UNITY_EDITOR
         // Shader links, texture uploads and the async continuation all
         // run on one browser thread. Count them against the same frame.
-        // Leave a quarter of a 60 Hz frame to submit the loading page.
-        const double LoadingSeconds = .75 / 60;
+        LoadingBudget loadingBudget;
+        int normalInterval;
         double loadingUntil;
+
+        double PaceLoading(double elapsed)
+        {
+            bool sparse = loadingBudget.Sparse;
+            double budget = loadingBudget.Seconds(elapsed);
+            if (sparse != loadingBudget.Sparse)
+            {
+                if (sparse) OnDemandRendering.renderFrameInterval = normalInterval;
+                else
+                {
+                    normalInterval = OnDemandRendering.renderFrameInterval;
+                    OnDemandRendering.renderFrameInterval = Math.Max(LoadingBudget.Interval, normalInterval);
+                }
+            }
+            return budget;
+        }
+
+        void OnDisable() => PaceLoading(0);
+
         double Share() => Math.Max(0, loadingUntil - Time.realtimeSinceStartupAsDouble);
 #else
         static double Share() => Math.Min(1, Math.Max(0.1, Time.unscaledDeltaTime * 0.75));
@@ -494,7 +513,11 @@ namespace Labyrinth.Player
             if (closing) { FinishExit(); return; }
             if (ui == null) return;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            if (district == null) loadingUntil = Time.realtimeSinceStartupAsDouble + LoadingSeconds;
+            if (district == null)
+            {
+                bool loading = Flow?.Busy == true || assembling != null || opening != null;
+                loadingUntil = Time.realtimeSinceStartupAsDouble + PaceLoading(loading ? Time.unscaledDeltaTime : 0);
+            }
 #endif
             var reference = MenuReference;
             if (panel.referenceResolution != reference) panel.referenceResolution = reference;
@@ -652,6 +675,9 @@ namespace Labyrinth.Player
                 PageMemory.Hidden = false;
                 district = opening;
                 opening = null;
+#if UNITY_WEBGL && !UNITY_EDITOR
+                PaceLoading(0);
+#endif
                 // The island now has both sets of water measurements. Use the
                 // held interval without sampling the room or sending another input.
                 frame = voyage.View(Settings);

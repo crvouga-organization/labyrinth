@@ -10,6 +10,40 @@ using Labyrinth.Rendering;
 
 namespace Labyrinth.Player
 {
+    // Give the loading page a quarter of a 60 Hz frame. When each
+    // redraw costs more than a tenth of a second, leave room for
+    // several updates between them. Keep polling input on every update.
+    internal struct LoadingBudget
+    {
+        const int Threshold = 7;
+        public const int Interval = 4;
+        int late, ordinary, delayed;
+        bool Boost => late == Threshold;
+        // If even the updates without a redraw stay slow, restore
+        // the loading display. Keep the extra preparation time.
+        public bool Sparse => Boost && delayed < Interval;
+
+        public double Seconds(double seconds)
+        {
+            if (!(seconds > 0 && seconds < 2)) this = default;
+            else if (seconds > .1)
+            {
+                if (Boost) delayed = Math.Min(Interval, delayed + 1);
+                else ++late;
+                ordinary = 0;
+            }
+            else if (!Boost) late = Math.Max(0, late - 2);
+            // Wait for two whole groups of updates. The skipped
+            // redraws alone can account for three quick callbacks.
+            else
+            {
+                delayed = 0;
+                if (++ordinary >= 2 * Interval) this = default;
+            }
+            return Boost && seconds > .1 ? 1.75 / 60 : .75 / 60;
+        }
+    }
+
     // Everybody who can be met on this island, dressed one at a time. A
     // browser has one thread and a loading page to keep alive.
     internal sealed class Dressing
