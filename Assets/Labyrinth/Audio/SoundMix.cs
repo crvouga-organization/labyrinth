@@ -176,26 +176,46 @@ namespace Labyrinth.Audio
         {
             if (channels < 1 || output.Length % channels != 0)
                 throw new ArgumentException("Expected interleaved audio frames");
+            // Until the next arrival or release the voice order is fixed.
+            // Mix one voice at a time for that span, still last to first.
+            // A new sound can duck the score at its first sample, so finish
+            // the whole span before starting it.
+            Span<float> scratch = channels == 2 ? default : stackalloc float[256];
             long frame = firstFrame;
-            for (int i = 0; i < output.Length; i += channels, ++frame)
+            while (!output.IsEmpty)
             {
                 while (pending > 0 && arrivals[pending - 1].Frame <= frame)
                     Start(arrivals[--pending].Hit);
-                float l = 0, r = 0;
+                int count = output.Length / channels;
+                if (channels != 2) count = Math.Min(count, scratch.Length / 2);
+                if (pending > 0 && arrivals[pending - 1].Frame < frame + count)
+                    count = (int)(arrivals[pending - 1].Frame - frame);
+                for (int v = 0; v < active; ++v) count = Math.Min(count, voices[v].Remaining);
+
+                // The browser writes straight into its stereo buffer.
+                var pair = (channels == 2 ? output : scratch).Slice(0, 2 * count);
+                pair.Clear();
                 for (int v = active - 1; v >= 0; --v)
                 {
                     var voice = voices[v];
-                    voice.Add(ref l, ref r);
+                    for (int j = 0; j < pair.Length; j += 2)
+                        voice.Add(ref pair[j], ref pair[j + 1]);
                     if (!voice.Playing) Finish(v);
                 }
-                score.Add(scene, ref l, ref r);
-                field.Add(ref l, ref r);
-                if (channels == 1) output[i] = Limit((l + r) * 0.5f);
-                else
+                for (int j = 0, i = 0; j < pair.Length; j += 2, i += channels)
                 {
-                    output[i] = Limit(l); output[i + 1] = Limit(r);
-                    for (int j = 2; j < channels; ++j) output[i + j] = 0;
+                    float l = pair[j], r = pair[j + 1];
+                    score.Add(scene, ref l, ref r);
+                    field.Add(ref l, ref r);
+                    if (channels == 1) output[i] = Limit((l + r) * 0.5f);
+                    else
+                    {
+                        output[i] = Limit(l); output[i + 1] = Limit(r);
+                        for (int k = 2; k < channels; ++k) output[i + k] = 0;
+                    }
                 }
+                frame += count;
+                output = output.Slice(count * channels);
             }
         }
     }

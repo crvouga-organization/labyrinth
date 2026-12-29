@@ -1596,6 +1596,19 @@ checks replay measured intervals with exact and 128-sample clocks and
 compare the resulting footstep against an uninterrupted mix. Measure
 gaps in scheduled sound separately from drift in the recording clock.
 
+Each contact has its own filter, delays and sample history. Use
+[loop interchange](https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html#index-floop-interchange)
+to keep that state together. Mix one voice at a time, in the same
+addition order at each sample. Stop just before the next arrival or
+after the last sample of the shortest voice. A new sound can then
+take a slot or duck the score at its first sample. Stereo uses the
+output as scratch space. Other layouts use 128 pairs at a time.
+Keep the limiter after the mono sum.
+
+In `./lab check presentation`, compare a block of simultaneous steps,
+a bell and later strikes with one frame per call in mono, stereo
+and six channels. Repeat with the baked strikes.
+
 ## Rehearse a private player package
 
 Keep M5 Air tests offscreen and silent until the user schedules onscreen
