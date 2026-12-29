@@ -16,7 +16,7 @@ namespace Labyrinth.Checks
             Require(road.Count > 9, "road fixture needs more than one group of bends");
             // Include group boundaries, the ends and points just inside
             // and outside both a close verge and a long terrain query.
-            foreach (float limit in new[] { 3f, 29f, 141f })
+            foreach (float limit in new[] { 3f, RoadBed.Shoulder, 29f, 141f })
             for (int i = 1; i < road.Count; i++)
             {
                 Point leg = road[i]-road[i-1];
@@ -33,6 +33,8 @@ namespace Labyrinth.Checks
                         best = MathF.Min(best,d.Squared);
                     }
                     Require(bed.Distance(p,limit) == MathF.Sqrt(best), "road grouping missed a nearer leg");
+                    if (limit == RoadBed.Shoulder)
+                        Require(bed.Lane(p, out _) == MathF.Sqrt(best), "road tile missed the nearest leg");
                 }
             }
         }

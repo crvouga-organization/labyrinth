@@ -833,6 +833,17 @@ For the four-metre building tiles, village obstructions and eight-metre
 stone tiles, spread the row numbers before combining them with columns.
 This avoids long chains on diagonals when the two halves of a 64-bit key
 are folded together. The odd multiplier keeps row numbers distinct.
+
+Use the same spread in the road, animal and ground cover indexes.
+[.NET](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Private.CoreLib/src/System/Int64.cs#L96-L98)
+and [Mono](https://github.com/mono/mono/blob/main/mcs/class/referencesource/mscorlib/system/int64.cs#L80-L81)
+combine the halves by XOR. Without the spread, opposite sides of
+many tiles fall into the same bucket. The full pair stays in the
+key and the legs, tracks and obstacles in each tile retain their
+survey order. Compare lane distance with a full scan at the shoulder.
+Check ground cover, the animal clearances and the two directions
+of the loaded crossing on the same chart.
+
 Retain a one-tile border around rock bodies. An absent tile rules out
 the entire contact search. An empty border tile still needs the ordinary
 nine tiles in their original order. A new body can fill it while the

@@ -155,7 +155,7 @@ namespace Labyrinth.Rendering
             return Min(1, on);
         }
 
-        static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+        static long Key(int x, int z) => ((long)x << 32) | unchecked((uint)z * 397u);
         static long Key(Point p) => Key((int)Floor(p.X / Tile), (int)Floor(p.Z / Tile));
         static List<T> Listed<T>(Dictionary<long, List<T>> map, long key)
         {

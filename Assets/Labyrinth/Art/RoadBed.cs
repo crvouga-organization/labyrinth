@@ -103,7 +103,7 @@ namespace Labyrinth.Art
             }
         }
 
-        static long Key(int x, int z) => ((long)z << 32) | (uint)x;
+        static long Key(int x, int z) => ((long)z << 32) | unchecked((uint)x * 397u);
         static int Cell(float x) => (int)Floor(x/Tile);
 
         RoadBed(IIsland island)

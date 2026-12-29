@@ -57,7 +57,7 @@ namespace Labyrinth.Rendering
         }
         const float Square = 8;
         readonly Dictionary<long, List<Solid>> solids = new Dictionary<long, List<Solid>>();
-        static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+        static long Key(int x, int z) => ((long)x << 32) | unchecked((uint)z * 397u);
 
         public AnimalPlaces(IIsland island, RunPlan plan, CancellationToken token = default)
         {
