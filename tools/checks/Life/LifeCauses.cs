@@ -268,6 +268,31 @@ namespace Labyrinth.Checks
             Require(here.Distance(to) <= 0.10f, "the longer walk missed its destination");
         }
 
+        static void SweptShoulders(FieldIsland site)
+        {
+            var ground = new Ground(site, false);
+            const float load = 0.32f;
+            // Sweep parallel to a trunk and the east face of the spur
+            // across several cells. Both endpoints clear the obstacle.
+            // A millimetre on either side must decide the actual contact.
+            void Pass(Point edge, float length, float above)
+            {
+                Point along = new Point(0, length);
+                Point inside = edge + new Point(load - .001f, 0);
+                Point outside = edge + new Point(load + .001f, 0);
+                Point a = inside - along, b = inside + along;
+                Require(!ground.Blocked(a, a, load) && !ground.Blocked(b, b, load) &&
+                        ground.Blocked(a, b, load) && ground.Blocked(b, a, load) &&
+                        !ground.Blocked(a, b, load, above) &&
+                        !ground.Blocked(outside - along, outside + along, load),
+                        "a bin boundary or slack changed the swept clearance");
+            }
+            var post = site.Trees[1];
+            Pass(post.At + new Point(post.Height * .024f, 0), 5, site.Sample(post.At).Y + post.Height + 1);
+            var spur = site.Walls[site.Plots.Count];
+            Pass(spur.Center + new Point(spur.Half.X, 0), spur.Half.Z + 1, spur.Top + 1);
+        }
+
         static void SampledWalks(FieldIsland site)
         {
             var ground = new Ground(site, true);
@@ -492,6 +517,7 @@ namespace Labyrinth.Checks
             ClosedCourt(fixture);
             RoadAcrossStream(fixture);
             RepeatBlockedWalk(site);
+            SweptShoulders(site);
             SampledWalks(site);
             GardenRipening(site);
             GardenBank(fixture, site);

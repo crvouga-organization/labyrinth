@@ -369,6 +369,18 @@ When the distance table fills, discard its turns with it. The elbow in
 `ClosedCourt` checks the estimate, a changed first bend in a private
 copy and the arrival of a bystander.
 
+Each fixed obstacle has one immutable shape. The 8 m cells it touches
+share a reference to it. Before testing a step or sight line, expand the
+segment's horizontal bounds by the actual radius. Use those bounds to
+find the same cells. Inside them, a [broad-phase overlap test](https://developer.nvidia.com/gpugems/gpugems3/part-v-physics-simulation/chapter-32-broad-phase-collision-detection-cuda)
+can rule out round posts and axis-aligned boxes. Give this rejection an
+extra centimetre for coordinate rounding. Only the detailed contact
+test decides whether the walker fits. Angled fences and jointed stone
+always use that test. `SweptShoulders` checks a loaded step across cells
+in both directions, a high line of sight and a millimetre on either side
+of the clearance. To compare work, count every candidate, run the detailed
+test even on rejected candidates and check the saved village at dawn.
+
 A fallen trunk can support the far end of a planning edge while its side still blocks a shoulder at ground level. Near the surveyed stem, test the first step from rest (2.6 mm at 30 Hz) and a 35 mm walking step even on dry ground. The longer stride used to judge shallow water cannot override a timber collision on the actual step. `life --families` checks those sweeps for workers and kin, including the extra basket clearance.
 
 For a late shipment on a layered chart, budget a loaded route to the customer and an empty one home. Keep the same allowance for turns, wet slopes and queues when the measured route takes a detour. Once loaded, the carrier delivers even if the appointment slips into night. The missed appointment and delay survive a restart.
