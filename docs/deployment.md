@@ -38,7 +38,9 @@ The required [PR job](../.github/workflows/pr.yml) runs the game, presentation,
 package, Worker and recovery checks in one checkout. Before merging into
 main, bring the branch up to date and verify that `check`, every CodeQL
 language analysis (currently C#, JavaScript/TypeScript and Python) and the
-combined `CodeQL` result have passed on the latest commit. A missing or
+combined `CodeQL` result have passed on the latest commit. The analyses run
+from [codeql.yml](../.github/workflows/codeql.yml). Leave GitHub's default
+CodeQL setup off, since it refuses results from that file. A missing or
 pending result still blocks the merge.
 
 [Expedition](../.github/workflows/verify.yml)
