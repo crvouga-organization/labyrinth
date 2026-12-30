@@ -277,7 +277,7 @@ class Delivery(unittest.TestCase):
                                              HANDOFF=digest, DRAFT="99", RUNNER_ARCH="X64",
                                              RUNNER_ENVIRONMENT="self-hosted"))
                 self.enterContext(patch.object(browser_release, "ROOT", self.root))
-                head = self.enterContext(patch.object(browser_release.publisher, "check_head"))
+                head = self.enterContext(patch.object(browser_release.publisher, "check_main"))
                 upload = self.enterContext(patch.object(browser_release.publisher, "upload",
                     side_effect=lambda state, folder, checkpoint: state.update(draft=99)))
                 self.assertEqual(browser_release.ci_plan(self.source), plan)
@@ -292,8 +292,8 @@ class Delivery(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Wrong handoff draft"):
                     browser_release.restore(self.source, destination)
                 draft["author"]["login"] = "github-actions[bot]"
-                head.side_effect = ValueError("Protected main changed")
-                with self.assertRaisesRegex(ValueError, "main changed"):
+                head.side_effect = ValueError("The release is no longer on main")
+                with self.assertRaisesRegex(ValueError, "no longer on main"):
                     browser_release.restore(self.source, destination)
                 head.side_effect = None
                 for change in (dict(GITHUB_RUN_ATTEMPT="3"), dict(LABYRINTH_PREVIOUS_RELEASE_ID="721002"),

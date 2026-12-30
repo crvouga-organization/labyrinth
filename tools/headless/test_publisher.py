@@ -46,10 +46,19 @@ class PublisherTest(unittest.TestCase):
             p.upload(dict(revision=self.sha, id=7001, draft=8), self.handoff, lambda _: None)
         self.run_cmd.assert_not_called()
 
-    def test_changed_main_is_refused(self):
-        self.api.return_value = dict(protected=True, commit=dict(sha="c" * 40))
+    def test_a_release_survives_later_merges_but_not_leaving_main(self):
+        def check(status, base=self.sha, protected=True):
+            self.api.side_effect = [dict(protected=protected),
+                                    dict(status=status, merge_base_commit=dict(sha=base))]
+            p.check_main(self.sha)
+
+        check("identical")
+        check("ahead")
+        for case in (("diverged", "c" * 40), ("behind", "c" * 40), ("ahead", "c" * 40), ("ahead", self.sha, False)):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                check(*case)
         with self.assertRaises(ValueError):
-            p.check_head(self.sha)
+            p.check_main("main")
 
     def test_ci_requires_live_room_directory_and_expected_package(self):
         live = self.enterContext(patch.object(p, "live"))

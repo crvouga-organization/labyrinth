@@ -195,7 +195,7 @@ def ci_restore(source, directory, plan):
 
 def ci_upload(source, directory, plan):
     require(os.environ["GITHUB_EVENT_NAME"] == "push", "Only push builds enter private intake")
-    publisher.check_head(source.revision)
+    publisher.check_main(source.revision)
     handoff = directory / "handoff"
     require(inventory(handoff)[1] == os.environ["HANDOFF"], "Changed build before upload")
     state = plan.copy()
@@ -235,7 +235,7 @@ def restore(source, directory):
         # The current run cannot be completed yet. Its successful reservation
         # and build jobs supply the plan and digest directly through needs.
         plan = ci_plan(source, builder=False)
-        publisher.check_head(source.revision)
+        publisher.check_main(source.revision)
     else:
         require(env["GITHUB_EVENT_NAME"] == "workflow_dispatch", "Expected an explicit publication request")
         plan = reservation(source, env["RESERVATION"])
