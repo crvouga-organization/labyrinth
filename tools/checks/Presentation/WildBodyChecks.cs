@@ -92,8 +92,27 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckWildHinges()
+        {
+            var pivot = new Vector3(.11f, -.27f, .46f);
+            var offset = new Vector3(-.08f, .13f, .23f);
+            for (int mask = 0; mask < 8; mask++)
+            {
+                float pitch = (mask & 1) == 0 ? 0 : -.78f;
+                float yaw = (mask & 2) == 0 ? 0 : 1.15f;
+                float roll = (mask & 4) == 0 ? 0 : -.31f;
+                var joint = WildBody.Hinge(pivot, pitch, yaw, roll);
+                var turned = Vector3.Transform(offset, Quaternion.CreateFromYawPitchRoll(yaw, pitch, roll));
+                Require(Vector3.Distance(Vector3.Transform(pivot, joint), pivot) < 1e-6f &&
+                        Vector3.Distance(Vector3.Transform(pivot + offset, joint), pivot + turned) < 1e-6f &&
+                        Vector3.Distance(Vector3.TransformNormal(offset, joint), turned) < 1e-6f,
+                        $"wild joint moved its pivot or changed turn order for axes {mask}");
+            }
+        }
+
         static void CheckWildBodies()
         {
+            CheckWildHinges();
             CheckAllocationCounter();
             CheckRooting();
             var trials = new List<(WildBody model, WildPose rest, AnimalSkin.Frame[] target)>();

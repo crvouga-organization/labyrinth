@@ -1,6 +1,10 @@
 using System;
 using System.IO;
 using System.Security.Cryptography;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Threading;
+using System.Threading.Tasks;
+#endif
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Session
@@ -72,31 +76,46 @@ namespace Labyrinth.Session
 
         public RoomChart(ulong seed, byte[] bytes) : this(seed, bytes, false) { }
 
-        RoomChart(ulong seed, byte[] bytes, bool owned)
+        RoomChart(ulong seed, byte[] bytes, bool owned, byte[] computed = null)
         {
             if (bytes == null || bytes.Length == 0 || bytes.Length > Rules.ChartLimit)
                 throw new InvalidDataException("Invalid chart length.");
             Seed = seed;
             Data = owned ? bytes : (byte[])bytes.Clone();
-            Hash = RoomBytes.Hash(Data);
+            Hash = computed ?? RoomBytes.Hash(Data);
         }
 
         // The transfer and cache readers own freshly allocated buffers. Verify
         // those once without keeping a second full chart alive at admission.
         internal static RoomChart Received(ulong seed, byte[] bytes, byte[] digest)
+            => new RoomChart(seed, bytes, true).Check(digest);
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // The socket owns the freshly inflated bytes and computes their
+        // digest together. Keep it independent of the authority's offer.
+        internal static async Task<RoomChart> Receive(RoomSocket socket, ulong seed, byte[] data,
+                                                      int length, byte[] expected, CancellationToken token)
         {
-            var chart = new RoomChart(seed, bytes, true);
-            if (!chart.Digest.Span.SequenceEqual(digest)) throw new InvalidDataException("Room chart digest mismatch.");
-            return chart;
+            var (bytes, digest) = await socket.Expand(data, length, token);
+            return new RoomChart(seed, bytes, true, digest).Check(expected);
+        }
+#endif
+
+        RoomChart Check(byte[] expected)
+        {
+            if (!Digest.Span.SequenceEqual(expected)) throw new InvalidDataException("Room chart digest mismatch.");
+            return this;
         }
 
-        internal void Verify(Action<ulong, byte[]> verify)
+        internal void Verify(Action<ulong, byte[]> verify) => verify(Seed, ForReader());
+
+        internal byte[] ForReader()
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            verify(Seed, Data); // a browser publishes nothing, and has no room for a second copy
+            return Data; // a browser publishes nothing, and has no room for a second copy
 #else
             // Do not let a decoder retain a writable alias to the published bytes.
-            verify(Seed, Bytes.ToArray());
+            return Bytes.ToArray();
 #endif
         }
 

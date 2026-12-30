@@ -105,6 +105,19 @@ test("when clips overlap only their union covers the context clock", () => {
   assert.deepEqual(coverage([], 1, 2), { unscheduledMs: 1000, longestUnscheduledMs: 1000, ...plain });
 });
 
+test("a slow context can deliver every scheduled sample and still miss wall time", () => {
+  const audio = stereo(() => {});
+  audio.push(0, 48_000, Buffer.alloc(4800 * 4));
+  const stats = audio.summary({ startMs: 10_000, endMs: 10_550, origin: .95, until: 1.1,
+    rate: 48_000, scheduled: [[1, .1]] });
+  assert.equal(stats.startMs, 10_050);
+  assert.equal(Math.round(stats.contextMs), 100);
+  assert.equal(Math.round(stats.contextShortfallMs), 400);
+  assert.equal(stats.unscheduledMs, 0);
+  assert.equal(stats.shortfallMs, 400);
+  assert.equal(stats.durationMismatch, true);
+});
+
 test("a browser clock correction does not delete or repeat captured samples", () => {
   const audio = stereo(() => {});
   const block = Buffer.alloc(128 * 4, 1);

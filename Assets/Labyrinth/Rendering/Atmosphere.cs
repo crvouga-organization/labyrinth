@@ -141,6 +141,15 @@ namespace Labyrinth.Rendering
             Cabin = Wing + 1, Hatch = Cabin + 1, Levels = Hatch + 1, Awning = Levels + 1, Keel = Awning + 1;
         public readonly Vector4[] Values = new Vector4[Keel + 1];
 
+        // LampLight and LampGlint ramp from zero between .30 and .42 of
+        // the exposure. Fire and the luminous parts of a lamp stay visible.
+        public bool LampsContribute => Values[Wet].Z > .30f;
+
+        // What lies on surfaces stays with the island. A passing front
+        // changes how much falls, even when the snow underfoot remains.
+        public bool SnowOrAsh { get; private set; }
+        internal static bool Deposits(in ThemeCard card) => card.Snow + card.Ash > 0;
+
         // The sun is drawn a little larger and dimmer than it is.
         const float SunPower = 20, MoonPower = .052f, Tipped = .38f;
         static readonly Vector3 Weigh = new Vector3(.2126f, .7152f, .0722f);
@@ -152,6 +161,7 @@ namespace Labyrinth.Rendering
         // The rules read the same card.
         public void Settle(in ThemeCard card)
         {
+            SnowOrAsh = Deposits(card);
             Values[Land] = new Vector4(card.Snow, card.Ash, 1, card.Cold ? 1 : 0);
             murk = card.Mist;
             litMist = -1;
@@ -298,10 +308,6 @@ namespace Labyrinth.Rendering
                 up = up * calm + thrown;
                 side = side * calm + thrown * 1.4f;
             }
-            Vector3 fall = up + key * MathF.Max(0, toward.Y);
-            // The colour of the ground comes back up. Snow lights a face from below.
-            Vector3 down = fall * Vector3.Lerp(Vector3.Lerp(new Vector3(.19f, .165f, .125f), new Vector3(.15f, .145f, .14f), Values[Land].Y), new Vector3(.58f, .61f, .66f), snow);
-
             // Expose for a grey card lying on the ground. The eye follows
             // the light most of the way down, so dusk is dim and night is dark.
             // Under a low sun the card is tipped towards it. Lying flat it saw
@@ -312,6 +318,20 @@ namespace Labyrinth.Rendering
             // A storm should feel dark, not like a grey noon.
             expose *= 1 + .42f * gold;
             expose *= (1 - .30f * rain) * (1 - .22f * smoke) * (1 - .14f * snow);
+
+            // At night the eye has run out of exposure. Preserve the cool
+            // skylight on stone in shadow without flaring every lantern.
+            // Limit the extra diffuse light to .026 in sky radiance units.
+            if (dark > 0)
+            {
+                float lift = dark * MathF.Min(3.5f, .026f / MathF.Max(.001f, Vector3.Dot(up, Weigh)));
+                up *= 1 + lift;
+                side *= 1 + lift;
+                if (!day) key *= 1 + .35f * dark;
+            }
+            Vector3 fall = up + key * MathF.Max(0, toward.Y);
+            // The colour of the ground comes back up. Snow lights a face from below.
+            Vector3 down = fall * Vector3.Lerp(Vector3.Lerp(new Vector3(.19f, .165f, .125f), new Vector3(.15f, .145f, .14f), Values[Land].Y), new Vector3(.58f, .61f, .66f), snow);
             Values[Sun] = new Vector4(toward, day ? 1 : 0);
             Values[Key] = new Vector4(key * expose, Rules.Clamp(.35f * cover + .2f, 0, 1) * (1 - rain));
             Values[Up] = new Vector4(up * expose, SunPower * expose);

@@ -174,6 +174,69 @@ namespace Labyrinth.Checks
             Require(Try(Array.Empty<Neighbour>()) && waiting.Count == 1, "the last basket left but the lane stayed blocked");
         }
 
+        static void ClosedCourt(JsonElement fixture)
+        {
+            // A basket closes the only entrance from a wide bank. Walkers
+            // at different distances have to wait on the same side.
+            Point bank = new Point(170, -280);
+            var site = new FieldIsland(fixture, channel: p =>
+                p.Z - bank.Z > 7.25f || p.Z - bank.Z > .6f && MathF.Abs(p.X - bank.X) > .68f);
+            var search = new PedestrianSearch(new Ground(site, false), site);
+            var path = new Footpath { Stalled = 50 * Rules.Hz };
+            var second = new Footpath { Stalled = path.Stalled };
+            var queue = new[] { new Neighbour(bank + new Point(0, 2.5f), .69f, false) };
+            Point goal = bank + new Point(0, 5.25f);
+            bool Plan(Footpath walk, Point at) => search.Plan(walk, at, goal, .12f, .315f, queue, 1.2f);
+            void Wait(Footpath walk, Point at)
+            {
+                int samples = site.Samples;
+                Require(!Plan(walk, at) && walk.Waiting && walk.Count == 0, "entered the occupied court");
+                int work = site.Samples - samples;
+                Require(work < 5000, $"searched the open bank for a closed court ({work} samples)");
+            }
+            Wait(path, bank);
+            Wait(second, bank - new Point(0, 1));
+            int prior = site.Samples;
+            Require(!Plan(path, bank) && site.Samples - prior < 20, "one walker displaced another's blocked approach");
+            queue[0] = new Neighbour(bank + new Point(.92f, .4f), .69f, true);
+            Require(Plan(path, bank) && path.Count == 1, "the entrance cleared but the walker stayed outside");
+
+            // An identical queue on a different site still leaves room
+            // to pass beside the basket.
+            var wide = new FieldIsland(fixture);
+            search = new PedestrianSearch(new Ground(wide, false), wide);
+            queue[0] = new Neighbour(bank + new Point(0, 2.5f), .69f, false);
+            Require(Plan(second, bank - new Point(0, 1)) && second.Count > 1, "a new bank inherited the failed walk");
+
+            // Near a shoulder the first step may separate, never close
+            // the gap. Reversing that test would seal this dry elbow.
+            var elbow = new FieldIsland(fixture, channel: p =>
+                p.Z < bank.Z || p.Z > bank.Z + 3.15f || p.X < bank.X - .15f || p.X > bank.X + 3.2f ||
+                p.X > bank.X + .15f && p.Z < bank.Z + 2.85f);
+            search = new PedestrianSearch(new Ground(elbow, false), elbow);
+            goal = bank + new Point(3, 3);
+            queue[0] = new Neighbour(bank - new Point(0, .3f), .69f, false);
+            Require(Plan(path, bank) && path.Count > 1, "a walker could not step away from a shoulder to round the turn");
+            Require(path.Count == 2 && path.Points[0].Equals(bank + new Point(0, 3)),
+                    "the turn moved when searching from the other end");
+
+            // Estimate and departure must agree. The worker keeps a
+            // private copy of the route and still sees a new obstruction.
+            Point turn = path.Points[0], end = path.Points[1];
+            float length = search.Metres(bank, goal, .12f, .315f);
+            Require(length == bank.Distance(turn) + turn.Distance(end), "estimated another walk at the elbow");
+            prior = elbow.Samples;
+            for (int i = 0; i < 2; i++)
+            {
+                path.Points[0] = default;
+                Require(search.Plan(path, bank, goal, .12f, .315f, default, 1.2f) && path.Count == 2 &&
+                        path.Points[0].Equals(turn) && path.Points[1].Equals(end) && elbow.Samples == prior,
+                        "lost the measured turns before departure");
+            }
+            queue[0] = new Neighbour(bank + new Point(0, 1.5f), .69f, false);
+            Require(!Plan(path, bank), "the empty street estimate took the walker through a new queue");
+        }
+
         static void CrossingQueue(FieldIsland site)
         {
             // The only dry shortcut across the stream is occupied.
@@ -203,6 +266,31 @@ namespace Labyrinth.Checks
                 here = next;
             }
             Require(here.Distance(to) <= 0.10f, "the longer walk missed its destination");
+        }
+
+        static void SweptShoulders(FieldIsland site)
+        {
+            var ground = new Ground(site, false);
+            const float load = 0.32f;
+            // Sweep parallel to a trunk and the east face of the spur
+            // across several cells. Both endpoints clear the obstacle.
+            // A millimetre on either side must decide the actual contact.
+            void Pass(Point edge, float length, float above)
+            {
+                Point along = new Point(0, length);
+                Point inside = edge + new Point(load - .001f, 0);
+                Point outside = edge + new Point(load + .001f, 0);
+                Point a = inside - along, b = inside + along;
+                Require(!ground.Blocked(a, a, load) && !ground.Blocked(b, b, load) &&
+                        ground.Blocked(a, b, load) && ground.Blocked(b, a, load) &&
+                        !ground.Blocked(a, b, load, above) &&
+                        !ground.Blocked(outside - along, outside + along, load),
+                        "a bin boundary or slack changed the swept clearance");
+            }
+            var post = site.Trees[1];
+            Pass(post.At + new Point(post.Height * .024f, 0), 5, site.Sample(post.At).Y + post.Height + 1);
+            var spur = site.Walls[site.Plots.Count];
+            Pass(spur.Center + new Point(spur.Half.X, 0), spur.Half.Z + 1, spur.Top + 1);
         }
 
         static void SampledWalks(FieldIsland site)
@@ -426,8 +514,10 @@ namespace Labyrinth.Checks
             PierCrossing(site);
             CrossingQueue(site);
             PassingPlace(fixture);
+            ClosedCourt(fixture);
             RoadAcrossStream(fixture);
             RepeatBlockedWalk(site);
+            SweptShoulders(site);
             SampledWalks(site);
             GardenRipening(site);
             GardenBank(fixture, site);

@@ -7,9 +7,11 @@ namespace Labyrinth.Session
 {
     // Single-threaded rooms poll once per display frame. The input producer
     // must check credit before numbering a command or consuming a button edge.
+    // After each accepted reply, let the display retain its immutable
+    // snapshot before another reply replaces it in the same poll.
     public interface IPacedRoom : IPlaySession
     {
-        void PollFrame();
+        void PollFrame(Action afterReply);
         bool CanAdvance { get; }
     }
 
@@ -23,24 +25,33 @@ namespace Labyrinth.Session
             readonly Func<byte[], bool> send;
             readonly Func<byte[]> poll;
             readonly Action<RoomFrame> accepted;
+            readonly RoomDelta.DecodeBuffers buffers;
+            readonly Func<RoomFrame, bool> prepareRun;
             readonly Queue<Command> sent = new Queue<Command>();
             readonly Queue<byte[]> buffered = new Queue<byte[]>();
             Command? waiting;
+            RoomFrame? preparing;
             byte[] damaged;
             bool requested, draining;
 
             internal RoomWindow(RoomClient client, Func<byte[], bool> send, Func<byte[]> poll,
-                                Action<RoomFrame> accepted)
+                                Action<RoomFrame> accepted, RoomDelta.DecodeBuffers buffers = null,
+                                Func<RoomFrame, bool> prepareRun = null)
             {
                 this.client = client;
                 this.send = send;
                 this.poll = poll;
                 this.accepted = accepted;
+                this.buffers = buffers;
+                this.prepareRun = prepareRun;
                 client.Begin();
             }
 
             internal bool Pending => waiting.HasValue || sent.Count != 0;
-            internal bool CanAdvance => !draining && !waiting.HasValue && damaged == null;
+            // The socket has already answered while the browser is
+            // fitting this reply. Only charge silence while waiting on it.
+            internal bool WaitingForSocket => Pending && !preparing.HasValue;
+            internal bool CanAdvance => !draining && !waiting.HasValue && damaged == null && !preparing.HasValue;
 
             internal void Submit(Command input)
             {
@@ -74,7 +85,7 @@ namespace Labyrinth.Session
                 return packet;
             }
 
-            internal void Pump()
+            internal void Pump(Action afterReply = null)
             {
                 // Keep expensive snapshot decoding bounded on a single
                 // display frame, including the first frame after a freeze.
@@ -82,11 +93,12 @@ namespace Labyrinth.Session
                 while (sent.Count > 0 && budget-- > 0)
                 {
                     RoomFrame next;
-                    if (damaged == null)
+                    if (preparing.HasValue) next = preparing.Value;
+                    else if (damaged == null)
                     {
                         byte[] packet = buffered.Count == 0 ? Read() : buffered.Dequeue();
                         if (packet == null) break;
-                        if (!RoomDelta.TryRead(packet, client.Frame, out next))
+                        if (!RoomDelta.TryRead(packet, client.Frame, out next, buffers: buffers))
                         {
                             damaged = packet;
                             continue;
@@ -114,7 +126,21 @@ namespace Labyrinth.Session
                         damaged = null;
                         requested = false;
                     }
+                    if (next.Run != client.Frame.Run && prepareRun != null)
+                    {
+                        // Hold both the command and the decoded bytes until
+                        // the new island fits. Reading another delta would
+                        // reuse their buffer and the wrong base snapshot.
+                        if (!preparing.HasValue) CheckOrder(client.Frame, next, sent.Peek());
+                        if (!prepareRun(next))
+                        {
+                            preparing = next;
+                            return;
+                        }
+                        preparing = null;
+                    }
                     accepted(client.Accept(next, sent.Dequeue()));
+                    afterReply?.Invoke();
                     // Once full, let the backlog fall before producing fresh
                     // movement. One reply per tick otherwise keeps it full.
                     if (sent.Count <= RoomDelta.InFlight / 2) draining = false;

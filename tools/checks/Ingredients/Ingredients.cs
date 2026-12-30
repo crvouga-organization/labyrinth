@@ -27,7 +27,20 @@ namespace Labyrinth.Checks
             }
             Require(people.Count > 0, "inhabited port for the loading check");
             var view = new PlaySnapshot { Island = island, Run = 3, Actors = people };
-            var scene = Task.Run(() => new SceneAssets(view, game, district, default)).GetAwaiter().GetResult();
+            var scene = Task.Run(() =>
+            {
+                SceneAssets ready = null;
+                int pauses = 0;
+                foreach (var step in SceneAssets.Steps(view, game, district, default))
+                {
+                    Require(ready == null, "the scene became visible before its last step");
+                    if (step == null) ++pauses;
+                    ready = step;
+                }
+                Require(ready != null && pauses >= 3 && ready.Inspector != null && ready.Animals != null &&
+                        ready.SpearSpace != null, "partly fitted scene");
+                return ready;
+            }).GetAwaiter().GetResult();
             Require(ReferenceEquals(scene.Island, island) && ReferenceEquals(scene.Game, game) &&
                     scene.Run == view.Run && scene.Residents.Count == people.Count, "admitted scene");
             Require(scene.Chunks.Count == district.Count &&
@@ -38,17 +51,17 @@ namespace Labyrinth.Checks
                 Require(outfit.Shape.Identity == person.Identity.Face &&
                         outfit.Shape.Height == person.Identity.Height, "resident body from the measured home");
             }
-            Reject(() => new SceneAssets(view, game, Array.Empty<Chunk>(), default), "empty island");
+            Reject(() => SceneAssets.Load(view, game, Array.Empty<Chunk>(), default), "empty island");
             try
             {
-                new SceneAssets(view, game, district, new CancellationToken(true));
+                SceneAssets.Load(view, game, district, new CancellationToken(true));
                 throw new InvalidDataException("A cancelled scene reached presentation.");
             }
             catch (OperationCanceledException) { }
             var missing = new PlaySnapshot { Island = island, Actors = new[] {
                 new ActorPose(people[0].Id, ActorKind.Resident, default, default, default)
             } };
-            Reject(() => new SceneAssets(missing, game, district, default), "missing resident identity");
+            Reject(() => SceneAssets.Load(missing, game, district, default), "missing resident identity");
         }
 
         static void IngredientChecks(string[] args)
@@ -64,18 +77,45 @@ namespace Labyrinth.Checks
                 Require(file.Exists && file.Length > 0 && file.Length <= limit, "ingredient size");
                 return File.ReadAllBytes(file.FullName);
             }
+            var interrupted = IngredientLibrary.Open(Read, args[2]);
+            using (var parts = interrupted.LoadSteps("flagship").GetEnumerator())
+                Require(parts.MoveNext() && parts.Current == null && parts.MoveNext() && parts.Current == null,
+                    "pay for the ship and its first model separately");
+            var ship = interrupted.LoadSteps("flagship").Last();
+            Require(ship != null && reads == 3 && ReferenceEquals(ship, interrupted.Load("flagship")) && reads == 3,
+                "discard a partial family and publish a complete one exactly once");
+            reads = 0;
             var library = IngredientLibrary.Open(Read, args[2]);
-            Require(reads == 1 && library.Entries.Count == 12, "mount only the ingredient index");
+            Require(reads == 1 && library.Entries.Count == 13, "mount only the ingredient index");
             foreach (var info in library.Entries)
-                Require(ReferenceEquals(library.Load(info.Family), library.Load(info.Family)), "reuse the decoded parts");
+                Require(ReferenceEquals(library.LoadSteps(info.Family).Last(), library.Load(info.Family)), "reuse the decoded parts");
             Require(reads == 1 + library.Entries.Count, "one read per family");
             WeatheringChecks.Run(library);
+            Unpacking.Run(library);
             Require(reads == 1 + library.Entries.Count, "preloaded textures are served from memory");
             var root = Path.GetFullPath(args[1]);
+            using (var stop = new CancellationTokenSource())
+            using (var steps = PlayerAssets.Steps(library, PeopleBytes, stop.Token).GetEnumerator())
+            {
+                for (int i = 0; i < Rules.Crew; i++)
+                    Require(steps.MoveNext() && steps.Current == null, "published a crew during fitting");
+                stop.Cancel();
+                try
+                {
+                    steps.MoveNext();
+                    throw new InvalidDataException("Kept fitting a cancelled crew.");
+                }
+                catch (OperationCanceledException) { }
+            }
             var game = PlayerAssets.Load(root, args[2], PeopleBytes, CancellationToken.None);
+            for (int seat = 0; seat < Rules.Crew; seat++)
+                foreach (var armour in new[] { Ware.None, Ware.Jerkin, Ware.Mail })
+                    Require(game.Crew(seat, armour).Figure == game.Figure, "missing crew equipment");
             DistrictChecks.Run(library, (island, chunks) => CheckScene(game, island, chunks));
             Require(reads == 1 + library.Entries.Count, "fitting a district reopened shared content");
             Reject(() => PlayerAssets.Load(root, new string('0', 64), PeopleBytes, default), "wrong packaged art digest");
+            CheckBakedFoes(game.Library);
+            CheckRefusals(root, args[2]);
             using (var cancellation = new CancellationTokenSource())
             {
                 cancellation.Cancel();

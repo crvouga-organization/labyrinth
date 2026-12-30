@@ -395,12 +395,42 @@ namespace Labyrinth.Checks
                 var bay = plan.Maze.Bays[i];
                 if (bay.Depth < 0 || plan.AreaOf(i) != AreaKind.Flood) continue;
                 var water = Court.Torrent(plan, i, island);
+                int n = (int)Maze.Pitch;
+                Require(water.Corners.Length == (n + 1) * (n + 1) && water.Faces.Length == 6 * n * n,
+                        $"seed {plan.Seed} has an incomplete flood in court {i}");
+                int face = 0;
+                for (int z = 0; z < n; z++)
+                for (int x = 0; x < n; x++)
+                {
+                    int a = z * (n + 1) + x, b = a + n + 1;
+                    Require(water.Faces[face] == a && water.Faces[face + 1] == b && water.Faces[face + 2] == a + 1 &&
+                            water.Faces[face + 3] == a + 1 && water.Faces[face + 4] == b && water.Faces[face + 5] == b + 1,
+                            $"seed {plan.Seed} left a gap at {x},{z} of flood {i}");
+                    face += 6;
+                }
                 float Y(float x, float z) => island.Sample(bay.At + new Point(x, z)).Y;
                 Point down = new Point(Y(-1, 0) - Y(1, 0), Y(0, -1) - Y(0, 1));
                 Point push = down.Squared < .002f ? Maze.Ways[i & 3] : down.Unit;
                 foreach (var c in water.Corners)
                 {
                     Point off = new Point(c.Position.X, c.Position.Z);
+                    float level = Y(off.X, off.Z);
+                    Require(c.Position.Y == level - bay.Y, $"seed {plan.Seed} altered the bed of flood {i}");
+                    // Read the original boxes, including the last 20 cm
+                    // beyond the one-metre contact margin.
+                    if (off.X == 0 || off.Z == 0)
+                    {
+                        Point world = bay.At + off;
+                        float gap = 1.2f;
+                        foreach (var box in plan.Built.All)
+                            if (box.Bay == i && box.Top > level + RunRules.SurgeDeep)
+                                gap = MathF.Min(gap, box.Gap(world));
+                        float wild = Rules.Unit(plan.Seed ^ 0x746f7272656e74,
+                            (ulong)((int)MathF.Round(world.X) * 4096 + (int)MathF.Round(world.Z) + (1 << 24)));
+                        float rim = MathF.Max(MathF.Abs(off.X), MathF.Abs(off.Z));
+                        float foam = .12f + .38f * wild * wild + .5f * (1.2f - gap) / 1.2f + (rim > 5.4f ? .2f : 0);
+                        Require(c.White == (byte)(255 * Rules.Clamp(foam, 0, 1)), $"seed {plan.Seed} misplaced foam at {world}");
+                    }
                     if (off.Squared == 0)
                         Require(new Point(c.WayX - 128, c.WayZ - 128).Unit.Dot(push) > .999f &&
                                 MathF.Abs(c.Position.Y + bay.Y + c.Deep - Y(0, 0) - RunRules.SurgeDeep) < .0001f,

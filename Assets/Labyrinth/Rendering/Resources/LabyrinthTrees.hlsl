@@ -143,11 +143,6 @@ half3 LeafMirror(float3 p, float3 n)
     float3 back = reflect(normalize(p - _WorldSpaceCameraPos), n);
     return Dome(back, 5) * saturate(1 + 2.2 * back.y) + _LabDown.rgb * saturate(-2 * back.y);
 }
-half3 LeafAir(half3 color, half4 air, float3 p)
-{
-    [branch] if (_LabSwell.w > 0) return Through(color, p);     // the eye is under water
-    return color * air.w + air.rgb;
-}
 
 // All light on a leaf but that of the lamps: what Shine gives, and more that
 // has gone through leaves. Every leaf of a wood runs this, so each angle is

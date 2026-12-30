@@ -13,6 +13,7 @@ namespace Labyrinth.Checks
             {
                 var random = new Random(386);
                 var encoder = new RoomDelta();
+                var buffers = new RoomDelta.DecodeBuffers();
                 foreach (int size in new[] { 1, 8, 13, 63, 64, 65, 1024, 2832, 16384, RoomLimits.Snapshot })
                 {
                     var original = new byte[size];
@@ -26,6 +27,9 @@ namespace Labyrinth.Checks
                             RoomDelta.TryRead(packet, initial, out var actual, full) &&
                             actual.Tick == 1 && actual.Ack == 4 && actual.Bytes.AsSpan().SequenceEqual(bytes),
                             "lossy delta or unbounded frame");
+                        Array.Fill(buffers.Other(initial.Bytes, bytes.Length), (byte)0xff);
+                        Require(RoomDelta.TryRead(packet, initial, out var borrowed, full, buffers) &&
+                            borrowed.Bytes.AsSpan().SequenceEqual(bytes), "stale bytes in a reused browser frame");
                     }
 
                     Check(original);
@@ -48,6 +52,18 @@ namespace Labyrinth.Checks
                 var target = new RoomFrame(4, 4, 0, new byte[1024]);
                 target.Bytes[520] = 1;
                 var patch = encoder.Encode(basis, target);
+                // A failed decode may dirty the other buffer. It must never
+                // change the last confirmed update or an owned frame.
+                Require(RoomDelta.TryRead(patch, basis, out var a, buffers: buffers), "first display frame");
+                var back = new RoomDelta().Encode(target, basis);
+                Require(RoomDelta.TryRead(back, a, out var b, buffers: buffers), "second display frame");
+                var bad = (byte[])patch.Clone();
+                bad[RoomDelta.Header + 1] ^= 1;
+                Require(!RoomDelta.TryRead(bad, b, out _, buffers: buffers) &&
+                    b.Bytes.AsSpan().SequenceEqual(basis.Bytes), "damaged update overwrote its baseline");
+                Require(RoomDelta.TryRead(patch, b, out var c, buffers: buffers) &&
+                    c.Bytes == a.Bytes && c.Bytes != b.Bytes && c.Bytes != target.Bytes &&
+                    c.Bytes.AsSpan().SequenceEqual(target.Bytes), "browser did not alternate its delta buffers");
                 // A repeated view can be identical even with a different
                 // acknowledgement. The wire must not invent either counter.
                 var sameBytes = new RoomFrame(2, 2, 0, basis.Bytes);

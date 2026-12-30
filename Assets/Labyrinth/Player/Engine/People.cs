@@ -14,13 +14,14 @@ namespace Labyrinth.Player
         {
             public readonly BodyMotion Motion;
             public readonly BodyView View;
+            public StandingFeet Feet;
             public SpearObservation Spear;
             public VoiceObservation Voice;
             public HuntHands Hands;
             public HuntBody Body;
             public Drench Drench;
             public bool Seen;
-            public float Owed;          // seconds nobody has watched
+            public ResidentPoses Poses;
 
             public Person(Outfit outfit, Crowd crowd, Material tools, Mesh spear = null)
             {
@@ -65,7 +66,6 @@ namespace Labyrinth.Player
         readonly CommonTable table;
         readonly RenderParams solid;
         readonly DayLife.Held[] held = new DayLife.Held[DayLife.Most];
-        const float Told = 45; // metres at which a mug or a broom can still be made out
         readonly HuntScene hunt;
         readonly SpearSpace space;
         readonly Camera camera;
@@ -126,7 +126,8 @@ namespace Labyrinth.Player
                 // Crew appearance stays with the same seat across landfalls.
                 var dressed = game.Crew(i);
                 var person = crew[i] ??= new Person(dressed, crowd, surface, spearMesh);
-                Supports(frame, sailor.Position, sailor.Y, sailor.Yaw, out var left, out var right);
+                person.Feet.Resolve(current.Island, frame.Launch, frame.Ride, sailor.Position, sailor.Y,
+                                    sailor.Yaw, out var left, out var right);
                 var input = BodyInput.Crew(sailor, velocity, left, right);
                 if (hunt == null || current.Hunt == null)
                     input.Spear = person.Spear.Observe(frame, i, sailor.Position, contacts, space);
@@ -199,17 +200,16 @@ namespace Labyrinth.Player
                     residents.Add(actor.Id, person);
                 }
                 bool carrying = current.Grip == Grip.Resident && current.Holder == actor.Id;
-                // Whoever is behind the player or a hill catches up every fourth frame.
-                if (person.View.Unseen && !carrying && (actor.Pose != DayLife.Drinking || actor.Phase == 0) &&
-                    (Time.frameCount + actor.Id) % 4 != 0)
+                bool near = ResidentPoses.ShowsTools(pose.At, frame.Eye);
+                if (!person.Poses.Due(actor, dt, Time.frameCount, carrying, near, person.View.Unseen,
+                                      person.View.BetweenPoses, out float passed))
                 {
-                    person.Owed += dt;
+                    if (person.Poses.Follow(pose, out var pelvis)) person.View.PlacePelvis(pelvis);
                     person.Seen = true;
                     continue;
                 }
-                float passed = MathF.Min(.1f, dt + person.Owed);
-                person.Owed = 0;
-                Supports(frame, pose.At, pose.Bottom, pose.Yaw, out var left, out var right);
+                person.Feet.Resolve(current.Island, frame.Launch, frame.Ride, pose.At, pose.Bottom,
+                                    pose.Yaw, out var left, out var right);
                 var input = new BodyInput(pose.At, pose.Bottom, pose.Yaw, actor.Velocity, left, right)
                 {
                     Gaze = actor.Attention - pose.At, LoadKg = actor.LoadKg,
@@ -235,16 +235,17 @@ namespace Labyrinth.Player
                                                who.Height, guest.Pose, current.Island);
                     }
                 var shown = person.Solve(input, carrying, frame, passed);
+                person.Poses.Anchor(pose, shown.Pelvis);
                 person.View.Wear(person.Motion.Clothing(worn));
                 person.Draw(shown, null, frame, shade);
-                if (carrying || pose.At.Distance(frame.Eye) > Told) continue;
+                if (carrying || !near) continue;
                 table.Observe(shown, input);
                 int things = DayLife.Have(shown, input, person.Motion.Height, held);
                 for (int k = 0; k < things; k++)
                     Graphics.RenderMesh(solid, chattels[(int)held[k].What], 0, HuntScene.Convert(held[k].At));
             }
             foreach (var cup in table.Cups)
-                if (new Point(cup.At.M41, cup.At.M43).Distance(frame.Eye) <= Told)
+                if (ResidentPoses.ShowsTools(new Point(cup.At.M41, cup.At.M43), frame.Eye))
                     Graphics.RenderMesh(solid, chattels[(int)cup.What], 0, HuntScene.Convert(cup.At));
             foreach (var pair in residents)
             {
@@ -253,55 +254,6 @@ namespace Labyrinth.Player
             }
             foreach (int id in absent) residents.Remove(id);
             absent.Clear();
-        }
-
-        void Supports(in ViewFrame frame, Point at, float bottom, float yaw,
-                      out FootSupport left, out FootSupport right)
-        {
-            var island = frame.Current.Island;
-            if (frame.Launch.Contains(at))
-            {
-                var craft = FootSupport.Boat(frame.Launch, frame.Ride, at);
-                if (MathF.Abs(bottom-craft.Y) < .32f)
-                {
-                    left = right = craft;
-                    return;
-                }
-            }
-            if (harbor.OnShip(at))
-            {
-                var aboard = FootSupport.Ship(harbor, at, bottom);
-                if (MathF.Abs(bottom - aboard.Y) < .32f)
-                {
-                    left = right = aboard;
-                    return;
-                }
-            }
-            if (harbor.OnPier(at) && MathF.Abs(bottom - Harbor.Deck) < .32f)
-            {
-                left = right = FootSupport.Deck(harbor.Ship, 2);
-                return;
-            }
-            var logs = IslandRelief.For(island).Timber;
-            for (int i = 0; i < logs.Count; i++)
-            {
-                var log = logs[i];
-                if (!log.Supports(at, out float y) || y <= island.Sample(at).Y || MathF.Abs(y - bottom) > .08f)
-                    continue;
-                float x = (at - log.Center).Dot(log.Along);
-                float slope = (log.Top(x + .05f) - log.Top(x - .05f)) * 10;
-                left = right = new FootSupport(at, y, log.Along * slope);
-                return;
-            }
-            // Other raised supports take precedence over the bank below.
-            if (island.Port.Bridge.Contains(at) || MathF.Abs(island.Sample(at).Y - bottom) > 0.18f)
-            {
-                left = right = new FootSupport(at, bottom);
-                return;
-            }
-            Point across = Point.Forward(yaw).Right * 0.105f;
-            left = FootSupport.Ground(island, at - across);
-            right = FootSupport.Ground(island, at + across);
         }
 
         public void Dispose()

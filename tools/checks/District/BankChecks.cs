@@ -15,6 +15,7 @@ namespace Labyrinth.Checks
         {
             CaveSection();
             BankRotations();
+            FittedStrips();
             HollowBank();
             var axis = new float[] { 0,1,2,3,4 };
             var faces = new[] { 0,1,3, 3,1,2 };
@@ -47,6 +48,35 @@ namespace Labyrinth.Checks
             System.Array.Clear(wet,0,wet.Length);
             Require(bank.Bearing(p,out _,out _,out depth) && depth == 0 &&
                     !bank.Bearing(default,out _,out _,out _),"invented water or support beyond the fitted bank");
+        }
+
+        // Several groups in one survey cell, a partial final group and a
+        // shared edge. The first triangle along a crease owns its normal.
+        static void FittedStrips()
+        {
+            const int strips = 17;
+            var vertices = new Vertex[2 * (strips + 1)];
+            var triangles = new int[6 * strips];
+            for (int j = 0; j <= strips; j++)
+            {
+                float z = 1 + j / 32f, y = j == strips ? .25f : 0;
+                vertices[2*j] = new Vertex(new V(1,y,z),V.UnitY,0,7);
+                vertices[2*j+1] = new Vertex(new V(2,y,z),V.UnitY,0,7);
+                if (j == strips) break;
+                int k = 6*j, a = 2*j;
+                triangles[k] = a; triangles[k+1] = a+2; triangles[k+2] = a+1;
+                triangles[k+3] = a+1; triangles[k+4] = a+2; triangles[k+5] = a+3;
+            }
+            var axis = new float[] { 0,1,2,3 };
+            var cells = new int[16];
+            cells[6] = triangles.Length;
+            var bank = new Workshop.GroundGrid(new Chunk(0,vertices,triangles),axis,axis,cells,null,null);
+            Require(bank.Bearing(new Point(1.5f,1.5f),out V seam,out V up) && seam.Y == 0 && up == V.UnitY &&
+                    bank.Bearing(new Point(1.5f,1.515625f),out V slope,out V side) && slope.Y == .125f && side.Y < .2f &&
+                    !bank.Bearing(new Point(1.5f,1.75f),out _,out _),"lost a crease, final strip or hole in a dense cell");
+            Require(bank.Lowest(new Point(1.5f,1.53125f),0) == 0 &&
+                    float.IsPositiveInfinity(bank.Lowest(new Point(1.5f,1.75f),.01f)),
+                    "the final strip did not bound the paving");
         }
 
         static void CaveSection()

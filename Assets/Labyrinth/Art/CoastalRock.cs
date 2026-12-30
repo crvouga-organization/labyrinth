@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
@@ -9,7 +10,7 @@ namespace Labyrinth.Art
         // An occupied foundation can consume a rock. Every consumer tests
         // the same zero-based record before fitting an obstruction. One
         // north-up record owns the entire block even at a 64 m section edge.
-        void FitRock(GroundGrid grid)
+        IEnumerable<Chunk> RockSteps(GroundGrid grid)
         {
             IslandAtlas atlas = ((ILayeredIsland)island).Atlas;
             var sites = geology.Sites;
@@ -31,13 +32,25 @@ namespace Labyrinth.Art
                 else if (atlas.BeddedRock && site.Kind == Feature.Outcrop) attached.FitJoints(rock,source,grid,true);
                 else FitJoints(rock,source,grid,false);
                 Reserve(rock.Center,rock.Radius,rock.Width,true);
+                if (index%8 == 0) yield return null;
             }
             hollows?.Finish(attached);
             hollows = null;
-            bedRock = attached.HasMesh ? attached.Take() : null;
+            bedRock = null;
+            if (attached.HasMesh)
+                foreach (var step in attached.WeldSteps())
+                    if (step == null) yield return null;
+                    else bedRock = step;
+            atlasRock = null;
+            if (!HasMesh) yield break;
             shadeMeshes = false;
-            atlasRock = HasMesh ? Take() : null;
-            shadeMeshes = true;
+            try
+            {
+                foreach (var step in WeldSteps())
+                    if (step == null) yield return null;
+                    else atlasRock = step;
+            }
+            finally { shadeMeshes = true; }
         }
 
         // Bare mineral carries neither a journey nor a field of its own.

@@ -8,10 +8,64 @@ namespace Labyrinth.Checks
 {
     internal static partial class WorldSuite
     {
+        // The fitter and movement read just the two levels. Probe both
+        // triangles where occupation crosses a tile edge or ends altogether.
+        static void CheckGroundLevels(SurveyedIsland island)
+        {
+            void Match(Point p)
+            {
+                Surface surface = island.Sample(p);
+                float bed = ((IIslandLevels)island).Elevation(p, out float water);
+                Require(BitConverter.SingleToInt32Bits(bed) == BitConverter.SingleToInt32Bits(surface.Y) &&
+                        BitConverter.SingleToInt32Bits(water) == BitConverter.SingleToInt32Bits(surface.Water),
+                        "Ground levels disagree with the full survey");
+            }
+
+            foreach (int key in island.Ground.Tiles.Keys)
+            {
+                int x = ((key & 255) - 128) * Occupation.Edge, z = ((key >> 8) - 128) * Occupation.Edge;
+                for (int i = -1; i < Occupation.Edge; ++i)
+                {
+                    Match(new Point(x - .25f, z + i + .125f));
+                    Match(new Point(x + i + .125f, z - .25f));
+                    Match(new Point(x + Occupation.Edge - .75f, z + i + .875f));
+                    Match(new Point(x + i + .875f, z + Occupation.Edge - .75f));
+                }
+            }
+            Match(new Point(1801, -1801));
+
+            // Four tiles meet at the origin. The diagonal takes half of
+            // each opposite corner. Replace an entire tile as when fitting
+            // water, then abandon a trial grade and check the old neighbour.
+            var grade = new Occupation();
+            grade.Edit(-1, -1).Rise = 50;
+            grade.Edit(0, 0).Rise = 150;
+            int origin = Occupation.Key(0, 0);
+            void Crossing(float rise, float waterRise)
+            {
+                float y = 0, level = 0;
+                grade.Grade(new Point(-.5f, -.5f), ref y, ref level, true, out _, out _);
+                Require(y == rise && level == waterRise, "Stale grade across a tile corner");
+                float fixedY = 0;
+                grade.Grade(new Point(-1, -1), ref fixedY, ref level, true, out _, out _);
+                Require(fixedY == .5f, "Replacing a tile moved the opposite bank");
+            }
+            Crossing(1, 0);
+            var next = new Change[Occupation.TileArea];
+            next[0] = new Change { Rise = -50, WaterRise = 100 };
+            grade.SetTile(origin, next);
+            Crossing(0, .5f);
+            grade.RemoveTile(origin);
+            Crossing(.25f, 0);
+            grade.Edit(0, 0).Rise = 50;
+            Crossing(.5f, 0);
+        }
+
         // What the ground shader is told must be what the survey found: sand on
         // the beaches, litter under the trees, and neither of them elsewhere.
         static void CheckGroundFacts(SurveyedIsland island)
         {
+            CheckGroundLevels(island);
             var atlas = island.Atlas;
             var plants = atlas.Regrowth ?? atlas.Plants;
             var wood = Woods.For(island);

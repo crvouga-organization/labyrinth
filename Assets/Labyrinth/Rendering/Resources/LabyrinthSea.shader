@@ -220,9 +220,13 @@ Shader "Labyrinth/Sea"
                 // of a pixel is taken from the water at rest.
                 float2 dx = px, dy = py;
                 float lx = length(dx), ly = length(dy), print = max(lx, ly);
-                // A ripple swings what it mirrors through half the sky. One that
-                // is only a few pixels wide would turn clouds into dots.
-                float small = 3 * min(lx, ly), texel = max(small * .6, print * .5), fine = max(small, print * .95);
+                // At a grazing angle one pixel covers much more water along
+                // the view than across it. Keep the heave on the original
+                // footprint. Resolve more of the ripples across the view,
+                // with a wider filter for the two bands that can glitter.
+                float narrow = min(lx, ly), heave = max(1.8 * narrow, .5 * print);
+                float ripple = max(1.53 * narrow, .29 * print);
+                float fine = max(2.55 * narrow, .55 * print);
 
                 float bed = i.facts.w;
                 [branch] if (coast.y < .9) bed = GroundAt(p);
@@ -253,7 +257,7 @@ Shader "Labyrinth/Sea"
                 gain.yzw *= float3(gust, gust, gust * gust);
                 float2 d = Downwind(), q = float2(dot(lie, d), d.x * lie.y - d.y * lie.x);
                 // The corners have read the longest waves, as fine as they stand.
-                float4 lod = max(0, log2(float4(max(texel, away * (away > 86 ? .048 : .018)), texel, fine, fine) * 128 / float4(TILE_A, TILE_B, TILE_C, TILE_D)));
+                float4 lod = max(0, log2(float4(max(heave, away * (away > 86 ? .048 : .018)), ripple, fine, fine) * 128 / float4(TILE_A, TILE_B, TILE_C, TILE_D)));
                 float3 a = i.wind.xyz;
                 float2 qb = float2(.87 * q.x - .49 * q.y, .87 * q.y + .49 * q.x);
                 float2 b = WindTile(qb + 3.1, TILE_B, seconds, lod.y);

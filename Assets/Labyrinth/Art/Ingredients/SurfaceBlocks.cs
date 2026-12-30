@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 
 namespace Labyrinth.Art
 {
@@ -7,32 +8,25 @@ namespace Labyrinth.Art
     // section 20 (BPTC). Only the modes that suit four busy channels are
     // written: 6 holds all four on one line of sixteen steps, 5 and 4 give one
     // channel its own steps. The choice comes from the ten covariances of the
-    // block, so each texel is read twice whatever the outcome. A browser packs
-    // while it plays and has one thread for it.
+    // block. The browser packs millions of these on one thread before play.
     public sealed class SurfaceBlocks
     {
         readonly float wx, wy, wz, ww;
-        readonly int[] texel = new int[64];
+        // Convert the bytes once for the two projections in Steps.
+        readonly float[] texel = new float[64];
         readonly float[] cov = new float[16], axis = new float[4], best = new float[4];
         readonly float[] weight = new float[4], mean = new float[4];
         readonly int[] low = new int[4], high = new int[4];
         ulong bits0, bits1;
-        int cursor;
 
         public SurfaceBlocks(float r, float g, float b, float a)
         {
             weight[0] = wx = r; weight[1] = wy = g; weight[2] = wz = b; weight[3] = ww = a;
         }
 
-        void Put(ulong v, int count)
+        void TakeAxis()
         {
-            if (cursor < 64)
-            {
-                bits0 |= v << cursor;
-                if (cursor + count > 64) bits1 |= v >> (64 - cursor);
-            }
-            else bits1 |= v << (cursor - 64);
-            cursor += count;
+            best[0] = axis[0]; best[1] = axis[1]; best[2] = axis[2]; best[3] = axis[3];
         }
 
         // Principal line of the weighted covariance without channel skip.
@@ -70,6 +64,9 @@ namespace Labyrinth.Art
         {
             var t = texel;
             int s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+            // Accumulate the integer products while all four channels
+            // are in hand. Keep the exact order of the mode comparisons.
+            int xx = 0, xy = 0, xz = 0, xw = 0, yy = 0, yz = 0, yw = 0, zz = 0, zw = 0, vv = 0;
             for (int y = 0, i = 0; y < 4; y++)
             {
                 int p = rows[y];
@@ -78,14 +75,9 @@ namespace Labyrinth.Art
                     int r = rgba[p], g = rgba[p + 1], b = rgba[p + 2], a = rgba[p + 3];
                     t[i] = r; t[i + 1] = g; t[i + 2] = b; t[i + 3] = a;
                     s0 += r; s1 += g; s2 += b; s3 += a;
+                    xx += r * r; xy += r * g; xz += r * b; xw += r * a; yy += g * g;
+                    yz += g * b; yw += g * a; zz += b * b; zw += b * a; vv += a * a;
                 }
-            }
-            int xx = 0, xy = 0, xz = 0, xw = 0, yy = 0, yz = 0, yw = 0, zz = 0, zw = 0, vv = 0;
-            for (int i = 0; i < 64; i += 4)
-            {
-                int r = t[i], g = t[i + 1], b = t[i + 2], a = t[i + 3];
-                xx += r * r; xy += r * g; xz += r * b; xw += r * a; yy += g * g;
-                yz += g * b; yw += g * a; zz += b * b; zw += b * a; vv += a * a;
             }
             const float n = 1 / 16f;
             var m = cov;
@@ -100,7 +92,7 @@ namespace Labyrinth.Art
             float along = Along(-1);
             float least = all - along + along * Fine;
             int mode = 6, turn = -1;
-            Array.Copy(axis, best, 4);
+            TakeAxis();
             if (least > Quiet)
             {
                 for (int c = 0; c < 4; c++)
@@ -113,18 +105,16 @@ namespace Labyrinth.Art
                     float five = off + (along + own) * Coarse;
                     float four = off + along * Coarse + own * Middle + Shallow;
                     float swap = off + along * Middle + own * Coarse + Shallow;
-                    if (five < least) { least = five; mode = 5; turn = c; Array.Copy(axis, best, 4); }
-                    if (four < least) { least = four; mode = 4; turn = c; Array.Copy(axis, best, 4); }
-                    if (swap < least) { least = swap; mode = 3; turn = c; Array.Copy(axis, best, 4); }
+                    float previous = least;
+                    if (five < least) { least = five; mode = 5; }
+                    if (four < least) { least = four; mode = 4; }
+                    if (swap < least) { least = swap; mode = 3; }
+                    if (least < previous) { turn = c; TakeAxis(); }
                 }
             }
-            bits0 = bits1 = 0; cursor = 0;
             if (mode == 6) Six(); else Turned(mode, turn);
-            for (int i = 0; i < 8; i++)
-            {
-                block[to + i] = (byte)(bits0 >> (8 * i));
-                block[to + 8 + i] = (byte)(bits1 >> (8 * i));
-            }
+            BinaryPrimitives.WriteUInt64LittleEndian(block.AsSpan(to), bits0);
+            BinaryPrimitives.WriteUInt64LittleEndian(block.AsSpan(to + 8), bits1);
         }
 
         // Expected share of the energy left by 16, 8 and 4 steps, and the cost
@@ -177,10 +167,16 @@ namespace Labyrinth.Art
                 a = high; b = low;
                 int p = p0; p0 = p1; p1 = p;
             }
-            Put(1 << 6, 7);
-            for (int c = 0; c < 4; c++) { Put((ulong)(a[c] >> 1), 7); Put((ulong)(b[c] >> 1), 7); }
-            Put((ulong)p0, 1); Put((ulong)p1, 1);
-            Put(Trim(steps, 4), 63);
+            // Mode 6 has 56 endpoint bits after its seven-bit tag.
+            // The two shared low bits straddle the two output words.
+            bits0 = 1ul << 6;
+            for (int c = 0; c < 4; c++)
+            {
+                uint pair = (uint)(a[c] >> 1) | (uint)(b[c] >> 1) << 7;
+                bits0 |= (ulong)pair << (7 + 14 * c);
+            }
+            bits0 |= (ulong)p0 << 63;
+            bits1 = (uint)p1 | Trim(steps, 4) << 1;
         }
 
         // Seven bits and one low bit shared by the four channels of an end.
@@ -212,10 +208,10 @@ namespace Labyrinth.Art
             bool flip = (steps & (colourBits == 3 ? 4u : 2u)) != 0;
             if (flip) { steps = ~steps & (colourBits == 3 ? 0xFFFF_FFFF_FFFFul : 0xFFFF_FFFFul); float s = from; from = to; to = s; }
 
-            int least = 255, most = 0;
+            float least = 255, most = 0;
             for (int i = turn; i < 64; i += 4)
             {
-                int v = t[i];
+                float v = t[i];
                 if (v < least) least = v;
                 if (v > most) most = v;
             }
@@ -238,22 +234,34 @@ namespace Labyrinth.Art
             }
 
             // Rotation 1 to 3 swaps alpha with red, green or blue after decoding.
-            Put(wide ? 1u << 5 : 1u << 4, wide ? 6 : 5);
-            Put((ulong)(turn == 3 ? 0 : turn + 1), 2);
-            if (!wide) Put(mode == 3 ? 1u : 0u, 1);
+            // Modes 4 and 5 both start their paired RGB endpoints at bit 8.
+            uint tag = wide ? 1u << 5 : 1u << 4;
+            if (mode == 3) tag |= 1u << 7; // Mode 4 with the index sets exchanged.
+            bits0 = tag | (uint)((turn + 1) & 3) << (wide ? 6 : 5);
             int bits = wide ? 7 : 5, full = (1 << bits) - 1;
             for (int c = 0; c < 3; c++)
             {
                 // The slot freed by the lone channel carries alpha.
                 int k = c == turn ? 3 : c;
                 float slope = weight[k] > 0 ? best[k] / weight[k] : 0;
-                Put((ulong)Clamp((mean[k] + from * slope) * full / 255, full), bits);
-                Put((ulong)Clamp((mean[k] + to * slope) * full / 255, full), bits);
+                uint lo = (uint)Clamp((mean[k] + from * slope) * full / 255, full);
+                uint hi = (uint)Clamp((mean[k] + to * slope) * full / 255, full);
+                bits0 |= (ulong)(lo | hi << bits) << (8 + 2 * bits * c);
             }
-            Put((ulong)l0, width); Put((ulong)l1, width);
-            ulong narrow = mode == 3 ? lone : steps, broad = mode == 3 ? steps : lone;
-            Put(Trim(narrow, 2), 31);
-            if (wide) Put(Trim(broad, 2), 31); else Put(Trim(broad, 3), 47);
+            ulong narrow = Trim(mode == 3 ? lone : steps, 2);
+            ulong broad = Trim(mode == 3 ? steps : lone, wide ? 2 : 3);
+            if (wide)
+            {
+                // The eighth endpoint crosses bit 64, before two 31-bit index sets.
+                bits0 |= (ulong)l0 << 50 | (ulong)l1 << 58;
+                bits1 = (uint)l1 >> 6 | narrow << 2 | broad << 33;
+            }
+            else
+            {
+                // Two six-bit endpoints, then 31 and 47 bits of indices.
+                bits0 |= (ulong)l0 << 38 | (ulong)l1 << 44 | narrow << 50;
+                bits1 = narrow >> 14 | broad << 17;
+            }
         }
     }
 }

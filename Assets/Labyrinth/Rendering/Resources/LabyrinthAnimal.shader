@@ -121,13 +121,6 @@ Shader "Labyrinth/Animal"
             return best;
         }
 
-        float Speck(float2 p)
-        {
-            float2 c = floor(p), f = frac(p);
-            f = f * f * (3 - 2 * f);
-            return lerp(lerp(Hash12(c), Hash12(c + float2(1, 0)), f.x), lerp(Hash12(c + float2(0, 1)), Hash12(c + 1), f.x), f.y);
-        }
-
         // Overlapping plumes, laid like shingles: the round end of one row lies
         // on the roots of the next. Gives how far along the topmost it is, how
         // near its edge, a number of its own, and the light under that end.
@@ -181,8 +174,8 @@ Shader "Labyrinth/Animal"
                 [branch] if (curly > 0)
                 {
                     float2 q = uv * 420 + 1.6 * curl.xy + 3 * lock.w;
-                    tangle = Speck(q + 1.3 * Speck(q * .5 + 11)) * .6 + Speck(q * 2.3 + 5) * .4 - .5;
-                    slope = (float2(Speck(q + float2(.7, 0)), Speck(q + float2(0, .7))) - Speck(q)) * (.55 * curly);
+                    tangle = SurfacePatch(q + 1.3 * SurfacePatch(q * .5 + 11)) * .6 + SurfacePatch(q * 2.3 + 5) * .4 - .5;
+                    slope = (float2(SurfacePatch(q + float2(.7, 0)), SurfacePatch(q + float2(0, .7))) - SurfacePatch(q)) * (.55 * curly);
                 }
                 // Under the belly it is matted and lies flatter, or half of every staple would show the sky.
                 n = normalize(n - climb * (lerp(.56, .30, curly) * near * smoothstep(.0, .3, gone) * lerp(.35, 1, saturate(.75 + 1.5 * n.y))));
@@ -193,10 +186,10 @@ Shader "Labyrinth/Animal"
             else if (sort == FUR)
             {
                 float close = 1 - smoothstep(.0008, .006, width), far = 1 - smoothstep(.006, .03, width);
-                float wave = Speck(uv * float2(26, 9)) * 2 - 1;
+                float wave = SurfacePatch(uv * float2(26, 9)) * 2 - 1;
                 float2 s = float2(uv.x + wave * grain * .16, uv.y);
-                float strand = Speck(s * float2(900, 26 / (grain * 20 + .4))) * .55 + Speck(s * float2(310, 15) + 7) * .45 - .5;
-                float tuft = Speck(s * float2(1.9, .8) / grain + 3) - .5;
+                float strand = SurfacePatch(s * float2(900, 26 / (grain * 20 + .4))) * .55 + SurfacePatch(s * float2(310, 15) + 7) * .45 - .5;
+                float tuft = SurfacePatch(s * float2(1.9, .8) / grain + 3) - .5;
                 slope = float2(strand * .8 * close + tuft * .45 * far, tuft * .3 * far);
                 base *= 1 + strand * (.24 + .4 * close) + tuft * .34 * far;
                 gap = 1 + min(0, strand * .5 * close + tuft * .35 * far);
@@ -206,11 +199,11 @@ Shader "Labyrinth/Animal"
             {
                 float near = 1 - smoothstep(grain * .10, grain * .45, width);
                 // They never lie quite straight.
-                float2 ruffled = uv + (float2(Speck(uv / grain * 1.3), Speck(uv / grain * 1.3 + 17)) - .5) * grain * .42;
+                float2 ruffled = uv + (float2(SurfacePatch(uv / grain * 1.3), SurfacePatch(uv / grain * 1.3 + 17)) - .5) * grain * .42;
                 float4 plume = Plumes(ruffled, grain);
-                float barbs = Speck(float2(uv.x * 700 + uv.y * 500, uv.y * 60)) - .5;
+                float barbs = SurfacePatch(float2(uv.x * 700 + uv.y * 500, uv.y * 60)) - .5;
                 // No two are quite the same colour, nor any two patches of them.
-                float patch = Speck(uv / (grain * float2(2.3, 3.4)) + 5) - .5;
+                float patch = SurfacePatch(uv / (grain * float2(2.3, 3.4)) + 5) - .5;
                 slope = float2(barbs * .2 * (1 - smoothstep(.0005, .0025, width)), -.30 * near);
                 // An edge is a little light and shade, more of it on a coloured coat than on a white one.
                 float rim = smoothstep(-.1, .55, plume.y) * (.35 + .65 * plume.w);
@@ -223,10 +216,10 @@ Shader "Labyrinth/Animal"
             }
             else if (sort == HORN)
             {
-                float ring = sin(uv.y / grain * 9 + Speck(uv * 60) * 2);
+                float ring = sin(uv.y / grain * 9 + SurfacePatch(uv * 60) * 2);
                 float near = 1 - smoothstep(grain * .05, grain * .3, width);
                 slope = float2(0, ring * .35 * near * step(.012, grain));
-                base *= 1 + .16 * ring * near * step(.012, grain) + .2 * (Speck(uv * float2(400, 40)) - .5);
+                base *= 1 + .16 * ring * near * step(.012, grain) + .2 * (SurfacePatch(uv * float2(400, 40)) - .5);
                 m.rough = .42; m.shine = .045;
             }
             else if (sort == EYE)
@@ -241,14 +234,14 @@ Shader "Labyrinth/Animal"
             }
             else if (sort == SHELL)
             {
-                float a = Speck(uv * 260), b = Speck(uv * 90 + 9);
-                slope = (float2(a, Speck(uv * 260 + 31)) - .5) * .5 * (1 - smoothstep(.001, .005, width));
+                float a = SurfacePatch(uv * 260), b = SurfacePatch(uv * 90 + 9);
+                slope = (float2(a, SurfacePatch(uv * 260 + 31)) - .5) * .5 * (1 - smoothstep(.001, .005, width));
                 base *= .72 + .36 * b + .24 * a;
                 m.rough = .34; m.shine = .05;
             }
             else if (sort == MEMBRANE)
             {
-                base *= .9 + .2 * Speck(uv * 300);
+                base *= .9 + .2 * SurfacePatch(uv * 300);
                 m.rough = .6; m.through = .55; m.shine = .03;
             }
             else
@@ -311,7 +304,9 @@ Shader "Labyrinth/Animal"
             Cull Off
             HLSLPROGRAM
             #pragma target 3.5
+            // AnimalView only fills the translation column of each copy.
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma vertex BeastVertex
             #pragma fragment BeastFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
@@ -323,11 +318,14 @@ Shader "Labyrinth/Animal"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             Cull Off
             ColorMask 0
             HLSLPROGRAM
             #pragma target 3.5
             #pragma multi_compile_instancing
+            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             #pragma vertex BeastCast
             #pragma fragment BeastFlatFragment
             float3 _LightDirection;

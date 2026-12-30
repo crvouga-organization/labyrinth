@@ -11,6 +11,17 @@ namespace Labyrinth.Checks
     {
         static void CheckQuietAttention()
         {
+            // Retain the direction of a turn across the back of the head.
+            // Include the two floats just inside and outside a half turn.
+            foreach (float angle in new[] { .000001f, .012f, 1.4f, MathF.BitDecrement(MathF.PI),
+                                           MathF.PI, MathF.BitIncrement(MathF.PI), 6.21f, 8 * MathF.PI + .37f })
+                foreach (float arc in new[] { angle, -angle })
+                {
+                    float before = MathF.Atan2(MathF.Sin(arc), MathF.Cos(arc));
+                    float turn = BodyMotion.Delta(arc);
+                    Require(MathF.Abs(before - turn) < .000001f && MathF.Abs(turn) <= MathF.PI &&
+                            (angle >= MathF.PI || turn == arc), "gaze changed its short turn");
+                }
             var input = new BodyInput(default, 0, 0, default, default, default);
             var motion = new BodyMotion(BodyShape.Resident(7, 1.69f));
             var start = motion.Step(input, 0);

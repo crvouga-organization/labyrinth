@@ -4,6 +4,7 @@ using Labyrinth.Art;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
+using V4 = System.Numerics.Vector4;
 
 namespace Labyrinth.Rendering
 {
@@ -67,11 +68,56 @@ namespace Labyrinth.Rendering
         const float Cell = Tile / (float)Across, Near = 52;
         const ulong Salt = 0x534341545445UL;
 
+        // A bed grows in survey order. Consecutive things often share
+        // a root, bank or stand. A box that encloses all their individual
+        // tests can cheaply rule the whole group out, even mid-planting.
+        struct Extent
+        {
+            V low, high;
+            float reach;
+
+            public void Include(in Strewn t)
+            {
+                var r = new V(1.1f * t.Girth);
+                low = reach == 0 ? t.At - r : V.Min(low, t.At - r);
+                high = reach == 0 ? t.At + r : V.Max(high, t.At + r);
+                reach = Max(reach, t.Reach);
+            }
+
+            public bool Meets(V eye, ReadOnlySpan<V4> planes)
+            {
+                // Leave a millimetre for rounding the squared distance.
+                float far = reach + .001f;
+                return V.DistanceSquared(eye, V.Clamp(eye, low, high)) <= far * far &&
+                    ForestPicker.Meets(planes, low, high);
+            }
+        }
+
+        sealed class Row
+        {
+            public const int Batch = 16;
+            public readonly List<Strewn> Items = new List<Strewn>();
+            public readonly List<Extent> Groups = new List<Extent>();
+            public Extent Whole;
+
+            public void Add(in Strewn item)
+            {
+                Whole.Include(item);
+                int group = Items.Count / Batch;
+                if (group == Groups.Count) Groups.Add(default);
+                var bounds = Groups[group];
+                bounds.Include(item);
+                Groups[group] = bounds;
+                Items.Add(item);
+            }
+        }
+
         sealed class Bed
         {
-            public readonly List<Strewn> Small = new List<Strewn>(), Large = new List<Strewn>();
+            public readonly Row Small = new Row(), Large = new Row();
             public Point Middle;
-            public int Done;            // cells read so far
+            public List<PlantObservation> Patch;
+            public int Planted, Done;   // survey entries placed, loose cells read
             public bool Grown;          // survey applied, even when no cell budget remained
         }
 
@@ -84,11 +130,21 @@ namespace Labyrinth.Rendering
         readonly Dictionary<int, List<SiteRecord>> visited = new Dictionary<int, List<SiteRecord>>();
         readonly HashSet<int> feeding = new HashSet<int>();
         readonly List<Point> heads = new List<Point>();
-        readonly List<PlantObservation> patch = new List<PlantObservation>();
+        readonly Stack<List<PlantObservation>> spare = new Stack<List<PlantObservation>>();
         readonly List<int> old = new List<int>();
         readonly Maze maze;
         int lastX = int.MinValue, lastZ = int.MinValue;
         internal int Retained => beds.Count;
+        internal int Pending
+        {
+            get
+            {
+                int count = 0;
+                foreach (var bed in beds.Values)
+                    if (bed.Patch != null) count += bed.Patch.Count - bed.Planted;
+                return count;
+            }
+        }
 
         public CoverScatter(IIsland island, CoverSurvey survey, Stones stones)
         {
@@ -138,10 +194,22 @@ namespace Labyrinth.Rendering
             foreach (int tile in beds.Keys)
                 if (Math.Abs(tile % SurveyGrid.Chunks - cx) > 3 ||
                     Math.Abs(tile / SurveyGrid.Chunks - cz) > 3) old.Add(tile);
-            foreach (int tile in old) beds.Remove(tile);
+            foreach (int tile in old)
+            {
+                Release(beds[tile]);
+                beds.Remove(tile);
+            }
         }
 
-        // A survey is one indivisible job costed at 96 cells. True once
+        void Release(Bed bed)
+        {
+            if (bed.Patch == null) return;
+            bed.Patch.Clear();
+            spare.Push(bed.Patch);
+            bed.Patch = null;
+        }
+
+        // Changing tile can interrupt several beds independently. True once
         // the survey and loose ground cover are complete around the eye.
         public bool Follow(Point eye, int cells)
         {
@@ -165,12 +233,7 @@ namespace Labyrinth.Rendering
                 }
                 if (bed.Done == Cells) continue;
                 if (cells <= 0) return false;
-                if (!bed.Grown)
-                {
-                    Grown(tile, bed);
-                    bed.Grown = true;
-                    cells -= 96;
-                }
+                if (!bed.Grown && !Grow(tile, bed, ref cells)) return false;
                 while (bed.Done < Cells && cells-- > 0) Washed(tile, bed.Done++, bed);
                 if (bed.Done < Cells) return false;
             }
@@ -221,8 +284,29 @@ namespace Labyrinth.Rendering
         static readonly int[] Shingle = Named("shingle"), Loose = Named("stone");
         static int From(int[] parts, ulong key) => parts.Length == 0 ? -1 : parts[(int)((key >> 32) % (ulong)parts.Length)];
 
-        // Ferns and bushes stand where the survey grew them.
-        void Grown(int tile, Bed bed)
+        // One bed can have hundreds of sites. Charge 48 cells for the
+        // lookup and one cell per pair of entries. Preserve survey order,
+        // including stones and feeding sites placed just once at the start.
+        bool Grow(int tile, Bed bed, ref int cells)
+        {
+            if (bed.Patch == null)
+            {
+                Read(tile, bed);
+                cells -= 48;
+            }
+            while (bed.Planted < bed.Patch.Count)
+            {
+                if (cells <= 0) return false;
+                int end = Math.Min(bed.Planted + 2, bed.Patch.Count);
+                while (bed.Planted < end) Place(bed, bed.Patch[bed.Planted++]);
+                cells--;
+            }
+            Release(bed);
+            bed.Grown = true;
+            return true;
+        }
+
+        void Read(int tile, Bed bed)
         {
             if (rocks.TryGetValue(tile, out var stones))
                 foreach (var rock in stones)
@@ -239,33 +323,34 @@ namespace Labyrinth.Rendering
                     }
                 }
             if (visited.TryGetValue(tile, out var flowers)) foreach (var flower in flowers) Feed(bed, flower);
-            patch.Clear();
-            plants.Read(tile, patch);
-            foreach (var plant in patch)
+            bed.Patch = spare.Count > 0 ? spare.Pop() : new List<PlantObservation>();
+            plants.Read(tile, bed.Patch);
+        }
+
+        void Place(Bed bed, in PlantObservation plant)
+        {
+            if (plant.Tier == PlantTier.Tree || plant.Support is Rooting.Masonry or Rooting.Tree or Rooting.StillWater) return;
+            var species = FieldGuide.Plant(plant.Site.Subtype);
+            ulong key = Rules.Stream(island.Seed ^ Salt, (ulong)(8 * plant.Sample + (int)plant.Tier));
+            Point root = island.Frame.ToWorld(plant.Site.At);
+            if (plant.Tier == PlantTier.Litter) { Fallen(bed, root, key, plant); return; }
+            switch (species.Form)
             {
-                if (plant.Tier == PlantTier.Tree || plant.Support is Rooting.Masonry or Rooting.Tree or Rooting.StillWater) continue;
-                var species = FieldGuide.Plant(plant.Site.Subtype);
-                ulong key = Rules.Stream(island.Seed ^ Salt, (ulong)(8 * plant.Sample + (int)plant.Tier));
-                Point root = island.Frame.ToWorld(plant.Site.At);
-                if (plant.Tier == PlantTier.Litter) { Fallen(bed, root, key, plant); continue; }
-                switch (species.Form)
-                {
-                    case GrowthForm.Grass: case GrowthForm.TallGrass:
-                        if (meals != null)
-                        {
-                            bool tall = species.Form == GrowthForm.TallGrass;
-                            SeedHeads(bed, root, key, plant, tall);
-                            Leaves(bed, root, key, plant, tall);
-                        }
-                        break;
-                    case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
-                    case GrowthForm.Succulent:
-                        if (survey.Regional) Runners(bed, root, key, plant);
-                        break;
-                    case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
-                    case GrowthForm.Flower: case GrowthForm.Herb: Blossom(bed, root, key, plant); break;
-                    case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
-                }
+                case GrowthForm.Grass: case GrowthForm.TallGrass:
+                    if (meals != null)
+                    {
+                        bool tall = species.Form == GrowthForm.TallGrass;
+                        SeedHeads(bed, root, key, plant, tall);
+                        Leaves(bed, root, key, plant, tall);
+                    }
+                    break;
+                case GrowthForm.Fern: Ferns(bed, root, key, plant); break;
+                case GrowthForm.Succulent:
+                    if (survey.Regional) Runners(bed, root, key, plant);
+                    break;
+                case GrowthForm.Shrub: Bush(bed, root, key, plant); break;
+                case GrowthForm.Flower: case GrowthForm.Herb: Blossom(bed, root, key, plant); break;
+                case GrowthForm.Reed: case GrowthForm.Sedge: Rushes(bed, root, key, plant, species.Form == GrowthForm.Reed); break;
             }
         }
 
@@ -649,29 +734,43 @@ namespace Labyrinth.Rendering
             return false;
         }
 
-        // Sorts what shows from here by part and level. near is the camera's
-        // test of a ball. Things shrink into the grass before they go.
-        public void Choose(V eye, Func<V, float, bool> seen, List<Strewn>[] sorted)
+        // The player supplies the whole frustum. The studio and checks
+        // may instead test each ball with their own visibility function.
+        public void Choose(V eye, ReadOnlySpan<V4> planes, List<Strewn>[] sorted) => Choose(eye, planes, null, sorted);
+        public void Choose(V eye, Func<V, float, bool> seen, List<Strewn>[] sorted) => Choose(eye, default, seen, sorted);
+
+        void Choose(V eye, ReadOnlySpan<V4> planes, Func<V, float, bool> seen, List<Strewn>[] sorted)
         {
             foreach (var list in sorted) list.Clear();
             var from = new Point(eye.X, eye.Z);
             foreach (var bed in beds.Values)
             {
+                if (!bed.Grown) continue;
                 float gap = bed.Middle.Distance(from) - Tile * .7072f;
                 if (gap > 130) continue;
-                Take(bed.Large);
-                if (gap < Near) Take(bed.Small);
+                Take(bed.Large, planes);
+                if (gap < Near) Take(bed.Small, planes);
             }
 
-            void Take(List<Strewn> things)
+            void Take(Row row, ReadOnlySpan<V4> sides)
             {
-                for (int i = 0; i < things.Count; i++)
+                if (row.Items.Count == 0 || seen == null && !row.Whole.Meets(eye, sides)) return;
+                for (int group = 0; group < row.Groups.Count; group++)
                 {
-                    var t = things[i];
-                    float away = (t.At - eye).Length();
-                    if (away > t.Reach || !seen(t.At, t.Girth * 1.1f)) continue;
-                    float share = Rules.Ease((t.Reach - away) / (.16f * t.Reach));
-                    sorted[3 * t.Part + t.Level(away)].Add(share >= 1 ? t : new Strewn(t.At, t.Yaw, t.Size * share, t.Part, t.Visited));
+                    if (seen == null && !row.Groups[group].Meets(eye, sides)) continue;
+                    int first = group * Row.Batch, end = Math.Min(first + Row.Batch, row.Items.Count);
+                    for (int i = first; i < end; i++)
+                    {
+                        var t = row.Items[i];
+                        float away = (t.At - eye).Length();
+                        if (away > t.Reach) continue;
+                        float r = t.Girth * 1.1f;
+                        bool visible = seen != null ? seen(t.At, r) :
+                            ForestPicker.Meets(sides, t.At - new V(r), t.At + new V(r));
+                        if (!visible) continue;
+                        float share = Rules.Ease((t.Reach - away) / (.16f * t.Reach));
+                        sorted[3 * t.Part + t.Level(away)].Add(share >= 1 ? t : new Strewn(t.At, t.Yaw, t.Size * share, t.Part, t.Visited));
+                    }
                 }
             }
         }
@@ -680,9 +779,10 @@ namespace Labyrinth.Rendering
         internal List<Strewn> Survey(int tile)
         {
             var bed = new Bed();
-            Grown(tile, bed);
-            bed.Small.AddRange(bed.Large);
-            return bed.Small;
+            int cells = int.MaxValue;
+            Grow(tile, bed, ref cells);
+            bed.Small.Items.AddRange(bed.Large.Items);
+            return bed.Small.Items;
         }
 
         // For the studio and for checks.
@@ -692,8 +792,8 @@ namespace Labyrinth.Rendering
             {
                 foreach (var bed in beds.Values)
                 {
-                    foreach (var t in bed.Small) yield return t;
-                    foreach (var t in bed.Large) yield return t;
+                    foreach (var t in bed.Small.Items) yield return t;
+                    foreach (var t in bed.Large.Items) yield return t;
                 }
             }
         }

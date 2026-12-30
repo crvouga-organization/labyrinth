@@ -77,9 +77,12 @@ namespace Labyrinth.Rendering
                 if (den.Kind != FoeKind.Lurker) continue;
                 Point at = den.At;
                 float y = island.Sample(at).Y;
-                var pool = Take("Eel water", FoesForms.Sump((x, z) => island.Sample(at + new Point(x, z)).Y - y, plan.Seed + (ulong)Mathf.RoundToInt(at.X * 8)));
-                meshes.Place(pool, parent, At(at, y), shadows: false);
-                yield return null;
+                foreach (var pool in FoesForms.SumpSteps((x, z) => island.Sample(at + new Point(x, z)).Y - y,
+                    plan.Seed + (ulong)Mathf.RoundToInt(at.X * 8)))
+                {
+                    if (pool != null) meshes.Place(Take("Eel water", pool), parent, At(at, y), shadows: false);
+                    yield return null;
+                }
             }
         }
 

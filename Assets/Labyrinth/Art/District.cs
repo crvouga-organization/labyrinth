@@ -132,13 +132,18 @@ namespace Labyrinth.Art
 
         // The same island for a host with one thread. Fitting the ground takes
         // seconds in a browser, so a null marks each place to rest inside it.
-        // A host that draws its own grass, ferns and bushes asks for no undergrowth.
+        // Skip the undergrowth or water sheet when the host draws its own.
+        // Keep the fitted bed, water levels and contact shade in both cases.
         public static IEnumerable<Chunk> Steps(IIsland island, IngredientLibrary ingredients, bool groupByStreet = false,
-                                               WildlifeRoutes wildlife = null, WildSupports supports = null, bool undergrowth = true)
+                                               WildlifeRoutes wildlife = null, WildSupports supports = null, bool undergrowth = true,
+                                               bool waterSheet = true)
         {
             if (island == null) throw new System.ArgumentNullException(nameof(island));
             if (ingredients == null) throw new System.ArgumentNullException(nameof(ingredients));
-            var art = new Workshop(island, new DistrictParts(ingredients)) { Undergrowth = undergrowth };
+            var art = new Workshop(island, new DistrictParts(ingredients))
+            {
+                Undergrowth = undergrowth, WaterSheetNeeded = waterSheet
+            };
             art.SurveyRefuges(wildlife, supports);
             foreach (var chunk in ingredients.Fleet(island.Port.Harbor)) yield return chunk;
             foreach (var chunk in Shore(island, art, ingredients, groupByStreet)) yield return chunk;
@@ -217,14 +222,26 @@ namespace Labyrinth.Art
             }
             foreach (var vine in art.Vines) yield return vine;
 
-            art.Masonry();
+            foreach (var rest in art.MasonrySteps()) yield return rest;
             if (art.HasMesh)
             {
-                var stone = art.Take();
+                yield return null;
+                Chunk stone = null;
+                foreach (var part in art.WeldSteps())
+                {
+                    if (part == null) yield return null;
+                    else stone = part;
+                }
                 stone.Flagstones = art.Flagstones;
-                art.PlantWalls(stone);
+                yield return null;
+                if (art.Undergrowth)
+                {
+                    art.PlantWalls(stone);
+                    yield return null;
+                }
                 // The walls of an issued chart are modelled stone by stone.
                 if (island is ILayeredIsland { Atlas: { } }) stone.Quarry = Workshop.OneQuarry(stone);
+                yield return null;
                 var ivy = art.Ivy();
                 if (ivy != null) yield return ivy;
                 yield return stone;
@@ -253,6 +270,7 @@ namespace Labyrinth.Art
         static readonly V X = V.UnitX, Y = V.UnitY, Z = V.UnitZ;
         static readonly int[] Sides = { -1, 1 };
         readonly IIsland island;
+        readonly IIslandLevels levels;
         readonly Harbor harbor;
 
         readonly DistrictParts parts;
@@ -260,6 +278,7 @@ namespace Labyrinth.Art
         internal Workshop(IIsland island, DistrictParts parts = null)
         {
             this.island = island;
+            levels = island as IIslandLevels;
             harbor = island.Port.Harbor;
             this.parts = parts;
         }
@@ -270,7 +289,7 @@ namespace Labyrinth.Art
 
         static V At(Point p, float h) => new V(p.X, h, p.Z);
         static V Rad(float angle) => new V(Sin(angle), 0, Cos(angle));
-        V Ground(Point p) => At(p, island.Sample(p).Y);
+        V Ground(Point p) => At(p, Level(p));
         static int Byte(float x) => (int)Rules.Clamp(x + .5f, 0, 255);
         internal static int Tint(int rgb, float value) =>
             Byte((rgb >> 16) * value) << 16 | Byte((rgb >> 8 & 255) * value) << 8 | Byte((rgb & 255) * value);

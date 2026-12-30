@@ -98,6 +98,7 @@ namespace Labyrinth.Baking
                            "Game/Art/Schooner.cs", "Game/Art/SchoonerRig.cs", "Game/Art/TenderRig.cs",
                            "Game/Art/ShipTender.cs", "Game/Art/ShipDavits.cs", "Game/Art/ShipGroundTackle.cs",
                            "Game/Art/Launch.cs", "Game/Art/ShipHold.cs", "Game/Art/ShipJoinery.cs", "Game/Art/ShipQuarters.cs"),
+                new Recipe("foes", FoeNursery.Grow, null, null, "Foes/", "Game/Foes/", "Game/Trees/TreeParts.cs"),
                 new Recipe("foliage", Slices.Foliage, null, null, slices, "Foliage/"),
                 new Recipe("houses", () => new Workshop().Joinery(), null, null,
                            joinery, "Recipes/Produce.cs", "Game/Art/Village.cs", "Game/Art/StreetFronts.cs"),

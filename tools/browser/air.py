@@ -48,6 +48,13 @@ trap 'rm -rf -- "$profile"' EXIT
   $3 --remote-debugging-pipe 3<&0 4>&1 </dev/null >/dev/null 2>"$profile/chrome.log"
 """
 
+# A quiet fanless laptop on AC can still be in Low Power Mode. Record
+# aggregate pressure without listing other applications or changing power
+# settings. Keep these observations outside the timed interval.
+CONDITIONS = ("pmset -g batt | head -n1; pmset -g | grep -E 'lowpowermode|powermode'; "
+              "/usr/sbin/sysctl vm.loadavg vm.swapusage; pmset -g therm")
+
+
 def run(args):
     if not os.getuid() or not os.getgid():
         raise ValueError("Use an unprivileged runner")
@@ -58,7 +65,7 @@ def run(args):
     os.umask(0o077)
     hardware = subprocess.check_output(ssh + [args.mac,
         "uname -m; sw_vers -productVersion; /usr/sbin/sysctl -n machdep.cpu.brand_string hw.model "
-        "hw.memsize hw.ncpu; pmset -g batt | head -n1; pmset -g therm"], text=True, timeout=30)
+        "hw.memsize hw.ncpu; " + CONDITIONS], text=True, timeout=30)
     print(hardware, flush=True)
     with tempfile.TemporaryDirectory(prefix="air-", dir="/tmp") as work:
         path = Path(work)
@@ -102,6 +109,11 @@ def run(args):
                 except subprocess.TimeoutExpired:
                     remote.terminate()
                     remote.wait(timeout=10)
+                try:
+                    print("After Chrome closed", subprocess.check_output(ssh + [args.mac, CONDITIONS],
+                          text=True, timeout=30), sep="\n", flush=True)
+                except subprocess.SubprocessError:
+                    print("Could not read conditions after the run", file=sys.stderr)
 
 
 if __name__ == "__main__":
@@ -109,7 +121,7 @@ if __name__ == "__main__":
     parser.add_argument("mac")
     parser.add_argument("pair", type=Path)
     parser.add_argument("seed")
-    parser.add_argument("route", choices=("deck", "crossing", "market", "ruins", "voyage", "sight", "watch",
+    parser.add_argument("route", choices=("berth", "deck", "crossing", "market", "ruins", "voyage", "sight", "watch",
                                           "timeline", "voyage-timeline", "fieldbook", "voyage-fieldbook",
                                           *(f"flight0{i}" for i in range(1, 7))))
     parser.add_argument("output", type=Path)
@@ -122,8 +134,8 @@ if __name__ == "__main__":
     parser.add_argument("--omit", choices=("", "shadows", "foliage", "opaque", "pixels", "scene"), default="",
                         help="leave one kind of GPU work out to measure its cost")
     parser.add_argument("--crowd", action="store_true", help="ten times the scenery, lamps, residents and animals")
-    parser.add_argument("--minutes", type=int, default=0, help="walk the deck this long, noting memory every minute")
-    parser.add_argument("--quality", choices=("", "low", "medium", "high", "ultra"), default="",
+    parser.add_argument("--minutes", type=int, default=0, help="stay on deck this long, standing still for berth")
+    parser.add_argument("--quality", choices=("", "low", "medium", "auto", "high", "ultra"), default="",
                         help="choose the picture quality in Settings first")
     parser.add_argument("--patch", type=Path, help="JSON pairs of exact text to replace in translated shaders")
     options = parser.parse_args()

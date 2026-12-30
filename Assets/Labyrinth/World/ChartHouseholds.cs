@@ -27,7 +27,7 @@ namespace Labyrinth.World
             foreach (var at in settlement.Grazing) Write(w, at);
         }
 
-        static SettledIsland ReadHouseholds(BinaryReader r, Plan plan)
+        static SettledIsland ReadHouseholds(BankReader r, Plan plan)
         {
             plan.Drive = new MillDrive(PointAt(r), Number(r, -60, 175), Number(r, 1, 2.2f), Number(r, 0.3f, 0.7f),
                 PointAt(r, 5), Number(r, -5, 5), Number(r, 0, 1.571f), Number(r, 0, 1.571f),

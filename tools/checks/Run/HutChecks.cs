@@ -84,6 +84,7 @@ namespace Labyrinth.Checks
             Require(host.AtCounter && door.Kind == SpotKind.Hut && door.Solid == 0 &&
                     host.Y == hut.Deck && host.At.Equals(hut.Host) && door.Y == host.Y, name + " lost its counter");
             Require(plan.Trails.Any(t => t[^1].Distance(hut.Foot) < .01f), name + " lost its approach");
+            CheckPitchSurvey(island, plan);
             CheckHutWalk(island, plan);
             var run = new RunState(plan);
             var built = plan.Built;

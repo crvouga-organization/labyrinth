@@ -166,7 +166,7 @@ def catalogue_files(collection, digest):
 
 # How many art families a player carries. tools/headless/identity.py names
 # them, and its tests hold this number to that list.
-FAMILIES = 12
+FAMILIES = 13
 
 
 def content_files(data, recipe):

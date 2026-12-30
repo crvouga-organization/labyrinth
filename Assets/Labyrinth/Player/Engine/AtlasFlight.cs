@@ -25,15 +25,19 @@ namespace Labyrinth.Player
         internal static void Page(AtlasPage page, bool regional) =>
             LabyrinthReviewMark(0, (int)page, regional ? 1 : 0, 0, 0, 0, 0, 0);
 
-        // Hold J and a chapter digit during admission. Inspect only the fitted
-        // chunks already going to the renderer, then release all CPU meshes.
-        internal static AtlasFlight Prepare(IIsland island, WildlifeRoutes routes, IReadOnlyList<Chunk> chunks)
+        // A review flight needs the fitted water sheet for overhead
+        // clearance. Read the chord before fitting the district.
+        internal static int RequestedChapter()
         {
             var keys = Keyboard.current;
-            if (keys == null || !keys.jKey.isPressed) return null;
-            int chapter = keys.digit1Key.isPressed ? 1 : keys.digit2Key.isPressed ? 2 :
+            if (keys == null || !keys.jKey.isPressed) return 0;
+            return keys.digit1Key.isPressed ? 1 : keys.digit2Key.isPressed ? 2 :
                 keys.digit3Key.isPressed ? 3 : keys.digit4Key.isPressed ? 4 :
                 keys.digit5Key.isPressed ? 5 : keys.digit6Key.isPressed ? 6 : 0;
+        }
+
+        internal static AtlasFlight Prepare(int chapter, IIsland island, WildlifeRoutes routes, IReadOnlyList<Chunk> chunks)
+        {
             if (chapter == 0) return null;
             try
             {

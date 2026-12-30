@@ -35,6 +35,7 @@ namespace Labyrinth.Checks
                 int presented = 0, read = 0, repairs = 0, available = 0;
                 long traffic = 0;
                 bool writable = false, rejectOnce = true;
+                int preparing = 0;
                 const int total = 4 * RoomDelta.InFlight;
                 remote.Game.Wipe = true;
 
@@ -65,7 +66,7 @@ namespace Labyrinth.Checks
                     history.Add(next);
                     previous = next;
                     available = Math.Min(RoomDelta.InFlight, available + 1);
-                    if (history.Count == 1 || history.Count == 2 || history.Count == 33)
+                    if (history.Count == 1 || history.Count == 2 || history.Count == 18 || history.Count == 33)
                         packet[RoomDelta.Header + 1] ^= 1;
                     packets.Enqueue(packet);
                     return true;
@@ -89,7 +90,16 @@ namespace Labyrinth.Checks
                         "browser reordered or skipped a public frame");
                 }
 
-                var window = new RoomClient.RoomWindow(client, Send, Read, Present);
+                // The first frame on the next island needed a repair.
+                // Hold it across three polls while later replies queue.
+                bool PrepareRun(RoomFrame next)
+                {
+                    Require(presented == 17 && client.Frame.Run == 0 && next.Run == 1 &&
+                        next.Bytes.AsSpan().SequenceEqual(history[17].Bytes) && client.Recoveries == 3,
+                        "browser began the next run with the wrong reply");
+                    return ++preparing == 4;
+                }
+                var window = new RoomClient.RoomWindow(client, Send, Read, Present, new RoomDelta.DecodeBuffers(), PrepareRun);
                 int issued = 0;
                 void Fill()
                 {
@@ -101,7 +111,7 @@ namespace Labyrinth.Checks
                     }
                 }
                 Fill();
-                Require(history.Count == 0 && issued == 1 && window.Pending, "browser lost backpressure");
+                Require(history.Count == 0 && issued == 1 && window.WaitingForSocket, "browser lost backpressure");
                 writable = true;
                 window.Pump();
                 Fill();
@@ -111,10 +121,15 @@ namespace Labyrinth.Checks
                 {
                     read = 1;
                     window.Pump();
+                    if (preparing > 0 && preparing < 4)
+                        Require(window.Pending && !window.WaitingForSocket && !window.CanAdvance &&
+                            client.Frame.Run == 0 && presented == 17,
+                            "browser advanced the room before the island was ready");
+                    else Require(window.WaitingForSocket == window.Pending, "browser stopped checking the socket");
                     Fill();
                 }
                 Require(!window.Pending && packets.Count == 0 && history.Count == total && presented == total &&
-                    remote.Game.Accepted == total - 2 && client.Recoveries == 3 && repairs == 3 &&
+                    remote.Game.Accepted == total - 2 && client.Recoveries == 4 && repairs == 4 && preparing == 4 &&
                     client.PayloadBytes == traffic && client.Frame.Ack == total, "lost or replayed a browser command");
 
                 peer.Dispose();
@@ -133,7 +148,7 @@ namespace Labyrinth.Checks
                 internal RoomClient.RoomWindow Window;
                 public PlaySnapshot Snapshot { get; set; }
                 public bool CanAdvance => Window.CanAdvance;
-                public void PollFrame() => Window.Pump();
+                public void PollFrame(Action afterReply) => Window.Pump(afterReply);
                 public void Advance(Command input) => Window.Submit(input);
                 public void Dispose() { }
             }
@@ -194,8 +209,12 @@ namespace Labyrinth.Checks
                     reads = replies;
                     int before = received;
                     voyage.Controls.Sample(true, held, 0, 0, settings);
-                    voyage.Update(elapsed, settings);
+                    var frame = voyage.Update(elapsed, settings);
                     Require(received - before <= RoomDelta.InFlight / 2, "unbounded display decode");
+                    // This host answers every tick. A line of replies in one
+                    // frame must still play each bend in the confirmed path.
+                    Require(frame.Current.Tick - frame.Previous.Tick <= 1,
+                        $"display skipped confirmed positions from {frame.Previous.Tick} to {frame.Current.Tick}");
                 }
 
                 // Fill the window, then keep rendering with no replies for

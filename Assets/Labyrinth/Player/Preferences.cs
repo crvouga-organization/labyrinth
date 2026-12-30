@@ -12,6 +12,19 @@ namespace Labyrinth.Player
         const string FileName = "desktop.settings";
         public int Sensitivity = 100, Volume = 85, DeckMotion = 100, FieldOfView = 67, Quality = 2;
         public bool InvertY, Prompts = true;
+        // Auto uses the High assets, with room to adjust the 3D resolution.
+        // The four fixed grades keep their original numbers on disk.
+        bool automatic = true;
+        public bool AutoResolution => Quality == 2 && automatic;
+        public int PictureOption
+        {
+            get => Quality < 2 || AutoResolution ? Quality : Quality + 1;
+            set
+            {
+                automatic = value == 2;
+                Quality = value > 2 ? value - 1 : value;
+            }
+        }
 
         public static Preferences Load(string root)
         {
@@ -30,7 +43,7 @@ namespace Labyrinth.Player
             {
                 Sensitivity = Read(1, 25, 300), Volume = Read(2, 0, 100), DeckMotion = Read(3, 0, 100),
                 FieldOfView = Read(4, 50, 90), InvertY = Read(5, 0, 1) == 1, Prompts = Read(6, 0, 1) == 1,
-                Quality = graded ? Read(7, 0, 3) : 2
+                Quality = graded ? Read(7, 0, 3) : 2, automatic = !graded
             };
         }
 
@@ -43,7 +56,7 @@ namespace Labyrinth.Player
             {
                 // The usual quality keeps the older line, which an earlier
                 // player can still read after a rollback.
-                string version = Quality == 2 ? "v1" : "v2", grade = Quality == 2 ? "" : " " + Quality;
+                string version = AutoResolution ? "v1" : "v2", grade = AutoResolution ? "" : " " + Quality;
                 File.WriteAllText(temp, FormattableString.Invariant(
                     $"{version} {Sensitivity} {Volume} {DeckMotion} {FieldOfView} {(InvertY ? 1 : 0)} {(Prompts ? 1 : 0)}{grade}\n"));
                 if (File.Exists(path)) File.Replace(temp, path, null);

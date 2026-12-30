@@ -19,31 +19,32 @@ namespace Labyrinth.Motion
         readonly MeshFilter shell, held, outline;
         readonly MeshRenderer skin, caster;
         readonly Mesh[] meshes = new Mesh[Figure.Levels];
-        readonly int row, sleeveRow = -1;
+        readonly int row, sleeveRow;
         readonly GameObject arms;
         readonly MeshFilter armShell;
         readonly float[] reach;
         Outfit cut;
         FigureRig rig;
-        Mesh sleeves;
-        int level = -1, stale;
+        CrowdGroup group;
+        Mesh sleeves, gripping;
+        int level = -1;
         float waterline = -1000, soaked;
-        bool disposed, firstPerson, posed;
+        bool disposed, firstPerson, posed, wasGripping;
 
         public BodyView(Outfit outfit, Crowd crowd, Material tools, Mesh spearMesh = null)
         {
             cut = outfit ?? throw new ArgumentNullException(nameof(outfit));
-            this.crowd = crowd ?? throw new ArgumentNullException(nameof(crowd));
+            if (crowd == null) throw new ArgumentNullException(nameof(crowd));
             rig = new FigureRig(cut.Figure, cut.Body);
-            row = crowd.Take();
+            this.crowd = crowd.Take(cut.IsCrew, out row, out sleeveRow);
             root = new GameObject("Islander " + cut.Shape.Identity);
             root.SetActive(false);
             shell = root.AddComponent<MeshFilter>();
-            skin = Renderer(root, crowd.Material, cut.Shape.DrawSize);
+            skin = Renderer(root, this.crowd.Material, cut.Shape.DrawSize);
             shade = new GameObject("Shadow");
             shade.transform.SetParent(root.transform, false);
             outline = shade.AddComponent<MeshFilter>();
-            caster = Renderer(shade, crowd.Material, cut.Shape.DrawSize);
+            caster = Renderer(shade, this.crowd.Material, cut.Shape.DrawSize);
             caster.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             if (spearMesh)
             {
@@ -56,12 +57,11 @@ namespace Labyrinth.Motion
             }
             if (cut.IsCrew)
             {
-                sleeveRow = crowd.Take();
                 reach = new float[rig.Bones.Length];
                 arms = new GameObject("Own arms");
                 arms.transform.SetParent(root.transform, false);
                 armShell = arms.AddComponent<MeshFilter>();
-                Renderer(arms, crowd.Material, cut.Shape.DrawSize).shadowCastingMode = ShadowCastingMode.Off;
+                Renderer(arms, this.crowd.Material, cut.Shape.DrawSize).shadowCastingMode = ShadowCastingMode.Off;
                 arms.SetActive(false);
             }
         }
@@ -76,9 +76,10 @@ namespace Labyrinth.Motion
             return renderer;
         }
 
-        static Mesh Upload(Outfit.Cut cut, int row, string name)
+        static Mesh Upload(Outfit.Cut cut, int row, string name, FigureRig grip = null, N3 hand = default, N3 axis = default)
         {
             var corners = (FigureCorner[])cut.Corners.Clone();
+            if (grip != null) Dressed.CloseGrip(corners, grip, hand, axis);
             for (int i = 0; i < corners.Length; i++) corners[i].Kind |= (uint)row;
             var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt16 };
             mesh.SetVertexBufferParams(corners.Length, Crowd.Layout);
@@ -109,6 +110,7 @@ namespace Labyrinth.Motion
         public void FirstPerson(bool value)
         {
             if (firstPerson == value) return;
+            LeaveGroup();
             firstPerson = value;
             Cast();
         }
@@ -135,28 +137,55 @@ namespace Labyrinth.Motion
 
         // In the world, but in no picture and no shadow of the last frame.
         public bool Unseen => root.activeSelf && !Drawn;
-        bool Drawn => skin.isVisible || caster.isVisible;
+        bool Drawn => group != null ? group.Drawn : skin.isVisible || caster.isVisible;
+
+        // Stagger the existing half-rate distant rigs by row. The person
+        // supplying this pose can use the same decision before solving it.
+        public bool BetweenPoses => posed && level == 2 && ((Time.frameCount + row) & 1) != 0;
+
+        // A held pose can still travel. Keep the group's bounds and the
+        // origin in the bone texture together on every step of that travel.
+        public void PlacePelvis(N3 pelvis)
+        {
+            if (group == null) { root.transform.position = V(pelvis); return; }
+            if (!group.Figures.Move(row, pelvis))
+            {
+                group.Figures.Remove(row);
+                group = crowd.Join(cut, row, pelvis);
+            }
+            crowd.Origin(row, pelvis);
+        }
 
         public void Show(in BodyPose pose, Vector3 viewer, Camera eye = null)
         {
             if (disposed) throw new ObjectDisposedException(nameof(BodyView));
             var at = V(pose.Pelvis);
-            root.transform.position = at;
             float far = (at - viewer).sqrMagnitude;
             // A little slack on the way back stops two levels from flickering.
             float slack = level >= 0 ? 1.1f : 1;
             int wanted = far < Square(Near * (level == 0 ? slack : 1)) ? 0 : far < Square(Middle * (level <= 1 ? slack : 1)) ? 1 : 2;
             if (wanted != level)
             {
+                LeaveGroup();
                 level = wanted;
-                int casts = Outfit.Caster(level);
-                if (!meshes[level]) meshes[level] = Upload(cut.Levels[level], row, "Islander");
-                if (!meshes[casts]) meshes[casts] = Upload(cut.Levels[casts], row, "Islander");
-                shell.sharedMesh = meshes[level];
-                outline.sharedMesh = meshes[casts];
-                Cast();
+                if (level == Figure.Levels - 1 && cut.IsResident && !spear && !firstPerson)
+                {
+                    group = crowd.Join(cut, row, pose.Pelvis);
+                    skin.enabled = false;
+                    shade.SetActive(false);
+                }
+                else
+                {
+                    int casts = Outfit.Caster(level);
+                    if (!meshes[level]) meshes[level] = Upload(cut.Levels[level], row, "Islander");
+                    if (!meshes[casts]) meshes[casts] = Upload(cut.Levels[casts], row, "Islander");
+                    shell.sharedMesh = meshes[level];
+                    outline.sharedMesh = meshes[casts];
+                    Cast();
+                }
                 posed = false;
             }
+            PlacePelvis(pose.Pelvis);
             bool sees = Outfit.OwnArms(firstPerson, pose.Life), armed = pose.SpearAxis.LengthSquared() > .5f;
             if (arms && arms.activeSelf != sees) arms.SetActive(sees);
             if (spear)
@@ -170,7 +199,7 @@ namespace Labyrinth.Motion
             }
             // Out of sight nothing needs to be solved. In the distance every
             // other frame is plenty.
-            bool idle = posed && (!Drawn || level == 2 && ++stale % 2 != 0);
+            bool idle = posed && (!Drawn || BetweenPoses);
             if (!idle || sees)
             {
                 posed = true;
@@ -186,7 +215,17 @@ namespace Labyrinth.Motion
             if (sees)
             {
                 // Only the local, shadowless skin uses the camera projection.
-                if (!sleeves) armShell.sharedMesh = sleeves = Upload(cut.Sleeves, sleeveRow, "Own arms");
+                if (rig.ClosedGrip && (!wasGripping || !gripping))
+                {
+                    if (!gripping) gripping = Upload(cut.Sleeves, sleeveRow, "Own grip", rig, pose.RightArm.Hand, pose.SpearAxis);
+                    armShell.sharedMesh = gripping;
+                }
+                else if (!rig.ClosedGrip && (wasGripping || !sleeves))
+                {
+                    if (!sleeves) sleeves = Upload(cut.Sleeves, sleeveRow, "Own arms");
+                    armShell.sharedMesh = sleeves;
+                }
+                wasGripping = rig.ClosedGrip;
                 N3 lens = default, inward = default;
                 if (eye)
                 {
@@ -206,14 +245,26 @@ namespace Labyrinth.Motion
 
         public void Hide()
         {
+            LeaveGroup();
             if (root.activeSelf) root.SetActive(false);
             posed = false;
         }
 
+        void LeaveGroup()
+        {
+            if (group == null) return;
+            group.Figures.Remove(row);
+            group = null;
+            crowd.Origin(row, default);
+            level = -1;
+        }
+
         void Drop()
         {
+            LeaveGroup();
             for (int i = 0; i < meshes.Length; i++) if (meshes[i]) { Object.Destroy(meshes[i]); meshes[i] = null; }
             if (sleeves) { Object.Destroy(sleeves); sleeves = null; }
+            if (gripping) { Object.Destroy(gripping); gripping = null; }
             level = -1;
             posed = false;
         }

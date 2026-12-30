@@ -184,24 +184,30 @@ namespace Labyrinth.Rendering
 
         // ------------------------------------------------------------ growing
 
-        readonly List<int> near = new List<int>();
+        // Gather once for the field samples of a block or a corner. Reading a
+        // Shape out of a List copies the whole transform on every sample.
+        Shape[] near = Array.Empty<Shape>();
+        int nearby;
+        bool cuts;
+        readonly Dictionary<int, float> pull = new Dictionary<int, float>();
         float blend;
 
         float Field(Vector3 p)
         {
             float sum = 0;
-            foreach (int i in near)
+            for (int i = 0; i < nearby; i++)
             {
-                var s = shapes[i];
+                ref readonly var s = ref near[i];
                 if (s.Cut) continue;
                 float d = Distance(s, p) / blend;
                 if (d < 14) sum += Exp(-d);
             }
             float f = sum > 0 ? -blend * Log(sum) : blend * 14;
             if (Rough > 0) f += Rough * (Noise(p * RoughGrain) + .5f * Noise(p * RoughGrain * 2.1f));
-            foreach (int i in near)
+            if (!cuts) return f;
+            for (int i = 0; i < nearby; i++)
             {
-                var s = shapes[i];
+                ref readonly var s = ref near[i];
                 if (!s.Cut) continue;
                 // The same smoothness on the way in.
                 float d = -Distance(s, p), h = Max(0, 1 - Abs(f - d) / (blend * 2.5f));
@@ -212,9 +218,15 @@ namespace Labyrinth.Rendering
 
         void Gather(Vector3 p, float slack)
         {
-            near.Clear();
+            nearby = 0;
+            cuts = false;
             for (int i = 0; i < shapes.Count; i++)
-                if ((shapes[i].Middle - p).Length() < shapes[i].Bound + slack) near.Add(i);
+            {
+                var shape = shapes[i];
+                if ((shape.Middle - p).Length() >= shape.Bound + slack) continue;
+                near[nearby++] = shape;
+                cuts |= shape.Cut;
+            }
         }
 
         // Four samples at the corners of a tetrahedron give the slope, 4e long.
@@ -228,7 +240,15 @@ namespace Labyrinth.Rendering
         // gives up the corners that nobody would miss until that share is left.
         public void Grow(float cell, float smooth, float keep = .5f)
         {
-            if (shapes.Count == 0) return;
+            foreach (var _ in GrowSteps(cell, smooth, keep)) { }
+        }
+
+        // A pool's stones follow the actual bank, so their field is fitted
+        // in the browser. Give the loading loop a turn between batches.
+        public IEnumerable<int> GrowSteps(float cell, float smooth, float keep)
+        {
+            if (shapes.Count == 0) yield break;
+            if (near.Length < shapes.Count) near = new Shape[shapes.Count];
             blend = smooth;
             Vector3 low = new Vector3(float.MaxValue), high = -low;
             foreach (var s in shapes)
@@ -243,25 +263,32 @@ namespace Labyrinth.Rendering
             var field = new float[nx * ny * nz];
             // Blocks of cells, so that empty air and the deep inside cost nothing.
             const int block = 5;
+            int blocks = 0;
             for (int bz = 0; bz < nz; bz += block) for (int by = 0; by < ny; by += block) for (int bx = 0; bx < nx; bx += block)
             {
+                if (++blocks % 48 == 0) yield return 0;
                 Vector3 mid = low + new Vector3(bx + (block - 1) * .5f, by + (block - 1) * .5f, bz + (block - 1) * .5f) * cell;
                 float span = block * cell * .87f;
                 Gather(mid, span + smooth * 9 + Rough * 2);
-                float guess = near.Count == 0 ? 99 : Field(mid);
+                float guess = nearby == 0 ? 99 : Field(mid);
                 bool far = Abs(guess) > (span + smooth * 2 + Rough * 2) * 1.8f;
                 for (int z = bz; z < Math.Min(nz, bz + block); z++) for (int y = by; y < Math.Min(ny, by + block); y++) for (int x = bx; x < Math.Min(nx, bx + block); x++)
                     field[x + nx * (y + ny * z)] = far ? guess : Field(low + new Vector3(x, y, z) * cell);
             }
+            yield return 0;
             var seat = new int[field.Length];
             var points = new List<Vector3>();
+            var crossed = new List<int>();
+            int layer = nx * ny;
             for (int z = 0; z < nz - 1; z++) for (int y = 0; y < ny - 1; y++) for (int x = 0; x < nx - 1; x++)
             {
                 int at = x + nx * (y + ny * z);
-                seat[at] = -1;
-                int inside = 0;
-                for (int c = 0; c < 8; c++) if (field[at + (c & 1) + nx * ((c >> 1 & 1) + ny * (c >> 2))] < 0) inside++;
-                if (inside == 0 || inside == 8) continue;
+                if (x == 0 && y == 0 && z > 0 && (z & 7) == 0) yield return 0;
+                bool inside = field[at] < 0;
+                int up = at + layer;
+                if (field[at + 1] < 0 == inside && field[at + nx] < 0 == inside && field[at + nx + 1] < 0 == inside &&
+                    field[up] < 0 == inside && field[up + 1] < 0 == inside &&
+                    field[up + nx] < 0 == inside && field[up + nx + 1] < 0 == inside) continue;
                 Vector3 sum = default;
                 int crossings = 0;
                 for (int c = 0; c < 8; c++) for (int axis = 1; axis < 8; axis <<= 1)
@@ -277,10 +304,18 @@ namespace Labyrinth.Rendering
                 }
                 seat[at] = points.Count;
                 points.Add(low + (new Vector3(x, y, z) + sum / crossings) * cell);
+                // Every cell sharing a crossing has a seat. Only interior
+                // cells can start a face, which needs all four of them.
+                if (x > 0 && y > 0 && z > 0) crossed.Add(at);
             }
             var skin = new Flesh.Corner[points.Count];
-            for (int i = 0; i < skin.Length; i++) skin[i] = Settle(points[i], cell);
-            Net(field, seat, skin, nx, ny, nz, keep * Thrift);
+            for (int i = 0; i < skin.Length; i++)
+            {
+                if ((i & 511) == 0) yield return 0;
+                skin[i] = Settle(points[i], cell);
+            }
+            yield return 0;
+            Net(field, seat, skin, nx, ny, crossed, keep * Thrift);
             shapes.Clear();
         }
 
@@ -304,20 +339,20 @@ namespace Labyrinth.Rendering
             Vector3 dye = default;
             float weight = 0, best = float.MaxValue;
             Hide hide = Hide;
-            var pull = new Dictionary<int, float>();
-            foreach (int i in near)
+            pull.Clear();
+            for (int i = 0; i < nearby; i++)
             {
-                var s = shapes[i];
-                float d = Abs(Distance(s, p));
+                ref readonly var s = ref near[i];
+                float gap = Distance(s, p), d = Abs(gap);
                 if (!s.Cut || d < cell * 1.2f)
                 {
-                    float w = Exp(-Max(0, s.Cut ? d * 1.6f : Distance(s, p)) / Max(.008f, blend * .45f));
+                    float w = Exp(-Max(0, s.Cut ? d * 1.6f : gap) / Max(.008f, blend * .45f));
                     dye += Rgb(s.Dye) * w;
                     weight += w;
                 }
                 if (s.Cut) continue;
-                float gap = Distance(s, p);
                 if (gap < best) { best = gap; hide = s.Hide; }
+                if (joints.Count == 1) continue;
                 float hold = Exp(-Max(-.5f * Loose, gap) / Loose);
                 pull.TryGetValue(s.Joint, out float had);
                 pull[s.Joint] = Max(had, hold);
@@ -338,21 +373,19 @@ namespace Labyrinth.Rendering
             return new Flesh.Corner { At = p, Normal = n, Dye = Rgb(dye), Hide = hide, One = (byte)one, Two = (byte)(share < .02f ? one : two), Share = share < .02f ? 0 : share };
         }
 
-        void Net(float[] field, int[] seat, Flesh.Corner[] skin, int nx, int ny, int nz, float keep)
+        void Net(float[] field, int[] seat, Flesh.Corner[] skin, int nx, int ny, List<int> crossed, float keep)
         {
             var mesh = new List<int>();
             void Triangle(int a, int b, int c) { mesh.Add(a); mesh.Add(b); mesh.Add(c); }
             int[] stride = { 1, nx, nx * ny };
-            for (int z = 1; z < nz - 1; z++) for (int y = 1; y < ny - 1; y++) for (int x = 1; x < nx - 1; x++)
+            foreach (int at in crossed)
             {
-                int at = x + nx * (y + ny * z);
                 for (int axis = 0; axis < 3; axis++)
                 {
                     bool a = field[at] < 0, b = field[at + stride[axis]] < 0;
                     if (a == b) continue;
                     int u = stride[(axis + 1) % 3], v = stride[(axis + 2) % 3];
                     int p = seat[at], q = seat[at - u], r = seat[at - u - v], s = seat[at - v];
-                    if (p < 0 || q < 0 || r < 0 || s < 0) continue;
                     // Clockwise from outside, and along the flatter diagonal.
                     if (!a) (q, s) = (s, q);
                     if (Vector3.Dot(skin[p].Normal, skin[r].Normal) > Vector3.Dot(skin[q].Normal, skin[s].Normal)) { Triangle(p, r, q); Triangle(p, s, r); }
@@ -430,31 +463,41 @@ namespace Labyrinth.Rendering
             float size = 0;
             for (int i = 0; i < Math.Min(mesh.Length, 300); i += 3) size += (skin[mesh[i]].At - skin[mesh[i + 1]].At).Length() / Math.Min(mesh.Length / 3, 100);
             float limit = size * .004f;
-            var mine = new HashSet<int>();
+            // A vertex can occur twice around an edge. Visit it once in the
+            // original triangle order. Negative marks count shared neighbours.
+            var seen = new int[skin.Length];
+            int visit = 0;
             for (int pass = 1; pass < 40 && live > goal; pass++, limit *= quick)
                 for (int v = 0; v < skin.Length && live > goal; v++)
                 {
                     var around = ring[v];
                     if (around == null || around.Count == 0 || busy[v] == pass) continue;
+                    visit++;
                     ref var a = ref skin[v];
+                    Vector3 dye = Rgb(a.Dye);
                     int best = -1;
                     float least = limit;
                     foreach (int t in around) for (int k = 0; k < 3; k++)
                     {
                         int u = mesh[t * 3 + k];
-                        if (u == v || busy[u] == pass) continue;
+                        if (u == v || seen[u] == visit) continue;
+                        seen[u] = visit;
+                        if (busy[u] == pass) continue;
                         ref var b = ref skin[u];
                         float gap = (a.At - b.At).Length();
-                        float cost = gap * (1.004f - Vector3.Dot(a.Normal, b.Normal) + .0009f * (Rgb(a.Dye) - Rgb(b.Dye)).Length() + (a.One != b.One ? .02f : 0)) * (.5f + .5f * gap / size);
+                        float cost = gap * (1.004f - Vector3.Dot(a.Normal, b.Normal) + .0009f * (dye - Rgb(b.Dye)).Length() + (a.One != b.One ? .02f : 0)) * (.5f + .5f * gap / size);
                         if (cost < least) { least = cost; best = u; }
                     }
                     if (best < 0) continue;
                     // Only a sound edge: two triangles on it, and nothing turned over.
-                    mine.Clear();
-                    foreach (int t in around) for (int k = 0; k < 3; k++) mine.Add(mesh[t * 3 + k]);
                     int shared = 0;
-                    var counted = new HashSet<int>();
-                    foreach (int t in ring[best]) for (int k = 0; k < 3; k++) { int u = mesh[t * 3 + k]; if (u != v && u != best && mine.Contains(u) && counted.Add(u)) shared++; }
+                    foreach (int t in ring[best]) for (int k = 0; k < 3; k++)
+                    {
+                        int u = mesh[t * 3 + k];
+                        if (u == best || seen[u] != visit) continue;
+                        seen[u] = -visit;
+                        shared++;
+                    }
                     if (shared != 2) continue;
                     bool sound = true;
                     foreach (int t in around)

@@ -40,7 +40,9 @@ namespace Labyrinth.Editor
             pipeline.useSRPBatcher = true;
             pipeline.renderScale = 1f;
             // Leaves are cut out by coverage, which needs the samples.
-            pipeline.msaaSampleCount = 4;
+            // Match the Web player's default scene on the loading page.
+            // Otherwise each voyage replaces every multisampled target twice.
+            pipeline.msaaSampleCount = web ? 2 : 4;
             // Every surface develops its own colour for the screen.
             pipeline.supportsHDR = false;
             pipeline.mainLightShadowmapResolution = 4096;
@@ -75,6 +77,7 @@ namespace Labyrinth.Editor
             MaterialAsset("LabyrinthCobble", "Labyrinth/Cobble", false);
             MaterialAsset("LabyrinthSpray", "Labyrinth/Spray", false);
             MaterialAsset("LabyrinthFall", "Labyrinth/Fall", false);
+            if (web) MaterialAsset("LabyrinthResolve", "Labyrinth/Resolve", false);
             // Drawn many at a time from a material made in play, so this one only keeps the variant in the build.
             MaterialAsset("LabyrinthAnimal", "Labyrinth/Animal", true);
             MaterialAsset("LabyrinthDust", "Labyrinth/Dust", false);
@@ -106,8 +109,11 @@ namespace Labyrinth.Editor
                         let pass = sub.GetPass(i)
                         where pass.Name != "Depth" // The pipeline is told above to draw no such pass.
                         let known = ShaderUtil.GetPassKeywords(shader, new PassIdentifier(0, (uint)i)).Select(keyword => keyword.name).ToArray()
-                        let usual = known.Where(name => name is "_MAIN_LIGHT_SHADOWS_CASCADE" or "_ADDITIONAL_LIGHTS" or "INSTANCING_ON").ToArray()
-                        from own in known.Where(name => name is "_CUT" or "_FOLIAGE" or "_PLAIN" or "_LAID" or "_LEAVES" or "_SOLID" or "_TUFTS").Prepend("")
+                        let lit = known.Where(name => name is "_MAIN_LIGHT_SHADOWS_CASCADE" or "_ADDITIONAL_LIGHTS" or "INSTANCING_ON")
+                        from lighting in known.Where(name => name == "LABYRINTH_KEY_ONLY").Prepend("")
+                        let usual = (lighting == "" ? lit : lit.Append(lighting)).ToArray()
+                        from own in known.Where(name => name is "_CUT" or "_FOLIAGE" or "_PLAIN" or "_PLANKS" or "_IRON" or "_PLASTER"
+                            or "_PAINTED" or "_CLOTH" or "_LAID" or "_LEAVES" or "_SOLID" or "_TUFTS").Prepend("")
                         orderby i
                         select (path, pass, own, usual)).ToArray();
             int done = 0;

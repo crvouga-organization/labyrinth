@@ -141,7 +141,23 @@ namespace Labyrinth.Session
             return outAt < limit ? outAt : 0;
         }
 
-        internal static bool TryRead(byte[] packet, RoomFrame previous, out RoomFrame frame, bool requireFull = false)
+        // Only a receiver that consumes the bytes synchronously can lend
+        // these back. Never write over the baseline, even after a rejected
+        // delta, nor borrow the initial frame or a full recovery packet.
+        internal sealed class DecodeBuffers
+        {
+            byte[] first, second;
+
+            internal byte[] Other(byte[] basis, int length)
+            {
+                ref var next = ref (basis == first ? ref second : ref first);
+                if (next == null || next.Length != length) next = new byte[length];
+                return next;
+            }
+        }
+
+        internal static bool TryRead(byte[] packet, RoomFrame previous, out RoomFrame frame, bool requireFull = false,
+                                     DecodeBuffers buffers = null)
         {
             frame = default;
             if (packet.Length <= FullStart || packet.Length > RoomLimits.Message)
@@ -166,9 +182,11 @@ namespace Labyrinth.Session
                 int pivot = ReadUInt16LittleEndian(packet.AsSpan(FullStart + 10));
                 if (length == 0 || length > RoomLimits.Snapshot || pivot > Math.Min(basis.Length, length))
                     throw new InvalidDataException("Invalid snapshot alignment.");
-                data = new byte[length];
+                data = buffers?.Other(basis, length) ?? new byte[length];
                 int common = Math.Min(basis.Length, length);
                 Buffer.BlockCopy(basis, 0, data, 0, pivot);
+                // A growing delta describes any inserted bytes relative to zero.
+                if (buffers != null && length > common) Array.Clear(data, pivot, length - common);
                 Buffer.BlockCopy(basis, basis.Length - common + pivot, data, length - common + pivot, common - pivot);
                 Apply(packet, data);
             }

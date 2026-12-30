@@ -63,6 +63,11 @@ Shader "Labyrinth/People"
             }
             float4 q = float4(v.position, 1);
             p = TransformObjectToWorld(float3(dot(x, q), dot(y, q), dot(z, q)));
+            #ifndef LABYRINTH_STUDIO
+                // A shared mesh is rooted at zero. Each resident still
+                // moves from their own pelvis between poses.
+                p += LOAD_TEXTURE2D(_Bones, int2(193, row)).xyz;
+            #endif
             n = float3(dot(x.xyz, v.normal.xyz), dot(y.xyz, v.normal.xyz), dot(z.xyz, v.normal.xyz));
             // After the last bone: height of the water line on the clothes
             // and how wet it left them.
@@ -93,8 +98,6 @@ Shader "Labyrinth/People"
             float line_ = saturate((state.x - o.world.y) * 9);
             o.weave = float4(v.weave, line_ * state.y, 1 / max(.5, state.w));
             o.kind = floor(v.kind.y * 255 + .5);
-            // Skin has no cloth to measure. Where it is on the body will do.
-            if (o.kind < .5) o.weave.xy = v.position.xy + v.position.z * float2(.71, .43);
             half3 hide = half3(fmod(state.z, 256), fmod(floor(state.z / 256), 256), floor(state.z / 65536)) / 255;
             o.scalp = half4(hide * (hide * (hide * .305306 + .682171) + .012523), v.kind.z);
             o.clip = TransformWorldToHClip(o.world);
@@ -115,15 +118,6 @@ Shader "Labyrinth/People"
 
         half4 PeopleSolid(Flat i) : SV_Target { return 0; }
 
-        // Smooth noise over a square of cloth or a head of hair.
-        float Mottle(float2 p)
-        {
-            float2 c = floor(p), f = frac(p);
-            f = f * f * (3 - 2 * f);
-            return lerp(lerp(Hash12(c), Hash12(c + float2(1, 0)), f.x),
-                        lerp(Hash12(c + float2(0, 1)), Hash12(c + 1), f.x), f.y);
-        }
-
         // How loose cloth hangs: soft folds a hand apart that run down it and
         // drift sideways, with smaller ones across them.
         // A belt draws it into pleats, and it breaks across a limb where the
@@ -133,14 +127,14 @@ Shader "Labyrinth/People"
         float Creased(float2 uv, float tall)
         {
             float2 q = uv * float2(19, 4.2);
-            q.x += 2.2 * Mottle(uv * float2(3.1, 5.3) + 3);
-            float a = Mottle(q), b = Mottle(uv * float2(27, 21) + 5);
+            q.x += 2.2 * SurfacePatch(uv * float2(3.1, 5.3) + 3);
+            float a = SurfacePatch(q), b = SurfacePatch(uv * float2(27, 21) + 5);
             float h = a * a * (3 - 2 * a) * .8 + b * .2, at = uv.y * tall;
             float waist = (at > 1 ? at - 1 : at) - .612, bend = at - .24;
             float pleat = exp(-waist * waist * (waist > 0 ? 420 : 900)) * step(.5, at) * step(at, 1.7);
             float crook = exp(-bend * bend * 700) * step(at, .5);
-            if (pleat > .02) h = lerp(h, .5 + .42 * sin(uv.x * 190 + 4 * Mottle(uv * float2(11, 3))) * (.55 + .45 * b), pleat * .85);
-            if (crook > .02) h = lerp(h, .5 + .42 * sin(uv.y * 150 + 5 * Mottle(uv * float2(17, 5) + 9)) * (.4 + .6 * b), crook * .7);
+            if (pleat > .02) h = lerp(h, .5 + .42 * sin(uv.x * 190 + 4 * SurfacePatch(uv * float2(11, 3))) * (.55 + .45 * b), pleat * .85);
+            if (crook > .02) h = lerp(h, .5 + .42 * sin(uv.y * 150 + 5 * SurfacePatch(uv * float2(17, 5) + 9)) * (.4 + .6 * b), crook * .7);
             return h;
         }
 
@@ -184,7 +178,7 @@ Shader "Labyrinth/People"
                 float over = sin(t.x) * sin(t.y);
                 slope = float2(cos(t.x) * sin(t.y), sin(t.x) * cos(t.y)) * .16 * near;
                 tint = 1 + .10 * over * near;
-                float slub = Mottle(uv * float2(38, 420)) + Mottle(uv * float2(420, 38));
+                float slub = SurfacePatch(uv * float2(38, 420)) + SurfacePatch(uv * float2(420, 38));
                 tint *= 1 + .13 * (slub - 1) * (1 - smoothstep(.002, .009, width));
             }
             else if (kind == WOOL)
@@ -197,14 +191,14 @@ Shader "Labyrinth/People"
                 float stitch = sin(row * TURN);
                 slope = float2(sin(column * TURN * 2) * .5, cos(row * TURN) * .34) * .75 * near;
                 tint = 1 + (.17 * stitch - .24 * smoothstep(.34, .5, abs(column))) * near;
-                tint *= .93 + .14 * Mottle(uv * 170);
+                tint *= .93 + .14 * SurfacePatch(uv * 170);
             }
             else if (kind == LEATHER)
             {
                 float near = 1 - smoothstep(.0015, .0065, width);
-                float a = Mottle(uv * 130), b = Mottle(uv * 41 + 7);
+                float a = SurfacePatch(uv * 130), b = SurfacePatch(uv * 41 + 7);
                 float crease = smoothstep(.34, .5, a) - smoothstep(.5, .66, a);
-                slope = (float2(a, Mottle(uv * 130 + 19)) - .5) * .28 * near;
+                slope = (float2(a, SurfacePatch(uv * 130 + 19)) - .5) * .28 * near;
                 tint = lerp(1, .87 + .30 * b - .16 * crease, max(.4, near));
             }
             else if (kind == MAIL)
@@ -215,7 +209,7 @@ Shader "Labyrinth/People"
                 float want = clamp(log2(max(1, width * 1.9 / .0074)), 0, 3), whole = floor(want), over = smoothstep(.3, .7, want - whole);
                 float3 a = Rings(uv, exp2(whole)), b = Rings(uv, exp2(whole + 1));
                 float3 r = lerp(a, b, over) * (1 - .85 * smoothstep(2.2, 3, want));
-                float sag = Mottle(uv * float2(9, 27) + 5);
+                float sag = SurfacePatch(uv * float2(9, 27) + 5);
                 slope = r.xy + float2(0, sag - .5) * .5;
                 gap = lerp(.80, .34 + .66 * r.z, 1 - .6 * smoothstep(1.5, 3, want));
                 tint = (.62 + .55 * r.z) * (.88 + .24 * sag);
@@ -225,8 +219,8 @@ Shader "Labyrinth/People"
                 // Locks a finger wide, strands within them and then single
                 // hairs. It is dark between two locks.
                 float3 near = 1 - smoothstep(float3(.0050, .0022, .0006), float3(.0170, .0065, .0020), width);
-                float lock_ = Mottle(float2(uv.x * 130 + 2.2 * Mottle(uv * 23), uv.y * 9));
-                float strand = Mottle(float2(uv.x * 310 + 5, uv.y * 13)), single = Mottle(float2(uv.x * 760, uv.y * 19));
+                float lock_ = SurfacePatch(float2(uv.x * 130 + 2.2 * SurfacePatch(uv * 23), uv.y * 9));
+                float strand = SurfacePatch(float2(uv.x * 310 + 5, uv.y * 13)), single = SurfacePatch(float2(uv.x * 760, uv.y * 19));
                 float3 apart = (float3(lock_, strand, single) - .5) * near;
                 tint = 1 + dot(apart, float3(.92, 1.0, .80));
                 gap = 1 - .40 * near.x * smoothstep(.42, .10, lock_);
@@ -234,7 +228,7 @@ Shader "Labyrinth/People"
             }
             else if (kind == FELT)
                 // Matted wool has no thread: a nap that is never quite even.
-                tint = 1 + .15 * (Mottle(uv * 230) - .5) * (1 - smoothstep(.0015, .0070, width)) + .14 * (Mottle(uv * 38 + 11) - .5);
+                tint = 1 + .15 * (SurfacePatch(uv * 230) - .5) * (1 - smoothstep(.0015, .0070, width)) + .14 * (SurfacePatch(uv * 38 + 11) - .5);
             else if (kind == STRAW)
             {
                 // One long plait, sewn to itself round and round. The straws of a round lean
@@ -244,7 +238,7 @@ Shader "Labyrinth/People"
                 float lean = frac(turn * .5) > .25 ? 1 : -1;
                 float straw = sin(TURN * (uv.x / .0078 + lean * over * 1.1));
                 slope = float2(.22 * cos(TURN * (uv.x / .0078 + lean * over * 1.1)) * near.x, over * .9 * near.y);
-                tint = (1 + .13 * straw * near.x - .34 * smoothstep(.30, .5, abs(over)) * near.y) * (.90 + .20 * Mottle(float2(uv.x * 31, turn * 3.7 + .5)));
+                tint = (1 + .13 * straw * near.x - .34 * smoothstep(.30, .5, abs(over)) * near.y) * (.90 + .20 * SurfacePatch(float2(uv.x * 31, turn * 3.7 + .5)));
             }
             slope += bend;
             tint *= hollow;
@@ -292,7 +286,7 @@ Shader "Labyrinth/People"
             {
                 // Never one colour. Blotches as wide as a finger, and pores.
                 float2 fade = 1 - smoothstep(float2(.0025, .0004), float2(.0080, .0012), width);
-                float blotch = Mottle(uv * 115) * .6 + Mottle(uv * 260 + 7) * .4, pore = Mottle(uv * 950), wide = Mottle(uv * 34 + 3);
+                float blotch = SurfacePatch(uv * 115) * .6 + SurfacePatch(uv * 260 + 7) * .4, pore = SurfacePatch(uv * 950), wide = SurfacePatch(uv * 34 + 3);
                 base *= 1 + half3(.10, .20, .22) * ((blotch - .5) * fade.x) + half3(.03, .10, .12) * (wide - .5);
                 streak = .55 + .9 * blotch;
                 base *= 1 - .22 * fade.y * smoothstep(.34, .10, pore);
@@ -318,7 +312,7 @@ Shader "Labyrinth/People"
                     // At its edge hair grows thinner and lets the skin through,
                     // strand by strand. It is darkest where it leaves the skin.
                     float2 fine = 1 - smoothstep(float2(.0010, .0030), float2(.0034, .0100), width);
-                    float ragged = dot(float2(Mottle(float2(uv.x * 560, uv.y * 26)), Mottle(float2(uv.x * 150, uv.y * 12))) - .5, float2(.34, .22) * fine);
+                    float ragged = dot(float2(SurfacePatch(float2(uv.x * 560, uv.y * 26)), SurfacePatch(float2(uv.x * 150, uv.y * 12))) - .5, float2(.34, .22) * fine);
                     half ends = i.scalp.w;
                     bare = smoothstep(.34, 1, ends + ragged);
                     // The skin between the last hairs lies in their shade, and has the blood of a face.
@@ -440,6 +434,8 @@ Shader "Labyrinth/People"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             ColorMask 0
             HLSLPROGRAM
             #pragma target 3.5

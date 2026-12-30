@@ -356,8 +356,41 @@ namespace Labyrinth.Checks
             }
         }
 
+        // Two steps arrive together, finish before the bell and leave
+        // their slots for a fresh strike. Compare the whole span with
+        // the original order, one sample per voice before advancing.
+        static void CheckMixSpans(ContactTimbres timbres)
+        {
+            const int rate = 16000, frames = 12763;
+            SoundMix Start()
+            {
+                var mix = new SoundMix(rate, 394, timbres);
+                mix.SetScene(new AcousticScene(default, 0, .2f, new Point(3, 2), .3f, harbor: .35f));
+                mix.Schedule(new SoundContact(Cue.Bell, new Point(-2, 1), .4f), 37);
+                for (int j = 0; j < 2; ++j)
+                    mix.Schedule(SoundContact.Step(new Point(j * 2 - 1, 0), 0, Footing.Timber, 1, 0, (ulong)j), 11);
+                mix.Schedule(new SoundContact(Cue.Latch, new Point(3, 1), 0), 7107);
+                mix.Schedule(new SoundContact(Cue.Bank, default, 0), 9211);
+                return mix;
+            }
+            foreach (int channels in new[] { 1, 2, 6 })
+            {
+                float[] whole = new float[frames * channels], single = new float[whole.Length];
+                Array.Fill(whole, float.NaN);
+                var all = Start();
+                var one = Start();
+                all.Render(whole, channels, 0);
+                for (int i = 0; i < frames; ++i)
+                    one.Render(single.AsSpan(i * channels, channels), channels, i);
+                Require(whole.AsSpan().SequenceEqual(single) && all.LimitedSamples == one.LimitedSamples &&
+                    all.PeakVoices == one.PeakVoices && all.Discarded == one.Discarded,
+                    $"contact span changed a sample or the sounding voices at {channels} channels");
+            }
+        }
+
         static void CheckAudioBridge(ContactTimbres timbres = null)
         {
+            CheckMixSpans(timbres);
             var patch = new AudioPatch(MixRate, 0, timbres);
             var mix = new SoundMix(MixRate, 0, timbres);
             var scene = new AcousticScene(default, 0, 1.03f, new Point(2, 7), 0.4f, 0.27f, 0.13f, 1);

@@ -144,7 +144,8 @@ namespace Labyrinth.Art
 
         internal static V Gradient(IIsland island, Point p)
         {
-            float Level(Point at) => island is IIslandLevels levels ? levels.Elevation(at,out _) : island.Sample(at).Y;
+            var levels = island as IIslandLevels;
+            float Level(Point at) => levels != null ? levels.Elevation(at,out _) : island.Sample(at).Y;
             Point east = new Point(1,0), north = new Point(0,1);
             return V.Normalize(new V(Level(p-east)-Level(p+east),2,Level(p-north)-Level(p+north)));
         }

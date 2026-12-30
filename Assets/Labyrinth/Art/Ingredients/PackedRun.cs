@@ -37,7 +37,8 @@ namespace Labyrinth.Art
 
         // Moves at past the run. The bytes were verified, but a damaged file
         // must end in an error and never in a loop or a wild read.
-        internal static int[] Read(byte[] data, ref int at, int count)
+        // With scratch space, only the first count entries are valid.
+        internal static int[] Read(byte[] data, ref int at, int count, int[] scratch = null)
         {
             int Byte(ref int p) { Check(p < data.Length); return data[p++]; }
             int Short(ref int p) => Byte(ref p) | Byte(ref p) << 8;
@@ -65,7 +66,7 @@ namespace Labyrinth.Art
             uint state = (uint)(Short(ref at) | Short(ref at) << 16);
             ulong pool = 0;
             int pooled = 0, last = 0, before = 0;
-            var result = new int[count];
+            var result = scratch != null && scratch.Length >= count ? scratch : new int[count];
             for (int i = 0; i < count; i++)
             {
                 uint entry = table[(Context(contexts, last, before) << TableBits) + (int)(state & ((1u << TableBits) - 1))];

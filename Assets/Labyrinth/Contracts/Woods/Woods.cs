@@ -37,10 +37,26 @@ namespace Labyrinth.Contracts
         static readonly ConditionalWeakTable<IIsland, Woods> charts = new ConditionalWeakTable<IIsland, Woods>();
         static readonly ConditionalWeakTable<IIsland, Woods>.CreateValueCallback mount = island =>
         {
-            var atlas = (island as ILayeredIsland)?.Atlas;
-            return new Woods(Grow(island), atlas?.RegionalFlora == true, atlas?.StandHistory == true);
+            foreach (var woods in Grow(island))
+                if (woods != null) return woods;
+            throw new InvalidOperationException("Incomplete stand");
         };
         public static Woods For(IIsland island) => charts.GetValue(island, mount);
+
+        // The first patch of terrain needs the full canopy. Let a browser
+        // fit it in parts. A cancelled survey leaves no partial stand behind,
+        // and a synchronous visitor can finish its own survey in the meantime.
+        public static IEnumerable<object> Steps(IIsland island)
+        {
+            if (charts.TryGetValue(island, out _)) yield break;
+            foreach (var woods in Grow(island))
+            {
+                if (woods == null) yield return null;
+                else Publish(island, woods);
+            }
+        }
+
+        static void Publish(IIsland island, Woods woods) => charts.GetValue(island, _ => woods);
 
         // Only the stems the chart lists, as runs of the first edition had them.
         public static Woods Old(IIsland island) => For(island).Without(t => !t.Surveyed);
@@ -93,7 +109,7 @@ namespace Labyrinth.Contracts
         {
             readonly Woods woods;
             readonly int x0, x1, z1;
-            int x, z, at, end;
+            int z, at, end;
             internal Walk(Woods woods, Point a, Point b, float reach)
             {
                 this.woods = woods;
@@ -101,19 +117,26 @@ namespace Labyrinth.Contracts
                 x1 = Math.Min(woods.wide - 1, Square(MathF.Max(a.X, b.X) + reach) - woods.left);
                 z = Math.Max(0, Square(MathF.Min(a.Z, b.Z) - reach) - woods.low);
                 z1 = Math.Min(woods.deep - 1, Square(MathF.Max(a.Z, b.Z) + reach) - woods.low);
-                x = x0 - 1; at = end = 0;
+                at = end = 0;
                 if (x0 > x1) z = z1 + 1;
             }
+
+            // Neighbouring bins occupy one uninterrupted slice of listed,
+            // even where a clearing leaves several squares empty.
+            internal bool Row(out int start, out int limit)
+            {
+                if (z > z1) { start = limit = 0; return false; }
+                int row = z++ * woods.wide;
+                start = woods.first[row + x0];
+                limit = woods.first[row + x1 + 1];
+                return true;
+            }
+
             public int Current => woods.listed[at - 1];
             public bool MoveNext()
             {
                 while (at >= end)
-                {
-                    if (z > z1) return false;
-                    if (++x > x1) { x = x0 - 1; z++; continue; }
-                    int slot = z * woods.wide + x;
-                    at = woods.first[slot]; end = woods.first[slot + 1];
-                }
+                    if (!Row(out at, out end)) return false;
                 at++;
                 return true;
             }
@@ -152,11 +175,15 @@ namespace Labyrinth.Contracts
         public float Canopy(Point p)
         {
             float open = 1;
-            foreach (int i in Around(p, Widest))
+            var walk = Around(p, Widest);
+            while (walk.Row(out int at, out int limit))
+            for (int j = at; j < limit; j++)
             {
-                ref readonly var t = ref trunks[i];
-                float r = t.Crown * 1.12f, far = (t.At - p).Squared / (r * r);
-                if (far < 1) open *= 1 - Interception(t) * (1 - far * far);
+                ref readonly var t = ref trunks[listed[j]];
+                float r = t.Crown * 1.12f, d = (t.At - p).Squared;
+                if (!(d < r * r)) continue;
+                float far = d / (r * r);
+                open *= 1 - Interception(t) * (1 - far * far);
             }
             return 1 - open;
         }

@@ -32,6 +32,55 @@ namespace Labyrinth.Checks
             a.Indices.AsSpan().SequenceEqual(b.Indices) && a.LeafFlex.AsSpan().SequenceEqual(b.LeafFlex) &&
             MemoryMarshal.AsBytes(a.Vertices.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.Vertices.AsSpan()));
 
+        // Only one input changes. Compare the browser batches on both
+        // sides of the water, including the bed and the later village.
+        static void CheckWaterSheet(IIsland island, IngredientLibrary library)
+        {
+            var routes = new WildlifeRoutes(island);
+            IEnumerable<Chunk> Batches(bool sheet) => District.Finished(District.Steps(island, library,
+                groupByStreet: true, wildlife: routes, supports: new WildSupports(),
+                undergrowth: false, waterSheet: sheet));
+            using var land = Batches(false).GetEnumerator();
+            int water = 0;
+            foreach (var full in Batches(true))
+            {
+                if (full.Group == 2) { ++water; continue; }
+                Require(land.MoveNext() && Same(full,land.Current) &&
+                        full.Waterline.AsSpan().SequenceEqual(land.Current.Waterline),
+                        "leaving the water sheet out changed the district");
+            }
+            Require(water > 0 && !land.MoveNext(), "expected just the water sheet to go");
+        }
+
+        // Read the tint the renderer receives. Ask the chart directly
+        // on both sides of a bite. Beyond the pasture the old roads
+        // also paint the blue channel.
+        static void CheckPasture(IIsland island, Chunk ground)
+        {
+            var pasture = new GrazingArea(island);
+            int grazed = 0, open = 0;
+            foreach (var v in ground.Vertices)
+            {
+                var p = new Point(v.X,v.Z);
+                bool browsed = Farmstead.Browsed(island,p,0);
+                Require(pasture.Browsed(p) == browsed, "grass and ground disagree at a grazing station");
+                if (Farmstead.Cultivated(island.Farm,p,.48f)) continue;
+                if (!Farmstead.Browsed(island,p,.5f)) continue;
+                if (browsed)
+                {
+                    float patch = .35f*(1-island.Sample(p).Wear);
+                    Require(v.B == (int)(255*patch+.5f)/255f, "lost a grazed corner");
+                    if (v.B > 0) ++grazed;
+                }
+                else
+                {
+                    Require(v.B == 0, "pasture spread beyond the stations");
+                    ++open;
+                }
+            }
+            Require(grazed > 0 && open > 0, "need grazed and open ground");
+        }
+
         static void CheckMesh(Chunk chunk)
         {
             var vertices = chunk.Vertices;
@@ -160,7 +209,13 @@ namespace Labyrinth.Checks
             {
                 var workshop = new Workshop(site);
                 workshop.SurveyWalls();
-                workshop.Masonry();
+                int walls = 0;
+                foreach (var rest in workshop.MasonrySteps())
+                {
+                    Require(rest == null, "part of an unfinished wall was published");
+                    walls++;
+                }
+                Require(walls == site.FinishedWalls.Count, "cannot pause loading between fitted walls");
                 var mesh = workshop.Take();
                 CheckMesh(mesh);
                 return mesh.Vertices.Where(v => MathF.Abs(v.X) < 4 && MathF.Abs(v.Z - 24) < .65f)
@@ -255,6 +310,8 @@ namespace Labyrinth.Checks
             // Survey one actual landfall. The scene checks can consume these
             // exact batches without fitting them or reading a chart twice.
             var island = Surveyor.Survey(7,1,null,default);
+            CheckWallPages(island);
+            CheckRoadCorners(island.Atlas);
             CheckPilotSurvey(island);
             RockSurvey(island);
             var chunks = District.Build(island,library).ToArray();
@@ -264,8 +321,10 @@ namespace Labyrinth.Checks
             CheckSetting(island);
             CheckHouseCover(island,library);
             CheckGroundFolds(chunks);
+            CheckPasture(island,chunks.First(c => c.Waterline.Length > 0));
             Planted(island,chunks[3],library,p => island.Sample(p).Y,240);
             CheckWater(island,chunks[4]);
+            CheckWaterSheet(island,library);
             CheckPetals(library);
             CheckPollination(island);
             CheckSections(chunks,island,library);

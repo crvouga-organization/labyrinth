@@ -10,7 +10,7 @@ namespace Labyrinth.Contracts
 
         // Stable ground for the extra inhabitants. Existing job indices
         // and the scavenger's camp precede these slots in every new run.
-        public IReadOnlyList<FoeDen> Dens { get; } = Array.Empty<FoeDen>();
+        public IReadOnlyList<FoeDen> Dens { get; private set; } = Array.Empty<FoeDen>();
         readonly List<(Point Bed, Point Post, int Leave)> watches = new List<(Point, Point, int)>();
         readonly Dictionary<Point, int> blinds = new Dictionary<Point, int>();
         Point? ansel, dask;

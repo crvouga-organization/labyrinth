@@ -649,13 +649,14 @@ namespace Labyrinth.Player
             {
                 var row = Add(page, new VisualElement(), "row");
                 Text(row, "Picture quality", "subtitle");
-                var caption = Text(row, SceneQuality.Names[settings.Quality], "caption");
-                var slider = Add(page, new SliderInt(0, SceneQuality.Names.Length - 1) { value = settings.Quality }, "slider");
-                slider.tooltip = "Picture quality";
+                string Grade() => settings.AutoResolution ? "Auto (up to High)" : SceneQuality.Names[settings.Quality];
+                var caption = Text(row, Grade(), "caption");
+                var slider = Add(page, new SliderInt(0, SceneQuality.Names.Length) { value = settings.PictureOption }, "slider");
+                slider.tooltip = "Auto adjusts 3D resolution to aim for 60 FPS";
                 slider.RegisterValueChangedCallback(evt =>
                 {
-                    settings.Quality = evt.newValue;
-                    caption.text = SceneQuality.Names[evt.newValue];
+                    settings.PictureOption = evt.newValue;
+                    caption.text = Grade();
                     player.ChangeSettings();
                 });
             }

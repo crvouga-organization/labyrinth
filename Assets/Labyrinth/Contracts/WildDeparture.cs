@@ -19,13 +19,14 @@ namespace Labyrinth.Contracts
             // in metres, times in seconds from the start of this trip.
             readonly struct Span
             {
-                readonly Point centre, axis;
-                readonly float reach, width, bounds, radius, pace;
-                public readonly float From, To;
+                public readonly Point Centre;
+                readonly Point axis;
+                readonly float reach, width, radius, pace;
+                public readonly float Bounds, From, To;
 
                 public Span(TrailPoint a, TrailPoint b, float length, float start, float end)
                 {
-                    centre = (a.At + b.At) * .5f;
+                    Centre = (a.At + b.At) * .5f;
                     Point line = b.At - a.At;
                     float run = line.Length;
                     axis = run < .00001f ? new Point(0, 1) : line * (1 / run);
@@ -33,7 +34,7 @@ namespace Labyrinth.Contracts
                     pace = run / Max(.0001f, end - start);
                     reach = run * .5f + radius;
                     width = run < .00001f ? radius : .236f * length;
-                    bounds = reach + width;
+                    Bounds = reach + width;
                     From = start;
                     To = end;
                 }
@@ -45,9 +46,9 @@ namespace Labyrinth.Contracts
                 // side for acceleration within a short station interval.
                 public bool Meets(in Span b, out float low, out float high)
                 {
-                    Point d = centre - b.centre;
+                    Point d = Centre - b.Centre;
                     low = high = 0;
-                    float pad = bounds + b.bounds;
+                    float pad = Bounds + b.Bounds;
                     if (Abs(d.X) > pad || Abs(d.Z) > pad || d.Squared > pad * pad) return false;
                     float cross = axis.Right.Dot(b.axis), dot = axis.Dot(b.axis);
                     float c = Abs(dot), s = Abs(cross);
@@ -96,9 +97,44 @@ namespace Labyrinth.Contracts
                 }
             }
 
+            // A short run of consecutive footprints. The furthest centre
+            // on each axis and the widest span bound every test in Meets.
+            // Keep the original order, including the stop and return, when
+            // merging the intervals that forbid a simultaneous departure.
+            readonly struct Stretch
+            {
+                public const int Size = 8;
+                public readonly int First, Count;
+                readonly float west, east, south, north, pad;
+
+                public Stretch(Span[] run, int start)
+                {
+                    First = start;
+                    Count = Math.Min(Size, run.Length - start);
+                    west = east = run[start].Centre.X;
+                    south = north = run[start].Centre.Z;
+                    pad = run[start].Bounds;
+                    for (int j = start + 1; j < start + Count; j++)
+                    {
+                        ref readonly var span = ref run[j];
+                        west = Min(west, span.Centre.X); east = Max(east, span.Centre.X);
+                        south = Min(south, span.Centre.Z); north = Max(north, span.Centre.Z);
+                        pad = Max(pad, span.Bounds);
+                    }
+                }
+
+                public bool Near(in Span span)
+                {
+                    float width = span.Bounds + pad;
+                    return span.Centre.X - east <= width && west - span.Centre.X <= width &&
+                           span.Centre.Z - north <= width && south - span.Centre.Z <= width;
+                }
+            }
+
             sealed class Track
             {
                 public readonly Span[] Footprint;
+                public readonly Stretch[] Stretches;
                 public readonly Span[][] Approaches;
                 readonly List<Track> nearby = new List<Track>();
                 readonly List<int> visitors = new List<int>();
@@ -106,6 +142,7 @@ namespace Labyrinth.Contracts
                 public readonly List<Conflict> Avoid = new List<Conflict>();
                 public readonly WildRange Range;
                 public readonly bool Drinking;
+                readonly bool ascending;
                 public readonly List<float> Traffic = new List<float>();
                 public readonly Point Low, High;
 
@@ -130,6 +167,8 @@ namespace Labyrinth.Contracts
                     float arrival = r.lead + outTime;
                     Footprint[used++] = new Span(stop, stop, length, arrival, arrival + visit);
                     Path(leg.Inbound, arrival + visit, inTime, true);
+                    Stretches = new Stretch[(Footprint.Length + Stretch.Size - 1) / Stretch.Size];
+                    for (int i = 0; i < Stretches.Length; ++i) Stretches[i] = new Stretch(Footprint, i * Stretch.Size);
                     if (r.beds != null)
                     {
                         Approaches = new Span[r.beds.Length][];
@@ -143,6 +182,19 @@ namespace Labyrinth.Contracts
                             Path(bed, Duration - r.lead, duration, false);
                             Approaches[i] = output;
                         }
+                    }
+
+                    // A return can start on a rounded station time. Check
+                    // both ends before skipping ahead on this visitor's path.
+                    ascending = InOrder(Footprint);
+                    if (Approaches != null)
+                        foreach (var path in Approaches) ascending &= InOrder(path);
+
+                    static bool InOrder(Span[] path)
+                    {
+                        for (int i = 1; i < path.Length; i++)
+                            if (path[i].From < path[i - 1].From || path[i].To < path[i - 1].To) return false;
+                        return true;
                     }
 
                     void Path(WildTrail line, float offset, float duration, bool back)
@@ -213,14 +265,45 @@ namespace Labyrinth.Contracts
 
                     void Delay(Span[] a, Span[] b, float when)
                     {
-                        foreach (ref readonly var x in a.AsSpan())
+                        if (b.Length == 0) return;
+                        int first = 0;
+                        float lastFrom = float.NegativeInfinity, lastTo = float.NegativeInfinity;
+                        for (int j = 0; j < a.Length; ++j)
                         {
+                            ref readonly var x = ref a[j];
                             float offset = start - when;
-                            if (x.To + offset < b[0].From - .04f || x.From + offset > b[b.Length - 1].To + .04f) continue;
-                            foreach (ref readonly var y in b.AsSpan())
+                            float from = x.From + offset, to = x.To + offset;
+                            if (ascending)
                             {
-                                if (x.To + offset < y.From - .04f) break;
-                                if (x.From + offset > y.To + .04f) continue;
+                                if (first == b.Length || from > b[b.Length - 1].To + .04f) break;
+                                // A delay only increases the offset. While
+                                // the fourth station ends before the other
+                                // visitor arrives, all four can be skipped.
+                                float next = b[first].From - .04f;
+                                if (to < next)
+                                {
+                                    while (j + 4 < a.Length && a[j + 4].To + offset < next) j += 4;
+                                    continue;
+                                }
+                            }
+                            else
+                            {
+                                if (to < b[0].From - .04f || from > b[b.Length - 1].To + .04f) continue;
+                                // Keep the original walk if the visit folds
+                                // back in time. Only discard an expired prefix.
+                                if (from < lastFrom || to < lastTo) first = 0;
+                                lastFrom = from;
+                                lastTo = to;
+                            }
+                            for (int i = first; i < b.Length; ++i)
+                            {
+                                ref readonly var y = ref b[i];
+                                if (to < y.From - .04f) break;
+                                if (from > y.To + .04f)
+                                {
+                                    if (first == i) first++;
+                                    continue;
+                                }
                                 if (x.Meets(y, out float low, out float high) && start >= when + low)
                                     start = Max(start, when + high);
                             }
@@ -309,14 +392,15 @@ namespace Labyrinth.Contracts
                         if (prior.Count > 0) t = Max(t, prior[prior.Count - 1]);
                         int slot = n % r.streams;
                         int member = r.Visitor(slot, n / r.streams);
-                        float previous;
-                        do
+                        // Waiting can only delay the visitor. Stop as
+                        // soon as the return no longer fits in the day.
+                        while (t + Line.Duration <= r.wake + r.span)
                         {
-                            previous = t;
+                            float previous = t;
                             foreach (var c in Line.Avoid) t = c.Wait(t);
                             if (t == previous) t = Line.Wait(t, member);
+                            if (t == previous) break;
                         }
-                        while (t > previous && t + Line.Duration <= r.wake + r.span);
                         if (t + Line.Duration <= r.wake + r.span) Line.Record(t, member);
                         else t = r.wake + r.span;
                         t -= r.wake;
@@ -325,7 +409,7 @@ namespace Labyrinth.Contracts
                 }
             }
 
-            public void Settle(CancellationToken token)
+            public IEnumerable<object> Settle(CancellationToken token)
             {
                 int count = 0;
                 foreach (var track in occupied) count += track.Range.starts.Length / 2;
@@ -336,9 +420,18 @@ namespace Labyrinth.Contracts
                     token.ThrowIfCancellationRequested();
                     Build(line);
                     for (int j = 0; j < line.Range.starts.Length / 2; ++j) calls[i++] = new Call(line, j);
+                    yield return null;
                 }
                 Array.Sort(calls);
-                foreach (var call in calls) call.Leave();
+                for (int n = 0; n < calls.Length; ++n)
+                {
+                    if (n % 64 == 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        yield return null;
+                    }
+                    calls[n].Leave();
+                }
             }
 
             void Build(Track track)
@@ -352,17 +445,21 @@ namespace Labyrinth.Contracts
                     track.Watch(other);
                     int begin = result.Count;
                     foreach (ref readonly var a in track.Footprint.AsSpan())
-                    foreach (ref readonly var b in other.Footprint.AsSpan())
+                    foreach (ref readonly var stretch in other.Stretches.AsSpan())
                     {
-                        if (!a.Meets(b, out float low, out float high)) continue;
-                        for (int i = result.Count - 1; i >= begin; --i)
+                        if (!stretch.Near(a)) continue;
+                        foreach (ref readonly var b in other.Footprint.AsSpan(stretch.First, stretch.Count))
                         {
-                            var hit = result[i];
-                            if (low > hit.Late || high < hit.Early) continue;
-                            low = Min(low, hit.Early); high = Max(high, hit.Late);
-                            result.RemoveAt(i);
+                            if (!a.Meets(b, out float low, out float high)) continue;
+                            for (int i = result.Count - 1; i >= begin; --i)
+                            {
+                                var hit = result[i];
+                                if (low > hit.Late || high < hit.Early) continue;
+                                low = Min(low, hit.Early); high = Max(high, hit.Late);
+                                result.RemoveAt(i);
+                            }
+                            result.Add(new Conflict(other, low, high));
                         }
-                        result.Add(new Conflict(other, low, high));
                     }
                     // A nocturnal neighbour can straddle this range's
                     // dawn. Compare both adjacent days as well.

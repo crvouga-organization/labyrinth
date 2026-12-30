@@ -27,6 +27,7 @@ namespace Labyrinth.Rendering
         readonly ILayeredIsland water;
         readonly HashSet<Mesh> cutouts = new HashSet<Mesh>();
         readonly HashSet<Mesh> plain = new HashSet<Mesh>();
+        readonly Dictionary<Mesh, Material[]> grouped = new Dictionary<Mesh, Material[]>();
         readonly HashSet<Mesh> detail = new HashSet<Mesh>();
         readonly List<(MeshRenderer Renderer, Vector3 Center, Vector3 Half, bool Visible)> meadow =
             new List<(MeshRenderer, Vector3, Vector3, bool)>();
@@ -39,9 +40,19 @@ namespace Labyrinth.Rendering
         int asked, lit;
         System.Numerics.Vector3 litFrom;
 
+        // A level can lose a whole coating as its small faces disappear.
+        // Keep that information alongside the native mesh, even after the
+        // browser has returned the CPU buffers to the loading pool.
+        internal sealed class Batch
+        {
+            public readonly Mesh Mesh;
+            public readonly int Mask;
+            public Batch(Mesh mesh, int mask) { Mesh = mesh; Mask = mask; }
+        }
+
         internal sealed class Piece
         {
-            public readonly Mesh[] Levels;
+            public readonly Batch[] Levels;
             public readonly System.Numerics.Vector3 Low, High;
             public readonly Material Skin;
             public bool Changes
@@ -55,15 +66,15 @@ namespace Labyrinth.Rendering
                 }
             }
             public Model Model;     // until the far levels are made
-            public Piece(Mesh whole, Model model, Material skin)
+            public Piece(Batch whole, Model model, Material skin)
             {
-                Levels = new Mesh[model.Levels.Length];
+                Levels = new Batch[model.Levels.Length];
                 Levels[0] = whole; Low = model.Low; High = model.High; Skin = skin; Model = model;
             }
             // One whose levels were all made and sent while the island loaded.
             public Piece(Model model, Material skin)
             {
-                Levels = Array.ConvertAll(model.Carried, one => (Mesh)one);
+                Levels = Array.ConvertAll(model.Carried, one => (Batch)one);
                 Low = model.Low; High = model.High; Skin = skin;
             }
         }
@@ -75,7 +86,7 @@ namespace Labyrinth.Rendering
             public readonly MeshRenderer Renderer;
             public System.Numerics.Vector3 Low, High;
             readonly bool casts, turns;
-            bool measured, walled, wallsShade, sunk, hillsShade, dull, off;
+            bool measured, walled, wallsShade, sunk, misses, away, dull, off;
             ShadowCastingMode mode;
             public Sighted(MeshRenderer renderer, bool turns = false) { Renderer = renderer; this.turns = turns; mode = renderer.shadowCastingMode; casts = mode == ShadowCastingMode.On; }
 
@@ -102,12 +113,31 @@ namespace Labyrinth.Rendering
             public void Measured(System.Numerics.Vector3 low, System.Numerics.Vector3 high) { measured = true; Low = low; High = high; }
 
             public void Walls(bool hide, bool shades) { if (walled == hide && wallsShade == shades) return; walled = hide; wallsShade = shades; Apply(); }
-            public void Hills(bool hide, bool shades) { if (sunk == hide && hillsShade == shades) return; sunk = hide; hillsShade = shades; Apply(); }
+            public void Hills(Skyline land, System.Numerics.Vector3 sun, float reach)
+            {
+                Measure();
+                bool hidden = land.Hides(Low, High);
+                bool outside = casts && (!land.Reaches(Low, High, sun, reach) || (hidden && !land.Shades(Low, High, sun, reach)));
+                if (sunk == hidden && misses == outside) return;
+                sunk = hidden;
+                misses = outside;
+                Apply();
+            }
             // Whether it throws a shadow at all as the sun stands.
             public void Throws(bool any) { if (dull != any) return; dull = !any; Apply(); }
+            // The hills can be checked in turns. A look over the shoulder
+            // needs the houses on the new side to cast immediately.
+            public void Shadow(ReadOnlySpan<System.Numerics.Vector4> sides)
+            {
+                if (!casts || !measured || misses || dull) return;
+                bool outside = !ForestPicker.Shades(sides, Low, High, away ? 2 : 0);
+                if (outside == away) return;
+                away = outside;
+                Apply();
+            }
             void Apply()
             {
-                bool hidden = walled || sunk, throws = casts && !dull, shades = throws && hidden && (!walled || wallsShade) && (!sunk || hillsShade);
+                bool hidden = walled || sunk, throws = casts && !dull && !misses && !away, shades = throws && hidden && (!walled || wallsShade);
                 if (off != (hidden && !shades)) Renderer.forceRenderingOff = off = !off;
                 var now = shades ? ShadowCastingMode.ShadowsOnly : throws ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 if (mode != now) Renderer.shadowCastingMode = mode = now;
@@ -132,6 +162,11 @@ namespace Labyrinth.Rendering
 
         public Material Foliage { get; }
         public Material Plain { get; }
+        public Material[] Surfaces { get; }
+        readonly Material solid;
+        const int Simple = 1 << (int)Coating.Count;
+        readonly Material[][] bindings = new Material[2 * Simple][];
+        Material[] Bindings(Batch batch, Material fallback) => bindings[batch.Mask | (fallback == Plain ? Simple : 0)];
         // Land has a shader of its own.
         public Material Ground;
         // Water that a run lets in. Let go of with the rest.
@@ -140,10 +175,10 @@ namespace Labyrinth.Rendering
         readonly HashSet<Mesh> ground = new HashSet<Mesh>();
         // Reuse one 512 KiB page across all chunks, including the largest ground mesh.
         DistrictCorner[] page = new DistrictCorner[16384];
+        FaceOrder ordered;
         PigmentRows pigments;
         readonly List<(Light Source, float Power, bool Moves)> lanterns = new List<(Light, float, bool)>();
         readonly List<(System.Numerics.Vector3 At, float Range)> pools = new List<(System.Numerics.Vector3, float)>();
-        readonly System.Numerics.Vector4[] sides = new System.Numerics.Vector4[4];
         readonly LampPick pick = new LampPick();
         float brightness = -1;
         public int Count => owned.Count;
@@ -167,6 +202,45 @@ namespace Labyrinth.Rendering
                 Foliage.SetShaderPassEnabled(SceneDepth.Tag, false);
                 Plain = new Material(material) { name = "Ground, stone and timber" };
                 Plain.EnableKeyword("_PLAIN");
+                Material Scan(string label, string keyword)
+                {
+                    var variant = new Material(material) { name = label };
+                    variant.EnableKeyword(keyword);
+                    return variant;
+                }
+                var whole = new[] { material, Scan("Planks", "_PLANKS"), Scan("Iron", "_IRON"),
+                    Scan("Plaster", "_PLASTER"), Scan("Painted timber", "_PAINTED"),
+                    Scan("Canvas and rope", "_CLOTH"), Plain };
+                // Paint each finish separately, but a shadow or the depth
+                // buffer sees a single solid object. Material pass switches
+                // take LightMode tags, including the custom depth pass.
+                solid = new Material(material) { name = "Solid silhouette" };
+                solid.SetShaderPassEnabled("UniversalForwardOnly", false);
+                Surfaces = new Material[whole.Length * 2];
+                for (int i = 0; i < whole.Length; ++i)
+                {
+                    Surfaces[i] = whole[i];
+                    var paint = new Material(whole[i]) { name = whole[i].name + " colour" };
+                    paint.SetShaderPassEnabled(SceneDepth.Tag, false);
+                    paint.SetShaderPassEnabled("ShadowCaster", false);
+                    paint.SetShaderPassEnabled("DepthOnly", false);
+                    Surfaces[i + whole.Length] = paint;
+                }
+                // Bindings are shared across pieces. Changing level needs
+                // neither a material allocation nor a readback from Unity.
+                for (int mask = 1; mask < bindings.Length; ++mask)
+                {
+                    int n = 0;
+                    for (int i = 0; i < (int)Coating.Count; ++i) n += mask >> i & 1;
+                    var row = bindings[mask] = new Material[n > 1 ? n + 1 : n];
+                    if (n > 1) row[n] = solid;
+                    for (int i = 0, at = 0; i < (int)Coating.Count; ++i)
+                    {
+                        if ((mask & (1 << i)) == 0) continue;
+                        int finish = i == 0 && (mask & Simple) != 0 ? (int)Coating.Count : i;
+                        row[at++] = Surfaces[finish + (n > 1 ? whole.Length : 0)];
+                    }
+                }
             }
             pigments = new PigmentRows(tiles);
         }
@@ -174,6 +248,16 @@ namespace Labyrinth.Rendering
         public Mesh Upload(Chunk chunk, Transform parent, Vector3 origin)
         {
             var source = new ChunkCorners(chunk, pigments, pennants, water);
+            // The hull can fill the screen when boarding. The small
+            // moving parts of the davit don't warrant more draws.
+            if (chunk.Davit == TenderPart.Cutter && chunk.LeafCorners.Length == 0 && !chunk.PlantDetail &&
+                chunk.Vertices[0].Material != 7)
+            {
+                var corners = source.Length <= page.Length ? page : new DistrictCorner[source.Length];
+                for (int i = 0; i < source.Length; ++i) corners[i] = source[i];
+                PlaceLights(chunk, parent, origin);
+                return Group("District " + Count, new Shape(corners, source.Length, chunk.Indices));
+            }
             var mesh = Begin("District " + Count, source.Length, chunk.Indices.Length);
             if (chunk.LeafCorners.Length != 0) cutouts.Add(mesh);
             if (chunk.PlantDetail) detail.Add(mesh);
@@ -197,6 +281,19 @@ namespace Labyrinth.Rendering
             return Complete(mesh, extent);
         }
 
+        public Mesh Building(string name, Fittings room) => Group(name, Shape.Fitted(room, pigments, page));
+
+        // A single renderer, with no spatial cut or distance swaps. The
+        // last range still covers the exact silhouette for depth and sun.
+        Mesh Group(string name, Shape whole)
+        {
+            var batch = Upload(name, whole);
+            bool simple = whole.Plain;
+            if (batch.Mask != 1) grouped.Add(batch.Mesh, Bindings(batch, simple ? Plain : material));
+            else if (simple) plain.Add(batch.Mesh);
+            return batch.Mesh;
+        }
+
         // The same surface in pieces, each whole until its far levels are made.
         public Piece[] Upload(string name, Model[] models)
         {
@@ -211,7 +308,11 @@ namespace Labyrinth.Rendering
                 }
                 var levels = (pieces[i] = new Piece(models[i], skin)).Levels;
                 for (int k = 0; k < levels.Length; k++)
-                    if (levels[k] && (k == 0 || levels[k] != levels[k - 1])) { levels[k].name = name; Own(levels[k]); }
+                    if (levels[k] != null && (k == 0 || levels[k] != levels[k - 1]))
+                    {
+                        levels[k].Mesh.name = name;
+                        Own(levels[k]);
+                    }
             }
             return pieces;
         }
@@ -223,7 +324,7 @@ namespace Labyrinth.Rendering
             if (waiting.Count == 0) return;
             work ??= Making().GetEnumerator();
             double until = Time.realtimeSinceStartupAsDouble + seconds;
-            do if (!work.MoveNext()) { waiting.Clear(); work = null; return; }
+            do if (!work.MoveNext()) { waiting.Clear(); work = null; ordered = default; return; }
             while (Time.realtimeSinceStartupAsDouble < until);
         }
 
@@ -240,29 +341,41 @@ namespace Labyrinth.Rendering
                 for (int k = 1; k < levels.Length; k++)
                 {
                     piece.Levels[k] = levels[k] == levels[k - 1] ? piece.Levels[k - 1] :
-                        levels[k].Faces.Length == 0 ? null : Upload(piece.Levels[0].name, levels[k]);
+                        levels[k].Faces.Length == 0 ? null : Upload(piece.Levels[0].Mesh.name, levels[k]);
                     yield return 0;
                 }
                 piece.Model = null;
             }
         }
 
-        Mesh Upload(string name, Shape shape)
+        Batch Upload(string name, Shape shape)
         {
-            var mesh = Send(name, shape);
-            Own(mesh);
-            return mesh;
+            var batch = Send(name, shape, ref ordered);
+            Own(batch);
+            return batch;
         }
 
         // Whoever asks for it has to let go of it.
-        internal static Mesh Send(string name, Shape shape)
+        internal static Batch Send(string name, Shape shape, ref FaceOrder ordered)
         {
-            var mesh = Blank(name, shape.Corners.Length, shape.Faces.Length);
-            var extent = new DistrictExtent();
-            foreach (var corner in shape.Corners) extent.Include(corner.Position);
-            mesh.SetVertexBufferData(shape.Corners, 0, 0, shape.Corners.Length);
-            mesh.SetIndices(shape.Faces, MeshTopology.Triangles, 0, false);
-            return Complete(mesh, extent);
+            var mesh = Blank(name, shape.CornerCount, shape.Faces.Length);
+            mesh.SetVertexBufferData(shape.Corners, 0, 0, shape.CornerCount);
+            Span<int> counts = stackalloc int[(int)Coating.Count];
+            var faces = shape.GroupFaces(counts, ref ordered);
+            int mask = 0, sections = 0;
+            for (int i = 0; i < counts.Length; ++i)
+                if (counts[i] != 0) { mask |= 1 << i; ++sections; }
+            mesh.subMeshCount = sections > 1 ? sections + 1 : sections;
+            for (int i = 0, first = 0, part = 0; i < counts.Length; ++i)
+            {
+                if (counts[i] == 0) continue;
+                mesh.SetIndices(faces, first, counts[i], MeshTopology.Triangles, part++, false);
+                first += counts[i];
+            }
+            // Unity requires disjoint index ranges. Reuse all vertices and
+            // the already ordered CPU array for the one extra GPU range.
+            if (sections > 1) mesh.SetIndices(faces, 0, shape.Faces.Length, MeshTopology.Triangles, sections, false);
+            return new Batch(Complete(mesh, shape.Extent), mask);
         }
 
         public void PlaceLights(Chunk chunk, Transform parent, Vector3 origin)
@@ -309,7 +422,7 @@ namespace Labyrinth.Rendering
             return new System.Numerics.Vector3(at.x, at.y, at.z);
         }
 
-        public void LightLanterns(float amount, Camera camera)
+        public void LightLanterns(float amount, Vector3 eye, ReadOnlySpan<System.Numerics.Vector4> sides)
         {
             bool lit = amount > 0.005f;
             if (!lit && brightness == 0) return;
@@ -317,8 +430,6 @@ namespace Labyrinth.Rendering
             if (lit)
             {
                 for (int i = 0; i < lanterns.Count; i++) if (lanterns[i].Moves) pools[i] = (Place(lanterns[i].Source), pools[i].Range);
-                var eye = camera.transform.position;
-                ForestView.Sides(camera, sides);
                 pick.Choose(pools, new System.Numerics.Vector3(eye.x, eye.y, eye.z), sides, Time.deltaTime * 2);
             }
             for (int i = 0; i < lanterns.Count; i++)
@@ -360,8 +471,20 @@ namespace Labyrinth.Rendering
             return Complete(mesh, extent);
         }
 
+        void Own(Batch batch)
+        {
+            owned.Add(batch.Mesh);
+            // Both a single finish and a split batch have all their
+            // triangles in the last range. Count the geometry only once.
+            Triangles += batch.Mesh.GetIndexCount(batch.Mesh.subMeshCount - 1) / 3;
+        }
+
         // One that somebody else has filled.
-        public void Own(Mesh mesh) { owned.Add(mesh); Triangles += mesh.GetIndexCount(0) / 3; }
+        public void Own(Mesh mesh)
+        {
+            owned.Add(mesh);
+            for (int i = 0; i < mesh.subMeshCount; ++i) Triangles += mesh.GetIndexCount(i) / 3;
+        }
 
         Mesh Begin(string name, int vertices, int indices)
         {
@@ -391,11 +514,14 @@ namespace Labyrinth.Rendering
             var bounds = new Bounds();
             bounds.SetMinMax(new Vector3(lo.X, lo.Y, lo.Z), new Vector3(hi.X, hi.Y, hi.Z));
             bounds.Expand(0.54f);
-            var section = mesh.GetSubMesh(0);
-            section.bounds = bounds;
-            section.firstVertex = 0;
-            section.vertexCount = mesh.vertexCount;
-            mesh.SetSubMesh(0, section, MeshUpdateFlags.DontRecalculateBounds);
+            for (int i = 0; i < mesh.subMeshCount; ++i)
+            {
+                var section = mesh.GetSubMesh(i);
+                section.bounds = bounds;
+                section.firstVertex = 0;
+                section.vertexCount = mesh.vertexCount;
+                mesh.SetSubMesh(i, section, MeshUpdateFlags.DontRecalculateBounds);
+            }
             mesh.bounds = bounds;
             mesh.UploadMeshData(true);
             return mesh;
@@ -406,6 +532,7 @@ namespace Labyrinth.Rendering
             bool leaves = cutouts.Contains(mesh);
             var renderer = Node(mesh, parent, local, Ground && ground.Contains(mesh) ? Ground :
                 leaves ? Foliage : plain.Contains(mesh) ? Plain : material, shadows);
+            if (grouped.TryGetValue(mesh, out var finishes)) renderer.sharedMaterials = finishes;
             // During assembly the district root is still inactive. The
             // meadow never moves after it is placed.
             if (detail.Contains(mesh))
@@ -439,7 +566,9 @@ namespace Labyrinth.Rendering
             var shift = new System.Numerics.Vector3(local.x, local.y, local.z);
             foreach (var piece in pieces)
             {
-                var one = Node(piece.Levels[0], parent, local, piece.Skin, shadows);
+                var first = piece.Levels[0];
+                var one = Node(first.Mesh, parent, local, piece.Skin, shadows);
+                if (first.Mask != 1) one.sharedMaterials = Bindings(first, piece.Skin);
                 var stands = new Standing(one, piece, shift);
                 // The browser already has every level. A mesh shared by all
                 // distances still needs sight and shadow tests, but no swaps.
@@ -481,26 +610,31 @@ namespace Labyrinth.Rendering
                 var next = one.Piece.Levels[level];
                 one.Level = level;
                 if (next == old) continue;
-                if (next) one.Filter.sharedMesh = next;
-                one.Renderer.enabled = next;
+                if (next != null)
+                {
+                    one.Filter.sharedMesh = next.Mesh;
+                    // Unity draws the last section twice if an extra
+                    // material survives from a more detailed level.
+                    if (one.Piece.Skin != Ground && (old == null || old.Mask != next.Mask))
+                        one.Renderer.sharedMaterials = Bindings(next, one.Piece.Skin);
+                }
+                one.Renderer.enabled = next != null;
             }
         }
 
         // The hills hide most of an island from anywhere on it. A share of the
         // parts is asked for in every frame, and all of them after a jump.
         // toward: the sun. reach: metres from the eye that have shadows.
-        public void ShowLand(Skyline land, Vector3 eye, Vector3 toward, float reach)
+        public void ShowLand(Skyline land, Vector3 eye, System.Numerics.Vector3 sun, float reach,
+            ReadOnlySpan<System.Numerics.Vector4> shadow)
         {
             if (sighted.Count == 0) return;
             bool all = land.Look(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
-            var sun = new System.Numerics.Vector3(toward.x, toward.y, toward.z);
+            all |= land.LightChanged(sun, reach);
             for (int i = all ? sighted.Count : (sighted.Count + Skyline.Round - 1) / Skyline.Round; i > 0; i--)
             {
                 asked = (asked + 1) % sighted.Count;
-                var one = sighted[asked];
-                one.Measure();
-                bool hidden = land.Hides(one.Low, one.High);
-                one.Hills(hidden, hidden && land.Shades(one.Low, one.High, sun, reach));
+                sighted[asked].Hills(land, sun, reach);
             }
             // Most of the land lies in the light itself and shades nothing. One
             // piece within reach is asked in every frame. After a jump of the
@@ -515,6 +649,7 @@ namespace Labyrinth.Rendering
                 one.Throws(land.Drops(one.Low, one.High, sun, Skyline.Unseen(away)));
                 break;
             }
+            foreach (var one in sighted) one.Shadow(shadow);
         }
         // Metres beyond the reach of the shadows at which a piece is asked before it is needed.
         const float LandAhead = 20;
@@ -539,9 +674,11 @@ namespace Labyrinth.Rendering
         {
             cutouts.Clear();
             plain.Clear();
+            grouped.Clear();
             detail.Clear();
             ground.Clear();
             page = null;
+            ordered = default;
             pigments = null;
             Models = null;
         }
@@ -550,7 +687,9 @@ namespace Labyrinth.Rendering
         {
             Finish();
             if (Foliage) Object.Destroy(Foliage);
-            if (Plain) Object.Destroy(Plain);
+            if (solid) Object.Destroy(solid);
+            if (Surfaces != null)
+                for (int i = 1; i < Surfaces.Length; ++i) Object.Destroy(Surfaces[i]);
             if (Stream) Object.Destroy(Stream);
             if (Dust) Object.Destroy(Dust);
             DropGrowth();
@@ -560,7 +699,19 @@ namespace Labyrinth.Rendering
             lands.Clear();
             waiting.Clear();
             work = null;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // The root is already hidden. Give back the large uploads now,
+            // then about 500 small vertex/index pairs per second. A whole
+            // island's deletes in one frame can stall a later WebGL upload
+            // for every tab sharing the GPU. The engine owns the timers,
+            // even if loading the next chart is cancelled.
+            float interval = 4f / Math.Max(2048, owned.Count);
+            int small = 0;
+            foreach (var mesh in owned)
+                if (mesh) Object.Destroy(mesh, mesh.vertexCount > 8192 ? 0 : small++ * interval);
+#else
             foreach (var mesh in owned) if (mesh) Object.Destroy(mesh);
+#endif
             owned.Clear();
             lanterns.Clear(); pools.Clear();
         }

@@ -90,12 +90,15 @@ namespace Labyrinth.Checks
             int extra = 0, split = 0;
             foreach (var source in chunks)
             {
-                var parts = District.VisibleSections(source).ToArray();
+                var steps = District.VisibleSteps(source).ToArray();
+                var parts = steps.Where(piece => piece != null).ToArray();
                 if (parts.Length == 1)
                 {
                     Require(ReferenceEquals(source, parts[0]), "copied unsplit district batch");
                     continue;
                 }
+                Require(steps[0] == null && steps.Length > 2 * parts.Length,
+                    "a large visibility cut left no work breaks before upload");
                 Require(parts.Length >= 2 && parts.Length <= 9 &&
                         (source.Group == 0 || source.Group == 2) &&
                         source.LeafCorners.Length == 0 && !source.Bark &&

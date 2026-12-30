@@ -43,6 +43,30 @@ namespace Labyrinth.Art
             }
         }
 
+        // The fit also asks about long reaches of road, well beyond
+        // either wheel track. Bound eight consecutive legs together.
+        const int Run = 8;
+        readonly (Point Low,Point High)[] bounds;
+        readonly (Line Road,Point Low,Point High)[] alignment;
+
+        internal float Distance(Point p, float limit)
+        {
+            float nearest = limit*limit;
+            bool Outside(Point low, Point high) =>
+                p.X < low.X-limit || p.X > high.X+limit || p.Z < low.Z-limit || p.Z > high.Z+limit;
+            for (int r = 0; r < bounds.Length; r++)
+            {
+                if (Outside(bounds[r].Low,bounds[r].High)) continue;
+                int end = System.Math.Min((r+1)*Run,alignment.Length);
+                for (int i = r*Run; i < end; i++)
+                {
+                    ref readonly var part = ref alignment[i];
+                    if (!Outside(part.Low,part.High)) nearest = Min(nearest,part.Road.Distance2(p));
+                }
+            }
+            return Sqrt(nearest);
+        }
+
         sealed class Leg
         {
             public readonly Line Road;
@@ -79,7 +103,7 @@ namespace Labyrinth.Art
             }
         }
 
-        static long Key(int x, int z) => ((long)z << 32) | (uint)x;
+        static long Key(int x, int z) => ((long)z << 32) | unchecked((uint)x * 397u);
         static int Cell(float x) => (int)Floor(x/Tile);
 
         RoadBed(IIsland island)
@@ -87,14 +111,27 @@ namespace Labyrinth.Art
             seed = island.Seed;
             landing = island.EntranceLanding();
             var road = island.Road;
+            alignment = new (Line,Point,Point)[System.Math.Max(0,road.Count-1)];
+            bounds = new (Point,Point)[(alignment.Length+Run-1)/Run];
             bool country = false;
             for (int i = 1; i < road.Count; i++)
             {
                 Point a = road[i-1], b = road[i];
                 country |= a.Equals(island.Port.Exit);
                 var leg = new Leg(island,a,b,country && i+1 < road.Count ? road[i+1] : b);
-                for (int z = Cell(Min(a.Z,b.Z)-Shoulder); z <= Cell(Max(a.Z,b.Z)+Shoulder); z++)
-                for (int x = Cell(Min(a.X,b.X)-Shoulder); x <= Cell(Max(a.X,b.X)+Shoulder); x++)
+                var low = new Point(Min(a.X,b.X),Min(a.Z,b.Z));
+                var high = new Point(Max(a.X,b.X),Max(a.Z,b.Z));
+                alignment[i-1] = (leg.Road,low,high);
+                int r = (i-1)/Run;
+                if ((i-1)%Run == 0) bounds[r] = (low,high);
+                else
+                {
+                    var (lo,hi) = bounds[r];
+                    bounds[r] = (new Point(Min(lo.X,low.X),Min(lo.Z,low.Z)),
+                                 new Point(Max(hi.X,high.X),Max(hi.Z,high.Z)));
+                }
+                for (int z = Cell(low.Z-Shoulder); z <= Cell(high.Z+Shoulder); z++)
+                for (int x = Cell(low.X-Shoulder); x <= Cell(high.X+Shoulder); x++)
                 {
                     // A long diagonal crosses few of the tiles in its bounds.
                     const float reach = Shoulder + .708f*Tile;

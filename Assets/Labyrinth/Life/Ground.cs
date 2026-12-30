@@ -20,25 +20,35 @@ namespace Labyrinth.Life
         readonly Dictionary<long, List<Solid>> cells = new Dictionary<long, List<Solid>>();
         const int Cell = 8;
 
-        readonly struct Solid
+        // A wall can occupy several cells. Keep one immutable shape and
+        // put a reference to it in each bin the shoulders can reach.
+        sealed class Solid
         {
             readonly Point centre, forward, half;
             readonly float top;
             readonly int house;
             readonly JointBlock joints;
             readonly float underside;
-            readonly bool addedAtQuay, beyondFeet;
+            readonly bool addedAtQuay, beyondFeet, aligned;
 
             public Solid(Point at, Point size, float y, Point axis = default, int plot = -1, JointBlock rock = null,
                          float bottom = float.NegativeInfinity, bool quay = false, bool sightOnly = false)
             {
                 centre = at; half = size; top = y; forward = axis; house = plot; joints = rock;
                 underside = bottom; addedAtQuay = quay; beyondFeet = sightOnly;
+                aligned = rock == null && axis.X == 0 && (axis.Z == 0 || axis.Z == 1);
             }
 
             const int Room = -2;
             public Solid(Block part, float low = float.NegativeInfinity)
                 : this(part.Center, part.Half, part.Top, new Point(0, 1), Room, bottom: low) { }
+
+            // A post or an axis-aligned box has these exact extents.
+            // Leave oblique fences and jointed stone to their own tests.
+            public bool Near(float west, float east, float south, float north) =>
+                !aligned ||
+                centre.X + half.X >= west && centre.X - half.X <= east &&
+                centre.Z + half.Z >= south && centre.Z - half.Z <= north;
 
             public bool Hit(Point a, Point b, float pad, float level, int owner, float to = float.NaN, bool walking = false)
             {
@@ -110,7 +120,9 @@ namespace Labyrinth.Life
         }
 
         static int Index(float n) => (int)MathF.Floor(n / Cell);
-        static long Key(int x, int z) => ((long)x << 32) | (uint)z;
+        // Avoid long chains of diagonal neighbours when the dictionary
+        // folds the two halves of the key together.
+        static long Key(int x, int z) => ((long)x << 32) | unchecked((uint)z * 397u);
 
         void Add(Solid item, Point p, Point radius)
         {
@@ -271,14 +283,25 @@ namespace Labyrinth.Life
                     Well.Blocks(a, level - pad, b, to, pad, 2 * pad)) return true;
             }
 
-            int minX = Index(MathF.Min(a.X, b.X) - pad), maxX = Index(MathF.Max(a.X, b.X) + pad);
-            int minZ = Index(MathF.Min(a.Z, b.Z) - pad), maxZ = Index(MathF.Max(a.Z, b.Z) + pad);
+            float west = MathF.Min(a.X, b.X) - pad, east = MathF.Max(a.X, b.X) + pad;
+            float south = MathF.Min(a.Z, b.Z) - pad, north = MathF.Max(a.Z, b.Z) + pad;
+            int minX = Index(west), maxX = Index(east);
+            int minZ = Index(south), maxZ = Index(north);
+            // Preserve the original bins. Give their quick rejection a
+            // centimetre of slack for rounded world positions. Hit still
+            // tests every close call with the actual clearance.
+            const float slack = 0.01f;
+            west -= slack; east += slack; south -= slack; north += slack;
             for (int z = minZ; z <= maxZ; z++)
             for (int x = minX; x <= maxX; x++)
             {
                 if (!cells.TryGetValue(Key(x, z), out var list)) continue;
                 for (int i = 0; i < list.Count; i++)
-                    if (list[i].Hit(a, b, pad, level, owner, sightTo, walking)) return true;
+                {
+                    var solid = list[i];
+                    if (solid.Near(west, east, south, north) &&
+                        solid.Hit(a, b, pad, level, owner, sightTo, walking)) return true;
+                }
             }
             return false;
         }

@@ -93,11 +93,12 @@ namespace Labyrinth.Contracts
             return plots;
         }
 
-        void FillCourts(Pitches land, Dice dice)
+        IEnumerable<object> FillCourts(Pitches land, Dice dice)
         {
             var bays = Maze.Bays;
             for (int i = 0; i < bays.Count; i++)
             {
+                if (i != 0 && i % 8 == 0) yield return null;
                 var kind = AreaOf(i);
                 if (kind == AreaKind.None || kind == AreaKind.Heart || lofty.Contains(i) || dials.Contains(i) || Puzzling(i)) continue;
                 var n = new Nook(this, land, i);
@@ -317,7 +318,7 @@ namespace Labyrinth.Contracts
             foreach (var b in n.Pending) Built.Add(b);
         }
 
-        const int Cells = 31;
+        internal const int Cells = 31;
         readonly bool[] wide = new bool[Cells * Cells], slim = new bool[Cells * Cells], shut = new bool[Cells * Cells], reach = new bool[Cells * Cells],
             wideBefore = new bool[Cells * Cells], slimBefore = new bool[Cells * Cells];
         readonly float[] level = new float[Cells * Cells];
@@ -343,12 +344,19 @@ namespace Labyrinth.Contracts
                     if (pass == 0) Array.Fill(level, float.NaN);
                     for (int i = 0; i < stone.Length; i++)
                     {
+                        // The narrower traveller also fits anywhere the
+                        // wider one could stand on this same survey.
+                        if (pass == 1 && !wide[i]) { stone[i] = false; continue; }
                         Point p = Cell(i), d = p - n.At;
                         // The surveyed walls along the blind sides.
-                        bool solid = MathF.Abs(d.X) > 5.35f - pad && MathF.Abs(d.Z) > 5.35f - pad;
-                        for (int k = 0; k < 4 && !solid; k++) solid = !n.Through(k) && d.Dot(Maze.Ways[k]) > 5.35f - pad;
+                        float edge = 5.35f - pad;
+                        bool solid = MathF.Abs(d.X) > edge
+                            ? MathF.Abs(d.Z) > edge || !n.Through(d.X > 0 ? 0 : 2)
+                            : MathF.Abs(d.Z) > edge && !n.Through(d.Z > 0 ? 1 : 3);
                         for (int k = 0; k < beside.Count && !solid; k++) solid = beside[k].Solid > 0 && beside[k].At.Distance(p) < beside[k].Solid + pad;
-                        stone[i] = solid || n.Court.Taken(p, pad);
+                        // Reuse the ground read for depth when testing
+                        // the heights of the furnishings and gate apron.
+                        stone[i] = solid || n.Court.Taken(p, pad, out level[i]);
                     }
                     Spread(stone, before);
                 }
@@ -388,7 +396,8 @@ namespace Labyrinth.Contracts
                     for (int i = 0; i < stone.Length; i++)
                     {
                         if (!before[i] || Cell(i).Distance(s.At) > (wider == 0 ? s.Solid + 1.2f : 2.4f) || wider == 0 && (Cell(i) - s.At).Dot(Front(s)) < -.1f) continue;
-                        was = true; still |= reach[i];
+                        was = true;
+                        if (reach[i]) { still = true; break; }
                     }
                     if (was && !still) { where = s.At; return true; }
                 }
@@ -397,8 +406,9 @@ namespace Labyrinth.Contracts
                 int lost = 0;
                 for (int i = 0; i < stone.Length; i++)
                 {
+                    if (!before[i] || shut[i] || reach[i]) continue;
                     Point d = Cell(i) - n.At;
-                    if (MathF.Abs(d.X) > n.Lane || MathF.Abs(d.Z) > n.Lane || !before[i] || shut[i] || reach[i] || ++lost < 4) continue;
+                    if (MathF.Abs(d.X) > n.Lane || MathF.Abs(d.Z) > n.Lane || ++lost < 4) continue;
                     where = Cell(i);
                     return true;
                 }
@@ -414,14 +424,22 @@ namespace Labyrinth.Contracts
             void Spread(bool[] walls, bool[] seen)
             {
                 Array.Clear(seen, 0, seen.Length);
-                int start = -1;
-                float best = float.MaxValue;
-                for (int i = 0; i < walls.Length; i++)
+                // A clear centre wins immediately. Otherwise keep the
+                // original row order for cells at equal distances.
+                int start = Cells * Cells / 2;
+                if (walls[start] || !Cell(start).Equals(n.At))
                 {
-                    float gap = Cell(i).Distance(n.At);
-                    if (!walls[i] && gap < best) { best = gap; start = i; }
+                    start = -1;
+                    float best = float.MaxValue;
+                    for (int i = 0; i < walls.Length; i++)
+                    {
+                        if (walls[i]) continue;
+                        float gap = Cell(i).Distance(n.At);
+                        if (gap < best) { best = gap; start = i; }
+                    }
+                    if (start < 0) return;
                 }
-                if (start < 0) return;
+                if (!apron) { SpreadRows(walls, seen, start, line); return; }
                 int tail = 1;
                 line[0] = start; seen[start] = true;
                 for (int head = 0; head < tail; head++)
@@ -435,17 +453,42 @@ namespace Labyrinth.Contracts
                 void Step(int from, int i)
                 {
                     if (walls[i] || seen[i]) return;
-                    if (apron)
-                    {
-                        if (float.IsNaN(level[from])) level[from] = island.Sample(Cell(from)).Y;
-                        if (float.IsNaN(level[i])) level[i] = island.Sample(Cell(i)).Y;
-                        if (MathF.Abs(level[from] - level[i]) > step * Maze.LaneGrade) return;
-                    }
+                    if (float.IsNaN(level[from])) level[from] = island.Sample(Cell(from)).Y;
+                    if (float.IsNaN(level[i])) level[i] = island.Sample(Cell(i)).Y;
+                    if (MathF.Abs(level[from] - level[i]) > step * Maze.LaneGrade) return;
                     seen[i] = true;
                     line[tail++] = i;
                 }
             }
         }
+
+        // Away from the sloping gates, a whole open run across a row
+        // connects at once. Queue its first cell and try the rows to
+        // either side. Each run enters the queue at most once.
+        internal static void SpreadRows(bool[] walls, bool[] seen, int start, int[] line)
+        {
+            int tail = 0;
+            Add(start);
+            for (int head = 0; head < tail; head++)
+            {
+                int i = line[head], end = i - i % Cells + Cells;
+                for (; i < end && !walls[i]; i++)
+                {
+                    if (i >= Cells && !walls[i - Cells] && !seen[i - Cells]) Add(i - Cells);
+                    if (i + Cells < walls.Length && !walls[i + Cells] && !seen[i + Cells]) Add(i + Cells);
+                }
+            }
+
+            void Add(int i)
+            {
+                int row = i - i % Cells, first = i;
+                while (first > row && !walls[first - 1]) first--;
+                while (i + 1 < row + Cells && !walls[i + 1]) i++;
+                Array.Fill(seen, true, first, i - first + 1);
+                line[tail++] = first;
+            }
+        }
+
         readonly List<Spot> beside = new List<Spot>();   // of the court being built on
     }
 }

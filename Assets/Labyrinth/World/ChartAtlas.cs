@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.World
@@ -41,8 +42,7 @@ namespace Labyrinth.World
             WriteGrid(w, map.Town, SameTown, WriteTown);
         }
 
-        static IslandAtlas ReadAtlas(BinaryReader r, Terrain terrain, bool jointedRock, bool channels, bool bedded,
-                                     bool regionalFlora, bool standHistory)
+        static LandCell[] ReadLand(BankReader r, Terrain terrain)
         {
             Check(r.ReadInt32() == SurveyGrid.Count && r.ReadInt32() == SurveyGrid.Step &&
                   r.ReadInt32() == SurveyGrid.Chunk, "Invalid geographic survey");
@@ -61,15 +61,30 @@ namespace Labyrinth.World
                       (uint)c.Form < (uint)Landform.Pond * 2 && c.Downstream >= -1 &&
                       c.Downstream < soil.Length, "Invalid watershed cell");
             }
+            return soil;
+        }
+
+        static async Task<IslandAtlas> ReadAtlas(BankReader r, Terrain terrain, bool jointedRock, bool channels,
+                                                 bool bedded, bool regionalFlora, bool standHistory, Func<Task> share)
+        {
+            var soil = ReadLand(r, terrain);
+            await share();
             if (channels) terrain.FitBanks(soil);
             var land = new LayerMap<LandCell>(soil, ReadSites(r, Epoch.Land));
             terrain.Survey = land;
+            await share();
             var plants = ReadGrid(r, Epoch.Plants, ReadPlant);
+            await share();
             var animals = ReadAnimals(r);
+            await share();
             var ancients = ReadGrid(r, Epoch.Ancients, ReadWorks);
+            await share();
             var ruins = ReadGrid(r, Epoch.Ruins, ReadRuin);
+            await share();
             var regrowth = ReadGrid(r, Epoch.Ruins, ReadPlant, plants);
+            await share();
             var wildlife = ReadAnimals(r, animals);
+            await share();
             var town = ReadGrid(r, Epoch.Town, ReadTown);
             return new IslandAtlas(land, plants, animals, ancients, ruins, regrowth, wildlife, town,
                                    jointedRock, bedded, regionalFlora, standHistory);
@@ -93,7 +108,7 @@ namespace Labyrinth.World
             WriteSites(w, grid.Sites);
         }
 
-        static LayerMap<T> ReadGrid<T>(BinaryReader r, Epoch epoch, Func<BinaryReader, T> read,
+        static LayerMap<T> ReadGrid<T>(BankReader r, Epoch epoch, Func<BankReader, T> read,
                                        LayerMap<T> basis = null) where T : struct
         {
             var cells = new T[SurveyGrid.Count];
@@ -120,7 +135,7 @@ namespace Labyrinth.World
             }
         }
 
-        static SiteRecord[] ReadSites(BinaryReader r, Epoch epoch)
+        static SiteRecord[] ReadSites(BankReader r, Epoch epoch)
         {
             var sites = new SiteRecord[Count(r, 0, SiteLimit)];
             for (int i = 0; i < sites.Length; i++)
@@ -158,7 +173,7 @@ namespace Labyrinth.World
             w.Write(c.Leaves); w.Write(c.Light); w.Write(c.HeightCm); w.Write(c.Source);
         }
 
-        static PlantCell ReadPlant(BinaryReader r)
+        static PlantCell ReadPlant(BankReader r)
         {
             var c = new PlantCell
             {
@@ -182,7 +197,7 @@ namespace Labyrinth.World
             w.Write(c.Insects); w.Write(c.Grazers); w.Write(c.Predators); w.Write(c.Trail); w.Write(c.Home);
         }
 
-        static AnimalCell ReadRange(BinaryReader r)
+        static AnimalCell ReadRange(BankReader r)
         {
             return new AnimalCell
             {
@@ -201,7 +216,7 @@ namespace Labyrinth.World
             w.Write(c.WallCm);
         }
 
-        static AncientCell ReadWorks(BinaryReader r)
+        static AncientCell ReadWorks(BankReader r)
         {
             var c = new AncientCell
             {
@@ -222,7 +237,7 @@ namespace Labyrinth.World
             w.Write(c.Debris); w.Write(c.FloodCm); w.Write(c.WallCm);
         }
 
-        static RuinCell ReadRuin(BinaryReader r)
+        static RuinCell ReadRuin(BankReader r)
         {
             return new RuinCell
             {
@@ -242,7 +257,7 @@ namespace Labyrinth.World
             w.Write(c.Fish); w.Write(c.Game); w.Write(c.Year);
         }
 
-        static TownCell ReadTown(BinaryReader r)
+        static TownCell ReadTown(BankReader r)
         {
             return new TownCell
             {
@@ -264,7 +279,7 @@ namespace Labyrinth.World
             WriteGrid(w, animals.Map, SameRange, WriteRange, basis?.Map);
         }
 
-        static AnimalMap ReadAnimals(BinaryReader r, AnimalMap basis = null)
+        static AnimalMap ReadAnimals(BankReader r, AnimalMap basis = null)
         {
             var homes = new Colony[Count(r, 0, ColonyLimit)];
             for (int i = 0; i < homes.Length; i++)

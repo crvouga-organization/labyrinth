@@ -287,8 +287,10 @@ namespace Labyrinth.Contracts
         bool Whole()
         {
             var bays = Maze.Bays;
+            Span<int> back = bays.Count <= StackBays ? stackalloc int[bays.Count] : new int[bays.Count];
+            RoutesTo(back, Maze.Entry, from: -1, shortcut: true, fallen: true, without: -1);
             for (int i = 0; i < bays.Count; i++)
-                if (bays[i].Depth >= 0 && i != Maze.Entry && Route(i, Maze.Entry, fallen: true).Length == 0) return false;
+                if (bays[i].Depth >= 0 && back[i] < 0) return false;
             return true;
         }
 

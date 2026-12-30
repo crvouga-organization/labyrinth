@@ -67,7 +67,7 @@ Shader "Labyrinth/FarTree"
             o.uv = float4((float2(fmod(a + .01, 16), floor((a + .01) / 16)) + float2(-.01, 0) + at) / 16, (float2(fmod(b + .01, 16), floor((b + .01) / 16)) + float2(-.01, 0) + at) / 16);
             o.extra = float4(blend, share > 1 ? share - 1 : share, tall * position.w, tone);
             o.ray = right;
-            o.stand = half2(tall / max(1, plan.z), SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, position.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r);
+            o.stand = half2(tall / max(1, plan.z), 0);
             o.air = 0; o.mirror = 0;
             o.clip = share <= 0 ? float4(0, 0, -2, 1) : TransformWorldToHClip(o.world);
             return o;
@@ -115,6 +115,9 @@ Shader "Labyrinth/FarTree"
             PlateVaryings PlateLit(PlateVertex v)
             {
                 PlateVaryings o = PlateVertexMain(v);
+                // Only colour needs the shelter at this root. Depth and
+                // shadows share Plated without binding that texture.
+                o.stand.y = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, v.position.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
                 // A crown that faces the eye and the sky.
                 [branch] if (o.extra.y > 0) { o.air = Air(o.world); o.mirror = LeafMirror(o.world, normalize(normalize(_WorldSpaceCameraPos - o.world) + float3(0, .5, 0))); }
                 return o;
@@ -157,7 +160,7 @@ Shader "Labyrinth/FarTree"
                 half3 color;
                 [branch] if (leafy < .5) color = Shine(m, eye, shade);
                 else color = LeafLight(m, eye, shade, 1e3, i.mirror);
-                return half4(Develop(LeafAir(color, i.air, p)), cover);
+                return half4(Develop(Through(color, p, i.air)), cover);
             }
             ENDHLSL
         }
@@ -189,6 +192,8 @@ Shader "Labyrinth/FarTree"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             ColorMask 0
             HLSLPROGRAM
             #pragma target 3.5

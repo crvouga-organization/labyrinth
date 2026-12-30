@@ -70,7 +70,7 @@ namespace Labyrinth.Art
         public readonly IReadOnlyList<IngredientSurface> Surfaces;
         // The scanned parts travel as one pack in a family of their own.
         public readonly byte[] Scans;
-        // What the trees are made of, for TreeStock.
+        // What the trees and the foes are made of, for TreeStock and FoesStock.
         public readonly IngredientRuns Runs;
 
         internal IngredientFamily(IngredientModel[] models = null, IngredientTile[] tiles = null,

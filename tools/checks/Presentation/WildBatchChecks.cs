@@ -28,8 +28,31 @@ namespace Labyrinth.Checks
                     WildBatch.Afloat(swim,0,wave).Equals(swim), "swell lifted a river, dry or submerged body");
         }
 
+        static void CheckWildBuffers()
+        {
+            var buffers = new WildBuffers();
+            const int most = 20480;
+            bool Fit(int count, int indices) => buffers.Fit(count, indices, most, most * 6);
+            Require(!Fit(0, 0) && Fit(282, 1452) && buffers.Vertices == 512 &&
+                    buffers.Indices >= 1452, "two visitors uploaded the whole colony");
+            Require(!Fit(300, 1800) && Fit(513, 2100) && buffers.Vertices == 1024,
+                    "wildlife failed to grow at a vertex boundary");
+            for (int i = 0; i < 400; i++)
+                Require(!Fit(512 + i % 2, 2100), "camera turn churned the wildlife buffers");
+            Require(Fit(1000, 6147) && buffers.Indices >= 6147, "wildlife indices overran their page");
+            Require(Fit(most, most * 6) && buffers.Vertices == most && buffers.Indices == most * 6,
+                    "wildlife lost the largest shoal or exceeded the island's allocation");
+            for (int i = 1; i < 180; i++) Require(!Fit(282, 1452), "a passing gap dropped the shoal");
+            Require(Fit(282, 1452) && buffers.Vertices == 512 && !Fit(0, 0) && !Fit(282, 1452),
+                    "small wildlife view did not settle after the shoal passed");
+            buffers = default;
+            Require(buffers.Fit(40, 51, 40, 240) && buffers.Vertices == 40 && buffers.Indices == 240,
+                    "a tiny island reserved a full wildlife page");
+        }
+
         static void CheckWildBatch()
         {
+            CheckWildBuffers();
             CheckTidalSupport();
             CheckFlyby();
             CheckRidley();

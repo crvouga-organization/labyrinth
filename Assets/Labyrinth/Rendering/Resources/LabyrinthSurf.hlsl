@@ -8,7 +8,8 @@ SAMPLER(sampler_LabCoast);
 TEXTURE2D(_LabRipple);          // foam: web, bubbles, clouds. Light gathered by ripples
 SAMPLER(sampler_LabRipple);
 #define RIPPLE_SIDE 512
-TEXTURE3D(_LabWaves);           // a wind sea over time: slope along and across the wind
+TEXTURE2D_ARRAY(_LabWaves);    // slopes along and across the wind, one layer per instant
+#define WIND_FRAMES 64.0
 SAMPLER(sampler_LabWaves);
 TEXTURE3D(_LabHeaves);          // the same: height, and crests that fold
 SAMPLER(sampler_LabHeaves);
@@ -153,10 +154,25 @@ float2 WindHeave(float2 p, float tile, float seconds, float lod)
     float beat = seconds / (4 * sqrt(.6405 * tile));
     return SAMPLE_TEXTURE3D_LOD(_LabHeaves, sampler_LabHeaves, float3(p / tile, beat), lod).xy;
 }
+float2 WindAt(float3 at, float lod)
+{
+    // Mips of a volume also halve the frame count at each level. Instead
+    // filter in metres and interpolate in time, with the same frame centres
+    // and loop seam as the height field. Widen the spatial filter towards
+    // the horizon to keep the newly visible crests from sparkling.
+    float instant = frac(at.z) * WIND_FRAMES - .5;
+    float first = floor(instant), second = first + 1;
+    first = first < 0 ? WIND_FRAMES - 1 : first;
+    second = second >= WIND_FRAMES ? 0 : second;
+    lod += min(.9, lod * (.9 / 2.45));
+    float2 a = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabWaves, sampler_LabWaves, at.xy, first, lod).xy;
+    float2 b = SAMPLE_TEXTURE2D_ARRAY_LOD(_LabWaves, sampler_LabWaves, at.xy, second, lod).xy;
+    return lerp(a, b, frac(instant));
+}
 float2 WindTile(float2 p, float tile, float seconds, float lod)
 {
     float beat = seconds / (4 * sqrt(.6405 * tile));
-    return SAMPLE_TEXTURE3D_LOD(_LabWaves, sampler_LabWaves, float3(p / tile, beat), lod).xy;
+    return WindAt(float3(p / tile, beat), lod);
 }
 
 // Drops that reach the ground. In the cold they come down as snow.

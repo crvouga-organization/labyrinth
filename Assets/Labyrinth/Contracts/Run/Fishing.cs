@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using static System.MathF;
 
 namespace Labyrinth.Contracts
@@ -95,7 +96,7 @@ namespace Labyrinth.Contracts
 
         // The track arrives in front of the bench. If the water is
         // behind it, turn around the end, without cutting through it.
-        static Point[] Approach(IIsland island, RunPlan plan, Pitches land, Point start, Point bank, Spot spot)
+        static Point[] Approach(RunPlan plan, Pitches land, Point start, Point bank, Spot spot)
         {
             bool Open(Point a, Point b)
             {
@@ -111,7 +112,7 @@ namespace Labyrinth.Contracts
                 // should not have to wade on the way to the bank.
                 int steps = (int)Ceiling(d.Length / .5f);
                 for (int j = 1; j < steps; j++)
-                    if (island.Sample(a + d * (j / (float)steps)).Depth > .08f) return false;
+                    if (land.Depth(a + d * (j / (float)steps)) > .08f) return false;
                 return true;
             }
 
@@ -130,15 +131,20 @@ namespace Labyrinth.Contracts
             return null;
         }
 
-        internal static Fishery Fit(IIsland island, RunPlan plan, Pitches land, int index)
+        internal static IEnumerable<object> Fit(IIsland island, RunPlan plan, Pitches land, int index, Action<Fishery> install)
         {
             var spot = plan.Spots[index];
             Point start = spot.At + spot.Facing * (spot.Solid + .7f);
             float best = float.MaxValue;
             Fishery result = null;
-            const int rays = 96;
+            const int rays = 96, banks = 6;
+            int searches = 0;
+            var paths = new (bool Tried, Point At, Point[] Walk)[banks];
             for (int i = 0; i < rays; i++)
             {
+                // A dry bank can cost all 125 depth samples on every
+                // bearing. Keep the best price across the whole circle.
+                if (i != 0 && i % 8 == 0) yield return null;
                 Point outwards = Point.Forward(i * (2 * PI / rays));
                 float dry = 0;
                 for (int n = 4; n <= 128; n++)
@@ -146,18 +152,19 @@ namespace Labyrinth.Contracts
                     float metres = n * .5f;
                     if (metres > best + 5) break;
                     Point wet = spot.At + outwards * metres;
-                    var sample = island.Sample(wet);
-                    if (sample.Depth <= .01f) { dry = metres; continue; }
-                    if (metres - dry > 5 || sample.Depth > .88f) break;
-                    if (metres < 5 || sample.Depth < Radius * 2 || !Rest(island, wet, outwards, out float bed, out float water) ||
+                    float depth = land.Depth(wet);
+                    if (depth <= .01f) { dry = metres; continue; }
+                    if (metres - dry > 5 || depth > .88f) break;
+                    if (metres < 5 || depth < Radius * 2 || !Rest(island, wet, outwards, out float bed, out float water) ||
                         PlantSupport.OnTimber(island.Port.Harbor, wet, 1.2f) || !land.Free(wet, .55f)) continue;
-                    for (float back = .5f; back <= 3 && metres - dry + back <= 5.5f; back += .5f)
+                    for (int slot = 0; slot < banks; slot++)
                     {
+                        float back = (slot + 1) * .5f;
+                        if (metres - dry + back > 5.5f) break;
                         Point bank = spot.At + outwards * (dry - back);
                         if (bank.Distance(wet) > 5.501f || dry - back < 4.5f || !land.Clear(bank, .38f, false)) continue;
-                        var standing = island.Sample(bank);
-                        if (standing.Depth > .01f) continue;
-                        float foot = standing.Y;
+                        float foot = land.Level(bank, out float surface);
+                        if (surface - foot > .01f) continue;
                         if (foot - water > 1.3f || water > foot + .04f) continue;
                         float bound = start.Distance(bank) + 1.65f * (metres - dry + back) + Abs(foot - water);
                         if (bound >= best) continue;
@@ -167,11 +174,19 @@ namespace Labyrinth.Contracts
                         for (int k = 1; k < 10 && clear; k++)
                         {
                             float t = k / 10f;
-                            var s = island.Sample(bank + (wet - bank) * t);
-                            clear = s.Y < (foot + .63f) * (1 - t) + (water + .05f) * t;
+                            float y = land.Level(bank + (wet - bank) * t, out _);
+                            clear = y < (foot + .63f) * (1 - t) + (water + .05f) * t;
                         }
                         if (!clear) continue;
-                        var route = Approach(island, plan, land, start, bank, spot);
+                        // Several depths can reach the same bank. Test the
+                        // line to the basket each time, but the walk from
+                        // the bench and its obstructions have not changed.
+                        if (!paths[slot].Tried || !paths[slot].At.Equals(bank))
+                        {
+                            if (++searches % 2 == 0) yield return null;
+                            paths[slot] = (true, bank, Approach(plan, land, start, bank, spot));
+                        }
+                        var route = paths[slot].Walk;
                         if (route == null) continue;
                         float price = bound - start.Distance(bank);
                         for (int j = 1; j < route.Length; j++) price += route[j - 1].Distance(route[j]);
@@ -182,7 +197,7 @@ namespace Labyrinth.Contracts
                     }
                 }
             }
-            return result;
+            if (result != null) install(result);
         }
     }
 
@@ -190,16 +205,19 @@ namespace Labyrinth.Contracts
     {
         public Fishery Creel { get; private set; }
 
-        void FitCreel(Pitches land)
+        IEnumerable<object> FitCreel(Pitches land)
         {
-            if (Edition < 3) return;
-            foreach (var p in places)
-                if (p.Value == PlaceKind.Trap)
-                {
-                    Creel = Fishery.Fit(island, this, land, p.Key);
-                    if (Creel != null) trails.Add(Creel.Walk);
-                    return;
-                }
+            if (Edition >= 3)
+                foreach (var p in places)
+                    if (p.Value == PlaceKind.Trap)
+                        return Fishery.Fit(island, this, land, p.Key, Install);
+            return Array.Empty<object>();
+
+            void Install(Fishery fit)
+            {
+                Creel = fit;
+                trails.Add(fit.Walk);
+            }
         }
     }
 }

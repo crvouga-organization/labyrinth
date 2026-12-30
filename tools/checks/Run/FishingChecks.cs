@@ -23,6 +23,18 @@ namespace Labyrinth.Checks
             if (index < 0 || plan.Edition < 3) { Require(set == null, "Unclaimed fishing gear"); return; }
             string name = $"{island.Seed} {plan.Called(index)}";
             var spot = plan.Spots[index];
+            // Include dry bearings and the rejected sites farther along
+            // each line, even when a pair of pots has already fitted.
+            var land = new Pitches(island);
+            for (int ray = 0; ray < 96; ray++)
+            {
+                Point along = Point.Forward(ray * (2 * MathF.PI / 96));
+                for (int step = 4; step <= 128; step++)
+                {
+                    Point p = spot.At + along * (.5f * step);
+                    Require(land.Depth(p) == island.Sample(p).Depth, "a bank changed depth in the fishing survey");
+                }
+            }
             if (set == null)
             {
                 Require(plan.Called(index).Contains("bench"), $"{name} still claims a dry trap is fishing");

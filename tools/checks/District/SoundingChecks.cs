@@ -110,6 +110,9 @@ namespace Labyrinth.Checks
             // return on the other side of its rim and keep the first face.
             var a = new Workshop(bank).SlopeRim(false);
             var b = new Workshop(bank).SlopeRim(true);
+            var split = new Workshop(bank).SlopeRim(true,split:true);
+            Require(b.Vertices.SequenceEqual(split.Vertices) && b.Indices.SequenceEqual(split.Indices) &&
+                    b.Waterline.SequenceEqual(split.Waterline),"a pause on the crease changed the bank");
             CheckMesh(a);
             CheckMesh(b);
             Require(a.Indices.Length == 3 && b.Indices.Length == 6 &&
@@ -131,6 +134,33 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckRidgeEdges(Chunk mesh, Point crest)
+        {
+            // A split belongs to both faces, including when the second
+            // one approaches a subdivided edge from the other direction.
+            var edges = new HashSet<(V from,V to)>();
+            var corners = new Dictionary<(V point,V normal),int>();
+            for (int i = 0; i < mesh.Indices.Length; i += 3)
+            for (int k = 0; k < 3; k++)
+            {
+                int index = mesh.Indices[i+k];
+                var from = At(mesh.Vertices[index]);
+                var to = At(mesh.Vertices[mesh.Indices[i+(k+1)%3]]);
+                var middle = new Point((from.X+to.X)*.5f,(from.Z+to.Z)*.5f);
+                if ((middle-crest).Squared > 8*8) continue;
+                Require(edges.Add((from,to)), "two ridge faces used the same side of an edge");
+                // A folded corner can have two normals. A smooth one must
+                // retain its original index on both sides of the row.
+                var key = (from,Normal(mesh.Vertices[index]));
+                Require(!corners.TryGetValue(key,out int prior) || prior == index,
+                        $"ridge corner at {from} was fitted twice");
+                corners[key] = index;
+            }
+            Require(edges.Count > 0, "no fitted ridge edges");
+            foreach (var edge in edges)
+                Require(edges.Contains((edge.to,edge.from)), "a ridge edge split on only one face");
+        }
+
         static void SurveyFold()
         {
             var bank = new Fold();
@@ -138,6 +168,9 @@ namespace Labyrinth.Checks
             var flat = new Workshop(bank).Landscape().First();
             bank.Raised = true;
             var crest = new Workshop(bank).Landscape().First();
+            CheckRidgeEdges(crest,bank.Frame.ToWorld(bank.Spur));
+            // The long terrace crosses consecutive half-metre rows.
+            CheckRidgeEdges(crest,new Point(452,0));
             var before = new CoastProbe(flat,default);
             var after = new CoastProbe(crest,default);
             int extra = (crest.Indices.Length-flat.Indices.Length)/3;
@@ -473,7 +506,7 @@ namespace Labyrinth.Art
 {
     internal sealed partial class Workshop
     {
-        internal Chunk SlopeRim(bool folded)
+        internal Chunk SlopeRim(bool folded, bool split = false)
         {
             V up = V.Normalize(Y+Z);
             stages = new MeshPages<float>();
@@ -491,7 +524,8 @@ namespace Labyrinth.Art
                 Corner(X-.001f*Z-.04f*Y);
                 Face(0,2,3);
             }
-            FinishGround();
+            if (split) FinishGround(0,3);
+            FinishGround(split ? 3 : 0,indices.Count);
             return TakeGround();
         }
     }

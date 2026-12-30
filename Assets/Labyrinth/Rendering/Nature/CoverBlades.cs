@@ -146,9 +146,7 @@ namespace Labyrinth.Rendering
             {
                 var low = new Point((cx + i) * Tile, (cz + j) * Tile);
                 float dx = low.X + Tile * .5f - eye.X, dz = low.Z + Tile * .5f - eye.Z, away = Sqrt(dx * dx + dz * dz);
-                if (away >= Reach[Levels - 1] || !map.Grows(low, Tile)) continue;
-                float a = map.HeightAt(low), b = map.HeightAt(low + new Point(Tile, 0)), c = map.HeightAt(low + new Point(0, Tile)),
-                      d = map.HeightAt(low + new Point(Tile, Tile)), least = Min(Min(a, b), Min(c, d)), most = Max(Max(a, b), Max(c, d));
+                if (away >= Reach[Levels - 1] || !map.Grass(cx + i, cz + j, out float least, out float most)) continue;
                 if (!inside(new V(low.X - .5f, least - .6f, low.Z - .5f), new V(low.X + Tile + .5f, most + 1.6f, low.Z + Tile + .5f))) continue;
                 int level = 0;
                 while (away >= Reach[level]) level++;

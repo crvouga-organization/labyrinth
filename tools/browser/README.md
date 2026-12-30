@@ -9,6 +9,20 @@ loopback HTTPS listener with a temporary certificate pinned for this test.
 The network namespace has no other interfaces. No public DNS, invitations,
 persistent profiles or production credentials are needed.
 
+For camera capture on the Linux headless shell, send a
+[mouse tap](https://chromedevtools.github.io/devtools-protocol/tot/Input/#method-synthesizeTapGesture)
+through [Chromium's Aura window](https://raw.githubusercontent.com/chromium/chromium/159.0.8154.112/content/browser/renderer_host/input/synthetic_gesture_target_aura.cc).
+[Pointer lock](https://raw.githubusercontent.com/chromium/chromium/159.0.8154.112/content/browser/renderer_host/render_widget_host_view_event_handler.cc)
+uses the last unlocked cursor location to decide when to recenter.
+A click that reaches the renderer alone can leave that location at the
+edge. In shell 159 on the Apple M2 Max with Linux, a stationary locked WebGL canvas with
+only a clear per frame used 71–83% of one core on the compositor thread.
+With a window tap, the same two captures used about 2%. Count trusted
+[coalesced samples](https://developer.mozilla.org/en-US/docs/Web/API/PointerEvent/getCoalescedEvents)
+after the last deck turn. A single delivered event can hide thousands.
+This is a rehearsal check. Repeat both builds with the same driver.
+Measure macOS separately with the ordinary browser click.
+
 Use an unprivileged Linux x64 account with Node 26, the .NET 10 SDK, Python 3,
 OpenSSL, Mesa llvmpipe and the approved namespace runner. On Ubuntu install
 `libegl1`, `libegl-mesa0` and `libgl1-mesa-dri` before entering the isolated
@@ -176,7 +190,10 @@ track. It neither accelerates the walk nor pads missing sound. The recorder
 rejects a skipped or repeated packet, a silent track, a duration discrepancy
 over 250 ms or a 50 ms gap in scheduled sources or audible samples. It also
 checks both individual and accumulated worklet clock jumps against 50 ms.
-The context and page clocks can disagree under CPU throttling. Keep the raw
+Compare `contextMs` (the audio clock) with `elapsedMs` (the page clock)
+and `decodedMs` (sample count). If `contextShortfallMs` accounts for
+the missing duration, check output throttling separately from gaps in
+the game's scheduled buffers. Both still count in review. Keep the raw
 evidence and `measurement.json` for a failed continuity check. Passing does
 not prove that every cue or a physical speaker played correctly.
 
@@ -229,7 +246,35 @@ installed, real binaries on PATH. The paired source provides the isolated
 Worker, Linux build and Web runtime. Use the current compatible checks
 decoder on the controller.
 
-- `deck` records 30 seconds after warm-up. `crossing`, `market`, `watch`,
+Keep the console log with the measurements. The Air runner records the
+power source, power mode, load averages, swap use and thermal warnings
+before and after Chrome runs. Check both ends when repeating a result,
+particularly across a long market watch.
+
+The private validation player also reports mean and peak elapsed
+microseconds per stage in windows of 300 camera frames. The first span
+starts at the voyage update and includes positioning the crew and eye.
+District includes the sea, sky, forest, light selection and mechanisms.
+People includes listening. Contacts includes the crowd upload, cover
+and wakes. Camera runs from the end of panel updates to the end of camera
+rendering. These wall times include any driver waits, exclude work outside
+the marked interval, and must not be added to GPU timer results. The
+release build omits the sampling calls.
+
+The private build also compares consecutive player updates spanning a
+[managed collection](https://docs.unity3d.com/6000.0/Documentation/Manual/webgl-memory.html)
+with the remaining updates. In the Web intervals line, each pair gives
+the result with a collection first, then without one. Stalls exceed
+50 ms, maxima are in microseconds and managed KiB is a single sample of
+occupied heap space. These intervals include browser scheduling and GPU
+waits. A long interval with a collection cannot tell us how long the
+collector itself took.
+
+- `berth` records a full minute at the starting view with the mouse captured
+  and no turn or walk. Add `--minutes 12` to keep that same view through
+  dusk without forcing garbage collection or turning the camera.
+  `deck` records 30 seconds facing the launch after
+  warm-up. `crossing`, `market`, `watch`,
   `sight` and `ruins` use the same stops as the local review.
 - On a fresh layered chart, `flight01` through `flight06` each follow a
   32-second path in the private validation player. `timeline` opens the
@@ -249,8 +294,10 @@ decoder on the controller.
   classic route diverge. Check the actual last stage before comparing
   timings. A purchase alone cannot prove the new puzzles or the return.
   The final two observations compare every crew member's trophies and
-  credit to their balance immediately before stow. Checks include a
-  six-second quiet tail. Chart planning never moves the player.
+  credit to their balance immediately before stow. Each gets one trophy.
+  Hunt leaves outfitter credit unchanged. An outfitter voyage also pays
+  bank credit. Checks include a six-second quiet tail. Chart planning
+  never moves the player.
 - `--crew 4` starts three independent browser guests on the Linux controller.
   During a voyage, guests in the way step aside until the return from the
   launch to the cradle has space for the load and their own radius. A
@@ -260,7 +307,9 @@ decoder on the controller.
   and `failure-frames.json` together in the private gallery. The first
   records completed marks, the second retains up to 900 public observations
   including positions, health and a fall's cause where available, and the
-  last holds the frame intervals including startup. A partial walk can
+  last holds the frame intervals including startup. With `--patch`, also
+  keep `failure-shaders.json` to identify programs first used on the walk.
+  A partial walk can
   identify an expensive view but cannot establish sustained round-trip
   performance.
 - The default `timing` mode records draw-bearing callbacks with no readback.
@@ -280,12 +329,48 @@ decoder on the controller.
 A detailed run records milliseconds from callback entry to the first
 draw in `beforeDraw` and records any shader compilation, linking and
 status calls made by the game in that callback as `programCalls` on
-the corresponding row. The `programs` summary is per call. These are
+the corresponding row. `lengths` gives a shader's source length, or the
+lengths of the shaders attached to a program, in JavaScript string units.
+Match these to the captured sources from a separate patch run. A length
+alone need not be unique. The `programs` summary is per call. These are
 wall times on the issuing thread. A slow status read may include driver
 work issued earlier. The probe makes no extra status requests. Inspect
 the adjacent viewport triangle counts for a render pass appearing or
 disappearing, and repeat in timing mode before drawing conclusions
 about ordinary play.
+
+Each detailed frame also splits draw counts by viewport and colour mask.
+`maskedDraws` counts draws with all four channels off, such as solid
+depth. `colourDraws` counts draws with any channel enabled. Check the
+viewport too, since a depth-only target can leave colour writes enabled.
+These counts include instanced draws once, while `viewports` counts
+triangles across all instances.
+
+Use `rgbaUpdates` to check the rectangles uploaded by animation, contacts
+and ground cover. Keys give width, height and bytes per texel. Values
+count calls. `rgbaBytes` sums those payloads per frame, including zero on
+frames without an update. This covers typed array `texSubImage2D` calls
+to 2D RGBA textures with byte, half or float channels. It excludes initial
+allocations, buffer offsets without a typed array and driver overhead.
+
+In a detailed trace, `eye` gives the first world camera position in metres
+used by a drawn program in that frame. The probe keeps three uniform
+values per program until a new upload or link. A held camera can be
+drawn without a new upload. There is no GPU readback. The `travel` figures for
+each leg measure horizontal metres between consecutive samples, the number
+of exact repeats and their longest run in frames. They exclude gaps. Check
+the uninterrupted part of a crossing for repeated positions with steady
+callbacks. Standing still at the start and end of a leg is expected.
+For a launch lowered on davits the first few seconds are vertical.
+`through.pier.underway` starts one horizontal metre from the launch
+position and ends one metre from arrival. Divide its `repeats` by
+`perFrame.n` for the fraction of steps with no horizontal travel.
+Compare `sameEye`, which also requires an unchanged height. On a davit
+launch the sideways push ends nine ticks before `Tender.UnderWay`, and
+forward travel starts seven ticks before it. The swell can still lift
+the passenger during those two ticks. Keep both measures alongside
+callback times and the untrimmed travel for the whole leg. Even a fixed
+eye can turn, so check the view matrix separately for a look test.
 
 ## Find what a frame spends its time on
 
@@ -308,10 +393,62 @@ every 48 frames in a shuffled order. Savings are averaged within each cycle
 of the list and carry a standard error, because a warm fanless Mac slows
 between runs. Include a version that changes nothing to see the noise.
 A version can instead leave draws out, such as `{"pass": "sun", "min": 90000}`
-for the largest shadow casters. The options are listed in `isolate.mjs`.
+for the largest shadow casters. Use `{"pass":"eye","depth":false,"shader":"_LabRipple"}`
+to leave out colour draws whose vertex or fragment source contains that exact
+text. Check the matched sources as more than one material can share a sampler.
+The options are listed in `isolate.mjs`.
 The run fails if a pair matches nothing. `shaders.json` holds the original
 text. Use `--uncapped`. The run's overall frame times mix every version and
 never count as the game's performance.
+
+For a check of the compiled district vertices, capture the deck with a
+patch file containing only `{"same":[]}`. Use the shaders from that run
+with the browser installed by the checks above.
+
+```sh
+./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/paving.mjs "$OUTPUT/shaders.json"
+```
+
+The test reads clip positions with WebGL 2
+[transform feedback](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/transformFeedbackVaryings).
+With identity matrices, the old path must sink 22 cm under a hall, 16 cm
+under the flooded court and zero in the open. The same corner a little higher on a
+wall must stay put. Keep the wind on for leaves, flags and cords. Check the
+colour, depth and shadow programs together. The check uses SwiftShader
+and does no timing.
+
+Check the same deck capture for continuity between the sky and its
+reflections. The test checks that the broad cloud samples on the view
+and light rays request magnification after translation. Check the
+[cloud lighting in motion](../../docs/performance.md#from-triangles-to-shaded-pixels)
+on hardware too. The test intercepts the dome coordinates just before the
+sky texture read with no cloud displacement. It compares 65,536 rays
+with the angles of the original quadratic rows, including both poles
+and rays on either side of the horizon. The helper uses
+[Chebyshev interpolation](https://www.chebfun.org/docs/guide/guide04.html)
+to approximate the final coordinates. The test file gives the functions
+and nodes used to reproduce both polynomials.
+
+```sh
+./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/sky.mjs "$OUTPUT/shaders.json"
+```
+
+For the final scene copy use the same patch file on Auto with
+`--mode detail` and a non-square window. Keep the loading frames.
+The probe marks the translated shader with `sceneCopy` from its source.
+Check its link against the first shadow atlas, including on a device
+where Auto holds full resolution throughout the run.
+
+```sh
+./lab turn browser -- env PLAYWRIGHT_BROWSERS_PATH=0 node tools/browser/resolve.mjs "$OUTPUT/shaders.json" "$OUTPUT/frames.json"
+```
+
+This compares a moving pattern at each sixteenth from 87.5% down to
+37.5% with the native pattern in linear light. It also checks an
+edge, a flat colour and opacity. Inspect a real Auto run at or below
+87.5% scale. Expect one copy from the small
+scene to the canvas before the overlay. Check the scene orientation and
+the native resolution of the interface after resizing.
 
 Add `--crowd` for the stress scene: ten times the plants, small buildings,
 lamps, residents and animals, repeated around the originals. Ground, sea and
@@ -320,8 +457,18 @@ large streets stay single. Only a private validation build contains it.
 so the same flight with and without `--crowd` makes a repeatable pair.
 In any build F3 opens a frame meter.
 
-Add `--quality low`, `medium` or `ultra` to choose the picture quality through
-the Settings page first.
+Use `--quality high` on both players for a fixed-resolution comparison.
+Other choices are `low`, `medium`, `auto` and `ultra`. The driver uses the
+Settings slider and saves its image. Without the flag it leaves the
+player at its own default, High on older builds and Auto on current ones.
+Check `trianglesByViewport` on a separate detailed run. A full-resolution
+canvas alone cannot confirm which pixels the camera shaded.
+
+For a reload test, change Auto to High, choose Done, reload the same
+address and check the slider again. The launcher enables
+[Unity's persistent data synchronization](https://docs.unity.com/en-us/engine/6000.5/manual/platform-specific/webgl/building-distribution/templates/web-templates-build-configuration)
+for local preferences. Check the actual scene size on both sides of a
+reconnection. The room keeps the chart and expedition separately.
 
 Add `--minutes 10` to the `deck` route to walk about for ten minutes and note
 the game, script and buffer memory once a minute, after a collection.

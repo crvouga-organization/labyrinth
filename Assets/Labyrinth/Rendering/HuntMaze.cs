@@ -65,6 +65,9 @@ namespace Labyrinth.Rendering
 
         static byte Courses(int cut) => (byte)(DistrictPanels.Stone | (cut & 3) << 2);
 
+        static float BedLevel(IIsland island, Point p) =>
+            island is IIslandLevels levels ? levels.Elevation(p, out _) : island.Sample(p).Y;
+
         // The masses of one court, on the origin of the bed they belong to.
         sealed class Mason
         {
@@ -98,7 +101,7 @@ namespace Labyrinth.Rendering
                 Glow(at + Y * height, GlowKind.Candle);
             }
             public Vector3 Put(Point p, float y) => new Vector3(p.X, y, p.Z) - Origin;
-            public float Ground(Point p) => Island.Sample(p).Y;
+            public float Ground(Point p) => BedLevel(Island, p);
         }
 
         static readonly uint[] Plasters = { 0xb9a888, 0xa78f72, 0x9aa08c, 0xb0927a, 0xc0b498, 0x8f8a7c };
@@ -106,12 +109,47 @@ namespace Labyrinth.Rendering
         static readonly uint[] Paints = { 0x5a7068, 0x7a4238, 0x3f5566, 0x7c6a3a, 0x55603c };
         static readonly uint[] Spines = { 0x5c2f28, 0x33403a, 0x6e5230, 0x3a3f4a, 0x83745a, 0x4a3632, 0x2a332c, 0x93866a, 0x54382a };
 
+        // Courts in the same area tend to need similar meshes. Start
+        // one doubling below the previous buffer to avoid the small
+        // arrays and copies on the way up. Limit a busy neighbour's
+        // estimate to 512 KiB of vertices. Lists still grow normally.
+        static void Reserve(Fittings next, Fittings prior)
+        {
+            if (prior.Indices.Count == 0) return;
+            next.Vertices.Capacity = Math.Min(16384, prior.Vertices.Capacity / 2);
+            next.Indices.Capacity = Math.Min(16384, prior.Indices.Capacity / 2);
+        }
+
+        sealed class CourtWork
+        {
+            public Bed Bed;
+            public int Last;
+            public readonly List<Hazard> Hazards = new List<Hazard>();
+            public readonly List<(Point, Point, float)> Stakes = new List<(Point, Point, float)>();
+            public readonly List<Loft> Lofts = new List<Loft>();
+        }
+
         // Everything still, for each block of courts that the hedges use too.
         // One step for each court, so that a browser can breathe in between.
-        internal static IEnumerable<int> Courts(RunPlan plan, IIsland island, List<Bed> order, List<MazeGlow> glows, List<FaceOpening> openings, List<(Point, Point)> paving = null)
+        internal static IEnumerable<Bed> Courts(RunPlan plan, IIsland island, Bed buffers, List<MazeGlow> glows, List<FaceOpening> openings, List<(Point, Point)> paving = null)
         {
+            // Each fixture belongs to a court. Append the extra work in
+            // its original order before releasing that court's vertices.
+            var beds = new Dictionary<(int, int), CourtWork>();
+            CourtWork Work(int i) => beds[Bed.Key(plan.Maze.Bays[i].At)];
+            for (int i = 0; i < plan.Maze.Bays.Count; ++i)
+            {
+                if (plan.AreaOf(i) == AreaKind.None) continue;
+                var key = Bed.Key(plan.Maze.Bays[i].At);
+                if (!beds.TryGetValue(key, out var work)) beds.Add(key, work = new CourtWork());
+                work.Last = i;
+            }
+            foreach (var h in plan.Hazards) Work(h.Bay).Hazards.Add(h);
+            foreach (var s in plan.Stakes) Work(plan.Maze.Find(s.At)).Stakes.Add(s);
+            foreach (var loft in plan.Lofts) Work(loft.Bay).Lofts.Add(loft);
+            var waiting = new Queue<CourtWork>();
             var rocks = MazeStone.Beds(plan, island);
-            var beds = new Dictionary<(int, int), Bed>();
+            var previous = new Bed[(int)AreaKind.Count];
             var byBay = new Dictionary<int, List<Built>>();
             foreach (var b in plan.Built.All)
             {
@@ -123,8 +161,25 @@ namespace Labyrinth.Rendering
                 var kind = plan.AreaOf(i);
                 if (kind == AreaKind.None) continue;
                 var bay = plan.Maze.Bays[i];
-                var key = Bed.Key(bay.At);
-                if (!beds.TryGetValue(key, out var bed)) { beds.Add(key, bed = new Bed { At = bay.At, Y = bay.Y }); order.Add(bed); }
+                var work = Work(i);
+                var bed = work.Bed;
+                if (bed == null)
+                {
+                    bed = new Bed { At = bay.At, Y = bay.Y };
+                    if (buffers != null)
+                    {
+                        buffers.Core.LendTo(bed.Core);
+                        buffers.Fine.LendTo(bed.Fine);
+                    }
+                    else if (previous[(int)kind] is Bed prior)
+                    {
+                        Reserve(bed.Core, prior.Core);
+                        Reserve(bed.Fine, prior.Fine);
+                    }
+                    previous[(int)kind] = bed;
+                    work.Bed = bed;
+                    waiting.Enqueue(work);
+                }
                 var m = new Mason
                 {
                     F = bed.Core, Fine = bed.Fine, Bed = bed, Index = i, Openings = openings, Paving = paving, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
@@ -141,37 +196,48 @@ namespace Labyrinth.Rendering
                         foreach (var room in plan.Alleys)
                             if (room.Lot.Bay == i) new AlleyArt(m, room).Build();
                 }
-                yield return i;
-            }
-            foreach (var h in plan.Hazards)
-            {
-                var bay = plan.Maze.Bays[h.Bay];
-                var bed = beds[Bed.Key(bay.At)];
-                Warn(new Mason { F = bed.Fine, Fine = bed.Fine, Bed = bed, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
-                    Bay = bay, Area = h.Area, Seed = Rules.Stream(plan.Seed, 0x486178 + (ulong)(h.Bay * 7 + (int)h.Kind)) }, h);
-            }
-            foreach (var (at, half, y) in plan.Stakes)
-            {
-                var bed = beds[Bed.Key(plan.Maze.Bays[plan.Maze.Find(at)].At)];
-                var origin = new Vector3(bed.At.X, bed.Y, bed.At.Z);
-                for (float x = -half.X + .2f; x < half.X; x += .42f)
-                for (float z = -half.Z + .2f; z < half.Z; z += .42f)
+                // Keep the first bay's order even if several share one bed.
+                if (waiting.Peek().Last > i) { yield return null; continue; }
+                while (waiting.Count != 0 && waiting.Peek().Last <= i)
                 {
-                    float r = Rules.Unit(plan.Seed, (ulong)((x + 9) * 91 + (z + 9) * 977));
-                    var foot = new Vector3(at.X + x + .1f * r, island.Sample(at + new Point(x, z)).Y - .1f, at.Z + z) - origin;
-                    bed.Core.Rod(foot, foot + new Vector3(.12f * (r - .5f), 1.05f + .35f * r, .1f * (.5f - r)), .035f, .004f, r > .7f ? 0x6f4a3au : 0x707a7cu, Metal, 5, false, false);
-                    if (r > .93f) bed.Core.Skull(foot + Fittings.Y * .7f, 6.3f * r, .135f, Bone);
+                    var next = waiting.Dequeue();
+                    Finish(next);
+                    var done = next.Bed;
+                    if (done.Core.Indices.Count == 0) done.Core.LetGo();
+                    if (done.Fine.Indices.Count == 0) done.Fine.LetGo();
+                    yield return done.Core.Indices.Count + done.Fine.Indices.Count == 0 ? null : done;
                 }
             }
-            // The jib and the rail that a rope or a raft hangs from.
-            foreach (var loft in plan.Lofts)
+
+            void Finish(CourtWork work)
             {
-                var bay = plan.Maze.Bays[loft.Bay];
-                var bed = beds[Bed.Key(bay.At)];
-                Pegs(bed, plan, loft);
-                if (loft.Gap is GapKind.Rope or GapKind.Raft) Gallows(bed, loft, bay.At);
+                var bed = work.Bed;
+                foreach (var h in work.Hazards)
+                {
+                    var bay = plan.Maze.Bays[h.Bay];
+                    Warn(new Mason { F = bed.Fine, Fine = bed.Fine, Bed = bed, Plan = plan, Island = island, Glows = glows, Origin = bed.Origin,
+                        Bay = bay, Area = h.Area, Seed = Rules.Stream(plan.Seed, 0x486178 + (ulong)(h.Bay * 7 + (int)h.Kind)) }, h);
+                }
+                foreach (var (at, half, y) in work.Stakes)
+                {
+                    var origin = new Vector3(bed.At.X, bed.Y, bed.At.Z);
+                    for (float x = -half.X + .2f; x < half.X; x += .42f)
+                    for (float z = -half.Z + .2f; z < half.Z; z += .42f)
+                    {
+                        float r = Rules.Unit(plan.Seed, (ulong)((x + 9) * 91 + (z + 9) * 977));
+                        var foot = new Vector3(at.X + x + .1f * r, island.Sample(at + new Point(x, z)).Y - .1f, at.Z + z) - origin;
+                        bed.Core.Rod(foot, foot + new Vector3(.12f * (r - .5f), 1.05f + .35f * r, .1f * (.5f - r)), .035f, .004f, r > .7f ? 0x6f4a3au : 0x707a7cu, Metal, 5, false, false);
+                        if (r > .93f) bed.Core.Skull(foot + Fittings.Y * .7f, 6.3f * r, .135f, Bone);
+                    }
+                }
+                // The jib and the rail that a rope or a raft hangs from.
+                foreach (var loft in work.Lofts)
+                {
+                    var bay = plan.Maze.Bays[loft.Bay];
+                    Pegs(bed, plan, loft);
+                    if (loft.Gap is GapKind.Rope or GapKind.Raft) Gallows(bed, loft, bay.At);
+                }
             }
-            order.RemoveAll(b => b.Core.Indices.Count + b.Fine.Indices.Count == 0);
         }
 
         // In the edge of a floor, for its ladder while that is drawn up.
@@ -353,7 +419,7 @@ namespace Labyrinth.Rendering
         const float Stiff = .05f;
         static float Swell(IIsland island, Point near, Point far)
         {
-            float Y(float u, float v) => island.Sample(new Point(near.X + u * (far.X - near.X), near.Z + v * (far.Z - near.Z))).Y;
+            float Y(float u, float v) => BedLevel(island, new Point(near.X + u * (far.X - near.X), near.Z + v * (far.Z - near.Z)));
             float a = Y(0, 0), b = Y(1, 0), e = Y(1, 1), f = Y(0, 1), most = Y(.5f, .5f) - .5f * (a + e);
             // Most lie within one facet of the survey.
             if (Abs(a + e - b - f) < .004f && Abs(most) < .002f) return Max(0, most);

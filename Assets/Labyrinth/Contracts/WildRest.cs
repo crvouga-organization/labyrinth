@@ -30,13 +30,27 @@ namespace Labyrinth.Contracts
                 }
             }
 
+            // A branch has to clear every earlier step to its fork and
+            // every newly surveyed step beyond it. Reject at the first
+            // blocked step, while the remaining slope is still unmeasured.
+            bool BedStep(Point from, Point to)
+            {
+                if (relief.OnTimber(to, out _)) return false;
+                foreach (var n in neighbours)
+                    if (new Run(from, to, n.clearance).Through(n.p)) return false;
+                return true;
+            }
+
             readonly List<Run> busy = new List<Run>();
             readonly List<(Point p, float clearance)> neighbours = new List<(Point, float)>();
 
             // Keep sleeping animals clear of the entrance, occupied walks
             // and each other. A stationary cat also needs room for its tail.
             // A later herd must leave its neighbours' resting room intact.
-            public WildTrail[] Beds(WildRange r, WildRange[] herd, bool resettling = false)
+            // A crowded site can exhaust several thousand candidates.
+            // Null pauses leave the current attempt private. The only
+            // array yielded is the finished set, even for a failed fit.
+            public IEnumerable<WildTrail[]> Beds(WildRange r, WildRange[] herd, bool resettling = false)
             {
                 var s = r.Species;
                 int cell = r.Colony.Cell;
@@ -51,8 +65,9 @@ namespace Labyrinth.Contracts
                 neighbours.Clear();
                 bool cat = s.Form == Creature.Cat;
                 float approach = (cat ? 1.37f : .98f) * length;
-                foreach (var group in herd)
+                foreach (var existing in herd)
                 {
+                    var group = existing.Index == r.Index ? r : existing;
                     if (!WildRange.Walker(group.Species) || group.HomeStatus != TrailEnd.Resource) continue;
                     // A sleeping body keeps the same clearance whether
                     // this group or its neighbour fits first.
@@ -78,6 +93,7 @@ namespace Labyrinth.Contracts
                 int found = 0;
                 WildTrail[] best = Array.Empty<WildTrail>();
                 bearing = -1;
+                int tried = 0;
 
                 // Try level ground first. When the near arc is too small,
                 // change the starting bearing and allow a steeper hillside.
@@ -94,6 +110,7 @@ namespace Labyrinth.Contracts
                         int m = (int)Ceiling((pass == 0 ? 8 : 22) * distance / length);
                         for (int j = 0; j < m && found < n; ++j)
                         {
+                            if (++tried == 8) { tried = 0; yield return null; }
                             const float GoldenAngle = 2.399963f;
                             float theta = r.Facing.Yaw + pass * 1.12f + row * 1.22f + j * GoldenAngle;
                             Point dir = Point.Forward(theta);
@@ -117,7 +134,7 @@ namespace Labyrinth.Contracts
                             Occupy(new WildTrail(steps, TrailEnd.Resource));
                         }
                     }
-                    if (found == n) return result;
+                    if (found == n) { yield return result; yield break; }
                     if (found <= best.Length) continue;
                     best = new WildTrail[found];
                     Array.Copy(result, best, found);
@@ -130,20 +147,21 @@ namespace Labyrinth.Contracts
                 neighbours.RemoveRange(neighboursAtStart, neighbours.Count - neighboursAtStart);
                 found = 0;
                 foreach (var bed in best) Occupy(bed);
-                Further(r.Food);
-                Further(r.Water);
+                foreach (var _ in Further(r.Food)) yield return null;
+                foreach (var _ in Further(r.Water)) yield return null;
                 if (found != n) Array.Resize(ref result, found);
-                return result;
+                yield return result;
 
-                void Further(WildTrail line)
+                IEnumerable<object> Further(WildTrail line)
                 {
                     float last = 0;
                     for (int j = 1; j < line.Count && found < n; ++j)
                     {
                         var step = line[j];
-                        if (step.Along > outer) return;
+                        if (step.Along > outer) yield break;
                         if (step.Along - last < length * .5f || step.Support != WildSupport.Ground) continue;
                         last = step.Along;
+                        yield return null;
                         float yaw = (step.At - line[j - 1].At).Yaw;
                         for (int row = 0; row < 5 && found < n; ++row)
                         for (int k = 0; k < 10 && found < n; ++k)
@@ -166,7 +184,7 @@ namespace Labyrinth.Contracts
                     // Keep historic slot numbers for saved encounters.
                     float bound = (cat ? 1.08f : .64f) * length;
                     if (atlas.RegionalFlora &&
-                        (p.Distance(island.Port.Counter) < 1.12f + bound ||
+                        (p.Distance(port.Counter) < 1.12f + bound ||
                          stand.Exchange && p.Distance(stand.Slot) < 1.12f + bound ||
                          p.Distance(well.Center) < Wellhead.Apron + bound)) return false;
                     var soil = island.Sample(p);
@@ -241,6 +259,9 @@ namespace Labyrinth.Contracts
                 bool Find(Point p, Point? mid = null, WildTrail pathway = null, int cut = 0)
                 {
                     steps.Clear();
+                    if (pathway != null)
+                        for (int i = 1; i <= cut; i++)
+                            if (!BedStep(pathway[i - 1].At, pathway[i].At)) return false;
                     var first = pathway == null ? origin : pathway[cut];
                     steps.Add(first);
                     corners.Clear();
@@ -249,18 +270,11 @@ namespace Labyrinth.Contracts
                     corners.Add(p);
                     surveyed.Clear();
                     surveyed.AddRange(corners);
-                    if (Walk(s, false, false, 0, default, 0, default, cell, false, out _) !=
+                    if (Walk(s, false, false, 0, default, 0, default, cell, false, out _, toBed: true) !=
                         TrailEnd.Resource) return false;
                     if (steps.Count < 2 || steps[steps.Count - 1].Along > outer * 1.21f) return false;
                     if (pathway != null)
                         for (int i = cut - 1; i >= 0; --i) steps.Insert(0, pathway[i]);
-                    for (int i = 1; i < steps.Count; ++i)
-                    {
-                        var step = steps[i];
-                        if (relief.OnTimber(step.At, out _)) return false;
-                        foreach (var n in neighbours)
-                            if (new Run(steps[i - 1].At, step.At, n.clearance).Through(n.p)) return false;
-                    }
                     return true;
                 }
             }

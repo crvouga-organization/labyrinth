@@ -58,20 +58,19 @@ namespace Labyrinth.Art
         {
             // A vertex can belong to several faces or lie beside two
             // neighbouring rocks. Keep the strongest shelter only.
-            internal Dictionary<Point,JointBlock> RockContacts(IIsland island, IReadOnlyList<RockProfile> rocks)
+            internal IEnumerable<Chunk> RockContacts(IIsland island, IReadOnlyList<RockProfile> rocks,
+                                                    int[] seen, Dictionary<Point,JointBlock> wet)
             {
-                if (rocks.Count == 0) return null;
-                Dictionary<Point,JointBlock> wet = null;
+                if (rocks.Count == 0) yield break;
                 var shade = new Dictionary<int,float>();
-                var seen = new HashSet<int>();
                 Vertex[] mesh = ground.Vertices;
                 for (int r = 0; r < rocks.Count; r++)
                 {
+                    if (r%16 == 0) yield return null;
                     var rock = rocks[r];
                     JointBlock joint = rock.Joints;
                     if (joint == null) continue;
-                    bool flowing = BreaksSurface(island,joint);
-                    seen.Clear();
+                    bool flowing = wet != null && BreaksSurface(island,joint);
                     Point center = rock.Center;
                     float span = rock.Radius+.48f;
                     int west = Math.Max(1,Cell(x,center.X-span)), east = Math.Min(x.Length-3,Cell(x,center.X+span));
@@ -83,14 +82,15 @@ namespace Labyrinth.Art
                         for (int k = cells[cell]; k < cells[cell+1]; k++)
                         {
                             int index = ground.Indices[k];
-                            ref readonly var v = ref mesh[index];
+                            if (seen[index] == r+1) continue;
+                            seen[index] = r+1;
+                            var v = mesh[index];
                             Point p = new Point(v.X,v.Z);
-                            if ((p-center).Squared > span*span || !seen.Add(index)) continue;
+                            if ((p-center).Squared > span*span) continue;
                             float amount = RockShade(rock,v);
                             shade.TryGetValue(index,out float prior);
                             if (amount > prior) shade[index] = amount;
                             if (!flowing || joint.Clearance(p,v.Y) >= Break) continue;
-                            wet ??= new Dictionary<Point,JointBlock>();
                             if (!wet.TryGetValue(p,out var other) ||
                                 joint.Clearance(p,v.Y) < other.Clearance(p,v.Y))
                                 wet[p] = joint;
@@ -104,7 +104,6 @@ namespace Labyrinth.Art
                     int tint = (Byte(value*v.R)<<16)|(Byte(value*v.G)<<8)|Byte(value*v.B);
                     mesh[item.Key] = new Vertex(new V(v.X,v.Y,v.Z),new V(v.NX,v.NY,v.NZ),tint,(int)v.Material);
                 }
-                return wet;
             }
         }
     }

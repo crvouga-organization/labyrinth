@@ -84,6 +84,7 @@ namespace Labyrinth.Rendering
         public ulong Seed => island.Seed;
         readonly float shoulder;
         readonly FieldMargin field;
+        readonly GrazingArea grazing;
         readonly Maze maze;
         readonly RunPlan plan;
         internal Apiary Hives => Apiary.For(island, plan);
@@ -99,6 +100,7 @@ namespace Labyrinth.Rendering
             layered = island as ILayeredIsland;
             maze = Maze.For(island);
             field = new Farmstead(island).Field;
+            grazing = new GrazingArea(island);
             space = GroundSpace.For(island, plan);
             if (layered?.Atlas?.RegionalFlora == true)
             {
@@ -155,7 +157,7 @@ namespace Labyrinth.Rendering
             return Min(1, on);
         }
 
-        static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+        static long Key(int x, int z) => ((long)x << 32) | unchecked((uint)z * 397u);
         static long Key(Point p) => Key((int)Floor(p.X / Tile), (int)Floor(p.Z / Tile));
         static List<T> Listed<T>(Dictionary<long, List<T>> map, long key)
         {
@@ -199,9 +201,12 @@ namespace Labyrinth.Rendering
             return 1 - Rules.Ease((Sqrt(best) - 9) * .06f);
         }
 
-        public CoverSpot At(Point p)
+        internal Surface Sample(Point p) => island.Sample(p);
+
+        public CoverSpot At(Point p) => At(p, Sample(p));
+
+        internal CoverSpot At(Point p, in Surface s)
         {
-            var s = island.Sample(p);
             float above = s.Y - Harbor.Sea, depth = s.Water - s.Y;
             if (above < -.6f || depth > 1.2f) return new CoverSpot { Height = s.Y, Lane = 9 };
             float lane = Min(shoulder, road.Lane(p, out float corner));
@@ -214,7 +219,7 @@ namespace Labyrinth.Rendering
             if (inside > 0 && GroundFacts.GrainGrowth(island, field, p, s, out float growth))
                 spot.Grain = Rules.Ease(inside * 3) * growth;
             if (room > 0 && space.Built(p)) room = 0;
-            bool browsed = Farmstead.Browsed(island, p, 0);
+            bool browsed = grazing.Browsed(p);
             if (browsed) room *= .5f;
             bool ruin = maze != null && maze.Contains(p);
             // In the old works weeds push up between the flags and low grass
@@ -342,12 +347,61 @@ namespace Labyrinth.Rendering
         public readonly byte[] Sward = new byte[4 * Side * Side];
         readonly CoverSurvey survey;
         readonly int[] owner = new int[2 * Side * Side];
-        int x0 = int.MinValue, z0;
+        // A half-metre step replaces a strip at the opposite edge. Keep
+        // that strip's exact bits for the walk back. The survey and stone
+        // footprints are fixed for the lifetime of this map. A different
+        // island always has a new map. One previous occupant costs 864 KiB.
+        struct Channel
+        {
+            public ushort Lay;
+            public byte Facts, Sward;
+        }
+        readonly Channel[] prior = new Channel[4 * Side * Side];
+        readonly int[] previous = new int[2 * Side * Side];
+        internal int Restored { get; private set; }
+        int x0 = int.MinValue, z0, next;
+
+        // Blade tiles and their four height samples wrap with the textures.
+        // Cache the measurements, never the result of a camera or hill test.
+        const int Across = (int)(Metres / CoverBlades.Tile);
+        const int GrassStep = 2;
+        struct Patch
+        {
+            public bool Read, Grows;
+            public float Least, Most;
+        }
+        readonly Patch[] patches = new Patch[Across * Across];
+
+        // Adjacent slopes use one another's centres. A step exposes a
+        // strip and the samples just outside it. Keep the survey at its
+        // original precision until both gradients have been taken.
+        struct Probe
+        {
+            public int X, Z;
+            public Surface Ground;
+        }
+        readonly Probe[] strip = new Probe[4096];
+
+        ref readonly Surface ReadGround(int i, int j, Point p)
+        {
+            // Both the stride and its inverse modulo 4096 space three
+            // adjacent rows (or columns) more than Side addresses apart.
+            // Check both coordinates even at a wrap or turn.
+            ref var slot = ref strip[unchecked(i * 1345 + j) & (strip.Length - 1)];
+            if (slot.X != i || slot.Z != j)
+            {
+                slot.Ground = survey.Sample(p);
+                slot.X = i; slot.Z = j;
+            }
+            return ref slot.Ground;
+        }
 
         public CoverMap(CoverSurvey survey)
         {
             this.survey = survey;
             Array.Fill(owner, int.MinValue);
+            Array.Fill(previous, int.MinValue);
+            for (int k = 0; k < strip.Length; ++k) strip[k].X = int.MinValue;
         }
 
         static int Wrap(int i) => ((i % Side) + Side) % Side;
@@ -357,30 +411,71 @@ namespace Labyrinth.Rendering
         {
             int x = (int)Floor(eye.X / Texel) - Side / 2, z = (int)Floor(eye.Z / Texel) - Side / 2;
             changed = false;
-            if (x == x0 && z == z0) return true;
-            for (int j = z; j < z + Side; j++)
-            for (int i = x; i < x + Side; i++)
+            Restored = 0;
+            bool moved = x != x0 || z != z0;
+            bool complete = next == Side * Side;
+            if (!moved && complete) return true;
+            // An ordinary half-metre step exposes one strip. The overlap
+            // is known only after the last request finished. If the player
+            // turns back halfway through, consult the owners again.
+            int left = Math.Max(x, x0), right = Math.Min(x + Side, x0 + Side), bottom = z0;
+            if (moved) { x0 = x; z0 = z; next = 0; }
+            int first = x + next % Side;
+            for (int j = z + next / Side; j < z + Side; ++j, first = x)
             {
-                int at = Wrap(j) * Side + Wrap(i);
-                if (owner[2 * at] == i && owner[2 * at + 1] == j) continue;
-                if (spots-- <= 0) return false;
-                Read(i, j, at);
-                owner[2 * at] = i; owner[2 * at + 1] = j;
-                changed = true;
+                bool overlap = complete && (uint)(j - bottom) < Side && left < right;
+                int row = Wrap(j) * Side;
+                for (int i = first; i < x + Side; ++i)
+                {
+                    if (overlap && i == left) { i = right - 1; continue; }
+                    int at = row + Wrap(i);
+                    if (owner[2 * at] == i && owner[2 * at + 1] == j) continue;
+                    if (spots-- <= 0)
+                    {
+                        next = (j - z) * Side + (i - x);
+                        return false;
+                    }
+                    Replace(i, j, at);
+                    if (i % GrassStep == 0 && j % GrassStep == 0) Forget(at);
+                    changed = true;
+                }
             }
-            x0 = x; z0 = z;
+            next = Side * Side;
             return true;
         }
 
         // The whole square at once, for offline pictures.
         public void Fill(Point eye) => Follow(eye, int.MaxValue, out _);
 
+        void Replace(int i, int j, int at)
+        {
+            int p = 2 * at;
+            bool restore = previous[p] == i && previous[p + 1] == j;
+            if (owner[p] != int.MinValue)
+            {
+                previous[p] = owner[p]; previous[p + 1] = owner[p + 1];
+                for (int k = at * 4; k < at * 4 + 4; k++)
+                {
+                    var current = new Channel { Lay = Lay[k], Facts = Facts[k], Sward = Sward[k] };
+                    if (restore)
+                    {
+                        var saved = prior[k];
+                        Lay[k] = saved.Lay; Facts[k] = saved.Facts; Sward[k] = saved.Sward;
+                    }
+                    prior[k] = current;
+                }
+            }
+            if (restore) Restored++;
+            else Read(i, j, at);
+            owner[p] = i; owner[p + 1] = j;
+        }
+
         void Read(int i, int j, int at)
         {
             var p = new Point((i + .5f) * Texel, (j + .5f) * Texel);
-            var s = survey.At(p);
-            float east = survey.Level(p + new Point(Texel, 0)) - survey.Level(p - new Point(Texel, 0));
-            float north = survey.Level(p + new Point(0, Texel)) - survey.Level(p - new Point(0, Texel));
+            var s = survey.At(p, ReadGround(i, j, p));
+            float east = ReadGround(i + 1, j, p + new Point(Texel, 0)).Y - ReadGround(i - 1, j, p - new Point(Texel, 0)).Y;
+            float north = ReadGround(i, j + 1, p + new Point(0, Texel)).Y - ReadGround(i, j - 1, p - new Point(0, Texel)).Y;
             east /= 2 * Texel; north /= 2 * Texel;
             float whole = Round(s.Height * 4) * .25f;
             int k = 4 * at;
@@ -420,12 +515,53 @@ namespace Labyrinth.Rendering
             return (ushort)(sign | ((exponent << 10) + ((fraction + 0x1000) >> 13)));
         }
 
+        // Coverage includes both ends of the tile. A new sample on a
+        // corner also replaces the height shared by all four neighbours.
+        void Forget(int at)
+        {
+            const int edge = (int)(CoverBlades.Tile / Texel);
+            int x = at % Side, z = at / Side;
+            int i = x / edge, j = z / edge;
+            int left = i == 0 ? Across - 1 : i - 1;
+            patches[j * Across + i] = default;
+            if (x % edge == 0) patches[j * Across + left] = default;
+            if (z % edge != 0) return;
+            int bottom = j == 0 ? Across - 1 : j - 1;
+            patches[bottom * Across + i] = default;
+            if (x % edge == 0) patches[bottom * Across + left] = default;
+        }
+
+        public bool Grass(int x, int z, out float least, out float most)
+        {
+            int i = x % Across, j = z % Across;
+            if (i < 0) i += Across;
+            if (j < 0) j += Across;
+            ref var patch = ref patches[j * Across + i];
+            if (!patch.Read)
+            {
+                const float tile = CoverBlades.Tile;
+                var low = new Point(x * tile, z * tile);
+                patch.Read = true;
+                patch.Grows = Grows(low, tile);
+                if (patch.Grows)
+                {
+                    float a = HeightAt(low), b = HeightAt(low + new Point(tile, 0));
+                    float c = HeightAt(low + new Point(0, tile)), d = HeightAt(low + new Point(tile, tile));
+                    patch.Least = Min(Min(a, b), Min(c, d));
+                    patch.Most = Max(Max(a, b), Max(c, d));
+                }
+            }
+            least = patch.Least;
+            most = patch.Most;
+            return patch.Grows;
+        }
+
         // Anything to draw on this tile? Reads the finished square.
         public bool Grows(Point low, float metres)
         {
             int i0 = (int)Floor(low.X / Texel), j0 = (int)Floor(low.Z / Texel), n = (int)(metres / Texel);
-            for (int j = 0; j <= n; j += 2)
-            for (int i = 0; i <= n; i += 2)
+            for (int j = 0; j <= n; j += GrassStep)
+            for (int i = 0; i <= n; i += GrassStep)
                 if (Sward[4 * (Wrap(j0 + j) * Side + Wrap(i0 + i))] > 8) return true;
             return false;
         }

@@ -497,6 +497,8 @@ namespace Labyrinth.Checks
             }
             Require(!MeshPolicy.Wide(65535) && MeshPolicy.Wide(65536) && MeshPolicy.Wide(200000) &&
                     MeshPolicy.Channel(0.5f) == 128 && MeshPolicy.Channel(1) == 255, "mesh packing");
+            CheckResolution();
+            CheckSurfaceNoise();
             Require(SceneResolution.Scale(1280, 720) == 1 && SceneResolution.Scale(2880, 1864) == 1 &&
                     SceneResolution.Scale(0, 900) == 1 && SceneResolution.Scale(3200, 1800) == 1,
                     "a native window was resized");

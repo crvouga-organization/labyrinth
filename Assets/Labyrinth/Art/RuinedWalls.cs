@@ -13,11 +13,11 @@ namespace Labyrinth.Art
         // Use the original site only for its material, design and lost height.
         // The surviving solids alone carry weight. In particular, an ancient
         // roof with no surviving plate cannot cast a shadow into the gallery.
-        void SurvivingWorks(IslandAtlas atlas)
+        IEnumerable<Chunk> SurvivingWorks(IslandAtlas atlas)
         {
-            if (atlas.Ruins == null) return;
+            if (atlas.Ruins == null) yield break;
             var roofs = new HashSet<int>();
-            BondedWalls(atlas);
+            foreach (var rest in BondedWalls(atlas)) yield return rest;
             PaveLanding(atlas, island.EntranceLanding());
             var fall = Overturn(atlas);
             foreach (var s in atlas.Ruins.Sites)
@@ -36,7 +36,9 @@ namespace Labyrinth.Art
                     case Feature.Stair:
                         ExposedWay(atlas, s, fall);
                         break;
+                    default: continue;
                 }
+                yield return null;
             }
             bool mechanisms = false;
             for (int i = 0; i < atlas.Ancients.Sites.Count; ++i)
@@ -65,7 +67,9 @@ namespace Labyrinth.Art
                     case Feature.Roof:
                         if (!roofs.Contains(i + 1)) PlateDebris(atlas, s);
                         break;
+                    default: continue;
                 }
+                yield return null;
             }
             if (mechanisms) Bearings(island.Works);
             stoneGrid = null;

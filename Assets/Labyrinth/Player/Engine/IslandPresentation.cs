@@ -41,7 +41,7 @@ namespace Labyrinth.Player
         public readonly AtlasWildlife Inspector;
         public readonly uint Run;
 
-        public void Quality(int level) => district.Quality(level);
+        public void Quality(int level, bool automatic) => district.Quality(level, automatic);
 
         public IslandPresentation(SceneAssets start, Camera camera, bool silent,
                                   Func<Chunk, IEnumerable<Vector3>> repeat = null)
@@ -147,10 +147,13 @@ namespace Labyrinth.Player
             district.ShowChest(b.LidTicks);
             if (f.Ballast.Visible) district.ShowBallast(f.Ballast.At, f.Ballast.Bottom, f.Ballast.Yaw);
             if (f.Barrel.Visible) district.ShowBarrel(f.Barrel.At, f.Barrel.Bottom, f.Barrel.Yaw);
+            FrameCosts.Mark(FramePart.District);
             animals.Observe(f);
             if (sound != null) Listen(f, contacts);
+            FrameCosts.Mark(FramePart.Listener);
             people.Show(f, contacts, dt, district.Contacts);
             district.ShowTrophies(b.EarlierVoyages, observed:b.Won && people.Recorded);
+            FrameCosts.Mark(FramePart.People);
             animals.Show(f, district.Contacts, rooting);
             if (sound != null && animals.Flights != null)
                 for (int i = 0; i < animals.Flights.Count; i++)
@@ -162,6 +165,7 @@ namespace Labyrinth.Player
                     byte tone = cry.Kind switch { AnimalKind.Gull => 0, AnimalKind.Crow => 1, AnimalKind.Dog => 2, _ => 3 };
                     Emit(new SoundContact(Cue.Beast, new Point(cry.At.X, cry.At.Z), cry.At.Y, cry.Loud, b.Tick * 32 + (ulong)i, tone: tone));
                 }
+            FrameCosts.Mark(FramePart.Animals);
             if (b.Hunt != null && district.Hunt != null) Hunt(f, contacts, dt);
             foreach (var guardian in guardians)
             {
@@ -173,8 +177,11 @@ namespace Labyrinth.Player
             }
             crowd.Upload();
             animals.PressWildlife(district.Contacts);
+            FrameCosts.Mark(FramePart.Upload);
             district.ShowContacts();
+            FrameCosts.Mark(FramePart.Contacts);
             Wet(f, contacts);
+            FrameCosts.Mark(FramePart.Water);
         }
 
         // Whatever touches the water leaves a mark on it.
@@ -321,7 +328,9 @@ namespace Labyrinth.Player
                 for (int i = 0; i < pads.Count; ++i)
                     Emit(steps.Strike(view, pads[i], scene.Rain, bearings));
             }
+            FrameCosts.Mark(FramePart.Hunt);
             folk.Show(f, dt, district.Contacts, contacts, district.Hunt);
+            FrameCosts.Mark(FramePart.Residents);
             bool burning = view.Hunt.Awake && !view.Won && view.HuntPlan.Curse == Curse.Burning;
             district.Hunt.Shine(burning, f.Cargo.At, f.Cargo.Bottom);
             Solve(view);

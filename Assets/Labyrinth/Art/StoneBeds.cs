@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Labyrinth.Contracts;
 using static System.MathF;
 using V = System.Numerics.Vector3;
@@ -9,12 +10,12 @@ namespace Labyrinth.Art
         // The soil visible between broken flags is part of the occupied
         // ground mesh. Colour it before the workshop releases that mesh.
         // An intersection takes the stronger trace exactly once.
-        partial void SetStoneGrid(GroundGrid grid)
+        partial void SetStoneGrid(GroundGrid grid, ref IEnumerable<Chunk> steps)
         {
             var atlas = ((ILayeredIsland)island).Atlas;
             if (atlas.Ruins == null) return;
             stoneGrid = grid;
-            grid.RoadBed(atlas, island.Frame);
+            steps = grid.RoadSteps(atlas, island.Frame);
         }
 
         internal readonly partial struct GroundGrid
@@ -34,7 +35,8 @@ namespace Labyrinth.Art
                 for (int col = west; col <= east; ++col)
                 {
                     int cell = row * x.Length + col;
-                    for (int k = cells[cell]; k < cells[cell + 1]; k += 3)
+                    var faces = Within(cell, x0, x1, z0, z1);
+                    while (faces.Next(out int k))
                     {
                         for (int i = 0; i < 3; ++i)
                         {
@@ -125,7 +127,8 @@ namespace Labyrinth.Art
                 {
                     if (i < 1 || i + 2 >= x.Length || j < 1 || j + 2 >= z.Length) return false;
                     int cell = j * x.Length + i;
-                    for (int k = cells[cell]; k < cells[cell + 1]; k += 3)
+                    var faces = Within(cell, x0, x1, z0, z1);
+                    while (faces.Next(out int k))
                     {
                         ref readonly var l = ref ground.Vertices[ground.Indices[k]];
                         ref readonly var m = ref ground.Vertices[ground.Indices[k + 1]];
@@ -139,12 +142,21 @@ namespace Labyrinth.Art
                 return true;
             }
 
-            internal void RoadBed(IslandAtlas atlas, Geography frame)
+            internal IEnumerable<Chunk> RoadSteps(IslandAtlas atlas, Geography frame)
             {
                 var weight = new byte[ground.Vertices.Length];
+                // The same fitted corner belongs to several triangles, often
+                // in neighbouring cells. Project it onto each road just once.
+                var seen = new byte[weight.Length];
+                int road = 0, visited = 0;
                 foreach (var s in atlas.Ruins.Sites)
                 {
                     if (s.Kind is not (Feature.Road or Feature.Causeway or Feature.Stair)) continue;
+                    if (++road > byte.MaxValue)
+                    {
+                        System.Array.Clear(seen, 0, seen.Length);
+                        road = 1;
+                    }
                     Point center = frame.ToWorld(s.At);
                     Point d = (frame.North.Right * s.Direction.X + frame.North * s.Direction.Z).Unit;
                     float width = s.Kind == Feature.Road ? 1.6f : 2.25f;
@@ -157,19 +169,46 @@ namespace Labyrinth.Art
                     {
                         if (i < 1 || i + 2 >= x.Length || j < 1 || j + 2 >= z.Length) continue;
                         int cell = j * x.Length + i;
-                        for (int k = cells[cell]; k < cells[cell + 1]; ++k)
+                        int first = cells[cell], end = cells[cell + 1];
+                        // A long crossing can cover an entire fitted bank.
+                        // Keep all its visits under the same road number.
+                        if (first == end) continue;
+                        Press(first, end, weight, seen, (byte)road, center, d, s.Radius, width, retention);
+                        visited += end - first;
+                        if (visited >= 65536)
                         {
-                            int v = ground.Indices[k];
-                            ref readonly var corner = ref ground.Vertices[v];
-                            Point delta = new Point(corner.X, corner.Z) - center;
-                            delta -= d * Rules.Clamp(delta.Dot(d), -s.Radius, s.Radius);
-                            float density = Rules.Ease(1.63f * (1 - delta.Length / width));
-                            float exposed = density * (.59f + .41f * retention);
-                            weight[v] = (byte)Max(weight[v], Byte(255 * exposed));
+                            visited = 0;
+                            yield return null;
                         }
                     }
                 }
-                for (int i = 0; i < weight.Length; ++i)
+                for (int start = 0; start < weight.Length; start += 32768)
+                {
+                    yield return null;
+                    PaintBed(atlas, frame, weight, start, System.Math.Min(weight.Length,start+32768));
+                }
+            }
+
+            void Press(int first, int end, byte[] weight, byte[] seen, byte road, Point center,
+                       Point d, float radius, float width, float retention)
+            {
+                for (int k = first; k < end; ++k)
+                {
+                    int v = ground.Indices[k];
+                    if (seen[v] == road) continue;
+                    seen[v] = road;
+                    ref readonly var corner = ref ground.Vertices[v];
+                    Point delta = new Point(corner.X, corner.Z) - center;
+                    delta -= d * Rules.Clamp(delta.Dot(d), -radius, radius);
+                    float density = Rules.Ease(1.63f * (1 - delta.Length / width));
+                    float exposed = density * (.59f + .41f * retention);
+                    weight[v] = (byte)Max(weight[v], Byte(255 * exposed));
+                }
+            }
+
+            void PaintBed(IslandAtlas atlas, Geography frame, byte[] weight, int start, int end)
+            {
+                for (int i = start; i < end; ++i)
                 {
                     if (weight[i] == 0) continue;
                     ref var v = ref ground.Vertices[i];

@@ -147,7 +147,27 @@ async function turnOnDeck(page, peer) {
   console.log("Deck detail after four quarter turns (percent): %s", coverage.join(", "));
 }
 
-export async function look(page, peer, inspect = turnOnDeck) {
+// The profiler can drive a Mac from Linux. Use the browser's platform.
+// A tap updates the Linux shell's window cursor before the page locks it.
+// A renderer-only click can leave the window trying to recenter forever.
+export async function captureLook(page) {
+  const canvas = page.locator("#unity-canvas");
+  if (await page.evaluate(() => navigator.platform.startsWith("Linux"))) {
+    await canvas.click({ trial: true });
+    const box = await canvas.boundingBox();
+    assert.ok(box, "No canvas for mouse capture");
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send("Input.synthesizeTapGesture", {
+        x: Math.floor(box.x + box.width / 2), y: Math.floor(box.y + box.height / 2),
+        gestureSourceType: "mouse", duration: 60
+      });
+    } finally { await session.detach(); }
+  } else await canvas.click();
+  await page.waitForFunction(() => document.pointerLockElement === document.getElementById("unity-canvas"));
+}
+
+export async function look(page, peer, inspect = turnOnDeck, faceLaunch = true) {
   await page.bringToFront();
   const old = peer.last;
   await page.mouse.move(420, 260, { steps: 4 });
@@ -155,8 +175,7 @@ export async function look(page, peer, inspect = turnOnDeck) {
   assert.equal(hover.yaw, old.yaw);
   assert.equal(hover.pitch, old.pitch);
   assert.equal(await page.evaluate(() => !!document.pointerLockElement), false);
-  await page.locator("#unity-canvas").click();
-  await page.waitForFunction(() => document.pointerLockElement === document.getElementById("unity-canvas"));
+  await captureLook(page);
   // Entering pointer lock consumes one frame to discard any cursor warp.
   // Replies already queued before the click can span the full command window.
   // Let the canvas draw and wait for fresh input after lock is confirmed.
@@ -167,6 +186,7 @@ export async function look(page, peer, inspect = turnOnDeck) {
   // The trusted click above must succeed. Do not invoke a Unity method or
   // change a player's position, camera, tick rate or room state directly.
   await inspect(page, peer);
+  if (!faceLaunch) return;
   const start = peer.last;
   const dx = Math.round((start.bearing - start.yaw) / 0.0024);
   await moveMouse(page, dx, 65);

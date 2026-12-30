@@ -27,7 +27,7 @@ float4 _LabDeck;    // cloud drift in tiles of 10 km, cover, how far the eye has
 float4 _LabSlide;   // km the clouds have moved since the dome was drawn, halvings of its size, metres a dot covers at one metre
 float4 _LabShelterMap;   // world to shelter map: scale then offset
 float4 _LabLand;         // snow and ash lying on it, how much of that falls now, ice on still water
-float4 _LabSkinRate[32]; // tiles a metre, relief and layer of each scan
+float4 _LabSkinRate[32]; // tiles a metre, relief, layer, filter width reduction
 float4 _LabGlow;         // light a wall gains by facing a low sun's side of the sky, and loses by facing away, and how golden the hour is
 float4 _LabGather;       // the circle in which all of these stand: middle, reach
 float4 _LabStand[8];     // who stands near the eye: place and reach
@@ -91,12 +91,39 @@ float Hash12(float2 p)
     return frac((q.x + q.y) * q.z);
 }
 
-// The dome keeps most of its rows near the horizon.
+TEXTURE2D(_LabLattice);
+SAMPLER(sampler_LabLattice);
+
+// The same smooth interpolation as Patch, with the four corner samples
+// held in SurfaceNoise.Table. One filtered read per band of cloth, fur or weathering.
+float SurfacePatch(float2 p)
+{
+    float2 c = floor(p), f = p - c;
+    float2 uv = (c + .5 + f * f * (3 - 2 * f)) * (1.0 / 512.0);
+    return SAMPLE_TEXTURE2D_LOD(_LabLattice, sampler_LabLattice, uv, 0).r;
+}
+
+// Inverse of LabyrinthDome's quadratic rows. In the Web player asin(0)
+// misses by 4.4 rows at 2048 x 768 after the square root. Fit the final
+// coordinates at Chebyshev extrema on [0,1] (see tools/browser/sky.mjs).
 float2 DomeUV(float3 ray)
 {
-    float turn = atan2(ray.z, ray.x) * .15915494;
-    float rise = asin(clamp(ray.y, -1, 1)) * .63661977;
-    return float2(turn, .125 + .875 * sqrt(max(0, rise)) - .125 * sqrt(max(0, -rise)) * step(rise, 0));
+    // Distance in turns from the diagonal of one quadrant. Even at
+    // the pole, where longitude is arbitrary, keep the sample finite.
+    float x = abs(ray.x), z = abs(ray.z);
+    float r = (z - x) / max(x + z, 1e-15);
+    float t = r * r;
+    float fraction = r * (((((-.002136206376 * t + .009202282266) * t - .0194337551) * t
+                          + .0312307303) * t - .05301799418) * t + .1591549431);
+    float turn = ray.x < 0 ? .375 - fraction : .125 + fraction;
+
+    // Extract sqrt(y) so the horizon is exact. Fit the remaining
+    // smooth factor in sqrt(1-y) to preserve the slope near the pole.
+    float y = min(abs(ray.y), 1.0);
+    float q = sqrt(1.0 - y);
+    float rise = sqrt(y) * ((((((.0488964454 * q - .1470876296) * q + .2517779648) * q
+                            - .3040434102) * q + .398498701) * q - .4501575106) * q + 1.0);
+    return float2(ray.z < 0 ? -turn : turn, .125 + (ray.y < 0 ? -.125 : .875) * rise);
 }
 
 half3 Dome(float3 ray, float mip)
@@ -116,6 +143,13 @@ float3 Opened(float rise, float sun, float mist)
     return (1 + open * (.35 + .85 * low)) * (1 + open * float3(-.05, 0, .05));
 }
 
+// Fold saturation into each output row at shader compilation. The
+// luminance weights and the 1.14 grade stay in one place.
+float3 GradedRow(float3 row)
+{
+    return 1.14 * row - (.14 * (row.x + row.y + row.z)) * float3(.2126, .7152, .0722);
+}
+
 // Scene light to screen light. AgX, after Troy Sobotka, in Benjamin
 // Wrensch's compact fit. Bright colours run to white the way film does.
 half3 Develop(float3 c)
@@ -124,18 +158,17 @@ half3 Develop(float3 c)
     c = float3(dot(c, float3(.842479, .0784336, .0792237)),
                dot(c, float3(.0423282, .8784686, .0791661)),
                dot(c, float3(.0423757, .0784336, .879143)));
-    c = saturate((log2(c) + 12.47393) / 16.5);
-    float3 s = c * c, q = s * s;
-    c = 15.5 * q * s - 40.14 * q * c + 31.96 * q - 6.868 * s * c + .4298 * s + .1191 * c - .00232;
+    c = saturate(log2(c) * (1.0 / 16.5) + (12.47393 / 16.5));
+    // Horner form keeps the powers off the live register list. Retain
+    // full precision through the shoulder, where large terms cancel.
+    c = (((((15.5 * c - 40.14) * c + 31.96) * c - 6.868) * c + .4298) * c + .1191) * c - .00232;
     // A little more contrast and colour than the neutral curve.
     // x^1.2 to a third of a step in 255.
     c = max(0, c);
     c *= .40549 + .81057 * sqrt(c) - .21701 * c;
-    float grey = dot(c, float3(.2126, .7152, .0722));
-    c = grey + (c - grey) * 1.14;
-    c = float3(dot(c, float3(1.196879, -.0980209, -.0990297)),
-               dot(c, float3(-.0528969, 1.151903, -.0989612)),
-               dot(c, float3(-.0529716, -.0980435, 1.151074)));
+    c = float3(dot(c, GradedRow(float3(1.196879, -.0980209, -.0990297))),
+               dot(c, GradedRow(float3(-.0528969, 1.151903, -.0989612))),
+               dot(c, GradedRow(float3(-.0529716, -.0980435, 1.151074))));
     return pow(saturate(c), 2.2);
 }
 
@@ -186,6 +219,14 @@ half3 Through(half3 color, float3 p)
     half4 air = Air(p);
     // Water takes the red out of things first.
     [branch] if (_LabSwell.w > 0) return color * exp(-distance(p, _WorldSpaceCameraPos) * float3(.46, .150, .135)) + air.rgb;
+    return color * air.w + air.rgb;
+}
+
+// Slowly varying haze can cross the triangle with the surveyed facts.
+// Underwater the change over one face can be large, even at arm's length.
+half3 Through(half3 color, float3 p, half4 air)
+{
+    [branch] if (_LabSwell.w > 0) return Through(color, p);
     return color * air.w + air.rgb;
 }
 
@@ -273,8 +314,14 @@ half Beside(float3 p)
 {
     half open = 1;
     [branch] if (distance(p, _LabGather.xyz) < _LabGather.w)
-        for (int k = 0; k < 8; k++)
+    {
+        // A lone person is common. Give the loop a uniform upper bound
+        // of one before it starts sampling the array at variable indices.
+        int count = _LabStand[1].y == -999 ? 1 : 8;
+        for (int k = 0; k < count; k++)
         {
+            // FrameFacts.Standing packs active contacts before empty ones.
+            if (_LabStand[k].y == -999) break;
             float3 d = p - _LabStand[k].xyz;
             float r = _LabStand[k].w, trail = saturate(-dot(d.xz, _LabSun.xz) / (2.6 * r));
             float2 off = d.xz + _LabSun.xz * (trail * 1.7 * r);
@@ -282,6 +329,7 @@ half Beside(float3 p)
             half held = (.54 - .20 * trail) * exp(-.85 * near) + .28 * exp(-5 * near);
             open *= 1 - held * saturate(d.y > 0 ? 1.3 - 2.2 * d.y : 1.1 + .75 * d.y);
         }
+    }
     return open;
 }
 
@@ -310,7 +358,9 @@ Matter Settled(Matter m)
 
 half3 Shine(Matter m, float3 eye, half shade)
 {
+#if !defined(LABYRINTH_NO_DEPOSITS)
     [branch] if (_LabLand.x + _LabLand.y > 0) m = Settled(m);
+#endif
     float3 n = m.normal, l = _LabSun.xyz;
     float nl = dot(n, l), nv = max(.02, dot(n, eye));
     float3 h = normalize(l + eye);
@@ -406,7 +456,9 @@ half ShadowEdge(float3 at, half cascade)
 half KeyShade(float3 p, float3 n, half past)
 {
     _Roofed = UnderDeck(p + n * .044) ? 1 : RoofOver(p, n);
+#if !defined(LABYRINTH_NO_DEPOSITS)
     [branch] if (_LabLand.x + _LabLand.y > 0) _Dry = Dry(_Roofed, p.xz);
+#endif
     half facing = dot(n, _LabSun.xyz);
     [branch] if (facing <= -past || !MainLightShadowsAvailable()) return facing <= -past ? 0 : 1;
     half fade = GetMainLightShadowFade(p);
@@ -423,6 +475,9 @@ half KeyShade(float3 p, float3 n) { return KeyShade(p, n, 1.1); }
 // Lamps and fires. Few of them, near the eye.
 half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
 {
+    #if defined(LABYRINTH_KEY_ONLY)
+    return 0;
+    #else
     half3 sum = 0;
     // Lamps are set for the eye at night. In full day it does not see them.
     half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
@@ -446,11 +501,15 @@ half3 LampLight(float3 p, float4 clip, float3 n, half3 albedo)
         sum += lamp.color * (1.2 * near / (1 + .5 * near) * wrap);
     LIGHT_LOOP_END
     return albedo * sum * seen;
+    #endif
 }
 
 // What a lamp leaves on an eye, a tongue or slime. It goes where the lamp goes.
 half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
 {
+    #if defined(LABYRINTH_KEY_ONLY)
+    return 0;
+    #else
     half3 sum = 0;
     half seen = _LabWet.z * .18 * smoothstep(.30, .42, _LabWet.z);
     [branch] if (seen <= 0) return 0;
@@ -465,5 +524,6 @@ half3 LampGlint(float3 p, float4 clip, float3 n, float3 eye)
         sum += lamp.color * (2.4 * near / (1 + near) * pow(saturate(dot(n, normalize(lamp.direction + eye))), 60));
     LIGHT_LOOP_END
     return sum * seen;
+    #endif
 }
 #endif

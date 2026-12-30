@@ -32,7 +32,6 @@ namespace Labyrinth.Session
             Chart = chart;
             Authority = authority;
             Frame = initial;
-            guest.Read(initial);
             admission.Commit();
         }
 
@@ -77,6 +76,7 @@ namespace Labyrinth.Session
             {
                 admission.Stage(peer.Ticket);
                 var frame = room.JoinLocal(peer);
+                guest.Read(frame);
                 return new RoomClient(guest, room.Chart, peer.Seat, frame, admission, peer, null, room.Authority);
             }
             catch { peer.Dispose(); throw; }
@@ -120,6 +120,12 @@ namespace Labyrinth.Session
                 if (RoomWire.ReadSeat(welcome, RoomWire.Welcome) != expected)
                     throw new InvalidDataException("Room changed the confirmed seat.");
                 var initial = RoomWire.ReadFrame(welcome);
+                if (guest.ReadWelcome == null) guest.Read(initial);
+                else
+                {
+                    await guest.ReadWelcome(initial, token).ConfigureAwait(RoomSocket.CaptureContext);
+                    token.ThrowIfCancellationRequested();
+                }
                 return new RoomClient(guest, chart, expected.seat, initial, admission, null, socket, offer.build);
             }
             catch { socket.Dispose(); throw; }

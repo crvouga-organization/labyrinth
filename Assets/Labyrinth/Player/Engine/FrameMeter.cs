@@ -6,6 +6,93 @@ using UnityEngine.UIElements;
 
 namespace Labyrinth.Player
 {
+    // For the private Web player. Chrome records the whole WebAssembly
+    // callback, including waits for the driver. Time the work up to the
+    // end of the camera as well, without retaining any game state.
+    internal enum FramePart
+    {
+        Begin, Room, Seat, District, Listener, People, Animals, Hunt, Residents,
+        Upload, Contacts, Water, Panel, Before, Camera
+    }
+
+    internal static class FrameCosts
+    {
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+        static readonly double[] total = new double[1 + (int)FramePart.Camera];
+        static readonly double[] peak = new double[total.Length];
+        static readonly double[] current = new double[total.Length];
+        static int frame = -1, count, finished = -2;
+        static double last, started;
+        static int collection, collected, stalls, collectedStalls, slowest, collectedSlowest;
+
+        // On Web a managed collection can run after the camera callback
+        // has returned. Compare whole Update-to-Update intervals with and
+        // without a collection. A coincidence does not time the collector.
+        static void Interval(double now)
+        {
+            int serial = GC.CollectionCount(0);
+            if (finished == frame - 1)
+            {
+                int micros = (int)Math.Round((now - started) * 1e6);
+                if (serial != collection)
+                {
+                    ++collected;
+                    if (micros > 50000) ++collectedStalls;
+                    collectedSlowest = Math.Max(collectedSlowest, micros);
+                }
+                else
+                {
+                    if (micros > 50000) ++stalls;
+                    slowest = Math.Max(slowest, micros);
+                }
+            }
+            started = now;
+            collection = serial;
+        }
+#endif
+
+        [System.Diagnostics.Conditional("LABYRINTH_VALIDATION")]
+        public static void Mark(FramePart part)
+        {
+#if LABYRINTH_VALIDATION && UNITY_WEBGL && !UNITY_EDITOR
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (part == FramePart.Begin)
+            {
+                Array.Clear(current, 0, current.Length);
+                frame = Time.frameCount;
+                Interval(now);
+                last = now;
+                return;
+            }
+            if (frame != Time.frameCount) return;
+            current[(int)part] = (now - last) * 1e6;
+            last = now;
+            if (part != FramePart.Camera) return;
+            finished = frame;
+            frame = -1;
+            for (int i = 1; i < current.Length; ++i)
+            {
+                total[i] += current[i];
+                peak[i] = Math.Max(peak[i], current[i]);
+            }
+            if (++count < 300) return;
+            var line = new StringBuilder("Camera spans us mean/max over 300 frames");
+            for (int j = 1; j < total.Length; ++j)
+            {
+                line.Append(' ').Append((FramePart)j).Append(' ').Append((int)(total[j] / count))
+                    .Append('/').Append((int)peak[j]);
+                total[j] = peak[j] = 0;
+            }
+            count = 0;
+            Debug.Log(line.ToString());
+            long managed = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1024;
+            Debug.Log($"Web intervals over 300 frames: collected {collected}, stalls {collectedStalls}/{stalls}, " +
+                $"max us {collectedSlowest}/{slowest}, managed KiB {managed}");
+            collected = stalls = collectedStalls = slowest = collectedSlowest = 0;
+#endif
+        }
+    }
+
     // F3 shows what the last second cost. Off by default, and it reads
     // nothing until someone asks. Text changes twice a second at most.
     internal sealed class FrameMeter : IDisposable
@@ -18,7 +105,7 @@ namespace Labyrinth.Player
         int next, count;
         float due;
 
-        public bool Shown { get; private set; }
+        bool shown;
 
         public FrameMeter(VisualElement root)
         {
@@ -32,11 +119,11 @@ namespace Labyrinth.Player
 
         public void Toggle()
         {
-            Shown = !Shown;
-            label.style.display = Shown ? DisplayStyle.Flex : DisplayStyle.None;
+            shown = !shown;
+            label.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
             next = count = 0;
             due = 0;
-            if (!Shown) { Dispose(); return; }
+            if (!shown) { Dispose(); return; }
             draws = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count");
             passes = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
             triangles = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
@@ -44,15 +131,24 @@ namespace Labyrinth.Player
             graphics = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Gfx Used Memory");
         }
 
-        public void Show(float seconds, in SceneCount scene)
+        // Record every displayed frame, but only walk the scene when
+        // the label is about to use the result.
+        public bool Sample()
         {
-            if (!Shown || seconds <= 0) return;
+            if (!shown) return false;
+            float seconds = Time.unscaledDeltaTime;
+            if (seconds <= 0) return false;
             frames[next] = seconds * 1000;
             next = (next + 1) % Window;
             count = Math.Min(count + 1, Window);
             due -= seconds;
-            if (due > 0) return;
+            if (due > 0) return false;
             due = .5f;
+            return true;
+        }
+
+        public void Show(in SceneCount scene)
+        {
             float sum = 0;
             for (int i = 0; i < count; ++i) sum += ranked[i] = frames[i];
             Array.Sort(ranked, 0, count);

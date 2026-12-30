@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Labyrinth.Contracts;
 using Labyrinth.Player;
 
@@ -22,7 +23,91 @@ namespace Labyrinth.Checks
             public Works Works => throw new NotSupportedException();
             public Farm Farm => throw new NotSupportedException();
             public Climate Climate => throw new NotSupportedException();
-            public Surface Sample(Point p) => throw new NotSupportedException();
+            public Func<Point, Surface> Bank;
+            public Surface Sample(Point p) => Bank == null ? throw new NotSupportedException() : Bank(p);
+        }
+
+        static void CheckResidentPoseIntervals()
+        {
+            var clock = new ResidentPoses();
+            var actor = new ActorPose(1, ActorKind.Resident, default, default, default);
+            var cup = new ActorPose(1, ActorKind.Resident, default, default, default, phase: .5f, pose: DayLife.Drinking);
+            const float dt = 1f / 60;
+            float elapsed = 0;
+            int solved = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                if (clock.Due(actor, dt, i, false, false, false, (i & 1) == 0, out float seconds)) solved++;
+                elapsed += seconds;
+            }
+            Require(solved == 30 && MathF.Abs(elapsed - 1) < .00001f, "distant work lost time between poses");
+
+            // A distant walker climbs a bank. The rig can hold the pose
+            // between samples but the person must keep travelling.
+            var walker = new ResidentPoses();
+            var hips = new Vector3(.03125f, .875f, -.015625f);
+            for (int i = 0; i < 30; i++)
+            {
+                var here = new PropPose(new Point(100, i / 16f), i / 64f);
+                var next = new PropPose(new Point(100, (i + 1) / 16f), (i + 1) / 64f);
+                var half = ViewFrame.Interpolate(here, next, .5f);
+                Require(walker.Due(actor, dt, 2 * i, false, false, false, false, out _), "missed a full pose");
+                var pelvis = new Vector3(100, here.Bottom, here.At.Z) + hips;
+                walker.Anchor(here, pelvis);
+                Require(!walker.Due(actor, dt, 2 * i + 1, false, false, false, true, out _) &&
+                        walker.Follow(half, out var between) && between == pelvis + new Vector3(0, 1f / 128, 1f / 32) &&
+                        !walker.Follow(half, out _), "distant walker held position or moved twice");
+                hips.X = -hips.X;
+            }
+            Require(!ResidentPoses.ShowsTools(new Point(45.01f, 0), default) &&
+                ResidentPoses.ShowsTools(new Point(27, 36), default), "hand prop reach changed");
+            Require(!clock.Due(actor, dt, 0, false, false, true, false, out _) &&
+                clock.Due(actor, dt, 1, false, false, false, true, out float caught) && caught == 2 * dt,
+                "a resident returning to view missed the catch-up");
+            Require(clock.Due(actor, dt, 2, false, true, false, true, out _) &&
+                clock.Due(actor, dt, 2, true, false, true, true, out _) &&
+                clock.Due(cup, dt, 2, false, false, true, true, out _) &&
+                clock.Due(actor, .045f, 2, false, false, false, true, out _),
+                "deferred a close tool, a load, a raised cup or a slow frame");
+        }
+
+        static void CheckStandingFeet()
+        {
+            var at = new Point(18, 21);
+            int samples = 0;
+            Surface Rise(Point p)
+            {
+                ++samples;
+                return new Surface(.2f * (p.X - at.X), 0, 0, 0, 0, 0, 0, default);
+            }
+            var shore = new ControlIsland { Seed = 7, Bank = Rise };
+            var feet = new StandingFeet();
+            var away = new BoatPose(new Point(0, -10), 0);
+            feet.Resolve(shore, away, default, at, 0, 0, out var left, out var right);
+            int surveyed = samples;
+            Require(surveyed > 0 && left.Y < 0 && right.Y > 0, "two soles did not follow a cross slope");
+            for (int i = 0; i < 3600; i++)
+            {
+                feet.Resolve(shore, away, default, at, 0, 0, out var a, out var b);
+                Require(a.Y == left.Y && b.Y == right.Y && a.Gradient.X == left.Gradient.X, "a resting tangent drifted");
+            }
+            var below = new BoatPose(at, 0);
+            feet.Resolve(shore, below, new Ride(.08f, 0, 0), at, 0, 0, out left, out right);
+            Require(left.Id == 1 && right.Y == .08f, "a launch arriving underfoot inherited the bank");
+            feet.Resolve(shore, below, new Ride(.04f, .02f, 0), at, 0, 0, out left, out right);
+            Require(left.Y == .04f && right.Gradient.Z == .02f, "the launch stopped following the swell");
+            feet.Resolve(shore, away, default, at, 0, 0, out left, out right);
+            Require(samples == surveyed && left.Id == 0 && right.Y > 0, "resampled unmoved feet or retained the launch");
+            feet.Resolve(shore, away, default, at, 0, MathF.PI, out left, out right);
+            Require(left.Y > 0 && right.Y < 0, "turning left the feet on the old slope");
+            var step = at + new Point(.22f, 0);
+            feet.Resolve(shore, away, default, step, 0, MathF.PI, out left, out right);
+            Require(right.Y > 0, "a step did not move the supports");
+            feet.Resolve(shore, away, default, step, 1, MathF.PI, out left, out right);
+            Require(left.Y == 1 && right.Y == 1, "a raised floor inherited the bank");
+            var next = new ControlIsland { Seed = shore.Seed, Bank = _ => new Surface(1.1f, 0, 0, 0, 0, 0, 0, default) };
+            feet.Resolve(next, away, default, step, 1, MathF.PI, out left, out right);
+            Require(left.Y == 1.1f && right.Y == 1.1f, "a newly mounted island inherited the old floor");
         }
 
         static PlaySnapshot OnDeck(IIsland island, ulong tick, uint run = 0)
@@ -35,6 +120,8 @@ namespace Labyrinth.Checks
 
         static void ControlFrames()
         {
+            CheckResidentPoseIntervals();
+            CheckStandingFeet();
             var preferences = new Preferences { DeckMotion = 0 };
             var island = new ControlIsland { Seed = 7 };
             var counter = OnDeck(island, 0);
@@ -192,7 +279,12 @@ namespace Labyrinth.Checks
             ((Sailor[])next.Crew)[0].Yaw = 0.76f;
             next.Contacts = new[] { At(0, 1) };
             session.Frames.Enqueue(next);
-            var arrival = voyage.Update(1.0 / 30, settings);
+            voyage.Advance(1.0 / 30);
+            int commands = session.Inputs.Count;
+            session.Frames.Enqueue(OnDeck(next.Island, 1, 1));
+            var arrival = voyage.View(settings);
+            Require(voyage.View(settings).Current == next && session.Inputs.Count == commands &&
+                session.Frames.Count == 1, "opening the admitted eye advanced the crew");
             Require(arrival.Previous == next && arrival.Current == next && arrival.Yaw == 0.76f && voyage.Contacts.Count == 1,
                 "next voyage reused a camera, chart or contact cursor");
         }

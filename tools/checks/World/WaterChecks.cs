@@ -30,7 +30,7 @@ namespace Labyrinth.Checks
             Require(args.Length < 3 && (only == null || only == "ice" || only == "marks" || only == "twin" || only == "adrift" || only == "sight" || islands.Contains(only)),
                     "Use check water [twin|ice|marks|adrift|sight|7|12|40|brook SEED]");
             bool Asked(string part) => only == null || only == part;
-            if (Asked("twin")) CheckTwin();
+            if (Asked("twin")) { CheckTwin(); CheckCrestOrder(); }
             if (Asked("marks")) CheckMarks();
             if (Asked("ice")) CheckIce();
             if (Asked("sight")) CheckSight();
@@ -40,6 +40,7 @@ namespace Labyrinth.Checks
                 ulong seed = ulong.Parse(name);
                 var chart = Surveyor.Create(seed, null, CancellationToken.None);
                 CheckSea(chart.First);
+                CheckSwellSteps(chart.First, Surveyor.Read(chart.Encode(), seed).First);
                 CheckBrook(chart.First, Surveyor.Create(seed, null, CancellationToken.None).First);
                 CheckLaunch(chart.First);
                 CheckVoices(chart.First);
@@ -74,15 +75,112 @@ namespace Labyrinth.Checks
             for (int i = 0; i <= 4; i++) Require(FrameFacts.Sea(i * .25f) == Waters.Size(i * .25f), "the picture's swell has another size");
             // The wind sea on the processor is the one in the texture.
             Require(Defined("TILE_A") == WaterTiles.Tile && Defined("RISE") == WaterTiles.Rise && shader.Contains(".018 + .0072 * u,") && shader.Contains("coast.z * saturate(coast.y * .45)"), "the picture's wind sea has another size");
-            var slopes = new ushort[WaterTiles.Side * WaterTiles.Side * 2];
-            var heaves = new ushort[slopes.Length];
-            WaterTiles.Slice(17, slopes, heaves);
-            for (int i = 0; i < WaterTiles.Side * WaterTiles.Side; i += 37)
+            Require(Defined("WIND_FRAMES") == WaterTiles.Frames, "the wind loop has another length");
+            const int side = WaterTiles.Side, page = 2 * side * side, frames = WaterTiles.Frames;
+            var loop = WaterTiles.Loop();
+            var slopes = new ushort[page];
+            var heaves = new ushort[page];
+            foreach (int frame in new[] { 0, 17, frames - 1 })
             {
-                float drawn = (float)BitConverter.UInt16BitsToHalf(heaves[2 * i]) * WaterTiles.Rise * 6.667f, own = WaterTiles.Height((i % WaterTiles.Side + .5f) / WaterTiles.Side, (i / WaterTiles.Side + .5f) / WaterTiles.Side, 17.5f / WaterTiles.Frames);
-                Require(MathF.Abs(drawn - own) < .004f, $"the wind sea at texel {i} is {drawn:F3} tiles high in the texture and {own:F3} on the processor");
+                // The first and last slope layers are consecutive at the
+                // seam. Check the packing and the same phase one loop later.
+                WaterTiles.Slice(frame + frames, slopes, heaves);
+                Require(loop.Slopes.AsSpan(frame * page, page).SequenceEqual(slopes) &&
+                        loop.Heaves.AsSpan(frame * page, page).SequenceEqual(heaves),
+                        $"the wind loop lost phase or packed another slice at frame {frame}");
+                for (int i = 0; i < side * side; i += 37)
+                {
+                    float drawn = (float)BitConverter.UInt16BitsToHalf(heaves[2 * i]) * WaterTiles.Rise * 6.667f;
+                    float own = WaterTiles.Height((i % side + .5f) / side, (i / side + .5f) / side, (frame + .5f) / frames);
+                    Require(MathF.Abs(drawn - own) < .004f,
+                            $"wind frame {frame}, texel {i} is {drawn:F3} tiles high in the texture and {own:F3} on the processor");
+                }
             }
             Console.WriteLine($"{a.Length} lines of waves agree");
+        }
+
+        static void CheckCrestOrder()
+        {
+            // The offshore plane reaches some cells before time zero.
+            // Mix entries from both sides of the origin, tied arrivals
+            // and revisions to a cell while the heap is still growing.
+            var queue = new Swell.Heap(2);
+            float[] seconds = { -431.2f, -17, -16.999f, -.01f, -0f, 0, .001f, 4, 210.6f };
+            var offered = Enumerable.Range(0, 1409)
+                .Select(i => (Cell: (i * 337) % 673, Time: seconds[(i * 7) % seconds.Length])).ToArray();
+            foreach (var entry in offered) queue.Push(entry.Cell, entry.Time);
+            foreach (var entry in offered.OrderBy(x => x.Time).ThenBy(x => x.Cell))
+                Require(queue.Pop(out int next) && next == entry.Cell, "swell changed arrival order");
+            Require(!queue.Pop(out _), "left an extra crest on the front");
+        }
+
+        // Trace the seven full rays directly in the chart. Check every
+        // fourth station outside the sheltered landing, where the pier
+        // cannot change the measured share of offshore swell.
+        static void CheckOpenSea(IIsland island, Swell field)
+        {
+            var survey = (ILayeredIsland)island;
+            var frame = survey.Frame;
+            var harbor = island.Port.Harbor;
+            float clear = harbor.PierLength + 2 * Harbor.BoatHalfLength + PierHouse.Depth + Harbor.PierHalfWidth + 10;
+            Point wind = frame.ToGeographic(field.Heading) - frame.ToGeographic(default);
+            int seen = 0;
+            for (int z = 0; z < Swell.Side; z += 4)
+            for (int x = 0; x < Swell.Side; x += 4)
+            {
+                int cell = z * Swell.Side + x;
+                if (frame.ToWorld(SurveyGrid.At(cell)).Distance(harbor.Landing) < clear) continue;
+                float all = 0, share = 0;
+                for (int k = -3; k <= 3; ++k)
+                {
+                    float angle = k * .27f, weight = MathF.Cos(angle);
+                    Point way = (wind * weight + wind.Right * MathF.Sin(angle)) * -1;
+                    int wet = 0;
+                    all += weight;
+                    for (int step = 1; step < 60; ++step)
+                    {
+                        int u = (int)MathF.Round(x + way.X * 3 * step);
+                        int v = (int)MathF.Round(z + way.Z * 3 * step);
+                        if ((uint)u >= Swell.Side || (uint)v >= Swell.Side) break;
+                        var point = survey.Atlas.Land[v * Swell.Side + u];
+                        if (point.Height < Harbor.Sea && (point.Form & (Landform.Lake | Landform.Pond | Landform.Marsh)) == 0)
+                            ++wet;
+                        else if (step > 4)
+                        {
+                            weight = weight * .35f * wet / (step + 8);
+                            break;
+                        }
+                    }
+                    share += weight;
+                }
+                field.Copy(cell, out _, out _, out float open, out _);
+                Require(open == .10f + .90f * (share / all), "wave exposure disagrees with the surveyed rays");
+                ++seen;
+            }
+            Require(seen > 0, "missing open sea");
+        }
+
+        static void CheckSwellSteps(IIsland direct, IIsland guest)
+        {
+            // Abandon the first shore survey. A new fit must still run
+            // the wave front to completion before the first water query.
+            using (var partial = Swell.Steps(guest).GetEnumerator())
+                Require(partial.MoveNext(), "missing first water batch");
+            Require(Swell.Steps(guest).Count() > 3, "published a partial wave chart");
+            var b = Waters.For(guest).Swell;
+            Require(!Swell.Steps(guest).Any() && ReferenceEquals(b, Swell.For(guest)), "refit the waves");
+            var a = Waters.For(direct).Swell;
+            Require(a.Heading.Equals(b.Heading), "yield changed the offshore heading");
+            CheckOpenSea(direct, a);
+            for (int i = 0; i < SurveyGrid.Count; ++i)
+            {
+                a.Copy(i, out float lag, out float depth, out float share, out float beach);
+                b.Copy(i, out float time, out float deep, out float open, out float shore);
+                Require(float.IsFinite(lag) && share >= 0 && share <= 1.00001f,
+                        "arrival times leaked into the final swell exposure");
+                Require(time == lag && depth == deep && share == open && beach == shore,
+                        "coast, shelter or crest changed between batches");
+            }
         }
 
         // The picture reads the coast from half floats and mixes four of them.
@@ -228,6 +326,7 @@ namespace Labyrinth.Checks
                 for (int i = 1; i < line.Length; i++)
                 {
                     var a = line[i - 1]; var b = line[i];
+                    Require(b.Along - a.Along >= .035f, $"seed {island.Seed}: duplicate brook station at {b.At}");
                     Require(b.Level <= a.Level && (b.Travel > a.Travel || a.At.Equals(b.At)),
                             $"seed {island.Seed}: stalled or uphill current at {b.At}");
                     if (b.White > 0) Require(island.Sample(b.At).Depth > 0, $"dry fall at {b.At}");

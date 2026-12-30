@@ -25,10 +25,34 @@ namespace Labyrinth.Checks
             }
         }
 
+        static void CheckRigAxes()
+        {
+            // A skin row reads one component of each rotated axis. Include
+            // single-axis half turns and compound rotations in both directions.
+            for (int i = -32; i <= 32; i++)
+            {
+                float turn = MathF.PI * i / 32;
+                Check(Quaternion.CreateFromAxisAngle(Vector3.UnitX, turn));
+                Check(Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn));
+                Check(Quaternion.CreateFromAxisAngle(Vector3.UnitZ, turn));
+                Check(Quaternion.CreateFromYawPitchRoll(turn, turn * .67f, turn * -.35f));
+            }
+
+            static void Check(Quaternion q)
+            {
+                FigureRig.Axes(q, out var x, out var y, out var z);
+                Require(Vector3.Distance(x, Vector3.Transform(Vector3.UnitX, q)) < 1e-6f &&
+                        Vector3.Distance(y, Vector3.Transform(Vector3.UnitY, q)) < 1e-6f &&
+                        Vector3.Distance(z, Vector3.Transform(Vector3.UnitZ, q)) < 1e-6f,
+                        $"skin axes disagree with joint rotation {q}");
+            }
+        }
+
         // The bodies everybody is drawn with, dressed for every trade and
         // both ends of the height and age ranges.
         static void CheckPeople()
         {
+            CheckRigAxes();
             CheckFigureFile();
             var most = new int[Figure.Levels];
             var total = new long[Figure.Levels];
@@ -37,6 +61,7 @@ namespace Labyrinth.Checks
             float stretch = 0, skirt = 0;
             string worst = "";
             int count = 0, slings = 0;
+            var neighbours = new Outfit[FigureGroup.Limit];
             void Take(Outfit cut, string who)
             {
                 count++;
@@ -49,6 +74,8 @@ namespace Labyrinth.Checks
                 outlines.Add(Outline(cut, 0, 1));
                 faces.Add(Outline(cut, .87f, .96f));
                 CheckCorners(cut, who);
+                CheckCuts(cut);
+                if (cut.Night != cut) CheckCuts(cut.Night);
                 float strain = CheckStrain(cut, ref skirt, out string at);
                 if (strain > stretch) { stretch = strain; worst = who + " " + at; }
             }
@@ -60,6 +87,7 @@ namespace Labyrinth.Checks
                 var shape = BodyShape.Resident(face, height);
                 var clothes = Wardrobe.For(face, 47, age, .08f, (Trade)(id % 6));
                 var cut = Outfit.Resident(People, shape, clothes);
+                if (id < (ulong)neighbours.Length) neighbours[id] = cut;
                 if (CheckSling(cut, Labyrinth.Motion.Look.Of(People, shape, clothes))) slings++;
                 Take(cut, $"resident {id}");
                 if (id % 6 != 0) continue;
@@ -118,7 +146,70 @@ namespace Labyrinth.Checks
             Require(outlines.Count >= 55 && faces.Count >= 40, "identical silhouettes");
             Require(alike > .3f, "two sailors look alike from the far bank");
             Require(stretch < .12f && skirt < .32f, "torn or stretched clothes");
+            CheckNeighbours(neighbours);
             CheckDrench();
+        }
+
+        static void CheckNeighbours(Outfit[] outfits)
+        {
+            var group = new FigureGroup();
+            var visible = new Dictionary<int, Outfit>();
+            var origin = new Vector3(420, 5, -338);
+            Vector3 Start(int row) => origin + new Vector3(255 - row, 0, 0);
+            void Add(Outfit outfit, int row)
+            {
+                Require(outfit.IsResident, "a change of clothes lost the resident");
+                group.Add(outfit.Levels[^1], row, Start(row), outfit.Shape.DrawSize);
+                visible.Add(row, outfit);
+            }
+            void Check()
+            {
+                Require(group.Changed && group.Count == visible.Count, "missed a resident changing level");
+                var corners = new FigureCorner[group.Vertices];
+                var indices = new ushort[group.Indices];
+                group.Pack(corners, indices);
+                var seen = new HashSet<int>();
+                int at = 0, face = 0;
+                while (at < corners.Length)
+                {
+                    int row = (byte)corners[at].Kind;
+                    Require(seen.Add(row), "resident drawn twice");
+                    var cut = visible[row].Levels[^1];
+                    for (int j = 0; j < cut.Corners.Length; j++)
+                    {
+                        var source = cut.Corners[j];
+                        Require((source.Kind & 255) == 0, "the shared outfit kept a pose");
+                        source.Kind |= (uint)row;
+                        Require(source.Equals(corners[at + j]), "lost the resident's own clothes or bones");
+                    }
+                    foreach (ushort index in cut.Faces)
+                        Require(indices[face++] == at + index, "faces crossed between residents");
+                    at += cut.Corners.Length;
+                }
+                Require(seen.Count == visible.Count && face == indices.Length, "incomplete distant residents");
+            }
+            int changed = Array.FindIndex(outfits, outfit => outfit != outfit.Night);
+            Require(changed >= 0, "the group needs someone who changes clothes at night");
+            (outfits[2], outfits[changed]) = (outfits[changed], outfits[2]);
+            Add(outfits[0], 255);
+            Require(!group.Fits(outfits[1].Levels[^1], origin + 50 * Vector3.UnitZ), "batched across the harbour");
+            for (int i = 1; i < outfits.Length; i++) Add(outfits[i], 255 - i);
+            Require(!group.Fits(outfits[0].Levels[^1], origin), "overflowed the group");
+            Check();
+            group.Measure(out var low, out var high);
+            Require(group.Move(253, Start(253) + 11 * Vector3.UnitZ), "a local step split the group");
+            group.Measure(out var movedLow, out var movedHigh);
+            Require(!group.Changed && movedLow.X == low.X && movedHigh.Z > high.Z + 10,
+                "a step either rebuilt the clothes or left the resident outside the bounds");
+            Require(!group.Move(253, Start(253) + 80 * Vector3.UnitZ), "a traveller stretched the group across town");
+            group.Remove(253);
+            visible.Remove(253);
+            Check();
+            Add(outfits[2].Night, 253);
+            Check();
+            foreach (int row in visible.Keys) group.Remove(row);
+            visible.Clear();
+            Check();
         }
 
         static void CheckFigureFile()
@@ -162,6 +253,70 @@ namespace Labyrinth.Checks
                 n++;
             }
             return sum / Math.Max(1, n);
+        }
+
+        static void CheckCuts(Outfit outfit)
+        {
+            var body = outfit.Body;
+            Require((body.Arms.Length > 0) == outfit.IsCrew && (outfit.Sleeves != null) == outfit.IsCrew,
+                "only a sailor needs the first-person cut");
+            for (int l = 0; l < outfit.Levels.Length; l++) Check(outfit.Levels[l], body.Faces[l]);
+            if (outfit.IsCrew) Check(outfit.Sleeves, body.Arms);
+
+            void Check(Outfit.Cut cut, ushort[] source)
+            {
+                var order = new Dictionary<ushort, int>();
+                Require(cut.Faces.Length == source.Length, "cut lost triangles");
+                for (int i = 0; i < source.Length; i++)
+                {
+                    ushort corner = source[i];
+                    if (!order.TryGetValue(corner, out int index))
+                    {
+                        index = order.Count;
+                        order.Add(corner, index);
+                        var a = body.Corners[corner];
+                        var b = cut.Corners[index];
+                        if (cut == outfit.Sleeves || cut == outfit.Levels[^1]) CheckJoints(a, b, cut == outfit.Sleeves);
+                        else Require(a.Weights == b.Weights && a.Bones == b.Bones, "changed an articulated corner");
+                        var weave = (a.Kind >> 8 & 255) == (uint)Stuff.Skin
+                            ? new Vector2(b.At.X, b.At.Y) + b.At.Z * new Vector2(.71f, .43f) : a.Weave;
+                        Require(a.Kind == b.Kind && a.Normal == b.Normal &&
+                            a.Colour == b.Colour && weave == b.Weave && (cut == outfit.Sleeves || a.At == b.At),
+                            "cut borrowed a corner from a different level");
+                    }
+                    Require(cut.Faces[i] == index, "corner order changed");
+                }
+                Require(cut.Corners.Length == order.Count, "cut kept unused corners");
+            }
+        }
+
+        static void CheckJoints(in FigureCorner a, in FigureCorner b, bool sleeve)
+        {
+            Span<int> share = stackalloc int[Figure.Bones];
+            share.Clear();
+            for (int i = 0; i < 32; i += 8)
+            {
+                var joint = (Joint)(a.Bones >> i & 255);
+                if (sleeve)
+                {
+                    if (!Dressed.Limb((uint)joint)) joint = a.At.X > 0 ? Joint.ArmR : Joint.ArmL;
+                }
+                else if (joint is >= Joint.FingersR) joint = Joint.HandR;
+                else if (joint is >= Joint.FingersL) joint = Joint.HandL;
+                else if (joint is >= Joint.Jaw and <= Joint.LipR) joint = Joint.Head;
+                share[(int)joint] += (int)(a.Weights >> i & 255);
+            }
+            int total = 0;
+            for (int i = 0; i < 32; i += 8)
+            {
+                int amount = (int)(b.Weights >> i & 255);
+                if (amount == 0) break;
+                int joint = (int)(b.Bones >> i & 255);
+                Require(share[joint] == amount, "a remapped joint lost or repeated a skin weight");
+                share[joint] = 0;
+                total += amount;
+            }
+            Require(total == 255, "a remapped corner lost part of its pose");
         }
 
         static void CheckCorners(Outfit cut, string who)

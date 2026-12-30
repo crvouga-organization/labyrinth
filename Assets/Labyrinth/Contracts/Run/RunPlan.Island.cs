@@ -5,14 +5,20 @@ namespace Labyrinth.Contracts
 {
     public sealed partial class RunPlan
     {
+        readonly Point[] roadLine;
+        readonly float roadLength;
+
         Point Nearest(Point p)
         {
-            Point best = island.Road[0];
-            for (int i = 1; i < island.Road.Count; i++)
+            var road = roadLine;
+            Point best = road[0];
+            float gap = best.Distance(p);
+            for (int i = 1; i < road.Length; i++)
             {
-                Point a = island.Road[i - 1], edge = island.Road[i] - a;
+                Point a = road[i - 1], edge = road[i] - a;
                 Point q = a + edge * Rules.Clamp((p - a).Dot(edge) / MathF.Max(.0001f, edge.Squared), 0, 1);
-                if (q.Distance(p) < best.Distance(p)) best = q;
+                float next = q.Distance(p);
+                if (next < gap) { best = q; gap = next; }
             }
             return best;
         }
@@ -20,14 +26,12 @@ namespace Labyrinth.Contracts
         // Along the road from the harbour to the maze, 0 to 1.
         Point Along(float t, out Point ahead)
         {
-            var road = island.Road;
-            float length = 0;
-            for (int i = 1; i < road.Count; i++) length += road[i].Distance(road[i - 1]);
-            float left = t * length;
-            for (int i = 1; i < road.Count; i++)
+            var road = roadLine;
+            float left = t * roadLength;
+            for (int i = 1; i < road.Length; i++)
             {
                 float edge = road[i].Distance(road[i - 1]);
-                if (left <= edge || i == road.Count - 1)
+                if (left <= edge || i == road.Length - 1)
                 {
                     ahead = (road[i] - road[i - 1]).Unit;
                     return road[i - 1] + ahead * MathF.Min(left, edge);
@@ -35,16 +39,17 @@ namespace Labyrinth.Contracts
                 left -= edge;
             }
             ahead = new Point(0, 1);
-            return road[road.Count - 1];
+            return road[road.Length - 1];
         }
 
-        void SettleIsland(Pitches land, Dice dice)
+        IEnumerable<object> SettleIsland(Pitches land, Dice dice)
         {
-            if (island.Road.Count < 2) return;
+            if (island.Road.Count < 2) yield break;
             bool harbourFirst = island.Road[0].Distance(island.Port.Landing) <
                                 island.Road[island.Road.Count - 1].Distance(island.Port.Landing);
             Town(land);
-            Country(land, dice, harbourFirst);
+            yield return null;
+            foreach (var _ in Country(land, dice, harbourFirst)) yield return null;
         }
 
         bool WorkingPort => Edition >= 2 && island is ILayeredIsland history && history.Atlas?.StandHistory == true;
@@ -154,7 +159,9 @@ namespace Labyrinth.Contracts
                 {
                     Point p = want + new Point(x, z) * 1.5f;
                     float cost = p.Distance(want);
-                    if (cost >= best || !land.Clear(p, solid + .2f) || !land.Walk(Nearest(p), p + (Nearest(p) - p).Unit * (solid + .4f), .4f)) continue;
+                    if (cost >= best || !land.Clear(p, solid + .2f)) continue;
+                    Point near = Nearest(p);
+                    if (!land.Walk(near, p + (near - p).Unit * (solid + .4f), .4f)) continue;
                     best = cost; at = p;
                 }
                 if (best == float.MaxValue) return;
@@ -168,27 +175,44 @@ namespace Labyrinth.Contracts
 
         public WoodlandHut Hut { get; private set; }
 
-        void Country(Pitches land, Dice dice, bool harbourFirst)
+        IEnumerable<object> Country(Pitches land, Dice dice, bool harbourFirst)
         {
+            // The hut has first choice, before any of these paths are
+            // reserved. Score each clearing while its nearest bend is
+            // known. The dice still roll in the original order in Take.
+            float Clearing(Point p, Point road, int stems)
+            {
+                float score = stems * .35f + p.Distance(road) * .05f;
+                if (Edition < 3) return score;
+                var home = WoodlandHut.Fit(island, land, p, road, out _);
+                return home == null ? float.NegativeInfinity :
+                    score - 4 * (home.Deck - home.Base) - home.Steps * .45f + home.Front.Dot((road - p).Unit);
+            }
+
             // Every clear place off the road that can be walked to.
-            var places = new List<(Point At, Point[] Trail, int Stems, float T)>();
+            var places = new List<(Point At, Point[] Trail, int Stems, float T, float Clearing)>();
+            var distances = new[] { 46, 38, 31, 25, 20, 16, 12 };
             for (int k = 0; k < 34; k++)
             {
+                if (k != 0 && k % 2 == 0) yield return null;
                 float t = .1f + .8f * k / 33;
                 Point road = Along(harbourFirst ? t : 1 - t, out Point ahead);
                 for (int side = -1; side <= 1; side += 2)
-                foreach (int far in new[] { 46, 38, 31, 25, 20, 16, 12 })
+                foreach (int far in distances)
                 {
                     Point p = road + ahead.Right * (side * far);
                     p = new Point(MathF.Round(p.X), MathF.Round(p.Z));
                     if (Maze.Contains(p) || p.Distance(island.Port.Center) < 30 || !land.Clear(p, 2.6f)) continue;
-                    var trail = land.Trail(Nearest(p), p + (Nearest(p) - p).Unit * 2);
+                    Point near = Nearest(p);
+                    var trail = land.Trail(near, p + (near - p).Unit * 2);
                     if (trail == null) continue;
-                    places.Add((p, trail, land.Stems(p, 13), t));
+                    int stems = land.Stems(p, 13);
+                    places.Add((p, trail, stems, t, Clearing(p, near, stems)));
                 }
             }
+            yield return null;
             var chosen = new List<Point>();
-            bool Take(Func<(Point At, Point[] Trail, int Stems, float T), float> merit, out Point at)
+            bool Take(Func<(Point At, Point[] Trail, int Stems, float T, float Clearing), float> merit, out Point at)
             {
                 foreach (float space in new[] { 30f, 21f, 14f })
                 {
@@ -215,16 +239,7 @@ namespace Labyrinth.Contracts
             Point Face(Point p) => (Nearest(p) - p).Unit;
 
             // The deepest trees hide the hut. The shrine is easier to find.
-            float Clearing(Point p, int stems)
-            {
-                Point road = Nearest(p);
-                float score = stems * .35f + p.Distance(road) * .05f;
-                if (Edition < 3) return score;
-                var home = WoodlandHut.Fit(island, land, p, road, out _);
-                return home == null ? float.NegativeInfinity :
-                    score - 4 * (home.Deck - home.Base) - home.Steps * .45f + home.Front.Dot(Face(p));
-            }
-            if (Take(p => Clearing(p.At, p.Stems), out var hut))
+            if (Take(p => p.Clearing, out var hut))
             {
                 Point f = Face(hut);
                 if (Edition < 3)
@@ -270,10 +285,12 @@ namespace Labyrinth.Contracts
             if (Take(p => -island.Sample(p.At).Y * .08f, out var wreck))
             {
                 Point f = Face(wreck);
-                Wreckage kind = Edition >= 3 ? Salvage(land, chosen, ref wreck, ref f) : Wreckage.Hull;
-                Put(SpotKind.Wreck, Ring.None, wreck, f, Edition >= 3 ? SalvageRadius(kind) : 1.5f,
-                    (int)kind, -1, 6, new Lot(Ware.Jerkin), new Lot(Ware.Salt), new Lot(Ware.Bandage));
-                for (int i = 0; i < 3; i++) lairs.Add(new FoeDen(FoeKind.Rat, wreck + f * (2.2f + .5f * i) + f.Right * (i - 1), -1));
+                if (Edition < 3) Wreck(Wreckage.Hull, wreck, f);
+                else
+                {
+                    yield return null;
+                    foreach (var _ in Salvage(land, chosen, wreck, f)) yield return null;
+                }
             }
             for (int i = 0; i < 3; i++)
                 if (Take(p => p.Stems * .1f, out var den)) lairs.Add(new FoeDen(FoeKind.Hound, den, -1, 2 + i));

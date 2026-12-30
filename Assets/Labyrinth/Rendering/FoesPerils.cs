@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Labyrinth.Contracts;
 using static System.MathF;
@@ -132,8 +133,16 @@ namespace Labyrinth.Rendering
         });
 
         // An eel's water, level, lying in whatever hollow the floor has here, with wet stones round it.
-        public static Flesh Sump(Func<float, float, float> floor, ulong seed) => Piece(s =>
+        public static Flesh Sump(Func<float, float, float> floor, ulong seed)
         {
+            foreach (var pool in SumpSteps(floor, seed)) if (pool != null) return pool;
+            throw new InvalidOperationException("Missing eel water");
+        }
+
+        public static IEnumerable<Flesh> SumpSteps(Func<float, float, float> floor, ulong seed)
+        {
+            var s = new Sculptor();
+            s.Joint(-1, 0, 0, 0);
             const float r = FoeRules.Sump;
             int salt = (int)(seed % 997);
             float Edge(float a) => r * (.96f + .07f * Sculptor.Noise(V(Sin(a) * 1.7f + salt, 0, Cos(a) * 1.7f)));
@@ -148,8 +157,9 @@ namespace Labyrinth.Rendering
                 s.Dye = Blend(0x55564c, 0x34423a, Chance(i, salt + 3));
                 s.Slab(0, V(x, Max(.02f, floor(x, z)) + k * .16f, z), V(k * 1.15f, k * .32f, k * .8f), k * .28f, Q(.2f * (Chance(i, 1) - .5f), a + 1.5f * Chance(i, 9), .25f * (Chance(i, 2) - .5f)));
             }
-            s.Grow(.055f, .012f, .35f);
-        });
+            foreach (var _ in s.GrowSteps(.055f, .012f, .35f)) yield return null;
+            yield return s.Finish();
+        }
 
         // Four and a half metres of chain between two who cannot leave each other.
         public const int ChainBones = 12;

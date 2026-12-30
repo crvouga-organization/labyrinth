@@ -10,6 +10,39 @@ import { observe } from "./observe.mjs";
 const seed = "7";
 const roomName = "Lantern crossing";
 
+// Watch the combined driver state for two frames on the deck. The sun
+// draws into square cascades. The eye and the sky both draw rectangles.
+async function shadowOffsets() {
+  const gl = document.getElementById("unity-canvas").getContext("webgl2");
+  const original = gl.polygonOffset;
+  const samples = [];
+  gl.polygonOffset = function (factor, units) {
+    const [, , width, height] = gl.getParameter(gl.VIEWPORT);
+    if (width === height && width >= 512 && (factor || units)) samples.push({ factor, units });
+    return original.call(this, factor, units);
+  };
+  try {
+    for (let i = 0; i < 2; ++i) await new Promise(requestAnimationFrame);
+    return samples;
+  } finally {
+    gl.polygonOffset = original;
+  }
+}
+
+// No real device is moving in this test. The shell can deliver one
+// pointermove per frame while coalescing thousands of cursor warps.
+async function idlePointer() {
+  let samples = 0;
+  const movement = event => {
+    if (event.isTrusted && samples < 512) samples += event.getCoalescedEvents().length;
+  };
+  document.addEventListener("pointermove", movement);
+  try {
+    for (let i = 0; i < 6; ++i) await new Promise(done => requestAnimationFrame(done));
+    return samples;
+  } finally { document.removeEventListener("pointermove", movement); }
+}
+
 async function open(page, host, peers, invite) {
   const peer = observe(page, host, seed);
   peers.push(peer);
@@ -52,6 +85,12 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
   // browserHost verifies the network namespace and package pair first. Only
   // this headless test browser maps the site to the disposable TLS listener.
   const host = await browserHost(t);
+  // Unity can report hundreds of these per second while the WebGL
+  // context still looks healthy. Count only this fixed diagnostic.
+  let invalidUnits = 0;
+  function checkBinding(message) {
+    if (message.type() === "error" && message.text().startsWith("OpenGL Error: Invalid texture unit!")) invalidUnits++;
+  }
   // Each player gets a separate GPU process. A large scene upload in one
   // WebGL context must not starve the other player's event loop.
   const browsers = [], peers = [];
@@ -59,6 +98,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     const options = { viewport: { width: 480, height: 300 } };
     browsers.push(await launch(host, true));
     const owner = await browsers[0].newContext(options);
+    owner.on("console", checkBinding);
     const captain = await owner.newPage();
     const created = await menu(captain);
     assert.ok(Array.isArray(created.rooms));
@@ -79,10 +119,19 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(invite.origin === origin && invite.pathname === "/play/" && !invite.search && /^#[a-f0-9]{32}$/.test(invite.hash));
     assert.equal(a.seat, 0);
     assert.equal(a.first.phase, 0);
+    const shadows = await captain.evaluate(shadowOffsets);
+    assert.ok(shadows.length, "No slope bias on the sun's cascades");
+    for (const { factor, units } of shadows) {
+      assert.equal(units, 0, "A constant depth offset can erase the whole shadow map");
+      assert.ok(factor > 0 && factor < 5, "Sun inherited the pipeline's steep shadow bias");
+    }
     await look(captain, a);
+    const idle = await captain.evaluate(idlePointer);
+    assert.ok(idle < 512, "Stationary pointer produced " + idle + " samples in six frames");
 
     browsers.push(await launch(host, true));
     const visitor = await browsers[1].newContext(options);
+    visitor.on("console", checkBinding);
     const guest = await visitor.newPage();
     const b = await open(guest, host, peers, invite);
     assert.equal(b.seat, 1);
@@ -151,6 +200,7 @@ test("Two browser profiles share the launch crossing and recover a saved seat", 
     assert.ok(Math.hypot(e.first.x - before[0].x, e.first.z - before[0].z) < 0.05, "Lost the pier position on restart");
     await d.until("both seats restored at the pier", s => s.landed && s.captain && s.guest && s.tick >= e.first.tick);
     await host.checkPlaying();
+    assert.equal(invalidUnits, 0, "Unity tried to bind an inactive WebGL sampler during the voyage");
     console.log("After server loss both browsers recovered their seats, command progress and positions from periodic tick %d", d.first.tick);
   } finally {
     await Promise.all(browsers.map(browser => browser.close()));

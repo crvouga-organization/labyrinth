@@ -8,11 +8,11 @@ namespace Labyrinth.Contracts
         // Dry, empty and no steeper than a stair. Enough for two feet.
         internal bool Foothold(Point p, float pad)
         {
-            var at = island.Sample(p);
-            if (at.Depth > 0 || Solid(p, pad, .55f)) return false;
+            float at = Level(p, out float water);
+            if (water > at || Solid(p, pad, .55f)) return false;
             foreach (var (keep, room) in kept) if (keep.Distance(p) < room + pad) return false;
             for (int i = 0; i < 4; i++)
-                if (MathF.Abs(island.Sample(p + Maze.Ways[i] * .5f).Y - at.Y) > .34f) return false;
+                if (MathF.Abs(Level(p + Maze.Ways[i] * .5f, out _) - at) > .34f) return false;
             return true;
         }
 
@@ -34,13 +34,13 @@ namespace Labyrinth.Contracts
                 this.land = land; At = at;
                 const float reach = 9;
                 foreach (var (p, r) in land.kept) if (p.Distance(at) < reach + r) kept.Add((p, r));
-                foreach (var rock in land.relief.Rocks) if (rock.Center.Distance(at) < reach + rock.Radius * 1.25f) discs.Add((rock.Center, rock.Radius * 1.25f));
+                foreach (var rock in land.boulders) if (rock.Center.Distance(at) < reach + rock.Radius) discs.Add(rock);
                 foreach (var home in Guardians.For(land.island)) if (home.At.Distance(at) < reach) discs.Add((home.At, home.Radius));
-                foreach (var slab in land.relief.Masonry)
+                foreach (var slab in land.masonry)
                     if (slab.Kind == Feature.Roof) { if (slab.Contains(at)) Ceiling = MathF.Min(Ceiling, slab.Bottom); }
                     else if (slab.Center.Distance(at) < reach + slab.Bounds.Length) slabs.Add(slab);
-                foreach (var log in land.relief.Timber) if (log.Center.Distance(at) < reach + log.Bounds.Length) logs.Add(log);
-                foreach (var cave in land.relief.Caves) if (cave.Contains(at, reach)) caves.Add(cave);
+                foreach (var log in land.logs) if (log.Center.Distance(at) < reach + log.Bounds.Length) logs.Add(log);
+                foreach (var cave in land.caves) if (cave.Contains(at, reach)) caves.Add(cave);
                 if (land.walls.TryGetValue(Key(at), out var courses))
                     foreach (var wall in courses) if (Gap(at, wall.Center, wall.Half) < 5 && !screens.Contains(wall)) screens.Add(wall);
             }
@@ -70,18 +70,22 @@ namespace Labyrinth.Contracts
                 }
                 for (int x = -1; x <= 1; x++)
                 for (int z = -1; z <= 1; z++)
-                    if (land.island.Sample(at + new Point(x * half.X, z * half.Z)).Depth > .02f) return false;
+                    if (land.Depth(at + new Point(x * half.X, z * half.Z)) > .02f) return false;
                 return true;
             }
 
             // Whether the survey left something here that stops a walker.
-            internal bool Taken(Point p, float pad)
+            internal bool Taken(Point p, float pad) => Taken(p, pad, out _);
+
+            internal bool Taken(Point p, float pad, out float bed)
             {
+                bed = float.NaN;
                 foreach (var (at, r) in discs) if (at.Distance(p) < r + pad) return true;
                 foreach (var slab in slabs) if (slab.Contains(p, pad)) return true;
                 foreach (var wall in screens) if (wall.Contains(p, pad)) return true;
                 foreach (var log in logs) if (log.Covers(p, pad)) return true;
-                return land.island.Sample(p).Depth > .3f;
+                bed = land.Level(p, out float water);
+                return water - bed > .3f;
             }
 
             internal void Keep(Point at, float radius) { land.Keep(at, radius); kept.Add((at, radius)); }
@@ -93,7 +97,7 @@ namespace Labyrinth.Contracts
                 for (int x = 0; x <= nx; x++)
                 for (int z = 0; z <= nz; z++)
                 {
-                    float y = land.island.Sample(at + new Point(half.X * (2f * x / nx - 1), half.Z * (2f * z / nz - 1))).Y;
+                    float y = land.Level(at + new Point(half.X * (2f * x / nx - 1), half.Z * (2f * z / nz - 1)), out _);
                     low = MathF.Min(low, y); high = MathF.Max(high, y);
                 }
             }

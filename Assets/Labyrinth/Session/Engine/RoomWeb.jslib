@@ -95,8 +95,22 @@ mergeInto(LibraryManager.library, {
       function read(part) {
         if (state.closed) return;
         if (part.done) {
-          if (at !== expected) fail();
-          else state.expanded = output;
+          if (at !== expected) { fail(); return; }
+          // Hash the exact decompressed bytes. Retain only JS-owned
+          // storage while the promise is pending. Copy both results into
+          // the current heap together, even if it grew during the wait.
+          if (typeof crypto === 'undefined' || !crypto.subtle) {
+            state.expanded = output;
+            return;
+          }
+          Promise.resolve().then(function () {
+            return crypto.subtle.digest('SHA-256', output);
+          }).then(function (hash) {
+            if (state.closed) return;
+            if (hash.byteLength !== 32) { fail(); return; }
+            state.digest = new Uint8Array(hash);
+            state.expanded = output;
+          }).catch(fail);
           return;
         }
         if (part.value.byteLength > expected - at) { fail(); return; }
@@ -110,14 +124,17 @@ mergeInto(LibraryManager.library, {
   },
 
   LabyrinthRoomExpanded__deps: ['$LabyrinthRooms'],
-  LabyrinthRoomExpanded: function (id, ptr, length) {
+  LabyrinthRoomExpanded: function (id, ptr, length, digest) {
     var state = LabyrinthRooms.slots[id];
     if (!state || state.failed || state.closed) return -1;
     if (!state.expanded) return 0;
     if (state.expanded.length !== length) return -1;
     HEAPU8.set(state.expanded, ptr);
-    state.expanded = state.reader = null;
-    return 1;
+    var hash = state.digest;
+    if (hash) HEAPU8.set(hash, digest);
+    state.expanded = state.reader = state.digest = null;
+    // A browser without Web Crypto uses the managed SHA-256 path.
+    return hash ? 1 : 2;
   },
 
   LabyrinthRoomClose__deps: ['$LabyrinthRooms'],

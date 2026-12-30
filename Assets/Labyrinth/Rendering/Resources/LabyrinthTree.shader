@@ -43,7 +43,7 @@ Shader "Labyrinth/Tree"
             half3 mirror : TEXCOORD8;     // sky that the leaf shows
         };
 
-        TreeVaryings Grown(TreeVertex v)
+        TreeVaryings Grown(TreeVertex v, bool lighting)
         {
             TREE_PLACE(v);
             TreeVaryings o;
@@ -71,7 +71,8 @@ Shader "Labyrinth/Tree"
             [branch] if (slice < 0 && tall < 1.6)
                 o.world.y += (GroundAt(o.world.xz) - GroundAt(treePlace.xz)) * saturate(1.45 - max(0, tall)) * step(-.4, tall);
             // Under a closed roof of leaves the low boughs stand in dusk.
-            half roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, o.world.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
+            half roof = 0;
+            if (lighting) roof = SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, o.world.xz * _LabShelterMap.xy + _LabShelterMap.zw, 0).r;
             o.normal = float4(n, Handover(treePlace.xyz, treeTurn.z));
             o.facts = half4((slice < 0 ? v.facts.x : LeafDepth(v.facts.x)) * lerp(1 - .72 * roof, 1, saturate(tall * .052 - .15)), saturate(tall / 16), treeTurn.w, v.position.w);
             o.uv = slice < 0 ? v.uv * 16 : v.uv;
@@ -109,7 +110,7 @@ Shader "Labyrinth/Tree"
         // each other for anybody to miss them inside of a spray.
         TreeVaryings Lit(TreeVertex v)
         {
-            TreeVaryings o = Grown(v);
+            TreeVaryings o = Grown(v, true);
             [branch] if (o.leaf >= 0 && o.normal.w > 0) { o.air = Air(o.world); o.mirror = LeafMirror(o.world, o.normal.xyz); }
             #if !_CLUSTER_LIGHT_LOOP
                 [branch] if (o.leaf >= 0) o.lamps = LampLight(o.world, float4(0, 0, 0, 1), o.normal.xyz, 1);
@@ -240,7 +241,7 @@ Shader "Labyrinth/Tree"
                     #else
                         color += m.albedo * i.lamps;
                     #endif
-                    color = LeafAir(color, i.air, p);
+                    color = Through(color, p, i.air);
                 }
                 else color = Through(Shine(m, eye, KeyShade(p, n)) + LampLight(p, i.clip, m.normal, m.albedo), p);
                 return half4(Develop(color), cover);
@@ -279,7 +280,10 @@ Shader "Labyrinth/Tree"
                 if (i.leaf < 0) cover = Barked(i.normal.w);
                 // Without colour there is no coverage here: a leaf ends in its middle.
                 clip(cover - .5);
-                return half4(0, 0, 0, 1);
+                // ColorMask discards this. Keep both vertex samplers live
+                // in the shared program or WebGL links them out of depth
+                // while Unity still tries to set their texture units.
+                return half4(i.mirror, i.facts.x);
             }
             ENDHLSL
         }
@@ -287,6 +291,8 @@ Shader "Labyrinth/Tree"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             ColorMask 0
             HLSLPROGRAM
             #pragma target 3.5
@@ -306,7 +312,7 @@ Shader "Labyrinth/Tree"
                     gone = gone || v.normal.w > .5 / 127 && frac(v.position.w * 7.31) > .72;
                 #endif
                 [branch] if (gone) { TreeVaryings none = (TreeVaryings)0; none.clip = float4(0, 0, -2, 1); return none; }
-                TreeVaryings o = Grown(v);
+                TreeVaryings o = Grown(v, false);
                 float4 at = TransformWorldToHClip(ApplyShadowBias(o.world, o.normal.xyz, _LightDirection));
                 #if UNITY_REVERSED_Z
                     at.z = min(at.z, at.w * UNITY_NEAR_CLIP_VALUE);

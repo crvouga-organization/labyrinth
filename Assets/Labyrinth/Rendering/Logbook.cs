@@ -25,11 +25,6 @@ namespace Labyrinth.Rendering
             public ulong? Mounted(int i) => Line(first + i);
         }
 
-        // Author all six stamps once when fitting out the ship. A mark
-        // identifies a maker, not an expedition. Two equal impressions
-        // still occupy separate lines in the order supplied by the hold.
-        static int Rays(int mark) => 3 + mark;
-
         void Stroke(Vector3 a, Vector3 b, float width, uint dye)
         {
             var nib = Vector3.Normalize(Vector3.Cross(Y,b-a)) * (.5f * width);

@@ -46,7 +46,8 @@ export function isolate(omit) {
 // separate runs cannot be compared. Install before Unity obtains its context.
 // A version can also be an object that leaves draws out, to find what each
 // kind costs: { pass: "sun" | "eye", foliage, depth: true | false, min, max } with
-// index counts. Every field is optional. { first: "other" } draws the solid
+// index counts. "shader" matches text in either linked shader. Every field
+// is optional. { first: "other" } draws the solid
 // scene twice: depth alone with the version called other, then colour. A name starting with ! stays on
 // throughout, for a still picture.
 export const block = 48, settle = 12;
@@ -57,7 +58,7 @@ export function compareShaders({ patches, block }) {
   const lists = names.slice(1).map(name => Array.isArray(patches[name]) ? patches[name] : []);
   const omit = [null, ...names.slice(1).map(name => Array.isArray(patches[name]) ? null : patches[name])];
   const hits = lists.map(list => list.map(() => 0));
-  const skipped = names.map(() => 0), kinds = new WeakMap();
+  const skipped = names.map(() => 0), kinds = new WeakMap(), matches = new WeakMap();
   let square = false, colour = true, program = null, draws = [];
   const seen = [], turns = [];
   const texts = new WeakMap(), programs = new WeakMap(), places = new WeakMap();
@@ -69,7 +70,7 @@ export function compareShaders({ patches, block }) {
 
   gl2.shaderSource = function (shader, text) {
     texts.set(shader, text);
-    if (text.includes("_ContactMap") || text.includes("_LabPage")) seen.push(text);
+    if (text.includes("_Lab") || text.includes("_ContactMap")) seen.push(text);
     return real.shaderSource.call(this, shader, text);
   };
   const attributes = new WeakMap();
@@ -80,6 +81,10 @@ export function compareShaders({ patches, block }) {
   };
   gl2.linkProgram = function (program) {
     const shaders = this.getAttachedShaders(program);
+    // WebGL may detach shaders after linking. Resolve the filters once, while
+    // both sources are available, outside the timed draw loop.
+    matches.set(program, omit.map(rule => !rule?.shader ||
+      shaders.some(shader => texts.get(shader).includes(rule.shader))));
     const versions = [program];
     names.slice(1).forEach((name, i) => {
       let changed = false;
@@ -176,7 +181,7 @@ export function compareShaders({ patches, block }) {
         count: key === "drawArrays" || key === "drawArraysInstanced" ? args[2] : key === "drawRangeElements" ? args[3] : args[1] };
       if (!arm) draws.push(kind);
       const rule = omit[arm];
-      if (rule && !rule.first && (!rule.pass || rule.pass === kind.pass) && kind.count >= (rule.min ?? 0) &&
+      if (rule && !rule.first && matches.get(program)[arm] && (!rule.pass || rule.pass === kind.pass) && kind.count >= (rule.min ?? 0) &&
           kind.count <= (rule.max ?? Infinity) && (rule.foliage === undefined || rule.foliage === kind.foliage) &&
           (rule.depth === undefined || rule.depth === kind.depth))
         return void ++skipped[arm];

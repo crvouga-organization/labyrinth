@@ -17,9 +17,10 @@ namespace Labyrinth.Audio
         readonly int[] onsets = new int[SoundMix.MaxArrivals];
         AudioPatch patch;
         long cursor;
-        double target, previous, jitter;
+        double target, previous, jitter, lateWindow, reserve, hold;
+        double intermittent, expires, uneven, blocked;
         int count, dropped, retained, replace, inserted;
-        bool contacts;
+        bool contacts, isolated;
 
         internal BrowserMix(ulong seed, ContactTimbres timbres)
         {
@@ -28,15 +29,19 @@ namespace Labyrinth.Audio
         }
 
         internal int Dropped => dropped + (patch?.Dropped ?? 0);
+        // Before the first new arrival, even the propagation delay is
+        // identical to what is already playing on the browser's clock.
+        internal int Unchanged(int overlap) => inserted == 0 ? overlap : onsets[0];
 
         internal void Pause()
         {
             dropped = Dropped;
             patch = null;
             count = retained = replace = inserted = 0;
-            contacts = false;
+            contacts = isolated = false;
             cursor = 0;
-            target = previous = jitter = 0;
+            target = previous = jitter = lateWindow = reserve = hold = 0;
+            intermittent = expires = uneven = blocked = 0;
         }
 
         internal void Begin(in AcousticScene scene, double lead, double elapsed)
@@ -59,9 +64,47 @@ namespace Labyrinth.Audio
             jitter = Math.Min(previous, elapsed) > .020
                 ? .85 * jitter + .15 * Math.Min(.003, Math.Abs(elapsed - previous))
                 : 0;
-            previous = elapsed;
             double forecast = elapsed > .05 ? 3 * elapsed : elapsed;
             if (jitter > .0005) forecast = Math.Max(forecast, Math.Min(.2, 5 * elapsed));
+            // GPU stalls can recur after dozens of smooth callbacks. Hold
+            // a replaceable bed for a little under a second after a stall
+            // or two late frames close together. An isolated change to a
+            // steady 30 Hz display still uses the regular short queue.
+            lateWindow -= elapsed;
+            bool slipped = previous > 0 && elapsed - previous > .004;
+            bool late = slipped && elapsed > .025;
+            // After a large block the next one may be twenty seconds
+            // away. Remember it, but only fill the longer reserve when
+            // the display is struggling again. Leave smooth frames alone.
+            blocked = elapsed > .12 ? 24 : blocked - elapsed;
+            if ((hold -= elapsed) <= 0) reserve = 0;
+            if (elapsed > .05 || jitter > .0005 || late && lateWindow > 0)
+            {
+                hold = .8;
+                reserve = Math.Max(reserve, blocked > 0 ? .32 : .16);
+            }
+            if (late) lateWindow = .2;
+            // A fast display can stop for a single callback several seconds
+            // apart. Recognise it by the two good intervals on either side.
+            // A change to a steady lower refresh rate doesn't qualify.
+            if ((expires -= elapsed) <= 0) intermittent = 0;
+            uneven -= elapsed;
+            if (isolated && elapsed < .023)
+            {
+                // The 128-sample clock can report just 24 ms before a
+                // missed display callback. Don't extend a much longer
+                // forecast every time a small slip repeats.
+                uneven = 6;
+                if (previous > .025)
+                {
+                    intermittent = Math.Max(intermittent, Math.Clamp(1.5 * previous, .068, .16));
+                    expires = 12;
+                }
+            }
+            isolated = slipped && elapsed > .022 && previous < .023;
+            if (uneven > 0) forecast = Math.Max(forecast, .086);
+            forecast = Math.Max(forecast, Math.Max(reserve, intermittent));
+            previous = elapsed;
             double decay = elapsed > .12 ? .985 : 1 - Math.Min(.05, 2 * elapsed);
             target = Math.Min((MaxFrames - Block) / (double)Rate,
                 Math.Max(.045, Math.Max(target * decay, forecast + .02)));
@@ -76,9 +119,16 @@ namespace Labyrinth.Audio
             if (patch == null) return;
             if (lead < 0) { Pause(); return; }
             count = Math.Max(0, (int)Math.Ceiling((target - lead) * Rate / Block)) * Block;
-            // Leave the imminent stereo intact. A new action can enter the
-            // queued sound after 60–80 ms even with a long music reserve.
-            replace = Math.Min(retained, Math.Max(0, (int)Math.Floor((lead - .060) * Rate / Block)) * Block);
+            // A contact can enter the replaceable tail early when the
+            // display is only slightly uneven. Keep the larger safety
+            // margin while the longer callbacks are still arriving.
+            double safe = .060;
+            if (reserve == 0 && previous < .023)
+            {
+                if (uneven > 0 && intermittent < .11) safe = .032;
+                else if (intermittent > 0) safe = .040;
+            }
+            replace = Math.Min(retained, Math.Max(0, (int)Math.Floor((lead - safe) * Rate / Block)) * Block);
         }
 
         internal bool Emit(in SoundContact contact)

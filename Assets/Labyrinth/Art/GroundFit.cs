@@ -39,38 +39,50 @@ namespace Labyrinth.Art
             }
         }
 
-        // Open addressing over two flat arrays. Nothing is ever removed.
+        // An edge belongs to the higher numbered of its two vertices.
+        // Each vertex has very few earlier neighbours. Link those decisions
+        // in mesh pages instead of growing a hash table for every edge.
+        readonly struct SplitEdge
+        {
+            public readonly int Other, Cut, Next;
+            public SplitEdge(int other, int cut, int next) { Other = other; Cut = cut; Next = next; }
+        }
+
+        // Only new positions need a spatial lookup.
         sealed class Lookup
         {
-            const ulong Vacant = ulong.MaxValue; // two NaNs, or the edge (-1,-1)
-            ulong[] keys = Empty(1 << 16);
-            int[] values = new int[1 << 16];
-            int count;
+            // Additional points come after the original grid, so their indices
+            // are always positive. A zero slot has no point on this row.
+            const int StartBits = 12;
+            ulong[] keys = new ulong[1 << StartBits];
+            int[] values = new int[1 << StartBits];
+            int count, shift = 64 - StartBits;
 
-            public static ulong Edge(int a, int b) => a < b ? (ulong)(uint)a << 32 | (uint)b : (ulong)(uint)b << 32 | (uint)a;
+            public void Clear()
+            {
+                if (count == 0) return;
+                System.Array.Clear(values,0,values.Length);
+                count = 0;
+            }
+
             // Adding zero gives both signs of it one key, as Point.Equals does.
             public static ulong At(Point p) => (ulong)(uint)System.BitConverter.SingleToInt32Bits(p.X+0f) << 32 |
                                                (uint)System.BitConverter.SingleToInt32Bits(p.Z+0f);
-            static ulong[] Empty(int size)
-            {
-                var keys = new ulong[size];
-                System.Array.Fill(keys,Vacant);
-                return keys;
-            }
 
+            // Use the high bits of the product. Points at half-metre
+            // intervals in one row have many equal low bits.
             int Slot(ulong key)
             {
                 int mask = keys.Length-1;
-                int i = (int)(unchecked(key*0x9e3779b97f4a7c15UL) >> 33) & mask;
-                while (keys[i] != key && keys[i] != Vacant) i = i+1 & mask;
+                int i = (int)(unchecked(key*0x9e3779b97f4a7c15UL) >> shift);
+                while (values[i] != 0 && keys[i] != key) i = i+1 & mask;
                 return i;
             }
 
             public bool Find(ulong key, out int value)
             {
-                int i = Slot(key);
-                value = values[i];
-                return keys[i] == key;
+                value = values[Slot(key)];
+                return value != 0;
             }
 
             public void Add(ulong key, int value)
@@ -78,11 +90,12 @@ namespace Labyrinth.Art
                 if (2*++count > keys.Length)
                 {
                     var (old, held) = (keys, values);
-                    keys = Empty(2*old.Length);
+                    shift--;
+                    keys = new ulong[2*old.Length];
                     values = new int[2*old.Length];
                     for (int k = 0; k < old.Length; k++)
                     {
-                        if (old[k] == Vacant) continue;
+                        if (held[k] == 0) continue;
                         int to = Slot(old[k]);
                         keys[to] = old[k]; values[to] = held[k];
                     }
@@ -98,14 +111,16 @@ namespace Labyrinth.Art
             return k < 0 ? ~k-1 : k;
         }
 
-        float Level(Point p) => island is IIslandLevels levels ? levels.Elevation(p,out _) : island.Sample(p).Y;
+        // The island's query interface is fixed for the whole fit. Heights
+        // still come from the exact sample point, including graded banks.
+        float Level(Point p) => levels != null ? levels.Elevation(p,out _) : island.Sample(p).Y;
 
         V Gradient(Point p) => GroundFacts.Gradient(island,p);
 
         // A two-metre lattice supports the trees. At a threshold or under a
         // movable load, match the contact mesh down to its half-metre diagonal.
         // Transition fans use exactly the same edge vertices as the finer grid.
-        // Each null is a place to rest between two rows. The rivers are ready
+        // Each null lets the browser check its budget. The rivers are ready
         // once the last one has been taken.
         RiverBed rivers;
         IEnumerable<Chunk> FitGround(float[] x, float[] z, float[] depth, int[] cells)
@@ -134,6 +149,7 @@ namespace Labyrinth.Art
             for (int i = 1; i+2 < stride; i++)
             {
                 int a = j*stride+i, b = a+stride;
+                if (i == 1 && j % 32 == 0) yield return null;
                 float span = Max(x[i+1]-x[i],z[j+1]-z[j]);
                 if (fine[a] || span <= 4 || Min(Min(depth[a],depth[b]),Min(depth[b+1],depth[a+1])) > 3) continue;
                 var mid = new Point((x[i]+x[i+1])*.5f,(z[j]+z[j+1])*.5f);
@@ -150,6 +166,7 @@ namespace Labyrinth.Art
             }
             // Keep half-metre contact patches under the track. Its edges
             // retain the same transition fan as the working beds below.
+            yield return null;
             var road = island.Road;
             for (int k = 1; k < road.Count; k++)
             {
@@ -218,8 +235,15 @@ namespace Labyrinth.Art
                 Bed(works.Latch,reach);
             }
 
+            yield return null;
             bool[] inland = Headwaters(x,z,fine,Bed);
-            var survey = inland == null ? null : Soundings(x,z,fine,inland,graded ? depth : null);
+            BankSites survey = null;
+            if (inland != null)
+            {
+                survey = new BankSites(this,x,z,fine,inland);
+                foreach (var rest in Soundings(survey,x,z,graded ? depth : null)) yield return rest;
+            }
+            yield return null;
             SurveyHollows(x,z,Bed);
             rivers = inland == null ? null : new RiverBed(depth.Length);
             int catchment = -1;
@@ -233,7 +257,13 @@ namespace Labyrinth.Art
             // Every edge a face accepts stays an edge of everything inside it.
             // Corners later placed beside one must not hang a fold on it (Folds).
             var accepted = new EdgeStack();
-            var decided = new Lookup();
+            var heads = new MeshPages<int>();
+            // Edge numbers keep increasing even when their storage is
+            // reused. A shared boundary can refer to the preceding row,
+            // never an earlier one. Leave the mesh and its indices intact.
+            var previous = new MeshPages<SplitEdge>();
+            var decided = new MeshPages<SplitEdge>();
+            int retired = 0, offset = 0;
             int enclosing = 0;
             void TerrainFace(int a, int b, int c)
             {
@@ -265,44 +295,48 @@ namespace Labyrinth.Art
             // outside it, which cannot see what is accepted in here. Only the
             // diagonals made inside it are tested, so both faces that share
             // one reach the same answer.
-            int Cut(int a, int b, int outer)
+            int Cut(int a, int b, int outer = int.MaxValue)
             {
-                if (decided.Find(Lookup.Edge(a,b),out int made)) return made;
-                var v = vertices[a]; var w = vertices[b];
-                var middle = new Point((v.X+w.X)*.5f,(v.Z+w.Z)*.5f);
-                return Decide(a,b,outer < accepted.Count && Nearest(middle,outer,accepted.Count) >= .0001f);
-            }
-            // A face deeper in the same patch meets an edge again as its own
-            // boundary, so the first answer stands for every face that sees it.
-            int Decide(int a, int b, bool interior)
-            {
-                ulong key = Lookup.Edge(a,b);
-                if (decided.Find(key,out int made)) return made;
-                made = Crease(a,b,interior);
-                decided.Add(key,made);
+                // The lookup and the geometric test use the same direction,
+                // including when a child face meets this boundary again.
+                if (a > b) (a,b) = (b,a);
+                while (heads.Count <= b) heads.Add(0);
+                int first = heads[b];
+                for (int id = first; id > retired;)
+                {
+                    ref readonly var edge = ref (id > offset
+                        ? ref decided[id - offset - 1]
+                        : ref previous[id - retired - 1]);
+                    if (edge.Other == a) return edge.Cut;
+                    id = edge.Next;
+                }
+                int made = Crease(a,b,outer);
+                // No older row can share this edge. A cut of -1 records
+                // a decision to keep it intact on both faces.
+                decided.Add(new SplitEdge(a,made,first));
+                heads[b] = offset + decided.Count;
                 return made;
             }
             void Accept(int a, int b, int cut)
             {
                 if (cut >= 0)
                 {
-                    Accept(a,cut,Decide(a,cut,false));
-                    Accept(cut,b,Decide(cut,b,false));
+                    Accept(a,cut,Cut(a,cut));
+                    Accept(cut,b,Cut(cut,b));
                     return;
                 }
                 var v = vertices[a]; var w = vertices[b];
                 accepted.Push(new Edge(new Point(v.X,v.Z),new Point(w.X,w.Z),v.Y,w.Y));
             }
-            float Nearest(Point p, int from, int to)
+            bool OnBoundary(Point p, int from)
             {
-                float best = float.MaxValue;
-                for (int i = from; i < to; i++)
+                for (int i = from; i < accepted.Count; i++)
                 {
                     ref Edge e = ref accepted.Edges[i];
                     Point ab = e.B-e.A, rel = p-e.A;
-                    best = Min(best,(rel-ab*Rules.Clamp(rel.Dot(ab)/Max(.00001f,ab.Squared),0,1)).Length);
+                    if ((rel-ab*Rules.Clamp(rel.Dot(ab)/Max(.00001f,ab.Squared),0,1)).Length < .0001f) return true;
                 }
-                return best;
+                return false;
             }
             void Divide(int a, int b, int c, int d, int e)
             {
@@ -326,21 +360,25 @@ namespace Labyrinth.Art
             }
             float Separation(int a, int b)
             {
-                var v = vertices[a]; var w = vertices[b];
+                ref readonly var v = ref vertices[a];
+                ref readonly var w = ref vertices[b];
                 float u = v.X-w.X, t = v.Z-w.Z;
                 return u*u+t*t;
             }
-            int Crease(int a, int b, bool interior)
+            int Crease(int a, int b, int outer)
             {
-                // Evaluate the edge in a canonical direction. Halves and
-                // quarters on the same 1/1024 m lattice preserve collinearity
+                // Halves and quarters on the same 1/1024 m lattice preserve collinearity
                 // through recursion, even on the long thin transition faces.
-                if (a > b) (a,b) = (b,a);
-                var v = vertices[a]; var w = vertices[b];
+                ref readonly var v = ref vertices[a];
+                ref readonly var w = ref vertices[b];
                 float u = w.X-v.X, t = w.Z-v.Z;
                 float length2 = u*u+t*t, cover = Min(stages[a]-v.Y,stages[b]-w.Y);
                 if (length2 < .13f*.13f || cover >= 3) return -1;
-                if (u*1024%2 != 0 || t*1024%2 != 0) return -1;
+                // Count half-edge steps of 1/1024 m. Whole steps permit
+                // a midpoint. Even counts on both axes permit quarters.
+                float xSteps = u*512, zSteps = t*512;
+                int ix = (int)xSteps, iz = (int)zSteps;
+                if (ix != xSteps || iz != zSteps) return -1;
                 Point p = new Point(v.X,v.Z), q = new Point(w.X,w.Z), d = q-p;
                 Point start = frame.ToGeographic(p), end = frame.ToGeographic(q);
                 float ya = v.Y, dy = w.Y-ya, error = courts != null && courts.Contains(p+d*.5f) ? PavedTolerance : HeightTolerance, split = 0;
@@ -355,10 +393,14 @@ namespace Labyrinth.Art
                 if (split == 0 && error == PavedTolerance) { Check(.25f); Check(.75f); }
                 if (split == 0) return -1;
                 float fraction = .5f;
-                if (length2 <= 9 && u*1024%4 == 0 && t*1024%4 == 0)
+                if (length2 <= 9 && ((ix | iz) & 1) == 0)
                     fraction = split < 1f/3 ? .25f : split > 2f/3 ? .75f : .5f;
                 float px = v.X+u*fraction, pz = v.Z+t*fraction;
-                if (interior && Folds(new Point(px,pz))) return -1;
+                // Only a proposed cut can fold a face. The candidate
+                // search above never changes the accepted boundary.
+                if (outer < accepted.Count &&
+                    !OnBoundary(new Point((v.X+w.X)*.5f,(v.Z+w.Z)*.5f),outer) &&
+                    Folds(new Point(px,pz))) return -1;
                 return Extra(px,pz);
 
                 void Check(float at)
@@ -407,10 +449,16 @@ namespace Labyrinth.Art
                 else GroundFace(a,b,c);
             }
 
-            var added = new Lookup();
+            // A patch only introduces points inside its closed cell, including
+            // those on a bank or crease. Only the points on the northern
+            // edge can therefore occur on the following row.
+            var points = new Lookup();
+            var border = new Lookup();
+            float northEdge = 0;
             int Extra(float px, float pz)
             {
                 Point point = new Point(px,pz);
+                var added = pz == northEdge ? border : points;
                 ulong key = Lookup.At(point);
                 if (added.Find(key,out int id)) return id;
                 V up = Gradient(point);
@@ -469,7 +517,7 @@ namespace Labyrinth.Art
             }
 
             bool OnBed(float px, float pz) => beds.Contains(((int)Floor(px*.5f),(int)Floor(pz*.5f)));
-            void Patch(int a, int b, int c, int d, bool contact)
+            int Patch(int a, int b, int c, int d, bool contact, int firstRow = 0)
             {
                 float x0 = vertices[a].X, z0 = vertices[a].Z;
                 float w = vertices[c].X-x0, h = vertices[c].Z-z0;
@@ -485,7 +533,11 @@ namespace Labyrinth.Art
                 }
                 if (contact ? OnBed(x0,z0) : fine[a])
                 {
-                    for (int row = 0; row < nz; row++)
+                    // Each two-metre station can reach a finer bed or
+                    // the mouth of a cave. Stop only between complete
+                    // rows. The next row reuses the same bank and cuts.
+                    int end = contact || !(near[a] || opening) ? nz : System.Math.Min(nz,firstRow+4);
+                    for (int row = firstRow; row < end; row++)
                     for (int col = 0; col < nx; col++)
                     {
                         int lo = AtGrid(col,row), hi = AtGrid(col+1,row+1);
@@ -500,7 +552,7 @@ namespace Labyrinth.Art
                             TerrainFace(lo,nw,hi); TerrainFace(lo,hi,se);
                         }
                     }
-                    return;
+                    return end == nz ? 0 : end;
                 }
                 if (graded && !contact && wide[a])
                 {
@@ -508,7 +560,7 @@ namespace Labyrinth.Art
                     for (int j = 0; j < nz; j += 2)
                     for (int i = 0; i < nx; i += 2)
                         Square(AtGrid(i,j),AtGrid(i,j+2),AtGrid(i+2,j+2),AtGrid(i+2,j),i,j);
-                    return;
+                    return 0;
                 }
                 // Stitch the four-metre face to adjacent two-metre
                 // profiles before testing both sides for a change of grade.
@@ -548,9 +600,9 @@ namespace Labyrinth.Art
                 uint north = EdgeCuts(b,c,nx,b,false,x0,vertices[c].Z);
                 if ((left | right | south | north) == 0)
                 {
-                    if (!contact && !measured && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return;
+                    if (!contact && !measured && depth[a] > 3 && depth[b] > 3 && depth[c] > 3 && depth[d] > 3) return 0;
                     TerrainFace(a,b,c); TerrainFace(a,c,d);
-                    return;
+                    return 0;
                 }
                 // A new bank edge must also split the water on both sides.
                 if (graded && !contact && rivers != null) catchment = a;
@@ -577,7 +629,7 @@ namespace Labyrinth.Art
                             hi = next;
                         }
                     }
-                    return;
+                    return 0;
                 }
                 int center = Extra(x0+w*.5f,z0+h*.5f);
                 int previous = a;
@@ -598,29 +650,59 @@ namespace Labyrinth.Art
                 for (int k = nx-1; k > 0; k--)
                     if ((south & (1u << k)) != 0) Edge(AtGrid(k,0));
                 Edge(a);
+                return 0;
             }
             yield return null;
             for (int j = 1; j+2 < z.Length; j++)
             {
-            for (int i = 1; i+2 < stride; i++)
-            {
-                int a = j*stride+i, b = a+stride;
-                if (cells != null) cells[a] = indices.Count;
-                // A fitted neighbour also splits the edge of a transition
-                // fan. Include that cell to keep both sides of a wet edge.
-                float shoal = Min(Min(depth[a],depth[a+1]),Min(depth[b],depth[b+1]));
-                catchment = inland != null && ((graded && shoal < 3) || inland[a] || fine[a] ||
-                            fine[a-1] || fine[a+1] || fine[a-stride] || fine[b]) ? a : -1;
-                opening = hollows != null && hollows.Select(a);
-                measured = survey != null && survey.Present(a);
-                Patch(a,b,b+1,a+1,false);
-                if (cells != null) cells[a+1] = indices.Count;
-            }
+                northEdge = z[j+1];
+                int start = indices.Count;
+                for (int i = 1; i+2 < stride; i++)
+                {
+                    int a = j*stride+i, b = a+stride;
+                    if (cells != null) cells[a] = indices.Count;
+                    // A fitted neighbour also splits the edge of a transition
+                    // fan. Include that cell to keep both sides of a wet edge.
+                    float shoal = Min(Min(depth[a],depth[a+1]),Min(depth[b],depth[b+1]));
+                    catchment = inland != null && ((graded && shoal < 3) || inland[a] || fine[a] ||
+                                fine[a-1] || fine[a+1] || fine[a-stride] || fine[b]) ? a : -1;
+                    opening = hollows != null && hollows.Select(a);
+                    measured = survey != null && survey.Present(a);
+                    int row = 0;
+                    while ((row = Patch(a,b,b+1,a+1,false,row)) != 0)
+                    {
+                        yield return null;
+                        start = indices.Count;
+                    }
+                    if (cells != null) cells[a+1] = indices.Count;
+                    // A single row can cross many tightly fitted banks.
+                    if (indices.Count-start >= 3*2048)
+                    {
+                        yield return null;
+                        start = indices.Count;
+                    }
+                }
+                // The next strip starts at this border. Retire links by
+                // number before reusing the older strip's pages.
+                (points,border) = (border,points);
+                border.Clear();
+                retired = offset;
+                offset += decided.Count;
+                (previous,decided) = (decided,previous);
+                decided.Clear();
                 yield return null;
             }
             hollows?.Stain();
             SeatTimber();
-            FinishGround();
+            // Finish whole faces. A folded corner gets a new index, so
+            // the next batch still sees its original shared vertices.
+            const int batch = 3*8192;
+            for (int first = 0; first < indices.Count; first += batch)
+            {
+                yield return null;
+                FinishGround(first,System.Math.Min(first+batch,indices.Count));
+            }
+            yield return null;
         }
 
         // Face ranges survive bank cuts and corner packing. Intersect the
@@ -632,18 +714,113 @@ namespace Labyrinth.Art
             readonly int[] cells;
 
             readonly Surface[] samples;
+            readonly float[] surveyedStages;
             readonly bool[] wet;
             readonly RiverBed rivers;
 
+            // A distant survey interval spans up to 64 metres. A fitted road
+            // can divide one such cell into thousands of triangles. The fitting
+            // order keeps neighbouring faces together. Index their extents on
+            // first use and always visit candidates in the original order.
+            readonly Dictionary<int, FaceBounds[]> groups;
+
+            readonly struct FaceBounds
+            {
+                public const int Step = 8 * 3;
+                public readonly float Left, Right, South, North;
+                public FaceBounds(Chunk ground, int first, int end)
+                {
+                    Left = South = float.PositiveInfinity;
+                    Right = North = float.NegativeInfinity;
+                    for (int i = first; i < end; ++i)
+                    {
+                        ref readonly var v = ref ground.Vertices[ground.Indices[i]];
+                        if (v.X < Left) Left = v.X;
+                        if (v.X > Right) Right = v.X;
+                        if (v.Z < South) South = v.Z;
+                        if (v.Z > North) North = v.Z;
+                    }
+                }
+            }
+
+            struct FaceSearch
+            {
+                readonly FaceBounds[] bounds;
+                readonly float left, right, south, north;
+                readonly int end;
+                int at, limit, group;
+
+                public FaceSearch(FaceBounds[] bounds, int first, int end, float x0, float x1, float z0, float z1)
+                {
+                    this.bounds = bounds;
+                    at = first;
+                    this.end = end;
+                    limit = bounds == null ? end : first;
+                    group = 0;
+                    left = x0; right = x1; south = z0; north = z1;
+                }
+
+                public bool Next(out int index)
+                {
+                    while (at >= limit)
+                    {
+                        if (at >= end) { index = 0; return false; }
+                        ref readonly var box = ref bounds[group++];
+                        limit = System.Math.Min(end, at + FaceBounds.Step);
+                        if (box.Left > right || box.Right < left || box.South > north || box.North < south)
+                            at = limit;
+                    }
+                    index = at;
+                    at += 3;
+                    return true;
+                }
+            }
+
+            FaceSearch Within(int cell, float x0, float x1, float z0, float z1)
+            {
+                int first = cells[cell], end = cells[cell + 1];
+                FaceBounds[] bounds = null;
+                if (end - first > 3 * FaceBounds.Step && !groups.TryGetValue(cell, out bounds))
+                {
+                    bounds = new FaceBounds[(end - first + FaceBounds.Step - 1) / FaceBounds.Step];
+                    for (int j = 0; j < bounds.Length; j++)
+                    {
+                        int start = first + j * FaceBounds.Step;
+                        bounds[j] = new FaceBounds(ground, start, System.Math.Min(start + FaceBounds.Step, end));
+                    }
+                    groups.Add(cell, bounds);
+                }
+                return new FaceSearch(bounds, first, end, x0, x1, z0, z1);
+            }
+
+            internal bool GroundPlane(int cell, Point p, out V foot, out V up)
+            {
+                static V Corner(in Vertex v) => new V(v.X,v.Y,v.Z);
+                var faces = Within(cell, p.X, p.X, p.Z, p.Z);
+                while (faces.Next(out int i))
+                {
+                    V a = Corner(ground.Vertices[ground.Indices[i]]);
+                    V b = Corner(ground.Vertices[ground.Indices[i+1]]);
+                    V c = Corner(ground.Vertices[ground.Indices[i+2]]);
+                    if (!HeightOn(a,b,c,p,out float y)) continue;
+                    foot = At(p,y);
+                    up = V.Normalize(V.Cross(b-a,c-a));
+                    return true;
+                }
+                foot = up = default;
+                return false;
+            }
+
             public GroundGrid(Chunk ground, float[] x, float[] z, int[] cells, Surface[] samples, bool[] wet,
-                              RiverBed rivers = null)
+                              RiverBed rivers = null, float[] surveyedStages = null)
             {
                 this.ground = ground;
                 this.x = x;
                 this.z = z;
                 this.cells = cells;
-                this.samples = samples; this.wet = wet;
+                this.samples = samples; this.wet = wet; this.surveyedStages = surveyedStages;
                 this.rivers = rivers;
+                groups = new Dictionary<int, FaceBounds[]>();
             }
 
             // The ground transition fans and water sheet can have different
@@ -656,7 +833,7 @@ namespace Labyrinth.Art
                 foot = up = default;
                 if (i < 1 || i+2 >= x.Length || j < 1 || j+2 >= z.Length) return false;
                 int sw = j*x.Length+i, nw = sw+x.Length, ne = nw+1, se = sw+1;
-                if (!GroundPlane(ground,cells,sw,p,out foot,out up)) return false;
+                if (!GroundPlane(sw,p,out foot,out up)) return false;
                 if (rivers != null && rivers.Covers(sw)) depth = rivers.Depth(sw,foot);
                 else if (wet[sw] || wet[nw] || wet[ne] || wet[se])
                 {
@@ -670,6 +847,7 @@ namespace Labyrinth.Art
 
             internal float WaterStage(int id)
             {
+                if (surveyedStages != null) return surveyedStages[id];
                 var s = samples[id];
                 if (rivers != null || wet[id]) return Max(Harbor.Sea,s.Water);
                 float highest = Harbor.Sea;
@@ -693,7 +871,8 @@ namespace Labyrinth.Art
                 {
                     if (i < 1 || i+2 >= x.Length || j < 1 || j+2 >= z.Length) continue;
                     int cell = j*x.Length+i;
-                    for (int k = cells[cell]; k < cells[cell+1]; k += 3)
+                    var faces = Within(cell, center.X-radius, center.X+radius, center.Z-radius, center.Z+radius);
+                    while (faces.Next(out int k))
                     {
                         Vertex a = ground.Vertices[ground.Indices[k]], b = ground.Vertices[ground.Indices[k+1]];
                         Vertex c = ground.Vertices[ground.Indices[k+2]];
@@ -709,7 +888,7 @@ namespace Labyrinth.Art
             {
                 int i = Cell(x,p.X), j = Cell(z,p.Z);
                 if (i >= 1 && i+2 < x.Length && j >= 1 && j+2 < z.Length)
-                    return GroundPlane(ground,cells,j*x.Length+i,p,out foot,out up);
+                    return GroundPlane(j*x.Length+i,p,out foot,out up);
                 foot = up = default;
                 return false;
             }
@@ -735,34 +914,15 @@ namespace Labyrinth.Art
             return true;
         }
 
-        static bool GroundPlane(Chunk ground, int[] cells, int cell, Point p, out V foot, out V up)
-        {
-            static V Corner(in Vertex v) => new V(v.X,v.Y,v.Z);
-            for (int i = cells[cell]; i < cells[cell+1]; i += 3)
-            {
-                V a = Corner(ground.Vertices[ground.Indices[i]]);
-                V b = Corner(ground.Vertices[ground.Indices[i+1]]);
-                V c = Corner(ground.Vertices[ground.Indices[i+2]]);
-                if (!HeightOn(a,b,c,p,out float y)) continue;
-                foot = At(p,y);
-                up = V.Normalize(V.Cross(b-a,c-a));
-                return true;
-            }
-            foot = up = default;
-            return false;
-        }
-
         // A face folded back across a slope may see the back of a shared
         // normal. Give just that corner a new normal, preserving the common
         // edge and the exact stage. A narrow return must not turn the whole
         // neighbouring bank towards the sky.
-        void FinishGround()
+        void FinishGround(int first, int end)
         {
-            static V Position(Vertex v) => new V(v.X,v.Y,v.Z);
-            void Limit(int corner, V face)
+            static V Position(in Vertex v) => new V(v.X,v.Y,v.Z);
+            void Limit(int corner, int index, in Vertex v, V face)
             {
-                int index = indices[corner];
-                var v = vertices[index];
                 float across = v.NX*face.X+v.NZ*face.Z;
                 float rise = v.NY*face.Y;
                 if (across+rise >= 0) return;
@@ -775,12 +935,16 @@ namespace Labyrinth.Art
                 indices[corner] = vertices.Count;
                 vertices.Add(new Vertex(v,n));
             }
-            for (int k = 0; k < indices.Count; k += 3)
+            for (int k = first; k < end; k += 3)
             {
                 int i = indices[k], j = indices[k+1], l = indices[k+2];
-                V a = Position(vertices[i]), b = Position(vertices[j]), c = Position(vertices[l]);
+                ref readonly var v = ref vertices[i];
+                ref readonly var w = ref vertices[j];
+                ref readonly var u = ref vertices[l];
+                V a = Position(v), b = Position(w), c = Position(u);
                 V face = V.Cross(b-a,c-a);
-                Limit(k,face); Limit(k+1,face); Limit(k+2,face);
+                Limit(k,i,v,face); Limit(k+1,j,w,face); Limit(k+2,l,u,face);
+                if (loose.Count == 0) continue;
                 PlaceFragments(i,a,b,c,face);
                 PlaceFragments(j,b,c,a,face);
                 PlaceFragments(l,c,a,b,face);

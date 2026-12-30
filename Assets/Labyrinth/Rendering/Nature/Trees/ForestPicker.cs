@@ -12,7 +12,8 @@ namespace Labyrinth.Rendering
     {
         const int Tile = 32;
         struct Square { public int From, To; public V Low, High; }
-        readonly Forest forest;
+        struct Row { public int From, To; public float Low, High; }
+        readonly Row[] rows;
         readonly Square[] squares;
         readonly int[] order;
         readonly V4[] where;                 // root and scale
@@ -46,7 +47,6 @@ namespace Labyrinth.Rendering
 
         public ForestPicker(Forest forest)
         {
-            this.forest = forest;
             var woods = forest.Woods;
             int n = woods.Count;
             where = new V4[n]; turned = new V4[n]; build = new byte[n]; tall = new float[n]; wide = new float[n];
@@ -65,6 +65,8 @@ namespace Labyrinth.Rendering
             }
             Array.Sort(keys, order);
             var all = new List<Square>();
+            var bands = new List<Row>();
+            var row = new Row { Low = float.MaxValue, High = float.MinValue };
             for (int i = 0; i < n;)
             {
                 int j = i; V low = new V(1e9f), high = new V(-1e9f);
@@ -74,8 +76,17 @@ namespace Labyrinth.Rendering
                     low = V.Min(low, p - new V(wide[t], 1, wide[t])); high = V.Max(high, p + new V(wide[t], tall[t], wide[t]));
                 }
                 all.Add(new Square { From = i, To = j, Low = low, High = high });
+                row.Low = MathF.Min(row.Low, low.Z);
+                row.High = MathF.Max(row.High, high.Z);
+                if (j == n || (keys[j] >> 40) != (keys[i] >> 40))
+                {
+                    row.To = all.Count;
+                    bands.Add(row);
+                    row = new Row { From = all.Count, Low = float.MaxValue, High = float.MinValue };
+                }
                 i = j;
             }
+            rows = bands.ToArray();
             squares = all.ToArray();
             lists = new List<int>[Lists, TreeSpecies.Count];
             for (int l = 0; l < Lists; l++) for (int b = 0; b < TreeSpecies.Count; b++) lists[l, b] = new List<int>(64);
@@ -87,6 +98,32 @@ namespace Labyrinth.Rendering
             V4 x = new V4(m.M11, m.M21, m.M31, m.M41), y = new V4(m.M12, m.M22, m.M32, m.M42), w = new V4(m.M14, m.M24, m.M34, m.M44);
             planes[0] = w + x; planes[1] = w - x; planes[2] = w + y; planes[3] = w - y;
             for (int i = 0; i < 4; i++) planes[i] /= MathF.Sqrt(planes[i].X * planes[i].X + planes[i].Y * planes[i].Y + planes[i].Z * planes[i].Z);
+        }
+
+        // Sweep the four sides of the view towards the light. A side facing
+        // the light still bounds the sweep. Where two sides face opposite
+        // ways, their common edge sweeps out a new side parallel to the rays.
+        // At most six sides: n facing and n * (4 - n) pairs.
+        internal static int ShadowSides(ReadOnlySpan<V4> view, V toward, Span<V4> sides)
+        {
+            var ray = new V4(toward, 0);
+            int count = 0;
+            foreach (V4 p in view)
+            {
+                float a = V4.Dot(p, ray);
+                if (a < 0) continue;
+                sides[count++] = p;
+                if (a == 0) continue;
+                foreach (V4 q in view)
+                {
+                    float b = V4.Dot(q, ray);
+                    if (b >= 0) continue;
+                    V4 edge = q * a - p * b;
+                    float length = MathF.Sqrt(edge.X * edge.X + edge.Y * edge.Y + edge.Z * edge.Z);
+                    if (length > 1e-5f) sides[count++] = edge / length;
+                }
+            }
+            return count;
         }
 
         // The part of a view between two depths, as the smallest ball around it,
@@ -107,11 +144,36 @@ namespace Labyrinth.Rendering
             planes[2] = new V4(up, radius - V.Dot(up, centre)); planes[3] = new V4(-up, radius + V.Dot(up, centre));
         }
 
-        static bool Meets(ReadOnlySpan<V4> planes, V low, V high)
+        // The corner furthest into each half-space. Shared with blades
+        // and loose plants so the six planes cross the engine boundary
+        // once per camera, even when thousands of plants are in range.
+        internal static bool Meets(ReadOnlySpan<V4> planes, V low, V high)
         {
             foreach (V4 p in planes)
                 if ((p.X > 0 ? high.X : low.X) * p.X + (p.Y > 0 ? high.Y : low.Y) * p.Y + (p.Z > 0 ? high.Z : low.Z) * p.Z + p.W < 0) return false;
             return true;
+        }
+
+        // Three metres for loose tips, bias and the shadow filter. A moving
+        // crown adds its wind allowance. Buildings can start casting a little
+        // early to avoid changing renderer state at every small camera sway.
+        internal static bool Shades(ReadOnlySpan<V4> sides, V low, V high, float extra)
+        {
+            var room = new V(3 + extra);
+            return Meets(sides, low - room, high + room);
+        }
+
+        // The squares are ordered by root, but their crowns can cross the
+        // row boundaries. Keep an unbroken run between the outermost rows
+        // in reach, even when two neighbours overlap or a row is empty.
+        ReadOnlySpan<Square> Strip(float z, float reach)
+        {
+            int first = 0, last = rows.Length - 1;
+            while (first <= last && z - rows[first].High > reach) first++;
+            while (last >= first && rows[last].Low - z > reach) last--;
+            if (last < first) return default;
+            int start = rows[first].From;
+            return squares.AsSpan(start, rows[last].To - start);
         }
 
         public void Begin()
@@ -122,7 +184,7 @@ namespace Labyrinth.Rendering
 
         public void See(V eye, ReadOnlySpan<V4> planes)
         {
-            foreach (var s in squares)
+            foreach (var s in Strip(eye.Z, Forest.Far))
             {
                 V near = V.Clamp(eye, s.Low, s.High);
                 if ((near - eye).LengthSquared() > Forest.Far * Forest.Far || !Meets(planes, s.Low, s.High)) continue;
@@ -142,15 +204,19 @@ namespace Labyrinth.Rendering
 
         // Trees that can shade a ball of the world, which is what one shadow
         // map covers. A tree too far towards a low sun throws its shadow short.
-        public void Cast(int map, V centre, float radius, V toward, V eye)
+        public void Cast(int map, V centre, float radius, V toward, V eye,
+            ReadOnlySpan<V4> sides = default, float speed = 0)
         {
             Shaft(centre, radius, toward, planes);
+            // Blown in LabyrinthTrees: the largest horizontal lean is
+            // .0045 * height² * .0011 * speed² * length(1.97, .3).
+            float bend = .00001f * speed * speed;
             float flat = MathF.Sqrt(toward.X * toward.X + toward.Z * toward.Z), x = toward.X / MathF.Max(1e-4f, flat), z = toward.Z / MathF.Max(1e-4f, flat);
             float steep = toward.Y / MathF.Max(1e-4f, flat), floor = eye.Y - 3;
-            foreach (var s in squares)
+            foreach (var s in Strip(centre.Z, radius))
                 if (s.Low.X < centre.X + radius && s.High.X > centre.X - radius && s.Low.Z < centre.Z + radius && s.High.Z > centre.Z - radius)
                     floor = MathF.Min(floor, s.Low.Y);
-            foreach (var s in squares)
+            foreach (var s in Strip(eye.Z, Forest.Mid))
             {
                 V near = V.Clamp(eye, s.Low, s.High);
                 if ((near - eye).LengthSquared() > Forest.Mid * Forest.Mid || !Meets(planes, s.Low, s.High)) continue;
@@ -162,7 +228,9 @@ namespace Labyrinth.Rendering
                     if (gone >= Forest.Mid) continue;
                     float along = (root.X - centre.X) * x + (root.Z - centre.Z) * z;
                     if (along < -radius - wide[i] || (along - radius - wide[i]) * steep > root.Y + tall[i] - floor) continue;
-                    if (Meets(planes, root - new V(wide[i], 1, wide[i]), root + new V(wide[i], tall[i], wide[i])))
+                    V low = root - new V(wide[i], 1, wide[i]), high = root + new V(wide[i], tall[i], wide[i]);
+                    if (!Meets(planes, low, high)) continue;
+                    if (Shades(sides, low, high, bend * tall[i] * tall[i]))
                         lists[map == 1 ? 5 : gone < Crisp ? 3 : 4, build[i]].Add(i);
                 }
             }

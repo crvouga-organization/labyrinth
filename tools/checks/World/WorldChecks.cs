@@ -233,8 +233,20 @@ namespace Labyrinth.Checks
             var (near, far) = ChartCodec.Islands(lent, chart.First.Seed);
             Array.Clear(lent);
             Require(ChartCodec.Encode(near, far).SequenceEqual(chart.Encode()), "Unpacked islands still read from the file");
+            var pair = ChartCodec.Unpack(bytes, chart.First.Seed, new CancellationToken(true));
+            try { pair.GetAwaiter().GetResult(); throw new InvalidDataException("Read a cancelled chart."); }
+            catch (OperationCanceledException) { }
+
+            void ReadPage(byte[] data) =>
+                Surveyor.IslandsAsync(data, chart.First.Seed, CancellationToken.None).GetAwaiter().GetResult();
             Reject(() => Surveyor.Read(bytes), "mutated magic");
+            Reject(() => ReadPage(bytes), "broken file digest on the browser path");
             bytes[0] ^= 1;
+            var copy = chart.Encode();
+            var opened = ChartCodec.Unpack(copy, chart.First.Seed, CancellationToken.None).GetAwaiter().GetResult();
+            Array.Clear(copy);
+            Require(ChartCodec.Encode(opened.First, opened.Second).SequenceEqual(bytes),
+                    "resumed chart changed a bank or retained the source");
             Reject(() => Surveyor.Read(bytes, chart.Second.Seed), "unexpected first seed");
             Reject(() => Surveyor.Read(Array.Empty<byte>()), "empty chart");
             Reject(() => Surveyor.Read(bytes[..^1]), "truncated digest");
@@ -245,6 +257,7 @@ namespace Labyrinth.Checks
                 damaged[index] ^= 0x80;
                 SHA256.HashData(damaged.AsSpan(0, damaged.Length - 32), damaged.AsSpan(damaged.Length - 32));
                 Reject(() => Surveyor.Read(damaged), $"changed chart byte {index} with renewed outer digest");
+                if (index == bytes.Length - 33) Reject(() => ReadPage(damaged), "broken final bank on the browser path");
             }
             // Renew both digests so these exercise the bounded reader itself.
             int at = 62;
@@ -262,6 +275,20 @@ namespace Labyrinth.Checks
                 SHA256.HashData(damaged.AsSpan(first, size), damaged.AsSpan(first + size));
                 SHA256.HashData(damaged.AsSpan(0, damaged.Length - 32), damaged.AsSpan(damaged.Length - 32));
                 Reject(() => Surveyor.Read(damaged), $"unbounded count or scale in bank {bank}");
+                if (bank == 0)
+                {
+                    // Keep a valid directory, both digests and all the
+                    // following banks. The last word now straddles a boundary.
+                    int cut = first + size - 1;
+                    var shortBank = new byte[bytes.Length - 1];
+                    Array.Copy(bytes, shortBank, cut);
+                    Array.Copy(bytes, cut + 1, shortBank, cut, shortBank.Length - cut);
+                    BitConverter.TryWriteBytes(shortBank.AsSpan(at + 12), size - 1);
+                    SHA256.HashData(shortBank.AsSpan(first, size - 1), shortBank.AsSpan(cut));
+                    SHA256.HashData(shortBank.AsSpan(0, shortBank.Length - 32), shortBank.AsSpan(shortBank.Length - 32));
+                    Reject(() => Surveyor.Read(shortBank), "read into the next bank");
+                    Reject(() => ReadPage(shortBank), "read into the next bank after a pause");
+                }
                 at = first + size + 32;
             }
             Require(at + 32 == bytes.Length, "Unexpected chart directory");

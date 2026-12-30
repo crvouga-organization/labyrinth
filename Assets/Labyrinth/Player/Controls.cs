@@ -18,13 +18,22 @@ namespace Labyrinth.Player
     public sealed class Controls
     {
         readonly Queue<(Verb verb, byte slot)> edges = new Queue<(Verb, byte)>(8);
-        Point walk;
+        const Buttons Directions = Buttons.W | Buttons.S | Buttons.A | Buttons.D;
+        Point walk, tap;
         ulong sequence;
         bool focused;
         public float Yaw { get; private set; }
         public float Pitch { get; private set; }
         public byte Slot { get; private set; }
         internal Buttons Movement { get; private set; }
+
+        // Keep a buffered stride only while the held direction still
+        // agrees with the confirmed displacement to within 45 degrees.
+        internal bool WalkingAlong(Point travel)
+        {
+            float along = walk.Dot(travel);
+            return along > 0 && 2 * along * along >= walk.Squared * travel.Squared;
+        }
 
         public void Orient(Sailor sailor)
         {
@@ -38,12 +47,17 @@ namespace Labyrinth.Player
         public void Release()
         {
             focused = false;
-            walk = default;
+            walk = tap = default;
             Movement = Buttons.None;
             edges.Clear();
         }
 
+        internal void DiscardTap() => tap = default;
+
         public void Sample(bool locked, Buttons keys, float dx, float dy, Preferences settings, PlaySnapshot view = null)
+            => Sample(locked, keys, dx, dy, settings, view, Buttons.None);
+
+        internal void Sample(bool locked, Buttons keys, float dx, float dy, Preferences settings, PlaySnapshot view, Buttons taps)
         {
             if (!locked) { Release(); return; }
             // Ignore a cursor warp and key edges on initial capture or focus return.
@@ -56,10 +70,22 @@ namespace Labyrinth.Player
             }
 
             int Held(Buttons key) => (keys & key) == 0 ? 0 : 1;
-            int right = Held(Buttons.D) - Held(Buttons.A), forward = Held(Buttons.W) - Held(Buttons.S);
-            Movement = right == 0 && forward == 0 ? Buttons.None : keys & (Buttons.W | Buttons.S | Buttons.A | Buttons.D);
+            // A complete tap can fit between two display frames, or
+            // between two commands. A held direction always takes priority.
+            var held = keys & Directions;
+            var direction = held != Buttons.None ? held : taps & Directions;
+            int Down(Buttons key) => (direction & key) == 0 ? 0 : 1;
+            int right = Down(Buttons.D) - Down(Buttons.A), forward = Down(Buttons.W) - Down(Buttons.S);
             walk = Command.WorldWalk(right, forward, Yaw);
             if (Held(Buttons.Run) != 0 && walk.Squared > 0) walk *= Walking.Sprint;
+            if (direction != Buttons.None)
+            {
+                // Keep just the latest unsent step in world space. Once
+                // a hold has sent a command its release must stop at once.
+                if ((Movement & held) == Buttons.None || tap.Squared > 0) tap = walk;
+                if (held == Buttons.None) walk = default;
+            }
+            Movement = right == 0 && forward == 0 ? Buttons.None : held;
             for (byte i = 0; i < Rules.Slots; ++i)
                 if (Held((Buttons)((int)Buttons.One << i)) != 0) Slot = i;
 
@@ -92,7 +118,9 @@ namespace Labyrinth.Player
         {
             sequence = checked(Math.Max(sequence, acknowledged) + 1);
             var (verb, slot) = edges.Count == 0 ? (Verb.None, Slot) : edges.Dequeue();
-            return new Command(sequence, walk, Yaw, Pitch, verb, slot);
+            var step = Movement == Buttons.None && tap.Squared > 0 ? tap : walk;
+            tap = default;
+            return new Command(sequence, step, Yaw, Pitch, verb, slot);
         }
 
         internal void Follow(Command input)

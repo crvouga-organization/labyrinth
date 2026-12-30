@@ -141,7 +141,7 @@ namespace Labyrinth.World
                     Point p = line + along * z;
                     int u = Round(p.X), v = Round(p.Z), key = Occupation.Key(u, v);
                     if (!trial.Tiles.ContainsKey(key) && plan.Ground.Tiles.TryGetValue(key, out var old))
-                        trial.Tiles.Add(key, (Change[])old.Clone());
+                        trial.SetTile(key, (Change[])old.Clone());
                     ref Change delta = ref trial.Edit(u, v);
                     delta.WaterRise = water;
                     if (Math.Abs(x) == HalfBay || Math.Abs(z) == HalfBay) continue;
@@ -152,7 +152,7 @@ namespace Labyrinth.World
                 }
             }
             if (!PoolAccess(trial, at, along)) return false;
-            foreach (var tile in trial.Tiles) plan.Ground.Tiles[tile.Key] = tile.Value;
+            foreach (var tile in trial.Tiles) plan.Ground.SetTile(tile.Key, tile.Value);
             var pool = Floor(at);
             int source = Cell(at);
             float reached = Saturate((before - level) / (before - floor));

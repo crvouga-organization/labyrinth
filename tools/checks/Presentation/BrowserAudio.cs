@@ -64,7 +64,73 @@ namespace Labyrinth.Checks
             SlowBrowserAudio(timbres);
             BrowserBursts(timbres);
             MarketCadence(timbres);
+            IntermittentDisplay(timbres);
             LateBrowserContacts(timbres);
+        }
+
+        static void IntermittentDisplay(ContactTimbres timbres)
+        {
+            // The crossing can run at 60 Hz for eight seconds between
+            // isolated gaps. Measure the audio clock in 128-sample quanta.
+            var browser = new BrowserMix(7, timbres);
+            int clock = 0, until = 0;
+            const int frame = MixRate / 60;
+            void Advance(int samples, double attack = 0)
+            {
+                int prior = clock / 128 * 128;
+                clock += samples;
+                int now = clock / 128 * 128;
+                double lead = Math.Max(0, until - now) / (double)MixRate;
+                browser.Begin(default, lead, (now - prior) / (double)MixRate);
+                if (attack > 0) Require(browser.Emit(new SoundContact(Cue.Thrust, default, 0)), "lost strike");
+                browser.Render(out int count, out int overlap);
+                if (attack > 0)
+                {
+                    double delay = lead - overlap / (double)MixRate;
+                    Require(browser.Unchanged(overlap) == 0 && overlap > 0 &&
+                            delay >= attack - .0001 && delay <= attack + .0201,
+                        $"isolated stalls delayed the strike by {delay * 1000:F1} ms");
+                }
+                if (count > 0) until = Math.Max(until, now + MixRate / 200) + count - overlap;
+                browser.Submitted(1);
+            }
+            for (int i = 0; i < 60; ++i) Advance(frame);
+            Advance(11 * MixRate / 100);
+            for (int i = 0; i < 480; ++i) Advance(frame, attack: i == 300 ? .040 : 0);
+            Require(until - clock >= 155 * MixRate / 1000, "missed the second isolated gap");
+            Advance(15 * MixRate / 100);
+            for (int i = 0; i < 14 * 60; ++i) Advance(frame);
+            Require(until - clock < .075 * MixRate && browser.Dropped == 0, "intermittent reserve never cleared");
+
+            // A 24 ms callback was the only warning before a 69 ms gap
+            // during the four-player market watch. Keep new attacks close.
+            const int ms = MixRate / 1000;
+            Advance(24 * ms);
+            for (int i = 0; i < 3 * 60; ++i) Advance(frame, attack: i == 120 ? .032 : 0);
+            Require(until - clock >= 90 * ms && until - clock <= 130 * ms, "brief warning went unused");
+            Advance(69 * ms);
+
+            // In the recorded walk, stalls of 202, 314 and 295 ms were
+            // separated by 18 and 21 seconds. Recreate the intermittent
+            // load before a repeat. Stable frames in between stay short.
+            Advance(202 * ms);
+            for (int i = 0; i < 18 * 60; ++i) Advance(frame);
+            Require(until - clock < 75 * ms, "kept a large reserve on a smooth display");
+            void Repeat(int gap)
+            {
+                for (int i = 0; i < 12; ++i) Advance((i % 2 == 0 ? 24 : 27) * ms);
+                for (int i = 0; i < 12; ++i) Advance(21 * ms);
+                Advance(frame, attack: .060);
+                Require(until - clock >= (gap + 8) * ms, "recording stalled a second time without cover");
+                Advance(gap * ms);
+            }
+            Repeat(314);
+            for (int i = 0; i < 20 * 60; ++i) Advance(frame);
+            Repeat(295);
+            for (int i = 0; i < 25 * 60; ++i) Advance(frame);
+            for (int i = 0; i < 12; ++i) Advance((i % 2 == 0 ? 24 : 27) * ms);
+            Require(until - clock >= 160 * ms && until - clock <= 205 * ms && browser.Dropped == 0,
+                "past stalls left a long reserve behind");
         }
 
         static void MarketCadence(ContactTimbres timbres)
@@ -76,7 +142,13 @@ namespace Labyrinth.Checks
             {
                 new[] { 34, 38, 37, 38, 37, 38, 38, 38, 37, 38, 36, 38, 38, 37, 37, 35, 38, 38, 175 },
                 new[] { 38, 39, 40, 38, 39, 39, 39, 39, 37, 39, 40, 39, 38, 39, 39, 39, 39, 120 },
-                new[] { 24, 24, 25, 26, 28, 27, 26, 27, 28, 28, 28, 30, 27, 29, 27, 26, 29, 28, 27, 27, 31, 32, 30, 35, 85 }
+                new[] { 24, 24, 25, 26, 28, 27, 26, 27, 28, 28, 28, 30, 27, 29, 27, 26, 29, 28, 27, 27, 31, 32, 30, 35, 85 },
+                // Chromium on integrated graphics. A series of quick
+                // callbacks between stalls must not drain the sound.
+                new[] { 62, 20, 13, 21, 21, 27, 16, 11, 10, 43, 13, 10, 15,
+                    17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17,
+                    17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 174 },
+                new[] { 17, 17, 17, 19, 20, 20, 27, 19, 32, 19, 20, 26, 18, 17, 24, 143 }
             };
             foreach (var run in runs)
             foreach (int quantum in new[] { 1, 128 })
@@ -151,6 +223,8 @@ namespace Labyrinth.Checks
                 while (onset < 2 * frames && hear[onset] == bed[onset]) ++onset;
                 // The recorded call has a soft attack after its propagation delay.
                 int arrival = MixRate / 100;
+                Require(live.Unchanged(overlap) == arrival && control.Unchanged(otherOverlap) == otherOverlap,
+                    $"failed to retain the propagation delay for queued {kind}");
                 Require(frames == otherFrames && overlap == otherOverlap && wait >= .0599 && wait < .0801 &&
                     onset / 2 >= arrival && onset / 2 <= arrival + (kind == Cue.Call ? 2 : 0),
                     $"late {kind} was truncated before submission at {onset / 2}");

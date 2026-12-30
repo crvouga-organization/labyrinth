@@ -7,14 +7,14 @@ namespace Labyrinth.World
 {
     internal static partial class ChartCodec
     {
-        static int Count(BinaryReader r, int min, int max)
+        static int Count(BankReader r, int min, int max)
         {
             int n = r.ReadInt32();
             Check(n >= min && n <= max, "Count outside the bank budget");
             return n;
         }
 
-        static float Number(BinaryReader r, float min, float max)
+        static float Number(BankReader r, float min, float max)
         {
             float f = r.ReadSingle();
             Check(f >= min && f <= max, "Invalid measurement");
@@ -28,11 +28,11 @@ namespace Labyrinth.World
             Write(w, p.Center); Write(w, p.Outward); w.Write(p.Base); w.Write(p.HalfWidth);
         }
 
-        static Point PointAt(BinaryReader r, float bound = 1800) =>
+        static Point PointAt(BankReader r, float bound = 1800) =>
             new Point(Number(r, -bound, bound), Number(r, -bound, bound));
-        static Block BlockAt(BinaryReader r, float half = 10) =>
+        static Block BlockAt(BankReader r, float half = 10) =>
             new Block(PointAt(r), PointAt(r, half), Number(r, -60, 180));
-        static Portal PortalAt(BinaryReader r) =>
+        static Portal PortalAt(BankReader r) =>
             new Portal(PointAt(r, 96), PointAt(r, 1), Number(r, -60, 160), Number(r, 2, 2));
 
         static void WriteDistrict(BinaryWriter w, SurveyedIsland i)
@@ -92,7 +92,7 @@ namespace Labyrinth.World
             }
         }
 
-        static Reservation ReadReservation(BinaryReader r, Terrain land, Point origin)
+        static Reservation ReadReservation(BankReader r, Terrain land, Point origin)
         {
             int count = Count(r, Reservation.Required, Reservation.Limit);
             var bays = new Bay[count];
@@ -117,14 +117,14 @@ namespace Labyrinth.World
             return new Reservation(land, origin, bays);
         }
 
-        static Wharf ReadWharf(BinaryReader reader)
+        static Wharf ReadWharf(BankReader reader)
         {
             int side = reader.ReadSByte();
             Check(Math.Abs(side) <= 2, "Invalid wharf");
             return side == 0 ? default : new Wharf(Math.Sign(side), Math.Abs(side) == 2);
         }
 
-        static Plan ReadDistrict(BinaryReader r, Terrain land, Occupation ground, bool ports, bool wharves, bool davits)
+        static Plan ReadDistrict(BankReader r, Terrain land, Occupation ground, bool ports, bool wharves, bool davits)
         {
             var frame = new Geography(PointAt(r, Terrain.Extent), PointAt(r, 1));
             int offers = Count(r, 1, Terrain.Length * 128);

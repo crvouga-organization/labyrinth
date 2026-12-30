@@ -2,6 +2,8 @@ using System;
 using System.Buffers.Binary;
 using System.Globalization;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Contracts;
 using Labyrinth.Persistence;
 using Labyrinth.World;
@@ -60,6 +62,24 @@ namespace Labyrinth.Session
 
         internal static RoomCharts Read(ulong seed, byte[] bytes, bool? installed = null, string indexSha256 = null)
         {
+            var pair = Published(seed, bytes, installed, indexSha256);
+            if (pair != null) return pair;
+            var (first, next) = Surveyor.Islands(bytes, seed);
+            return new RoomCharts(first, next);
+        }
+
+        internal static async Task<RoomCharts> ReadAsync(ulong seed, byte[] bytes, string indexSha256, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            var pair = Published(seed, bytes, null, indexSha256);
+            if (pair != null) return pair;
+            var (first, next) = await Surveyor.IslandsAsync(bytes, seed, token);
+            return new RoomCharts(first, next);
+        }
+
+        // Only the current survey format needs the full bank reader.
+        static RoomCharts Published(ulong seed, byte[] bytes, bool? installed, string indexSha256)
+        {
             if (bytes == null || bytes.Length < 8 || bytes.Length > Rules.ChartLimit)
                 throw new InvalidDataException("Invalid voyage chart length.");
             bool collection = BinaryPrimitives.ReadUInt32LittleEndian(bytes) == Collection;
@@ -72,8 +92,7 @@ namespace Labyrinth.Session
                     var archive = ArchivePair.Read(bytes, seed);
                     return new RoomCharts(archive.First, archive.Second);
                 }
-                var (first, next) = Surveyor.Islands(bytes, seed);
-                return new RoomCharts(first, next);
+                return null;
             }
 
             using var reader = RoomWire.Reader(bytes);

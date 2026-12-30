@@ -115,6 +115,21 @@ namespace Labyrinth.World
                 ((a.Rock - a.Bed) * u + (b.Rock - b.Bed) * v + (c.Rock - c.Bed) * w) * 0.01f);
         }
 
+        // Both reads use the same natural triangle, including river banks.
+        static float Elevation(in Earth a, in Earth b, in Earth c, float u, float v, float w, out float water)
+        {
+            float y = (a.Bed * u + b.Bed * v + c.Bed * w) * 0.01f;
+            water = (a.Stage * u + b.Stage * v + c.Stage * w) * 0.01f;
+            return y;
+        }
+
+        internal float Elevation(Point p, out float water)
+        {
+            if (!Inside(p)) { water = Offshore.Water; return Offshore.Y; }
+            Facet(p, out int i, out int j, out int k, out float u, out float v, out float w);
+            return Elevation(Cells[i], Cells[j], Cells[k], u, v, w, out water);
+        }
+
         internal Surface Sample(Point p, bool levelsOnly = false)
         {
             if (!Inside(p)) return Offshore;
@@ -122,8 +137,7 @@ namespace Labyrinth.World
             ref readonly Earth a = ref Cells[i];
             ref readonly Earth b = ref Cells[j];
             ref readonly Earth c = ref Cells[k];
-            float y = (a.Bed * u + b.Bed * v + c.Bed * w) * 0.01f;
-            float water = (a.Stage * u + b.Stage * v + c.Stage * w) * 0.01f;
+            float y = Elevation(a, b, c, u, v, w, out float water);
             if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
             return new Surface(y, water,
                 (a.Moisture * u + b.Moisture * v + c.Moisture * w) / 255,
@@ -163,7 +177,24 @@ namespace Labyrinth.World
     internal sealed class Occupation
     {
         internal const int Edge = 16, TileArea = Edge * Edge;
-        internal readonly Dictionary<int, Change[]> Tiles = new Dictionary<int, Change[]>();
+        // Keep the same keys and enumeration for the compiler and chart.
+        // A grade needs the same few rows millions of times. Each occupied
+        // row adds 256 references to the original tiles, no copied samples.
+        readonly Dictionary<int, Change[]> tiles = new Dictionary<int, Change[]>();
+        readonly Change[][][] rows = new Change[256][][];
+        internal IReadOnlyDictionary<int, Change[]> Tiles => tiles;
+
+        internal void SetTile(int key, Change[] tile)
+        {
+            tiles[key] = tile;
+            (rows[key >> 8] ??= new Change[256][])[key & 255] = tile;
+        }
+
+        // A trial road can be taken up again before the survey is sealed.
+        internal void RemoveTile(int key)
+        {
+            if (tiles.Remove(key)) rows[key >> 8][key & 255] = null;
+        }
 
         internal static int Key(int x, int z) => ((z >> 4) + 128) * 256 + (x >> 4) + 128;
         static int Local(int x, int z) => (z & 15) * Edge + (x & 15);
@@ -171,18 +202,26 @@ namespace Labyrinth.World
         internal ref Change Edit(int x, int z)
         {
             int key = Key(x, z);
-            if (!Tiles.TryGetValue(key, out var tile)) Tiles.Add(key, tile = new Change[TileArea]);
+            if (!tiles.TryGetValue(key, out var tile)) SetTile(key, tile = new Change[TileArea]);
             return ref tile[Local(x, z)];
         }
 
-        Change Get(int x, int z) => Tiles.TryGetValue(Key(x, z), out var t) ? t[Local(x, z)] : default;
+        // Grade limits both coordinates to the interior of the chart,
+        // including the extra samples on the far side of each metre.
+        Change[] Tile(int x, int z) => rows[(z >> 4) + 128]?[(x >> 4) + 128];
+        Change Get(int x, int z) => Tile(x, z) is Change[] t ? t[Local(x, z)] : default;
 
-        internal Surface Apply(Surface s, Point p, bool levelsOnly = false)
+        // Keep the two scalar levels until the last ground operation.
+        // The courts need millions of heights without wear or cover.
+        internal bool Grade(Point p, ref float y, ref float water, bool levelsOnly,
+                            out float wear, out float clear)
         {
-            if (MathF.Abs(p.X) > 1800 || MathF.Abs(p.Z) > 1800) return s;
+            wear = clear = 0;
+            if (!(MathF.Abs(p.X) <= 1800 && MathF.Abs(p.Z) <= 1800)) return false;
             int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Z);
-            if (!Tiles.TryGetValue(Key(x, z), out var tile) && (x & 15) != 15 && (z & 15) != 15)
-                return s;
+            var tile = Tile(x, z);
+            if (tile == null && (x & 15) != 15 && (z & 15) != 15)
+                return false;
             Triangle(p.X - x, p.Z - z, Edge, out int side, out float u, out float v, out float w);
             Change a, b, c;
             if ((x & 15) != 15 && (z & 15) != 15)
@@ -196,11 +235,19 @@ namespace Labyrinth.World
                 b = side == 1 ? Get(x + 1, z) : Get(x, z + 1);
                 c = Get(x + 1, z + 1);
             }
-            float y = s.Y + (a.Rise * u + b.Rise * v + c.Rise * w) * 0.01f;
-            float water = s.Water + (a.WaterRise * u + b.WaterRise * v + c.WaterRise * w) * 0.01f;
+            y += (a.Rise * u + b.Rise * v + c.Rise * w) * 0.01f;
+            water += (a.WaterRise * u + b.WaterRise * v + c.WaterRise * w) * 0.01f;
+            if (levelsOnly) return true;
+            wear = (a.Wear * u + b.Wear * v + c.Wear * w) / 255;
+            clear = (a.Clear * u + b.Clear * v + c.Clear * w) / 255;
+            return true;
+        }
+
+        internal Surface Apply(Surface s, Point p, bool levelsOnly = false)
+        {
+            float y = s.Y, water = s.Water;
+            if (!Grade(p, ref y, ref water, levelsOnly, out float wear, out float clear)) return s;
             if (levelsOnly) return new Surface(y, water, 0, 0, 0, 0, 0, default);
-            float wear = (a.Wear * u + b.Wear * v + c.Wear * w) / 255;
-            float clear = (a.Clear * u + b.Clear * v + c.Clear * w) / 255;
             return new Surface(y, water, s.Moisture, s.Fertility, s.Flood,
                                s.Cover * (1 - clear), wear, s.Flow);
         }

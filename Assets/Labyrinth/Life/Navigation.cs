@@ -64,6 +64,34 @@ namespace Labyrinth.Life
         public void Reset()
         {
             Count = Index = Retry = Stalled = Replan = 0;
+            blocked = default;
+        }
+
+        // Walkers waiting at the same entrance should not evict one
+        // another's failed search. This scratch belongs to one path,
+        // never to a checkpoint or the next island.
+        readonly Neighbour[] bystanders = new Neighbour[Rules.Crew];
+        (PedestrianSearch On, Point From, Point Goal, float Reach, float Radius,
+            float Walk, float FirstSkipped, int Count) blocked;
+
+        public bool StillBlocked(PedestrianSearch on, Point from, Point goal, float reach, float radius,
+                                 float walk, ReadOnlySpan<Neighbour> crowd)
+        {
+            if (blocked.On != on || blocked.Count != crowd.Length || !blocked.From.Equals(from) ||
+                !blocked.Goal.Equals(goal) || blocked.Reach != reach || blocked.Radius != radius ||
+                !(walk == blocked.Walk || walk > blocked.Walk && walk + reach < blocked.FirstSkipped))
+                return false;
+            for (int i = 0; i < crowd.Length; i++)
+                if (!bystanders[i].At.Equals(crowd[i].At) || bystanders[i].Space != crowd[i].Space)
+                    return false;
+            return true;
+        }
+
+        public void WaitAt(PedestrianSearch on, Point from, Point goal, float reach, float radius,
+                           float walk, float firstSkipped, ReadOnlySpan<Neighbour> crowd)
+        {
+            crowd.CopyTo(bystanders);
+            blocked = (on, from, goal, reach, radius, walk, firstSkipped, crowd.Length);
         }
     }
 
@@ -84,23 +112,16 @@ namespace Labyrinth.Life
         // prices the same loaded leg and walk home on successive ticks.
         // Only an empty-street estimate is stable on this mounted ground.
         // A person's actual route still sees every shoulder in its way.
-        readonly Dictionary<(Point From, Point To, float Reach, float Radius), float> distances =
-            new Dictionary<(Point, Point, float, float), float>(128);
+        const int Estimates = 128;
+        readonly Dictionary<(Point From, Point To, float Reach, float Radius), (float Metres, int First, int Count)> distances =
+            new Dictionary<(Point, Point, float, float), (float, int, int)>(Estimates);
+        readonly Point[] bends = new Point[4 * Estimates];
+        int used;
         readonly Node[] nodes = new Node[Limit];
         readonly int[] heap = new int[Limit];
         int size, count;
         (Point From, Point Goal, float Reach, float Radius)? lastMiss;
-        readonly Neighbour[] bystanders = new Neighbour[Rules.Crew];
-        (Point From, Point Goal, float Reach, float Radius, float Walk, float FirstSkipped, int Count)? blocked;
         float firstSkipped;
-
-        bool SameBystanders(ReadOnlySpan<Neighbour> crowd)
-        {
-            for (int i = 0; i < crowd.Length; i++)
-                if (!bystanders[i].At.Equals(crowd[i].At) || bystanders[i].Space != crowd[i].Space)
-                    return false;
-            return true;
-        }
 
         struct Node
         {
@@ -240,13 +261,18 @@ namespace Labyrinth.Life
         public float Metres(Point from, Point goal, float reach, float radius)
         {
             var key = (from, goal, reach, radius);
-            if (distances.TryGetValue(key, out float metres)) return metres;
-            metres = Plan(forecast, from, goal, reach, radius, default, 0)
+            if (distances.TryGetValue(key, out var known)) return known.Metres;
+            float metres = Plan(forecast, from, goal, reach, radius, default, 0)
                 ? Length(forecast, from) : float.PositiveInfinity;
-            // Moving starts are one-off queries. Bound their lifetime here,
-            // independently of the village checkpoint and the length of a day.
-            if (distances.Count >= 128) distances.Clear();
-            distances.Add(key, metres);
+            // Save bends only when the estimated walk needs them. A direct
+            // step is cheap to test and the estimate still fits if we run
+            // out of room. Reclaim both together.
+            if (distances.Count >= Estimates) { distances.Clear(); used = 0; }
+            int n = forecast.Count;
+            if (n < 2 || n > bends.Length - used) n = 0;
+            else Array.Copy(forecast.Points, 0, bends, used, n);
+            distances.Add(key, (metres, used, n));
+            used += n;
             return metres;
         }
 
@@ -301,7 +327,7 @@ namespace Labyrinth.Life
         // the last few metres to a shelf as on a short bypass en route.
         bool RefinePass(Footpath path, Point from, Point goal, float reach, float radius,
                         ReadOnlySpan<Neighbour> crowd, int stalled, float maxWalk = float.PositiveInfinity) =>
-            stalled >= Rules.Hz / 2 && Search(path, from, goal, reach, radius, crowd, 0.25f, 640, maxWalk);
+            stalled >= Rules.Hz / 2 && Search(path, from, goal, reach, radius, crowd, 0.25f, LocalCells, maxWalk);
 
         // Before crossing open country to a distant goal, try the road the
         // walker is already standing on. Recheck every bend and the approach.
@@ -352,6 +378,19 @@ namespace Labyrinth.Life
             // nor waiting time changes the route budget or the tested edges.
             if (crowd.IsEmpty && lastMiss is { } miss && miss.From.Equals(from) &&
                 miss.Goal.Equals(goal) && miss.Reach == reach && miss.Radius == radius) return false;
+            // A worker may have just measured this walk. Copy its turns
+            // so passing a neighbour can change them on this path alone.
+            if (crowd.IsEmpty && path != forecast &&
+                distances.TryGetValue((from, goal, reach, radius), out var estimate))
+            {
+                if (estimate.Metres == float.PositiveInfinity) return false;
+                if (estimate.Count > 0)
+                {
+                    Array.Copy(bends, estimate.First, path.Points, 0, estimate.Count);
+                    path.Count = estimate.Count;
+                    return true;
+                }
+            }
             Point end = Approach(from, goal, reach);
             if (Open(from, end, radius, crowd))
             {
@@ -385,16 +424,12 @@ namespace Labyrinth.Life
             // A visitor can stand beside this worker for several retries.
             // Recheck quick approaches and the detour allowance first. Only
             // remember a full search with the same stationary obstacles.
-            bool stationary = budget == Limit && !crowd.IsEmpty && crowd.Length <= bystanders.Length;
+            bool stationary = budget == Limit && !crowd.IsEmpty && crowd.Length <= Rules.Crew;
             if (stationary)
             {
                 foreach (var other in crowd)
                     if (other.Moving) { stationary = false; break; }
-                if (stationary && blocked is { } prior && prior.Count == crowd.Length &&
-                    prior.From.Equals(from) && prior.Goal.Equals(goal) && prior.Reach == reach &&
-                    prior.Radius == radius && maxWalk >= prior.Walk &&
-                    (prior.Walk == maxWalk || maxWalk + reach < prior.FirstSkipped) &&
-                    SameBystanders(crowd)) return false;
+                if (stationary && path.StillBlocked(this, from, goal, reach, radius, maxWalk, crowd)) return false;
             }
             // A larger detour allowance changes a failed search only
             // when it admits a cell we skipped. Keep the nearest such
@@ -427,18 +462,65 @@ namespace Labyrinth.Life
                 routed = RefinePass(path, from, goal, reach, radius, crowd, path.Stalled, maxWalk);
             if (!routed && crowd.IsEmpty) lastMiss = (from, goal, reach, radius);
             if (!routed && stationary)
-            {
-                crowd.CopyTo(bystanders);
-                blocked = (from, goal, reach, radius, maxWalk, firstSkipped, crowd.Length);
-            }
+                path.WaitAt(this, from, goal, reach, radius, maxWalk, firstSkipped, crowd);
             if (!routed || crowd.Length == 0 || Length(path, from) <= maxWalk) return routed;
             path.Index = path.Count = 0;
             return false;
         }
 
+        const float LastStep = 1.3f;
+        const int LocalCells = 640;
+
+        // A queue can seal a small court while the bank outside is wide
+        // open. Start at every possible last step of this same grid and
+        // follow incoming edges. A worker can step out of an overlap even
+        // when the opposite step would be blocked. Ignore cost and detour
+        // limits here. Only an exhausted search can rule out the walk.
+        bool CutOff(Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd, float spacing)
+        {
+            byCell.Clear();
+            size = count = 0;
+            int cx = (int)((goal.X - from.X) / spacing), cz = (int)((goal.Z - from.Z) / spacing);
+            // Include a cell on either side for the rounding of the centre.
+            int half = 1 + (int)MathF.Ceiling((LastStep + reach) / spacing);
+            for (int z = cz - half; z <= cz + half; z++)
+            for (int x = cx - half; x <= cx + half; x++)
+            {
+                Point at = from + new Point(x * spacing, z * spacing);
+                if (at.Distance(goal) >= LastStep + reach ||
+                    !Open(at, Approach(at, goal, reach), radius, crowd)) continue;
+                if (x == 0 && z == 0) return false;
+                int id = Add(x, z, at);
+                nodes[id].Slot = -1;
+                heap[size++] = id;
+            }
+            // Reuse the frontier as a queue. For a larger area, leave
+            // route choice and ordering entirely to the forward search.
+            for (int head = 0; head < size; head++)
+            {
+                if (count >= LocalCells) return false;
+                ref readonly Node here = ref nodes[heap[head]];
+                for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dz == 0) continue;
+                    int x = here.X + dx, z = here.Z + dz;
+                    int id = Add(x, z, from + new Point(x * spacing, z * spacing));
+                    ref Node prior = ref nodes[id];
+                    if (prior.Slot == -1 || !Open(prior.Stance, here.Stance, radius, crowd)) continue;
+                    if (x == 0 && z == 0) return false;
+                    prior.Slot = -1;
+                    heap[size++] = id;
+                }
+            }
+            return true;
+        }
+
         bool Search(Footpath path, Point from, Point goal, float reach, float radius, ReadOnlySpan<Neighbour> crowd,
                     float spacing, int budget, float maxWalk = float.PositiveInfinity, int roadAfter = Limit)
         {
+            if (!crowd.IsEmpty && budget >= LocalCells && spacing >= .25f && reach <= 1 && from.Distance(goal) <= 18 &&
+                CutOff(from, goal, reach, radius, crowd, spacing)) return false;
             byCell.Clear();
             size = count = 0;
             int start = Add(0, 0, from);
@@ -467,7 +549,7 @@ namespace Labyrinth.Life
                         continue;
                     }
                 }
-                if (remaining < 1.3f + reach)
+                if (remaining < LastStep + reach)
                 {
                     Point end = Approach(at.At, goal, reach);
                     if (Open(at.At, end, radius, crowd))

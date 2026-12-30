@@ -17,16 +17,16 @@ namespace Labyrinth.Player
         readonly Camera camera;
         readonly GameObject node;
         readonly Mesh mesh;
+        readonly VertexAttributeDescriptor[] layout;
+        WildBuffers buffers;
 
         public WildlifeView(WildBatch batch, Material surface, VertexAttributeDescriptor[] layout, Camera camera)
         {
             this.batch = batch;
             this.camera = camera;
+            this.layout = layout;
             mesh = new Mesh { name = "Wildlife" };
             mesh.MarkDynamic();
-            mesh.SetVertexBufferParams(batch.Frames.Length, layout);
-            mesh.SetIndexBufferParams(batch.Indices.Length, IndexFormat.UInt16);
-            mesh.subMeshCount = 1;
             node = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
             node.SetActive(false);
             node.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -50,8 +50,16 @@ namespace Labyrinth.Player
             var bounds = new Bounds();
             bounds.SetMinMax(new Vector3(lo.X, lo.Y, lo.Z), new Vector3(hi.X, hi.Y, hi.Z));
             const MeshUpdateFlags flags = MeshUpdateFlags.DontRecalculateBounds;
+            bool resized = buffers.Fit(batch.Count, batch.IndexCount, batch.Frames.Length, batch.Indices.Length);
+            if (resized)
+            {
+                mesh.Clear(false);
+                mesh.SetVertexBufferParams(buffers.Vertices, layout);
+                mesh.SetIndexBufferParams(buffers.Indices, IndexFormat.UInt16);
+            }
             mesh.SetVertexBufferData(batch.Frames, 0, 0, batch.Count, 0, flags);
-            if (batch.Changed)
+            // Replacing the buffers loses even an unchanged coat and index list.
+            if (resized || batch.Changed)
             {
                 mesh.SetVertexBufferData(batch.Coats, 0, 0, batch.Count, 1, flags);
                 mesh.SetIndexBufferData(batch.Indices, 0, 0, batch.IndexCount, flags);

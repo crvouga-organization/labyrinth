@@ -45,6 +45,9 @@ namespace Labyrinth.Rendering
             public CobbleCorner[] Cobbles = Array.Empty<CobbleCorner>();
             public ushort[] CobbleFaces = Array.Empty<ushort>();
             public V Low, High;
+            // Both the camera and the skyline must leave room for heaving water.
+            public V DrawLow => Low - .1f * V.UnitY;
+            public V DrawHigh => High + .1f * V.UnitY;
         }
 
         const int Columns = 11;
@@ -427,9 +430,12 @@ namespace Labyrinth.Rendering
             piece.CobbleFaces = faces;
         }
 
-        internal static Piece Finish(List<BrookCorner> corners, List<ushort> faces)
+        internal static Piece Finish(List<BrookCorner> corners, List<ushort> faces) =>
+            Finish(corners.ToArray(), faces.ToArray());
+
+        internal static Piece Finish(BrookCorner[] corners, ushort[] faces)
         {
-            var piece = new Piece { Corners = corners.ToArray(), Faces = faces.ToArray(), Low = new V(1e9f), High = new V(-1e9f) };
+            var piece = new Piece { Corners = corners, Faces = faces, Low = new V(1e9f), High = new V(-1e9f) };
             foreach (var c in piece.Corners)
             {
                 piece.Low = V.Min(piece.Low, c.Position);

@@ -85,13 +85,18 @@ namespace Labyrinth.Player
         {
             var controls = voyage.Controls;
             var k = Keyboard.current;
-            Buttons keys = Buttons.None;
+            Buttons keys = Buttons.None, taps = Buttons.None;
             if (k != null)
             {
-                if (k.wKey.isPressed) keys |= Buttons.W;
-                if (k.aKey.isPressed) keys |= Buttons.A;
-                if (k.sKey.isPressed) keys |= Buttons.S;
-                if (k.dKey.isPressed) keys |= Buttons.D;
+                void Move(UnityEngine.InputSystem.Controls.KeyControl key, Buttons bit)
+                {
+                    if (key.isPressed) keys |= bit;
+                    else if (key.wasPressedThisFrame) taps |= bit;
+                }
+                Move(k.wKey, Buttons.W);
+                Move(k.aKey, Buttons.A);
+                Move(k.sKey, Buttons.S);
+                Move(k.dKey, Buttons.D);
                 if (k.leftShiftKey.isPressed || k.rightShiftKey.isPressed) keys |= Buttons.Run;
                 if (k.eKey.wasPressedThisFrame) keys |= Buttons.E;
                 if (k.qKey.wasPressedThisFrame) keys |= Buttons.Q;
@@ -116,10 +121,10 @@ namespace Labyrinth.Player
             if (mode == 0 || mode != pointerMode) delta = Vector2.zero;
             pointerMode = mode;
             keys |= Clicks(mode == 2, controls.Slot);
-            controls.Sample(true, keys, delta.x, delta.y, preferences, voyage.Current);
+            controls.Sample(true, keys, delta.x, delta.y, preferences, voyage.Current, taps);
 #else
             keys |= Clicks(Cursor.lockState == CursorLockMode.Locked, controls.Slot);
-            controls.Sample(Cursor.lockState == CursorLockMode.Locked, keys, delta.x, delta.y, preferences, voyage.Current);
+            controls.Sample(Cursor.lockState == CursorLockMode.Locked, keys, delta.x, delta.y, preferences, voyage.Current, taps);
 #endif
         }
     }

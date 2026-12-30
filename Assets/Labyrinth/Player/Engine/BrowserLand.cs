@@ -10,31 +10,27 @@ using UnityEngine;
 
 namespace Labyrinth.Player
 {
-    // One island shaped between frames. A browser gives the player a single
-    // thread, so the work rests whenever its share of the frame is spent.
-    internal sealed class BrowserLand : IDisposable
+    // One island on the loading page. Return to the browser between
+    // batches on the same thread, with the scene's cancellation token.
+    internal sealed class BrowserLand
     {
-        readonly CancellationTokenSource stop = new CancellationTokenSource();
-        readonly Func<double> share; // seconds of work in this frame
-
-        public readonly IIsland Island;
         public readonly List<Chunk> Chunks = new List<Chunk>();
         public readonly WildSupports Supports = new WildSupports();
         public WildlifeRoutes Routes { get; private set; }
         public DistrictModels Models { get; private set; }
-        public Task Done { get; }
 
-        public BrowserLand(IIsland island, IngredientLibrary library, Func<double> share)
+        public async Task Shape(IIsland island, IngredientLibrary library, Func<double> share, CancellationToken token, bool waterSheet)
         {
-            Island = island;
-            this.share = share;
-            Done = Shape(library, stop.Token);
-        }
-
-        async Task Shape(IngredientLibrary library, CancellationToken token)
-        {
-            // Every Task.Yield resumes on another Web player loop.
-            await Task.Yield();
+            // Starting in Update, the first continuation can still run
+            // before this frame draws. Present the loading page first.
+            int opening = Time.frameCount;
+            do
+            {
+                await Task.Yield();
+                token.ThrowIfCancellationRequested();
+            }
+            while (Time.frameCount == opening);
+            PageMemory.StartWork();
             double resume = Time.realtimeSinceStartupAsDouble, spend = share();
             bool Spent() => Time.realtimeSinceStartupAsDouble - resume >= spend || PageMemory.Due();
             async Task Rest()
@@ -44,31 +40,45 @@ namespace Labyrinth.Player
                 token.ThrowIfCancellationRequested();
                 resume = Time.realtimeSinceStartupAsDouble;
                 spend = share();
+                PageMemory.StartWork();
             }
-            token.ThrowIfCancellationRequested();
-            Routes = WildlifeRoutes.For(Island, token);
-            // The ground asks where the brooks run.
-            foreach (var _ in Brook.Steps(Island)) if (Spent()) await Rest();
-            Models = EarlyMeshes.Cut(Island, library);
-            foreach (var batch in District.Steps(Island, library, groupByStreet: true, wildlife: Routes, supports: Supports, undergrowth: false))
+            // The ground and the drinking pools of displaced colonies
+            // can both ask where the brooks run.
+            foreach (var _ in Swell.Steps(island))
+                if (Spent()) { PageMemory.Measure("waterways"); await Rest(); }
+            foreach (var _ in Brook.Steps(island))
+                if (Spent()) { PageMemory.Measure("waterways"); await Rest(); }
+            PageMemory.Measure("waterways");
+            if (Spent()) await Rest();
+
+            foreach (var _ in WildlifeRoutes.Steps(island, token))
+                if (Spent()) { PageMemory.Measure("routes"); await Rest(); }
+            Routes = WildlifeRoutes.For(island, token);
+            PageMemory.Measure("routes");
+            if (Spent()) await Rest();
+            foreach (var _ in Woods.Steps(island))
+                if (Spent()) { PageMemory.Measure("woods"); await Rest(); }
+            PageMemory.Measure("woods");
+            if (Spent()) await Rest();
+
+            Models = EarlyMeshes.Cut(island, library);
+            foreach (var batch in District.Steps(island, library, groupByStreet: true, wildlife: Routes,
+                supports: Supports, undergrowth: false, waterSheet: waterSheet))
             {
                 if (batch != null)
-                    foreach (var chunk in District.VisibleSections(batch))
+                    foreach (var chunk in District.VisibleSteps(batch))
                     {
+                        if (Spent()) { PageMemory.Measure("district"); await Rest(); }
+                        if (chunk == null) continue;
                         Chunks.Add(chunk);
-                        foreach (var _ in Models.Steps(chunk)) if (Spent()) await Rest();
+                        PageMemory.Measure("district");
+                        foreach (var _ in Models.Steps(chunk))
+                            if (Spent()) { PageMemory.Measure("meshes"); await Rest(); }
+                        PageMemory.Measure("meshes");
                     }
-                if (Spent()) await Rest();
+                if (Spent()) { PageMemory.Measure("district"); await Rest(); }
             }
-        }
-
-        public void Dispose()
-        {
-            stop.Cancel();
-            stop.Dispose();
-            Models?.Dispose();
-            _ = Done.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            PageMemory.Measure("district");
         }
     }
 }

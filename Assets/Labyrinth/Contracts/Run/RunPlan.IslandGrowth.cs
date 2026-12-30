@@ -75,10 +75,10 @@ namespace Labyrinth.Contracts
 
         Point Face(Point p) => (Nearest(p) - p).Unit;
 
-        void GrowIsland(Pitches land, Dice dice)
+        IEnumerable<object> GrowIsland(Pitches land, Dice dice)
         {
             Card = Themes.Card(Theme);
-            if (island.Road.Count < 2) return;
+            if (roadLine.Length < 2) yield break;
             bool harbourFirst = island.Road[0].Distance(island.Port.Landing) <
                                 island.Road[island.Road.Count - 1].Distance(island.Port.Landing);
             Point From(float t, out Point ahead)
@@ -87,9 +87,6 @@ namespace Labyrinth.Contracts
                 if (!harbourFirst) ahead = -ahead;
                 return p;
             }
-            float length = 0;
-            for (int i = 1; i < island.Road.Count; i++) length += island.Road[i].Distance(island.Road[i - 1]);
-
             var country = new Country2();
             foreach (var s in spots)
             {
@@ -99,24 +96,29 @@ namespace Labyrinth.Contracts
             }
             foreach (var den in lairs) if (den.Bay < 0 && !den.Woken) { country.Taken.Add(den.At); land.Keep(den.At, 2.2f); }
 
-            Troubles(land, country, From, length);
-            int steps = Math.Max(24, (int)(length / 8));
+            Troubles(land, country, From, roadLength);
+            yield return null;
+            var distances = new[] { 9, 13, 18, 24, 31, 40 };
+            int steps = Math.Max(24, (int)(roadLength / 8));
             for (int k = 0; k <= steps; k++)
             {
+                if (k != 0 && k % 16 == 0) yield return null;
                 float t = .04f + .9f * k / steps;
                 Point road = From(t, out Point ahead);
                 for (int side = -1; side <= 1; side += 2)
-                foreach (int far in new[] { 9, 13, 18, 24, 31, 40 })
+                foreach (int far in distances)
                 {
                     Point p = road + ahead.Right * (side * far);
                     p = new Point(MathF.Round(p.X), MathF.Round(p.Z));
                     if (Maze.Contains(p) || p.Distance(island.Port.Center) < 24 || !Apart(p, 2.4f) || !land.Clear(p, 1.9f)) continue;
-                    country.Free.Add((p, t, island.Sample(p).Y, land.Stems(p, 11)));
+                    country.Free.Add((p, t, land.Level(p, out _), land.Stems(p, 11)));
                 }
             }
 
             Company(land, dice);
-            Work(land, country, dice, length);
+            yield return null;
+            Work(land, country, dice, roadLength);
+            yield return null;
             Landmarks(land, country, dice);
             for (int i = 0; i < 2; i++)
                 if (Take(land, country, dice, Lie.Any, 8, .6f, out var stone, out var trail))
@@ -125,10 +127,12 @@ namespace Labyrinth.Contracts
                     trails.Add(trail);
                 }
             Dangers(land, country, dice, From);
+            yield return null;
             Hides(land, dice, From);
             Nights(dice);
             Overgrow(dice);
-            FitCreel(land);
+            yield return null;
+            foreach (var _ in FitCreel(land)) yield return null;
             WriteBook(dice);
             book[(int)Talk.Quint] = RunStory.Stall;
         }

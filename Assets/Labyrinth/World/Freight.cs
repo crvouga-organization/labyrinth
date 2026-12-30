@@ -421,7 +421,7 @@ namespace Labyrinth.World
                 if (!Loaded(before, a) || !Loaded(a, b) || !Loaded(b, after))
                 {
                     foreach (var node in patch) plan.Ground.Edit(node.x, node.z).Rise = 0;
-                    foreach (int key in added) plan.Ground.Tiles.Remove(key);
+                    foreach (int key in added) plan.Ground.RemoveTile(key);
                     return false;
                 }
                 Point middle = (a + b) * 0.5f;

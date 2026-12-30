@@ -109,19 +109,31 @@ Shader "Labyrinth/Tide and Timber"
             return p.y - GroundAt(p.xz) - _LabHaze.w < .2 ? deep : 0;
         }
 
-        float3 Displaced(InputVertex v, uint family, out float2 waveDirection)
+        float3 Displaced(InputVertex v, uint family)
         {
             float3 p = TransformObjectToWorld(v.position.xyz);
-            waveDirection = 0;
-            if (family == 4 && v.surface.x > 0)
+            // Keep this test separate from the cloth tag. In WebGL the
+            // combined predicates could require a slab to be cloth too.
+            #if !defined(_FOLIAGE)
+                [branch] if (Worn(v, family))
+                {
+                    p.y -= Buried(p);
+                    return p;
+                }
+            #endif
+            // Most of the district is rigid. Skip both sets of wind waves
+            // for it, including in the depth pass and every shadow map.
+            [branch] if (family == 4u && v.surface.x > 0)
             {
                 float phase = dot(p.xz, float2(0.19, 0.14)) - _Weather.w * 1.37;
                 float flex = 0.085 * sin(phase + p.y * 0.4) + 0.026 * sin(3.11 * phase + p.y * 1.8);
                 p.xz += SwellDirection() * flex * v.surface.x * saturate(length(_Weather.xy) / 8);
+                return p;
             }
             // A travelling ripple grows towards the pennant points. The hoist
             // stays fixed. Body vertices carry bind UVs and a negative tag.
-            if (family == 3 && v.surface.z == 0 && v.surface.x > 0)
+            [branch] if (family != 3u || v.surface.z != 0) return p;
+            if (v.surface.x > 0)
             {
                 float reach = v.surface.x;
                 float speed = saturate(length(_Weather.xy) * .1);
@@ -130,11 +142,8 @@ Shader "Labyrinth/Tide and Timber"
                 p.z += reach * (.073 * clamp(_Weather.y * .1, -1, 1) + billow * speed);
                 p.y += reach * (.053 * sin(phase * .83) * speed - .19 * (1 - speed));
             }
-            if (family == 3 && v.surface.z == 0 && (uint)round(v.surface.w * 255.0) == CORD)
+            if ((uint)round(v.surface.w * 255.0) == CORD)
                 p += TransformObjectToWorldNormal(v.normal) * Widened(p);
-            #if !defined(_FOLIAGE)
-                if (Worn(v, family)) p.y -= Buried(p);
-            #endif
             return p;
         }
 
@@ -214,8 +223,7 @@ Shader "Labyrinth/Tide and Timber"
             UNITY_SETUP_INSTANCE_ID(v);
             DistrictVaryings o;
             uint family = MaterialId(v);
-            float2 waveDirection;
-            o.world = Displaced(v, family, waveDirection);
+            o.world = Displaced(v, family);
             o.normal = TransformObjectToWorldNormal(v.normal);
             o.albedo = half4(SRGBToLinear(v.tint.rgb), 0);
             #if defined(_FOLIAGE)
@@ -292,8 +300,7 @@ Shader "Labyrinth/Tide and Timber"
         {
             UNITY_SETUP_INSTANCE_ID(v);
             DepthVaryings o;
-            float2 waveDirection;
-            float3 p = Displaced(v, MaterialId(v), waveDirection);
+            float3 p = Displaced(v, MaterialId(v));
             o.clip = TransformWorldToHClip(p);
             #if defined(_FOLIAGE)
                 o.card = PlantCard(v.surface.w, p);
@@ -423,14 +430,28 @@ Shader "Labyrinth/Tide and Timber"
             direct *= 1 - .63 * shade.b * cover;
         }
 
-        half4 DistrictFragment(DistrictVaryings i) : SV_Target
+        #if defined(_PLAIN) || defined(_PLANKS) || defined(_PAINTED) || defined(_IRON) || defined(_PLASTER) || defined(_CLOTH)
+            #define SIMPLE_SURFACE 1
+        #endif
+
+        half4 DistrictLight(DistrictVaryings i)
         {
             float3 p = i.world;
             float3 eye = _WorldSpaceCameraPos - p;
             float away = length(eye);
             eye /= max(1e-3, away);
             float3 n = normalize(i.normal);
-            uint family = i.coating & 7u;
+            #if defined(_PLANKS) || defined(_PAINTED)
+                uint family = 1u;
+            #elif defined(_IRON)
+                uint family = 2u;
+            #elif defined(_CLOTH)
+                uint family = 3u;
+            #elif defined(_PLASTER)
+                uint family = 0u;
+            #else
+                uint family = i.coating & 7u;
+            #endif
             half3 baseColor = i.albedo.rgb;
             half3 sheen = 0;
             Matter m;
@@ -468,9 +489,23 @@ Shader "Labyrinth/Tide and Timber"
                 half alpha = leaf.cover;
             #else
                 half alpha = 1;
-                uint kind = (i.coating >> 7u) & 15u, skin = (i.coating >> 11u) & 31u, saw = (i.coating >> 16u) & 31u;
-                uint bond = (i.coating >> 21u) & 3u;
-                #if defined(_PLAIN)
+                uint kind = (i.coating >> 7u) & 15u, saw = (i.coating >> 16u) & 31u;
+                // DistrictCorner.Coat agrees on all three vertices. Use the
+                // same Dress, contacts and light with a constant scan.
+                #if defined(_PLANKS)
+                    uint skin = SKIN_PLANKS + 1u, bond = 0u;
+                #elif defined(_PAINTED)
+                    uint skin = SKIN_PAINT + 1u, bond = 0u;
+                #elif defined(_IRON)
+                    uint skin = SKIN_IRON + 1u, bond = 0u;
+                #elif defined(_CLOTH)
+                    uint skin = SKIN_CLOTH + 1u, bond = 0u;
+                #elif defined(_PLASTER)
+                    uint skin = SKIN_PLASTER + 1u, bond = 0u;
+                #else
+                    uint skin = (i.coating >> 11u) & 31u, bond = (i.coating >> 21u) & 3u;
+                #endif
+                #if defined(SIMPLE_SURFACE)
                     uint body = 0u;
                 #else
                     uint body = (i.coating >> 4u) & 7u;
@@ -479,9 +514,26 @@ Shader "Labyrinth/Tide and Timber"
                 float3 du = ddx(i.local.xyz), dv = ddy(i.local.xyz);
                 float2 panel = float2(i.local.w, i.albedo.a);
                 float2 px = ddx(panel), py = ddy(panel);
+                // A recessed opening keeps the face normal. The wall around
+                // it takes the relief of its scan. Both need the same light.
+                #if defined(_PLASTER)
+                    const bool opening = false;
+                #else
+                    bool opening = family == 0u && kind == 3u && skin != 0u && body == 0u;
+                #endif
+                Clad c;
+                c.at = i.local.xyz; c.side = i.side; c.rise = i.rise;
+                c.dx = du; c.dy = dv;
+                c.panel = panel;
+                c.above = i.above;
+                c.away = away;
+                c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond; c.carved = (i.coating & (1u << 23u)) != 0u;
+                c.roofed = (i.coating & (1u << 24u)) != 0u;
+                c.world = p; c.normal = n;
+                c.dye = baseColor;
                 float direct = 1;
                 half wheel = 0;
-                #if !defined(_PLAIN)
+                #if !defined(SIMPLE_SURFACE)
                 if (body != 0u)
                 {
                     m.rough = Tailoring(i.local.xy, du.xy, dv.xy, dx, dy, body, family, n, baseColor, m.shelter);
@@ -492,9 +544,10 @@ Shader "Labyrinth/Tide and Timber"
                     m.through = .10 * cloth;
                 }
                 else if (kind == 9u && family == 0u)
-                    return half4(Develop(Through(Pane(p, n, eye, panel, saw, 1), p)), 1);
+                    return half4(Pane(p, n, eye, panel, saw, 1), 1);
                 else
                 #endif
+                #if !defined(_IRON)
                 if (kind == 15u && family == 2u)
                 {
                     // Open basins mirror the sky. A sharpening trough on
@@ -503,8 +556,8 @@ Shader "Labyrinth/Tide and Timber"
                     half covered = smoothstep(.62, .72, SAMPLE_TEXTURE2D_LOD(_LabShelter, sampler_LabShelter, uv, 0).r);
                     if (covered > 0 && CourtOf(p) != 0u) covered = 0;
                     float2 at = p.xz * 5 + _LabWind.w * float2(.05, .04);
-                    m.albedo = baseColor * (.20 + .25 * Patch(p.xz * 2.3));
-                    m.normal = n = normalize(n + float3(Patch(at) - .5, 0, Patch(at.yx + 3.7) - .5) * .035);
+                    m.albedo = baseColor * (.20 + .25 * SurfacePatch(p.xz * 2.3));
+                    m.normal = n = normalize(n + float3(SurfacePatch(at) - .5, 0, SurfacePatch(at.yx + 3.7) - .5) * .035);
                     m.shelter *= 1 - .48 * covered;
                     m.shine = .03 - .018 * covered;
                     // Use the diffuse room term once the roof fills the
@@ -512,24 +565,14 @@ Shader "Labyrinth/Tide and Timber"
                     m.rough = .10 + .60 * covered;
                     if (covered > 0) sheen += LampGlint(p, i.clip, n, eye) * covered;
                 }
-                else if (skin != 0u)
+                else
+                #endif
+                [branch] if (skin != 0u && !opening)
                 {
-                    #if !defined(_PLAIN)
+                    #if !defined(SIMPLE_SURFACE)
                         if ((i.coating & 8u) != 0u) wheel = Spray(p);
                     #endif
-                    Clad c;
-                    c.at = i.local.xyz; c.side = i.side; c.rise = i.rise;
-                    c.dx = du; c.dy = dv;
-                    c.panel = panel;
-                    c.above = i.above;
-                    c.away = away;
-                    c.skin = skin - 1u; c.kind = kind; c.cut = saw; c.bond = bond; c.carved = (i.coating & (1u << 23u)) != 0u;
-                    c.roofed = (i.coating & (1u << 24u)) != 0u;
-                    c.world = p; c.normal = n;
-                    c.dye = baseColor;
-                    [branch] if (kind == 3u && family == 0u)
-                        return half4(Develop(Through(Opening(c, px, py, eye, KeyShade(p, n), LampLight(p, i.clip, n, 1)), p)), 1);
-                    Clothed o = Dress(c, half3(wheel, 0, 0));
+                    Clothed o = Dress(c, px, py, half3(wheel, 0, 0));
                     // A coloured metal keeps its colour, where iron only mirrors the sky.
                     half most = max(o.albedo.r, max(o.albedo.g, o.albedo.b)), hue = saturate(1.6 - 1.6 * min(o.albedo.r, min(o.albedo.g, o.albedo.b)) / max(most, 1e-3) - .3);
                     m.albedo = o.albedo * (1 - .8 * o.metal * (1 - .6 * hue));
@@ -555,18 +598,23 @@ Shader "Labyrinth/Tide and Timber"
                 else if (family == 4u)
                 {
                     // Uncut broad leaves and waxy market fruit.
-                    half fleck = Patch(i.local.xz * 60 + i.local.y * float2(37, 48)) - .5;
+                    half fleck = SurfacePatch(i.local.xz * 60 + i.local.y * float2(37, 48)) - .5;
                     m.albedo = baseColor * (1 + fleck * .22) * (1 - .25 * soak);
                     m.rough = .42 + .14 * fleck - .2 * soak;
                     m.through = .5;
                 }
+                // Use the original geometric normal for shadow bias. Openings
+                // use the unit normal and admit light from behind the face.
+                half past = opening || family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0;
+                half key = KeyShade(p, opening ? n : i.normal, past);
+                half3 lamps = LampLight(p, i.clip, n, 1);
+                [branch] if (opening) return half4(Opening(c, px, py, eye, key, lamps), 1);
                 if (body == 0u && family <= 2u)
                 {
                     ContactShadow(p, i.normal.y, m.shelter, direct);
                     if (i.normal.y > .4) _Beside = Beside(p);
                 }
-                // Only cloth, leaves and skin still show light from behind them.
-                direct *= KeyShade(p, i.normal, family == 3u || family == 4u ? 1.1 : body == 1u ? .35 : 0);
+                direct *= key;
                 // Light that only just grazes a wall is stopped by its roughness
                 // before it reaches the bottom of a joint.
                 if (body == 0u && family <= 2u) direct *= smoothstep(0, .16, dot(i.normal, _LabSun.xyz));
@@ -574,7 +622,7 @@ Shader "Labyrinth/Tide and Timber"
                 float edge = 1 - saturate(dot(n, eye));
                 edge *= edge * edge;
                 half3 above = AmbientLight(float3(0, 1, 0), m.shelter);
-                #if !defined(_PLAIN)
+                #if !defined(SIMPLE_SURFACE)
                 if (body == 1u)
                 {
                     // Red light travels farther through skin at the terminator.
@@ -598,7 +646,6 @@ Shader "Labyrinth/Tide and Timber"
                 }
                 #endif
                 if (family == 3u) sheen += above * (.10 * edge) * m.albedo;
-                half3 lamps = LampLight(p, i.clip, n, 1);
                 // Sunlit ground lights the wall that stands on it. An upright
                 // face sees as much of the yard as of the sky.
                 if (body == 0u) sheen += m.albedo * _LabDown.rgb * (.5 * (1 - abs(n.y)) * m.shelter * (1 - .8 * m.shine));
@@ -615,7 +662,7 @@ Shader "Labyrinth/Tide and Timber"
                     half3 behind = Dome(float3(-eye.x, abs(eye.y), -eye.z), 2) * lerp(1, .8, saturate(eye.y * 25));
                     lit = lerp(behind, lit, lerp(1, .022 / (.022 + Widened(p)), open));
                 }
-                #if !defined(_PLAIN)
+                #if !defined(SIMPLE_SURFACE)
                 if (family == 5u)
                 {
                     // An open flame burns by day. A lantern waits for dusk. The
@@ -635,7 +682,14 @@ Shader "Labyrinth/Tide and Timber"
                 }
                 #endif
             #endif
-            return half4(Develop(Through(lit, p)), alpha);
+            return half4(lit, alpha);
+        }
+
+        // Share one haze and film response across panes, openings and walls.
+        half4 DistrictFragment(DistrictVaryings i) : SV_Target
+        {
+            half4 light = DistrictLight(i);
+            return half4(Develop(Through(light.rgb, i.world)), light.a);
         }
         ENDHLSL
 
@@ -651,7 +705,9 @@ Shader "Labyrinth/Tide and Timber"
             // _PLAIN is for meshes DistrictCorner.Plain accepts throughout.
             // It draws the same picture without carrying the water, glass and
             // skin code, which costs registers even where no pixel runs it.
-            #pragma multi_compile_local _ _FOLIAGE _PLAIN
+            #pragma multi_compile_local _ _FOLIAGE _PLAIN _PLANKS _IRON _PLASTER _PAINTED _CLOTH
+            #pragma multi_compile_fragment _ LABYRINTH_KEY_ONLY
+            #pragma multi_compile_fragment _ LABYRINTH_NO_DEPOSITS
             #pragma multi_compile_instancing
             #pragma multi_compile _ _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
@@ -662,6 +718,8 @@ Shader "Labyrinth/Tide and Timber"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             ColorMask 0
             // The bias shifts each face along its own normal, so two that meet
             // at an angle part, and the sun came through walls in rows of
@@ -681,8 +739,7 @@ Shader "Labyrinth/Tide and Timber"
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 DepthVaryings o;
-                float2 waveDirection;
-                float3 p = Displaced(v, MaterialId(v), waveDirection);
+                float3 p = Displaced(v, MaterialId(v));
                 float3 n = TransformObjectToWorldNormal(v.normal);
                 #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
                     float3 light = normalize(_LightPosition - p);

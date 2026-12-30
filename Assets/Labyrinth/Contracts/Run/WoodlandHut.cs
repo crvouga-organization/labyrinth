@@ -117,9 +117,9 @@ namespace Labyrinth.Contracts
             for (int i = -5; i <= 5; i++)
             for (int k = -5; k <= 5; k++)
             {
-                var sample = island.Sample(Here(.6f * i, .53f * k));
-                low = Min(low, sample.Y); high = Max(high, sample.Y);
-                if (sample.Depth > 0 || high - low > 1.05f) return null;
+                float y = land.Level(Here(.6f * i, .53f * k), out float water);
+                low = Min(low, y); high = Max(high, y);
+                if (water > y || high - low > 1.05f) return null;
             }
             float deck = high + .075f;
             for (int n = 0; n <= 4; n++)
@@ -129,10 +129,10 @@ namespace Labyrinth.Contracts
                 bool highStep = false;
                 for (int side = -1; side <= 1; side++)
                 {
-                    var s = island.Sample(Here(side * .64f, z + .29f));
-                    if (s.Depth > 0 || step < s.Y - .065f) return null;
-                    low = Min(low, s.Y);
-                    highStep |= step - s.Y > .195f;
+                    float y = land.Level(Here(side * .64f, z + .29f), out float water);
+                    if (water > y || step < y - .065f) return null;
+                    low = Min(low, y);
+                    highStep |= step - y > .195f;
                 }
                 if (highStep) continue;
                 // Neither the riser nor the level landing can be buried at
@@ -141,7 +141,7 @@ namespace Labyrinth.Contracts
                 for (int k = -2; k <= 2; k++)
                 {
                     Point p = Here(Reach * .5f * k, Depth + Skin / 2 + i * Tread);
-                    if (Max(island.Sample(p).Y, island.Sample(p - front * Tread).Y) > deck - Rise * i - .015f)
+                    if (Max(land.Level(p, out _), land.Level(p - front * Tread, out _)) > deck - Rise * i - .015f)
                         return null;
                 }
                 var hut = new WoodlandHut(at, front, deck, low - .18f, n);

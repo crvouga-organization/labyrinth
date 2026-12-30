@@ -8,6 +8,46 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckRouteSteps(WildlifeRoutes direct)
+        {
+            var island = new TrailIsland(GuideForm(Creature.Deer), population: 23);
+            using (var stop = new CancellationTokenSource())
+            using (var fit = WildlifeRoutes.Steps(island, stop.Token).GetEnumerator())
+            {
+                Require(fit.MoveNext(), "no pause in a fresh fit");
+                stop.Cancel();
+                bool refused = false;
+                try { fit.MoveNext(); }
+                catch (OperationCanceledException) { refused = true; }
+                Require(refused, "resumed a cancelled fit");
+            }
+            int steps = 0;
+            foreach (var _ in WildlifeRoutes.Steps(island)) ++steps;
+            Require(steps > 0, "a partial fit was published");
+            foreach (var _ in WildlifeRoutes.Steps(island)) Require(false, "rebuilt a finished fit");
+            var staged = WildlifeRoutes.For(island);
+            Require(staged.Ranges.Count == direct.Ranges.Count, "lost a colony between steps");
+            for (int i = 0; i < staged.Ranges.Count; i++)
+            {
+                var a = staged.Ranges[i]; var b = direct.Ranges[i];
+                Require(a.Slots == b.Slots, "lost a visitor between steps");
+                for (int t = 0; t < Rules.Day; t += 37)
+                for (int j = 0; j < a.Slots; j++)
+                {
+                    bool seen = a.ObserveSlot(t, j, out int visitor, out var pose);
+                    bool expected = b.ObserveSlot(t, j, out int other, out var prior);
+                    Require(seen == expected && (!seen || (visitor == other && pose.Equals(prior))),
+                            "staging changed a departure or contact");
+                }
+            }
+            var shared = new TrailIsland(GuideForm(Creature.Deer), population: 23);
+            using var paused = WildlifeRoutes.Steps(shared).GetEnumerator();
+            Require(paused.MoveNext(), "another island's fit was reused");
+            var first = WildlifeRoutes.For(shared);
+            Require(!paused.MoveNext() && ReferenceEquals(first, WildlifeRoutes.For(shared)),
+                    "a resumed fit replaced an already mounted one");
+        }
+
         // A passage record only changes pace on an unchanged fitted lane.
         // Prove that it leaves the stock pose alone when absent, that one
         // delay is the same lane at an earlier clock and that a damaged
@@ -44,6 +84,7 @@ namespace Labyrinth.Checks
             Console.WriteLine($"First drink at tick {sunny.start}, open {sunny.duration} ticks, shaded {shaded.duration}");
             var island = new TrailIsland(GuideForm(Creature.Deer), population: 23);
             var routes = WildlifeRoutes.For(island);
+            CheckRouteSteps(routes);
             Require(ReferenceEquals(routes, WildlifeRoutes.For(island)), "a second fit of one island object");
             Require(!ReferenceEquals(routes, WildlifeRoutes.For(new TrailIsland(GuideForm(Creature.Deer), population: 23))),
                     "equal seeds shared a mounted fit");

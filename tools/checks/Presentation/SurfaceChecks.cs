@@ -46,6 +46,33 @@ namespace Labyrinth.Checks
         // surfaces [--assets STREAMING_ASSETS INGREDIENT_DIGEST] [SEED ...]
         // With the finished art the houses and trees are the game's own, and
         // the land is looked at from afar too.
+        static void CheckSurfaceNoise()
+        {
+            // The shader samples texel centres, with Repeat across the
+            // origin. Compare with the old four explicit evaluations.
+            const int side = SurfaceNoise.Side;
+            byte[] table = SurfaceNoise.Table();
+            Require(side == 512 && table.Length == side * side, "surface noise coordinates");
+            static float Fraction(float f) => f - MathF.Floor(f);
+            static float Corner(int x, int y)
+            {
+                float a = Fraction(x * .1031f), b = Fraction(y * .1031f);
+                var q = new Vector3(a, b, a);
+                q += new Vector3(Vector3.Dot(q, new Vector3(b, a, a) + new Vector3(33.33f)));
+                return Fraction((q.X + q.Y) * q.Z);
+            }
+            float Read(int x, int y) => table[(x & (side - 1)) + (y & (side - 1)) * side] / 255f;
+            float worst = 0;
+            foreach (int y in new[] { -256, -231, -1, 0, 45, 209, 255 })
+            for (int x = -256; x < 256; ++x)
+            {
+                float value = Read(x, y);
+                worst = Math.Max(worst, Math.Abs(Corner(x, y) - value));
+                Require(value == Read(x - side, y + side), "surface noise changed on wrap");
+            }
+            Require(worst <= .501f / 255, $"surface noise lost more than half a byte step: {worst}");
+        }
+
         static void SurfaceChecks(string[] args)
         {
             IngredientLibrary library = null;
@@ -307,8 +334,13 @@ namespace Labyrinth.Checks
         // Stands for the graphics card. What arrives is known by its indices.
         sealed class Sent : ICarrier
         {
-            public object Carry(Shape shape) => shape.Faces.Length;
-            public void Drop(object carried) { }
+            public int Live { get; private set; }
+            public object Carry(Shape shape)
+            {
+                Live++;
+                return shape.Faces.Length;
+            }
+            public void Drop(object carried) => Live--;
         }
 
         // A browser sends each court off once it is cut, before anything grows
@@ -316,14 +348,47 @@ namespace Labyrinth.Checks
         // has to grow, and all of it has to be seen from the same places.
         static void SeeSent(MazeDrawing whole, RunPlan plan, IIsland island, IngredientLibrary library)
         {
-            var cut = new DistrictModels(island, library, new Sent());
+            // Cancel after one piece has reached the card, before the
+            // remaining parts of the same surface have been cut.
+            var hill = Hills(49, 1, 0);
+            var chunk = new Chunk(0, hill.Corners.Select(c => new Vertex(c.Position, c.Normal, 0x808080, 0)).ToArray(), hill.Faces);
+            var sent = new Sent();
+            using (var upload = new DistrictModels(island, library, sent))
+            {
+                using (var steps = upload.Steps(chunk).GetEnumerator())
+                {
+                    while (sent.Live == 0 && steps.MoveNext()) { }
+                    Require(sent.Live > 0 && upload.Left == 0, "the first upload did not precede the complete surface");
+                }
+                Require(sent.Live == 0 && upload.Left == 0, "cancelling a cut left pieces on the card");
+                foreach (var _ in upload.Steps(chunk)) { }
+                Require(sent.Live > 0 && upload.Left == 1, "a cancelled upload prevented a retry");
+            }
+            Require(sent.Live == 0, "discarding the district left a carried level or released it twice");
+            using var cut = new DistrictModels(island, library, new Sent());
             var maze = new MazeDrawing(plan, island);
-            foreach (var _ in maze.Steps(cut)) { }
             string where = $"seed {island.Seed}, sent while loading: ";
+            int seen = 0;
+            foreach (var _ in maze.Steps(cut))
+            {
+                while (seen + 1 < maze.Beds.Count)
+                {
+                    var bed = maze.Beds[seen];
+                    Require(bed.Core.Vertices.Capacity + bed.Core.Indices.Capacity +
+                            bed.Fine.Vertices.Capacity + bed.Fine.Indices.Capacity == 0,
+                            $"{where}court {seen} still holds its vertices when the next court arrives");
+                    seen++;
+                }
+            }
             Require(maze.Beds.Count == whole.Beds.Count, $"{where}{maze.Beds.Count} beds instead of {whole.Beds.Count}");
+            Require(maze.Glows.SequenceEqual(whole.Glows), $"{where}lamps changed order or position");
+            Require(whole.Paving == null ? maze.Paving == null : maze.Paving != null && maze.Paving.SequenceEqual(whole.Paving),
+                    $"{where}paving changed");
+            Require(maze.Sight.Count == whole.Sight.Count, $"{where}sight lost a court");
             for (int i = 0; i < maze.Beds.Count; i++)
             {
                 Fittings.Bed a = whole.Beds[i], b = maze.Beds[i];
+                Require(a.At.Equals(b.At) && a.Y == b.Y, $"{where}court {i} moved");
                 foreach (var (name, all, left) in new[] { ("court", a.Core, b.Core), ("detail", a.Fine, b.Fine) })
                 {
                     int came = cut.Take(left)?.Sum(piece => (int)piece.Carried[0]) ?? 0;
@@ -360,6 +425,8 @@ namespace Labyrinth.Checks
         static void SeeLand(Surfaces all, RunPlan plan, IIsland island, IngredientLibrary library)
         {
             var chunks = (library == null ? District.Build(island) : District.Build(island, library, wildlife: new WildlifeRoutes(island))).ToArray();
+            // The cut below releases the indices needed to fit the skyline.
+            var hills = new Skyline(GroundHeights.Fit(chunks));
             for (int i = 0; i < chunks.Length; i++)
             {
                 var chunk = chunks[i];
@@ -392,9 +459,24 @@ namespace Labyrinth.Checks
             all.See("scale", () => Fittings.Pan(false, island.Sample(works.Plate).Moisture));
 
             var water = new WaterDrawing(island, plan).Finish();
+            var deck = island.Port.Harbor.Seat(0);
+            var eye = new Vector3(deck.X, Harbor.Deck + 1.66f, deck.Z);
+            var rise = .1f * Vector3.UnitY;
             for (int i = 0; i < water.Pieces.Count; i++)
             {
                 var piece = water.Pieces[i];
+                var low = piece.DrawLow;
+                var high = piece.DrawHigh;
+                bool Inside(Vector3 at) => Vector3.Min(at, low) == low && Vector3.Max(at, high) == high;
+                Require(piece.Corners.All(c => Inside(c.Position - rise) && Inside(c.Position + rise)) &&
+                        piece.Cobbles.All(c => Inside(c.Position)), $"water or stone outside the skyline box of brook {i}");
+                hills.Look(eye);
+                if (hills.Hides(low, high))
+                {
+                    var at = piece.Corners.Length > 0 ? piece.Corners[0].Position : piece.Cobbles[0].Position;
+                    hills.Look(at + 1.66f * Vector3.UnitY);
+                    Require(!hills.Hides(low, high), $"brook {i} stays hidden on approach");
+                }
                 if (piece.Faces.Length != 0) all.See("brook " + i, piece.Corners.Length, piece.Faces.Length, ushort.MaxValue);
                 if (piece.CobbleFaces.Length != 0) all.See("stones " + i, piece.Cobbles.Length, piece.CobbleFaces.Length, ushort.MaxValue);
             }

@@ -46,6 +46,7 @@ Shader "Labyrinth/Ground"
             half4 facts : TEXCOORD2;
             half4 more : TEXCOORD3;
             half4 bed : TEXCOORD4;      // local stone, intact fraction of the dipping seam
+            half4 air : TEXCOORD5;
         };
 
         GroundVaryings GroundVertexMain(GroundVertex v)
@@ -66,6 +67,7 @@ Shader "Labyrinth/Ground"
                 o.bed = half4(FreshStone(mark >> 4), (mark & 15u) / 15.0);
             }
             o.more = v.more;
+            o.air = Air(o.world);
             o.clip = TransformWorldToHClip(o.world);
             float deep = Paved(o.world);
             if (deep > 0)
@@ -93,6 +95,8 @@ Shader "Labyrinth/Ground"
             #pragma fragment GroundFragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ LABYRINTH_KEY_ONLY
+            #pragma multi_compile_fragment _ LABYRINTH_NO_DEPOSITS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
 
             // The two surfaces that show most at a point. Only these are read.
@@ -287,7 +291,7 @@ Shader "Labyrinth/Ground"
                 float span = max(dot(dx.xz, dx.xz), dot(dy.xz, dy.xz));
                 float grit = smoothstep(.13*.13, .035*.035, span);
                 float knots = smoothstep(.19*.19, .041*.041, span);
-                float crumb = away < 40 && grit > 0 ? (Patch(flat * 6.3 + 11) - .5) * grit * smoothstep(40, 26, away) : 0;
+                float crumb = away < 40 && grit > 0 ? (SurfacePatch(flat * 6.3 + 11) - .5) * grit * smoothstep(40, 26, away) : 0;
                 float grain = ((fine - .5) * 1.1 + crumb * .8) * .9;
                 float turf = TurfShare(wear, tilled, litter, edge, slope, TurfLoss(bare, moist), spots);
                 float knot = 0;
@@ -488,7 +492,7 @@ Shader "Labyrinth/Ground"
                 [branch] if (marine && abs(above - .70) < .35)
                 {
                     float line_ = abs(TideMark(flat, above, sqrt(max(0, 1 - n.y * n.y)) / max(.2, n.y)) + .5 * crumb), heap = HeapAt(flat);
-                    float fleck = away < 25 ? Patch(flat * 23 + 3) - .5 : 0;
+                    float fleck = away < 25 ? SurfacePatch(flat * 23 + 3) - .5 : 0;
                     float strewn = smoothstep(.14 + .55 * heap, .04, line_) * (.30 + .85 * heap);
                     strewn = saturate((strewn + .7 * crumb + 1.1 * fleck - .36) * 3.4) * smoothstep(0, .08, strewn) * (1 - sod);
                     ground.albedo = lerp(ground.albedo, half3(.050, .036, .019) * (.6 + 1.2 * ground.height), .9 * strewn);
@@ -556,7 +560,7 @@ Shader "Labyrinth/Ground"
                     if (_LabLand.w > .5 && !marine) m.normal = normalize(m.normal + float3(0, 2.2 * smoothstep(-.55, -.25, under) * (1 - path), 0));
                     color = Shine(m, eye, shade) + LampLight(p, i.clip, facing, m.albedo);
                 }
-                return half4(Develop(Through(color, p)), 1);
+                return half4(Develop(Through(color, p, i.air)), 1);
             }
             ENDHLSL
         }
@@ -564,6 +568,8 @@ Shader "Labyrinth/Ground"
         {
             Name "Shadows"
             Tags { "LightMode"="ShadowCaster" }
+            // Cancel URP's constant depth unit. Keep the light's slope bias.
+            Offset 0, -1
             ColorMask 0
             HLSLPROGRAM
             #pragma target 3.5

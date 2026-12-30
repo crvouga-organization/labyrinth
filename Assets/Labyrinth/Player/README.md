@@ -58,13 +58,45 @@ The title screen shows launcher status and offers retry and previous-build recov
 | Source | Live owner and consumers | Changed-cause check |
 | --- | --- | --- |
 | [Input System](https://docs.unity3d.com/Packages/com.unity.inputsystem@6.7/manual/index.html) pixels, held keys, press edges | Controls uses 0.0024 radians per pixel at 100%, a ±1.48 radian pitch limit and the shared world-walk transform. Voyage submits one sequenced command at 30 Hz. | Vary display rate from 15 to 240 Hz. Keep the command count, final look and one-shot actions fixed. Lose focus and verify neutral input. |
-| Two ordered authority snapshots | The camera, motion, sound and district share world metres, boat drift, wind in m/s and rain fraction. Eye height is 1.60 m standing and 0.56 m down. Run, seat and large position discontinuities cut interpolation. | Move the boat under a passenger. Relative velocity stays zero. Change the carrier and the cargo takes the new confirmed pose without interpolating through another grip. |
+| Confirmed room ticks | Voyage keeps the current observation and up to one browser poll of earlier observations. It selects the adjacent pair at display time. The camera, motion, sound and district share world metres, boat drift, wind in m/s and rain fraction. Eye height is 1.60 m standing and 0.56 m down. | Move the boat under a passenger. Relative velocity stays zero. Change the carrier and the cargo takes the new confirmed pose without interpolating through another grip. |
 | Resting on a seat or fitted bed | People solves the crew once before the lens, listener, hands and district are drawn. BodyMotion eases the standing view to the midpoint of the dressed eye joints by halfway through settling. The same solved head already follows the boat or pillow. Looking around retains the player's yaw, pitch and horizon. | `./lab check presentation sleep day` compares the lens to both skinned eye joints. Change a passenger to a returning carrier, wake in each tier, and reload asleep. Check breast hook, overhead clearance, standing recovery and a fall separately. |
 | Crew travel relative to the deck or ground | The authority computes a step length in metres from height, resolved speed, load, rain and grade. Each half-cycle emits one foot contact. The public sample uses 127 subdivisions per foot, with zero reserved for no walking phase. The body transfers weight on the same crossing. The grade under the hips shapes the stride. On surveyed ground the knees and pelvis share the height measured under each chosen foot. Built surfaces supply their own planes. Residents supply their own travel phase. | Walk the same distance on dry and wet decks at 30, 60 and 120 Hz. Rain shortens steps. Go both ways over a rise with and without the Tideglass. Check sole positions at every strike and repeat a late sample during each swing. |
 | Offers, seat condition and ordered contacts | The session supplies admitted choices and status. The HUD formats these, including price, stock, passing and rescue. Crew and resident footfalls and birdsong come from confirmed contacts. The district wheel supplies the same angle and entry used by the sound observer. | Withhold an offer or repeat a packet. No replacement prompt or duplicate sound appears. Grip alone never reports banking. |
 | Occupation, prior trophies, local credit and strike recovery in ticks | The room identifies the speaker and publishes the offer and balances. The mounted workshop names the occupation. Road safety, garden cover and access determine the job. Earlier charts use prior voyages. Only a local recovering strike displays the hunter’s reaction. | In the seed 7 controls fixture change the trade and keep the job fixed. In the market walk remove a resource, replay the order and rejoin after a report. Vary credit without changing the price. Remove local recovery and keep a remote stun. |
 | Spear length, crew reach, hand pose and thrust contact | Motion uses the right shoulder and arm reach supplied by the same crew proportions as the authority. The confirmed contact supplies the impact point in metres. The guard, thrust and recovery move one mesh on the same hand for both first person and other crew. | Run `./lab check presentation` for all four rigs on the seed 7 landing fixture. Change the selected slot and keep the planted foot fixed. Confirm a hit and remove the hunter. Measure the tip at maximum reach, then check recovery and occupied hands. |
 | [End-of-frame capture](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/screencapture/capturescreenshotintorendertexture) | The player owns up to two outstanding captures. GPU readback precedes [thread-safe PNG encoding](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/imageconversion/encodearraytopng), flushing and rename. Unsupported devices read pixels synchronously. | Hold the writer open, then fail a second read. Exit still waits for the first file. |
+
+The browser may get two replies together and none on the next frame.
+Following [snapshot interpolation](https://gafferongames.com/post/snapshot_interpolation/),
+`Voyage` advances the display at room speed while it has confirmed travel
+left. Regular delivery allows two ticks (67 ms in addition to network delay).
+While standing or holding the same course on foot, a burst can leave up
+to a full poll of eight confirmed ticks (267 ms) to show. The first
+confirmed step skips a queued pause at the same position. After a release
+or turn, old steps play at up to double speed. See the
+[recovery check](../../../docs/performance.md#check-motion-between-room-updates).
+
+A stationary passenger on a moving launch can keep up to six ticks (200 ms)
+of a late batch. There is no wait to fill this window. It shrinks on
+approach to the berth or when the passenger walks. The launch can travel
+over a metre between replies. For a batch, compare feet and cargo in the
+moving deck's coordinates before testing for a discontinuity. Both samples
+must be on the launch. On silence the view comes to rest at the last
+confirmed position. A change of crew seat, island or
+run clears the history. Gaps over eight ticks cut to the new pose. Mouse
+look stays local. Controls, offers, contacts and journal updates use the
+latest accepted sample independently of the displayed interval. The
+`controls` check pairs deliveries at 60, 120 and 144 Hz, then changes
+direction, credit, grip, life, timing and island. It also withholds five
+updates at a time during both crossings and starts a walk during a batch.
+These checks do not measure the scheduling of a live browser.
+
+In Web settings, Auto uses High's assets and follows the
+[scene pixel budget](../../../docs/performance.md#check-the-scene-resolution).
+A fresh profile and the original v1 line use Auto. An explicit grade
+including fixed High writes the existing v2 line, so earlier players
+can still read the file. Room, chart and save bytes do not depend on
+picture quality.
 
 Deck balance is a camera-only approximation based on hull footprint, resolved foot height and wind. It never changes aim sent to the room. Ground gradients approximate underfoot slope where there is no raised support. Roof cover and surface sound use the occupied chart. Fine bone poses have no authority over contact.
 

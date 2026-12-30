@@ -11,14 +11,17 @@ namespace Labyrinth.Rendering
     {
         // The land in cells of two dots of its map, some two metres.
         const int Dots = 2, Side = GroundHeights.Size / Dots;
-        // Directions looked along, and how far. No two of them are further
-        // apart out there than a cell is wide.
-        const int Rays = 512, Steps = 100;
-        const float Step = 2.5f;
+        // Beyond 250 m look for broad ridges. Keep every near measurement
+        // and the same directions, with larger footprints as the rays diverge.
+        const int Rays = 512, Steps = 100, Beyond = 48, Coarse = Side / 2;
+        const float Step = 2.5f, Limit = Step * Steps, FarStep = 3 * Step;
         // Frames in which every direction is looked along again, and the step
         // of the eye after which all of them are at once.
         public const int Round = 8;
         const float Leap = 1.25f;
+        const float Turn = .0025f; // change of unit direction between frames
+        Vector3 lastLight;
+        float lastReach;
         // Metres by which the land may be drawn too low from afar, and by which
         // the eye may rise before its next look. A thing may stand out of its
         // box a little: leaves, ropes and the far levels.
@@ -26,7 +29,7 @@ namespace Labyrinth.Rendering
         // A shadow is followed down to the ground in steps of so many metres.
         const float Stride = 12;
 
-        static readonly float[] Across = new float[Rays], Along = new float[Rays], Part = new float[Steps];
+        static readonly float[] Across = new float[Rays], Along = new float[Rays], Part = new float[Steps + Beyond];
         static Skyline()
         {
             for (int i = 0; i < Rays; i++)
@@ -35,6 +38,7 @@ namespace Labyrinth.Rendering
                 Along[i] = MathF.Sin(i * (MathF.PI * 2 / Rays));
             }
             for (int k = 0; k < Steps; k++) Part[k] = 1 / ((k + 1) * Step);
+            for (int k = 0; k < Beyond; k++) Part[Steps + k] = 1 / (Limit + (k + 1) * FarStep);
         }
 
         // The lowest land in every cell and those round it, so that no gap
@@ -45,7 +49,13 @@ namespace Labyrinth.Rendering
         readonly float apart;
         readonly Point scale, offset;
         // For every direction the steepest rise to any land up to each step.
-        readonly float[] rise = new float[Rays * Steps];
+        readonly int samples;
+        readonly float[] rise, far;
+        const int Band = Rays / Round;
+        // Preserve the scheduled eye of each sector even when the first
+        // box that needs its rays comes several frames later.
+        readonly Vector3[] origins = new Vector3[Round];
+        readonly float[] heights = new float[Rays], uncertainty = new float[Rays];
         Vector3 eye, from = new Vector3(float.PositiveInfinity);
         int turn;
         bool open;
@@ -84,6 +94,25 @@ namespace Labyrinth.Rendering
                     low[here + x] = a < c ? a : c;
                 }
             }
+
+            // Each distant lookup covers a two by two block plus three
+            // cells each way. Stop before half the angle between rays
+            // spans two cells on the narrower axis of this particular map.
+            float reach = 2 * Rays / (MathF.PI * MathF.Max(this.scale.X, this.scale.Z));
+            samples = Steps + Math.Clamp((int)((reach - Limit) / FarStep), 0, Beyond);
+            rise = new float[Rays * samples];
+            if (samples == Steps) return;
+            far = new float[Coarse * Coarse];
+            for (int z = 1; z < Coarse - 1; z++)
+            for (int x = 1; x < Coarse - 1; x++)
+            {
+                // An entry of low already covers three by three cells.
+                // Read centres -2, 0, +3 to cover offsets -3 through +4.
+                int mid = (z * Side + x) * 2;
+                far[z * Coarse + x] = MathF.Min(Row(mid - 2 * Side), MathF.Min(Row(mid), Row(mid + 3 * Side)));
+            }
+
+            float Row(int at) => MathF.Min(low[at - 2], MathF.Min(low[at], low[at + 3]));
         }
 
         // Before every picture. True if the eye has jumped, so that everything
@@ -97,24 +126,62 @@ namespace Labyrinth.Rendering
             open = !(u >= 0 && v >= 0 && u < Side && v < Side) || low[(int)v * Side + (int)u] < eye.Y - .3f;
             if (all) turn = 0;
             if (turn == 0) from = eye;
-            const int some = Rays / Round;
-            int first = turn * some, last = all ? Rays : first + some;
-            turn = all ? 0 : (turn + 1) % Round;
-            for (int i = first; i < last; i++)
+            var here = new Vector3(u, eye.Y, v);
+            for (int sector = turn; sector < (all ? Round : turn + 1); sector++)
             {
-                float du = Across[i] * Step * scale.X, dv = Along[i] * Step * scale.Z, x = u, z = v, most = float.MinValue;
-                for (int k = 0, at = i * Steps; k < Steps; k++, at++)
+                var old = origins[sector];
+                if (!all && old == here) continue;
+                origins[sector] = here;
+                int start = sector * Band;
+                if (all || old.X != u || old.Z != v)
                 {
-                    x += du; z += dv;
-                    if (x >= 0 && z >= 0 && x < Side && z < Side)
-                    {
-                        float here = (low[(int)z * Side + (int)x] - eye.Y) * Part[k];
-                        if (here > most) most = here;
-                    }
-                    rise[at] = most;
+                    Array.Fill(uncertainty, float.PositiveInfinity, start, Band);
+                    continue;
+                }
+                // Breathing above the same spot only changes slopes. The
+                // nearest sample gives the largest possible change, also
+                // for a maximum over many samples. Allow rounding as well.
+                for (int i = start; i < start + Band; i++)
+                {
+                    if (uncertainty[i] == float.PositiveInfinity) continue;
+                    float drift = MathF.Abs(heights[i] - eye.Y);
+                    uncertainty[i] = drift == 0 ? 0 : drift / Step + .0005f;
                 }
             }
+            turn = all ? 0 : (turn + 1) % Round;
             return all;
+        }
+
+        void Trace(int i)
+        {
+            var source = origins[i / Band];
+            uncertainty[i] = 0;
+            heights[i] = source.Y;
+            float du = Across[i] * Step * scale.X, dv = Along[i] * Step * scale.Z, x = source.X, z = source.Z;
+            float most = float.MinValue;
+            int at = i * samples;
+            for (int k = 0; k < Steps; k++, at++)
+            {
+                x += du; z += dv;
+                if (x >= 0 && z >= 0 && x < Side && z < Side)
+                {
+                    float here = (low[(int)z * Side + (int)x] - source.Y) * Part[k];
+                    if (here > most) most = here;
+                }
+                rise[at] = most;
+            }
+            x *= .5f; z *= .5f;
+            du *= .5f * FarStep / Step; dv *= .5f * FarStep / Step;
+            for (int k = Steps; k < samples; k++, at++)
+            {
+                x += du; z += dv;
+                if (x >= 1 && z >= 1 && x < Coarse - 1 && z < Coarse - 1)
+                {
+                    float here = (far[(int)z * Coarse + (int)x] - source.Y) * Part[k];
+                    if (here > most) most = here;
+                }
+                rise[at] = most;
+            }
         }
 
         // Whether nothing in this box can be seen.
@@ -123,7 +190,8 @@ namespace Labyrinth.Rendering
             if (!open) return false;
             float x0 = lowest.X - Loose - eye.X, x1 = highest.X + Loose - eye.X, z0 = lowest.Z - Loose - eye.Z, z1 = highest.Z + Loose - eye.Z;
             float x = MathF.Max(0, MathF.Max(x0, -x1)), z = MathF.Max(0, MathF.Max(z0, -z1)), near = MathF.Sqrt(x * x + z * z);
-            int step = Math.Min(Steps, (int)(near / Step)) - 1;
+            int step = (near <= Limit ? (int)(near / Step) :
+                Math.Min(samples, Steps + (int)((near - Limit) / FarStep))) - 1;
             if (step < 1) return false;
             float top = highest.Y + Loose - eye.Y;
             if (top > 0) top /= near;
@@ -132,21 +200,78 @@ namespace Labyrinth.Rendering
                 x = MathF.Max(-x0, x1); z = MathF.Max(-z0, z1);
                 top /= MathF.Sqrt(x * x + z * z);
             }
-            // The directions it takes up, each measured from its middle.
+            Bearings(x0, x1, z0, z1, out int first, out int last);
+            for (int i = first; i <= last; i++)
+            {
+                int ray = i & Rays - 1, at = ray * samples + step;
+                // A new bearing, or a vertical shift that might move
+                // the skyline across this box. Resolve either before use.
+                if (uncertainty[ray] > 0 && MathF.Abs(rise[at] - top) <= uncertainty[ray]) Trace(ray);
+                if (rise[at] <= top) return false;
+            }
+            return true;
+        }
+
+        // The eye lies outside the rectangle. On the right, increasing z
+        // turns away from the positive x axis counterclockwise. On the
+        // left it turns clockwise. A rectangle spanning both sides shows
+        // its widest angle on the nearer edge.
+        internal static void Bearings(float x0, float x1, float z0, float z1, out int first, out int last)
+        {
+            float leftZ, rightZ;
+            if (x0 >= 0) { leftZ = z0; rightZ = z1; }
+            else if (x1 <= 0) { leftZ = z1; rightZ = z0; }
+            else leftZ = rightZ = z0 > 0 ? z0 : z1;
+            const float each = Rays / (MathF.PI * 2);
+            float start = MathF.Atan2(leftZ, leftZ >= 0 ? x1 : x0) * each;
+            float end = MathF.Atan2(rightZ, rightZ >= 0 ? x0 : x1) * each;
+            if (MathF.Abs(start - MathF.Round(start)) > .0005f && MathF.Abs(end - MathF.Round(end)) > .0005f)
+            {
+                first = (int)MathF.Floor(start);
+                last = (int)MathF.Ceiling(end);
+                if (last < first) last += Rays;
+                return;
+            }
+            // At a ray boundary, two aligned corners can round in opposite
+            // directions. Keep the complete span about the middle.
             float mx = x0 + x1, mz = z0 + z1, left = 0, right = 0;
             Turn(x0, z0); Turn(x0, z1); Turn(x1, z0); Turn(x1, z1);
             float middle = MathF.Atan2(mz, mx);
-            const float each = Rays / (MathF.PI * 2);
-            int first = (int)MathF.Floor((middle + left) * each), last = (int)MathF.Ceiling((middle + right) * each);
-            for (int i = first; i <= last; i++)
-                if (rise[(i & Rays - 1) * Steps + step] <= top) return false;
-            return true;
+            first = (int)MathF.Floor((middle + left) * each);
+            last = (int)MathF.Ceiling((middle + right) * each);
 
             void Turn(float px, float pz)
             {
                 float a = MathF.Atan2(mx * pz - mz * px, mx * px + mz * pz);
                 if (a < left) left = a; else if (a > right) right = a;
             }
+        }
+
+        // Check all casters after a jump of the light or a change of quality.
+        public bool LightChanged(Vector3 toward, float reach)
+        {
+            bool changed = lastReach != reach || Vector3.DistanceSquared(toward, lastLight) > Turn * Turn;
+            lastLight = toward;
+            lastReach = reach;
+            return changed;
+        }
+
+        // URP fades out the main light's shadows in a sphere about the
+        // eye. Sweep the caster away from the light. Even a very distant
+        // tree or roof can cast across that sphere at a low sun.
+        public bool Reaches(Vector3 lowest, Vector3 highest, Vector3 toward, float reach)
+        {
+            Vector3 middle = (lowest + highest) * .5f - eye;
+            float distance = middle.LengthSquared();
+            if (distance <= reach * reach) return true;
+            float along = MathF.Max(0, Vector3.Dot(middle, toward));
+            Vector3 closest = middle - toward * along;
+            // An old and a new look can straddle the start of a round.
+            // Allow a round of light travel, the eye moving between looks
+            // and three metres of filtering, bias and loose tips.
+            float slack = 3 * Leap + Round * Turn * MathF.Sqrt(distance) + 3;
+            float limit = reach + (highest - lowest).Length() * .5f + slack;
+            return closest.LengthSquared() <= limit * limit;
         }
 
         // Whether the shadow of something hidden may fall where it can be seen.

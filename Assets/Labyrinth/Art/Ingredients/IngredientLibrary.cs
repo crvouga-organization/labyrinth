@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
@@ -91,15 +92,27 @@ namespace Labyrinth.Art
             return new IngredientLibrary(read, entries);
         }
 
-        public IngredientFamily Load(string family)
+        public IngredientFamily Load(string family) =>
+            loaded.TryGetValue(family, out var value) ? value : LoadSteps(family).Last();
+
+        // One owner per library. A null result is a safe place for the
+        // browser to pause. Nothing enters the cache until the last step.
+        public IEnumerable<IngredientFamily> LoadSteps(string family)
         {
-            if (loaded.TryGetValue(family, out var value)) return value;
+            if (loaded.TryGetValue(family, out var value))
+            {
+                yield return value;
+                yield break;
+            }
             foreach (var entry in Entries)
             {
                 if (entry.Family != family) continue;
-                value = Decode(entry, read(entry.Path));
-                loaded.Add(family, value);
-                return value;
+                foreach (var part in DecodeSteps(entry, read(entry.Path)))
+                {
+                    if (part != null) loaded.Add(family, part);
+                    yield return part;
+                }
+                yield break;
             }
             throw new KeyNotFoundException(family);
         }
@@ -108,16 +121,22 @@ namespace Labyrinth.Art
         // good. A browser has no file left to read it from a second time.
         public void Forget(string family) => loaded.Remove(family);
 
-        internal static IngredientFamily Decode(IngredientInfo entry, byte[] bytes)
+        internal static IngredientFamily Decode(IngredientInfo entry, byte[] bytes) =>
+            DecodeSteps(entry, bytes).Last();
+
+        static IEnumerable<IngredientFamily> DecodeSteps(IngredientInfo entry, byte[] bytes)
         {
             Check(bytes != null && bytes.Length == entry.Bytes && bytes.Length <= FamilyLimit &&
                   Digest(bytes) == entry.Sha256);
             using var reader = new BinaryReader(new MemoryStream(bytes, 0, bytes.Length, false, true));
             Check(Encoding.ASCII.GetString(Exact(reader, 8)) == FamilyTag &&
                   Name(reader) == entry.Family && Hex(Exact(reader, 32)) == entry.Recipe);
-            var result = IngredientReader.Read(reader);
-            Check(reader.BaseStream.Position == bytes.Length);
-            return result;
+            yield return null;
+            foreach (var part in IngredientReader.Read(reader))
+            {
+                if (part != null) Check(reader.BaseStream.Position == bytes.Length);
+                yield return part;
+            }
         }
 
         // The ship uses a fixed world transform. The launch stays in boat space

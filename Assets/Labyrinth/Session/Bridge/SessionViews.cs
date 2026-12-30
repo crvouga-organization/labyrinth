@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Labyrinth.Contracts;
 
 namespace Labyrinth.Session
@@ -18,6 +19,9 @@ namespace Labyrinth.Session
         internal RoomCharts Charts;
 
         internal void Read(RoomFrame frame) => decoded = SnapshotCodec.Read(frame, Charts, offers, motion);
+
+        internal async Task ReadWelcome(RoomFrame frame, CancellationToken token) =>
+            decoded = await SnapshotCodec.ReadWelcome(frame, Charts, offers, motion, token);
 
         internal PlaySnapshot Take(RoomClient client)
         {

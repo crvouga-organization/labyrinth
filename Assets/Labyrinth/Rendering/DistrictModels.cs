@@ -135,6 +135,7 @@ namespace Labyrinth.Rendering
 
     // Where a finished surface goes before the island stands. A browser sends
     // it to the graphics card, so that it never lies in memory with the rest.
+    // Carry must finish reading the corners before returning.
     internal interface ICarrier
     {
         object Carry(Shape shape);
@@ -146,34 +147,30 @@ namespace Labyrinth.Rendering
     {
         public readonly Shape[] Levels = new Shape[1 + Rendering.Levels.Errors.Length];
         public readonly Vector3 Low, High;
-        public readonly bool Plain = true, Earth;
+        public readonly bool Plain, Earth;
         // The same levels once somebody carried them off. No shapes are left then.
         public object[] Carried { get; private set; }
         public Model(Shape whole)
         {
             Levels[0] = whole;
             Earth = whole.Corners[0].Material == 7;
-            Low = new Vector3(float.MaxValue); High = new Vector3(float.MinValue);
-            foreach (var c in whole.Corners)
-            {
-                Low = Vector3.Min(Low, c.Position); High = Vector3.Max(High, c.Position);
-                Plain &= c.Plain;
-            }
+            Low = whole.Extent.Min; High = whole.Extent.Max;
+            Plain = whole.Plain;
         }
 
         // A piece without them shows its whole self, so this can wait until
         // the island is on screen. Each step is a fraction of a millisecond.
-        public IEnumerable<int> Steps(Reducer reducer) => Rendering.Levels.Steps(Levels[0], reducer, Levels);
+        public IEnumerable<int> Steps(Reducer reducer, DistrictCorner[][] pages = null) =>
+            Rendering.Levels.Steps(Levels[0], reducer, Levels, pages);
 
         // Two levels that are one shape are one thing, and a level without
         // faces is none.
         public void Carry(ICarrier carrier)
         {
-            var carried = new object[Levels.Length];
+            var carried = Carried = new object[Levels.Length];
             for (int k = 0; k < carried.Length; k++)
                 carried[k] = k > 0 && Levels[k] == Levels[k - 1] ? carried[k - 1] :
                     k > 0 && Levels[k].Faces.Length == 0 ? null : carrier.Carry(Levels[k]);
-            Carried = carried;
             Array.Clear(Levels, 0, Levels.Length);
         }
 
@@ -191,6 +188,8 @@ namespace Labyrinth.Rendering
         readonly ILayeredIsland water;
         readonly Reducer reducer = new Reducer();
         readonly ICarrier carrier;
+        DistrictCorner[] page;
+        readonly DistrictCorner[][] pages;
 
         public DistrictModels(IIsland island, IngredientLibrary library) : this(island, library, null) { }
 
@@ -199,6 +198,7 @@ namespace Labyrinth.Rendering
         internal DistrictModels(IIsland island, IngredientLibrary library, ICarrier carrier)
         {
             this.carrier = carrier;
+            if (carrier != null) pages = new DistrictCorner[1 + Levels.Errors.Length][];
             pigments = new PigmentRows(new DistrictTiles(library));
             pennants = new Pennants(island.Port.Harbor);
             water = island as ILayeredIsland;
@@ -209,17 +209,33 @@ namespace Labyrinth.Rendering
         static bool Still(Chunk chunk) => chunk.Group == 0 && chunk.LeafCorners.Length == 0 &&
             !chunk.Bark && !chunk.PlantDetail;
 
+        // Only a completed early upload gives its page back. A retained
+        // model owns its corners until its far levels have been made.
+        DistrictCorner[] TakeCorners(int count)
+        {
+            var next = page;
+            page = null;
+            return next != null && next.Length >= count ? next : new DistrictCorner[count];
+        }
+
+        void ReturnCorners(DistrictCorner[] corners)
+        {
+            if (carrier != null && (page == null || page.Length < corners.Length)) page = corners;
+        }
+
         public IEnumerable<object> Steps(Chunk chunk)
         {
             if (!Still(chunk) || made.ContainsKey(chunk)) yield break;
             var source = new ChunkCorners(chunk, pigments, pennants, water);
-            var corners = new DistrictCorner[source.Length];
-            for (int i = 0; i < corners.Length; i++)
+            int count = source.Length;
+            var corners = TakeCorners(count);
+            for (int i = 0; i < count; i++)
             {
                 corners[i] = source[i];
                 if ((i & 4095) == 4095) yield return null;
             }
-            foreach (var _ in Steps(chunk, new Shape(corners, chunk.Indices))) yield return null;
+            foreach (var _ in Steps(chunk, new Shape(corners, count, chunk.Indices))) yield return null;
+            ReturnCorners(corners);
         }
 
         // What is cut lies in memory twice. Let go of all that nobody asks for
@@ -238,33 +254,50 @@ namespace Labyrinth.Rendering
         public IEnumerable<object> Steps(MazeDrawing maze)
         {
             foreach (var bed in maze.Beds)
+                foreach (var _ in Steps(bed, null)) yield return null;
+        }
+
+        internal IEnumerable<object> Steps(Fittings.Bed bed, Fittings.Bed buffers)
+        {
             foreach (var part in new[] { bed.Core, bed.Fine })
             {
                 if (part.Indices.Count == 0 || made.ContainsKey(part)) continue;
-                var corners = new DistrictCorner[part.Vertices.Count];
-                for (int i = 0; i < corners.Length; i++) corners[i] = new DistrictCorner(part.Vertices[i], pigments);
+                int count = part.Vertices.Count;
+                var corners = Shape.FitCorners(part, pigments, TakeCorners(count));
                 yield return null;
-                foreach (var _ in Steps(part, new Shape(corners, part.Indices.ToArray()))) yield return null;
-                part.LetGo();
+                foreach (var _ in Steps(part, new Shape(corners, count, part.Indices.ToArray()))) yield return null;
+                ReturnCorners(corners);
+                if (buffers == null) part.LetGo();
+                else part.LendTo(part == bed.Core ? buffers.Core : buffers.Fine);
             }
         }
 
         IEnumerable<object> Steps(object source, Shape whole)
         {
+            // Complete the upload before asking Cut for the next piece.
+            // Each level can then reuse its own corners even on a wide island.
             var pieces = new List<Model>();
-            foreach (var piece in Levels.Cut(whole, reducer))
+            try
             {
-                pieces.Add(new Model(piece));
-                yield return null;
+                foreach (var shape in Levels.CutSteps(whole, reducer, pages))
+                {
+                    if (shape == null) { yield return null; continue; }
+                    var piece = new Model(shape);
+                    pieces.Add(piece);
+                    yield return null;
+                    if (carrier == null) continue;
+                    foreach (int _ in piece.Steps(reducer, pages)) yield return null;
+                    piece.Carry(carrier);
+                    yield return null;
+                }
+                made.Add(source, pieces.ToArray());
+                pieces = null;
             }
-            whole = null;
-            made.Add(source, pieces.ToArray());
-            if (carrier == null) yield break;
-            foreach (var piece in pieces)
+            finally
             {
-                foreach (int _ in piece.Steps(reducer)) yield return null;
-                piece.Carry(carrier);
-                yield return null;
+                // Cancellation can leave some pieces on the card before
+                // the completed group has passed to the district.
+                if (pieces != null) Drop(pieces);
             }
         }
 
@@ -282,14 +315,24 @@ namespace Labyrinth.Rendering
         public int Left => made.Count;
         internal Model[] Take(object source) => made.Remove(source, out var pieces) ? pieces : null;
 
+        void Drop(IReadOnlyList<Model> pieces)
+        {
+            for (int i = 0; i < pieces.Count; ++i)
+            {
+                var carried = pieces[i].Carried;
+                if (carried == null) continue;
+                for (int k = 0; k < carried.Length; k++)
+                    if (carried[k] != null && (k == 0 || carried[k] != carried[k - 1])) carrier.Drop(carried[k]);
+            }
+        }
+
         // What was carried off for an island that nobody came for.
         public void Dispose()
         {
-            foreach (var pieces in made.Values)
-            foreach (var piece in pieces)
-                for (int k = 0; piece.Carried != null && k < piece.Carried.Length; k++)
-                    if (piece.Carried[k] != null && (k == 0 || piece.Carried[k] != piece.Carried[k - 1])) carrier.Drop(piece.Carried[k]);
+            foreach (var pieces in made.Values) Drop(pieces);
             made.Clear();
+            if (pages != null) Array.Clear(pages, 0, pages.Length);
+            page = null;
         }
     }
 }

@@ -17,6 +17,10 @@ namespace Labyrinth.Rendering
             var f = new Fittings();
             switch (ware)
             {
+                case Ware.Knife:
+                    f.KnifeHilt();
+                    f.Blade(ware);
+                    break;
                 case Ware.Axe:
                     var axe = new Fittings();
                     axe.BoardingAxe();
@@ -54,6 +58,32 @@ namespace Labyrinth.Rendering
                     break;
             }
             return f;
+        }
+
+        // The grip runs right up to the fingers. Peen the tang through
+        // a brass cap behind the little finger and turn a lip in front
+        // of the index finger. Only the two exposed ends need caps.
+        void KnifeHilt()
+        {
+            var fit = WeaponFit.Of(Ware.Knife);
+            const float grip = WeaponFit.HandleRadius;
+            float z = -fit.Butt, r = .004f;
+            void To(float next, float radius, uint tint, byte kind, bool end = false)
+            {
+                Rod(Z * z, Z * next, r, radius, tint, kind, 16, z == -fit.Butt, end);
+                z = next;
+                r = radius;
+            }
+            To(-fit.Butt + .002f, .006f, Iron, Metal);
+            To(-fit.Butt + .003f, grip, Brass, Metal);
+            To(-fit.Butt + .006f, grip + .002f, Bright, Metal);
+            To(-fit.Butt + .011f, grip + .002f, Brass, Metal);
+            To(-fit.Butt + .014f, grip, Copper, Metal);
+            To(fit.Neck - .006f, grip, Dark, Wood);
+            To(fit.Neck, grip + .002f, Copper, Metal);
+            To(fit.Neck + .003f, fit.Radius, Brass, Metal);
+            To(fit.Neck + .008f, fit.Radius, Bright, Metal);
+            To(fit.Neck + .013f, grip + .002f, Brass, Metal, true);
         }
 
         // A narrow knuckle bow at the pommel flares into a brass shell

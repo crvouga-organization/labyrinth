@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using Labyrinth.Contracts;
 using static Labyrinth.Contracts.Rules;
 
@@ -80,6 +81,7 @@ namespace Labyrinth.Audio
         float filtered, left, right, targetL, targetR, shade, targetShade, delay, targetDelay;
         float sparkle, amount, tail, attack;
         public bool Playing => age < frames;
+        public int Remaining => Math.Max(1, frames - age);
         float prominence;
         public float Importance => prominence * (frames - age) / frames;
 
@@ -529,6 +531,7 @@ namespace Labyrinth.Audio
             return amount * value * fade;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Add(ref float l, ref float r)
         {
             left += (targetL - left) * glide; right += (targetR - right) * glide;

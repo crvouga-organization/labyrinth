@@ -10,6 +10,33 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckLoadingBudget()
+        {
+            var page = new LoadingBudget();
+            const double ordinary = .75 / 60;
+            for (int i = 0; i < 120; ++i)
+                Require(page.Seconds(i % 4 == 0 ? .27 : 1.0 / 30) == ordinary && !page.Sparse,
+                    "intermittent delays extended the loading budget");
+            for (int i = 0; i < 6; ++i)
+                Require(page.Seconds(.22) == ordinary && !page.Sparse, "one burst lengthened the loading frame");
+            double extra = page.Seconds(.22);
+            Require(page.Sparse && extra > 2 * ordinary && extra < 1.0 / 30, "wrong slow loading budget");
+            for (int i = 1; i <= 80; ++i)
+                Require(page.Seconds(i % 4 == 0 ? .19 : .017) == (i % 4 == 0 ? extra : ordinary) && page.Sparse,
+                    "updates between redraws hid a sustained delay");
+            for (int i = 0; i < 8; ++i) Require(page.Seconds(.017) == ordinary, "slow recovery");
+            Require(!page.Sparse, "a recovered page withheld redraws");
+            for (int i = 0; i < 12; ++i) page.Seconds(.18);
+            Require(!page.Sparse && page.Seconds(.18) == extra, "slow updates withheld the loading display");
+            foreach (double reset in new[] { 0.0, 2.0, double.NaN })
+            {
+                page.Seconds(0);
+                for (int i = 0; i < 7; ++i) page.Seconds(.18);
+                Require(page.Sparse && page.Seconds(reset) == ordinary && !page.Sparse &&
+                        page.Seconds(.22) == ordinary, "leaving the loading page retained extra time");
+            }
+        }
+
         public static void ControlChecks(string[] args)
         {
             if (Array.IndexOf(args, "--flight") >= 0) { FlightChecks(args); return; }
@@ -25,7 +52,9 @@ namespace Labyrinth.Checks
                 PhotoChecks(root);
                 ControlFrames();
                 DelayedReply();
+                BrowserWalk();
                 CameraChecks();
+                CheckLoadingBudget();
                 OfferChecks();
                 new PrintChecks().Check(args);
                 Console.WriteLine("Controls passed: exact seeds, isolated profiles, invites, cancellation, " +
@@ -184,11 +213,21 @@ namespace Labyrinth.Checks
             Require(saved.Sensitivity == 137 && saved.InvertY && saved.Volume == 0 &&
                 Preferences.Load(Path.Combine(root, "other")).Sensitivity == 100, "settings persistence and isolation");
             string line = Path.Combine(root, "desktop.settings");
-            Require(saved.Quality == 2 && File.ReadAllText(line).StartsWith("v1 ", StringComparison.Ordinal),
+            Require(saved.Quality == 2 && saved.AutoResolution && File.ReadAllText(line).StartsWith("v1 ", StringComparison.Ordinal),
                 "the usual quality changed the settings an earlier player reads");
             saved.Quality = 0;
             saved.Save(root);
             Require(Preferences.Load(root).Quality == 0 && Preferences.Load(root).Sensitivity == 137, "picture quality");
+            int[] ceilings = { 0, 1, 2, 2, 3 };
+            for (int i = 0; i < ceilings.Length; i++)
+            {
+                saved.PictureOption = i;
+                saved.Save(root);
+                saved = Preferences.Load(root);
+                Require(saved.Quality == ceilings[i] && saved.PictureOption == i && saved.AutoResolution == (i == 2)
+                    && saved.Sensitivity == 137 && File.ReadAllText(line).StartsWith(i == 2 ? "v1 " : "v2 ", StringComparison.Ordinal),
+                    "automatic and fixed picture grades did not survive a restart");
+            }
             File.WriteAllText(line, "v2 100 80 100 67 1 0 4");
             Reject(() => Preferences.Load(root), "invalid quality");
             File.WriteAllText(Path.Combine(root, "desktop.settings"), "v1 100 200 100 67 1 0");

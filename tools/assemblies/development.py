@@ -30,9 +30,11 @@ class Output(NamedTuple):
 
 def stage(root):
     project = root / CHECKS
-    project.mkdir(parents=True)
-    for path in ('lab', 'global.json', CHECKS / 'Checks.csproj', CHECKS / 'NuGet.Config'):
-        shutil.copyfile(ROOT / path, root / path)
+    for path in ('lab', 'global.json', CHECKS / 'Checks.csproj', CHECKS / 'NuGet.Config',
+                 CHECKS / 'Presentation/surfaces.txt'):
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / path, target)
     shutil.copytree(ROOT / CHECKS / 'Fixtures', project / 'Fixtures')
     (root / 'Directory.Build.rsp').write_text(
         '-flp:logfile=build.log;verbosity=quiet;performancesummary;append\n')

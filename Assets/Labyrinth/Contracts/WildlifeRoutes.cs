@@ -9,9 +9,16 @@ namespace Labyrinth.Contracts
     // No placement, resource search or simulation state belongs to a view.
     public sealed partial class WildlifeRoutes
     {
-        public IReadOnlyList<WildRange> Ranges { get; }
+        public IReadOnlyList<WildRange> Ranges { get; private set; }
+
+        WildlifeRoutes() { }
 
         public WildlifeRoutes(IIsland island, CancellationToken token = default)
+        {
+            foreach (var _ in Shape(island, token)) { }
+        }
+
+        IEnumerable<object> Shape(IIsland island, CancellationToken token)
         {
             if (island == null) throw new ArgumentNullException(nameof(island));
             var atlas = (island as ILayeredIsland)?.Atlas;
@@ -19,7 +26,7 @@ namespace Labyrinth.Contracts
             if (map == null || map.Homes.Count == 0)
             {
                 Ranges = Array.Empty<WildRange>();
-                return;
+                yield break;
             }
             token.ThrowIfCancellationRequested();
             var fit = new Fitting(island, atlas, map.Homes);
@@ -45,6 +52,7 @@ namespace Labyrinth.Contracts
                 paths.TryGetValue(id, out var records);
                 var prey = c.Prey > 0 && c.Prey <= i ? result[c.Prey - 1] : null;
                 result[i] = fit.Range(i, c, FieldGuide.Animal(c.Species), sites[id - 1], records, prey);
+                yield return null;
             }
 
             List<SiteRecord> shelters = null;
@@ -59,20 +67,27 @@ namespace Labyrinth.Contracts
             {
                 token.ThrowIfCancellationRequested();
                 if (r.HomeStatus != TrailEnd.Resource || r.Colony.Home != Refuge.Lair) continue;
-                var beds = fit.Beds(r, result);
-                result[r.Index] = new WildRange(r.Index, r.Colony, r.Site, r.Species, r.Facing, r.Food, r.Water,
-                                               beds.Length == 0 ? TrailEnd.Obstacle : r.HomeStatus,
-                                               shelters == null ? fit.Departures : null,
-                                               beds.Length == 0 ? null : beds, island, r.Bank);
+                foreach (var beds in fit.Beds(r, result))
+                {
+                    if (beds != null)
+                        result[r.Index] = new WildRange(r.Index, r.Colony, r.Site, r.Species, r.Facing, r.Food, r.Water,
+                                                       beds.Length == 0 ? TrailEnd.Obstacle : r.HomeStatus,
+                                                       shelters == null ? fit.Departures : null,
+                                                       beds.Length == 0 ? null : beds, island, r.Bank);
+                    yield return null;
+                }
             }
-            if (shelters != null) RestoreShelters(fit, atlas, result, shelters, token);
-            fit.Departures.Settle(token);
+            if (shelters != null)
+                foreach (var _ in RestoreShelters(fit, atlas, result, shelters, token)) yield return null;
+            foreach (var _ in fit.Departures.Settle(token)) yield return null;
             Ranges = Array.AsReadOnly(result);
         }
 
         sealed partial class Fitting
         {
             readonly IIsland island;
+            readonly IIslandLevels levels;
+            readonly Port port;
             readonly GateShelter shelter;
             public readonly WildRange.Departures Departures = new WildRange.Departures();
             readonly Geography frame;
@@ -107,6 +122,8 @@ namespace Labyrinth.Contracts
             public Fitting(IIsland island, IslandAtlas atlas, IReadOnlyList<Colony> colonies)
             {
                 this.island = island;
+                levels = island as IIslandLevels;
+                port = island.Port;
                 shelter = island.EntranceShelter();
                 frame = island.Frame;
                 this.atlas = atlas;
@@ -114,15 +131,15 @@ namespace Labyrinth.Contracts
                 foreach (var b in island.FittedWalls()) Index(b);
                 foreach (var p in island.Plots) Index(p.Walls);
                 foreach (var part in MillShaft.Contacts(island)) Index(part.Box, underside: part.Bottom);
-                Landing(island.Port.Landing);
-                var harbor = island.Port.Harbor;
+                Landing(port.Landing);
+                var harbor = port.Harbor;
                 for (int i = 0; i < harbor.Wharf.Count; i++)
                     Index(harbor.Wharf.House(harbor, i).Floor, underside: Harbor.Deck - .17f);
                 foreach (var part in Wharf.Parts(harbor)) Index(part.Box, underside: part.Bottom);
                 well = new Wellhead(island);
                 tower = QuayFitting.Light(island);
-                cask = QuayFitting.Cask(island.Port.Landing);
-                moorings = new QuayFitting[island.Port.Harbor.PierParts];
+                cask = QuayFitting.Cask(port.Landing);
+                moorings = new QuayFitting[port.Harbor.PierParts];
                 for (int i = 0; i < moorings.Length; ++i) moorings[i] = QuayFitting.Timber(island, i);
                 stand = TradeStand.Fit(island);
                 if (stand.Present)
@@ -164,7 +181,7 @@ namespace Labyrinth.Contracts
             void Landing(Point at)
             {
                 const float half = Harbor.PierHalfWidth;
-                float run = island.Port.Harbor.PierLength * .5f;
+                float run = port.Harbor.PierLength * .5f;
                 const float depth = PlantSupport.ApronDepth;
                 Index(new Block(at - new Point(0, run), new Point(half, run), Harbor.Deck),
                       underside: Harbor.Deck - .171f);
@@ -217,7 +234,7 @@ namespace Labyrinth.Contracts
                 if (well.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (tower.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2) ||
                     cask.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
-                if (QuayFitting.NearPier(island.Port.Harbor, a, b, pad))
+                if (QuayFitting.NearPier(port.Harbor, a, b, pad))
                     foreach (var part in moorings)
                         if (part.Blocks(a, start.Y - pad, b, end.Y - pad, pad, pad * 2)) return true;
                 if (y < standTop + pad && stand.Crosses(a, b, pad)) return true;
@@ -270,7 +287,7 @@ namespace Labyrinth.Contracts
 
             float Level(Point at, out float water)
             {
-                if (island is IIslandLevels levels) return levels.Elevation(at, out water);
+                if (levels != null) return levels.Elevation(at, out water);
                 var surface = island.Sample(at);
                 water = surface.Water;
                 return surface.Y;
@@ -666,7 +683,7 @@ namespace Labyrinth.Contracts
             }
 
             TrailEnd Walk(AnimalSpecies species, bool drink, bool bloom, float head,
-                          Point outward, float throat, Point root, int cell, bool steer, out bool retry)
+                          Point outward, float throat, Point root, int cell, bool steer, out bool retry, bool toBed = false)
             {
                 retry = false;
                 float length = species.Length;
@@ -677,8 +694,11 @@ namespace Labyrinth.Contracts
                 if (span < .001f) return TrailEnd.Resource;
                 var home = steps[0];
                 Point target = corners[corners.Count - 1];
-                float floor = Level(target, out float surface);
-                if (!bloom) head = Max(floor, surface);
+                if (fly && !bloom)
+                {
+                    float floor = Level(target, out float surface);
+                    head = Max(floor, surface);
+                }
                 float travel = 0;
                 // A commuting bird clears a standing adult between
                 // landing and departure. Smaller insects stay nearer
@@ -863,6 +883,11 @@ namespace Labyrinth.Contracts
                     }
                     float along = prev.Along + Sqrt(run * run + dy * dy);
                     if (along == prev.Along) return true;
+                    if (toBed && !BedStep(prev.At, next.At))
+                    {
+                        stop = TrailEnd.Obstacle;
+                        return false;
+                    }
                     prev = next.Travel(along);
                     steps.Add(prev);
                     return true;

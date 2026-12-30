@@ -78,7 +78,7 @@ namespace Labyrinth.Checks
                     // square. Neither another source nor a dry sip counts.
                     var ground = new Occupation();
                     foreach (var tile in island.Ground.Tiles)
-                        ground.Tiles.Add(tile.Key, (Change[])tile.Value.Clone());
+                        ground.SetTile(tile.Key, (Change[])tile.Value.Clone());
                     for (int z = 0; z <= 1; ++z)
                     for (int x = 0; x <= 1; ++x)
                     {

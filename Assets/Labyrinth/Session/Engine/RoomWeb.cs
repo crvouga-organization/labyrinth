@@ -1,5 +1,6 @@
 #if UNITY_WEBGL && !UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -25,7 +26,7 @@ namespace Labyrinth.Session
         [DllImport("__Internal")] static extern int LabyrinthRoomPoll(int id, [Out] byte[] bytes, int limit);
         [DllImport("__Internal")] static extern int LabyrinthRoomSend(int id, byte[] bytes, int length, int budget);
         [DllImport("__Internal")] static extern int LabyrinthRoomInflate(int id, byte[] bytes, int size, int length);
-        [DllImport("__Internal")] static extern int LabyrinthRoomExpanded(int id, [Out] byte[] bytes, int length);
+        [DllImport("__Internal")] static extern int LabyrinthRoomExpanded(int id, [Out] byte[] bytes, int length, [Out] byte[] digest);
         [DllImport("__Internal")] static extern void LabyrinthRoomClose(int id);
 
         internal string Interruption { private get; set; } = "The room did not send its details.";
@@ -113,19 +114,21 @@ namespace Labyrinth.Session
             }
         }
 
-        internal async Task<byte[]> Expand(byte[] data, int length, CancellationToken token)
+        internal async Task<(byte[] bytes, byte[] digest)> Expand(byte[] data, int length, CancellationToken token)
         {
             if (length < 1 || length > Rules.ChartLimit || LabyrinthRoomInflate(id, data, data.Length, length) != 1)
                 throw new InvalidDataException("Browser cannot expand this room chart.");
             var bytes = new byte[length];
+            var digest = new byte[32];
             long since = Stopwatch.GetTimestamp();
             while (true)
             {
                 token.ThrowIfCancellationRequested();
-                int ready = LabyrinthRoomExpanded(id, bytes, length);
+                int ready = LabyrinthRoomExpanded(id, bytes, length, digest);
                 if (ready < 0)
                     throw new PlayException("The chart could not open. Try again to reload it from the same room.");
-                if (ready == 1) return bytes;
+                if (ready == 1) return (bytes, digest);
+                if (ready == 2) return (bytes, null);
                 CheckTime(since, 20);
                 await Task.Yield();
             }
@@ -146,8 +149,10 @@ namespace Labyrinth.Session
 
     public sealed partial class RoomClient
     {
-        internal RoomWindow StartWindow(Action<RoomFrame> accepted) =>
-            new RoomWindow(this, socket.TrySend, socket.Poll, accepted);
+        // RemoteSession owns this client. The guest decodes each frame
+        // before publication and only the decoded snapshot escapes.
+        internal RoomWindow StartWindow(Action accepted, Func<RoomFrame, bool> prepareRun) =>
+            new RoomWindow(this, socket.TrySend, socket.Poll, _ => accepted(), new RoomDelta.DecodeBuffers(), prepareRun);
 
         internal void CheckConnection(bool pending) => socket.CheckConnection(pending);
     }
@@ -157,28 +162,44 @@ namespace Labyrinth.Session
         readonly RoomClient client;
         readonly RoomClient.RoomWindow window;
         readonly SessionViews views;
+        IEnumerator<object> mounting;
         bool closed;
 
         internal RemoteSession(RoomClient client, SessionViews views)
         {
             this.client = client;
             this.views = views;
-            window = client.StartWindow(_ => views.Publish(views.Take(client)));
+            window = client.StartWindow(() => views.Publish(views.Take(client)), PrepareRun);
+        }
+
+        // The authority has advanced to another run. Use about half a
+        // display interval at 60 Hz, leaving time to draw the last view.
+        // The decoder still checks the actual edition in the new snapshot.
+        bool PrepareRun(RoomFrame next)
+        {
+            if (Snapshot.HuntPlan == null) return true;
+            long until = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 125;
+            mounting ??= RunPlan.Steps(views.Charts.Island(next.Run), next.Run).GetEnumerator();
+            while (mounting.MoveNext())
+                if (Stopwatch.GetTimestamp() >= until) return false;
+            mounting.Dispose();
+            mounting = null;
+            return true;
         }
 
         public PlaySnapshot Snapshot => views.Current;
         public bool CanAdvance => window.CanAdvance;
         public void Advance(Command input) => Exchange(input);
-        public void PollFrame() => Exchange(null);
+        public void PollFrame(Action afterReply) => Exchange(null, afterReply);
 
-        void Exchange(Command? input)
+        void Exchange(Command? input, Action afterReply = null)
         {
             if (closed) throw new ObjectDisposedException(nameof(RemoteSession));
             try
             {
                 if (input.HasValue) window.Submit(input.Value);
-                else window.Pump();
-                client.CheckConnection(window.Pending);
+                else window.Pump(afterReply);
+                client.CheckConnection(window.WaitingForSocket);
             }
             catch (Exception)
             {
@@ -191,6 +212,7 @@ namespace Labyrinth.Session
         {
             if (closed) return;
             closed = true;
+            mounting?.Dispose();
             client.Dispose();
         }
     }

@@ -22,7 +22,6 @@ namespace Labyrinth.Rendering
         readonly Mesh far;
         readonly int farTriangles;
         readonly MaterialPropertyBlock[] blocks = new MaterialPropertyBlock[ForestPicker.Lists];
-        readonly V4[] planes = new V4[4];
         Matrix4x4[] placed = new Matrix4x4[1024];
         int bound;
 
@@ -95,20 +94,20 @@ namespace Labyrinth.Rendering
                 m.m02, m.m12, m.m22, m.m32, m.m03, m.m13, m.m23, m.m33), planes);
         }
 
-        // After the camera has moved. Toward points at the light that casts the
+        // After the camera has moved. Light points at the source that casts the
         // shadows, reach and splits are those of the shadow maps.
-        public void Show(Camera camera, Vector3 toward, float reach, float first, float second)
+        public void Show(Camera camera, V light, float reach, float first, float second, float wind,
+            ReadOnlySpan<V4> view, ReadOnlySpan<V4> shadow)
         {
-            V eye = Read(camera.transform.position), ahead = Read(camera.transform.forward), light = Read(toward);
+            V eye = Read(camera.transform.position), ahead = Read(camera.transform.forward);
             picker.Begin();
-            Sides(camera, planes);
-            picker.See(eye, planes);
+            picker.See(eye, view);
             float up = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f), slope = up * Mathf.Sqrt(1 + camera.aspect * camera.aspect);
             float a = ForestPicker.Ball(eye, ahead, slope, camera.nearClipPlane, reach * first, out V near);
             float b = ForestPicker.Ball(eye, ahead, slope, reach * first, reach * second, out V middle);
             float c = ForestPicker.Ball(eye, ahead, slope, reach * second, reach, out _);
-            picker.Cast(0, near, a * 1.08f, light, eye);
-            picker.Cast(1, middle, b * 1.08f, light, eye);
+            picker.Cast(0, near, a * 1.08f, light, eye, shadow, wind);
+            picker.Cast(1, middle, b * 1.08f, light, eye, shadow, wind);
             int many = picker.End();
             if (placed.Length < many) placed = new Matrix4x4[Math.Max(many, placed.Length * 2)];
             for (int i = 0; i < many; i++) placed[i] = Place(picker.Placed, 8 * i);

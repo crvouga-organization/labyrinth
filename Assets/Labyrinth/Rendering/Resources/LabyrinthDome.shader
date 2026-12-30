@@ -19,19 +19,7 @@ Shader "Labyrinth/Dome"
             TEXTURE3D(_LabNoise);
             SAMPLER(sampler_LabNoise);
 
-            struct DomeVaryings { float4 clip : SV_POSITION; float2 uv : TEXCOORD0; };
-
-            DomeVaryings DomeVertex(uint id : SV_VertexID)
-            {
-                DomeVaryings o;
-                float2 p = float2(id == 1 ? 3 : -1, id == 2 ? 3 : -1);
-                o.clip = float4(p, 0, 1);
-                o.uv = p * .5 + .5;
-                #if UNITY_UV_STARTS_AT_TOP
-                    o.uv.y = 1 - o.uv.y;
-                #endif
-                return o;
-            }
+            float4 _LabAirGrid; // first column, corners per column, reciprocal grid dimensions
 
             #define GROUND 6360.0
             #define TOP 6440.0
@@ -90,37 +78,79 @@ Shader "Labyrinth/Dome"
             // off they line up into rays that run to one point. So a distant
             // cloud gives up its shape for what all of them come to: "far" goes
             // from 0 to 1, and the sky near the skyline stays as full as it was.
-            float Mass(float3 p, float cover, float far, bool fine)
+            float Mass(float3 p, float cover, float far, float bodyMip, float curlFade, bool fine)
             {
                 float h = saturate((p.y - 1.1) / 1.6);
                 float round = saturate(h * 7) * saturate((1 - h) * 1.9);
+                if (round == 0) return 0;
                 float even = .16 * cover * cover * round;
                 if (far >= 1) return even;
                 // All three grains repeat within the ten kilometres of the drift.
                 p.xz -= _LabDeck.xy * 10;
-                float4 broad = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .1, .31, p.z * .1), 0);
-                float4 body = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .5, p.y * .55, p.z * .5), 0);
+                // Sample the base level even inside the sunward march. Asking
+                // for magnification clamps to the same texels but avoids bright
+                // stripes on WebGL when adjacent rays skip different shells.
+                float4 broad = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .1, .31, p.z * .1), -1);
+                float4 body = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, float3(p.x * .5, p.y * .55, p.z * .5), bodyMip);
                 float base = broad.r * .62 + body.r * .38;
                 float edge = 1 - cover;
                 float mass = saturate((base * (.42 + .58 * round) - edge * .72) * 3.1) * round;
                 if (fine && mass > 0)
                 {
-                    float4 curl = SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, p * 1.5, 0);
-                    mass = saturate(mass - (1 - curl.g) * .42 * (1 - mass));
+                    // At distance the step spans many curls. Fade to their
+                    // measured mean. Average the clipped edge too, otherwise
+                    // thin wisps disappear as the grain goes away.
+                    float curl = .477;
+                    if (curlFade < 1)
+                        curl = lerp(SAMPLE_TEXTURE3D_LOD(_LabNoise, sampler_LabNoise, p * 1.5, 1).g, curl, curlFade);
+                    float d = mass - (1 - curl) * .42 * (1 - mass);
+                    float width = .075 * curlFade, edgeWidth = max(0, width - abs(d));
+                    mass = max(0, d) + edgeWidth * edgeWidth * (.25 / max(.0001, width));
                 }
                 return lerp(mass, even, far);
             }
 
-            half4 DomeFragment(DomeVaryings i) : SV_Target
+            float3 DomeRay(float2 uv)
             {
-                float turn = i.uv.x * 6.2831853, v = i.uv.y;
+                float turn = uv.x * 6.2831853, v = uv.y;
                 float up = (v - .125) / .875;
                 float rise = v >= .125 ? up * up * 1.5707963 : -(1 - v / .125) * (1 - v / .125) * 1.5707963;
-                float3 ray = float3(cos(turn) * cos(rise), sin(rise), sin(turn) * cos(rise));
+                return float3(cos(turn) * cos(rise), sin(rise), sin(turn) * cos(rise));
+            }
+
+            // Air scattering changes smoothly over angles much wider
+            // than a cloud edge or a sun glint. Integrate only that term
+            // on a fixed grid, regardless of how many strips we draw.
+            struct DomeVaryings
+            {
+                float4 clip : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float3 air : TEXCOORD1;
+            };
+
+            DomeVaryings DomeVertex(uint id : SV_VertexID)
+            {
+                uint stride = (uint)_LabAirGrid.y;
+                float2 p = float2(_LabAirGrid.x + id / stride, id % stride);
+                DomeVaryings o;
+                o.uv = p * _LabAirGrid.zw;
+                o.clip = float4(o.uv * 2 - 1, 0, 1);
+                #if UNITY_UV_STARTS_AT_TOP
+                    o.uv.y = 1 - o.uv.y;
+                #endif
+                float3 ray = DomeRay(o.uv);
+                float3 sun = float3(_LabSun.xyz) * (_LabSun.w > .5 ? 1 : -1);
+                o.air = ClearSky(normalize(float3(ray.x, max(.004, ray.y), ray.z)), sun, _LabSide.w);
+                return o;
+            }
+
+            half4 DomeFragment(DomeVaryings i) : SV_Target
+            {
+                float3 ray = DomeRay(i.uv);
                 float mist = _LabSide.w, rain = _LabWet.x, night = _LabWet.w;
                 float3 sun = float3(_LabSun.xyz) * (_LabSun.w > .5 ? 1 : -1);
                 float power = _LabUp.w;
-                float3 sky = ClearSky(normalize(float3(ray.x, max(.004, ray.y), ray.z)), sun, mist) * power * Opened(ray.y, sun.y, mist);
+                float3 sky = i.air * power * Opened(ray.y, sun.y, mist);
                 sky += float3(.0011, .0017, .0029) * night * _LabWet.z;
                 float3 even = _LabUp.rgb * .92;
                 // Under rain the light comes from overhead and the horizon is dim.
@@ -135,21 +165,43 @@ Shader "Labyrinth/Dome"
                     float b = GROUND * ray.y;
                     float nearest = -b + sqrt(b * b + 2 * GROUND * 1.1), furthest = -b + sqrt(b * b + 2 * GROUND * 2.7);
                     float cover = lerp(_LabDeck.z, .97, rain);
-                    float away = min(furthest, nearest + 14), span = (away - nearest) / 44;
-                    float t = nearest + span * Hash12(i.clip.xy);
+                    // All rays share the same shells. Neighbouring pixels
+                    // see the same ridges in the noise. Boundaries at
+                    // exp(j / 56) - 1.4 km give a 45 m step at cloud base
+                    // overhead. Spacing grows with distance across the dome.
+                    float away = min(furthest, nearest + 14);
+                    const float rate = exp(1.0 / 56);
+                    const float widthFactor = exp(.5 / 56) - exp(-.5 / 56);
+                    float first = ceil(log(nearest + 1.4) * 56 - .5) + .5;
+                    float radius = exp(first / 56);
                     float facing = dot(ray, _LabSun.xyz);
                     float phase = .55 * (1 - .36) / pow(1.36 - 1.2 * facing, 1.5) + .45 * (1 - .04) / pow(1.04 + .4 * facing, 1.5);
                     phase *= .0795775 * 9;
                     float far = 0, seen = 0;
-                    for (int k = 0; k < 44 && cut > .02; k++, t += span)
+                    // The curved layer and the 14 km cap meet at 46 shells.
+                    for (int k = 0; k < 48 && cut > .02; k++, radius *= rate)
                     {
+                        float t = radius - 1.4;
+                        if (t >= away) break;
+                        float span = radius * widthFactor;
                         float3 p = ray * t;
                         p.y = p.y + (p.x * p.x + p.z * p.z) / (2 * GROUND);
                         float dull = smoothstep(10, 30, t);
-                        float mass = Mass(p, cover, dull, true);
+                        float bodyMip = saturate((t - 6) * .2);
+                        float curlFade = saturate((t - 4) * .25);
+                        float mass = Mass(p, cover, dull, bodyMip, curlFade, true);
                         if (mass <= .001) continue;
                         float deep = 0;
-                        for (int s = 1; s <= 5; s++) deep += Mass(p + _LabSun.xyz * (.055 * s * s * .62), cover, dull, false) * .055 * (2 * s - 1) * .62;
+                        // Keep the 852.5 m light path and its quadratic spacing.
+                        // Sample the centre of each interval. Sampling its far
+                        // end misses much of the density around a lit edge.
+                        const float unit = .8525 / 16;
+                        for (int s = 1; s <= 4; s++)
+                        {
+                            float width = (2 * s - 1) * unit;
+                            float mid = s * s * unit - .5 * width;
+                            deep += Mass(p + _LabSun.xyz * mid, cover, dull, bodyMip, curlFade, false) * width;
+                        }
                         float h = saturate((p.y - 1.1) / 1.6);
                         float thick = mass * 17 * span;
                         float past = exp(-thick);

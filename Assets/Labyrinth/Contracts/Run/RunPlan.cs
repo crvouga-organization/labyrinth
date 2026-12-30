@@ -113,10 +113,42 @@ namespace Labyrinth.Contracts
                 uint round = run >> 1;
                 if (mounted.Plan == null || mounted.Round != round || mounted.Plan.Edition != edition)
                 {
-                    mounted.Plan = new RunPlan(island, round, edition, mounted);
+                    var plan = new RunPlan(island, round, edition, mounted, out var land);
+                    foreach (var _ in plan.Fit(land)) { }
+                    mounted.Plan = plan;
                     mounted.Round = round;
                 }
                 return mounted.Plan;
+            }
+        }
+
+        // New voyages use the current edition. Keep the previous plan
+        // available until the whole survey fits. Another visitor can mount
+        // a saved edition or a different round while this one is paused.
+        public static IEnumerable<object> Steps(IIsland island, uint run)
+        {
+            if (!Maze.Raised(island)) yield break;
+            var mounted = charts.GetOrCreateValue(island);
+            uint round = run >> 1;
+            RunPlan previous, plan;
+            Pitches land;
+            lock (mounted)
+            {
+                previous = mounted.Plan;
+                if (previous?.Edition == Latest && mounted.Round == round) yield break;
+                plan = new RunPlan(island, round, Latest, mounted, out land);
+            }
+            yield return null;
+            // The browser needs these reaches for the water anyway.
+            // A single possible freshwater basket could otherwise make
+            // the very first call to Rest fit the entire river at once.
+            foreach (var _ in Brook.Steps(island)) yield return null;
+            foreach (var _ in plan.Fit(land)) yield return null;
+            lock (mounted)
+            {
+                if (mounted.Plan != previous) yield break;
+                mounted.Plan = plan;
+                mounted.Round = round;
             }
         }
 
@@ -130,7 +162,7 @@ namespace Labyrinth.Contracts
 
         public byte Edition { get; }
         public Maze Maze { get; }
-        public IReadOnlyList<VaultRib> Vaults { get; } = Array.Empty<VaultRib>();
+        public IReadOnlyList<VaultRib> Vaults { get; private set; } = Array.Empty<VaultRib>();
         public Theme Theme { get; }
         public Curse Curse { get; }
         public byte Weakness { get; }
@@ -166,7 +198,7 @@ namespace Labyrinth.Contracts
             return false;
         }
 
-        RunPlan(IIsland island, uint round, byte edition, Mounted mounted)
+        RunPlan(IIsland island, uint round, byte edition, Mounted mounted, out Pitches land)
         {
             Edition = edition;
             this.island = island;
@@ -208,29 +240,43 @@ namespace Labyrinth.Contracts
                             bay.At.Distance(island.Works.Chest) > MathF.Max(3, Arena.Distance(island.Works.Chest))) Arena = bay.At;
             }
 
-            var land = new Pitches(island);
+            land = new Pitches(island);
+            // A plan tries thousands of approaches to this one road.
+            // Keep its survey order, including ties at hairpin bends.
+            roadLine = land.Road;
+            for (int i = 1; i < roadLine.Length; i++) roadLength += roadLine[i].Distance(roadLine[i - 1]);
+        }
+
+        IEnumerable<object> Fit(Pitches land)
+        {
             SettleMaze(land, new Dice(Seed, 0x4d415a));
-            SettleIsland(land, new Dice(Seed, 0x4c414e));
-            if (edition < 2) return;
-            GrowMaze(land, new Dice(Seed, 0x4d415a32)); // and the puzzles, while its courts are bare
+            yield return null;
+            foreach (var _ in SettleIsland(land, new Dice(Seed, 0x4c414e))) yield return null;
+            if (Edition < 2) yield break;
+            yield return null;
+            foreach (var _ in GrowMaze(land, new Dice(Seed, 0x4d415a32))) yield return null;
             GrowFoes(land, new Dice(Seed, 0x464f4532));
-            GrowIsland(land, new Dice(Seed, 0x4c414e32));
+            yield return null;
+            foreach (var _ in GrowIsland(land, new Dice(Seed, 0x4c414e32))) yield return null;
+            yield return null;
             FitLadders();
             Vaults = VaultRib.Fit(island, this, island.FittedWalls());
             Hut?.Frame(Built);
             if (Edition >= 3)
             {
+                yield return null;
                 FitAlleys(land);
                 SetHearths();
                 Carts = FitCarts(land);
+                yield return null;
                 Supply = Scavenger.Fit(island, this, land);
+                yield return null;
                 Dens = FitDens(land);
             }
         }
 
         // What the second edition adds, each part in its own file and from
         // its own dice, so a change to one leaves the others where they were.
-        partial void GrowMaze(Pitches land, Dice dice);
         partial void GrowPuzzles(Pitches land, Dice dice);
         partial void GrowFoes(Pitches land, Dice dice);
 
@@ -252,18 +298,35 @@ namespace Labyrinth.Contracts
             }
         }
 
+        const int StackBays = 512; // at most 4 KiB across the two search buffers
+
         // The bays walked from one to another. Fallen walls can be shut.
         public int[] Route(int from, int to, bool shortcut = true, bool fallen = false, int without = -1)
         {
             if (from < 0 || to < 0) return Array.Empty<int>();
-            var bays = Maze.Bays;
-            Span<short> back = stackalloc short[bays.Count];
+            int count = Maze.Bays.Count;
+            Span<int> back = count <= StackBays ? stackalloc int[count] : new int[count];
+            RoutesTo(back, to, from, shortcut, fallen, without);
+            if (back[from] < 0) return Array.Empty<int>();
+            int length = 1;
+            for (int i = from; i != to; i = back[i]) length++;
+            var path = new int[length];
+            path[0] = from;
+            for (int i = 1; i < length; i++) path[i] = back[path[i - 1]];
+            return path;
+        }
+
+        // Search from the destination. When checking a proposed wall,
+        // keep going until every reachable bay has a way home.
+        void RoutesTo(Span<int> back, int to, int from, bool shortcut, bool fallen, int without)
+        {
             back.Fill(-1);
-            var queue = new int[bays.Count];
+            if (to < 0) return;
+            Span<int> queue = back.Length <= StackBays ? stackalloc int[back.Length] : new int[back.Length];
             int tail = 1;
             queue[0] = to;
-            back[to] = (short)to;
-            for (int head = 0; head < tail && back[from] < 0; head++)
+            back[to] = to;
+            for (int head = 0; head < tail && (from < 0 || back[from] < 0); head++)
             {
                 int i = queue[head];
                 for (int d = 0; d < 4; d++)
@@ -271,14 +334,10 @@ namespace Labyrinth.Contracts
                     if (!Maze.Open(i, d)) continue;
                     int n = Maze.Beside(i, d);
                     if (back[n] >= 0 || !shortcut && Shortcut(i, d) || fallen && (Fallen(i, n, without) || Rises(i, n))) continue;
-                    back[n] = (short)i;
+                    back[n] = i;
                     queue[tail++] = n;
                 }
             }
-            if (back[from] < 0) return Array.Empty<int>();
-            var path = new List<int> { from };
-            while (path[path.Count - 1] != to) path.Add(back[path[path.Count - 1]]);
-            return path.ToArray();
         }
 
         bool Shortcut(int bay, int way) =>

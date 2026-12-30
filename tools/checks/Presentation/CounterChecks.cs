@@ -13,6 +13,45 @@ namespace Labyrinth.Checks
 {
     internal static partial class Program
     {
+        static void CheckShopSurfaces(RunPlan plan)
+        {
+            var room = Fittings.Prop(SpotKind.Hut, 0, plan);
+            var shop = Whole(room);
+            Span<int> counts = stackalloc int[(int)Coating.Count];
+            var order = shop.GroupFaces(counts);
+            // The lantern needs the general pass. Even at arm's length
+            // from the window it must not put the entire room on it.
+            Require(counts[0] > 0 && counts[(int)Coating.Planks] > 0 && counts[(int)Coating.Plaster] > 0 &&
+                    counts[(int)Coating.Iron] > 0 && counts[(int)Coating.Paint] > 0,
+                    "the shop walls and shutters did not separate from the lamp");
+            var faces = new Dictionary<(int, int, int), int>();
+            for (int i = 0; i < room.Indices.Count; i += 3)
+            {
+                var key = (room.Indices[i], room.Indices[i + 1], room.Indices[i + 2]);
+                faces.TryGetValue(key, out int times);
+                faces[key] = times + 1;
+            }
+            int start = 0, lights = 0;
+            for (int pass = 0; pass < counts.Length; ++pass)
+            {
+                for (int i = start; i < start + counts[pass]; ++i)
+                {
+                    if (i % 3 == 0)
+                    {
+                        var key = (order[i], order[i + 1], order[i + 2]);
+                        Require(faces.TryGetValue(key, out int left) && left > 0, "a shop face changed winding or doubled");
+                        faces[key] = left - 1;
+                    }
+                    var p = shop.Corners[order[i]];
+                    if (p.Material == 5) ++lights;
+                    Require(pass == 0 || (int)p.Coat == pass, "a fitting reached a different surface pass");
+                }
+                start += counts[pass];
+            }
+            Require(lights > 0 && start == room.Indices.Count && shop.CornerCount == room.Vertices.Count,
+                    "the fitted shop lost the lamp, a corner or a face");
+        }
+
         static void CheckCounter()
         {
             var w = Surveyor.Survey(7, 1, null, default);
@@ -20,7 +59,11 @@ namespace Labyrinth.Checks
             var cast = new HuntCast(plan, People);
             while (cast.Step()) { }
             CheckHumanVoice(w, cast);
-            if (plan.Hut != null) CheckUnshoulder(cast.People[(int)Person.Sedge], BedSupport.AtHut(plan.Hut));
+            if (plan.Hut != null)
+            {
+                CheckUnshoulder(cast.People[(int)Person.Sedge], BedSupport.AtHut(plan.Hut));
+                CheckShopSurfaces(plan);
+            }
             for (int i = 0; i < cast.People.Length; i++)
                 Require(MathF.Abs(HuntCast.Height(plan, (Person)i) - cast.People[i].Shape.Height) < .0001f,
                         $"Visitor clearance disagrees with the outfit of {(Person)i}");

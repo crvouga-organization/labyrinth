@@ -202,6 +202,20 @@ namespace Labyrinth.Checks
                 Reject(() => Drive(room, RoomClient.ConnectAsync(Address(server), wrongWorld)), "semantic chart error");
                 Released();
 
+                var unverified = new Profile(source);
+                bool checkedChart = false;
+                unverified.Guest.ReadChart = async (seed, bytes, token) =>
+                {
+                    await Task.Yield();
+                    token.ThrowIfCancellationRequested();
+                    source.Verify(seed, bytes);
+                    checkedChart = true;
+                    throw new InvalidDataException("late bank failure");
+                };
+                Reject(() => Join(room, server, unverified), "failure after yielding inside a chart");
+                Released();
+                Require(checkedChart && unverified.Files.Count == 0, "asked for a ticket before finishing the chart");
+
                 var interrupted = new Profile(source) { BeforeWrite = _ => throw new IOException("private profile full") };
                 Throws<IOException>(() => Join(room, server, interrupted), "unwritable private ticket");
                 Released();
@@ -224,6 +238,21 @@ namespace Labyrinth.Checks
                     !unused.AsSpan(48, 16).SequenceEqual(original.AsSpan(48, 16)),
                     "unconfirmed proposal was mistaken for a saved seat");
                 interrupted.BeforeWrite = null;
+                // An admission can be cancelled between two passes over
+                // the island after the seat was welcomed. Keep it pending
+                // until the complete first reply has actually been read.
+                using var opening = new CancellationTokenSource();
+                interrupted.Guest.ReadWelcome = async (frame, token) =>
+                {
+                    await Task.Yield();
+                    opening.Cancel();
+                };
+                Throws<OperationCanceledException>(() => Drive(room, RoomClient.ConnectAsync(Address(server),
+                    interrupted.Guest, opening.Token)), "cancelled while opening the first frame");
+                Until(room, () => server.Connections == 0 && source.Game.Online == 0);
+                Require(interrupted.Files.Single().Value.AsSpan().SequenceEqual(original),
+                    "cancelled welcome committed the private ticket");
+                interrupted.Guest.ReadWelcome = null;
                 using var rejoined = Join(room, server, interrupted);
                 Require(rejoined.Seat == 0 && interrupted.Files.Single().Value[64] == 0 &&
                     original.AsSpan(48, 16).SequenceEqual(interrupted.Files.Single().Value.AsSpan(48, 16)),

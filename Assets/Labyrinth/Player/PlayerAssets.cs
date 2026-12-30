@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Labyrinth.Art;
 using Labyrinth.Audio;
 using Labyrinth.Contracts;
 using Labyrinth.Motion;
+using Labyrinth.Rendering;
 
 namespace Labyrinth.Player
 {
@@ -14,28 +17,27 @@ namespace Labyrinth.Player
     {
         static readonly string[] Families =
         {
-            "ashlar", "bower", "flagship", "foliage", "houses", "pigments", "scans", "skerries", "surfaces",
-            "timbres", "trees", "weather"
+            "ashlar", "bower", "flagship", "foes", "foliage", "houses", "pigments", "scans", "skerries",
+            "surfaces", "timbres", "trees", "weather"
         };
 
         public readonly IngredientLibrary Library;
         public readonly Figure Figure;
         public readonly Outfit BoatKeeper, Watch;
-        readonly Outfit[] crew = new Outfit[Rules.Crew * Sets];
+        readonly Outfit[] crew;
         const int Sets = 3;     // in their own clothes, in a jerkin and in mail
         public readonly ContactTimbres Timbres;
 
         public Outfit Crew(int seat, Ware armour = Ware.None) =>
             crew[seat * Sets + (armour == Ware.Mail ? 2 : armour == Ware.Jerkin ? 1 : 0)];
 
-        PlayerAssets(IngredientLibrary library, Figure figure)
+        PlayerAssets(IngredientLibrary library, Figure figure, Outfit keeper, Outfit watch, Outfit[] crew)
         {
             Library = library;
             Figure = figure;
-            BoatKeeper = Boatman.Dress(figure).Packed();
-            Watch = ShipWatch.Dress(figure).Packed();
-            for (int i = 0; i < crew.Length; ++i)
-                crew[i] = Outfit.Crew(figure, i / Sets, (i % Sets) switch { 1 => Ware.Jerkin, 2 => Ware.Mail, _ => Ware.None }).Packed();
+            BoatKeeper = keeper;
+            Watch = watch;
+            this.crew = crew;
             var timbres = library.Load("timbres");
             Timbres = new ContactTimbres(name =>
             {
@@ -44,6 +46,7 @@ namespace Labyrinth.Player
             });
             // They have copies of their own.
             library.Forget("timbres");
+            FoeShelf.Open(library);
         }
 
         public static PlayerAssets Load(string root, string expected, byte[] figure, CancellationToken token)
@@ -56,7 +59,12 @@ namespace Labyrinth.Player
             return Preload(library, figure, token);
         }
 
-        public static PlayerAssets Preload(IngredientLibrary library, byte[] figure, CancellationToken token)
+        public static PlayerAssets Preload(IngredientLibrary library, byte[] figure, CancellationToken token) =>
+            Steps(library, figure, token).Last();
+
+        // The last step alone publishes the whole set. On the Web, building
+        // every crew member and armour change together holds the loading page.
+        internal static IEnumerable<PlayerAssets> Steps(IngredientLibrary library, byte[] figure, CancellationToken token)
         {
             if (library.Entries.Count != Families.Length)
                 throw new InvalidDataException("Incomplete game content.");
@@ -68,7 +76,22 @@ namespace Labyrinth.Player
                 library.Load(Families[i]);
             }
             token.ThrowIfCancellationRequested();
-            return new PlayerAssets(library, Figure.Read(figure ?? throw new InvalidDataException("Missing people.")));
+            var body = Figure.Read(figure ?? throw new InvalidDataException("Missing people."));
+            yield return null;
+            token.ThrowIfCancellationRequested();
+            var keeper = Boatman.Dress(body).Packed();
+            var watch = ShipWatch.Dress(body).Packed();
+            yield return null;
+            var crew = new Outfit[Rules.Crew * Sets];
+            for (int i = 0; i < crew.Length; ++i)
+            {
+                token.ThrowIfCancellationRequested();
+                var armour = (i % Sets) switch { 1 => Ware.Jerkin, 2 => Ware.Mail, _ => Ware.None };
+                crew[i] = Outfit.Crew(body, i / Sets, armour).Packed();
+                yield return null;
+            }
+            token.ThrowIfCancellationRequested();
+            yield return new PlayerAssets(library, body, keeper, watch, crew);
         }
 
         static bool Linked(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;

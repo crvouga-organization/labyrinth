@@ -13,8 +13,10 @@ namespace Labyrinth.Rendering
     {
         const uint Tooth = 0xd9cfb0, Claw = 0x2b2520, Ember = 0xff8a34;
 
-        public static bool Has(FoeKind kind) => Form(kind) != null;
+        // The rest are people and wear a figure.
+        public static bool Has(FoeKind kind) => kind < FoeKind.Count && !(kind is FoeKind.Acolyte or FoeKind.Rival or FoeKind.Porter);
 
+        // Grows a body. Only the workshop does, and whoever checks its work.
         public static Flesh Make(FoeKind kind, float thrift = 0)
         {
             var form = Form(kind);
@@ -24,6 +26,9 @@ namespace Labyrinth.Rendering
             form(s);
             return s.Finish();
         }
+
+        // The same body from far off.
+        public static Flesh Off(Flesh near) => Sculptor.Far(near, .34f);
 
         // Of what sculpting yields. At most 4,000 triangles for a common foe and
         // 12,000 for a boss, with what is laid on by hand.

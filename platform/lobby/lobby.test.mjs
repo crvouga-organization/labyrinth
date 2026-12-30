@@ -171,7 +171,7 @@ test("the web player joins the room in the address and keeps Tab on the canvas",
   const globals = {
     location, history: { replaceState() {} },
     document: { getElementById: field, createElement: element, head: { append(script) { script.onload(); } } },
-    window: { createUnityInstance(_canvas, config) { started = config.arguments; return {}; } },
+    window: { createUnityInstance(_canvas, config) { started = config; return {}; } },
     fetch: async (path, init) => {
       requests.push([init?.method ?? "GET", path]);
       return new Response(null, { status: 404 });
@@ -183,7 +183,11 @@ test("the web player joins the room in the address and keeps Tab on the canvas",
     Object.defineProperty(globalThis, name, { value, configurable: true });
   }
   await import(pathToFileURL(join(dir, "play.js")));
-  assert.deepEqual(started, ["--join", id]);
+  assert.deepEqual(started.arguments, ["--join", id]);
+  assert.equal(started.autoSyncPersistentDataPath, true);
+  assert.deepEqual(started.webglContextAttributes, {
+    preserveDrawingBuffer: false, powerPreference: 2, premultipliedAlpha: true,
+  });
   assert.deepEqual(requests, []);
   const canvas = field("unity-canvas");
   const paste = canvas.labyrinthInvitation;

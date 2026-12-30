@@ -5,6 +5,7 @@ using Labyrinth.Contracts;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
+using V4 = System.Numerics.Vector4;
 
 namespace Labyrinth.Rendering
 {
@@ -22,7 +23,12 @@ namespace Labyrinth.Rendering
         float savedScale;
         int savedSamples, savedShadowMap;
         SceneQuality quality = SceneQuality.At(SceneQuality.Default);
+        readonly AutoResolution resolution = new AutoResolution();
+        bool automatic;
+        int grade = -1;
+        float fullScale, metresPerPixel;
         SceneDepth depth;
+        SceneResolve resolve;
         int sceneWidth, sceneHeight, shadowSide, waited;
         readonly float savedFov, savedNear, savedFar;
         readonly CameraClearFlags savedClear;
@@ -122,6 +128,7 @@ namespace Labyrinth.Rendering
             {
                 foreach (object _ in Steps()) { }
                 Open();
+                Show(0, 0, 0, default, 0);
                 return this;
             }
             catch
@@ -131,7 +138,8 @@ namespace Labyrinth.Rendering
             }
         }
 
-        // Into sight, once every step is done.
+        // Follow with Show in the same frame. Play supplies the held room
+        // sample so even the first full sky and exposure use its weather.
         public void Open()
         {
             camera.fieldOfView = VerticalFov * Mathf.Rad2Deg;
@@ -140,13 +148,15 @@ namespace Labyrinth.Rendering
             camera.clearFlags = CameraClearFlags.Skybox;
             RenderSettings.skybox = nature.Sky;
             RenderSettings.sun = key;
-            Show(0, 0, 0, default, 0);
             root.SetActive(true);
         }
 
         IEnumerable<object> Build(IIsland island, IngredientLibrary ingredients, IReadOnlyList<Chunk> prepared, RunPlan plan,
                                   Func<Chunk, IEnumerable<Vector3>> repeat, MazeDrawing maze, DistrictModels models, WaterDrawing water)
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            while (!BrowserShaders.Step(plan)) yield return "shaders";
+#endif
             var tiles = new DistrictTiles(ingredients);
             SurfaceMaterial = MakeMaterial("LabyrinthDistrict");
             textures = new DistrictTextures(SurfaceMaterial);
@@ -159,12 +169,12 @@ namespace Labyrinth.Rendering
             foreach (object _ in water.Steps()) yield return "water";
             var woods = plan?.Woods ?? Woods.Old(island);
             nature = new SeaAndSky(island);
-            foreach (object part in nature.Steps(island, prepared, root.transform, ingredients, water, woods)) yield return part;
-            if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
             meshes = new DistrictMeshes(SurfaceMaterial, tiles, new Pennants(harbor), island as ILayeredIsland)
             {
                 Ground = nature.Ground, Models = models
             };
+            foreach (object part in nature.Steps(island, prepared, root.transform, ingredients, water, meshes, woods)) yield return part;
+            if (plan != null) nature.Facts.Settle(Themes.Card(plan.Theme));
             yield return "pages";
             Stones.For(island, plan);
             yield return "stones";
@@ -179,7 +189,9 @@ namespace Labyrinth.Rendering
             key.shadowStrength = 0.91f;
             key.shadowBias = 0.035f;
             key.shadowNormalBias = 0.34f;
-            key.gameObject.AddComponent<UniversalAdditionalLightData>().softShadowQuality = SoftShadowQuality.Medium;
+            var sunlight = key.gameObject.AddComponent<UniversalAdditionalLightData>();
+            sunlight.usePipelineSettings = false;
+            sunlight.softShadowQuality = SoftShadowQuality.Medium;
             if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset pipeline)
             {
                 pipeline.shadowDistance = quality.ShadowMetres;
@@ -192,8 +204,10 @@ namespace Labyrinth.Rendering
                     savedScale = pipeline.renderScale;
                     savedSamples = pipeline.msaaSampleCount;
                     savedShadowMap = pipeline.mainLightShadowmapResolution;
+                    resolve = new SceneResolve(camera);
                     FitViewport();
-                    depth = new SceneDepth(camera);
+                    depth = new SceneDepth(camera, nature.Facts);
+                    cover.LayDepth();
                 }
             }
 
@@ -425,19 +439,29 @@ namespace Labyrinth.Rendering
 
         public double WheelAngle(double seconds) => Wheel.Angle(seconds);
 
-        void FitViewport()
+        void FitViewport(bool sample = false)
         {
             int width = camera.pixelWidth, height = camera.pixelHeight;
-            if (sceneWidth == width && sceneHeight == height) return;
-            sceneWidth = width;
-            sceneHeight = height;
-            webPipeline.renderScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height, quality.Pixels));
+            if (width != sceneWidth || height != sceneHeight || sceneWidth == 0)
+            {
+                sceneWidth = width;
+                sceneHeight = height;
+                fullScale = Mathf.Min(savedScale, SceneResolution.Scale(width, height, quality.Pixels));
+                resolution.Reset((double)width * height * fullScale * fullScale);
+            }
+            else if (!sample || !automatic || !resolution.Sample(Time.unscaledDeltaTime, Application.isFocused)) return;
+            webPipeline.renderScale = fullScale * resolution.Scale;
+            resolve.Fit(automatic ? webPipeline.renderScale : 1);
+            nature.ScanDetail(resolution.ScanRecovery);
         }
 
-        public void Quality(int level)
+        public void Quality(int level, bool adjust = false)
         {
             if (!webPipeline) return;
+            if (automatic == adjust && grade == level) return;
+            grade = level;
             quality = SceneQuality.At(level);
+            automatic = adjust;
             webPipeline.shadowDistance = quality.ShadowMetres;
             webPipeline.msaaSampleCount = quality.Samples;
             scans.Widest = quality.Scan;
@@ -453,10 +477,15 @@ namespace Labyrinth.Rendering
                          Ride ride = default, BoatPose? launch = null)
         {
             if (disposed) throw new ObjectDisposedException(nameof(DistrictView));
-            if (webPipeline) FitViewport();
+            if (webPipeline) FitViewport(true);
             var light = new Daylight(clock, north, climate, rain);
             if (!forest.Settle(3)) parts.Share(scans, 3);
-            nature.Show(light, wind, seconds, camera);
+            // Camera.scaledPixelHeight does not include the pipeline's
+            // render scale. Keep thin geometry on the same grid as the land.
+            float focus = Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad, camera.pixelHeight,
+                webPipeline ? webPipeline.renderScale : 1);
+            metresPerPixel = 1 / focus;
+            nature.Show(light, wind, seconds, camera, metresPerPixel);
             var craft = launch ?? (harbor.Davits ? harbor.Passage(0) : new BoatPose(boat,Harbor.Deck));
             TenderRig hull = default;
             if (harbor.Davits)
@@ -496,16 +525,19 @@ namespace Labyrinth.Rendering
                 if (side != shadowSide) webPipeline.mainLightShadowmapResolution = shadowSide = side;
             }
             var eye = camera.transform.position;
+            var sun = new System.Numerics.Vector3(toward.x, toward.y, toward.z);
+            Span<V4> view = stackalloc V4[4], shadow = stackalloc V4[6];
+            ForestView.Sides(camera, view);
+            shadow = shadow.Slice(0, ForestPicker.ShadowSides(view, sun, shadow));
             Contacts.Begin(new System.Numerics.Vector3(eye.x, eye.y, eye.z));
             Contacts.Load(works.Chest, chestFloor, works.Sluice.Outward.Yaw, Chest.Half.X, Chest.Half.Z, true);
             meshes.ShowMeadow(eye);
-            meshes.ShowLand(nature.Land, eye, toward, quality.ShadowMetres);
+            meshes.ShowLand(nature.Land, eye, sun, quality.ShadowMetres, shadow);
             meshes.ShowSprigs(eye, nature.Land);
-            forest.Show(camera, toward, quality.ShadowMetres, NearShadow, MiddleShadow);
-            meshes.ShowLevels(eye, Levels.Focus(camera.fieldOfView * Mathf.Deg2Rad,
-                Mathf.RoundToInt(camera.pixelHeight * (webPipeline ? webPipeline.renderScale : 1))));
+            forest.Show(camera, sun, quality.ShadowMetres, NearShadow, MiddleShadow, wind.Length, view, shadow);
+            meshes.ShowLevels(eye, focus);
             if (Levels.Spare(Time.unscaledDeltaTime, ref waited)) meshes.MakeLevels(.001);
-            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain), camera);
+            meshes.LightLanterns(1 - light.Day * (1 - 0.28f * light.Rain), eye, view);
         }
 
         public float SillDepth(int index) => leaves[index].Depth;
@@ -541,9 +573,9 @@ namespace Labyrinth.Rendering
 
         public void ShowContacts()
         {
-            textures.ShowContacts(SurfaceMaterial, meshes.Plain, Contacts);
+            textures.ShowContacts(meshes.Surfaces, Contacts);
             nature.Standing(Contacts);
-            cover.Show(camera, Contacts, nature.Land);
+            cover.Show(camera, Contacts, nature.Land, metresPerPixel);
             props.Show(camera, parts);
         }
 
@@ -619,6 +651,7 @@ namespace Labyrinth.Rendering
             if (key && RenderSettings.sun == key) RenderSettings.sun = savedSun;
             if (root) { root.SetActive(false); Object.Destroy(root); }
             depth?.Dispose();
+            resolve?.Dispose();
             meshes?.Dispose();
             forest?.Dispose();
             nature?.Dispose();
