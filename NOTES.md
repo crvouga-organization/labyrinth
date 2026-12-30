@@ -757,6 +757,14 @@ Open: wild beds are fitted without reserving the ground people trade on, so the 
 
 The runner's Ubuntu 24.04 and a newer host differ: voyage 31 fails on one and passes on the other. Reproduce a survey failure in `mcr.microsoft.com/dotnet/runtime:10.0-noble` before calling it fixed.
 
+### Nightly failures from 27 to 30 December
+
+Expedition failed every night after PRs 57 and 58 merged, always in the same three jobs (last run 52777795986 at `70d096cb`). All three reproduce in `mcr.microsoft.com/dotnet/runtime:10.0-noble`. The first two pass on the newer development host.
+
+- **Well on island 1.** A real standoff. From T7434 two people leaving the inn and a miller with a bucket stood shoulder to shoulder until dawn, and carriers queued behind them. The way out lay between two of the eight headings the street search tries. After four seconds of contact with every one of those closed, `PedestrianSearch.StepBetween` takes the roomiest finer heading and plans again.
+- **Voyage 0 on island 1.** Validation walk only. The loaded sailor settled on road point (109.00, −549.95) just inside the 1.30 m rail margin, so a detour had no legal start. The first leg now uses the rails' existing `leaving` rule.
+- **Chest seam on 6745047826038638357.** Probe only. A 5.29 grade rises 2.58 mm across the 0.49 mm the probe straddled. It now extrapolates to zero width, which cancels slope and keeps a real break.
+
 ### Browser voyage budget
 
 Run 50801694896 passed every step through the captain's rejoin and hit the 390 s total during the server restart. Hosted software rendering seats a player in 36 to 45 s, against 8 to 17 s before the overhaul. The total is now 600 s. Island loading cost is still open.
