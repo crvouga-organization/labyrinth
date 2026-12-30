@@ -1,5 +1,6 @@
 name: Expedition
 on:
+  pull_request:
   schedule:
     - cron: '19 7 * * *'
   workflow_dispatch:
@@ -85,8 +86,9 @@ jobs:
             *) exit 1 ;;
           esac
 
+  # The required PR job already runs these.
   platform:
-    if: github.event_name != 'workflow_dispatch' || inputs.validation == 'expedition'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && inputs.validation == 'expedition'
     name: Room service and browser lobby
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -108,3 +110,48 @@ jobs:
           npm run check
           npm run test:offline
           npm run test:worker
+
+  # One stable name to require before a merge, however the suites are split.
+  expedition:
+    if: always() && (github.event_name != 'workflow_dispatch' || inputs.validation == 'expedition')
+    name: expedition
+    needs: [surveys, platform]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every suite
+        env:
+          SURVEYS: ${{ needs.surveys.result }}
+          PLATFORM: ${{ needs.platform.result }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          echo "surveys $SURVEYS, platform $PLATFORM"
+          test "$SURVEYS" = success
+          test "$PLATFORM" = success || test "$EVENT/$PLATFORM" = pull_request/skipped
+
+  # A red night on main opens one issue and adds to it until a green night.
+  report:
+    if: always() && github.event_name == 'schedule'
+    needs: expedition
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the nightly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.expedition.result }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Nightly Expedition is failing on main'
+          issue=$(gh issue list --state open --limit 200 --json number,title,author \
+            --jq "[.[] | select(.title == \"$title\" and .author.is_bot)][0].number // empty")
+          if [ "$RESULT" = success ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "Passed at $GITHUB_SHA. $RUN"
+          elif [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "Result $RESULT at $GITHUB_SHA. $RUN"
+          else
+            gh issue create --title "$title" --body "Result $RESULT at $GITHUB_SHA. $RUN"
+          fi
