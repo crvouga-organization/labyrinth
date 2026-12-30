@@ -258,6 +258,38 @@ namespace Labyrinth.Life
             return false;
         }
 
+        // Two shoulders can close every eighth turn of the grid and leave
+        // a clear step between them. Without it a pair at a busy door holds
+        // everyone behind them for the rest of the day. Take the roomiest
+        // of the finer headings and plan the walk again from there.
+        bool StepBetween(Footpath path, Point from, float radius, ReadOnlySpan<Neighbour> crowd)
+        {
+            // Someone waiting at a distance costs no ground samples here.
+            bool touching = false;
+            foreach (var other in crowd) touching |= from.Distance(other.At) < other.Space + Extra;
+            if (!touching) return false;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                if ((dx != 0 || dz != 0) && Open(from, from + new Point(dx * .25f, dz * .25f), radius, crowd))
+                    return false;
+            float best = float.NegativeInfinity;
+            Point step = default;
+            for (int i = 0; i < 32; i++)
+            {
+                if (i % 4 == 0) continue;
+                Point p = from + Point.Forward(i * MathF.PI / 16) * .5f;
+                if (!Open(from, p, radius, crowd)) continue;
+                float room = float.PositiveInfinity;
+                foreach (var other in crowd) room = MathF.Min(room, p.Distance(other.At) - other.Space);
+                if (room <= best) continue;
+                best = room;
+                step = p;
+            }
+            if (best == float.NegativeInfinity) return false;
+            path.Points[path.Count++] = step;
+            return true;
+        }
+
         public float Metres(Point from, Point goal, float reach, float radius)
         {
             var key = (from, goal, reach, radius);
@@ -406,7 +438,7 @@ namespace Labyrinth.Life
             }
             if (queue && reach > 0.5f && SideStep(path, from, goal, reach, radius, crowd)) return true;
             if (reach < 0.15f && !ground.Clear(goal, goal, radius)) return false;
-
+            if (path.Stalled >= 4 * Rules.Hz && StepBetween(path, from, radius, crowd)) return true;
 
             // Allow a short bypass immediately. For a longer diversion, compare
             // the extra walk with the distance lost waiting at this pace.

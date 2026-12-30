@@ -113,6 +113,39 @@ namespace Labyrinth.Checks
                     !Walk(closed) && path.Waiting && path.Count == 0, "flooded road retained a partial route");
         }
 
+        static void DoorStandoff(JsonElement fixture)
+        {
+            // Three people leaving and entering the inn on island 1 stood
+            // against one another from noon to dawn. Every eighth turn was
+            // closed. A step between two of those headings was open.
+            Point from = new Point(170, -280);
+            var field = new FieldIsland(fixture, channel: _ => false);
+            var ground = new Ground(field, false);
+            const float radius = .265f;
+            var crowd = new[] { new Neighbour(from + new Point(.08f, .59f), .59f, false),
+                                new Neighbour(from + new Point(-.32f, -.55f), .64f, false) };
+            var path = new Footpath();
+            var search = new PedestrianSearch(ground, field);
+            // A goal through the open side needs no search. Ask for one behind.
+            Point behind = from + new Point(-4, 1);
+            Require(!search.Plan(path, from, behind, .045f, radius, crowd, 1.2f), "the standoff was not closed");
+            path.Stalled = 4 * Rules.Hz;
+            Require(search.Plan(path, from, behind, .045f, radius, crowd, 1.2f) && path.Count == 1,
+                    "nobody stepped out of the standoff");
+            Point step = path.Points[0];
+            Require(ground.Clear(from, step, radius) && Neighbour.Clear(crowd, from, step, PedestrianSearch.Extra),
+                    "the step pushed through a shoulder");
+            foreach (var other in crowd)
+                Require(step.Distance(other.At) > from.Distance(other.At), "the step closed on a neighbour");
+            path.Reset();
+            Require(search.Plan(path, step, behind, .045f, radius, crowd, 1.2f), "no walk on from the open side");
+
+            var sealedIn = new[] { crowd[0], crowd[1], new Neighbour(from + new Point(.57f, -.17f), .59f, false) };
+            path.Reset();
+            path.Stalled = 4 * Rules.Hz;
+            Require(!search.Plan(path, from, behind, .045f, radius, sealedIn, 1.2f), "walked out through a closed ring");
+        }
+
         static void PassingPlace(JsonElement fixture)
         {
             // Narrow mill lanes on seeds 24 and 42. Walk past a stopped
@@ -516,6 +549,7 @@ namespace Labyrinth.Checks
             PassingPlace(fixture);
             ClosedCourt(fixture);
             RoadAcrossStream(fixture);
+            DoorStandoff(fixture);
             RepeatBlockedWalk(site);
             SweptShoulders(site);
             SampledWalks(site);

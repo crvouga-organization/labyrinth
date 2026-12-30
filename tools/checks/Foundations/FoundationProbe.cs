@@ -126,11 +126,14 @@ namespace Labyrinth.Checks
                 if (halo == 0) continue;
                 CheckFields(w, p, false);
                 CheckFields(w, p + new Point(.125f, .25f), false);
-                // Straddle every possible half-metre boundary by 1/4096 m.
+                // Straddle every possible half-metre boundary by 1/4096 m and
+                // again at twice that. A slope doubles its rise with the
+                // width and a break in the ground does not. Extrapolate to
+                // zero width so a steep bank is never read as a step.
                 void Seam(Point d)
                 {
-                    double step = Abs(island.Sample(p - d).Y - island.Sample(p + d).Y);
-                    part.SeamMm = Max(part.SeamMm, 1000 * step);
+                    double Rise(Point e) => (double)island.Sample(p + e).Y - island.Sample(p - e).Y;
+                    part.SeamMm = Max(part.SeamMm, 1000 * Abs(2 * Rise(d) - Rise(d * 2)));
                 }
                 Seam(new Point(1f / 4096, 0));
                 Seam(new Point(0, 1f / 4096));

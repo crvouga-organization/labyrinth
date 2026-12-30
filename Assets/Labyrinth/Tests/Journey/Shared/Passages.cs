@@ -565,12 +565,14 @@ namespace Labyrinth.Tests.Journey
         }
 
         // A wall-only survey has no ground fittings at the map origin.
-        bool Obstructed(Point a, Point b, float pad) => floor != null &&
-            (well.Crosses(a, b, pad) || rails.Crosses(a, b, railClearance));
+        // Settling on a road point can leave a carrier a centimetre inside
+        // the turning room beside a rail. They may still step straight out.
+        bool Obstructed(Point a, Point b, float pad, bool leaving = false) => floor != null &&
+            (well.Crosses(a, b, pad) || rails.Crosses(a, b, railClearance, leaving));
 
         // A final short approach to an object can be closer than the margin
         // used for a full turn. The last metres still require actual steps.
-        int Nearby(Point point)
+        int Nearby(Point point, bool leaving = false)
         {
             int center = Cell(point), best = -1;
             float distance = 2 * 2;
@@ -580,7 +582,7 @@ namespace Labyrinth.Tests.Journey
                 int i = center + x + z * width;
                 if ((uint)i >= barriers.Length || (barriers[i] & ~passable) != 0) continue;
                 float d = (At(i) - point).Squared;
-                if (d < distance && !Obstructed(At(i), point, MathF.Min(clearance, Mechanics.SailorRadius)))
+                if (d < distance && !Obstructed(point, At(i), MathF.Min(clearance, Mechanics.SailorRadius), leaving))
                 {
                     best = i;
                     distance = d;
@@ -677,7 +679,7 @@ namespace Labyrinth.Tests.Journey
 
         internal List<Point> Route(Point from, Point target)
         {
-            int start = Nearby(from), end = Nearby(target);
+            int start = Nearby(from, true), end = Nearby(target);
             Flood(start, passable, end);
             if (previous[end] < 0)
                 throw new InvalidDataException($"Island {site.Seed} no walk from {from} to {target} " +
@@ -701,7 +703,7 @@ namespace Labyrinth.Tests.Journey
             Point prior = from;
             foreach (var p in points)
             {
-                if (Obstructed(prior, p, MathF.Min(clearance, Mechanics.SailorRadius)))
+                if (Obstructed(prior, p, MathF.Min(clearance, Mechanics.SailorRadius), prior.Equals(from)))
                     throw new InvalidDataException($"Island {site.Seed} through a fitting from {prior} to {p}");
                 prior = p;
             }
