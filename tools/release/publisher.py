@@ -23,10 +23,13 @@ def api(path, data=None):
                           data=None if data is None else json.dumps(data)))
 
 
-def check_head(sha):
-    branch = api("branches/main")
-    if branch["protected"] is not True or branch["commit"]["sha"] != sha:
-        raise ValueError("Protected main changed")
+def check_main(sha):
+    """A push finishes its own release after later merges. The release floor keeps the order."""
+    if not re.fullmatch("[a-f0-9]{40}", sha) or api("branches/main")["protected"] is not True:
+        raise ValueError("Expected protected main")
+    history = api(f"compare/{sha}...main")
+    if history["status"] not in ("ahead", "identical") or history["merge_base_commit"]["sha"] != sha:
+        raise ValueError("The release is no longer on main")
 
 
 def upload(state, handoff, checkpoint):
@@ -82,6 +85,9 @@ def verify_live(package):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["verify-live"]:
-        raise SystemExit("usage: publisher.py verify-live")
-    verify_live(os.environ["PACKAGE"])
+    if sys.argv[1:] == ["check-main"]:
+        check_main(os.environ["GITHUB_SHA"])
+    elif sys.argv[1:] == ["verify-live"]:
+        verify_live(os.environ["PACKAGE"])
+    else:
+        raise SystemExit("usage: publisher.py check-main | verify-live")

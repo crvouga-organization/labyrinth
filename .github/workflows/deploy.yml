@@ -427,7 +427,10 @@ jobs:
           GH_TOKEN: ${{ secrets.LABYRINTH_FLOOR_TOKEN }}
         run: |
           test -n "$GH_TOKEN"
-          test "$(gh variable get LABYRINTH_PREVIOUS_RELEASE_ID --repo "$GITHUB_REPOSITORY")" = "$LABYRINTH_PREVIOUS_RELEASE_ID"
+          floor=$(gh variable get LABYRINTH_PREVIOUS_RELEASE_ID --repo "$GITHUB_REPOSITORY")
+          [[ "$floor" =~ ^(0|[1-9][0-9]{0,17})$ ]]
+          # The release ahead in the queue may have raised it since this run was created.
+          (( floor >= LABYRINTH_PREVIOUS_RELEASE_ID && floor < GITHUB_RUN_ID * 1000 + GITHUB_RUN_ATTEMPT ))
       - name: Check production routing and storage
         env:
           LABYRINTH_ENVIRONMENT: labyrinth-production
@@ -585,11 +588,11 @@ jobs:
           python3 -IB tools/lobby.py
           python3 -IB platform/cloudflare/web_player.py
           git diff --exit-code HEAD
-      - name: Recheck protected main immediately before publication
+      # Later merges wait for their own run. This one still ships.
+      - name: Recheck that protected main holds this commit immediately before publication
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq 'select(.protected) | .commit.sha')" = "$GITHUB_SHA"
+        run: python3 -IB tools/release/publisher.py check-main
       - name: Recheck the live release floor
         if: github.event_name == 'push'
         env:

@@ -97,6 +97,9 @@ GitHub Actions builds and publishes each push to protected main in one run of
 
 `release/browser` on the commit turns green only when the live site serves that
 build. Runs queue one at a time, and GitHub keeps only the newest waiting push.
+A merge during a release does not stop it. The running build ships if its commit
+is still on main and its number is above the release floor, then the newest
+waiting push follows.
 To retry, rerun **all jobs**. A partial retry cannot reuse another attempt's
 reservation. If deployment succeeded but the floor was not written, reconcile
 `LABYRINTH_PREVIOUS_RELEASE_ID` against the deployed ID first. Keep the last
