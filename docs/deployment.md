@@ -42,7 +42,9 @@ combined `CodeQL` result have passed on the latest commit. A missing or
 pending result still blocks the merge.
 
 [Expedition](../.github/workflows/verify.yml)
-runs longer surveys nightly and on request. The
+runs the longer surveys on every PR, nightly and on request. Its `expedition`
+result covers every suite, so treat it like `check` before merging. A failed
+night on main opens an issue, which the next green night closes. The
 [offline bake](../.github/workflows/content.yml) records exact source and
 content hashes. A [private validation request](../.github/validation/README.md)
 can use a reviewed PR commit without merging it. Build ID zero belongs to
