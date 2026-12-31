@@ -326,12 +326,9 @@ namespace Labyrinth.Player
                 Problem("Check the room name and island seed, then try again.");
                 return;
             }
-            string seed = null;
-            if (!string.IsNullOrWhiteSpace(islandSeed.value))
-            {
-                try { seed = StartOptions.Digits(Rules.ParseSeed(islandSeed.value.Trim())); }
-                catch (FormatException error) { Problem(error.Message); return; }
-            }
+            string seed;
+            try { seed = StartOptions.Island(islandSeed.value); }
+            catch (FormatException error) { Problem(error.Message); return; }
             Problem("");
             createRoom.SetEnabled(false);
             player.Rooms.Create(name, seed);
