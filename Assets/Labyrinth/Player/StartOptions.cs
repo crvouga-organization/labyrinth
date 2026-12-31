@@ -26,6 +26,12 @@ namespace Labyrinth.Player
 
         public static string Digits(ulong seed) => seed.ToString(CultureInfo.InvariantCulture);
 
+        // A blank field asks for an island nobody has surveyed yet. Leaving
+        // the seed out would draw one of the bundled harbors, whose issued
+        // charts predate the davits and still send the boat off the bow.
+        internal static string Island(string text) =>
+            Digits(string.IsNullOrWhiteSpace(text) ? Rules.DrawSeed() : Rules.ParseSeed(text.Trim()));
+
         public static PlayRequest Create(string text)
         {
             ulong seed = Rules.ParseSeed(text);
