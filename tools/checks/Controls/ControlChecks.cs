@@ -141,6 +141,14 @@ namespace Labyrinth.Checks
                     options.Offscreen && options.Silent && options.Profiles == Path.Combine(root, "profiles") &&
                     options.ReviewOutput == root, "exact seed or isolated root " + digits);
             }
+            foreach (string blank in new[] { null, "", "  " })
+            {
+                string drawn = StartOptions.Island(blank);
+                Require(StartOptions.Create(drawn).Mode == PlayMode.Create && drawn != StartOptions.Island(blank),
+                    "a blank seed must draw a fresh island");
+            }
+            Require(StartOptions.Island(" 7 ") == "7" && StartOptions.Island("0") == "0", "chosen island seed");
+            Reject(() => StartOptions.Island("seven"), "invalid island seed");
             foreach (string text in new[] { "", "07", "-1", "+2", " 7", "7 ", "7\0", "7.5", "1e9",
                                              "18446744073709551616", "７", "184467440737095516150" })
                 Reject(() => Parse("player", "--seed", text), "invalid seed");
